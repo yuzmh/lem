@@ -178,6 +178,9 @@ val_t cast (node_t n);
 /* Return the length of the array or the slice in PLACE.  */
 val_t lengthof (uint32_t place, uint32_t pos);
 
+/* Return a reference to the static D.  */
+val_t staticof (decl_t d);
+
 /* Return PLACE behind all its references.  */
 uint32_t derefall (uint32_t place);
 

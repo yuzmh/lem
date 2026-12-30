@@ -221,6 +221,8 @@ staticof (emitter_t &e, decl_t d)
     if (period && !isempty_ (x))
         repeat (e, g, x, period);
 
+    debugstatic (e, d, g);
+
     return g;
 }
 
@@ -400,7 +402,10 @@ write (emitter_t &e, uint32_t place, Value *v)
     const place_t *p = e.mir->places.at + place;
 
     if (!p->n && e.mir->locals.at[p->local].isvalue)
+    {
         e.locals[p->local] = v;
+        debugvalue (e, p->local, v);
+    }
     else if (isscalar (p->type))
         storeto (e, p->type, v, address (e, place));
     else if (layout (p->type)->size)

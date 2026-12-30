@@ -23,21 +23,42 @@ There is one error for each function. Correct it, and the next one shows.
 
 ## When a program ends
 
-A failed check stops the program with the signal `SIGABRT`. Build with `-g`, and a debugger shows
-the line and what led there.
+A failed check ends the program with the signal `SIGABRT`, and says where it was:
+
+```text
+the index is 5, and the length 2
+src/main.em:7:16: this index is out of bounds
+```
+
+The profiles `none` and `min` tell the index and the length, too.
 
 ## Debuggers
 
-`-g` adds information about lines, functions and variables, in the format DWARF. GDB and LLDB read
-it:
+`-g` adds information in the format DWARF. GDB and LLDB read it:
 
 ```sh
 lem build -o:none -g
 gdb out/none/app
 ```
 
-Take `-o:none` with it, or the optimizer removes variables and changes the order of lines. To find
-where a fast program spends its time, use `-g` with `-o:fast` and `perf`:
+They show lines, functions, variables and types: an enum with the values of its variant, a slice
+with its elements, a text, and a [generator](../language/generators.md) with the variables in it.
+
+```text
+(gdb) bt
+#4  show (s=..., all=..., i=5) at src/main.em:7
+#5  main () at src/main.em:10
+(gdb) info args
+s = Shape::Box{w: 3, name: "abc"}
+all = &[u32] [7, 8]
+```
+
+Expressions are written as in LEM, such as `print *p` or `print all.length`. To the debugger the
+language is Rust, since none knows LEM.
+
+- With `none` and `min`, each variable can be read at any time in its scope.
+- With the other profiles, a variable that the optimizer removed is `<optimized out>`, and the order
+  of lines changes. This is still enough for a stack, and for `perf`:
 
 ```sh
 lem build -g
@@ -45,12 +66,25 @@ perf record out/fast/app
 perf report
 ```
 
+A build with `-g` takes about a third longer. The information is in the program file, and never
+changes the code of the profiles above `min`.
+
 `debug = yes` in a [profile](package.md#profiles) turns it on for good.
 
 ## Looking at values
 
-There is no function that prints. Declare `puts` of C, or copy the [one for
-numbers](../language/cookbook.md#print-a-number). A test that fails shows what was printed.
+`println!` writes all its arguments. They need [`Debug`](../language/structs.md#derives), which all
+native types have:
+
+```rust
+#[derive(Debug)]
+struct Point { x: i32, y: i32 }
+
+#[test]
+fn prints() { println!("p is ", Point { x: 1, y: -2 }, " and n is ", 2.5f64); }
+```
+
+`print!` ends without a new line, and `eprint!` and `eprintln!` write to the output for errors.
 
 ## Look at the code
 
@@ -59,7 +93,7 @@ The stages of the compiler can be printed as text:
 | Command                 | What it shows                                      |
 | ----------------------- | -------------------------------------------------- |
 | `lem check -c`          | each check that stays for run time, with its place |
-| `lem check -b:mir FILE` | MIR, after all macros and with all drops           |
+| `lem check -m FILE    ` | MIR, after all macros and with all drops           |
 | `lem build -b:llvm`     | the code for LLVM                                  |
 | `lem build -b:asm`      | the machine code                                   |
 | `lem build -t`          | the time of each step                              |

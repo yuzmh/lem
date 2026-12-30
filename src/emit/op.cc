@@ -44,6 +44,20 @@ check (emitter_t &e, Value *good, const stmt_t *s)
         f->addFnAttr (Attribute::NoInline);
     }
 
+    /* While a program is written, the numbers help more than small code.  */
+    if (s->kind == s_bound && options.level <= l_min)
+    {
+        auto *i64 = e.b.getInt64Ty ();
+        auto tell = e.m.getOrInsertFunction (
+            "lem.index",
+            FunctionType::get (e.b.getVoidTy (), { i64, i64 }, false));
+
+        if (auto *f = dyn_cast<Function> (tell.getCallee ()); f && f->empty ())
+            f->setVisibility (GlobalValue::HiddenVisibility);
+
+        e.b.CreateCall (tell, { operand (e, s->a), operand (e, s->b) });
+    }
+
     e.b.CreateCall (stop, { texts, e.b.getInt32 (e.check) });
     e.b.CreateUnreachable ();
     e.b.SetInsertPoint (next);

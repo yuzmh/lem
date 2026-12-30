@@ -142,3 +142,36 @@ assert "test/all::doubles" in out and "2 passed" in out, out
 run(".", "nothing", code=1)
 run(".", "build", "--release", code=1)
 print("all good")
+
+# Debuggers get lines, variables and types.
+write(
+    "seen/src/main.em",
+    """enum Shape { Dot, Box { w: u8, name: &str } }
+
+#[noinline]
+fn show(s: Shape, all: &[u32], i: usize) -> u32 {
+    let first = all[0];
+
+    first + all[i]
+}
+
+fn main() { show(Shape::Box { w: 3, name: "abc" }, &[7, 8], when_()); }
+fn when_() -> usize { 5 }
+""",
+)
+write("seen/cask.lem", "name = seen\n")
+run("seen", "build", "-g", "-o:none")
+done = subprocess.run(["seen/out/none/seen"], capture_output=True, text=True)
+assert "the index is 5, and the length 2" in done.stderr, done.stderr
+assert "main.em:7:" in done.stderr, done.stderr
+
+if shutil.which("gdb"):
+    commands = ["set debuginfod enabled off", "run", "up 4", "info locals", "info args"]
+    out = subprocess.run(
+        ["gdb", "-batch", *sum((["-ex", x] for x in commands), []), "seen/out/none/seen"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    ).stdout
+    assert "main.em:7" in out and "first = 7" in out, out
+    assert 'w: 3, name: "abc"' in out and "[7, 8]" in out, out

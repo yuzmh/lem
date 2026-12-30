@@ -104,6 +104,16 @@ list_t checkmacro (decl_t d, list_t args, uint32_t pos, int first, int result);
 /* Return the value of N, which has the integer type T.  */
 uint64_t numberof (node_t n, type_t t, const env_t *e);
 
+/* Return the position of D, or 0.  */
+uint32_t posof (decl_t d);
+
+/* Return the name of part I of T: a field, or a variant.  With V, it is a value
+   of variant V.  */
+const char *partname (type_t t, int v, uint32_t i);
+
+/* Return the last part of the path NAME, which can have arguments in <>.  */
+const char *lastname (const char *name);
+
 /* Return the name of D with its modules.  */
 const char *declpath (decl_t d);
 

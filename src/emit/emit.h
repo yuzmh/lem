@@ -25,6 +25,8 @@
 
 using namespace llvm;
 
+typedef struct debug debug_t;
+
 /* A module in work, and the function in it.  */
 struct emitter
 {
@@ -41,6 +43,7 @@ struct emitter
     Value *result;                 /* Where a large result goes.  */
     uint32_t check = 0;            /* The number of the check in work.  */
     SmallPtrSet<Value *, 4> loose; /* Addresses in packed structs.  */
+    debug_t *d = nullptr;          /* With -g, what debug.cc knows.  */
     bool israw = false; /* The address in work comes from a raw pointer.  */
 
     emitter (const unit_t *u, LLVMContext &c, Module &m)
@@ -128,6 +131,18 @@ void atomic (emitter_t &e, const stmt_t *s);
 void assembly (emitter_t &e, const stmt_t *s);
 
 void statement (emitter_t &e, const stmt_t *s);
+
+/* What debug.cc writes, if there is a -g: for the unit, for the function in
+   work, for its code that comes from POS, for local L in memory, for its new
+   value V, for the values at the start of a block, and for the static I.  */
+void debugstart (emitter_t &e);
+void debugend (emitter_t &e);
+void debugfunction (emitter_t &e);
+void debugat (emitter_t &e, uint32_t pos);
+void debuglocal (emitter_t &e, uint32_t l);
+void debugvalue (emitter_t &e, uint32_t l, Value *v);
+void debuglate (emitter_t &e);
+void debugstatic (emitter_t &e, decl_t i, GlobalVariable *g);
 
 /* Make the function I.  */
 void define (emitter_t &e, inst_t i, bool isown);

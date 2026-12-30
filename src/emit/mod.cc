@@ -61,6 +61,30 @@ makepanic (emitter_t &e)
     e.b.CreateUnreachable ();
 }
 
+/* Make the function that prints an index and the length that it is not below.
+ */
+static void
+makeindex (emitter_t &e)
+{
+    Type *i32 = e.b.getInt32Ty (), *i64 = e.b.getInt64Ty ();
+    auto *f = cast<Function> (
+        e.m.getOrInsertFunction (
+               "lem.index",
+               FunctionType::get (e.b.getVoidTy (), { i64, i64 }, false))
+            .getCallee ());
+
+    f->setVisibility (GlobalValue::HiddenVisibility);
+    f->addFnAttr (Attribute::Cold);
+    e.b.SetInsertPoint (BasicBlock::Create (e.c, "", f));
+    e.b.CreateCall (
+        e.m.getOrInsertFunction (
+            "dprintf", FunctionType::get (i32, { i32, e.b.getPtrTy () }, true)),
+        { e.b.getInt32 (2),
+          e.b.CreateGlobalString ("the index is %lu, and the length %lu\n"),
+          f->getArg (0), f->getArg (1) });
+    e.b.CreateRetVoid ();
+}
+
 /* Make `main`.  In a program of tests or benches, its arguments are the number
    of the function to run, and how often.  */
 static void
@@ -289,14 +313,24 @@ lem_emit (const unit_t *u, char **out, size_t *size)
 
     emitter_t e (u, c, m);
 
+    debugstart (e);
+
     for (uint32_t i = 0; i < u->nown; i++)
         define (e, u->own[i], true);
 
     for (uint32_t i = 0; i < u->nseen; i++)
         define (e, u->seen[i], false);
 
+    debugend (e);
+    e.b.SetCurrentDebugLocation (DebugLoc ());
+
     if (u->nroots)
+    {
         makepanic (e);
+
+        if (options.level <= l_min)
+            makeindex (e);
+    }
 
     if (u->hasmain)
         makemain (e);

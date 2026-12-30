@@ -57,6 +57,19 @@ constant (uint32_t b, type_t t)
     return (val_t){ addconst (M, c), t };
 }
 
+val_t
+staticof (decl_t d)
+{
+    valueof (d);
+
+    type_t t = typeref (D (d)->type, false);
+    constant_t c = { .type = t, .kind = c_static, .a = d };
+
+    M->haslinks |= layout (D (d)->type)->haslink;
+
+    return (val_t){ addconst (M, c), t };
+}
+
 /* Return the value of the path N.  */
 static val_t
 named (node_t n, type_t want)
@@ -91,20 +104,7 @@ named (node_t n, type_t want)
     }
 
     if (!rest && d && D (d)->kind == n_static)
-    {
-        valueof (d);
-
-        type_t t = typeref (D (d)->type, false);
-
-        constant_t c = { .type = t, .kind = c_static, .a = d };
-
-        M->haslinks |= layout (D (d)->type)->haslink;
-
-        val_t v = { addconst (M, c), t };
-
-        /* As a value it is read, and as a place it is this reference.  */
-        return v;
-    }
+        return loadfrom (deref (placeof (keep (staticof (d), x->pos))), x->pos);
 
     return apply (n, 0, false, false, want, x->pos);
 }

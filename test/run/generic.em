@@ -202,3 +202,17 @@ fn inside() {
 fn otherbranch() {
     branches(100, 1);
 }
+
+static LIMIT: u32 = 77;
+
+mod inner { pub static PAIR: (u8, [u16; 2]) = (1, [2, 3]); }
+
+#[test]
+fn statics() {
+    let a = LIMIT;
+    let b = &LIMIT;
+    let c = &inner::PAIR;
+
+    assert!(a == LIMIT && *b + 1 == 78 && LIMIT < 100);
+    assert!(inner::PAIR.1[1] == 3 && c.0 == 1);
+}

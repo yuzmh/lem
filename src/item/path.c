@@ -474,3 +474,58 @@ numbersof (type_t t)
 
     return listof (numbers, n);
 }
+
+/* Names for debuggers.  */
+
+uint32_t
+posof (decl_t d)
+{
+    return d && D (d)->node ? N (D (d)->node)->pos : 0;
+}
+
+const char *
+partname (type_t t, int v, uint32_t i)
+{
+    const typeinfo_t *x = T (t);
+
+    if (x->kind == t_range)
+        return i ? "end" : "start";
+
+    if (x->kind == t_gen)
+    {
+        /* The variables of its body.  */
+        const struct maker *m = gens.at + x->value;
+        const mir_t *body = F (m->body)->mir;
+
+        for (uint32_t l = 1; i && l < m->nlocals; l++)
+            if (m->fields[l] == i && body->locals.at[l].name)
+                return textof (body->locals.at[l].name);
+
+        return i ? print ("part%u", i) : "state";
+    }
+
+    if (x->kind != t_struct && x->kind != t_enum)
+        return print ("%u", i);
+
+    node_t n = itemof (N (D (x->decl)->node)->c, v < 0 ? i : (uint32_t)v);
+
+    if (v >= 0)
+        n = itemof (N (n)->b, i);
+
+    const char *name = textof (N (n)->a);
+
+    /* As debuggers know tuples.  */
+    return *name >= '0' && *name <= '9' ? print ("__%s", name) : name;
+}
+
+const char *
+lastname (const char *name)
+{
+    const char *last = name;
+
+    for (const char *c = name; *c && *c != '<' && *c != '('; c++)
+        if (c[0] == ':' && c[1] == ':')
+            last = c + 2;
+
+    return last;
+}

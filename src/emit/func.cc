@@ -140,6 +140,10 @@ define (emitter_t &e, inst_t i, bool isown)
         e.blocks[m->order.at[k]] = BasicBlock::Create (e.c, "", e.f);
 
     e.b.SetInsertPoint (entry);
+
+    if (e.d)
+        debugfunction (e);
+
     setlocals (e);
 
     for (uint32_t k = 0; k < m->order.n; k++)
@@ -160,6 +164,15 @@ define (emitter_t &e, inst_t i, bool isown)
         }
     }
 
+    if (e.d)
+        for (uint32_t l = 1; l < m->locals.n; l++)
+        {
+            debuglocal (e, l);
+
+            if (m->locals.at[l].isparam && m->locals.at[l].isvalue)
+                debugvalue (e, l, e.locals[l]);
+        }
+
     e.b.CreateBr (e.blocks[1]);
 
     for (uint32_t k = 0; k < m->order.n; k++)
@@ -173,6 +186,11 @@ define (emitter_t &e, inst_t i, bool isown)
         {
             const stmt_t *s = x->stmts.at + j;
 
+            debugat (e, s->pos);
+
+            if (s->kind != s_phi)
+                debuglate (e);
+
             if (s->kind == s_phi)
                 write (e, s->dst,
                        e.b.CreatePHI (typeof_ (e, m->places.at[s->dst].type),
@@ -184,6 +202,7 @@ define (emitter_t &e, inst_t i, bool isown)
             e.check += s->check == x_checked;
         }
 
+        debuglate (e);
         e.ends[number] = e.b.GetInsertBlock ();
 
         switch (x->end)

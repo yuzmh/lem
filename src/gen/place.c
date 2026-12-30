@@ -355,14 +355,10 @@ place (node_t n)
             return placeof (l);
 
         sym_t rest;
-        decl_t d = x->c ? 0 : pathof (n, &g->env, &rest, NULL);
+        decl_t d = pathof (n, &g->env, &rest, NULL);
 
-        if (d && D (d)->kind == n_static)
-        {
-            val_t v = expr (n, 0);
-
-            return deref (placeof (keep (v, x->pos)));
-        }
+        if (d && !rest && D (d)->kind == n_static)
+            return deref (placeof (keep (staticof (d), x->pos)));
 
         break;
     }

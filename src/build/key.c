@@ -221,6 +221,44 @@ keylayout (lemkey_t *k, type_t t)
     each (p, x->numbers) keynum (k, p);
 }
 
+/* Add the line at POS to K.  */
+static void
+keypos (lemkey_t *k, uint32_t pos)
+{
+    uint32_t line, column;
+
+    if (!pos)
+        return;
+
+    const file_t *file = fileat (pos, &line, &column);
+
+    keyadd (k, file->path, strlen (file->path));
+    keynum (k, line);
+    keynum (k, column);
+}
+
+/* Add the names of the parts of T to K.  */
+static void
+keynames (lemkey_t *k, type_t t)
+{
+    const typeinfo_t *x = layout (t);
+
+    while (x->kind == t_ref || x->kind == t_ptr || x->kind == t_array)
+        t = x->of, x = T (t);
+
+    if (x->kind != t_struct && x->kind != t_enum)
+        return;
+
+    keypos (k, posof (x->decl));
+
+    each (f, layout (t)->fields)
+    {
+        const char *name = partname (t, -1, i_f);
+
+        keyadd (k, name, strlen (name));
+    }
+}
+
 /* Set the key of function I to a hash of all that LLVM sees of it.  */
 void
 keyof_ (inst_t i)
@@ -237,6 +275,15 @@ keyof_ (inst_t i)
     {
         keylayout (k, m->locals.at[l].type);
         keynum (k, m->locals.at[l].isvalue);
+
+        if (options.isdebug && m->locals.at[l].name)
+        {
+            const char *name = textof (m->locals.at[l].name);
+
+            keyadd (k, name, strlen (name));
+            keypos (k, m->locals.at[l].pos);
+            keynames (k, m->locals.at[l].type);
+        }
     }
 
     for (uint32_t n = 0; n < m->order.n; n++)
@@ -254,15 +301,8 @@ keyof_ (inst_t i)
 
             /* The place in the source is not in the unit of a check, but that
                of anything is in what debuggers read.  */
-            if (options.isdebug && s->pos)
-            {
-                uint32_t line, column;
-                const file_t *file = fileat (s->pos, &line, &column);
-
-                keyadd (k, file->path, strlen (file->path));
-                keynum (k, line);
-                keynum (k, column);
-            }
+            if (options.isdebug)
+                keypos (k, s->pos);
 
             if (s->dst)
             {
