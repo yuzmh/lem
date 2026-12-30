@@ -121,7 +121,7 @@ Those at the top bind the strongest. Operators of one row go from left to right.
 | `p.at(i)`                           | the pointer `i` elements further                          |
 | `p.read()`, `p.write(x)`            | moves out of memory, or into it. Needs `mem`.             |
 | `g.next()`                          | the next value of a generator, an `Option`                |
-| `fence(order)`                      | orders memory; see [Atomics](atomics.md)                  |
+| `atomic::fence(order)`                      | orders memory; see [Atomics](atomics.md)                  |
 | `assert!(c)`                        | ends the program if `c` is false                          |
 | `panic!()`                          | ends the program                                          |
 | `asm!("...", ...)`                  | [instructions](assembly.md). Needs `asm`.                 |

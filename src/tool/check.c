@@ -25,7 +25,7 @@ loadtests (const char *name, decl_t root, feats_t feats)
             load (print ("test/%s", files[i]->d_name),
                   print ("test/%.*s", (int)(dot - files[i]->d_name),
                          files[i]->d_name),
-                  feats);
+                  feats, false);
 
         free (files[i]);
     }
@@ -76,13 +76,9 @@ checkall (decl_t root, const char *filter)
             continue;
         }
 
-        if (D (d)->mod == coremod || d == coremod)
-        {
-            untrap (&t);
-            continue;
-        }
-
-        checkdecl (d);
+        /* Of other casks, only what the program needs is checked.  */
+        if (isours (d))
+            checkdecl (d);
 
         declinfo_t *i = D (d);
         bool ismain = !istest && i->kind == n_fn && i->mod == root
@@ -108,6 +104,24 @@ checkall (decl_t root, const char *filter)
 
             if (!test || !filter || strstr (F (f)->name, filter))
                 push (&roots, f);
+        }
+
+        /* What ends the program, in place of a text and SIGABRT.  Tests keep
+           those, as they look at them.  */
+        if (!istest && d == roleof (r_panic))
+        {
+            inst_t f = instof (d, 0, 0);
+            type_t text = typeref (ty_str, false);
+
+            if (countof (F (f)->params) != 1
+                || itemof (F (f)->params, 0) != text
+                || F (f)->result != ty_never)
+                fail (N (i->node)->pos,
+                      "`#[panic]` is for a `fn(&str) -> never`");
+
+            F (f)->isnamed = true;
+            F (f)->name = "lem.halt";
+            push (&roots, f);
         }
 
         /* Others may call an exported function.  */

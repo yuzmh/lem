@@ -22,11 +22,18 @@ envof (decl_t d, type_t self, list_t args)
     {
         /* Without arguments, the names stand for themselves in errors.  */
         const tree_t *head = N (N (i->impl)->a);
-        type_t native = head->c ? 0 : typeby (head->a);
+        type_t native = head->kind != n_name || head->c ? 0 : typeby (head->a);
         env_t outer = { .mod = i->mod, .feats = i->feats };
         sym_t rest;
 
-        if (native)
+        if (head->kind == n_repeat)
+            e.self = args ? typearray (itemof (args, 0),
+                                       T (itemof (args, 1))->value)
+                          : 0;
+        else if (head->kind == n_tuple)
+            e.self
+                = args ? typetuple (listof (&itemof (args, 0), i->nimpl)) : 0;
+        else if (native)
             e.self = native;
         else
         {
@@ -206,10 +213,10 @@ checkargs (decl_t d, list_t args, uint32_t pos)
 
         decl_t trait = pathof (b, &e, &rest, NULL);
 
-        if (!strcmp (textof (N (b)->a), "Copy") && !trait)
+        if (trait && !rest && trait == roleof (r_copy))
         {
             if (!layout (t)->iscopy)
-                fail (pos, "`%s` is not Copy", typetext (t));
+                fail (pos, "`%s` is not %s", typetext (t), declpath (trait));
 
             continue;
         }

@@ -196,8 +196,16 @@ beginfit (struct fit *f, list_t explicit_, uint32_t pos)
     if (countof (D (d)->generics) > mostnames)
         fail (pos, "there are more than %d parameters in <>", mostnames);
 
-    for (uint32_t i = 0; f->self && i < D (d)->nimpl; i++)
-        f->args[i] = itemof (T (f->self)->args, i);
+    const typeinfo_t *self = T (f->self);
+
+    if (self->kind == t_array && D (d)->nimpl)
+    {
+        f->args[0] = self->of;
+        f->args[1] = typevalue (self->value, ty_usize);
+    }
+    else
+        for (uint32_t i = 0; f->self && i < D (d)->nimpl; i++)
+            f->args[i] = itemof (self->args, i);
 
     explicit (f, explicit_,
               countof (explicit_) == countof (D (d)->generics) ? 0
@@ -634,7 +642,7 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
     return callinst (instof (d, self, list), v, count, pos);
 }
 
-/* Return the value of a function that LEM has itself, or a value with type 0.
+/* Return the value of the native function NAME, whose call has the path PATH.
    These are what no function could do.  */
 static val_t
 native (sym_t name, node_t path, list_t args, uint32_t pos)
@@ -652,9 +660,6 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
 
         return number (ty_usize, *text == 's' ? t->size : t->align);
     }
-
-    if (!strcmp (text, "fence"))
-        return fence (args, pos);
 
     if (!strcmp (text, "zero") && isone && !countof (args))
     {
@@ -753,7 +758,7 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
                        pos);
     }
 
-    return maketree (name, args, pos);
+    fail (pos, "this is no way to call the native function `%s`", text);
 }
 
 int
@@ -817,8 +822,8 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
 
     if (!d && !rest)
     {
-        val_t v = iscall && !isnamed ? native (x->a, path, list, pos)
-                                     : (val_t){ 0, 0 };
+        val_t v
+            = iscall && !isnamed ? maketree (x->a, list, pos) : (val_t){ 0, 0 };
 
         if (v.t)
             return v;
@@ -830,18 +835,12 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
             return construct (T (baseof (want))->decl, i, list, isnamed, 0,
                               want, pos);
 
-        /* Those of core need none at all.  */
-        static const char *const known[] = { "Option", "Result", "Ordering" };
+        /* Those of a `#[bare]` enum need none at all.  */
+        decl_t of = bareof (x->a, g->env.mod);
 
-        for (int k = 0; k < 3; k++)
-        {
-            decl_t of = coreof (known[k]);
-
-            i = memberof (of, x->a);
-
-            if (i >= 0)
-                return construct (of, i, list, isnamed, x->b, 0, pos);
-        }
+        if (of)
+            return construct (of, memberof (of, x->a), list, isnamed, x->b, 0,
+                              pos);
 
         fail (x->pos, "there is no `%s` here", textof (x->a));
     }
@@ -850,6 +849,10 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
     {
         type_t t = 0;
         const tree_t *before = N (owner);
+
+        if (!d && !before->c && iscall && !strcmp (textof (before->a), "atomic")
+            && !strcmp (textof (rest), "fence"))
+            return fence (list, pos);
 
         if (!d && !before->c && iscall && !strcmp (textof (before->a), "atomic")
             && !strcmp (textof (rest), "new"))
@@ -893,6 +896,9 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
         && (D (d)->kind == n_const || D (d)->kind == n_static))
         return callvalue (placeof (keep (expr (path, 0), pos)), list, pos);
 
+    if (D (d)->isnative && !iscall)
+        fail (x->pos, "a native function can only be called");
+
     if (D (d)->kind == n_fn && !iscall)
         return funvalue (d, 0, x->b, want, pos);
 
@@ -901,6 +907,9 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
 
     if (N (D (d)->node)->ismacro)
         fail (x->pos, "a macro is called with `!`");
+
+    if (D (d)->isnative)
+        return native (D (d)->name, path, list, pos);
 
     return call (d, 0, x->b, 0, list, want, pos);
 }
@@ -933,7 +942,7 @@ val_t
 callmethod (node_t n, type_t want)
 {
     const tree_t *x = N (n);
-    uint32_t p = place (x->a);
+    uint32_t p = place (x->a), last = 0;
     const char *text = textof (x->b);
 
     for (;;)
@@ -945,6 +954,15 @@ callmethod (node_t n, type_t want)
         {
             t = baseof (t);
             d = methodof (t, x->b);
+        }
+
+        /* A reference can be copied when nothing is known of its value.  */
+        if (!d && last && T (t)->kind != t_ref && isunsized (T (t)->kind)
+            && copymethod (placetype (last), x->b))
+        {
+            p = last;
+            t = placetype (p);
+            d = copymethod (t, x->b);
         }
 
         if (d)
@@ -1040,6 +1058,7 @@ callmethod (node_t n, type_t want)
             fail (x->pos, "`%s` has no function `%s`", typetext (placetype (p)),
                   text);
 
+        last = p;
         p = deref (p);
     }
 }

@@ -145,9 +145,7 @@ failed (const struct depend *d, const char *folder)
           e ? e->message : "Git does not say why");
 }
 
-/* Copy the files of D at version WANT to a new folder, and return the commit.
- */
-static const char *
+const char *
 download (const struct depend *d, const char *want, const char *folder)
 {
     git_repository *r = NULL;

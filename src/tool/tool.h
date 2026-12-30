@@ -59,6 +59,17 @@ void adddepends (const cask_t *p, bool isnew);
    is not there.  */
 const char *fetch (const struct depend *d, bool isnew);
 
+/* Copy the repository of D to the new folder TO, in the state of WANT, and
+   return the commit.  */
+const char *download (const struct depend *d, const char *want, const char *to);
+
+/* Add the cask `core` that P asks for, or the usual one if P is NULL or says
+   nothing.  With ISNEW, a new commit is taken.  */
+void addcore (const cask_t *p, bool isnew);
+
+/* Return the folder of D, which the cask in FOLDER needs.  */
+const char *folderof (const struct depend *d, const char *folder, bool isnew);
+
 /* Read and write cask.lock.  */
 void openlock (void);
 void closelock (void);

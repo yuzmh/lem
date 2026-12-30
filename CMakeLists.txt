@@ -20,6 +20,7 @@ set(CMAKE_C_STANDARD 17)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(LEM_SANITIZE "Check the memory of the compiler" OFF)
+set(LEM_STD "" CACHE STRING "The repository with the standard casks")
 
 include(GNUInstallDirs)
 
@@ -56,9 +57,13 @@ add_custom_command(
 file(GLOB LEM_SOURCES CONFIGURE_DEPENDS src/*/*.c)
 add_executable(lem ${LEM_SOURCES} "${CMAKE_CURRENT_BINARY_DIR}/lex.c")
 target_include_directories(lem PRIVATE src ${LEM_Z3_INCLUDE})
-target_compile_definitions(lem PRIVATE _GNU_SOURCE LEM_LLVM="${LEM_LLVM_FILE}")
+target_compile_definitions(lem PRIVATE _GNU_SOURCE LEM_LLVM="${LEM_LLVM_FILE}"
+                           LEM_STD="${LEM_STD}")
 target_link_libraries(lem PRIVATE m ${CMAKE_DL_LIBS})
 set_target_properties(lem PROPERTIES ENABLE_EXPORTS ON)
+
+# The compiler looks for the standard casks beside it first.
+file(CREATE_LINK "${PROJECT_SOURCE_DIR}/std" "${CMAKE_BINARY_DIR}/std" SYMBOLIC)
 
 # What makes machine code.  It uses functions of the compiler.
 file(GLOB LEM_EMIT CONFIGURE_DEPENDS src/emit/*.cc)
@@ -71,6 +76,7 @@ target_link_libraries(lemgen PRIVATE lem ${LEM_LLD_ELF} ${LEM_LLD_COMMON}
                       ${LEM_LIBLLVM})
 
 install(TARGETS lem RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(DIRECTORY std DESTINATION ${CMAKE_INSTALL_DATADIR}/lem)
 install(TARGETS lemgen LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 enable_testing()

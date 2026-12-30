@@ -50,14 +50,25 @@ makepanic (emitter_t &e)
     Value *from = e.b.CreateLoad (i32, place);
     Value *to = e.b.CreateLoad (i32, e.b.CreateConstGEP1_64 (i32, place, 1));
 
-    e.b.CreateCall (
-        e.m.getOrInsertFunction (
-            "write", FunctionType::get (i64, { i32, ptr, i64 }, false)),
-        { e.b.getInt32 (2),
-          e.b.CreateGEP (e.b.getInt8Ty (), at, e.b.CreateZExt (from, i64)),
-          e.b.CreateZExt (e.b.CreateSub (to, from), i64) });
-    e.b.CreateCall (
-        e.m.getOrInsertFunction ("abort", FunctionType::get (none, false)));
+    Value *text
+        = e.b.CreateGEP (e.b.getInt8Ty (), at, e.b.CreateZExt (from, i64));
+    Value *size = e.b.CreateZExt (e.b.CreateSub (to, from), i64);
+
+    if (roleof (r_panic) && options.run == run_main)
+        e.b.CreateCall (
+            e.m.getOrInsertFunction (
+                "lem.halt", FunctionType::get (none, { ptr, i64 }, false)),
+            { text, size });
+    else
+    {
+        e.b.CreateCall (
+            e.m.getOrInsertFunction (
+                "write", FunctionType::get (i64, { i32, ptr, i64 }, false)),
+            { e.b.getInt32 (2), text, size });
+        e.b.CreateCall (
+            e.m.getOrInsertFunction ("abort", FunctionType::get (none, false)));
+    }
+
     e.b.CreateUnreachable ();
 }
 

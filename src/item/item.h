@@ -35,6 +35,10 @@ struct decl
     const char *folder; /* Of a module: where the modules in it are.  */
     uint32_t from;      /* The call of a macro that made it, or 0.  */
     map_t numbers;      /* The members of a struct or enum, plus 1.  */
+    decl_t trait;       /* Of a function: the trait that its impl is for.  */
+    bool ismany;        /* Of a function: its impl is for many types.  */
+    bool isnative;      /* The compiler has the body of this function.  */
+    bool iscopy;        /* Of a type: it is copied, and not moved.  */
 };
 
 typedef struct decl declinfo_t;
@@ -45,24 +49,60 @@ extern table (declinfo_t) decls;
 
 /* Read the program whose first file is PATH.  Folders of dependencies are
    added with `rootadd` before.  Return the first module, whose paths begin with
-   NAME if this is not NULL.  */
-decl_t load (const char *path, const char *name, feats_t feats);
+   NAME if this is not NULL.  With ISALL, all files beside it belong to it.  */
+decl_t load (const char *path, const char *name, feats_t feats, bool isall);
 void rootadd (const char *name, const char *folder, feats_t feats);
 
-/* The module `core`, and its item called NAME.  */
+/* The first module of `core`, or 0 without one.  Its names need no `use`.  */
 extern decl_t coremod;
-decl_t coreof (const char *name);
-void corestart (void);
+void coreadd (const char *folder, feats_t feats);
+
+/* Let the program itself be `core`, as it is when somebody works on that.  */
+void corehere (void);
+
+/* Return whether D is in `core`.  */
+bool iscore (decl_t d);
+
+/* What the compiler uses for something.  The operators have the numbers of
+   `enum op`: `!=` uses `==`, and those for an order use `<=>`.  */
+enum role
+{
+    r_index = o_neg + 1, /* a[i], and one that changes.  */
+    r_change,
+    r_next, /* The values of a loop.  */
+    r_drop,
+    r_copy,
+    r_gen,   /* What `next` of a generator returns.  */
+    r_tuple, /* A macro that makes the impls for tuples.  */
+    r_panic, /* The function that ends the program.  */
+    r_count
+};
+
+/* Let the compiler use D for what its attributes say.  */
+void addroles (decl_t d);
+
+/* Return the declaration for R, or 0.  NEEDROLE fails if there is none.  */
+decl_t roleof (uint8_t r);
+decl_t needrole (uint8_t r, uint32_t pos);
+
+/* Return the name of the function in the trait for R, or 0.  */
+sym_t rolename (uint8_t r);
+
+/* Return the function that the trait for R gives a T, or 0.  */
+decl_t methodfor (type_t t, uint8_t r);
+
+/* Return the type of `a <=> b`.  */
+type_t ordering (uint32_t pos);
+
+/* Return the enum with a variant NAME that MOD can use without a path, or 0.
+ */
+decl_t bareof (sym_t name, decl_t mod);
 
 /* Let paths begin with NAME for the first module D.  */
 void rootname (const char *name, decl_t d);
 
 /* Return whether D belongs to the program, and not to a cask that it needs.  */
 bool isours (decl_t d);
-
-/* Read all files in the folder of the module D, for commands that need every
-   function.  */
-void loadall (decl_t d);
 
 /* The files that were read or looked for, to know when to build again.  */
 extern vec (const char *) probes;
@@ -128,6 +168,10 @@ decl_t member (decl_t d, sym_t name, decl_t from, uint32_t pos);
 
 /* Return the function NAME for objects of type T, or 0.  */
 decl_t methodof (type_t t, sym_t name);
+
+/* Return the function NAME that the reference T has as all types that are
+   copied, or 0.  What it refers to comes before that.  */
+decl_t copymethod (type_t t, sym_t name);
 
 /* Return the function `drop` that an impl of Drop gives T, or 0.  */
 decl_t dropof (type_t t);

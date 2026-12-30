@@ -216,3 +216,25 @@ fn links() {
     assert!(read(FIVE) == 5 && *FIVE == 5 && length(NONE) == 0);
     assert!(PAIR.0 == 7 && PAIR.1.len() == 2 && PAIR.1[1] == 2);
 }
+
+// Traits of our own, for tuples, arrays and many types at once.
+trait Size { fn sum(&self) -> u64; }
+
+impl Size for int { fn sum(&self) -> u64 { *self as u64 } }
+impl Size for (A, B) { fn sum(&self) -> u64 { self.0.sum() + self.1.sum() } }
+
+impl Size for [T; N] {
+    fn sum(&self) -> u64 {
+        let mut all = N as u64 * 100;
+
+        for x in self { all = all +% x.sum(); }
+
+        all
+    }
+}
+
+#[test]
+fn heads() {
+    assert!((1u8, 2u32).sum() == 3 && [1u8, 2, 3].sum() == 306);
+    assert!(([1u16], (4i32, 5u64)).sum() == 110);
+}

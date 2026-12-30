@@ -303,7 +303,7 @@ fn tryingdrops() {
 
 struct Count { n: u32 }
 
-impl Count {
+impl Iter for Count {
     fn next(&mut self) -> Option<u32> {
         if self.n == 5 { return None; }
 

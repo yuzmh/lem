@@ -416,7 +416,7 @@ arrangenamed (typeinfo_t *t, type_t number)
             t->align = want;
     }
 
-    if (!isasked (t, "derive", "Copy"))
+    if (!D (t->decl)->iscopy)
         t->iscopy = false;
     else if ((!t->iscopy && !countof (t->args)) || t->isown)
         fail (D (t->decl)->node ? N (D (t->decl)->node)->pos : 0,

@@ -175,3 +175,86 @@ if shutil.which("gdb"):
     ).stdout
     assert "main.em:7" in out and "first = 7" in out, out
     assert 'w: 3, name: "abc"' in out and "[7, 8]" in out, out
+
+# A program without `core`, which has what it needs itself.
+write(
+    "alone/src/main.em",
+    """#[op("+")]
+#[open]
+trait Plus { fn plus(self, other: Self) -> Self; }
+
+#[copy]
+trait Plain {}
+
+#[bare]
+#[gen]
+#[try]
+enum Maybe<T> { Yes(T), No }
+
+#[derive(Plain)]
+struct Pair { a: i32, b: i32 }
+
+impl Plus for Pair { fn plus(self, o: Pair) -> Pair { Pair { a: self.a + o.a, b: self.b + o.b } } }
+
+fn two() -> gen<i32> { yield 1; yield 2; }
+
+extern "C" { fn exit(code: i32) -> never; }
+
+#[panic]
+fn halt(text: &str) -> never { #[unsafe(ffi)] exit(text.len() as i32 % 100 + 100) }
+
+fn half(n: i32) -> Maybe<i32> { if n % 2 == 0 { Yes(n / 2) } else { No } }
+fn both(n: i32) -> Maybe<i32> { let x = half(n)?; Yes(x + 1) }
+
+fn main() -> i32 {
+    let p = Pair { a: 1, b: 2 };
+    let mut sum = (p + p).b;
+
+    for x in two() { sum += x; }
+
+    match both(8) { Yes(x) => { sum += x; } No => {} }
+
+    assert!(sum != 12);
+    sum
+}
+""",
+)
+write("alone/cask.lem", "name = alone\n[depend]\ncore = none\n")
+assert "warning" not in run("alone", "run", code=139)  # 100, and the length of the text
+write("alone/src/more.em", "fn f(a: u8, b: u8) -> bool { a <=> b; true }\n")
+assert "nothing is there for `<=>`" in run("alone", "check", code=1)
+os.remove("alone/src/more.em")
+
+# Another `core`, and one from the net.
+std = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "std")
+shutil.copytree(os.path.join(std, "core", "src"), "mine/src")
+write("mine/cask.lem", "name = core\nenable = f16 f80 f128\n")
+
+with open("mine/src/mem.em", "a") as f:
+    f.write("pub fn special() -> i32 { 42 }\n")
+
+write("own/cask.lem", "name = own\n[depend]\ncore = ../mine\n")
+write("own/src/main.em", "fn main() -> i32 { core::mem::special() }\n")
+run("own", "run", code=42)
+
+if shutil.which("git"):
+    shutil.copytree(os.path.join(std, "core", "src"), "net/std/core/src")
+    write("net/std/core/cask.lem", "name = core\nenable = f16 f80 f128\n")
+    git[git.index("json")] = "net"
+    subprocess.run([*git, "init", "-qb", "main"], check=True)
+    commit("v0.2.0")
+    os.environ["LEM_STD"] = "file://" + os.path.abspath("net")
+    os.environ["LEM_HOME"] = os.path.abspath("home")
+    write("far/cask.lem", "name = far\n")
+    write("far/src/main.em", "fn main() -> i32 { Some(7).get() }\n")
+    run("far", "run", code=7)
+    assert os.path.exists("home/0.2.0/core/cask.lem")
+    shutil.rmtree("net")
+    write("far/src/main.em", "fn main() -> i32 { Some(8).get() }\n")
+    run("far", "run", code=8)
+    del os.environ["LEM_STD"], os.environ["LEM_HOME"]
+
+# The tests of `core` itself.
+shutil.copytree(os.path.join(std, "core"), "core", ignore=shutil.ignore_patterns(".lem", "out"))
+run("core", "check")
+run("core", "test")

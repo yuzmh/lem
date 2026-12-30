@@ -55,6 +55,7 @@ struct options
 {
     uint8_t level, lto, output, run;
     bool isdebug; /* With information for debuggers.  */
+    bool isalone; /* Without `core`.  */
     bool istimed, ischecks, isquiet, istold;
     bool isstrict; /* Warnings are errors.  */
     unsigned jobs;

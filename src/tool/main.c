@@ -22,12 +22,12 @@ static const struct command
 } commands[] = {
     { "new", "NAME", "make a cask", "lq" },
     { "init", "", "make a cask in this folder", "lq" },
-    { "build", "[FILE]", "build a cask, or one file", "oplabdgjctvqwm" },
-    { "run", "[FILE] [-- ARGUMENTS]", "build and run it", "oplabdgjctvqw" },
-    { "check", "[FILE]", "only look for errors", "djctvqwm" },
-    { "test", "[FILE]", "run the functions with #[test]", "olabdgjctvqwf" },
+    { "build", "[FILE]", "build a cask, or one file", "oplabdgjctvqwmn" },
+    { "run", "[FILE] [-- ARGUMENTS]", "build and run it", "oplabdgjctvqwn" },
+    { "check", "[FILE]", "only look for errors", "djctvqwmn" },
+    { "test", "[FILE]", "run the functions with #[test]", "olabdgjctvqwfn" },
     { "bench", "[FILE]", "measure the functions with #[bench]",
-      "oladgjctvqwf" },
+      "oladgjctvqwfn" },
     { "clean", "", "remove " outside " and " hidden, "q" },
     { "update", "", "take the newest versions of casks from Git", "q" },
     { "tree", "", "show the casks that this one needs", "q" },
@@ -47,6 +47,7 @@ static const struct flag
     { 'b', "-b:KIND", "exe, dyn, lib, obj, asm, llvm or mir" },
     { 'd', "-d:NAME=VALUE", "a value for #[when(...)]" },
     { 'g', "-g", "with information for debuggers" },
+    { 'n', "-n", "without `core`" },
     { 'f', "-f TEXT", "only those with TEXT in their name" },
     { 'j', "-j N", "use N threads" },
     { 'c', "-c", "show the checks that stay for run time" },
@@ -262,17 +263,18 @@ compile (void *data)
         }
 
     if (!p.file)
-    {
         openlock ();
+
+    addcore (p.file ? NULL : &cask, false);
+
+    if (!p.file)
+    {
         adddepends (&cask, false);
         closelock ();
     }
 
     double ready = now ();
-    decl_t root = load (main, NULL, feats);
-
-    if (isall)
-        loadall (root);
+    decl_t root = load (main, NULL, feats, !p.file);
 
     if (isall && !p.file)
         loadtests (name, root, feats);
@@ -486,7 +488,7 @@ readflags (int argc, char **argv)
             die ("`lem %s` has no flag %s; `lem help %s` lists them",
                  p.command->name, x, p.command->name);
 
-        bool isalone = strchr ("gctwvqm", x[1])
+        bool isalone = strchr ("gnctwvqm", x[1])
                        || (x[1] == 'l' && !is ("build") && !is ("run")
                            && !is ("test") && !is ("bench"));
 
@@ -540,6 +542,9 @@ readflags (int argc, char **argv)
             break;
         case 'g':
             options.isdebug = true;
+            break;
+        case 'n':
+            options.isalone = true;
             break;
         case 'c':
             options.ischecks = true;

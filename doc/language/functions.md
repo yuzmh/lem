@@ -195,12 +195,12 @@ with an [`assert!`](conditions.md) that fails. Nothing can catch this.
 
 ## Values for loops
 
-`for x in v` works for each type with a function `next` that returns such an enum:
+`for x in v` works for each type with the trait `Iter`, whose function `next` returns such an enum:
 
 ```rust
 struct Down { n: u32 }
 
-impl Down {
+impl Iter for Down {
     fn next(&mut self) -> Option<u32> {
         if self.n == 0 { return None; }
 

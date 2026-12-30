@@ -29,4 +29,7 @@ sym_t macroname (sym_t name);
 /* Add the functions of the impl N in MOD.  */
 void addimpl (decl_t mod, node_t n);
 
+/* Call the macro D with ARGS, and add its items to the module that it is in. */
+void makeitems (decl_t d, list_t args);
+
 #endif /* LEM_PART_H */

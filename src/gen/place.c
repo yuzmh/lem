@@ -91,7 +91,7 @@ changeable (uint32_t place, uint32_t pos)
             continue;
 
         type_t self = F (x.fn)->self;
-        decl_t d = methodof (self, symof ("indexmut"));
+        decl_t d = methodfor (self, r_change);
 
         if (!d)
             fail (pos, "this cannot change, because `%s` has no `indexmut`",
@@ -156,7 +156,7 @@ changeable (uint32_t place, uint32_t pos)
 static uint32_t
 indexed (uint32_t place, type_t t, node_t n, uint32_t pos)
 {
-    decl_t d = methodof (t, symof ("index"));
+    decl_t d = methodfor (t, r_index);
 
     if (!d)
         fail (pos, "`%s` has no elements", typetext (placetype (place)));

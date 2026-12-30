@@ -588,7 +588,7 @@ forloop (node_t n)
         return done;
     }
 
-    decl_t d = T (t)->kind == t_gen ? 0 : methodof (t, symof ("next"));
+    decl_t d = T (t)->kind == t_gen ? 0 : methodfor (t, r_next);
 
     if (!d && T (t)->kind != t_gen)
         fail (pos_ (x->b), "`%s` cannot be the values of a loop%s",

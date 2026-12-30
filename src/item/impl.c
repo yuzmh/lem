@@ -15,7 +15,9 @@ enum
     many_scalar,
     many_int,
     many_float,
-    many_list
+    many_list,
+    many_array,
+    many_tuple = 1u << 29 /* And the number of its parts.  */
 };
 
 /* Return the key for the name NAME of core, or 0.  */
@@ -42,6 +44,7 @@ findmany (const map_t *map, uint32_t other, type_t t, bool isfirst)
         kind == t_int     ? many_int
         : kind == t_float ? many_float
                           : 0,
+        kind == t_array ? many_array : 0,
         kind == t_array || kind == t_slice ? many_list
         : kind == t_bool || kind == t_int || kind == t_float || kind == t_ptr
             ? many_scalar
@@ -52,7 +55,7 @@ findmany (const map_t *map, uint32_t other, type_t t, bool isfirst)
             : 0,
     };
 
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < 4; i++)
     {
         uint32_t x = keys[i] ? mapget (map, isfirst ? both (other, keys[i])
                                                     : both (keys[i], other))
@@ -72,6 +75,9 @@ typekey (type_t t, decl_t d)
     if (t && T (t)->decl)
         d = T (t)->decl;
 
+    if (T (t)->kind == t_tuple && t != ty_unit)
+        return many_tuple + countof (T (t)->args);
+
     return d ? d : t <= ty_last ? t | 1u << 31 : 0;
 }
 
@@ -86,10 +92,12 @@ addimpl (decl_t mod, node_t n)
     list_t generics = 0;
     sym_t rest = 0;
     type_t native = 0;
-    bool isdrop = false;
-    uint32_t many = mod == coremod && N (head)->kind == n_name
-                        ? manyof (textof (N (head)->a))
-                        : 0;
+    uint32_t many = 0;
+
+    /* These words mean many types, unless something has the name.  */
+    if (N (head)->kind == n_name && !N (head)->b && !N (head)->c
+        && !typeby (N (head)->a) && !pathof (head, &e, &rest, NULL))
+        many = manyof (textof (N (head)->a));
 
     if (N (head)->kind == n_name && !many)
     {
@@ -97,6 +105,45 @@ addimpl (decl_t mod, node_t n)
 
         if (!native)
             d = pathof (head, &e, &rest, NULL);
+    }
+
+    if (N (head)->kind == n_tuple && countof (N (head)->a))
+    {
+        /* `impl Show for (A, B)`, for all types A and B.  */
+        nums_t names = { 0 };
+
+        many = many_tuple + countof (N (head)->a);
+
+        each (x, N (head)->a)
+        {
+            if (N (x)->kind != n_name || N (x)->b || N (x)->c)
+                fail (N (x)->pos, "a new name for this part is expected");
+
+            push (&names,
+                  addnode (n_generic, 0, N (x)->pos, N (x)->a, 0, 0, 0));
+        }
+
+        generics = listof (names.at, names.n);
+        vecdrop (&names);
+    }
+
+    if (N (head)->kind == n_repeat)
+    {
+        /* `impl Show for [T; N]`, for all types T and lengths N.  */
+        node_t of = N (head)->a, n_ = N (head)->b;
+
+        if (N (of)->kind != n_name || N (of)->b || N (of)->c
+            || N (n_)->kind != n_name || N (n_)->b || N (n_)->c)
+            fail (N (head)->pos, "new names for the type and the length are "
+                                 "expected");
+
+        node_t size = addnode (n_name, 0, pos, symof ("usize"), 0, 0, 0);
+        uint32_t names[]
+            = { addnode (n_generic, 0, pos, N (of)->a, 0, 0, 0),
+                addnode (n_generic, 0, pos, N (n_)->a, 0, size, 0) };
+
+        many = many_array;
+        generics = listof (names, 2);
     }
 
     if (rest
@@ -134,31 +181,36 @@ addimpl (decl_t mod, node_t n)
 
     if (N (n)->b)
     {
-        isdrop = !N (N (n)->b)->c && !strcmp (textof (N (N (n)->b)->a), "Drop");
+        trait = pathof (N (n)->b, &e, &rest, NULL);
 
-        if (!isdrop)
-        {
-            trait = pathof (N (n)->b, &e, &rest, NULL);
+        if (!trait || rest || D (trait)->kind != n_trait)
+            fail (N (N (n)->b)->pos, "this is not a trait");
 
-            if (!trait || rest || D (trait)->kind != n_trait)
-                fail (N (N (n)->b)->pos, "this is not a trait");
+        if (trait == roleof (r_copy))
+            fail (pos, "write `#[derive(%s)]` for this", declpath (trait));
 
-            uint32_t *at = mapat (
-                &impls, both (trait, many ? many : typekey (native, d)));
+        if (trait == roleof (r_drop) && !d)
+            fail (pos, "only a struct or an enum has something to clean up");
 
-            if (*at)
-                fail (pos, "the type already has an impl of this trait");
+        uint32_t *at
+            = mapat (&impls, both (trait, many ? many : typekey (native, d)));
 
-            *at = n;
+        if (*at)
+            fail (pos, "the type already has an impl of this trait");
 
-            if (D (trait)->mod != mod && (!d || D (d)->mod != mod))
-                fail (pos, "an impl is in the module of the type or the trait");
-        }
+        *at = n;
+
+        if (many && !iscore (mod) && rootof (D (trait)->mod) != rootof (mod))
+            fail (pos, "only the cask of a trait can have an impl for many "
+                       "types");
+
+        if (D (trait)->mod != mod && (!d || D (d)->mod != mod) && !many)
+            fail (pos, "an impl is in the module of the type or the trait");
     }
 
     if (!trait
         && (d ? D (d)->mod != mod
-              : D (rootof (mod))->isextern && mod != coremod))
+              : (many || D (rootof (mod))->isextern) && !iscore (mod)))
         fail (pos, "this impl belongs into the module of the type");
 
     uint32_t key = many ? many : typekey (native, d);
@@ -198,12 +250,11 @@ addimpl (decl_t mod, node_t n)
             fail (N (x)->pos, "the type already has a function `%s`",
                   textof (N (x)->a));
 
-        if (isdrop && strcmp (textof (N (x)->a), "drop"))
-            fail (N (x)->pos, "Drop only has a function `drop`");
-
         *at = f;
         info->impl = n;
-        info->ispub |= trait || isdrop;
+        info->trait = trait;
+        info->ismany = many != 0;
+        info->ispub |= trait != 0;
         info->feats = scoped (D (info->mod)->feats, info->attrs);
         info->nimpl = countof (generics);
 
@@ -221,9 +272,37 @@ addimpl (decl_t mod, node_t n)
     vecdrop (&all);
 }
 
+/* Let the macro of core make the impls for tuples of as many parts as T, when
+   the first one is needed.  */
+static void
+needtuple (type_t t)
+{
+    static map_t known;
+    decl_t d = roleof (r_tuple);
+
+    if (T (t)->kind != t_tuple || t == ty_unit || !d)
+        return;
+
+    uint32_t n = countof (T (t)->args), names[n];
+    uint32_t *at = mapat (&known, n);
+
+    if (*at)
+        return;
+
+    *at = 1;
+
+    for (uint32_t i = 0; i < n; i++)
+        names[i]
+            = addnode (n_name, 0, posof (d), symof (print ("T%u", i)), 0, 0, 0);
+
+    makeitems (d, listof (names, n));
+}
+
 decl_t
 methodof (type_t t, sym_t name)
 {
+    needtuple (t);
+
     uint32_t key = typekey (t, 0);
     decl_t d = key ? mapget (&methods, both (key, name)) : 0;
 
@@ -231,14 +310,22 @@ methodof (type_t t, sym_t name)
 }
 
 decl_t
+copymethod (type_t t, sym_t name)
+{
+    return T (t)->kind == t_ref && !T (t)->ismut
+               ? mapget (&methods, both (many_copy, name))
+               : 0;
+}
+
+decl_t
 dropof (type_t t)
 {
     /* The layout of T asks this, so it must not need a layout.  */
     uint32_t key = typekey (t, 0);
-    decl_t d = key ? mapget (&methods, both (key, symof ("drop"))) : 0;
-    node_t trait = d ? N (D (d)->impl)->b : 0;
+    sym_t name = rolename (r_drop);
+    decl_t d = key && name ? mapget (&methods, both (key, name)) : 0;
 
-    return trait && !strcmp (textof (N (trait)->a), "Drop") ? d : 0;
+    return d && D (d)->trait == roleof (r_drop) ? d : 0;
 }
 
 /* Return whether N is or has the type Self.  */
@@ -299,12 +386,15 @@ onlyreads (decl_t trait)
 bool
 implements (type_t t, decl_t trait)
 {
+    needtuple (t);
+
     uint32_t key = typekey (t, 0);
 
     /* A call finds what is behind a reference.  */
     if (T (t)->kind == t_ref && !T (t)->ismut && onlyreads (trait))
         return implements (baseof (T (t)->of), trait)
-               || implements (T (t)->of, trait);
+               || implements (T (t)->of, trait)
+               || mapget (&impls, both (trait, many_copy));
 
     if (T (t)->kind == t_dyn)
         return T (t)->decl == trait;

@@ -1,0 +1,158 @@
+/* role.c - Which declarations the compiler itself uses.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT
+
+   The compiler knows no name of `core`.  An attribute there says what a
+   declaration is for: `#[op("+")]` stands before the trait that `a + b` calls,
+   and `#[drop]` before the one for the end of a value.  So `core` is a cask as
+   any other, and somebody can write a new one, or a program without it.  */
+
+#include "item/part.h"
+#include <string.h>
+
+static const struct
+{
+    const char *attr, *text; /* The argument, or NULL.  */
+    const char *what;        /* For who has no `core`.  */
+    uint8_t kind, count;     /* Of a trait: how many functions it has.  */
+} known[r_count] = {
+    [o_add] = { "op", "+", "`+`", n_trait, 1 },
+    [o_sub] = { "op", "-", "`-`", n_trait, 1 },
+    [o_mul] = { "op", "*", "`*`", n_trait, 1 },
+    [o_div] = { "op", "/", "`/`", n_trait, 1 },
+    [o_rem] = { "op", "%", "`%`", n_trait, 1 },
+    [o_and] = { "op", "&", "`&`", n_trait, 1 },
+    [o_or] = { "op", "|", "`|`", n_trait, 1 },
+    [o_xor] = { "op", "^", "`^`", n_trait, 1 },
+    [o_shl] = { "op", "<<", "`<<`", n_trait, 1 },
+    [o_shr] = { "op", ">>", "`>>`", n_trait, 1 },
+    [o_eq] = { "op", "==", "`==`", n_trait, 1 },
+    [o_cmp] = { "op", "<=>", "`<=>`", n_trait, 1 },
+    [o_not] = { "op", "!x", "`!`", n_trait, 1 },
+    [o_neg] = { "op", "-x", "`-`", n_trait, 1 },
+    [r_index] = { "op", "a[i]", "`a[i]`", n_trait, 1 },
+    [r_change] = { "op", "a[i] =", "a change of `a[i]`", n_trait, 1 },
+    [r_next] = { "op", "for", "`for`", n_trait, 1 },
+    [r_drop] = { "drop", NULL, "the end of a value", n_trait, 1 },
+    [r_copy] = { "copy", NULL, "a copy", n_trait, 0 },
+    [r_gen] = { "gen", NULL, "a generator", n_enum, 0 },
+    [r_tuple] = { "tuple", NULL, "a tuple", n_fn, 0 },
+    [r_panic] = { "panic", NULL, "a failed check", n_fn, 0 },
+};
+
+static decl_t roles[r_count];
+
+/* The enums whose variants need no path.  */
+static nums_t bares;
+
+void
+addroles (decl_t d)
+{
+    each (a, D (d)->attrs)
+    {
+        const char *name = textof (N (a)->a), *text = attrarg (a, 0);
+        uint32_t pos = N (a)->pos;
+        int r = 0;
+
+        if (!strcmp (name, "bare"))
+            push (&bares, d);
+
+        if (!strcmp (name, "native"))
+            D (d)->isnative = true;
+
+        while (r < r_count
+               && (!known[r].attr || strcmp (known[r].attr, name)
+                   || (known[r].text && strcmp (known[r].text, text))))
+            r++;
+
+        if (r == r_count)
+        {
+            if (!strcmp (name, "op"))
+                fail (pos, "there is no operator `%s` for a trait", text);
+
+            continue;
+        }
+
+        if (D (d)->kind != known[r].kind)
+            fail (pos, "`%s` has no meaning here", name);
+
+        if (known[r].kind == n_trait
+            && countof (N (D (d)->node)->c) != known[r].count)
+            fail (pos, "this trait has to have %s",
+                  known[r].count ? "one function" : "no functions");
+
+        if (roles[r])
+            fail (pos, "`%s` is for %s already", declpath (roles[r]),
+                  known[r].what);
+
+        roles[r] = d;
+        D (d)->isnamed = true;
+    }
+}
+
+decl_t
+roleof (uint8_t r)
+{
+    return roles[r];
+}
+
+decl_t
+needrole (uint8_t r, uint32_t pos)
+{
+    if (!roles[r])
+        fail (pos, "nothing is there for %s; `core` has it with `#[%s%s%s%s]`",
+              known[r].what, known[r].attr, known[r].text ? "(\"" : "",
+              known[r].text ? known[r].text : "", known[r].text ? "\")" : "");
+
+    return roles[r];
+}
+
+sym_t
+rolename (uint8_t r)
+{
+    return roles[r] ? N (itemof (N (D (roles[r])->node)->c, 0))->a : 0;
+}
+
+decl_t
+methodfor (type_t t, uint8_t r)
+{
+    decl_t d = roles[r] ? methodof (t, rolename (r)) : 0;
+
+    return d && D (d)->trait == roles[r] ? d : 0;
+}
+
+type_t
+ordering (uint32_t pos)
+{
+    decl_t trait = needrole (o_cmp, pos);
+    node_t of = itemof (N (itemof (N (D (trait)->node)->c, 0))->d, 0);
+    env_t e = { .mod = D (trait)->mod, .feats = D (trait)->feats };
+    type_t t = of ? resolve (of, &e) : 0;
+
+    if (!t || T (t)->kind != t_enum || countof (layout (t)->fields) != 3
+        || T (t)->size != 1)
+        fail (N (D (trait)->node)->pos,
+              "`<=>` gives an enum with three variants for less, the same and "
+              "greater");
+
+    return t;
+}
+
+decl_t
+bareof (sym_t name, decl_t mod)
+{
+    for (uint32_t i = 0; i < bares.n; i++)
+        if (memberof (bares.at[i], name) >= 0
+            && (iscore (bares.at[i])
+                || rootof (D (bares.at[i])->mod) == rootof (mod)))
+            return bares.at[i];
+
+    return 0;
+}
+
+bool
+iscore (decl_t d)
+{
+    return coremod && rootof (d) == coremod;
+}

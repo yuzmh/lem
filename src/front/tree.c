@@ -190,6 +190,14 @@ copy (node_t n, const struct copier *c)
                 return aspattern (copy (from, &plain));
             }
 
+            /* The parts of a tuple have numbers.  */
+            if (y->kind == n_int && old->kind == n_field)
+            {
+                x = symof (print ("%" PRIu64, (uint64_t)ints.at[y->a]));
+                fields[i] = x;
+                continue;
+            }
+
             if (y->kind != n_name || y->b || y->c)
                 fail (old->pos, "a name is expected here");
 

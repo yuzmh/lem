@@ -213,8 +213,7 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
     }
 
     if (isorder)
-        return operate (op, a, b, typenamed (t_enum, coreof ("Ordering"), 0),
-                        pos);
+        return operate (op, a, b, ordering (pos), pos);
 
     if (isshift)
     {
@@ -316,21 +315,20 @@ cond (node_t n, uint32_t yes, uint32_t no)
 static decl_t
 operatorof (op_t op, type_t t)
 {
-    static const char *const names[]
-        = { "add", "sub", "mul",   "div",   "rem",   "and",   "or",    "xor",
-            "shl", "shr", "equal", "equal", "order", "order", "order", "order",
-            "",    "",    "",      "order", "",      "",      "not",   "neg" };
     uint8_t kind = T (t)->kind;
 
     /* Numbers do this themselves.  */
-    if (kind <= t_ref || kind == t_ptr || !*names[op])
+    if (kind <= t_ref || kind == t_ptr)
         return 0;
 
-    decl_t d = methodof (t, symof (names[op]));
+    bool isequal = op == o_eq || op == o_ne;
+    decl_t d = methodfor (t, isequal                    ? o_eq
+                             : op >= o_lt && op <= o_ge ? o_cmp
+                                                        : op);
 
     /* Without a function for `==`, that for the order will do.  */
-    if (!d && (op == o_eq || op == o_ne))
-        d = methodof (t, symof ("order"));
+    if (!d && isequal)
+        d = methodfor (t, o_cmp);
 
     return d;
 }
@@ -355,8 +353,8 @@ overloaded (op_t op, uint32_t p, node_t right, type_t want, uint32_t pos)
         p = deref (p);
 
     list_t params = N (D (d)->node)->c;
-    bool isorder = !strcmp (textof (D (d)->name), "order");
-    bool iscompare = isorder || !strcmp (textof (D (d)->name), "equal");
+    bool isorder = D (d)->trait == roleof (o_cmp);
+    bool iscompare = isorder || D (d)->trait == roleof (o_eq);
 
     if (countof (params) != (right ? 2 : 1))
         fail (pos, "`%s` has the wrong number of parameters for an operator",

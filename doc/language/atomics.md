@@ -31,7 +31,7 @@ All functions take `&self`. So it can be a `static`, or a field of something tha
 | `a.and(x)`, `a.or(x)`, `a.xor(x)` | changes bits                              |
 | `a.min(x)`, `a.max(x)`            | keeps the smaller or the larger one       |
 | `a.cas(old, new)`                 | sets it to `new`, but only if it is `old` |
-| `fence(order)`                    | orders all memory around it               |
+| `atomic::fence(order)`                    | orders all memory around it               |
 
 Except for `load` and `store`, those of an atomic return the value from before.
 

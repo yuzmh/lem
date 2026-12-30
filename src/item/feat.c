@@ -132,26 +132,33 @@ static const struct
 } known[] = {
     { "align", w_struct | w_static, 1, 1 },
     { "allow", w_scope, 1, 9 },
+    { "bare", w_enum, 0, 0 },
     { "bench", w_fn, 0, 0 },
     { "cold", w_fn, 0, 0 },
+    { "copy", w_other, 0, 0 },
     { "deny", w_scope, 1, 9 },
     { "deprecated", w_item, 0, 1 },
     { "derive", w_type, 1, 99 },
     { "disable", w_scope, 1, 99 },
+    { "drop", w_other, 0, 0 },
     { "enable", w_scope, 1, 99 },
     { "export", w_fn | w_static, 0, 0 },
     { "forbid", w_scope, 1, 99 },
+    { "gen", w_enum, 0, 0 },
     { "hot", w_fn, 0, 0 },
     { "inline", w_fn, 0, 0 },
     { "inv", w_struct, 1, 99 },
     { "likely", w_if, 0, 0 },
     { "must_use", w_fn | w_type, 0, 0 },
     { "name", w_fn | w_static, 1, 1 },
+    { "native", w_fn, 0, 0 },
     { "no_alloc", w_fn, 0, 0 },
     { "no_panic", w_fn, 0, 0 },
     { "noinline", w_fn, 0, 0 },
+    { "op", w_other, 1, 1 },
     { "open", w_other, 0, 0 },
     { "packed", w_struct, 0, 0 },
+    { "panic", w_fn, 0, 0 },
     { "post", w_fn, 1, 99 },
     { "pre", w_fn, 1, 99 },
     { "pure", w_fn, 0, 0 },
@@ -160,6 +167,7 @@ static const struct
     { "target", w_fn, 1, 99 },
     { "test", w_fn, 0, 1 },
     { "try", w_enum, 0, 0 },
+    { "tuple", w_fn, 0, 0 },
     { "unlikely", w_if, 0, 0 },
     { "unroll", w_loop, 1, 1 },
     { "unsafe", w_fn | w_code, 1, 3 },
@@ -244,7 +252,7 @@ checkattrs (list_t attrs, node_t n)
 
         /* These are texts.  */
         if (!strcmp (name, "name") || !strcmp (name, "section")
-            || !strcmp (name, "deprecated"))
+            || !strcmp (name, "deprecated") || !strcmp (name, "op"))
             each (y, x->b) if (N (y)->kind != n_text)
                 fail (N (y)->pos, "a text is expected");
 

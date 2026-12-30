@@ -45,7 +45,7 @@ fn all() -> i32 {
     let was = a.cas(10, 20);
 
     a.cas(11, 30, relaxed);
-    fence(seqcst);
+    atomic::fence(seqcst);
     was + a.load(acquire)
 }
 

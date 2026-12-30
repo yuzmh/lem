@@ -56,8 +56,9 @@ fence (list_t args, uint32_t pos)
     uint32_t l;
 
     if (order < or_acquire)
-        fail (pos, "write `fence(order)` with acquire, release, acqrel or "
-                   "seqcst");
+        fail (pos,
+              "write `atomic::fence(order)` with acquire, release, acqrel or "
+              "seqcst");
 
     needs (g->env.feats, bit (i_atomic), pos);
     atom (at_fence, order, 0, 0, &l, pos);

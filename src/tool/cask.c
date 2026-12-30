@@ -257,8 +257,7 @@ readcask (const char *folder)
     return p;
 }
 
-/* Return the folder of the cask D, which FOLDER needs.  */
-static const char *
+const char *
 folderof (const struct depend *d, const char *folder, bool isnew)
 {
     if (d->want)
@@ -282,6 +281,11 @@ adddepends (const cask_t *p, bool isnew)
     for (uint32_t i = 0; i < p->depends.n; i++)
     {
         const struct depend *d = p->depends.at + i;
+
+        /* One program has one of these, and `addcore` takes that.  */
+        if (!strcmp (d->name, "core"))
+            continue;
+
         const char *folder = folderof (d, p->folder, isnew);
         uint32_t *at = mapat (&known, symof (d->name));
 
@@ -318,6 +322,9 @@ printtree (const cask_t *p, int depth)
 
     for (uint32_t i = 0; i < p->depends.n; i++)
     {
+        if (!strcmp (p->depends.at[i].from, "none"))
+            continue;
+
         cask_t inner
             = readcask (folderof (p->depends.at + i, p->folder, false));
 

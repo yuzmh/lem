@@ -189,6 +189,7 @@ setstamp (void)
     keynum (&stamp, options.level | options.lto << 8 | options.output << 16
                         | options.run << 24);
     keynum (&stamp, options.isdebug);
+    keynum (&stamp, options.isalone);
     keyadd (&stamp, options.cpu, strlen (options.cpu));
 
     for (uint32_t i = 0; i < options.defines.n; i++)

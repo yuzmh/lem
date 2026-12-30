@@ -247,19 +247,16 @@ method (sym_t name, uint32_t pos)
     fail (pos, "no type has a function `%s`", textof (name));
 }
 
-/* Return whether the compiler itself has a function or a variant NAME.  */
-static bool
-isnative (const char *name)
+/* Check that the variant NAME of D has COUNT values, if this is not -1.  */
+static void
+variant (decl_t d, sym_t name, int count, uint32_t pos)
 {
-    static const char *const names[]
-        = { "Some",  "None", "Ok",   "Err",      "size_of",   "align_of",
-            "fence", "zero", "bits", "slice_of", "slice_mut", "tag" };
+    node_t v = itemof (N (D (d)->node)->c, (uint32_t)memberof (d, name));
+    uint32_t has = countof (N (v)->b);
 
-    for (size_t i = 0; i < sizeof names / sizeof *names; i++)
-        if (!strcmp (name, names[i]))
-            return true;
-
-    return false;
+    if (count >= 0 && has != (uint32_t)count)
+        fail (pos, "`%s` has %u value%s, and not %d", textof (name), has,
+              has == 1 ? "" : "s", count);
 }
 
 /* Check the path N of a value, which is called with COUNT arguments, or not if
@@ -280,13 +277,11 @@ path (node_t n, int count)
 
     if (!d && !rest)
     {
-        if (isnative (textof (x->a)))
+        decl_t of = bareof (x->a, o.env.mod);
+
+        if (of)
         {
-            /* Some, Ok and Err.  */
-            if (textof (x->a)[0] <= 'Z' && textof (x->a)[0] != 'N' && count >= 0
-                && count != 1)
-                fail (x->pos, "`%s` has 1 value, and not %d", textof (x->a),
-                      count);
+            variant (of, x->a, count, x->pos);
 
             return;
         }
@@ -307,15 +302,8 @@ path (node_t n, int count)
             fail (before->pos, "there is no type `%s`", textof (before->a));
 
         /* The functions of a type come from anywhere, but variants do not.  */
-        if (d && D (d)->kind == n_enum && memberof (d, rest) >= 0 && count >= 0)
-        {
-            node_t v
-                = itemof (N (D (d)->node)->c, (uint32_t)memberof (d, rest));
-
-            if (countof (N (v)->b) != (uint32_t)count)
-                fail (x->pos, "`%s` has %u values, and not %d", textof (rest),
-                      countof (N (v)->b), count);
-        }
+        if (d && D (d)->kind == n_enum && memberof (d, rest) >= 0)
+            variant (d, rest, count, x->pos);
 
         return;
     }
@@ -426,7 +414,7 @@ macrocall (const tree_t *x)
         fail (x->pos, "there is no macro `%s`", textof (name->a));
 
     /* Those of core take values.  What others take is their matter.  */
-    each (a, x->b) if (D (d)->mod == coremod) visit (a);
+    each (a, x->b) if (iscore (d)) visit (a);
     else maybe (a);
 }
 
@@ -508,8 +496,8 @@ visit (node_t n)
         else
             visit (x->a);
 
-        /* These have names of orders in them.  */
-        if (f->kind == n_name && !f->c && !strcmp (textof (f->a), "fence"))
+        /* An order is only a name here.  */
+        if (f->kind == n_name && f->c && !strcmp (textof (f->a), "fence"))
             break;
 
         each (a, x->b) visit (a);

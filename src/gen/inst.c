@@ -24,7 +24,7 @@ generator (inst_t i)
     instinfo_t *f = F (i);
     const tree_t *x = N (D (f->decl)->node);
     type_t of = T (f->result)->of;
-    decl_t option = coreof ("Option");
+    decl_t option = needrole (r_gen, x->pos);
     uint32_t number = gens.n++;
 
     if (f->isextern || attrof (D (f->decl)->attrs, "post"))
@@ -353,10 +353,7 @@ valueof (decl_t d)
 static void
 checkimpl (decl_t d)
 {
-    const tree_t *n = N (D (d)->impl);
-    env_t outer = { .mod = D (d)->mod, .feats = D (d)->feats };
-    sym_t rest;
-    decl_t trait = n->b ? pathof (n->b, &outer, &rest, NULL) : 0;
+    decl_t trait = D (d)->trait;
 
     if (!trait)
         return;
@@ -436,7 +433,12 @@ checkdecl (decl_t d)
         if (i->impl)
             checkimpl (d);
 
-        if (countof (i->generics))
+        if (i->isnative)
+        {
+            if (itemof (N (i->node)->d, 1))
+                fail (N (i->node)->pos, "a native function has no body");
+        }
+        else if (countof (i->generics) || i->ismany)
             checkonce (d);
         else
             ensure (instof (d, 0, 0), st_done);
