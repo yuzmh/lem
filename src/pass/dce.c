@@ -67,7 +67,7 @@ isassumed (const mir_t *m, const block_t *b, uint32_t k)
     {
         const stmt_t *x = b->stmts.at + i;
 
-        if (x->kind == s_assume && kindof (x->a) == v_copy
+        if (x->kind == s_assume && x->a && kindof (x->a) != v_const
             && m->places.at[indexof (x->a)].local == m->places.at[s->dst].local)
             return true;
     }
@@ -84,7 +84,7 @@ isneeded (const mir_t *m, const block_t *b, uint32_t k, opnd_t o,
     if (kindof (o) == v_const)
         return true;
 
-    if (kindof (o) != v_copy)
+    if (!o)
         return false;
 
     const place_t *p = m->places.at + indexof (o);
@@ -123,7 +123,7 @@ assumptions (mir_t *m, struct counting *c)
             if (s->kind == s_assume)
             {
                 bool isgood
-                    = made && kindof (s->a) == v_copy
+                    = made && s->a && kindof (s->a) != v_const
                       && m->places.at[indexof (s->a)].local
                              == m->places.at[b->stmts.at[made - 1].dst].local;
 
