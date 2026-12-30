@@ -48,11 +48,18 @@ usualname (void)
                        : target.object == EM_386 ? "i686"
                                                  : target.arch;
 
-    if (target.system == os_windows)
+    if (target.iswindows)
         return print ("%s-w64-mingw32", arch);
 
-    return print ("%s-%s%s%s%s", arch, target.os, *target.abi ? "-" : "",
-                  target.abi, target.object == EM_ARM ? "eabihf" : "");
+    size_t n = strlen (target.abi);
+    bool issoft = n > 2 && !strcmp (target.abi + n - 2, "sf");
+
+    return print ("%s-%s%s%.*s%s", arch, target.os, n ? "-" : "",
+                  (int)(issoft ? n - 2 : n), target.abi,
+                  target.object != EM_ARM           ? ""
+                  : !strcmp (target.abi, "android") ? "eabi"
+                  : issoft                          ? "eabi"
+                                                    : "eabihf");
 }
 
 /* Return the path of the file NAME of the target's system, or NULL.  */
@@ -68,7 +75,7 @@ systemfile (const char *name)
 
     /* A system for two sizes of addresses has a second folder.  */
     if (!options.root && !target.ishost && target.object == EM_386
-        && !strcmp (LEM_ARCH, "x86_64") && target.system == os_linux)
+        && !strcmp (LEM_ARCH, "x86_64") && !strcmp (target.os, "linux"))
     {
         const char *path = findfile (print ("/usr/lib32/%s", name));
 
@@ -148,8 +155,12 @@ loader (void)
 {
     static const struct
     {
-        const char *arch, *path;
+        const char *name, *path;
     } all[] = {
+        { "freebsd", "/libexec/ld-elf.so.1" },
+        { "netbsd", "/usr/libexec/ld.elf_so" },
+        { "openbsd", "/usr/libexec/ld.so" },
+        { "dragonfly", "/usr/libexec/ld-elf.so.2" },
         { "x86_64", "/lib64/ld-linux-x86-64.so.2" },
         { "x86", "/lib/ld-linux.so.2" },
         { "aarch64", "/lib/ld-linux-aarch64.so.1" },
@@ -166,21 +177,17 @@ loader (void)
         { "sparc64", "/lib64/ld-linux.so.2" },
     };
 
-    switch (target.system)
-    {
-    case os_freebsd:
-        return "/libexec/ld-elf.so.1";
-    case os_netbsd:
-        return "/usr/libexec/ld.elf_so";
-    case os_openbsd:
-        return "/usr/libexec/ld.so";
-    }
+    if (machine.loader)
+        return machine.loader;
 
     if (!strcmp (target.abi, "android"))
         return target.word == 8 ? "/system/bin/linker64" : "/system/bin/linker";
 
+    /* Linux has one for each processor, and other systems for all.  */
+    const char *name = strcmp (target.os, "linux") ? target.os : target.arch;
+
     for (size_t i = 0; i < sizeof all / sizeof *all; i++)
-        if (!strcmp (all[i].arch, target.arch))
+        if (!strcmp (all[i].name, name))
             return all[i].path;
 
     return "/lib/ld.so.1";
@@ -206,11 +213,11 @@ frameof (void)
         others
         = { { "crt0.o", "crti.o", "crtbegin.o" }, { "crtend.o", "crtn.o" } };
 
-    return target.system == os_freebsd       ? &freebsd
-           : target.system != os_linux       ? &others
-           : !strcmp (target.abi, "musl")    ? &musl
-           : !strcmp (target.abi, "android") ? &android
-                                             : &gnu;
+    return !strcmp (target.os, "freebsd")     ? &freebsd
+           : strcmp (target.os, "linux")      ? &others
+           : !strncmp (target.abi, "musl", 4) ? &musl
+           : !strcmp (target.abi, "android")  ? &android
+                                              : &gnu;
 }
 
 /* Add the libraries that the program names.  */
@@ -258,7 +265,7 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
 {
     bool isexe = options.output == out_exe;
     bool isfree = !target.haslibc;
-    bool isstatic = isfree || !strcmp (target.abi, "musl");
+    bool isstatic = isfree || !strncmp (target.abi, "musl", 4);
     const struct frame *frame = frameof ();
 
     if (options.output == out_dyn)
@@ -279,6 +286,24 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
     {
         arg ("-z");
         arg ("nosectionheader");
+    }
+
+    if (machine.script)
+    {
+        arg ("-T");
+        arg ("%s", machine.script);
+    }
+
+    if (machine.entry)
+    {
+        arg ("-e");
+        arg ("%s", machine.entry);
+    }
+
+    if (machine.stack)
+    {
+        arg ("-z");
+        arg ("stack-size=%s", machine.stack);
     }
 
     if (isexe && !isstatic)
@@ -372,7 +397,9 @@ coff (const char *texts, const nums_t *libraries)
 static void
 macho (const char *texts, const nums_t *libraries)
 {
-    const char *least = target.system == os_macos ? "11.0.0" : "14.0.0";
+    const char *least = machine.system                 ? machine.system
+                        : !strcmp (target.os, "macos") ? "11.0"
+                                                       : "14.0";
 
     if (!options.root)
         die ("-r names the folder of the SDK for %s", target.name);
@@ -416,7 +443,7 @@ wasm (const char *texts, const nums_t *libraries, bool ishelped)
        data.  */
     arg ("--stack-first");
     arg ("-z");
-    arg ("stack-size=1048576");
+    arg ("stack-size=%s", machine.stack ? machine.stack : "1048576");
 
     /* The host calls what is exported.  */
     if (isfree || options.output == out_dyn)
@@ -515,22 +542,21 @@ linkall (const char *path, const nums_t *libraries, const char *texts,
     }
     else
     {
-        arg ("%s", linkers[target.format]);
+        arg ("%s", linkers[target.format % 4]);
 
         if (target.format == f_wasm && target.word == 8)
             arg ("-mwasm64");
 
-        if (options.output == out_obj)
-        {
-            arg ("-r");
-            addobjects (texts);
-        }
-        else if (target.format == f_elf)
+        if (target.format == f_elf)
             elf (texts, libraries, ishelped);
         else if (target.format == f_coff)
             coff (texts, libraries);
         else if (target.format == f_macho)
             macho (texts, libraries);
+        else if (target.format != f_wasm)
+            die ("LEM cannot link programs for %s yet; -b:obj makes an object "
+                 "file",
+                 target.name);
         else
             wasm (texts, libraries, ishelped);
 

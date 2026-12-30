@@ -113,6 +113,43 @@ load_ (const struct frame *f, opnd_t o, void *to)
     }
 }
 
+/* The addresses of a program of 16 bits.  */
+static vec (uint64_t) fars;
+static map_t farat;
+
+uint64_t
+readword (const void *at)
+{
+    uint64_t n = 0;
+
+    memcpy (&n, at, target.word);
+
+    return target.word == 2 && n > mostsize ? fars.at[n - mostsize - 1] : n;
+}
+
+void
+writeword (void *to, uint64_t n)
+{
+    if (target.word == 2 && n > mostsize)
+    {
+        uint32_t *i = mapat (&farat, n);
+
+        if (!*i)
+        {
+            push (&fars, n);
+            *i = fars.n;
+        }
+
+        n = mostsize + *i;
+    }
+
+    if (target.word < 8 && n >> (8 * target.word))
+        fail (running.pos, "this takes too much memory while the program is "
+                           "compiled");
+
+    memcpy (to, &n, target.word);
+}
+
 uwide_t
 integer (const struct frame *f, opnd_t o)
 {

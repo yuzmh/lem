@@ -19,6 +19,7 @@
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Module.h"
+#include "llvm/Target/TargetMachine.h"
 
 /* This comes last, as its macros have short names.  */
 #include "lem.h"
@@ -144,6 +145,12 @@ void debuglocal (emitter_t &e, uint32_t l);
 void debugvalue (emitter_t &e, uint32_t l, Value *v);
 void debuglate (emitter_t &e);
 void debugstatic (emitter_t &e, decl_t i, GlobalVariable *g);
+
+/* Return a new target machine for programs, or end.  */
+std::unique_ptr<TargetMachine> newmachine ();
+
+/* Give each function in M what the passes have to know of the processor.  */
+void setattributes (Module &m);
 
 /* Make the function I.  */
 void define (emitter_t &e, inst_t i, bool isown);

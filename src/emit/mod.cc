@@ -7,28 +7,14 @@
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/LegacyPassManager.h"
 #include "llvm/IR/Verifier.h"
-#include "llvm/MC/MCSubtargetInfo.h"
-#include "llvm/MC/TargetRegistry.h"
 #include "llvm/Passes/PassBuilder.h"
-#include "llvm/Support/TargetSelect.h"
-#include "llvm/Target/TargetMachine.h"
-#include "llvm/TargetParser/Host.h"
 #include "llvm/Transforms/IPO/ThinLTOBitcodeWriter.h"
 #include "llvm/Transforms/Scalar/EarlyCSE.h"
 #include "llvm/Transforms/Scalar/SROA.h"
 #include "llvm/Transforms/Utils/IntegerDivision.h"
-#include <pthread.h>
 
 #include "emit/emit.h"
 #include <elf.h>
-
-/* The processor that programs are for.  */
-static struct
-{
-    std::string name, features;
-    const Target *target;
-    Triple triple;
-} cpu;
 
 /* Make the function that ends the program after a failed check: it prints text
    number K behind AT.  */
@@ -67,7 +53,7 @@ makepanic (emitter_t &e)
     else
     {
         /* Windows counts bytes with an `int`.  */
-        bool iswindows = target.system == os_windows;
+        bool iswindows = target.iswindows;
         Type *count = iswindows ? i32 : word;
 
         e.b.CreateCall (
@@ -223,7 +209,7 @@ makemain (emitter_t &e)
 {
     Type *i32 = e.b.getInt32Ty (), *i64 = e.b.getInt64Ty ();
     Type *ptr = e.b.getPtrTy ();
-    bool iswasi = target.system == os_wasi;
+    bool iswasi = !strcmp (target.os, "wasi");
     auto *f = Function::Create (FunctionType::get (i32, { i32, ptr }, false),
                                 Function::ExternalLinkage,
                                 iswasi ? "__main_argc_argv" : "main", e.m);
@@ -285,100 +271,6 @@ makemain (emitter_t &e)
     }
 }
 
-/* Find the processor.  */
-static void
-start ()
-{
-    std::string error;
-
-    if (target.ishost)
-    {
-        InitializeNativeTarget ();
-        InitializeNativeTargetAsmPrinter ();
-        InitializeNativeTargetAsmParser ();
-    }
-    else
-    {
-        InitializeAllTargetInfos ();
-        InitializeAllTargets ();
-        InitializeAllTargetMCs ();
-        InitializeAllAsmPrinters ();
-        InitializeAllAsmParsers ();
-    }
-
-    cpu.triple = Triple (target.triple);
-    cpu.target = TargetRegistry::lookupTarget (cpu.triple, error);
-
-    if (!cpu.target)
-        die ("%s", error.c_str ());
-
-    /* `name+one-two` is a processor with ONE and without TWO, but the name can
-       have a `-` itself.  */
-    StringRef all = options.cpu;
-    size_t plus = all.find ('+');
-
-    cpu.name = all.take_front (plus).str ();
-    cpu.features = target.features;
-
-    auto add = [&] (const std::string &x)
-    {
-        cpu.features += (cpu.features.empty () ? "" : ",") + x;
-    };
-
-    if (cpu.name == "native")
-    {
-        cpu.name = sys::getHostCPUName ().str ();
-
-        for (auto &x : sys::getHostCPUFeatures ())
-            add ((x.second ? "+" : "-") + x.first ().str ());
-    }
-
-    for (size_t i = plus; i < all.size ();)
-    {
-        size_t end = std::min (all.find_first_of ("+-", i + 1), all.size ());
-
-        add (all.slice (i, end).str ());
-        i = end;
-    }
-}
-
-/* Return a new target machine for programs, or end.  */
-static std::unique_ptr<TargetMachine>
-newmachine ()
-{
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
-    TargetOptions how;
-
-    pthread_once (&once, start);
-
-    /* So the linker can leave out what nobody calls.  */
-    how.FunctionSections = how.DataSections = options.level > l_min;
-
-    how.MCOptions.ABIName = target.calls;
-
-    /* The libraries for C of today do not look at the older section.  */
-    how.UseInitArray = true;
-
-    /* Without a system, a program lies where the linker puts it.  */
-    bool isfixed = target.system == os_none || target.format == f_wasm;
-    std::optional<CodeModel::Model> model;
-
-    if (isfixed && target.object == EM_RISCV)
-        model = CodeModel::Medium;
-
-    std::unique_ptr<TargetMachine> tm (cpu.target->createTargetMachine (
-        cpu.triple, cpu.name, cpu.features, how,
-        isfixed ? Reloc::Static : Reloc::PIC_, model,
-        options.level >= l_fast   ? CodeGenOptLevel::Aggressive
-        : options.level == l_size ? CodeGenOptLevel::Default
-                                  : CodeGenOptLevel::None));
-
-    if (!tm->getMCSubtargetInfo ().isCPUStringValid (cpu.name))
-        die ("LLVM knows no processor `%s`", options.cpu);
-
-    return tm;
-}
-
 /* Run the passes of LLVM, and write what the linker optimizes to OUT.  */
 static void
 optimize (Module &m, TargetMachine &tm, raw_ostream &out)
@@ -418,38 +310,6 @@ optimize (Module &m, TargetMachine &tm, raw_ostream &out)
         passes = builder.buildPerModuleDefaultPipeline (level);
 
     passes.run (m, modules);
-}
-
-/* Give each function what the passes have to know of the processor.  */
-static void
-setattributes (Module &m)
-{
-    for (Function &f : m)
-    {
-        if (f.isDeclaration ())
-            continue;
-
-        f.addFnAttr ("target-cpu", cpu.name);
-        f.addFnAttr ("no-trapping-math", "true");
-        f.addFnAttr ("min-legal-vector-width", "0");
-
-        /* Those that a function asks for come last, so they count.  */
-        std::string own
-            = f.getFnAttribute ("target-features").getValueAsString ().str ();
-
-        if (!cpu.features.empty ())
-            f.addFnAttr ("target-features",
-                         cpu.features + (own.empty () ? "" : ",") + own);
-
-        if (options.level == l_size)
-        {
-            f.addFnAttr (Attribute::OptimizeForSize);
-            f.addFnAttr (Attribute::MinSize);
-        }
-
-        if (options.isdebug)
-            f.addFnAttr ("frame-pointer", "all");
-    }
 }
 
 /* Divide numbers of 128 bits with instructions.  LLVM calls a function for
@@ -603,7 +463,7 @@ lem_emit (const unit_t *u, char **out, size_t *size)
 
         if (!target.haslibc)
             makecopies (e);
-        else if (options.level <= l_min && target.system != os_windows)
+        else if (options.level <= l_min && !target.iswindows)
             makeindex (e);
     }
 

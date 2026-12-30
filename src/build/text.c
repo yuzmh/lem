@@ -210,7 +210,7 @@ writetexts (const texts_t *t)
     char *made;
     size_t size;
     bool issimple
-        = target.format == f_elf && !target.isbig
+        = target.format == f_elf && target.word == 8 && !target.isbig
           && (target.object == EM_X86_64 || target.object == EM_AARCH64);
 
     if (issimple)
@@ -229,7 +229,7 @@ writetexts (const texts_t *t)
 
     keyadd (&key, made, size);
 
-    char *path = cachepath (key, "object");
+    char *path = cachepath (key, "obj");
 
     if (!cachehas (path) && !writeall (path, made, size))
         die ("cannot write %s", path);

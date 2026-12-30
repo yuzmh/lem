@@ -23,7 +23,7 @@ static const char *cachedir;
 const char *statedir;
 
 /* The folders of the cache.  */
-static const char *const kinds[] = { "object", "proof" };
+static const char *const kinds[] = { "obj", "proof" };
 
 /* How many seconds a file stays without use, and between two looks.  */
 #define mostage (14 * 24 * 3600)
@@ -74,7 +74,7 @@ void
 cacheopen (const char *folder)
 {
     cachedir = folder;
-    statedir = print ("%s/state", folder);
+    statedir = print ("%s/last", folder);
     makefolder (statedir);
 
     for (size_t i = 0; i < sizeof kinds / sizeof *kinds; i++)
@@ -120,7 +120,7 @@ cachehas (const char *path)
 void
 cacheclean (void)
 {
-    char *last = print ("%s/cleaned", cachedir);
+    char *last = print ("%s/last/clean", cachedir);
     struct stat info;
     time_t today = time (NULL);
 
@@ -188,8 +188,18 @@ setstamp (void)
                         | options.run << 24);
     keynum (&stamp, options.isdebug);
     keynum (&stamp, options.isalone);
-    keyadd (&stamp, options.cpu, strlen (options.cpu));
     keyadd (&stamp, target.name, strlen (target.name));
+
+    for (const struct setting *s = settings; s->key; s++)
+    {
+        const char *value = *valueat (s);
+
+        if (value)
+        {
+            keynum (&stamp, s->at);
+            keyadd (&stamp, value, strlen (value));
+        }
+    }
 
     if (options.root)
         keyadd (&stamp, options.root, strlen (options.root));

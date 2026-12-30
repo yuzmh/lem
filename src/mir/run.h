@@ -27,33 +27,12 @@ struct frame
     bool isglue;
 };
 
-/* Return the address or `usize` at AT, and write one there.  They have the size
+/* Return the address or length at AT, and write one there.  They have the size
    that they have in the program, so for one of 32 bits, all that a reference
-   can lead to is below 4 GB: see `room`.  */
-static inline uint64_t
-readword (const void *at)
-{
-    uint64_t n = 0;
-
-    if (target.word == 8)
-        memcpy (&n, at, 8);
-    else
-        memcpy (&n, at, 4);
-
-    return n;
-}
-
-static inline void
-writeword (void *to, uint64_t n)
-{
-    if (target.word == 8)
-        memcpy (to, &n, 8);
-    else if (n >> 32)
-        fail (running.pos, "this takes too much memory while the program is "
-                           "compiled");
-    else
-        memcpy (to, &n, 4);
-}
+   can lead to is below 4 GB: see `room`.  One of 16 bits has the numbers of its
+   addresses there, which begin behind the largest length.  */
+uint64_t readword (const void *at);
+void writeword (void *to, uint64_t n);
 
 #define addressat(at) ((char *)(uintptr_t)readword (at))
 #define writeaddress(to, at) writeword (to, (uintptr_t)(at))

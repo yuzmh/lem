@@ -21,14 +21,15 @@ struct profile
 {
     uint8_t lto;
     bool isdebug;
-    const char *cpu;
+    struct machine machine;
 };
 
 /* What a cask needs to be built for one target.  */
 struct goal
 {
     const char *name;
-    const char *cpu, *root, *run; /* Each can be NULL.  */
+    const char *root, *run; /* Each can be NULL.  */
+    struct machine machine;
 };
 
 /* What a file cask.lem says.  */
@@ -56,6 +57,11 @@ extern const char *const levels[l_max + 1];
 
 /* Return the number of TEXT in the N texts at NAMES, or -1.  */
 int oneof (const char *text, const char *const *names, int n);
+
+/* Set what KEY of X means to VALUE, and return whether there is such a key.  At
+   POS is what asks for it, or 0 for the command line.  */
+bool setmachine (struct machine *x, const char *key, const char *value,
+                 uint32_t pos);
 
 /* Return the file cask.lem in FOLDER.  */
 cask_t readcask (const char *folder);

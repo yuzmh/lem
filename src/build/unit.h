@@ -24,6 +24,8 @@ struct works
     write_t texts;
     link_t link;
     pack_t pack;
+    has_t has;
+    show_t show;
     uint32_t next;
 };
 
@@ -47,8 +49,7 @@ void *work (void *data);
 /* Divide the functions in ALL into units.  */
 void divide (nums_t *all, const inst_t *roots, uint32_t n);
 
-/* Return whether the result is one file from LLVM, and nothing is linked.  Text
-   is for people, and only the linker for ELF puts object files into one.  */
+/* Return whether the result is one file from LLVM, and nothing is linked.  */
 bool iswhole (void);
 
 /* Collect the texts of all checks in ALL.  */

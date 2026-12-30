@@ -3,7 +3,7 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#include "lem.h"
+#include "mir/run.h"
 #include <string.h>
 
 uint32_t
@@ -130,13 +130,9 @@ findaddrs (type_t t, const void *at, uint64_t base, addrs_t *addrs)
     {
         const typeinfo_t *of = T (x->of);
         addr_t l = { .at = base, .type = x->of };
-        uint64_t to = 0, n = 0;
+        uint64_t n = isfat (t) ? readword (from + target.word) : 0;
 
-        memcpy (&to, from, target.word);
-        l.to = (const void *)(uintptr_t)to;
-
-        if (isfat (t))
-            memcpy (&n, from + target.word, target.word);
+        l.to = addressat (from);
 
         /* What is behind it has a size here.  */
         if (of->kind == t_slice)
@@ -156,10 +152,7 @@ findaddrs (type_t t, const void *at, uint64_t base, addrs_t *addrs)
 
     case t_fn:
     {
-        uint64_t i = 0;
-
-        memcpy (&i, from, target.word);
-        push (addrs, (addr_t){ .at = base, .fn = i });
+        push (addrs, (addr_t){ .at = base, .fn = readword (from) });
         return;
     }
 

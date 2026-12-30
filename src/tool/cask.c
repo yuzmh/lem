@@ -142,55 +142,73 @@ setkey (cask_t *p, const char *key, char *value, uint32_t pos)
     }
 }
 
+bool
+setmachine (struct machine *x, const char *key, const char *value, uint32_t pos)
+{
+    const struct setting *s = settingfor (key);
+
+    if (!s)
+        return false;
+
+    if (!isgood (s, value))
+    {
+        const char *text = print ("`%s` is one of: %s", key,
+                                  s->choices ? s->choices : "any text");
+
+        if (pos)
+            fail (pos, "%s", text);
+
+        die ("%s", text);
+    }
+
+    *(const char **)((char *)x + s->at) = value;
+
+    return true;
+}
+
 /* Set what KEY means for a profile.  */
 static void
 setprofile (struct profile *x, const char *key, char *value, uint32_t pos)
 {
     static const char *const ltos[] = { "none", "thin", "full" };
-    int i;
 
-    switch (oneof (key, (const char *const[]){ "cpu", "lto", "debug" }, 3))
+    if (setmachine (&x->machine, key, value, pos))
+        return;
+
+    if (!strcmp (key, "debug"))
+        x->isdebug = isyes (value, pos);
+    else if (!strcmp (key, "lto"))
     {
-    case 0:
-        x->cpu = value;
-        break;
-
-    case 1:
-        i = oneof (value, ltos, 3);
+        int i = oneof (value, ltos, 3);
 
         if (i < 0)
             fail (pos, "write `none`, `thin` or `full`");
 
         x->lto = i;
-        break;
-
-    case 2:
-        x->isdebug = isyes (value, pos);
-        break;
-
-    default:
-        fail (pos, "a profile has no key `%s`; use cpu, lto or debug", key);
     }
+    else
+        fail (pos,
+              "a profile has no key `%s`; use lto, debug, or a setting "
+              "such as cpu",
+              key);
 }
 
 /* Set what KEY means for a target.  */
 static void
 setgoal (struct goal *x, const char *key, const char *value, uint32_t pos)
 {
-    switch (oneof (key, (const char *const[]){ "cpu", "root", "run" }, 3))
-    {
-    case 0:
-        x->cpu = value;
-        break;
-    case 1:
+    if (setmachine (&x->machine, key, value, pos))
+        return;
+
+    if (!strcmp (key, "root"))
         x->root = value;
-        break;
-    case 2:
+    else if (!strcmp (key, "run"))
         x->run = value;
-        break;
-    default:
-        fail (pos, "a target has no key `%s`; use cpu, root or run", key);
-    }
+    else
+        fail (pos,
+              "a target has no key `%s`; use root, run, or a setting such "
+              "as cpu",
+              key);
 }
 
 cask_t
@@ -199,14 +217,14 @@ readcask (const char *folder)
     char *path
         = strcmp (folder, ".") ? print ("%s/cask.lem", folder) : "cask.lem";
     uint32_t f = fileopen (path);
-    cask_t p
-        = { .folder = folder,
-            .version = "0.0.0",
-            .level = -1,
-            .feats = { f_default, 0 },
-            .profiles = { [l_size] = { .lto = lto_thin },
-                          [l_fast] = { .lto = lto_thin },
-                          [l_max] = { .lto = lto_full, .cpu = "native" } } };
+    cask_t p = { .folder = folder,
+                 .version = "0.0.0",
+                 .level = -1,
+                 .feats = { f_default, 0 },
+                 .profiles = { [l_size] = { .lto = lto_thin },
+                               [l_fast] = { .lto = lto_thin },
+                               [l_max] = { .lto = lto_full,
+                                           .machine = { .cpu = "native" } } } };
 
     push (&probes, path);
 

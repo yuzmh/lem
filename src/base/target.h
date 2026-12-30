@@ -22,23 +22,10 @@ extern "C"
 #endif
 
 #ifdef __GLIBC__
-#define LEM_HOST LEM_ARCH "-linux-gnu"
+#define LEM_HOST "linux/" LEM_ARCH "-gnu"
 #else
-#define LEM_HOST LEM_ARCH "-linux-musl"
+#define LEM_HOST "linux/" LEM_ARCH "-musl"
 #endif
-
-enum system
-{
-    os_linux,
-    os_windows,
-    os_macos,
-    os_ios,
-    os_freebsd,
-    os_netbsd,
-    os_openbsd,
-    os_wasi,
-    os_none
-};
 
 /* The kinds of object files.  */
 enum format
@@ -46,17 +33,19 @@ enum format
     f_elf,
     f_coff,
     f_macho,
-    f_wasm
+    f_wasm,
+    f_xcoff,
+    f_goff
 };
 
-/* One target, whose name is `arch-os` or `arch-os-abi`.  */
+/* One target, whose name is `os/arch` or `os/arch-abi`.  */
 struct target
 {
     const char *name, *triple; /* As LEM and as LLVM call it.  */
-    const char *arch, *os, *abi;
+    const char *os, *arch, *abi;
     const char *cpu, *features; /* What each such processor has.  */
     const char *calls;          /* The name of its ABI for LLVM, or "".  */
-    uint8_t system, format;
+    uint8_t format;
     uint8_t word;    /* The bytes of an address and of a `usize`.  */
     uint8_t atomic;  /* The most bytes of an atomic.  */
     uint16_t object; /* The number of the processor in ELF.  */
@@ -65,6 +54,7 @@ struct target
     bool hasroot; /* An instruction for square roots of f32 and f64.  */
     bool haslibc; /* There is a library for C.  */
     bool isunix;
+    bool iswindows, isapple;
 };
 
 typedef struct target target_t;
@@ -72,11 +62,42 @@ typedef struct target target_t;
 /* The target of this build, which is this computer at first.  */
 extern target_t target;
 
+/* What else somebody can say of the machine and the program for it.  Each is
+   NULL or a text.  */
+struct machine
+{
+    const char *cpu, *tune, *with, *without;
+    const char *abi, *floats, *code, *reloc, *system;
+    const char *stack, *script, *entry, *loader;
+};
+
+extern struct machine machine;
+
+/* The settings of `machine`.  CHOICES has all values with spaces between them,
+   or is NULL if there are others.  */
+struct setting
+{
+    const char *key, *choices, *what;
+    uint16_t at; /* Where it is in `machine`.  */
+};
+
+extern const struct setting settings[];
+
+/* Return the setting for KEY, whose end is also a NULL, or NULL.  */
+const struct setting *settingfor (const char *key);
+
+/* Return whether VALUE is good for S.  */
+bool isgood (const struct setting *s, const char *value);
+
+/* Return where the value of S is.  */
+#define valueat(s) ((const char **)((char *)&machine + (s)->at))
+
 /* Build for the target NAME, or end if there is none.  */
 void settarget (const char *name);
 
-/* Print the names of all targets.  */
-void printtargets (void);
+/* Print the names of all targets that have TEXT in them, or all if it is
+   NULL.  */
+void printtargets (const char *text);
 
 /* The most bytes that something in memory can have.  */
 #define mostsize ((uint64_t)INT64_MAX >> (64 - 8 * target.word))

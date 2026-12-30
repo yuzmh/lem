@@ -59,7 +59,6 @@ struct options
     bool istimed, ischecks, isquiet, istold;
     bool isstrict; /* Warnings are errors.  */
     unsigned jobs;
-    const char *cpu;
     const char *root;   /* The folder with the system of the target.  */
     const char *runner; /* What runs programs of the target, or NULL.  */
     nums_t defines;     /* Pairs of a name and a value, for `when`.  */
@@ -108,6 +107,10 @@ void setstamp (void);
 bool build (const inst_t *roots, uint32_t n, const char *path,
             const nums_t *libraries);
 
+/* What `has_t` and `show_t` do, with the library that knows LLVM.  */
+int cpuhas (const char *name);
+void cpulist (bool iscpus);
+
 /* What emit offers.  */
 
 /* The texts of one function among those of all: SIZE bytes from AT on, of which
@@ -148,6 +151,12 @@ typedef void (*emit_t) (const unit_t *u, char **bytes, size_t *size);
 
 /* Make an object file with only TEXTS, as `emit_t` does.  */
 typedef void (*write_t) (const texts_t *texts, char **bytes, size_t *size);
+
+/* Return whether the processor has the feature NAME, or -1 if there is none. */
+typedef int (*has_t) (const char *name);
+
+/* Print the processors of the target, or its features.  */
+typedef void (*show_t) (bool iscpus);
 
 /* Run the linker with these arguments.  */
 typedef bool (*link_t) (const char *const *args, size_t n);
