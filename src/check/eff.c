@@ -20,12 +20,21 @@ isoutside (const mir_t *m, uint32_t place)
     return false;
 }
 
-/* Return what function I does itself, and add those it calls.  */
+/* A call: the function it is in, and the one it is of.  */
+struct edge
+{
+    inst_t from, to;
+};
+
+typedef vec (struct edge) edges_t;
+
+/* Return what function I does itself, and add its calls to CALLS.  */
 static uint8_t
-owneffects (inst_t i)
+owneffects (inst_t i, edges_t *calls)
 {
     const mir_t *m = F (i)->mir;
     uint8_t all = 0;
+    inst_t last = 0;
 
     for (uint32_t k = 0; k < m->order.n; k++)
     {
@@ -41,8 +50,10 @@ owneffects (inst_t i)
             if (s->dst && isoutside (m, s->dst))
                 all |= ef_write;
 
-            if (s->fn)
-                all |= F (s->fn)->effects;
+            if (s->fn && s->fn != last)
+                push (calls, (struct edge){ i, last = s->fn });
+            else if (s->fn)
+                continue;
             else if (s->kind == s_call || s->kind == s_asm)
                 all |= ef_all;
             else if (s->kind == s_atomic)
@@ -111,19 +122,28 @@ promises (inst_t i)
 void
 effects (void)
 {
+    edges_t calls = { 0 };
+
+    /* Functions mostly have larger numbers than those that call them.  */
+    for (inst_t i = insts.n; i-- > 1;)
+        if (F (i)->state == st_done && F (i)->mir)
+            F (i)->effects |= owneffects (i, &calls);
+
     for (bool isnew = true; isnew;)
     {
         isnew = false;
 
-        for (inst_t i = insts.n; i-- > 1;)
-            if (F (i)->state == st_done && F (i)->mir)
-            {
-                uint8_t all = owneffects (i);
+        for (uint32_t k = 0; k < calls.n; k++)
+        {
+            instinfo_t *f = F (calls.at[k].from);
+            uint8_t all = f->effects | F (calls.at[k].to)->effects;
 
-                isnew |= all != F (i)->effects;
-                F (i)->effects = all;
-            }
+            isnew |= all != f->effects;
+            f->effects = all;
+        }
     }
+
+    vecdrop (&calls);
 
     for (inst_t i = 1; i < insts.n; i++)
         if (F (i)->state == st_done && F (i)->mir)

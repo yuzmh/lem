@@ -60,7 +60,8 @@ target_include_directories(lem PRIVATE src ${LEM_Z3_INCLUDE})
 target_compile_definitions(lem PRIVATE _GNU_SOURCE LEM_LLVM="${LEM_LLVM_FILE}"
                            LEM_STD="${LEM_STD}")
 target_link_libraries(lem PRIVATE m ${CMAKE_DL_LIBS})
-set_target_properties(lem PROPERTIES ENABLE_EXPORTS ON)
+set_target_properties(lem PROPERTIES ENABLE_EXPORTS ON
+                      INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
 
 # The compiler looks for the standard casks beside it first.
 file(CREATE_LINK "${PROJECT_SOURCE_DIR}/std" "${CMAKE_BINARY_DIR}/std" SYMBOLIC)

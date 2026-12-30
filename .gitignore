@@ -11,3 +11,6 @@ __pycache__/
 /.vscode/
 /.lem/
 /out/
+
+# Worktrees and settings of tools
+/.claude/

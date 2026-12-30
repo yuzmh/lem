@@ -49,6 +49,21 @@ static _Thread_local struct
 /* The bytes that an arena grows by.  */
 #define chunk ((size_t)1 << 20)
 
+/* Return SIZE new bytes of zeros from the system, whose pages are there at once
+   if ISREADY.  */
+static void *
+fresh (size_t size, bool isready)
+{
+    void *at = mmap (NULL, size, PROT_READ | PROT_WRITE,
+                     MAP_PRIVATE | MAP_ANONYMOUS | (isready ? MAP_POPULATE : 0),
+                     -1, 0);
+
+    if (at == MAP_FAILED)
+        die ("there is no memory");
+
+    return at;
+}
+
 void *
 take (size_t size)
 {
@@ -58,13 +73,13 @@ take (size_t size)
     {
         /* A large block gets its own memory, and the rest stays in use.  */
         bool isalone = size > chunk / 4;
-        char *at = calloc (1, isalone ? size : chunk);
-
-        if (!at)
-            die ("there is no memory");
 
         if (isalone)
-            return at;
+            return fresh (size, false);
+
+        /* All of a chunk is used soon, so its pages come at once.  The first
+           one is for small programs, which would wait for them.  */
+        char *at = fresh (chunk, arena.next != NULL);
 
         arena.next = at;
         arena.left = chunk;

@@ -15,12 +15,14 @@
 struct phi
 {
     uint32_t block, local, list;
+    uint32_t next; /* The next one of this block, plus 1.  */
 };
 
 struct version
 {
     mir_t *m;
     uint32_t nold;   /* The locals from before.  */
+    bool *ismany;    /* They are set in several places.  */
     map_t last;      /* The value of a local at the end of a block.  */
     map_t first;     /* The same at its start, plus 1.  */
     uint32_t *now;   /* The value in this block, */
@@ -33,11 +35,13 @@ struct version
 
 #define pair(b, l) ((uint64_t)(b) << 32 | (l))
 
-/* Return whether the local L gets values.  */
+/* Return whether the local L gets new values.  One that is only set once, or a
+   parameter that never is, has the same value wherever it has one, as own.c
+   found that nothing reads it before.  Most locals are like that.  */
 static bool
 isvalue (const struct version *v, uint32_t l)
 {
-    return l < v->nold && v->m->locals.at[l].isvalue;
+    return l < v->nold && v->ismany[l];
 }
 
 /* Return a new value for the local L.  */
@@ -97,7 +101,7 @@ atstart (struct version *v, uint32_t b, uint32_t l)
     for (uint32_t i = 0; i < 2 * n; i++)
         push (&m->lists, 0);
 
-    push (&v->phis, (struct phi){ b, x, list });
+    push (&v->phis, (struct phi){ b, x, list, 0 });
 
     for (uint32_t i = 0; i < n; i++)
     {
@@ -297,6 +301,7 @@ ssa (mir_t *m)
 {
     struct version v = { .m = m, .nold = m->locals.n };
 
+    v.ismany = zeros (v.nold, sizeof *v.ismany);
     v.now = zeros (v.nold, sizeof *v.now);
     v.since = zeros (v.nold, sizeof *v.since);
 
@@ -307,6 +312,28 @@ ssa (mir_t *m)
         l->isvalue = i && !l->isborrowed && isscalar (l->type);
         push (&v.same, 0);
         push (&v.old, i);
+
+        /* SINCE counts how often each is set, at first.  */
+        v.since[i] = l->isparam;
+    }
+
+    for (uint32_t i = 0; i < m->order.n; i++)
+    {
+        const block_t *b = m->blocks.at + m->order.at[i];
+
+        for (uint32_t k = 0; k < b->stmts.n; k++)
+        {
+            const place_t *p = m->places.at + b->stmts.at[k].dst;
+
+            if (b->stmts.at[k].dst && !p->n)
+                v.since[p->local]++;
+        }
+    }
+
+    for (uint32_t i = 0; i < v.nold; i++)
+    {
+        v.ismany[i] = m->locals.at[i].isvalue && v.since[i] != 1;
+        v.since[i] = 0;
     }
 
     /* First each statement sets a new value, and then all find the values that
@@ -396,42 +423,51 @@ ssa (mir_t *m)
     joinphis (&v);
 
     /* Write the phis before the statements of their blocks.  */
+    uint32_t *first = zeros (m->blocks.n, sizeof *first);
+
+    for (uint32_t k = v.phis.n; k-- > 0;)
+        if (!v.same.at[v.phis.at[k].local])
+        {
+            v.phis.at[k].next = first[v.phis.at[k].block];
+            first[v.phis.at[k].block] = k + 1;
+        }
+
     for (uint32_t i = 0; i < m->order.n; i++)
     {
         uint32_t number = m->order.at[i];
-        block_t *b = m->blocks.at + number, new = *b;
+        block_t *b = m->blocks.at + number;
+        uint32_t n = 0;
 
-        new.stmts.at = NULL;
-        new.stmts.n = new.stmts.cap = 0;
+        if (first[number])
+        {
+            block_t new = *b;
 
-        if (b->from.n > 1)
-            for (uint32_t k = 0; k < v.phis.n; k++)
-                if (v.phis.at[k].block == number
-                    && !v.same.at[v.phis.at[k].local])
-                    push (&new.stmts,
-                          (stmt_t){ .kind = s_phi,
-                                    .dst = addplace (m, v.phis.at[k].local),
-                                    .list = v.phis.at[k].list });
+            new.stmts.at = NULL;
+            new.stmts.n = new.stmts.cap = 0;
+
+            for (uint32_t k = first[number]; k; k = v.phis.at[k - 1].next)
+                push (&new.stmts,
+                      (stmt_t){ .kind = s_phi,
+                                .dst = addplace (m, v.phis.at[k - 1].local),
+                                .list = v.phis.at[k - 1].list });
+
+            for (uint32_t k = 0; k < b->stmts.n; k++)
+                push (&new.stmts, b->stmts.at[k]);
+
+            vecdrop (&b->stmts);
+            *b = new;
+        }
 
         for (uint32_t k = 0; k < b->stmts.n; k++)
             if (b->stmts.at[k].kind != s_none)
-                push (&new.stmts, b->stmts.at[k]);
+            {
+                stmt_t *s = b->stmts.at + n++;
 
-        vecdrop (&b->stmts);
-        *b = new;
+                *s = b->stmts.at[k];
+                eachopnd (m, s, resolvecopy, &v);
+            }
 
-        for (uint32_t k = 0; k < b->stmts.n; k++)
-        {
-            stmt_t *s = b->stmts.at + k;
-
-            eachopnd (m, s, resolvecopy, &v);
-
-            if (s->place)
-                resolveplace (&v, s->place);
-
-            if (s->dst)
-                resolveplace (&v, s->dst);
-        }
+        b->stmts.n = n;
 
         resolvecopy (m, &b->cond, &v);
     }
@@ -439,6 +475,8 @@ ssa (mir_t *m)
     for (uint32_t i = 0; i < m->places.n; i++)
         resolveplace (&v, i);
 
+    done (first);
+    done (v.ismany);
     done (v.now);
     done (v.since);
     vecdrop (&v.phis);
