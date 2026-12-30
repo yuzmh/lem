@@ -1,11 +1,22 @@
 // Values that borrow, stored behind references for longer than they live.
 
-struct List { r: &u32, n: u32 }
+struct List {
+    r: &u32,
+    n: u32,
+}
 
 impl List {
-    fn put(&mut self, r: &u32) { self.r = r; }
-    fn first(&self) -> &u32 { self.r }
-    fn number(&self) -> &u32 { &self.n }
+    fn put(&mut self, r: &u32) {
+        self.r = r;
+    }
+
+    fn first(&self) -> &u32 {
+        self.r
+    }
+
+    fn number(&self) -> &u32 {
+        &self.n
+    }
 }
 
 fn short() {
@@ -55,8 +66,13 @@ fn local(l: &mut List) {
     l.r = &x;
 } //! `x` cannot end here
 
-fn through(l: &mut List, r: &u32) { twice(l, r); }
-fn twice(l: &mut List, r: &u32) { l.put(r); }
+fn through(l: &mut List, r: &u32) {
+    twice(l, r);
+}
+
+fn twice(l: &mut List, r: &u32) {
+    l.put(r);
+}
 
 fn far() {
     let y = 1u32;
@@ -70,7 +86,9 @@ fn far() {
     assert!(*l.r == 2);
 }
 
-struct Holder { l: &mut List }
+struct Holder {
+    l: &mut List,
+}
 
 fn inside() {
     let y = 1u32;
@@ -86,7 +104,13 @@ fn inside() {
 }
 
 // A function that calls itself may do all that its types allow.
-fn again(l: &mut List, r: &u32, n: u32) { if n > 0 { again(l, r, n - 1); } else { l.r = r; } }
+fn again(l: &mut List, r: &u32, n: u32) {
+    if n > 0 {
+        again(l, r, n - 1);
+    } else {
+        l.r = r;
+    }
+}
 
 fn recursive() {
     let y = 1u32;
@@ -103,7 +127,10 @@ fn recursive() {
 fn pointer(at: *mut &u32, l: &mut List) {
     let x = 2u32;
 
-    #[unsafe(mem)] { *at = &x; }
+    #[unsafe(mem)]
+    {
+        *at = &x;
+    }
 } //! `x` cannot end here
 
 fn swapped(a: &mut &u32, b: &mut &u32) {

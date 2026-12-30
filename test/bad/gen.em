@@ -20,10 +20,16 @@ fn gives() -> gen<&u32> {
 }
 
 fn twice(a: &mut u32) -> gen<&mut u32> {
-    loop { yield a; } //! because it is borrowed with &mut
+    loop {
+        yield a; //! because it is borrowed with &mut
+    }
 }
 
-fn count(n: u32) -> gen<u32> { for i in 0..n { yield i; } }
+fn count(n: u32) -> gen<u32> {
+    for i in 0..n {
+        yield i;
+    }
+}
 
 fn outlives() -> gen<u32> {
     let a = 1u32;
@@ -32,7 +38,11 @@ fn outlives() -> gen<u32> {
     yield true; //! expected `u32`
 }
 
-fn above(a: &[u32]) -> gen<u32> { for x in a { yield *x; } }
+fn above(a: &[u32]) -> gen<u32> {
+    for x in a {
+        yield *x;
+    }
+}
 
 fn changed() {
     let mut a = [1u32, 2];
@@ -48,7 +58,9 @@ fn fixed() {
     g.next(); //! is not `mut`
 }
 
-fn plain() { yield 1; } //! only a function that returns `gen<T>` can yield
+fn plain() {
+    yield 1; //! only a function that returns `gen<T>` can yield
+}
 
 fn copied() {
     let g = count(1);

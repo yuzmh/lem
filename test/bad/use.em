@@ -6,11 +6,7 @@ mod shapes {
     fn hidden() {}
 }
 
-use shapes::{
-    cube,
-    hidden, //! is private
-    sphere, //! there is no `sphere`
-};
+use shapes::{cube, hidden, sphere}; //! there is no `sphere`
 
 fn main() {
     cube();

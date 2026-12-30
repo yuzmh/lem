@@ -1,10 +1,14 @@
 // Code that depends on what it is built for.
 
 #[when(os == "linux" && !(arch == "other"))]
-fn which() -> u32 { 1 }
+fn which() -> u32 {
+    1
+}
 
 #[when(os != "linux")]
-fn which() -> u32 { 2 }
+fn which() -> u32 {
+    2
+}
 
 struct Pair {
     a: u32,
@@ -22,7 +26,12 @@ enum Kind {
 
 #[test]
 fn whens() {
-    let x = Pair { a: 1, #[when(missing)] b: 0, c: 2 };
+    let x = Pair {
+        a: 1,
+        #[when(missing)]
+        b: 0,
+        c: 2,
+    };
     let mut n = which();
 
     #[when(missing)]

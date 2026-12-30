@@ -48,5 +48,9 @@ fn sum(r: range<u32>) -> u64 {
 fn main() -> i32 {
     let n = sum(0..100);
 
-    if n == 4950 && square(9) == 81 && div(10, 3) == 3 { 0 } else { 1 }
+    if n == 4950 && square(9) == 81 && div(10, 3) == 3 {
+        0
+    } else {
+        1
+    }
 }

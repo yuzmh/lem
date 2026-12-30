@@ -6,8 +6,8 @@ SPDX-License-Identifier: MIT
     check.py LEM run FILE    compile FILE, and run its functions with #[test]
     check.py LEM fast FILE   the same, with -o:fast
     check.py LEM bad FILE    check that the errors of FILE are where they belong
-
     check.py LEM doc FILE    compile the examples of a page, and run their tests
+    check.py LEM cask PATH   check a copy of a cask, and run its tests, optimized and not
 
 In a file for `bad`, a comment `//! text` stands behind each line with an error, and the
 error has this text. There must be no other errors.
@@ -15,6 +15,7 @@ error has this text. There must be no other errors.
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -87,6 +88,23 @@ def doc(lem, file):
     return status
 
 
+def cask(lem, path):
+    with tempfile.TemporaryDirectory() as folder:
+        copy = os.path.join(folder, os.path.basename(path))
+        shutil.copytree(path, copy, ignore=shutil.ignore_patterns(".lem", "out"))
+
+        for args in ["check", "-w"], ["test"], ["test", "-o:fast"]:
+            done = subprocess.run(
+                [lem, *args], cwd=copy, capture_output=True, text=True, timeout=100
+            )
+            print(done.stdout + done.stderr)
+
+            if done.returncode:
+                return 1
+
+    return 0
+
+
 lem, how, file = os.path.abspath(sys.argv[1]), sys.argv[2], os.path.abspath(sys.argv[3])
 os.environ.setdefault("ASAN_OPTIONS", "detect_leaks=0:use_sigaltstack=0")
 
@@ -94,5 +112,7 @@ if how == "bad":
     sys.exit(bad(lem, file))
 elif how == "doc":
     sys.exit(doc(lem, file))
+elif how == "cask":
+    sys.exit(cask(lem, file))
 else:
     sys.exit(run(lem, file, *["-o:fast"] * (how == "fast")))

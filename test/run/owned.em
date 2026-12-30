@@ -35,19 +35,25 @@ struct Tick {
 
 impl Drop for Tick {
     fn drop(&mut self) {
-        #[unsafe(mem)] {
+        #[unsafe(mem)]
+        {
             *self.to = *self.to *% 10 +% self.by;
         }
     }
 }
 
 fn tick(to: &mut u32, by: u32) -> Tick {
-    Tick { to: to as *mut u32, by }
+    Tick {
+        to: to as *mut u32,
+        by,
+    }
 }
 
 fn eat(t: Tick) {}
 
-fn give(t: Tick) -> Tick { t }
+fn give(t: Tick) -> Tick {
+    t
+}
 
 struct Two {
     a: Tick,
@@ -64,41 +70,56 @@ struct Vec<T> {
 
 impl Vec<T> {
     fn new() -> Self {
-        Self { at: 0usize as *mut T, len: 0, cap: 0 }
+        Self {
+            at: 0usize as *mut T,
+            len: 0,
+            cap: 0,
+        }
     }
 
     fn push(&mut self, x: T) {
         if self.len == self.cap {
             let cap = if self.cap == 0 { 4 } else { self.cap * 2 };
-            let at = #[unsafe(ffi)] malloc(cap * size_of::<T>()) as *mut T;
+            let at = #[unsafe(ffi)]
+            malloc(cap * size_of::<T>()) as *mut T;
 
             for i in 0..self.len {
-                #[unsafe(mem)] at.at(i).write(self.at.at(i).read());
+                #[unsafe(mem)]
+                at.at(i).write(self.at.at(i).read());
             }
 
-            #[unsafe(ffi)] free(self.at as *mut u8);
+            #[unsafe(ffi)]
+            free(self.at as *mut u8);
             self.cap = cap;
             self.at = at;
         }
 
-        #[unsafe(mem)] self.at.at(self.len).write(x);
+        #[unsafe(mem)]
+        self.at.at(self.len).write(x);
         self.len += 1;
     }
 
     fn pop(&mut self) -> Option<T> {
-        if self.len == 0 { return None; }
+        if self.len == 0 {
+            return None;
+        }
 
         self.len -= 1;
-        Some(#[unsafe(mem)] self.at.at(self.len).read())
+        Some(
+            #[unsafe(mem)]
+            self.at.at(self.len).read(),
+        )
     }
 
     fn all(&self) -> &[T] {
-        #[unsafe(mem)] slice_of(self.at as *const T, self.len)
+        #[unsafe(mem)]
+        slice_of(self.at as *const T, self.len)
     }
 
     fn get(&mut self, i: usize) -> &mut T {
         assert!(i < self.len);
-        #[unsafe(mem)] &mut *self.at.at(i)
+        #[unsafe(mem)]
+        &mut *self.at.at(i)
     }
 }
 
@@ -106,7 +127,8 @@ impl Drop for Vec<T> {
     fn drop(&mut self) {
         while let Some(x) = self.pop() {}
 
-        #[unsafe(ffi)] free(self.at as *mut u8);
+        #[unsafe(ffi)]
+        free(self.at as *mut u8);
     }
 }
 
@@ -144,7 +166,9 @@ fn sometimes() {
     for i in 0..3 {
         let a = tick(&mut n, i + 1);
 
-        if i == 1 { eat(give(a)); }
+        if i == 1 {
+            eat(give(a));
+        }
     }
 
     assert!(n == 123);
@@ -169,7 +193,10 @@ fn apart() {
     let mut n = 0;
 
     {
-        let two = Two { a: tick(&mut n, 1), b: tick(&mut n, 2) };
+        let two = Two {
+            a: tick(&mut n, 1),
+            b: tick(&mut n, 2),
+        };
         let Two { a, .. } = two;
 
         assert!(n == 2);
@@ -192,7 +219,9 @@ fn early() {
 fn leave_early(n: &mut u32, now: bool) {
     let a = tick(n, 1);
 
-    if now { return; }
+    if now {
+        return;
+    }
 
     let b = tick(n, 2);
 }
@@ -237,7 +266,11 @@ fn many() {
 }
 
 fn first(a: &[u32], b: &[u32]) -> &[u32] {
-    if a.len() > b.len() { a } else { b }
+    if a.len() > b.len() {
+        a
+    } else {
+        b
+    }
 }
 
 fn head(v: &mut Vec<u32>) -> &mut u32 {
@@ -266,7 +299,11 @@ fn lent() {
 }
 
 fn half(n: u32) -> Option<u32> {
-    if n % 2 == 0 { Some(n / 2) } else { None }
+    if n % 2 == 0 {
+        Some(n / 2)
+    } else {
+        None
+    }
 }
 
 fn quarter(n: u32) -> Option<u32> {
@@ -280,7 +317,11 @@ fn trying() {
 }
 
 fn ticking(n: &mut u32, good: bool) -> Option<Tick> {
-    if good { Some(tick(n, 7)) } else { None }
+    if good {
+        Some(tick(n, 7))
+    } else {
+        None
+    }
 }
 
 fn both(n: &mut u32, good: bool) -> Option<u32> {
@@ -301,11 +342,15 @@ fn tryingdrops() {
     assert!(n == 7);
 }
 
-struct Count { n: u32 }
+struct Count {
+    n: u32,
+}
 
 impl Iter for Count {
     fn next(&mut self) -> Option<u32> {
-        if self.n == 5 { return None; }
+        if self.n == 5 {
+            return None;
+        }
 
         self.n += 1;
         Some(self.n)

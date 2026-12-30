@@ -9,14 +9,22 @@ fn order(a: &atomic<u32>) {
 
 fn large(a: &atomic<u128>) {} //! an atomic is an integer of up to 64 bits
 
-fn flag(a: &atomic<bool>) { a.add(true); } //! has no function `add`
+fn flag(a: &atomic<bool>) {
+    a.add(true); //! has no function `add`
+}
 
 #[pure] //! may change memory of others
-fn quiet(a: &atomic<u32>) -> u32 { a.load() }
+fn quiet(a: &atomic<u32>) -> u32 {
+    a.load()
+}
 
-fn nop() { asm!("nop"); } //! assembly needs `#[unsafe(asm)]`
+fn nop() {
+    asm!("nop"); //! assembly needs `#[unsafe(asm)]`
+}
 
-fn copied(a: &atomic<u32>) { let b = *a; } //! cannot be moved out
+fn copied(a: &atomic<u32>) {
+    let b = *a; //! cannot be moved out
+}
 
 fn chosen(x: u32) {
     #[unsafe(asm)]

@@ -1,20 +1,46 @@
 // References that would outlive or disturb what they point to.
 
-struct Box { at: *mut u32 }
+struct Box {
+    at: *mut u32,
+}
 
-impl Drop for Box { fn drop(&mut self) {} }
+impl Drop for Box {
+    fn drop(&mut self) {}
+}
 
-struct Holder { r: &u32 }
+struct Holder {
+    r: &u32,
+}
 
-enum Option<T> { Some(T), None }
+enum Option<T> {
+    Some(T),
+    None,
+}
 
 fn eat(b: Box) {}
-fn pick(a: &u32, b: &u32) -> &u32 { if *a > *b { a } else { b } }
-fn second(a: &u32, b: &u32) -> &u32 { b }
-fn grow(v: &mut [u32; 4]) -> &mut u32 { &mut v[0] }
+fn pick(a: &u32, b: &u32) -> &u32 {
+    if *a > *b {
+        a
+    } else {
+        b
+    }
+}
+
+fn second(a: &u32, b: &u32) -> &u32 {
+    b
+}
+
+fn grow(v: &mut [u32; 4]) -> &mut u32 {
+    &mut v[0]
+}
+
 fn two(a: &mut u32, b: &mut u32) {}
 fn mixed(a: &mut u32, b: &u32) {}
-fn new() -> Box { Box { at: 0usize as *mut u32 } }
+fn new() -> Box {
+    Box {
+        at: 0usize as *mut u32,
+    }
+}
 
 fn dangling() {
     let r;
@@ -116,7 +142,10 @@ fn in_enum() {
 
     x = 2; //! `x` cannot change
 
-    match o { Some(r) => assert!(*r == 1), None => {} }
+    match o {
+        Some(r) => assert!(*r == 1),
+        None => {},
+    }
 }
 
 fn in_loop() {
@@ -155,8 +184,8 @@ fn matched() {
         Some(x) => {
             o = Option::None; //! `o` cannot change
             *x = 2;
-        }
-        None => {}
+        },
+        None => {},
     }
 }
 

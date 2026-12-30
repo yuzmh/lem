@@ -17,12 +17,14 @@ mod shapes {
 }
 
 mod all {
-    pub use shapes::{cube, flat::{self, circle as disk}};
+    pub use shapes::{
+        cube,
+        flat::{self, circle as disk},
+    };
 }
 
 use all::{
-    cube,
-    disk,
+    cube, disk,
     flat::{self as plane, square},
 };
 

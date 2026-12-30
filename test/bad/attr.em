@@ -10,7 +10,9 @@ fn b() {}
 fn c() {}
 
 #[align(3)] //! a power of two up to 4096
-struct D { n: u8 }
+struct D {
+    n: u8,
+}
 
 fn e(n: u32) {
     #[unroll(2)] //! `unroll` has no meaning here
@@ -18,14 +20,21 @@ fn e(n: u32) {
 }
 
 #[packed]
-struct F { a: u8, b: u32 }
+struct F {
+    a: u8,
+    b: u32,
+}
 
-fn g(f: &F) -> &u32 { &f.b } //! may have any address
+fn g(f: &F) -> &u32 {
+    &f.b //! may have any address
+}
 
 #[target(avx2)]
 fn h() {}
 
-fn i() { h(); } //! calling `h` needs `#[unsafe(asm)]`
+fn i() {
+    h(); //! calling `h` needs `#[unsafe(asm)]`
+}
 
 #[deny(unused)]
 fn j() {
@@ -33,10 +42,16 @@ fn j() {
 }
 
 #[repr(u8)]
-enum K { One = 300 } //! does not fit
+enum K {
+    One = 300, //! does not fit
+}
 
 #[repr(rust)] //! `repr` has `c`
-enum L { One }
+enum L {
+    One,
+}
 
 #[repr(align(8))] //! a struct has `repr(c)`
-struct Aligned { x: u8 }
+struct Aligned {
+    x: u8,
+}

@@ -1,15 +1,29 @@
 // Values that are gone, or not there yet.
 
-struct Box { at: *mut u32 }
+struct Box {
+    at: *mut u32,
+}
 
-impl Drop for Box { fn drop(&mut self) {} }
+impl Drop for Box {
+    fn drop(&mut self) {}
+}
 
-struct Pair { a: Box, b: Box }
+struct Pair {
+    a: Box,
+    b: Box,
+}
 
-enum Option<T> { Some(T), None }
+enum Option<T> {
+    Some(T),
+    None,
+}
 
 fn eat(b: Box) {}
-fn new() -> Box { Box { at: 0usize as *mut u32 } }
+fn new() -> Box {
+    Box {
+        at: 0usize as *mut u32,
+    }
+}
 
 fn again() {
     let b = new();
@@ -21,7 +35,9 @@ fn again() {
 fn maybe(c: bool) {
     let b = new();
 
-    if c { eat(b); }
+    if c {
+        eat(b);
+    }
 
     eat(b); //! `b` may have been moved before
 }
@@ -51,7 +67,9 @@ fn element() {
 fn unset(c: bool) -> u32 {
     let x: u32;
 
-    if c { x = 1; }
+    if c {
+        x = 1;
+    }
 
     x //! `x` may have no value here
 }
@@ -83,7 +101,7 @@ fn shared(x: &u32) {
     *x = 1; //! `x` is not mutable
 }
 
-fn nested(x: & &mut u32) {
+fn nested(x: &&mut u32) {
     **x = 1; //! `x` is not mutable
 }
 
@@ -91,13 +109,85 @@ fn taken_apart() {
     let Box { at } = new();
     let o = Option::Some(new());
 
-    match o { Some(b) => eat(b), None => {} }
-    match o { Some(b) => eat(b), None => {} } //! `o` may have been moved before
+    match o {
+        Some(b) => eat(b),
+        None => {},
+    }
+    match o {
+        Some(b) => eat(b), //! `o` may have been moved before
+        None => {},
+    }
 }
 
 fn guarded(o: Option<Box>) {
     match o {
         Some(b) if true => eat(b), //! an arm with a condition cannot move
-        _ => {}
+        _ => {},
+    }
+}
+
+mod break_uninit {
+    fn f(c: bool) -> u32 {
+        let x: u32;
+        loop {
+            if c {
+                break;
+            }
+            x = 1;
+            break;
+        }
+        x //! `x` may have no value here
+    }
+}
+
+mod move_loop_break {
+    fn e(b: Box) {}
+    fn f(c: bool) {
+        let b = new();
+        loop {
+            e(b); //! `b` may have been moved before
+            if c {
+                break;
+            }
+        }
+    }
+}
+
+mod deref_box_partial {
+    struct T {
+        b: Box,
+        n: u32,
+    }
+
+    fn e(b: Box) {}
+    fn f() {
+        let t = T { b: new(), n: 1 };
+        let T { b, .. } = t;
+        e(b);
+        let u = t.n; //! `t` has no value here
+        let v = &t;
+        let w = v.b.at;
+    }
+}
+
+mod move_behind {
+    struct M {
+        b: Box,
+    }
+
+    fn e(b: Box) {}
+    fn f(m: &M) {
+        let M { b } = *m; //! a `move_behind::M` cannot be moved out of what contains it
+        e(b);
+    }
+}
+
+mod move_behind2 {
+    fn e(b: Box) {}
+    fn f(m: &Option<Box>) {
+        match *m {
+            Some(b) => e(b), //! cannot be moved out of what contains it
+            None => {},
+        }
     }
 }

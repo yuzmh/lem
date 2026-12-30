@@ -36,7 +36,22 @@ foreach(file "${PROJECT_SOURCE_DIR}/README.md" ${PAGES})
   endif()
 endforeach()
 
-lem_test(project "${CMAKE_CURRENT_SOURCE_DIR}/project.py" $<TARGET_FILE:lem>)
+# Each case of project.py.
+file(STRINGS project.py lines REGEX "^def [a-z]+\\(\\):")
+
+foreach(line ${lines})
+  string(REGEX REPLACE "def ([a-z]+).*" "\\1" name "${line}")
+  lem_test(project.${name} "${CMAKE_CURRENT_SOURCE_DIR}/project.py" $<TARGET_FILE:lem> ${name})
+endforeach()
+
+foreach(name objects programs)
+  lem_test(target.${name} "${CMAKE_CURRENT_SOURCE_DIR}/target.py" $<TARGET_FILE:lem> ${name})
+endforeach()
+
+# The standard casks.
+foreach(name core alloc)
+  lem_test(std.${name} ${CHECK} cask "${PROJECT_SOURCE_DIR}/std/${name}")
+endforeach()
 
 # A few programs made at random; fuzz.py says how to run more.
 set(FUZZ "${CMAKE_CURRENT_SOURCE_DIR}/fuzz.py" $<TARGET_FILE:lem>)

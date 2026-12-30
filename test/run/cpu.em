@@ -3,7 +3,9 @@
 static COUNT: atomic<u32> = atomic::new(0);
 static OTHER: atomic<u32> = atomic::new(0);
 
-fn next() -> u32 { COUNT.add(1) }
+fn next() -> u32 {
+    COUNT.add(1)
+}
 
 #[test]
 fn counting() {
@@ -15,14 +17,23 @@ fn counting() {
     assert!(OTHER.load() == 0);
 }
 
-struct Lock { taken: atomic<bool> }
-
-impl Lock {
-    fn enter(&self) { while self.taken.swap(true, acquire) {} }
-    fn leave(&self) { self.taken.store(false, release); }
+struct Lock {
+    taken: atomic<bool>,
 }
 
-static LOCK: Lock = Lock { taken: atomic::new(false) };
+impl Lock {
+    fn enter(&self) {
+        while self.taken.swap(true, acquire) {}
+    }
+
+    fn leave(&self) {
+        self.taken.store(false, release);
+    }
+}
+
+static LOCK: Lock = Lock {
+    taken: atomic::new(false),
+};
 
 #[test]
 fn locks() {
