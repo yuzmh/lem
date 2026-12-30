@@ -1,21 +1,37 @@
 // Copies of values, and values to begin with.
 
+use derive::names;
+
 // Values of this type are copied, and not moved. Only a derive gives it.
 #[copy]
 pub trait Copy {}
 
-pub trait Clone { fn clone(&self) -> Self; }
-pub trait Default { fn default() -> Self; }
+pub trait Clone {
+    fn clone(&self) -> Self;
+}
 
-use derive::names;
+pub trait Default {
+    fn default() -> Self;
+}
 
-impl Clone for copy { const fn clone(&self) -> Self { *self } }
+impl Clone for copy {
+    const fn clone(&self) -> Self {
+        *self
+    }
+}
 
-impl Default for Option<T> { const fn default() -> Self { None } }
+impl Default for [T; N] {
+    const fn default() -> Self {
+        [T::default(); N]
+    }
+}
 
-impl Default for [T; N] { const fn default() -> Self { [T::default(); N] } }
-
-impl Default for scalar { const fn default() -> Self { #[unsafe(mem)] zero::<Self>() } }
+impl Default for scalar {
+    const fn default() -> Self {
+        #[unsafe(mem)]
+        zero::<Self>()
+    }
+}
 
 pub macro Clone(item: Item) -> Items {
     let mut arms = quote {};
@@ -32,19 +48,34 @@ pub macro Clone(item: Item) -> Items {
                 values = values + quote { ${ident(x.field(k).name())}: ${ident("a", k)}.clone() };
             }
 
-            arms = arms + if x.count() == 0 {
-                quote { Self::$name => Self::$name }
-            } else {
-                quote { Self::$name { ${names(x, "a")} } => Self::$name { $values } }
-            };
+            arms = arms
+                + if x.count() == 0 {
+                    quote { Self::$name => Self::$name }
+                } else {
+                    quote { Self::$name { ${names(x, "a")} } => Self::$name { $values } }
+                };
         } else {
             all = all + quote { $name: self.$name.clone() };
         }
     }
 
-    let body = if item.isenum() { quote { match self { $arms } } } else { quote { Self { $all } } };
+    let body = if item.isenum() {
+        quote {
+            match self {
+                $arms
+            }
+        }
+    } else {
+        quote { Self { $all } }
+    };
 
-    quote { impl Clone for ${item.type()} { fn clone(&self) -> Self { $body } } }
+    quote {
+        impl Clone for ${item.type()} {
+            fn clone(&self) -> Self {
+                $body
+            }
+        }
+    }
 }
 
 pub macro Default(item: Item) -> Items {
@@ -54,7 +85,9 @@ pub macro Default(item: Item) -> Items {
 
     if item.isenum() {
         // The first variant is the one to begin with.
-        if item.count() == 0 { error("an enum without variants has no value"); }
+        if item.count() == 0 {
+            error("an enum without variants has no value");
+        }
 
         from = item.field(0);
         path = quote { Self::${ident(from.name())} };
@@ -66,7 +99,17 @@ pub macro Default(item: Item) -> Items {
         all = all + quote { ${ident(f.name())}: ${f.type()}::default() };
     }
 
-    let body = if from.count() == 0 { path } else { quote { $path { $all } } };
+    let body = if from.count() == 0 {
+        path
+    } else {
+        quote { $path { $all } }
+    };
 
-    quote { impl Default for ${item.type()} { fn default() -> Self { $body } } }
+    quote {
+        impl Default for ${item.type()} {
+            fn default() -> Self {
+                $body
+            }
+        }
+    }
 }

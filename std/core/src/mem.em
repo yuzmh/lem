@@ -2,17 +2,22 @@
 
 // The end of a value: its function runs when the value has no owner any more.
 #[drop]
-pub trait Drop { fn drop(&mut self); }
+pub trait Drop {
+    fn drop(&mut self);
+}
 
-// The bytes of a `T`, and what its address is a multiple of.
+// The bytes of a `T`.
 #[native]
 pub const fn size_of<T>() -> usize;
+
+// What the address of a `T` is a multiple of.
 #[native]
 pub const fn align_of<T>() -> usize;
 
 // A slice of `n` elements from a pointer to the first one. Needs `unsafe(mem)`.
 #[native]
 pub const fn slice_of<T>(at: *const T, n: usize) -> &[T];
+
 #[native]
 pub const fn slice_mut<T>(at: *mut T, n: usize) -> &mut [T];
 
@@ -29,7 +34,7 @@ pub const fn bits<U>(x: U) -> U;
 pub const fn tag<T>(x: &T) -> u32;
 
 // Puts `new` into a place, and returns what was there.
-pub const fn swap<T>(at: &mut T, new: T) -> T {
+pub const fn replace<T>(at: &mut T, new: T) -> T {
     #[unsafe(mem)]
     {
         let to = at as *mut T;
@@ -38,4 +43,28 @@ pub const fn swap<T>(at: &mut T, new: T) -> T {
         to.write(new);
         old
     }
+}
+
+// Exchanges the values of two places.
+pub const fn swap<T>(a: &mut T, b: &mut T) {
+    #[unsafe(mem)]
+    {
+        let x = a as *mut T;
+        let y = b as *mut T;
+        let held = x.read();
+
+        x.write(y.read());
+        y.write(held);
+    }
+}
+
+// Takes the value out of a place, and leaves the one to begin with.
+pub fn take<T>(at: &mut T) -> T {
+    replace(at, T::default())
+}
+
+// The first multiple of `align`, a power of two, that is not below `n`.
+#[pre(align != 0 && align & (align - 1) == 0)]
+pub const fn alignup(n: usize, align: usize) -> usize {
+    (n + (align - 1)) & !(align - 1)
 }
