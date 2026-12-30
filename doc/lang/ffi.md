@@ -190,7 +190,7 @@ fn exposed() {
 ```
 
 ```sh
-lem build -b:lib        # an archive; -b:dyn makes a shared library, -b:obj an object file
+lem build -b lib        # an archive; -b dyn makes a shared library, -b obj an object file
 ```
 
 In C, declare it as usual:

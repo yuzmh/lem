@@ -60,7 +60,7 @@ most 104. The names in full had 31 and 181. It takes no time that could be measu
 ## Builds
 
 **No passes of LLVM for `run` and `test`, and `O3` for `build`.** A program of 2000 functions and 44
-000 lines is built in 106 ms with `-o:dev`. Two cheap passes of LLVM and the level 1 of its code
+000 lines is built in 106 ms with `-o dev`. Two cheap passes of LLVM and the level 1 of its code
 generator made that 325 ms. The programs are slower for it, by 11 to 135 % in three of the
 benchmarks, but they are run once and changed again. `O3` takes 16 % longer than `O2`, and
 `lem build` is for programs that are used more often than they are built.

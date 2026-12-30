@@ -5,7 +5,7 @@
 ```sh
 lem build -x linux/aarch64
 lem build -x windows/x86_64
-lem build -x none/thumb -a cortex-m4 -b:lib
+lem build -x none/thumb -a cortex-m4 -b lib
 ```
 
 The result is in `out/PROFILE/TARGET/`, such as `out/max/linux-aarch64-gnu/`.
@@ -66,7 +66,7 @@ lem build -x linux/aarch64 -a cortex-a72 -i list
 
 ## Settings of the machine
 
-`-s:KEY=VALUE` sets anything else, and can be there several times:
+`-s KEY=VALUE` sets anything else, and can be there several times:
 
 | Key               | Values                            | Meaning                                             |
 | ----------------- | --------------------------------- | --------------------------------------------------- |
@@ -86,7 +86,7 @@ lem build -x linux/aarch64 -a cortex-a72 -i list
 A kernel, for example:
 
 ```sh
-lem build -x none/x86_64 -s:code=kernel -s:reloc=static -s:script=kernel.ld -s:entry=start
+lem build -x none/x86_64 -s code=kernel -s reloc=static -s script=kernel.ld -s entry=start
 ```
 
 ## What it takes
@@ -98,13 +98,13 @@ for C of the target is not: `-r` names the folder that has it, as in `/usr/aarch
 | ------------------- | ---------------------------------------------------------------------------------------- |
 | Linux, BSD, Android | a folder with its library for C                                                          |
 | `windows/*-gnu`     | the libraries of MinGW-w64                                                               |
-| `windows/*-msvc`    | the libraries of Visual Studio, which LEM does not link with: build `-b:obj` or `-b:lib` |
+| `windows/*-msvc`    | the libraries of Visual Studio, which LEM does not link with: build `-b obj` or `-b lib` |
 | the ones of Apple   | the SDK                                                                                  |
 | `none`              | nothing, but see below for small processors                                              |
 
-`-b:obj` and `-b:lib` never need a folder. They are what other systems need for now: LEM makes
+`-b obj` and `-b lib` never need a folder. They are what other systems need for now: LEM makes
 object files for all of them, but only knows how to link programs for Linux, Windows with MinGW,
-Apple, BSD, WASI and `none`. `none/xcore` only has `-b:asm`.
+Apple, BSD, WASI and `none`. `none/xcore` only has `-b asm`.
 
 Some small processors cannot divide, or multiply numbers of 64 bits. LLVM calls functions for that,
 which are in `libclang_rt.builtins.a` or `libgcc.a` of their toolchain. LEM finds the first one in

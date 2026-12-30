@@ -11,7 +11,7 @@ if(NODE)
 .then(m => console.log(m.instance.exports.sum(1000)))")
 
   foreach(level raw max)
-    lem(. 0 build -b:dyn -o:${level} -x ${WASM} -p add.wasm add.em)
+    lem(. 0 build -b dyn -o ${level} -x ${WASM} -p add.wasm add.em)
     execute_process(COMMAND "${NODE}" -e "${script}" WORKING_DIRECTORY "${WORK}"
                     OUTPUT_VARIABLE out TIMEOUT 60)
     expect("499500")

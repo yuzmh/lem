@@ -27,8 +27,8 @@ as [modules](../lang/mod.md).
 
 ## Flags
 
-Flags have one letter. A value is the next argument, or stands behind a colon: `-o max` is the same
-as `-o:max`. Those without a value can be joined: `-gt`.
+Flags have one letter. A value is the next argument, as in `-o max`. Those without a value can be
+joined: `-gt`.
 
 | Flag            | Commands               | Meaning                                                                  |
 | --------------- | ---------------------- | ------------------------------------------------------------------------ |
@@ -72,13 +72,13 @@ A flag wins over `cask.lem`, and `cask.lem` over what a profile says.
 
 | Kind      | Result                                               |
 | --------- | ---------------------------------------------------- |
-| `-b:exe`  | a program. This is the default.                      |
-| `-b:lib`  | an archive for other linkers                         |
-| `-b:dyn`  | a shared library                                     |
-| `-b:obj`  | an object file                                       |
-| `-b:asm`  | the machine code as text                             |
-| `-b:llvm` | the code for LLVM as text                            |
-| `-b:mir`  | the code of LEM between the source and LLVM, as text |
+| `-b exe`  | a program. This is the default.                      |
+| `-b lib`  | an archive for other linkers                         |
+| `-b dyn`  | a shared library                                     |
+| `-b obj`  | an object file                                       |
+| `-b asm`  | the machine code as text                             |
+| `-b llvm` | the code for LLVM as text                            |
+| `-b mir`  | the code of LEM between the source and LLVM, as text |
 
 The last three are for [looking inside](debug.md#look-at-the-code). Libraries have the functions
 with [`#[expose]`](../lang/ffi.md#from-c).

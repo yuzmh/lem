@@ -18,7 +18,7 @@ cmake_minimum_required(VERSION 3.25)
 get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}" DIRECTORY)
 
 # What `lem` calls its flags and the folders that it writes.
-set(MAX -o:max)
+set(MAX -o max)
 set(OUT out)
 set(HIDDEN .lem)
 

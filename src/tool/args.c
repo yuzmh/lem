@@ -355,8 +355,8 @@ use (const struct flag *f, char *value)
     }
 }
 
-/* Read the flags in X, such as `-g`, `-gt` or `-o:max`.  NEXT is the argument
-   behind it.  Return whether that was a value.  */
+/* Read the flags in X, such as `-g` or `-gt`.  NEXT is the argument behind it.
+   Return whether that was a value.  */
 static bool
 readflags (char *x, char *next)
 {
@@ -375,25 +375,20 @@ readflags (char *x, char *next)
 
         if (!f->value)
         {
-            if (at[1] == ':')
-                wrong (c, print ("-%c takes no value", *at));
-
             use (f, NULL);
             continue;
         }
 
-        /* A value stands behind a colon, or is the next argument.  */
-        bool isown = at[1] == ':';
+        if (at[1])
+            wrong (c, print ("write `-%c %s`, and not `%s`", *at,
+                             at + 1 + strspn (at + 1, ":="), x));
 
-        if (at[1] && !isown)
-            wrong (c, print ("write `-%c %s`, and not `%s`", *at, f->value, x));
-
-        if (!isown && !next)
+        if (!next)
             wrong (c, print ("-%c needs a value: %s", *at, f->value));
 
-        use (f, isown ? at + 2 : next);
+        use (f, next);
 
-        return !isown;
+        return true;
     }
 
     return false;

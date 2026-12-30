@@ -6,7 +6,7 @@ function(names file)
 endfunction()
 
 lem(. 0 run main.em)
-lem(. 0 build -b:asm -o:raw -x linux/x86_64 -p a.s main.em)
+lem(. 0 build -b asm -o raw -x linux/x86_64 -p a.s main.em)
 file(READ "${WORK}/a.s" text)
 
 if(NOT text MATCHES "_L5twice:" OR text MATCHES "\"[^\"\n]*\":")

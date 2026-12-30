@@ -27,7 +27,7 @@ broken condition.
 lem test              # all of the cask
 lem test file.em      # those of one file and its modules
 lem test -f half      # only those with `half` in their name
-lem test -o:max       # optimized, as a build is
+lem test -o max       # optimized, as a build is
 ```
 
 ```text
@@ -100,7 +100,7 @@ fn sums() {
 
 ```sh
 lem test -b
-lem test -b -f sums -o:max
+lem test -b -f sums -o max
 ```
 
 `keep(x)` returns `x`, and the optimizer knows nothing about it. So it neither computes the result

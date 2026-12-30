@@ -17,7 +17,7 @@ while(targets)
 
   foreach(target ${some})
     string(MAKE_C_IDENTIFIER "${target}" file)
-    list(APPEND commands COMMAND "${LEM}" build -b:obj ${MAX} -q -x ${target} -p ${file} sum.em)
+    list(APPEND commands COMMAND "${LEM}" build -b obj ${MAX} -q -x ${target} -p ${file} sum.em)
   endforeach()
 
   execute_process(${commands} WORKING_DIRECTORY "${WORK}" RESULTS_VARIABLE codes

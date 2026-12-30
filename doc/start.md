@@ -287,7 +287,7 @@ More in [C and other languages](lang/ffi.md).
 ```sh
 lem check -c        # which checks are left for run time
 lem build -t        # how long each step takes
-lem build -b:asm    # the machine code
+lem build -b asm    # the machine code
 lem build -x linux/aarch64 -r FOLDER        # for another computer
 ```
 

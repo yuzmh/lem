@@ -37,7 +37,7 @@ The profiles `raw` and `dev` tell the index and the length, too.
 `-g` adds information in the format DWARF. GDB and LLDB read it:
 
 ```sh
-lem build -o:raw -g
+lem build -o raw -g
 gdb out/raw/app
 ```
 
@@ -100,9 +100,9 @@ The stages of the compiler can be printed as text:
 | ------------------- | -------------------------------------------------- |
 | `lem check -c`      | each check that stays for run time, with its place |
 | `lem check -m`      | MIR as it was checked, with all drops              |
-| `lem build -b:mir`  | MIR after its passes                               |
-| `lem build -b:llvm` | the code for LLVM                                  |
-| `lem build -b:asm`  | the machine code                                   |
+| `lem build -b mir`  | MIR after its passes                               |
+| `lem build -b llvm` | the code for LLVM                                  |
+| `lem build -b asm`  | the machine code                                   |
 | `lem build -t`      | the time of each step                              |
 
 [How it works](../how/stages.md) explains the stages.

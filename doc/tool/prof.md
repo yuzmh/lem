@@ -5,16 +5,16 @@ folder of its own in `out/`:
 
 | Flag     | What it does                        | For                                       |
 | -------- | ----------------------------------- | ----------------------------------------- |
-| `-o:raw` | no optimization at all              | looking at the code as it was written     |
-| `-o:dev` | the passes of LEM, and none of LLVM | `run` and `test`, which use it by default |
-| `-o:min` | `Oz` and thin LTO                   | small programs                            |
-| `-o:max` | `O3` and thin LTO                   | `build`, which uses it by default         |
+| `-o raw` | no optimization at all              | looking at the code as it was written     |
+| `-o dev` | the passes of LEM, and none of LLVM | `run` and `test`, which use it by default |
+| `-o min` | `Oz` and thin LTO                   | small programs                            |
+| `-o max` | `O3` and thin LTO                   | `build`, which uses it by default         |
 
 ```sh
 lem run              # dev
-lem run -o:max       # as fast as a build
+lem run -o max       # as fast as a build
 lem build            # max, to out/max/
-lem build -o:min     # to out/min/
+lem build -o min     # to out/min/
 ```
 
 ## What stays the same
@@ -41,7 +41,7 @@ x86-64:
 removes some: [Processors and features](target.md#processors-and-features). A program with
 instructions that a processor does not have is stopped by the system.
 
-For the last bit of speed on this computer, use `lem build -a native -l:full`.
+For the last bit of speed on this computer, use `lem build -a native -l full`.
 
 ## LTO
 
@@ -50,9 +50,9 @@ optimization_ (LTO) then looks across them:
 
 | Flag      | Meaning                                                                 |
 | --------- | ----------------------------------------------------------------------- |
-| `-l:none` | each unit alone. It still gets copies of small functions that it calls. |
-| `-l:thin` | units take what they need from each other, still at the same time       |
-| `-l:full` | all units become one. The most thorough, and the slowest.               |
+| `-l none` | each unit alone. It still gets copies of small functions that it calls. |
+| `-l thin` | units take what they need from each other, still at the same time       |
+| `-l full` | all units become one. The most thorough, and the slowest.               |
 
 LTO is a part of LEM and LLVM, and needs no other linker. It works across casks, but not into
 libraries of C.
@@ -71,5 +71,5 @@ cpu = x86-64-v3
 ```
 
 ```sh
-lem build -l:none -g
+lem build -l none -g
 ```

@@ -20,7 +20,7 @@ so the same source always gives the same symbols. `main` and functions with `#[e
 ```sh
 nm app | lem -d
 perf script | lem -d
-lem build -b:asm -p /dev/stdout tool.em | lem -d
+lem build -b asm -p /dev/stdout tool.em | lem -d
 ```
 
 Debuggers do not need it, as `-g` tells them the names.

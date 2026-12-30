@@ -168,7 +168,7 @@ fn chosen() {
 | `test`, `bench` | whether this is a build for `lem test`, or for `lem test -b`                                     |
 | `root`          | whether the processor has an instruction for square roots                                        |
 | `has(f)`        | whether the processor of the build has this [feature](../tool/target.md#processors-and-features) |
-| others          | what the command line gives with `-d:NAME=VALUE`, as a text                                      |
+| others          | what the command line gives with `-d NAME=VALUE`, as a text                                      |
 
 They are joined with `==`, `!=`, `&&`, `||` and `!`. This program is for a server or a desktop:
 
@@ -178,7 +178,7 @@ fn threads() -> u32 { 64 }
 ```
 
 ```sh
-lem build -d:kind=server
+lem build -d kind=server
 ```
 
 ## Target

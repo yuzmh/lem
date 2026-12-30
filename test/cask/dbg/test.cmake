@@ -1,5 +1,5 @@
 # Debuggers get lines, variables and types.
-lem(. 0 build -g -o:raw)
+lem(. 0 build -g -o raw)
 
 set(program "${WORK}/${OUT}/raw/seen")
 execute_process(COMMAND "${program}" ERROR_VARIABLE out OUTPUT_QUIET)

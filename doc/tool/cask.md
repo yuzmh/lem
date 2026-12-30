@@ -70,7 +70,7 @@ Only `[cask]` with a `name` has to be there. An unknown section or key is an err
 
 | Key     | Meaning                                                                                        |
 | ------- | ---------------------------------------------------------------------------------------------- |
-| `lto`   | `none`, `thin` or `full`, as `-l:`                                                             |
+| `lto`   | `none`, `thin` or `full`, as `-l`                                                              |
 | `debug` | `yes` or `no`: information for debuggers, as `-g`                                              |
 | others  | [settings of the machine](target.md#settings-of-the-machine), such as `cpu`, `with` and `tune` |
 

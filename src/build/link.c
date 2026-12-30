@@ -360,7 +360,7 @@ coff (const char *texts, const nums_t *libraries)
     const char *first = systemfile ("crt2.o");
 
     if (strcmp (target.abi, "gnu"))
-        die ("only the linker of Microsoft knows its libraries; -b:obj makes "
+        die ("only the linker of Microsoft knows its libraries; -b obj makes "
              "an object file for it");
 
     if (!first)
@@ -567,7 +567,7 @@ linkall (const char *path, const nums_t *libraries, const char *texts,
         else if (target.format == f_macho)
             macho (texts, libraries);
         else if (target.format != f_wasm)
-            die ("LEM cannot link programs for %s yet; -b:obj makes an object "
+            die ("LEM cannot link programs for %s yet; -b obj makes an object "
                  "file",
                  target.name);
         else
