@@ -4,6 +4,7 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "emit/emit.h"
+#include <elf.h>
 
 /* Functions.  */
 
@@ -46,7 +47,7 @@ shapeof (emitter_t &e, list_t list, uint32_t n, type_t of, bool isobject,
             params.push_back (e.b.getPtrTy ());
 
             if (i || !isobject)
-                params.push_back (e.b.getInt64Ty ());
+                params.push_back (e.word);
         }
         else if (p || layout (t)->size)
             params.push_back (p ? p : e.b.getPtrTy ());
@@ -127,7 +128,12 @@ declare (emitter_t &e, inst_t i)
     list_t attrs = x->decl ? decls.at[x->decl].attrs : 0;
 
     f->setDoesNotThrow ();
-    f->addFnAttr ("probe-stack", "inline-asm");
+
+    /* A large frame touches each of its pages, so that none is jumped over.
+       Where nothing watches the stack, there is nothing to touch.  */
+    if (target.isunix)
+        f->addFnAttr ("probe-stack", "inline-asm");
+
     f->setUnnamedAddr (GlobalValue::UnnamedAddr::Global);
 
     if (!isown)
@@ -136,11 +142,13 @@ declare (emitter_t &e, inst_t i)
            leaves the registers of its caller alone.  Who has the address of a
            function calls it as in C.  */
         f->setVisibility (GlobalValue::HiddenVisibility);
-        f->setCallingConv (x->istaken ? CallingConv::C
-                           : attrof (attrs, "cold") && !ismemory
-                                   && x->result != ty_never
-                               ? CallingConv::PreserveMost
-                               : CallingConv::Fast);
+        f->setCallingConv (
+            x->istaken ? CallingConv::C
+            : attrof (attrs, "cold") && !ismemory && x->result != ty_never
+                    && target.format != f_wasm && target.word == 8
+                    && (target.isx86 || target.object == EM_AARCH64)
+                ? CallingConv::PreserveMost
+                : CallingConv::Fast);
     }
 
     if (x->result == ty_never)
@@ -155,11 +163,11 @@ declare (emitter_t &e, inst_t i)
     if (const char *section = attrtext (attrs, "section"))
         f->setSection (section);
 
-    if (node_t target = attrof (attrs, "target"))
+    if (node_t own = attrof (attrs, "target"))
     {
         std::string all;
 
-        for (uint32_t i = 0; const char *text = attrarg (target, i); i++)
+        for (uint32_t i = 0; const char *text = attrarg (own, i); i++)
             all += (i ? ",+" : "+") + featureof (text);
 
         f->addFnAttr ("target-features", all);

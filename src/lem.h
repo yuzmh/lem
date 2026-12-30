@@ -6,7 +6,7 @@
    One process compiles one program, so the state is global.  Each folder only
    knows those before it:
 
-     base    memory, hashes, names, sources and errors
+     base    memory, hashes, names, sources, errors and targets
      front   tokens and trees
      type    types and their layout
      item    modules, declarations, attributes, and what `core` is for
@@ -27,6 +27,7 @@
 #define LEM_H
 
 #include "base/base.h"
+#include "base/target.h"
 #include "build/build.h"
 #include "check/check.h"
 #include "front/tree.h"

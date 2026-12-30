@@ -45,12 +45,12 @@ check (emitter_t &e, Value *good, const stmt_t *s)
     }
 
     /* While a program is written, the numbers help more than small code.  */
-    if (s->kind == s_bound && options.level <= l_min)
+    if (s->kind == s_bound && options.level <= l_min && target.haslibc
+        && target.system != os_windows)
     {
-        auto *i64 = e.b.getInt64Ty ();
         auto tell = e.m.getOrInsertFunction (
             "lem.index",
-            FunctionType::get (e.b.getVoidTy (), { i64, i64 }, false));
+            FunctionType::get (e.b.getVoidTy (), { e.word, e.word }, false));
 
         if (auto *f = dyn_cast<Function> (tell.getCallee ()); f && f->empty ())
             f->setVisibility (GlobalValue::HiddenVisibility);
@@ -215,7 +215,7 @@ convert (emitter_t &e, const stmt_t *s)
     if (isfat (t))
     {
         /* An array becomes a slice.  */
-        return both (e, v, e.b.getInt64 (types.at[a->of].value));
+        return both (e, v, wordof (e, types.at[a->of].value));
     }
 
     return isfat (from) ? half (e, v, 0) : v;

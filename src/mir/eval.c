@@ -44,6 +44,37 @@ struct frame
 
 static void call (inst_t i, void *const *args, void *result);
 
+/* Return the address or `usize` at AT, and write one there.  They have the size
+   that they have in the program, so for one of 32 bits, all that a reference
+   can lead to is below 4 GB: see `room`.  */
+static inline uint64_t
+readword (const void *at)
+{
+    uint64_t n = 0;
+
+    if (target.word == 8)
+        memcpy (&n, at, 8);
+    else
+        memcpy (&n, at, 4);
+
+    return n;
+}
+
+static inline void
+writeword (void *to, uint64_t n)
+{
+    if (target.word == 8)
+        memcpy (to, &n, 8);
+    else if (n >> 32)
+        fail (e.pos, "this takes too much memory while the program is "
+                     "compiled");
+    else
+        memcpy (to, &n, 4);
+}
+
+#define addressat(at) ((char *)(uintptr_t)readword (at))
+#define writeaddress(to, at) writeword (to, (uintptr_t)(at))
+
 /* Return where the local L is.  */
 static char *
 local (const struct frame *f, uint32_t l)
@@ -71,15 +102,14 @@ address (const struct frame *f, uint32_t place, uint32_t less)
                 fail (e.pos, "nothing goes through a pointer while the program "
                              "is compiled");
 
-            memcpy (&at, at, sizeof at);
+            at = addressat (at);
             t = y->of;
             break;
 
         case p_index:
         {
-            uint64_t n;
+            uint64_t n = readword (local (f, x.a));
 
-            memcpy (&n, local (f, x.a), sizeof n);
             t = y->of;
             at += n * layout (t)->size;
             break;
@@ -123,12 +153,11 @@ load_ (const struct frame *f, opnd_t o, void *to)
             = c->kind == c_text
                   ? (const void *)textof (c->a)
                   : blobs.at[c->kind == c_at ? c->a : valueof (c->a)].at;
-        uint64_t n = lenof (c->kind == c_text ? c->a : 0);
 
-        memcpy (to, &at, sizeof at);
+        writeaddress (to, at);
 
         if (c->kind == c_text)
-            memcpy ((char *)to + 8, &n, sizeof n);
+            writeword ((char *)to + target.word, lenof (c->a));
     }
 }
 
@@ -144,15 +173,15 @@ integer (const struct frame *f, opnd_t o)
     return T (t)->kind == t_int ? wrap (t, v) : v;
 }
 
-/* Return O, which has 8 bytes or more.  */
+/* Return word I of O, an address or a length.  */
 static uint64_t
 word (const struct frame *f, opnd_t o, int i)
 {
-    uint64_t v[2] = { 0, 0 };
+    char v[16] = { 0 };
 
     load_ (f, o, v);
 
-    return v[i];
+    return readword (v + i * target.word);
 }
 
 /* Fail as the program would.  */
@@ -403,12 +432,16 @@ convert (const struct frame *f, const stmt_t *s, void *to)
         return;
     }
 
-    uint64_t x[2] = { word (f, s->a, 0), 0 };
+    uint64_t at = word (f, s->a, 0);
 
     if (isfat (t))
-        x[1] = isfat (from) ? word (f, s->a, 1) : T (a->of)->value;
+        writeword ((char *)to + target.word,
+                   isfat (from) ? word (f, s->a, 1) : T (a->of)->value);
 
-    memcpy (to, x, layout (t)->size);
+    if (T (t)->kind == t_int)
+        memcpy (to, &at, layout (t)->size);
+    else
+        writeword (to, at);
 }
 
 /* Write a reference to PLACE to TO.  */
@@ -420,14 +453,12 @@ refer (const struct frame *f, uint32_t place, void *to)
     if (isunsized (kind))
     {
         /* It already is behind such a reference.  */
-        memmove (to, address (f, place, 1), 16);
+        memmove (to, address (f, place, 1), 2 * target.word);
 
         return;
     }
 
-    const char *at = address (f, place, 0);
-
-    memcpy (to, &at, sizeof at);
+    writeaddress (to, address (f, place, 0));
 }
 
 /* Write the parts of S to TO.  */
@@ -452,7 +483,7 @@ fill (const struct frame *f, const stmt_t *s, char *to)
     for (uint32_t i = 0; i < list[0]; i++)
         load_ (f, list[i + 1],
                to
-                   + (x->kind == t_ref      ? 8 * i
+                   + (x->kind == t_ref      ? target.word * i
                       : x->kind == t_atomic ? 0
                       : x->kind == t_array  ? i * layout (x->of)->size
                                             : itemof (x->places, i)));
@@ -516,7 +547,10 @@ treeof (const struct frame *f, const stmt_t *s, void *to)
     bool istext = s->op == tr_ident || s->op == tr_text || s->op == tr_error;
 
     if (istext)
-        load_ (f, s->a, &text);
+    {
+        text.at = (const char *)(uintptr_t)word (f, s->a, 0);
+        text.n = word (f, s->a, 1);
+    }
     else if (s->op != tr_number)
         n = integer (f, s->a);
 
@@ -583,9 +617,8 @@ treeof (const struct frame *f, const stmt_t *s, void *to)
         if (x->kind < n_attr || x->kind == n_impl || x->kind == n_extern)
             fail (e.pos, "this item has no name");
 
-        text.at = textof (x->a);
-        text.n = lenof (x->a);
-        memcpy (to, &text, sizeof text);
+        writeaddress (to, textof (x->a));
+        writeword ((char *)to + target.word, lenof (x->a));
         return;
 
     case tr_isenum:
@@ -593,12 +626,8 @@ treeof (const struct frame *f, const stmt_t *s, void *to)
         return;
 
     case tr_count:
-    {
-        uint64_t count = countof (fieldsof (n));
-
-        memcpy (to, &count, sizeof count);
+        writeword (to, countof (fieldsof (n)));
         return;
-    }
 
     case tr_field:
     {
@@ -759,12 +788,8 @@ run (const struct frame *f, const stmt_t *s)
         break;
 
     case s_len:
-    {
-        uint64_t n = word (f, s->a, 1);
-
-        memcpy (to, &n, sizeof n);
+        writeword (to, word (f, s->a, 1));
         break;
-    }
 
     case s_make:
     {
@@ -841,17 +866,18 @@ run (const struct frame *f, const stmt_t *s)
 
     case s_offset:
     {
-        uint64_t x[2] = { word (f, s->a, 0), 0 }, n = word (f, s->b, 0);
+        uint64_t at = word (f, s->a, 0), n = word (f, s->b, 0);
 
-        x[0] += n
-                * layout (T (T (t)->of)->kind == t_slice ? T (T (t)->of)->of
-                                                         : T (t)->of)
-                      ->size;
+        at += n
+              * layout (T (T (t)->of)->kind == t_slice ? T (T (t)->of)->of
+                                                       : T (t)->of)
+                    ->size;
 
         if (s->list)
-            x[1] = word (f, m->lists.at[s->list + 1], 0) - n;
+            writeword (to + target.word,
+                       word (f, m->lists.at[s->list + 1], 0) - n);
 
-        memcpy (to, x, layout (t)->size);
+        writeword (to, at);
         break;
     }
 
@@ -1144,16 +1170,12 @@ find (char *const *base, const struct where *w)
 
     if (w->isfar)
     {
-        memcpy (&at, at, sizeof at);
-        at += w->add;
+        at = addressat (at) + w->add;
     }
 
     if (w->isindexed)
     {
-        uint64_t n;
-
-        memcpy (&n, base[0] + w->index, sizeof n);
-        at += n * w->stride;
+        at += readword (base[0] + w->index) * w->stride;
     }
 
     return at;
@@ -1370,8 +1392,8 @@ call (inst_t i, void *const *args, void *result)
                 break;
 
             case q_bound:
-                if (number (find (base, &c->a), 3)
-                    >= number (find (base, &c->b), 3))
+                if (readword (find (base, &c->a))
+                    >= readword (find (base, &c->b)))
                     stopped (x->stmts.at + k);
                 break;
 
@@ -1381,12 +1403,8 @@ call (inst_t i, void *const *args, void *result)
                 break;
 
             case q_ref:
-            {
-                const char *at = find (base, &c->a);
-
-                memcpy (find (base, &c->to), &at, sizeof at);
+                writeaddress (find (base, &c->to), find (base, &c->a));
                 break;
-            }
             }
         }
 
@@ -1407,13 +1425,9 @@ call (inst_t i, void *const *args, void *result)
 void
 evaluate (inst_t i, void *const *args, void *result, uint32_t pos)
 {
+    /* The last function may begin just before the end of what is allowed.  */
     if (!e.stack)
-    {
-        e.stack = pages (1);
-
-        if ((uintptr_t)e.stack % 4096)
-            die ("the memory for constants has no page");
-    }
+        e.stack = room (2 * mostbytes + 4096);
 
     /* An error leaves these behind, so each run has its own.  */
     size_t used = e.used;
@@ -1452,13 +1466,8 @@ expand (inst_t i, list_t args, uint32_t pos, uint32_t mark, bool isitem)
     const tree_t *x = N (D (f->decl)->node);
     uint32_t n = countof (x->c), count = countof (args);
     void *at[n + 1];
-    node_t trees[count + 1], result = 0;
-
-    struct
-    {
-        const node_t *at;
-        uint64_t n;
-    } rest;
+    node_t *trees = take ((count + 1) * sizeof *trees), result = 0;
+    char rest[16];
 
     if (f->result != ty_tree)
         fail (x->pos, "a macro returns an Expr or Items");
@@ -1473,9 +1482,9 @@ expand (inst_t i, list_t args, uint32_t pos, uint32_t mark, bool isitem)
         /* The last one can take all that are left.  */
         if (t != ty_tree && T (t)->kind == t_ref)
         {
-            rest.at = trees + i_p;
-            rest.n = count - i_p;
-            at[i_p] = &rest;
+            writeaddress (rest, trees + i_p);
+            writeword (rest + target.word, count - i_p);
+            at[i_p] = rest;
         }
         else if (t != ty_tree)
             fail (N (p)->pos, "a macro has parameters of the types Expr, Type "

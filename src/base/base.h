@@ -71,6 +71,9 @@ typedef vec (uint32_t) nums_t;
 /* Return addresses for the most items of SIZE bytes that a table can have.  */
 void *pages (size_t size);
 
+/* Return SIZE bytes of zeros, of which only those that are used take memory. */
+void *room (size_t size);
+
 /* Return SIZE bytes of zeros, which live as long as the process.  */
 void *take (size_t size);
 

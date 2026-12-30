@@ -62,14 +62,23 @@ dataof (emitter_t &e, type_t t, const char *at)
     addrs_t addrs = {};
     uint64_t size = layout (t)->size, done = 0;
     SmallVector<Constant *> parts;
+    SmallVector<char, 64> turned;
+
+    findaddrs (t, at, 0, &addrs);
+
+    if (target.isbig)
+    {
+        turned.append (at, at + size);
+        turn (t, turned.data ());
+        at = turned.data ();
+    }
+
     auto plain = [&] (uint64_t to)
     {
         if (to > done)
             parts.push_back (ConstantDataArray::getString (
                 e.c, StringRef (at + done, to - done), false));
     };
-
-    findaddrs (t, at, 0, &addrs);
 
     if (!addrs.n)
         return ConstantDataArray::getString (e.c, StringRef (at, size), false);
@@ -79,7 +88,7 @@ dataof (emitter_t &e, type_t t, const char *at)
         const addr_t *a = addrs.at + i;
 
         plain (a->at);
-        done = a->at + 8;
+        done = a->at + target.word;
 
         if (a->fn)
         {
@@ -92,9 +101,9 @@ dataof (emitter_t &e, type_t t, const char *at)
 
         if (a->table)
         {
-            parts.push_back (ConstantExpr::getPtrToInt (tableof (e, a->table),
-                                                        e.b.getInt64Ty ()));
-            done += 8;
+            parts.push_back (
+                ConstantExpr::getPtrToInt (tableof (e, a->table), e.word));
+            done += target.word;
         }
     }
 
@@ -190,7 +199,8 @@ staticof (emitter_t &e, decl_t d)
 
     /* A large one that repeats a few bytes would be most of the program, so it
        gets them when this starts.  */
-    uint64_t period = x->size >= longest && !layout (decls.at[d].type)->haslink
+    uint64_t period = x->size >= longest && !target.isbig
+                              && !layout (decls.at[d].type)->haslink
                           ? periodof (x)
                           : 0;
 
@@ -235,7 +245,7 @@ linkof (emitter_t &e, type_t t, const void *at)
     findaddrs (t, at, 0, &addrs);
 
     addr_t a = addrs.at[0];
-    uint64_t n = 0;
+    uint64_t n = types.at[a.type].value;
 
     vecdrop (&addrs);
 
@@ -246,12 +256,9 @@ linkof (emitter_t &e, type_t t, const void *at)
     if (!isfat (t))
         return to;
 
-    memcpy (&n, static_cast<const char *> (at) + 8, 8);
-
     return ConstantStruct::getAnon (
-        { to, a.table ? ConstantExpr::getPtrToInt (tableof (e, a.table),
-                                                   e.b.getInt64Ty ())
-                      : static_cast<Constant *> (e.b.getInt64 (n)) });
+        { to, a.table ? ConstantExpr::getPtrToInt (tableof (e, a.table), e.word)
+                      : static_cast<Constant *> (wordof (e, n)) });
 }
 
 /* Return the constant number I.  Large ones are an address.  */
@@ -266,7 +273,7 @@ constant (emitter_t &e, uint32_t i)
     case c_text:
         return ConstantStruct::getAnon (
             { bytes (e, StringRef (textof (x->a), lenof (x->a)), 1),
-              e.b.getInt64 (lenof (x->a)) });
+              wordof (e, lenof (x->a)) });
 
     case c_blob:
         if (types.at[t].kind == t_ref)
@@ -286,7 +293,7 @@ constant (emitter_t &e, uint32_t i)
         return declare (e, x->a);
 
     case c_table:
-        return ConstantExpr::getPtrToInt (tableof (e, x->a), e.b.getInt64Ty ());
+        return ConstantExpr::getPtrToInt (tableof (e, x->a), e.word);
 
     case c_static:
         return staticof (e, x->a);
@@ -304,8 +311,7 @@ constant (emitter_t &e, uint32_t i)
         return ConstantFP::get (e.c, APFloat (type->getFltSemantics (), bits));
 
     if (type->isPointerTy ())
-        return ConstantExpr::getIntToPtr (e.b.getInt64 ((uint64_t)x->bits),
-                                          type);
+        return ConstantExpr::getIntToPtr (wordof (e, (uint64_t)x->bits), type);
 
     return ConstantInt::get (e.c, bits);
 }

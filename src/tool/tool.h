@@ -24,6 +24,13 @@ struct profile
     const char *cpu;
 };
 
+/* What a cask needs to be built for one target.  */
+struct goal
+{
+    const char *name;
+    const char *cpu, *root, *run; /* Each can be NULL.  */
+};
+
 /* What a file cask.lem says.  */
 struct cask
 {
@@ -33,6 +40,8 @@ struct cask
     nums_t libraries;
     feats_t feats;
     vec (struct depend) depends;
+    const char *target; /* The one to build for, or NULL.  */
+    vec (struct goal) goals;
     struct profile profiles[l_max + 1];
 };
 
@@ -84,6 +93,11 @@ void newcask (const char *folder, const char *name, bool islibrary);
    has changed.  SAVESTATE remembers the files of this build.  */
 bool isfresh (const char *path);
 void savestate (const char *path);
+
+/* Put the words of `options.runner` into ARGS, and return how many there are.
+ */
+#define mostwords 32
+int addrunner (char **args);
 
 /* Run all TESTS or benches in the program at PATH, and return whether one of
    them failed.  */

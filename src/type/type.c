@@ -122,6 +122,12 @@ startall (void)
     }
 }
 
+void
+sizewords (void)
+{
+    T (ty_usize)->bits = T (ty_isize)->bits = target.word * 8;
+}
+
 type_t
 typeby (sym_t name)
 {
@@ -226,6 +232,9 @@ typeatomic (type_t of, uint32_t pos)
         && (t->kind != t_ptr || isfat (of)))
         fail (pos, "an atomic is an integer of up to 64 bits, a bool or a "
                    "pointer");
+
+    if (layout (of)->size > target.atomic)
+        fail (pos, "%s has no atomics of 64 bits", target.name);
 
     return add (
         (typeinfo_t){ .kind = t_atomic, .of = of, .feats = bit (i_atomic) });

@@ -22,15 +22,16 @@ static const struct command
 } commands[] = {
     { "new", "NAME", "make a cask", "lq" },
     { "init", "", "make a cask in this folder", "lq" },
-    { "build", "[FILE]", "build a cask, or one file", "oplabdgjctvqwmn" },
-    { "run", "[FILE] [-- ARGUMENTS]", "build and run it", "oplabdgjctvqwn" },
-    { "check", "[FILE]", "only look for errors", "djctvqwmn" },
-    { "test", "[FILE]", "run the functions with #[test]", "olabdgjctvqwfn" },
+    { "build", "[FILE]", "build a cask, or one file", "oplabdgjctvqwmnxr" },
+    { "run", "[FILE] [-- ARGUMENTS]", "build and run it", "oplabdgjctvqwnxre" },
+    { "check", "[FILE]", "only look for errors", "adjctvqwmnx" },
+    { "test", "[FILE]", "run the functions with #[test]", "olabdgjctvqwfnxre" },
     { "bench", "[FILE]", "measure the functions with #[bench]",
-      "oladgjctvqwfn" },
+      "oladgjctvqwfnxre" },
     { "clean", "", "remove " outside " and " hidden, "q" },
     { "update", "", "take the newest versions of casks from Git", "q" },
     { "tree", "", "show the casks that this one needs", "q" },
+    { "targets", "", "list what programs can be built for", "" },
     { "version", "", "print the version", "" },
     { "help", "[COMMAND]", "explain a command", "" },
 };
@@ -44,6 +45,9 @@ static const struct flag
     { 'p', "-p PATH", "where the result goes" },
     { 'l', "-l:LTO", "none, thin or full: what the linker optimizes" },
     { 'a', "-a CPU", "the processor, such as native or x86-64-v3" },
+    { 'x', "-x TARGET", "build for it, such as aarch64-linux-gnu" },
+    { 'r', "-r FOLDER", "where the system of the target is" },
+    { 'e', "-e PROGRAM", "what runs programs of the target" },
     { 'b', "-b:KIND", "exe, dyn, lib, obj, asm, llvm or mir" },
     { 'd', "-d:NAME=VALUE", "a value for #[when(...)]" },
     { 'g', "-g", "with information for debuggers" },
@@ -64,7 +68,7 @@ static const struct flag
 static struct
 {
     const struct command *command;
-    const char *file, *filter, *path;
+    const char *file, *filter, *path, *target;
     char **rest; /* The arguments for the program.  */
     int level, lto, output;
     bool islibrary, ismir;
@@ -87,25 +91,54 @@ runprogram (const char *path)
     while (p.rest && p.rest[n])
         n++;
 
-    char **args = calloc (n + 2, sizeof *args);
+    char **args = calloc (n + mostwords + 2, sizeof *args);
 
     if (!args)
         die ("there is no memory");
 
-    args[0] = strchr (path, '/') ? (char *)path : print ("./%s", path);
+    int k = addrunner (args);
+
+    args[k] = strchr (path, '/') ? (char *)path : print ("./%s", path);
 
     if (n)
-        memcpy (args + 1, p.rest, n * sizeof *args);
+        memcpy (args + k + 1, p.rest, n * sizeof *args);
 
     fflush (stdout);
-    execv (args[0], args);
-    die ("cannot run %s: %s", path, strerror (errno));
+    execvp (args[0], args);
+    die ("cannot run %s: %s%s", args[0], strerror (errno),
+         target.ishost ? "" : "; -e names what runs it");
 }
 
-/* Take what the cask P and the command line say of the options.  */
+/* Set the target that the command line or the cask X asks for.  */
+static void
+findtarget (const cask_t *x)
+{
+    const char *name = p.target         ? p.target
+                       : x && x->target ? x->target
+                                        : LEM_HOST;
+
+    settarget (name);
+    sizewords ();
+
+    for (uint32_t i = 0; x && i < x->goals.n; i++)
+    {
+        const struct goal *y = x->goals.at + i;
+
+        if (strcmp (y->name, target.name))
+            continue;
+
+        options.cpu = options.cpu ? options.cpu : y->cpu;
+        options.root = options.root ? options.root : y->root;
+        options.runner = options.runner ? options.runner : y->run;
+    }
+}
+
+/* Take what the cask X and the command line say of the options.  */
 static void
 setoptions (const cask_t *x)
 {
+    findtarget (x);
+
     int usual = is ("build") || is ("bench") ? l_fast
                 : x && x->level >= 0         ? x->level
                                              : l_min;
@@ -122,15 +155,19 @@ setoptions (const cask_t *x)
     options.isdebug |= y->isdebug;
     options.output = p.output >= 0 ? p.output : p.islibrary ? out_lib : out_exe;
 
-    if (!options.cpu)
+    /* The profile `max` is for this processor, if it is that of the target.  */
+    if (!options.cpu && y->cpu && (target.ishost || strcmp (y->cpu, "native")))
         options.cpu = y->cpu;
 
     if (!options.cpu)
-#ifdef __x86_64__
-        options.cpu = "x86-64";
-#else
-        options.cpu = "generic";
-#endif
+        options.cpu = target.cpu;
+
+    if (!strncmp (options.cpu, "native", 6) && !target.ishost)
+        die ("`native` is the processor of this computer, and not of %s",
+             target.name);
+
+    if (options.run != run_main && !target.haslibc && !is ("check"))
+        die ("%s has nothing to run tests with", target.name);
 
     /* Without passes there is nothing for the linker to finish, and others
        cannot read what is not finished.  */
@@ -147,7 +184,18 @@ outputpath (const char *name)
 {
     static const char *const forms[]
         = { "%s", "lib%s.so", "lib%s.a", "%s.o", "%s.s", "%s.ll", "%s.mir" };
-    const char *folder = print (outside "/%s", levels[options.level]);
+    const char *form = forms[options.output];
+    bool isexe = options.output == out_exe, isdyn = options.output == out_dyn;
+    const char *folder
+        = print (outside "/%s%s%s", target.ishost ? "" : target.name,
+                 target.ishost ? "" : "/", levels[options.level]);
+
+    if (target.format == f_coff && (isexe || isdyn))
+        form = isexe ? "%s.exe" : "%s.dll";
+    else if (target.format == f_macho && isdyn)
+        form = "lib%s.dylib";
+    else if (target.format == f_wasm && (isexe || isdyn))
+        form = "%s.wasm";
 
     if (p.path)
         return p.path;
@@ -158,13 +206,14 @@ outputpath (const char *name)
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wformat-nonliteral"
-    snprintf (file, sizeof file, forms[options.output], name);
+    snprintf (file, sizeof file, form,
+              print ("%s%s", name,
+                     options.run == run_test    ? ".test"
+                     : options.run == run_bench ? ".bench"
+                                                : ""));
 #pragma GCC diagnostic pop
 
-    return print ("%s/%s%s", folder, file,
-                  options.run == run_test    ? ".test"
-                  : options.run == run_bench ? ".bench"
-                                             : "");
+    return print ("%s/%s", folder, file);
 }
 
 /* Print how long all took up to now, and what was found.  */
@@ -313,7 +362,8 @@ compile (void *data)
             return NULL;
         }
 
-        if (options.output == out_exe && options.run == run_main && !ismain)
+        if (options.output == out_exe && options.run == run_main && !ismain
+            && target.haslibc)
             die ("%s has no function `main`", main);
 
         if (options.output != out_exe && !roots.n)
@@ -517,6 +567,15 @@ readflags (int argc, char **argv)
             else
                 p.lto = choice (x, value, ltos, 3);
             break;
+        case 'x':
+            p.target = value;
+            break;
+        case 'r':
+            options.root = value;
+            break;
+        case 'e':
+            options.runner = value;
+            break;
         case 'a':
             options.cpu = value;
             break;
@@ -585,6 +644,9 @@ main (int argc, char **argv)
 
     if (is ("help"))
         return help (p.file ? findcommand (p.file) : NULL), 0;
+
+    if (is ("targets"))
+        return printtargets (), 0;
 
     if (is ("version"))
         return puts ("lem " LEM_VERSION), 0;

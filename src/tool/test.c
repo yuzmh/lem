@@ -27,18 +27,52 @@ struct test
     int file; /* What it prints.  */
 };
 
+int
+addrunner (char **args)
+{
+    int n = 0;
+
+    if (!options.runner)
+        return 0;
+
+    for (char *at = strtok (print ("%s", options.runner), " "); at;
+         at = strtok (NULL, " "))
+    {
+        if (n == mostwords)
+            die ("`%s` has too many words", options.runner);
+
+        args[n++] = at;
+    }
+
+    return n;
+}
+
+/* Return whether STATUS is that of a program that called `abort`.  Windows has
+   no signals, so there it is a number.  */
+static bool
+isabort (int status)
+{
+    return WIFSIGNALED (status)
+               ? WTERMSIG (status) == SIGABRT
+               : target.system == os_windows && WEXITSTATUS (status) == 3;
+}
+
 /* Start function number I of the program at PATH, which runs N times.  What it
    prints goes to FILE, unless this is -1.  */
 static pid_t
 start (const char *path, uint32_t i, uint64_t n, int file)
 {
-    char which[16], often[24];
-    char *args[] = { (char *)path, which, often, NULL };
+    char which[16], often[24], *args[mostwords + 4];
+    int count = addrunner (args);
     posix_spawn_file_actions_t to;
     pid_t pid;
 
     snprintf (which, sizeof which, "%u", i);
     snprintf (often, sizeof often, "%" PRIu64, n);
+    args[count++] = (char *)path;
+    args[count++] = which;
+    args[count++] = often;
+    args[count] = NULL;
     posix_spawn_file_actions_init (&to);
 
     if (file >= 0)
@@ -47,12 +81,13 @@ start (const char *path, uint32_t i, uint64_t n, int file)
         posix_spawn_file_actions_adddup2 (&to, file, 2);
     }
 
-    int bad = posix_spawn (&pid, path, &to, NULL, args, environ);
+    int bad = posix_spawnp (&pid, args[0], &to, NULL, args, environ);
 
     posix_spawn_file_actions_destroy (&to);
 
     if (bad)
-        die ("cannot run %s: %s", path, strerror (bad));
+        die ("cannot run %s: %s%s", args[0], strerror (bad),
+             target.ishost ? "" : "; -e names what runs it");
 
     return pid;
 }
@@ -111,7 +146,7 @@ runtests (const char *path, const nums_t *tests)
             continue;
 
         inst_t f = tests->at[running[i].which];
-        bool stopped = WIFSIGNALED (status) && WTERMSIG (status) == SIGABRT;
+        bool stopped = isabort (status);
         bool good = ispanic (F (f)->decl)
                         ? stopped
                         : WIFEXITED (status) && !WEXITSTATUS (status);

@@ -18,6 +18,14 @@ enum Pair { Left(u8, bool), Right(u16) }
 fn id<T>(x: T) -> T { x }
 fn isnone<T>(x: &Option<T>) -> bool { match x { None => true, Some(_) => false } }
 
+#[when(word == "32")]
+#[test]
+fn small() {
+    assert!(size_of::<Option<&u32>>() == 4 && size_of::<Option<&str>>() == 8);
+    assert!(size_of::<Option<fn(u8)>>() == 4 && size_of::<Link>() == 8);
+}
+
+#[when(word == "64")]
 #[test]
 fn sizes() {
     assert!(size_of::<Option<&u32>>() == 8 && size_of::<Option<&str>>() == 16);

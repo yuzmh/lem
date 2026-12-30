@@ -7,6 +7,7 @@
    it.  A condition is made of names, `name == "text"`, `&&`, `||` and `!`.  */
 
 #include "front/parse.h"
+#include <elf.h>
 #include <string.h>
 
 /* Return the text that NAME has, or NULL if nothing sets it.  */
@@ -21,15 +22,20 @@ settingof (const char *name)
         if (!strcmp (textof (options.defines.at[i - 2]), name))
             return textof (options.defines.at[i - 1]);
 
+    if (!strcmp (name, "target"))
+        return target.name;
+
     if (!strcmp (name, "os"))
-        return "linux";
+        return target.os;
 
     if (!strcmp (name, "arch"))
-#ifdef __aarch64__
-        return "aarch64";
-#else
-        return "x86_64";
-#endif
+        return target.arch;
+
+    if (!strcmp (name, "abi"))
+        return target.abi;
+
+    if (!strcmp (name, "word"))
+        return target.word == 8 ? "64" : "32";
 
     if (!strcmp (name, "cpu"))
         return options.cpu;
@@ -40,7 +46,9 @@ settingof (const char *name)
     bool istrue = (!strcmp (name, "test") && options.run == run_test)
                   || (!strcmp (name, "bench") && options.run == run_bench)
                   || (!strcmp (name, "debug") && options.isdebug)
-                  || !strcmp (name, "unix") || !strcmp (name, "little");
+                  || (!strcmp (name, "unix") && target.isunix)
+                  || (!strcmp (name, "libc") && target.haslibc)
+                  || !strcmp (name, target.isbig ? "big" : "little");
 
     return istrue ? "true" : NULL;
 }
@@ -98,11 +106,42 @@ hascpu (const char *name)
 }
 #endif
 
+/* Return what the list LIST, such as `+one,-two`, says of NAME: 1 if it has it,
+   0 if not, and -1 if it is not there.  */
+static int
+listed (const char *list, const char *name)
+{
+    int found = -1;
+    size_t n = strlen (name);
+
+    while ((list = strpbrk (list, "+-")))
+    {
+        bool is = *list++ == '+';
+
+        if (strcspn (list, "+-,") == n && !memcmp (list, name, n))
+            found = is;
+    }
+
+    return found;
+}
+
 /* Return whether the processor of the build has the instructions NAME.  */
 static bool
 hasset (const char *name, uint32_t pos)
 {
-#ifdef __x86_64__
+    const char *cpu = options.cpu, *more = strchr (cpu, '+');
+    int own = listed (more ? more : "", name);
+
+    if (own < 0)
+        own = listed (target.features, name);
+
+    if (own >= 0)
+        return own;
+
+    /* Only LLVM knows what each processor has, and it is not loaded yet.  */
+    if (target.object != EM_X86_64)
+        return false;
+
     /* The levels are those of the processors with these names.  */
     static const struct
     {
@@ -120,7 +159,7 @@ hasset (const char *name, uint32_t pos)
         { "avx512vnni", 5 },
     };
 
-    const char *cpu = options.cpu;
+    size_t size = more ? (size_t)(more - cpu) : strlen (cpu);
     int level = !strcmp (cpu, "x86-64")         ? 1
                 : !strncmp (cpu, "x86-64-v", 8) ? cpu[8] - '0'
                                                 : 0;
@@ -133,15 +172,16 @@ hasset (const char *name, uint32_t pos)
         if (level)
             return all[i].level <= level;
 
-        if (strcmp (cpu, "native"))
+        if (strncmp (cpu, "native", size))
             fail (pos,
                   "`has` knows x86-64, x86-64-v2 to x86-64-v4 and native, "
                   "but not `%s`",
                   cpu);
 
+#ifdef __x86_64__
         return hascpu (name);
-    }
 #endif
+    }
 
     fail (pos, "there are no instructions `%s`", name);
 }

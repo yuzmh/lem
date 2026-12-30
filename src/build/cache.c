@@ -191,6 +191,10 @@ setstamp (void)
     keynum (&stamp, options.isdebug);
     keynum (&stamp, options.isalone);
     keyadd (&stamp, options.cpu, strlen (options.cpu));
+    keyadd (&stamp, target.name, strlen (target.name));
+
+    if (options.root)
+        keyadd (&stamp, options.root, strlen (options.root));
 
     for (uint32_t i = 0; i < options.defines.n; i++)
         keyadd (&stamp, textof (options.defines.at[i]),

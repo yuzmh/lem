@@ -5,8 +5,8 @@
 
    A text has the line of its check.  If units had these, one more line at the
    start of a file would change all units behind it.  So a unit only knows the
-   number of a check in its function, and all texts are in one object file.  It
-   is so simple that this writes it without LLVM.
+   number of a check in its function, and all texts are in one object file.  For
+   the usual processors it is so simple that this writes it without LLVM.
 
    For each function there is a symbol, and behind it the places of its texts:
    text K is from number K to number K + 1.  */
@@ -17,7 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef vec (char) bytes_t;
+typedef __typeof__ (((texts_t *)0)->data) bytes_t;
 
 /* Add SIZE bytes to B and return where they are.  */
 static uint32_t
@@ -44,14 +44,14 @@ fill (bytes_t *b)
         push (b, 0);
 }
 
-/* Add the texts of function I to DATA.  Return whether it has any.  */
-static bool
+/* Add the texts of function I to DATA.  Return how many places come first, or 0
+   if it has none.  */
+static uint32_t
 texts (bytes_t *data, inst_t i)
 {
     const mir_t *m = F (i)->mir;
     nums_t ends = { 0 };
     bytes_t all = { 0 };
-    bool isany;
 
     push (&ends, 0);
 
@@ -92,15 +92,18 @@ texts (bytes_t *data, inst_t i)
     }
 
     add (data, all.at, all.n);
-    isany = ends.n > 1;
+
+    uint32_t n = ends.n > 1 ? ends.n : 0;
+
     vecdrop (&all);
     vecdrop (&ends);
 
-    return isany;
+    return n;
 }
 
-char *
-writetexts (const nums_t *all)
+/* Return the object file with T as ELF of 64 bits.  */
+static bytes_t
+elf (const texts_t *t)
 {
     enum
     {
@@ -114,28 +117,20 @@ writetexts (const nums_t *all)
 
     static const char sections[]
         = "\0.rodata\0.symtab\0.strtab\0.note.GNU-stack";
-    bytes_t data = { 0 }, symbols = { 0 }, names = { 0 }, file = { 0 };
+    bytes_t symbols = { 0 }, names = { 0 }, file = { 0 };
 
     add (&names, sections, sizeof sections);
     add (&symbols, &(Elf64_Sym){ 0 }, sizeof (Elf64_Sym));
 
-    for (uint32_t k = 0; k < all->n; k++)
+    for (uint32_t k = 0; k < t->marks.n; k++)
     {
-        while (data.n % 4)
-            push (&data, 0);
-
-        uint32_t at = data.n;
-
-        if (!texts (&data, all->at[k]))
-            continue;
-
-        char *name = print ("lem.at.%s", F (all->at[k])->name);
-        Elf64_Sym s = { .st_name = add (&names, name, strlen (name) + 1),
+        const mark_t *x = t->marks.at + k;
+        Elf64_Sym s = { .st_name = add (&names, x->name, strlen (x->name) + 1),
                         .st_info = ELF64_ST_INFO (STB_GLOBAL, STT_OBJECT),
                         .st_other = STV_HIDDEN,
                         .st_shndx = x_data,
-                        .st_value = at,
-                        .st_size = data.n - at };
+                        .st_value = x->at,
+                        .st_size = x->size };
 
         add (&symbols, &s, sizeof s);
     }
@@ -144,11 +139,7 @@ writetexts (const nums_t *all)
         .e_ident = { ELFMAG0, ELFMAG1, ELFMAG2, ELFMAG3, ELFCLASS64,
                      ELFDATA2LSB, EV_CURRENT },
         .e_type = ET_REL,
-#ifdef __aarch64__
-        .e_machine = EM_AARCH64,
-#else
-        .e_machine = EM_X86_64,
-#endif
+        .e_machine = target.object,
         .e_version = EV_CURRENT,
         .e_ehsize = sizeof head,
         .e_shentsize = sizeof (Elf64_Shdr),
@@ -159,7 +150,7 @@ writetexts (const nums_t *all)
         [x_data] = { .sh_name = 1,
                      .sh_type = SHT_PROGBITS,
                      .sh_flags = SHF_ALLOC,
-                     .sh_size = data.n,
+                     .sh_size = t->data.n,
                      .sh_addralign = 4 },
         [x_symbols] = { .sh_name = 9,
                         .sh_type = SHT_SYMTAB,
@@ -177,7 +168,7 @@ writetexts (const nums_t *all)
     };
 
     add (&file, &head, sizeof head);
-    list[x_data].sh_offset = add (&file, data.at, data.n);
+    list[x_data].sh_offset = add (&file, t->data.at, t->data.n);
     fill (&file);
     list[x_symbols].sh_offset = add (&file, symbols.at, symbols.n);
     list[x_names].sh_offset = add (&file, names.at, names.n);
@@ -186,18 +177,66 @@ writetexts (const nums_t *all)
     head.e_shoff = add (&file, list, sizeof list);
     memcpy (file.at, &head, sizeof head);
 
+    vecdrop (&symbols);
+    vecdrop (&names);
+
+    return file;
+}
+
+texts_t
+textsof (const nums_t *all)
+{
+    texts_t t = { 0 };
+
+    for (uint32_t k = 0; k < all->n; k++)
+    {
+        while (t.data.n % 4)
+            push (&t.data, 0);
+
+        uint32_t at = t.data.n, n = texts (&t.data, all->at[k]);
+
+        if (n)
+            push (&t.marks, (mark_t){ print ("lem.at.%s", F (all->at[k])->name),
+                                      at, t.data.n - at, n });
+    }
+
+    return t;
+}
+
+char *
+writetexts (const texts_t *t)
+{
+    bytes_t file = { 0 };
+    char *made;
+    size_t size;
+    bool issimple
+        = target.format == f_elf && !target.isbig
+          && (target.object == EM_X86_64 || target.object == EM_AARCH64);
+
+    if (issimple)
+    {
+        file = elf (t);
+        made = file.at;
+        size = file.n;
+    }
+    else
+    {
+        startllvm ();
+        w.texts (t, &made, &size);
+    }
+
     lemkey_t key = { 0 };
 
-    keyadd (&key, file.at, file.n);
+    keyadd (&key, made, size);
 
     char *path = cachepath (key, "object");
 
-    if (!cachehas (path) && !writeall (path, file.at, file.n))
+    if (!cachehas (path) && !writeall (path, made, size))
         die ("cannot write %s", path);
 
-    vecdrop (&data);
-    vecdrop (&symbols);
-    vecdrop (&names);
+    if (!issimple)
+        free (made);
+
     vecdrop (&file);
 
     return path;

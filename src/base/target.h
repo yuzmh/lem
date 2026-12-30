@@ -1,0 +1,87 @@
+/* target.h - What programs are made for.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#ifndef LEM_TARGET_H
+#define LEM_TARGET_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+/* The computer that this compiler runs on.  */
+#ifdef __aarch64__
+#define LEM_ARCH "aarch64"
+#else
+#define LEM_ARCH "x86_64"
+#endif
+
+#ifdef __GLIBC__
+#define LEM_HOST LEM_ARCH "-linux-gnu"
+#else
+#define LEM_HOST LEM_ARCH "-linux-musl"
+#endif
+
+enum system
+{
+    os_linux,
+    os_windows,
+    os_macos,
+    os_ios,
+    os_freebsd,
+    os_netbsd,
+    os_openbsd,
+    os_wasi,
+    os_none
+};
+
+/* The kinds of object files.  */
+enum format
+{
+    f_elf,
+    f_coff,
+    f_macho,
+    f_wasm
+};
+
+/* One target, whose name is `arch-os` or `arch-os-abi`.  */
+struct target
+{
+    const char *name, *triple; /* As LEM and as LLVM call it.  */
+    const char *arch, *os, *abi;
+    const char *cpu, *features; /* What each such processor has.  */
+    const char *calls;          /* The name of its ABI for LLVM, or "".  */
+    uint8_t system, format;
+    uint8_t word;    /* The bytes of an address and of a `usize`.  */
+    uint8_t atomic;  /* The most bytes of an atomic.  */
+    uint16_t object; /* The number of the processor in ELF.  */
+    bool isbig;      /* The first byte of a number is its largest.  */
+    bool isx86, ishost;
+    bool haslibc; /* There is a library for C.  */
+    bool isunix;
+};
+
+typedef struct target target_t;
+
+/* The target of this build, which is this computer at first.  */
+extern target_t target;
+
+/* Build for the target NAME, or end if there is none.  */
+void settarget (const char *name);
+
+/* Print the names of all targets.  */
+void printtargets (void);
+
+/* The most bytes that something in memory can have.  */
+#define mostsize ((uint64_t)INT64_MAX >> (64 - 8 * target.word))
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* LEM_TARGET_H */

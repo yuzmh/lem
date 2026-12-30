@@ -51,6 +51,19 @@ reach (nums_t *all)
     vecdrop (&list);
 }
 
+/* Copy the file FROM to TO.  */
+static bool
+copyto (const char *from, const char *to)
+{
+    size_t size;
+    char *bytes = readall (from, &size);
+    bool good = bytes && writeall (to, bytes, size);
+
+    free (bytes);
+
+    return good;
+}
+
 bool
 build (const inst_t *roots, uint32_t n, const char *path,
        const nums_t *libraries)
@@ -99,7 +112,8 @@ build (const inst_t *roots, uint32_t n, const char *path,
         keyof_ (all.at[i]);
 
     bool isobject = options.output < out_asm;
-    char *texts = isobject ? writetexts (&all) : NULL;
+    texts_t marks = textsof (&all);
+    char *texts = iswhole () ? NULL : writetexts (&marks);
     lemkey_t whole = stamp;
     uint32_t left = 0;
 
@@ -126,9 +140,16 @@ build (const inst_t *roots, uint32_t n, const char *path,
 
         if (!i)
         {
-            j->u.hasmain = options.output == out_exe || !isobject;
+            j->u.hasmain
+                = target.haslibc && (options.output == out_exe || !isobject);
             j->u.roots = roots;
             j->u.nroots = n;
+
+            if (iswhole ())
+            {
+                j->u.texts = &marks;
+                keyadd (&j->key, marks.data.at, marks.data.n);
+            }
 
             for (uint32_t k = 0; k < n; k++)
                 keyhead (&j->key, roots[k]);
@@ -183,7 +204,9 @@ build (const inst_t *roots, uint32_t n, const char *path,
         {
             startllvm ();
             unlink (known);
-            good = linkall (path, libraries, texts, needshelp (&all));
+            good = iswhole ()
+                       ? copyto (w.jobs.at[0].path, path)
+                       : linkall (path, libraries, texts, needshelp (&all));
 
             if (good)
                 writeall (known, &whole, sizeof whole);
@@ -197,6 +220,8 @@ build (const inst_t *roots, uint32_t n, const char *path,
                  ready - start, all.n, w.jobs.n, made - ready, left,
                  now () - made);
 
+    vecdrop (&marks.marks);
+    vecdrop (&marks.data);
     vecdrop (&all);
 
     return good;

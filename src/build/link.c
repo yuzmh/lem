@@ -5,43 +5,473 @@
 
    A program needs the library for C, and the few instructions with which this
    starts a program.  Nothing of a compiler for C belongs to it: only a program
-   that divides numbers of 128 bits, or has floats that the processor does not
-   know, gets the functions for these from compiler-rt.  */
+   with numbers that the processor cannot divide, or floats that it does not
+   know, gets the functions for these from compiler-rt.
+
+   Each format of object files has its own LLD, with its own arguments.  What
+   belongs to a system is looked for in `options.root`, or where the packages of
+   Linux have it.  */
 
 #include "build/unit.h"
+#include <elf.h>
 #include <errno.h>
 #include <glob.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
-#ifdef __aarch64__
-#define processor "aarch64"
-#define loader "/lib/ld-linux-aarch64.so.1"
-#else
-#define processor "x86_64"
-#define loader "/lib64/ld-linux-x86-64.so.2"
-#endif
+/* The arguments so far.  */
+static vec (const char *) args;
 
-/* Return the last file that one of the PATTERNS fits, or NULL.  */
+#define arg(...) push (&args, print (__VA_ARGS__))
+
+/* Return the last file that PATTERN fits, or NULL.  */
 static const char *
-findfile (const char *const *patterns)
+findfile (const char *pattern)
 {
-    for (; *patterns; patterns++)
+    glob_t g;
+    const char *path = NULL;
+
+    if (!glob (pattern, 0, NULL, &g) && g.gl_pathc)
+        path = print ("%s", g.gl_pathv[g.gl_pathc - 1]);
+
+    globfree (&g);
+
+    return path;
+}
+
+/* Return what GCC and the packages of Linux call the target.  */
+static const char *
+usualname (void)
+{
+    const char *arch = target.object == EM_ARM   ? "arm"
+                       : target.object == EM_386 ? "i686"
+                                                 : target.arch;
+
+    if (target.system == os_windows)
+        return print ("%s-w64-mingw32", arch);
+
+    return print ("%s-%s%s%s%s", arch, target.os, *target.abi ? "-" : "",
+                  target.abi, target.object == EM_ARM ? "eabihf" : "");
+}
+
+/* Return the path of the file NAME of the target's system, or NULL.  */
+static const char *
+systemfile (const char *name)
+{
+    static const char *const folders[]
+        = { "lib", "usr/lib", "lib64", "usr/lib64" };
+    const char *usual = usualname (), *root = options.root;
+
+    if (!root)
+        root = target.ishost ? "" : print ("/usr/%s", usual);
+
+    /* A system for two sizes of addresses has a second folder.  */
+    if (!options.root && !target.ishost && target.object == EM_386
+        && !strcmp (LEM_ARCH, "x86_64") && target.system == os_linux)
     {
-        glob_t g;
-        const char *path = NULL;
+        const char *path = findfile (print ("/usr/lib32/%s", name));
 
-        if (!glob (*patterns, 0, NULL, &g) && g.gl_pathc)
-            path = print ("%s", g.gl_pathv[g.gl_pathc - 1]);
+        path = path ? path
+                    : findfile (print ("/usr/lib/i386-linux-gnu/%s", name));
 
-        globfree (&g);
+        if (path)
+            return path;
+    }
+
+    for (size_t i = 0; i < sizeof folders / sizeof *folders; i++)
+    {
+        const char *path = print ("%s/%s/%s", root, folders[i], name);
+
+        if (!access (path, R_OK))
+            return path;
+
+        /* Android has a folder for each version behind this.  */
+        path = findfile (print ("%s/%s/%s/%s%s", root, folders[i], usual,
+                                strcmp (target.abi, "android") ? "" : "24/",
+                                name));
 
         if (path)
             return path;
     }
 
     return NULL;
+}
+
+/* Add the file NAME of the system.  If it is not there, end unless ISFREE.  */
+static void
+addfile (const char *name, bool isfree)
+{
+    const char *path = systemfile (name);
+
+    if (path)
+        push (&args, path);
+    else if (!isfree)
+        die ("cannot find %s of %s; -r names the folder with its system", name,
+             target.name);
+}
+
+/* Add the functions for numbers that the processor does not have.  */
+static void
+addhelper (void)
+{
+    const char *usual = usualname (), *path = NULL;
+    const char *arch = target.object == EM_386 ? "i386" : target.arch;
+    const char *const patterns[] = {
+        print ("/usr/lib/clang/*/lib/%s*%s*/libclang_rt.builtins.a", arch,
+               target.os),
+        print ("/usr/lib/clang/*/lib/%s/libclang_rt.builtins-%s.a", target.os,
+               arch),
+        print ("/usr/lib/llvm-*/lib/clang/*/lib/%s/libclang_rt.builtins-%s.a",
+               target.os, arch),
+        print ("/usr/lib/gcc/%s/*/libgcc.a", usual),
+        target.object == EM_386
+            ? "/usr/lib/gcc/x86_64*linux*/*/32/libgcc.a"
+            : print ("/usr/lib/gcc/%s*linux*/*/libgcc.a", target.arch),
+    };
+
+    path = systemfile ("libclang_rt.builtins.a");
+
+    for (size_t i = 0; !path && i < sizeof patterns / sizeof *patterns; i++)
+        path = findfile (patterns[i]);
+
+    if (path)
+        push (&args, path);
+    else if (target.ishost)
+        die ("cannot find libclang_rt.builtins.a, which this program needs for "
+             "its numbers");
+}
+
+/* Return what loads a program and its libraries.  */
+static const char *
+loader (void)
+{
+    static const struct
+    {
+        const char *arch, *path;
+    } all[] = {
+        { "x86_64", "/lib64/ld-linux-x86-64.so.2" },
+        { "x86", "/lib/ld-linux.so.2" },
+        { "aarch64", "/lib/ld-linux-aarch64.so.1" },
+        { "aarch64_be", "/lib/ld-linux-aarch64_be.so.1" },
+        { "arm", "/lib/ld-linux-armhf.so.3" },
+        { "riscv64", "/lib/ld-linux-riscv64-lp64d.so.1" },
+        { "riscv32", "/lib/ld-linux-riscv32-ilp32d.so.1" },
+        { "loongarch64", "/lib64/ld-linux-loongarch-lp64d.so.1" },
+        { "powerpc64le", "/lib64/ld64.so.2" },
+        { "powerpc64", "/lib64/ld64.so.1" },
+        { "mips64el", "/lib64/ld.so.1" },
+        { "mips64", "/lib64/ld.so.1" },
+        { "s390x", "/lib/ld64.so.1" },
+        { "sparc64", "/lib64/ld-linux.so.2" },
+    };
+
+    switch (target.system)
+    {
+    case os_freebsd:
+        return "/libexec/ld-elf.so.1";
+    case os_netbsd:
+        return "/usr/libexec/ld.elf_so";
+    case os_openbsd:
+        return "/usr/libexec/ld.so";
+    }
+
+    if (!strcmp (target.abi, "android"))
+        return target.word == 8 ? "/system/bin/linker64" : "/system/bin/linker";
+
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++)
+        if (!strcmp (all[i].arch, target.arch))
+            return all[i].path;
+
+    return "/lib/ld.so.1";
+}
+
+/* The files around a program of ELF: those before it, and those behind.  The
+   first one has to be there.  */
+struct frame
+{
+    const char *before[4], *behind[3];
+};
+
+/* Return the frame of the target.  */
+static const struct frame *
+frameof (void)
+{
+    static const struct frame gnu
+        = { { "Scrt1.o" }, { 0 } },
+        musl = { { "crt1.o", "crti.o" }, { "crtn.o" } },
+        android = { { "crtbegin_dynamic.o" }, { "crtend_android.o" } },
+        freebsd
+        = { { "Scrt1.o", "crti.o", "crtbeginS.o" }, { "crtendS.o", "crtn.o" } },
+        others
+        = { { "crt0.o", "crti.o", "crtbegin.o" }, { "crtend.o", "crtn.o" } };
+
+    return target.system == os_freebsd       ? &freebsd
+           : target.system != os_linux       ? &others
+           : !strcmp (target.abi, "musl")    ? &musl
+           : !strcmp (target.abi, "android") ? &android
+                                             : &gnu;
+}
+
+/* Add the libraries that the program names.  */
+static void
+addlibraries (const nums_t *all)
+{
+    for (uint32_t i = 0; i < all->n; i++)
+    {
+        const char *name = textof (all->at[i]);
+
+        /* A path is a library or a script for the linker.  */
+        arg ("%s%s", strpbrk (name, "/.") ? "" : "-l", name);
+    }
+}
+
+/* Add the object files of the program, with TEXTS.  */
+static void
+addobjects (const char *texts)
+{
+    for (uint32_t i = 0; i < w.jobs.n; i++)
+        push (&args, w.jobs.at[i].path);
+
+    push (&args, texts);
+}
+
+/* Add what makes a program smaller, which takes a moment.  */
+static void
+addsmall (void)
+{
+    bool issmall = options.level > l_min;
+
+    arg ("--gc-sections");
+    arg (issmall ? "-O2" : "-O0");
+
+    if (issmall && target.format != f_wasm)
+        arg ("--icf=all");
+
+    if (issmall && !options.isdebug)
+        arg ("-s");
+}
+
+/* Add the arguments for ELF.  */
+static void
+elf (const char *texts, const nums_t *libraries, bool ishelped)
+{
+    bool isexe = options.output == out_exe;
+    bool isfree = !target.haslibc;
+    bool isstatic = isfree || !strcmp (target.abi, "musl");
+    const struct frame *frame = frameof ();
+
+    if (options.output == out_dyn)
+        arg ("-shared");
+    else if (isstatic)
+        arg ("-static");
+    else
+        arg ("-pie");
+
+    arg ("--as-needed");
+    addsmall ();
+
+    if (target.object != EM_MIPS)
+        arg ("--hash-style=gnu");
+
+    /* Only tools read the table of sections.  */
+    if (options.level == l_size && !options.isdebug && isexe && !isfree)
+    {
+        arg ("-z");
+        arg ("nosectionheader");
+    }
+
+    if (isexe && !isstatic)
+    {
+        arg ("-dynamic-linker");
+        arg ("%s", loader ());
+    }
+
+    if (!isfree)
+    {
+        const char *first = systemfile (frame->before[0]);
+
+        if (!first)
+            die ("cannot find %s of %s; -r names the folder with its system",
+                 frame->before[0], target.name);
+
+        arg ("-L%.*s", (int)(strrchr (first, '/') - first), first);
+
+        for (int i = 0; isexe && frame->before[i]; i++)
+            addfile (frame->before[i], i > 0);
+    }
+
+    addobjects (texts);
+    addlibraries (libraries);
+
+    if (!isfree)
+    {
+        arg ("-lm");
+        arg ("-lc");
+    }
+
+    if (ishelped)
+        addhelper ();
+
+    /* A library that is linked for good needs these again.  */
+    if (isstatic && !isfree)
+        arg ("-lc");
+
+    for (int i = 0; !isfree && isexe && frame->behind[i]; i++)
+        addfile (frame->behind[i], true);
+}
+
+/* Add the arguments for Windows with the libraries of MinGW.  */
+static void
+coff (const char *texts, const nums_t *libraries)
+{
+    static const char *const names[]
+        = { "mingw32",  "moldname", "mingwex", "msvcrt",
+            "advapi32", "shell32",  "user32",  "kernel32" };
+    const char *first = systemfile ("crt2.o");
+
+    if (strcmp (target.abi, "gnu"))
+        die ("only the linker of Microsoft knows its libraries; -b:obj makes "
+             "an object file for it");
+
+    if (!first)
+        die ("cannot find crt2.o of MinGW; -r names the folder with it");
+
+    arg ("-m");
+    arg (target.object == EM_X86_64    ? "i386pep"
+         : target.object == EM_AARCH64 ? "arm64pe"
+                                       : "i386pe");
+    addsmall ();
+
+    if (options.output == out_dyn)
+    {
+        arg ("-shared");
+        arg ("-e");
+        arg (target.object == EM_386 ? "_DllMainCRTStartup@12"
+                                     : "DllMainCRTStartup");
+        addfile ("dllcrt2.o", false);
+    }
+    else
+        arg ("%s", first);
+
+    arg ("-L%.*s", (int)(strrchr (first, '/') - first), first);
+    addobjects (texts);
+    addlibraries (libraries);
+
+    /* These need one another.  */
+    arg ("--start-group");
+
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++)
+        arg ("-l%s", names[i]);
+
+    addhelper ();
+    arg ("--end-group");
+}
+
+/* Add the arguments for the systems of Apple.  */
+static void
+macho (const char *texts, const nums_t *libraries)
+{
+    const char *least = target.system == os_macos ? "11.0.0" : "14.0.0";
+
+    if (!options.root)
+        die ("-r names the folder of the SDK for %s", target.name);
+
+    arg ("-arch");
+    arg (target.object == EM_AARCH64 ? "arm64" : "x86_64");
+    arg ("-platform_version");
+    arg ("%s", target.os);
+    arg ("%s", least);
+    arg ("%s", least);
+    arg ("-syslibroot");
+    arg ("%s", options.root);
+
+    if (options.output == out_dyn)
+        arg ("-dylib");
+
+    if (options.level > l_min)
+    {
+        arg ("-dead_strip");
+        arg ("--icf=safe");
+        arg ("-O2");
+    }
+
+    if (options.level > l_min && !options.isdebug)
+        arg ("-x");
+
+    addobjects (texts);
+    addlibraries (libraries);
+    arg ("-lSystem");
+}
+
+/* Add the arguments for WebAssembly.  */
+static void
+wasm (const char *texts, const nums_t *libraries, bool ishelped)
+{
+    bool isfree = !target.haslibc;
+
+    addsmall ();
+
+    /* What the stack needs too much of ends the program, and is not other
+       data.  */
+    arg ("--stack-first");
+    arg ("-z");
+    arg ("stack-size=1048576");
+
+    /* The host calls what is exported.  */
+    if (isfree || options.output == out_dyn)
+        arg ("--no-entry");
+
+    arg ("--export-dynamic");
+
+    if (!isfree)
+    {
+        const char *first = systemfile ("wasm32-wasi/crt1-command.o");
+
+        first = first ? first : systemfile ("crt1-command.o");
+
+        if (!first)
+            die ("cannot find crt1-command.o; -r names the folder of the SDK "
+                 "for WASI");
+
+        arg ("-L%.*s", (int)(strrchr (first, '/') - first), first);
+
+        if (options.output == out_exe)
+            arg ("%s", first);
+    }
+
+    addobjects (texts);
+    addlibraries (libraries);
+
+    if (!isfree)
+        arg ("-lc");
+
+    if (ishelped)
+        addhelper ();
+}
+
+/* Add what the linker needs to optimize all units.  */
+static void
+addlto (void)
+{
+    int level = options.level == l_size ? 2 : 3;
+
+    arg ("--lto-O%d", level);
+    arg ("--lto-CGO%d", level);
+
+    if (target.format == f_macho)
+    {
+        arg ("-cache_path_lto");
+        arg ("%s/../lto", statedir);
+
+        return;
+    }
+
+    arg ("--thinlto-jobs=%u", options.jobs);
+    arg ("--thinlto-cache-dir=%s/../lto", statedir);
+
+    if (target.format != f_coff)
+        arg ("--thinlto-cache-policy=prune_after=336h");
 }
 
 bool
@@ -56,7 +486,8 @@ needshelp (const nums_t *all)
             const typeinfo_t *t = T (baseof (m->places.at[p].type));
 
             if ((t->kind == t_int || t->kind == t_float) && t->bits != 8
-                && (t->bits > 64 || (t->kind == t_float && t->bits < 32)))
+                && (t->bits > target.word * 8
+                    || (t->kind == t_float && t->bits < 32)))
                 return true;
         }
     }
@@ -68,114 +499,47 @@ bool
 linkall (const char *path, const nums_t *libraries, const char *texts,
          bool ishelped)
 {
-    static const char *const starts[]
-        = { "/usr/lib/Scrt1.o", "/usr/lib64/Scrt1.o",
-            "/usr/lib/" processor "-linux-gnu/Scrt1.o", NULL };
-    static const char *const helpers[]
-        = { "/usr/lib/clang/*/lib/" processor "*linux*/libclang_rt.builtins.a",
-            "/usr/lib/clang/*/lib/linux/libclang_rt.builtins-" processor ".a",
-            "/usr/lib/llvm-*/lib/clang/*/lib/linux/"
-            "libclang_rt.builtins-" processor ".a",
-            "/usr/lib/gcc/" processor "*linux*/*/libgcc.a", NULL };
-    vec (const char *) args = { 0 };
+    /* Some processors cannot even divide.  An archive costs nothing if the
+       program needs none of it.  */
+    ishelped |= !target.ishost;
+
+    static const char *const linkers[]
+        = { "ld.lld", "ld.lld", "ld64.lld", "wasm-ld" };
     char *new = print ("%s.new", path);
     bool good;
 
     if (options.output == out_lib)
     {
-        for (uint32_t i = 0; i < w.jobs.n; i++)
-            push (&args, w.jobs.at[i].path);
-
-        push (&args, texts);
+        addobjects (texts);
         good = w.pack (new, args.at, args.n);
     }
     else
     {
-        push (&args, "ld.lld");
-        push (&args, "-o");
-        push (&args, new);
+        arg ("%s", linkers[target.format]);
 
-        for (uint32_t i = 0; i < w.jobs.n; i++)
-            push (&args, w.jobs.at[i].path);
-
-        push (&args, texts);
+        if (target.format == f_wasm && target.word == 8)
+            arg ("-mwasm64");
 
         if (options.output == out_obj)
-            push (&args, "-r");
-        else
         {
-            const char *start = findfile (starts);
-
-            if (!start)
-                die ("cannot find Scrt1.o of the library for C");
-
-            push (&args, options.output == out_dyn ? "-shared" : "-pie");
-            push (&args, "--as-needed");
-            push (&args, "--gc-sections");
-            push (&args, "--hash-style=gnu");
-            push (&args,
-                  print ("-L%.*s", (int)(strrchr (start, '/') - start), start));
-
-            if (options.output == out_exe)
-            {
-                push (&args, "-dynamic-linker");
-                push (&args, loader);
-                push (&args, start);
-            }
-
-            /* Folding equal functions and constants takes a moment.  */
-            if (options.level > l_min)
-            {
-                push (&args, "--icf=all");
-                push (&args, "-O2");
-            }
-            else
-                push (&args, "-O0");
-
-            if (options.level > l_min && !options.isdebug)
-                push (&args, "-s");
-
-            /* Only tools read the table of sections.  */
-            if (options.level == l_size && !options.isdebug
-                && options.output == out_exe)
-            {
-                push (&args, "-z");
-                push (&args, "nosectionheader");
-            }
-
-            for (uint32_t i = 0; i < libraries->n; i++)
-            {
-                const char *name = textof (libraries->at[i]);
-
-                push (&args, strchr (name, '/') ? name : print ("-l%s", name));
-            }
-
-            push (&args, "-lm");
-            push (&args, "-lc");
-
-            if (ishelped)
-            {
-                const char *helper = findfile (helpers);
-
-                if (!helper)
-                    die ("cannot find libclang_rt.builtins.a, which this "
-                         "program needs for its numbers");
-
-                push (&args, helper);
-            }
+            arg ("-r");
+            addobjects (texts);
         }
+        else if (target.format == f_elf)
+            elf (texts, libraries, ishelped);
+        else if (target.format == f_coff)
+            coff (texts, libraries);
+        else if (target.format == f_macho)
+            macho (texts, libraries);
+        else
+            wasm (texts, libraries, ishelped);
 
         if (options.lto)
-        {
-            push (&args, options.level == l_size ? "--lto-O2" : "--lto-O3");
-            push (&args, options.level == l_size ? "--lto-CGO2" : "--lto-CGO3");
-            push (&args, print ("--thinlto-jobs=%u", options.jobs));
-            push (&args, print ("--thinlto-cache-dir=%s/../lto", statedir));
-            push (&args, "--thinlto-cache-policy=prune_after=336h");
-        }
+            addlto ();
 
-        push (&args,
-              print ("--threads=%u", options.jobs > 8 ? 8 : options.jobs));
+        arg ("--threads=%u", options.jobs > 8 ? 8 : options.jobs);
+        arg ("-o");
+        arg ("%s", new);
         good = w.link (args.at, args.n);
     }
 
