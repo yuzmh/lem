@@ -1,0 +1,22 @@
+# Debuggers get lines, variables and types.
+lem(. 0 build -g -o:none)
+
+set(program "${WORK}/${OUT}/none/seen")
+execute_process(COMMAND "${program}" ERROR_VARIABLE out OUTPUT_QUIET)
+expect("the index is 5, and the length 2" "main.em:7:")
+
+find_program(GDB gdb)
+
+if(NOT GDB)
+  return()
+endif()
+
+set(commands)
+
+foreach(command "set debuginfod enabled off" run "up 4" "info locals" "info args")
+  list(APPEND commands -ex "${command}")
+endforeach()
+
+execute_process(COMMAND "${GDB}" -batch ${commands} "${program}"
+                OUTPUT_VARIABLE out ERROR_QUIET TIMEOUT 60)
+expect("main.em:7" "first = 7" "w: 3, name: \"abc\"" "[7, 8]")

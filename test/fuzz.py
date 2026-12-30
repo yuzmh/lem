@@ -21,24 +21,31 @@ import sys
 import tempfile
 import time
 
-here = os.path.dirname(os.path.abspath(__file__))
-token = re.compile(r"\w+|\s+|//.*|\"[^\"]*\"|[^\w\s]")
+HERE = os.path.dirname(os.path.abspath(__file__))
+FAST = "-o:fast"
+TOKEN = re.compile(r"\w+|\s+|//.*|\"[^\"]*\"|[^\w\s]")
+ODD = ["0", "-1", "&", "&mut ", "*", "{", "}", "(", ")", "<", ">", "::", "self", "Self", "#",
+       "return ", "match ", "..", "\0", "é", str(2**128 - 1)]
 
 
-def keep(text, what):
-    path = os.path.join(tempfile.gettempdir(), f"lem-{what}-{abs(hash(text)):x}.em")
-    open(path, "w", encoding="utf-8").write(text)
+def write(path, text):
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(text)
 
     return path
 
 
+def keep(text, what):
+    return write(os.path.join(tempfile.gettempdir(), f"lem-{what}-{abs(hash(text)):x}.em"), text)
+
+
 def change(rnd, texts):
     """Return a text with a few random changes of tokens."""
-    parts = token.findall(rnd.choice(texts))
-    other = token.findall(rnd.choice(texts))
+    parts = TOKEN.findall(rnd.choice(texts))
+    other = TOKEN.findall(rnd.choice(texts))
 
     for _ in range(rnd.randint(1, 6)):
-        i = rnd.randrange(len(parts))
+        i, j = rnd.randrange(len(parts)), rnd.randrange(len(parts))
         n = rnd.randint(1, 8)
         how = rnd.randrange(6)
 
@@ -47,268 +54,233 @@ def change(rnd, texts):
         elif how == 1:
             parts[i:i] = parts[i : i + n]
         elif how == 2:
-            j = rnd.randrange(len(other))
-            parts[i:i] = other[j : j + n * 4]
+            k = rnd.randrange(len(other))
+            parts[i:i] = other[k : k + n * 4]
         elif how == 3:
             parts[i] = rnd.choice(other)
         elif how == 4:
-            j = rnd.randrange(len(parts))
             parts[i], parts[j] = parts[j], parts[i]
         else:
-            parts[i] = rnd.choice(
-                ["0", "-1", "&", "&mut ", "*", "{", "}", "(", ")", "<", ">", "::", "self", "Self"]
-                + ["#", "return ", "match ", "..", "\0", "é", str(2**128 - 1)]
-            )
+            parts[i] = rnd.choice(ODD)
 
         parts = parts or [" "]
 
     return "".join(parts)
 
 
-def survives(lem, text, folder, name):
-    path = os.path.join(folder, name)
-    open(path, "w", encoding="utf-8").write(text)
-
+def survives(lem, path):
+    """Return what went wrong if the compiler did not survive PATH."""
     try:
-        done = subprocess.run(
-            [lem, "check", path], cwd=folder, capture_output=True, timeout=30
-        )
+        done = subprocess.run([lem, "check", path], cwd=os.path.dirname(path),
+                              capture_output=True, timeout=30)
     except subprocess.TimeoutExpired:
         return "it does not end"
 
-    if done.returncode not in (0, 1) or b"runtime error" in done.stderr:
-        return done.stderr.decode(errors="replace")[:1500] or f"exit {done.returncode}"
+    if done.returncode in (0, 1) and b"runtime error" not in done.stderr:
+        return None
 
-    return None
+    return done.stderr.decode(errors="replace")[:1500] or f"exit {done.returncode}"
 
 
 def break_(lem, seconds, seed):
-    texts = [
-        # This one runs until the compiler stops it, which takes too long here.
-        re.sub(r"const LOOP.*\n.*forever.*", "", open(f, encoding="utf-8").read())
-        for f in sorted(glob.glob(here + "/run/*.em") + glob.glob(here + "/bad/*.em"))
-    ]
+    # The constant LOOP runs until the compiler stops it, which takes too long here.
+    texts = [re.sub(r"const LOOP.*\n.*forever.*", "", open(f, encoding="utf-8").read())
+             for f in sorted(glob.glob(f"{HERE}/run/*.em") + glob.glob(f"{HERE}/bad/*.em"))]
     rnd = random.Random(seed)
     end = time.time() + seconds
     count, found = 0, {}
 
     with tempfile.TemporaryDirectory() as folder, futures.ThreadPoolExecutor(
-        os.cpu_count() - 2
+        max(1, os.cpu_count() - 2)
     ) as pool:
         while time.time() < end:
             batch = [change(rnd, texts) for _ in range(100)]
-            work = pool.map(
-                lambda x: survives(lem, x[1], folder, f"f{x[0]}.em"), enumerate(batch)
-            )
+            paths = [write(f"{folder}/f{i}.em", text) for i, text in enumerate(batch)]
 
-            for text, bad in zip(batch, work):
+            for text, bad in zip(batch, pool.map(lambda p: survives(lem, p), paths)):
                 count += 1
 
                 if bad:
-                    where = re.findall(r"(\w+\.(?:c|h|re|cc):\d+)", bad)
+                    where = re.findall(r"\w+\.(?:c|h|re|cc):\d+", bad)
                     key = where[0] if where else bad[:60]
 
                     if key not in found:
-                        found[key] = 0
                         print(f"{keep(text, 'break')}\n{bad}\n", flush=True)
 
-                    found[key] += 1
+                    found[key] = found.get(key, 0) + 1
 
     print(f"{count} programs, {len(found)} kinds of crashes: {found}")
 
     return bool(found)
 
 
-kinds = {f"{s}{b}": (s == "i", b) for s in "ui" for b in (8, 16, 32, 64, 128)}
+# The integer types: whether they have a sign, and their bits.
+KINDS = {f"{s}{b}": (s == "i", b) for s in "ui" for b in (8, 16, 32, 64, 128)}
 
 
 def fit(v, t):
-    signed, bits = kinds[t]
+    signed, bits = KINDS[t]
     v &= (1 << bits) - 1
 
     return v - (1 << bits) if signed and v >> (bits - 1) else v
 
 
-class Panic(Exception):
-    pass
+def exact(v, t):
+    """Return V if it fits into T. The program panics otherwise, and so does this."""
+    if fit(v, t) != v:
+        raise ArithmeticError
+
+    return v
+
+
+def divide(x, y, t, rest):
+    q = abs(x) // abs(y) * (1 if (x < 0) == (y < 0) else -1)
+    exact(q, t)
+
+    return x - q * y if rest else q
 
 
 def tree(rnd, t, names, depth):
-    """Return an expression of the type T as text, and a function for its value."""
-    signed, bits = kinds[t]
+    """Return an expression of the type T, in LEM and in Python."""
+    bits = KINDS[t][1]
 
     if depth == 0 or rnd.random() < 0.15:
         mine = [n for n in names if names[n] == t]
 
         if mine and rnd.random() < 0.7:
             n = rnd.choice(mine)
-            return n, lambda e: e[n]
+            return n, n
 
         v = fit(rnd.choice([rnd.getrandbits(bits), rnd.randrange(10), -1, 1 << (bits - 1)]), t)
 
-        return f"({v}{t})" if v >= 0 else f"(-{-v}{t})", lambda e: v
+        return (f"({v}{t})" if v >= 0 else f"(-{-v}{t})"), f"({v})"
+
+    def sub(u):
+        return tree(rnd, u, names, depth - 1)
 
     how = rnd.randrange(10)
 
     if how == 0:
-        u = rnd.choice(list(kinds))
-        a, fa = tree(rnd, u, names, depth - 1)
+        a, pa = sub(rnd.choice(list(KINDS)))
 
-        return f"({a} as {t})", lambda e: fit(fa(e), t)
+        return f"({a} as {t})", f"fit({pa}, {t!r})"
 
     if how == 1:
-        u = rnd.choice(list(kinds))
-        a, fa = tree(rnd, u, names, depth - 1)
-        b, fb = tree(rnd, u, names, depth - 1)
-        c, fc = tree(rnd, t, names, depth - 1)
-        d, fd = tree(rnd, t, names, depth - 1)
+        u = rnd.choice(list(KINDS))
+        (a, pa), (b, pb), (c, pc), (d, pd) = sub(u), sub(u), sub(t), sub(t)
         op = rnd.choice(["<", "<=", "==", "!=", ">", ">="])
-        test = {
-            "<": lambda x, y: x < y, "<=": lambda x, y: x <= y, "==": lambda x, y: x == y,
-            "!=": lambda x, y: x != y, ">": lambda x, y: x > y, ">=": lambda x, y: x >= y,
-        }[op]
 
-        return (
-            f"(if {a} {op} {b} {{ {c} }} else {{ {d} }})",
-            lambda e: fc(e) if test(fa(e), fb(e)) else fd(e),
-        )
+        return f"(if {a} {op} {b} {{ {c} }} else {{ {d} }})", f"({pc} if {pa} {op} {pb} else {pd})"
 
-    a, fa = tree(rnd, t, names, depth - 1)
+    a, pa = sub(t)
 
     if how == 2:
         k = rnd.randrange(bits)
-        left = rnd.random() < 0.5
+        op = rnd.choice(["<<", ">>"])
 
-        return (
-            f"({a} {'<<' if left else '>>'} {k})",
-            lambda e: fit(fa(e) << k if left else fa(e) >> k, t),
-        )
+        return f"({a} {op} {k})", f"fit({pa} {op} {k}, {t!r})"
 
-    b, fb = tree(rnd, t, names, depth - 1)
+    b, pb = sub(t)
     op = rnd.choice(["+", "-", "*", "/", "%", "&", "|", "^", "+%", "-%", "*%"])
 
-    def value(e):
-        x, y = fa(e), fb(e)
+    if op in ("/", "%"):
+        py = f"divide({pa}, {pb}, {t!r}, {op == '%'})"
+    elif op in ("+", "-", "*"):
+        py = f"exact({pa} {op} {pb}, {t!r})"
+    else:
+        py = f"fit({pa} {op[0]} {pb}, {t!r})"
 
-        if op in "/%":
-            if y == 0:
-                raise Panic
-
-            q = abs(x) // abs(y) * (1 if (x < 0) == (y < 0) else -1)
-
-            if fit(q, t) != q:
-                raise Panic
-
-            return q if op == "/" else x - q * y
-
-        v = {
-            "+": x + y, "-": x - y, "*": x * y, "&": x & y, "|": x | y, "^": x ^ y,
-        }[op[0]]
-
-        if op in "+-*" and fit(v, t) != v:
-            raise Panic
-
-        return fit(v, t)
-
-    return f"({a} {op} {b})", value
+    return f"({a} {op} {b})", py
 
 
 def function(rnd, t, names):
-    """Return a body with names for its parts, which all later parts can use."""
-    seen, parts, text = dict(names), [], ""
+    """Return a body with names for its parts, which later parts can use, in both."""
+    seen, text, code = dict(names), "", ""
 
     for i in range(rnd.randint(0, 5)):
-        u = rnd.choice(list(kinds))
-        a, fa = tree(rnd, u, seen, rnd.randint(1, 3))
+        u = rnd.choice(list(KINDS))
+        a, pa = tree(rnd, u, seen, rnd.randint(1, 3))
         text += f"let v{i}: {u} = {a}; "
+        code += f"v{i} = {pa}\n"
         seen[f"v{i}"] = u
-        parts.append((f"v{i}", fa))
 
-    a, fa = tree(rnd, t, seen, rnd.randint(1, 4))
+    a, pa = tree(rnd, t, seen, rnd.randint(1, 4))
 
-    def value(e):
-        e = dict(e)
+    return text + a, code + f"result = {pa}\n"
 
-        for name, f in parts:
-            e[name] = f(e)
 
-        return fa(e)
+def evaluate(code, env):
+    """Return the result of CODE with the values ENV, or nothing if it panics."""
+    scope = {"fit": fit, "exact": exact, "divide": divide, **env}
 
-    return text + a, value
+    try:
+        exec(code, scope)
+    except ArithmeticError:
+        return None
+
+    return scope["result"]
+
+
+def make(rnd, i):
+    """Return the lines of one function and its test."""
+    names = {f"x{k}": rnd.choice(list(KINDS)) for k in range(4)}
+    t = rnd.choice(list(KINDS))
+    body, code = function(rnd, t, names)
+
+    # Look for values with which it does not panic.
+    for _ in range(8):
+        env = {n: fit(rnd.choice([rnd.getrandbits(128), rnd.randrange(20)]), u)
+               for n, u in names.items()}
+        want = evaluate(code, env)
+
+        if want is not None:
+            break
+
+    params = ", ".join(f"{n}: {u}" for n, u in names.items())
+    call = f"calc{i}({', '.join(map(str, env.values()))})"
+    lines = [f"const fn calc{i}({params}) -> {t} {{ {body} }}"]
+
+    if want is None:
+        return lines + [f"#[test(panic)] fn t{i}() {{ {call}; }}"]
+
+    return lines + [
+        f"const C{i}: {t} = {call};",
+        f"#[test] fn t{i}() {{ assert!({call} == {want}); assert!(C{i} == {want}); }}",
+    ]
 
 
 def compare(lem, count, seed):
     """Check COUNT expressions, many of them in one program."""
     rnd = random.Random(seed)
-    text, stops = {}, 0
-
-    for i in range(count):
-        names = {f"x{k}": rnd.choice(list(kinds)) for k in range(4)}
-        t = rnd.choice(list(kinds))
-        body, value = function(rnd, t, names)
-
-        for _ in range(8):
-            env = {
-                n: fit(rnd.choice([rnd.getrandbits(128), rnd.randrange(20)]), u)
-                for n, u in names.items()
-            }
-
-            try:
-                want = value(env)
-                break
-            except Panic:
-                want = None
-
-        params = ", ".join(f"{n}: {u}" for n, u in names.items())
-        args = ", ".join(str(v) for v in env.values())
-        text[i] = [f"const fn calc{i}({params}) -> {t} {{ {body} }}"]
-
-        if want is None:
-            stops += 1
-            text[i].append(f"#[test(panic)] fn t{i}() {{ calc{i}({args}); }}")
-        else:
-            text[i].append(f"const C{i}: {t} = calc{i}({args});")
-            text[i].append(
-                f"#[test] fn t{i}() {{ assert!(calc{i}({args}) == {want}); "
-                f"assert!(C{i} == {want}); }}"
-            )
-
+    parts = [make(rnd, i) for i in range(count)]
     bad = False
 
-    with tempfile.TemporaryDirectory() as folder:
-        path = os.path.join(folder, "compare.em")
+    def run(folder, *args):
+        return subprocess.run([lem, *args], cwd=folder, capture_output=True, text=True)
 
+    with tempfile.TemporaryDirectory() as folder:
         # A part that always fails is an error, and that is right. So leave these out.
         while True:
-            lines, owner = [], []
-
-            for i, own in text.items():
-                lines += own
-                owner += [i] * len(own)
-
-            open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
-            done = subprocess.run(
-                [lem, "check", path], cwd=folder, capture_output=True, text=True
-            )
-            wrong = {int(n) for n in re.findall(r"em:(\d+):\d+: error: this \w+", done.stderr)}
+            text = "".join(f"{line}\n" for part in parts for line in part)
+            path = write(f"{folder}/compare.em", text)
+            errors = run(folder, "check", path).stderr
+            wrong = {int(n) for n in re.findall(r"em:(\d+):\d+: error: this \w+", errors)}
 
             if not wrong:
                 break
 
-            for i in {owner[n - 1] for n in wrong}:
-                del text[i]
+            owners = [i for i, part in enumerate(parts) for _ in part]
+            parts = [p for i, p in enumerate(parts) if i not in {owners[n - 1] for n in wrong}]
 
-        for flags in [], ["-o:fast"]:
-            done = subprocess.run(
-                [lem, "test", path, *flags], cwd=folder, capture_output=True, text=True
-            )
+        for flags in [], [FAST]:
+            done = run(folder, "test", path, *flags)
             out = done.stdout + done.stderr
-            print(f"{len(text)} expressions {flags}: {out.strip().splitlines()[-1]}")
+            print(f"{len(parts)} expressions {flags}: {out.strip().splitlines()[-1]}")
 
             if done.returncode:
                 bad = True
                 failed = [x for x in out.split("\n") if "FAILED" in x or "error" in x]
-                print(keep("\n".join(lines), "compare"), "\n".join(failed[:12]))
+                print(keep(text, "compare"), "\n".join(failed[:12]))
 
     return bad
 

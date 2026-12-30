@@ -3,198 +3,125 @@
 Part of the LEM project, under the MIT License.
 SPDX-License-Identifier: MIT
 
-    compare.py LEM [run|build]
+    compare.py LEM [run] [build] [native]
 
-`run` measures programs that do the same in the three languages, and `build` how fast each
-compiler is with the same made-up program. All times are the least of some runs in turns.
+`run` measures the programs here, `build` the compilers, and `native` allows all instructions of
+this processor. Times are the least of some runs in turns.
 """
 
+import glob
 import os
-import shutil
+import pathlib
 import subprocess
 import sys
 import tempfile
 import time
 
-here = os.path.dirname(os.path.abspath(__file__))
-lem = os.path.abspath(sys.argv[1])
-fast = os.environ.get("LEM_PROFILE", "fast")
-what = sys.argv[2:] or ["run", "build"]
-folder = tempfile.TemporaryDirectory()
-os.chdir(folder.name)
+HERE = os.path.dirname(os.path.abspath(__file__))
+LEM = os.path.abspath(sys.argv[1])
+NATIVE = "native" in sys.argv[2:]
+NAMES = "lem", "clang", "rustc"
+RUSTC = ["rustc", "--edition=2021", "-Awarnings"]
 
 
-def measure(args):
-    """Return the milliseconds and the most MB that ARGS needs."""
+def command(who, source, out, fast=True):
+    """Return how the compiler WHO makes OUT from SOURCE, without the ending."""
+    if who == "lem":
+        level = "-o:fast" if fast else "-o:none"
+        return [LEM, "build", level, *["-a", "native"] * NATIVE, "-p", out, f"{source}.em"]
+
+    if who == "clang":
+        level = "-O3" if fast else "-O0"
+        return ["clang", level, *["-march=native"] * NATIVE, "-o", out, f"{source}.c", "-lm"]
+
+    level = ["-Copt-level=3", "-Ccodegen-units=1", "-Clto=fat", "-Cpanic=abort"] if fast else []
+    return [*RUSTC, *level, *["-Ctarget-cpu=native"] * NATIVE, "-o", out, f"{source}.rs"]
+
+
+def measure(args, folder):
+    """Return the milliseconds and the most MB that ARGS needs in FOLDER."""
     start = time.perf_counter()
-    child = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    err = child.stderr.read()
+    child = subprocess.Popen(args, cwd=folder, stdout=subprocess.DEVNULL)
     _, status, usage = os.wait4(child.pid, 0)
     child.returncode = status
 
     if status:
-        sys.exit(f"{args}: {status}\n{err.decode()[:2000]}")
-
+        sys.exit(f"{args}: status {status}")
     return (time.perf_counter() - start) * 1e3, usage.ru_maxrss / 1024
 
 
-def fresh(args):
-    shutil.rmtree(".lem", ignore_errors=True)
-
-    return measure(args)
+def row(name, cells=NAMES):
+    print(f"{name:10}" + "".join(f"{x:>18}" for x in cells), flush=True)
 
 
-def commands(name, isfast):
-    level = [f"-o:{fast}"] if isfast else ["-o:min"]
+def run(folder):
+    print(f"ms of the program, and its KB without symbols{', native' * NATIVE}\n")
+    row("")
 
-    return {
-        "lem": [lem, "build", *level, "-p", "x.lem", f"{name}.em"],
-        "clang": ["clang", "-O3" if isfast else "-O0", "-o", "x.clang", f"{name}.c", "-lm"],
-        "rustc": ["rustc", "-Copt-level=3" if isfast else "-Copt-level=0",
-                  "-Ccodegen-units=16", "-Awarnings", "-o", "x.rustc", f"{name}.rs"],
-    }
+    for source in sorted(x[:-3] for x in glob.glob(f"{HERE}/*.em")):
+        programs = {x: f"{folder}/{os.path.basename(source)}.{x}" for x in NAMES}
 
+        for who, out in programs.items():
+            measure(command(who, source, out), tempfile.mkdtemp(dir=folder))
 
-def run():
-    print("ms of the program with -o:fast, -O3 and opt-level=3, and its KB without symbols\n")
-    print(f"{'':8}" + "".join(f"{x:>18}" for x in ("lem", "clang", "rustc")))
+        best = dict.fromkeys(NAMES, 1e9)
 
-    for name in "sieve", "matrix", "bodies":
-        for end in "em", "c", "rs":
-            shutil.copy(f"{here}/run/{name}.{end}", ".")
+        for _ in range(5):
+            for who, out in programs.items():
+                best[who] = min(best[who], measure([out], folder)[0])
 
-        all_ = commands(name, True)
-
-        for args in all_.values():
-            fresh(args)
-
-        best = {x: min(measure([f"./x.{x}"])[0] for _ in range(1)) for x in all_}
-
-        for _ in range(6):
-            for x in all_:
-                best[x] = min(best[x], measure([f"./x.{x}"])[0])
-
-        row = ""
-
-        for x in all_:
-            subprocess.run(["strip", f"x.{x}"], check=True)
-            row += f"{best[x]:9.1f}{os.path.getsize(f'x.{x}') // 1024:6} KB"
-
-        print(f"{name:8}{row}")
+        subprocess.run(["strip", *programs.values()], check=True)
+        row(os.path.basename(source),
+            (f"{best[x]:.1f} {os.path.getsize(programs[x]) // 1024:5} KB" for x in NAMES))
 
 
-def program(n):
-    """Return the same program with N functions in the three languages."""
-    em, c, rs = [], ["#include <stdint.h>\n#include <stdlib.h>\n"], []
-    em.append("struct Item { a: u32, b: u32 }\n")
-    c.append("typedef struct { uint32_t a, b; } item;\n")
-    rs.append("struct Item { a: u32, b: u32 }\n")
+def build(work, count=1000):
+    """Each function of the made-up program loops over a slice and calls the one before."""
+    folder = pathlib.Path(work)
+    lem, c = ["struct Item { a: u32 }"], ["#include <stdint.h>\ntypedef struct { uint32_t a; } I;"]
 
-    for i in range(n):
-        call = f"g{i - 1}(x, %s, k / 2)" if i else "k as u64"
-        body = f"""fn g{i}(x: &Item, a: &[u32], k: u32) -> u64 {{
-    let mut sum = 0u64;
-    let mut i = 0usize;
+    for i in range(count):
+        more = f" + g{i - 1}(x, a, k / 2)" if i else ""
+        lem.append(f"fn g{i}(x: &Item, a: &[u32], k: u32) -> u64 {{\n    let mut s = 0u64;\n"
+                   "    for v in a { let v = *v ^ x.a; s += (v % 1000) as u64; }\n"
+                   f"    if k == 0 {{ return s; }}\n    s{more}\n}}")
+        c.append(f"uint64_t g{i}(const I *x, const uint32_t *a, uint32_t k) {{\n"
+                 "    uint64_t s = 0;\n"
+                 "    for (int j = 0; j < 3; j++) { uint32_t v = a[j] ^ x->a; s += v % 1000; }\n"
+                 f"    if (k == 0) return s;\n    return s{more};\n}}")
 
-    while i < a.len() {{
-        let v = a[i] ^ x.a;
+    lem.append(f"fn main() {{ g{count - 1}(&Item {{ a: 1 }}, &[1, 2, 3], 5); }}")
+    c.append(f"int main(void) {{ I x = {{1}}; uint32_t a[3] = {{1}}; g{count - 1}(&x, a, 5); }}")
+    texts = {"em": "\n".join(lem), "rs": "\n".join(lem), "c": "\n".join(c)}
 
-        if v > x.b {{
-            sum = sum + ((v % 1000) as u64);
-        }} else {{
-            sum = sum + 1;
-        }}
+    for end, text in texts.items():
+        (folder / f"big.{end}").write_text(text + "\n")
 
-        i += 1;
-    }}
+    print(f"\nms and MB of each compiler for {count} functions\n")
+    row("")
 
-    if k == 0 {{
-        return sum;
-    }}
+    for fast in False, True:
+        best = {x: min(measure(command(x, f"{folder}/big", "out", fast),
+                               tempfile.mkdtemp(dir=folder)) for _ in range(2)) for x in NAMES}
+        row("optimized" if fast else "debug", (f"{t:.0f} {m:5.0f} MB" for t, m in best.values()))
 
-    sum + {call % 'a' if i else call}
-}}
-"""
-        em.append(body)
-        rs.append(body)
-        c.append(f"""uint64_t g{i}(const item *x, const uint32_t *a, size_t n, uint32_t k) {{
-    uint64_t sum = 0;
-    size_t i = 0;
+    checks = [LEM, "check"], ["clang", "-fsyntax-only"], [*RUSTC, "--emit=metadata"]
+    row("check", (f"{min(measure([*x, f'{folder}/big.{end}'], folder)[0] for _ in range(3)):.0f}"
+                  for x, end in zip(checks, ("em", "c", "rs"))))
 
-    while (i < n) {{
-        if (i >= n) abort();
+    # LEM keeps what did not change: the same again, and then with one function changed.
+    args = command("lem", f"{folder}/big", "out")
+    measure(args, folder)
+    again = min(measure(args, folder)[0] for _ in range(3))
+    changed = []
 
-        uint32_t v = a[i] ^ x->a;
+    for i in range(3):
+        (folder / "big.em").write_text(texts["em"].replace("% 1000", f"% {999 - i}", 1))
+        changed.append(measure(args, folder)[0])
 
-        if (v > x->b) {{
-            sum = sum + v % 1000;
-        }} else {{
-            sum = sum + 1;
-        }}
-
-        i += 1;
-    }}
-
-    if (k == 0) {{
-        return sum;
-    }}
-
-    return sum + {f'g{i - 1}(x, a, n, k / 2)' if i else 'k'};
-}}
-""")
-
-    last = n - 1
-    main = f"fn main() {{ let a = [1u32, 2, 3]; g{last}(&Item {{ a: 1, b: 2 }}, &a, 5); }}\n"
-    em.append(main)
-    rs.append(main)
-    c.append("int main(void) { uint32_t a[] = { 1, 2, 3 }; item x = { 1, 2 }; ")
-    c.append(f"g{last}(&x, a, 3, 5); }}\n")
-
-    return "".join(em), "".join(c), "".join(rs)
+    print(f"\nlem again {again:.0f} ms, one function changed {min(changed):.0f} ms")
 
 
-def build():
-    n = 2000
-
-    for end, text in zip(("em", "c", "rs"), program(n)):
-        open(f"big.{end}", "w", encoding="utf-8").write(text)
-
-    lines = sum(1 for _ in open("big.em", encoding="utf-8"))
-    print(f"\nms and MB of each compiler for {n} functions, {lines} lines\n")
-
-    for isfast in False, True:
-        all_ = commands("big", isfast)
-        best = {}
-
-        for _ in range(3):
-            for x, args in all_.items():
-                best[x] = min(best.get(x, (1e9, 0)), fresh(args))
-
-        print("optimized" if isfast else "debug    ", " ".join(
-            f"{x} {ms:8.1f} ms {mb:5.0f} MB  " for x, (ms, mb) in best.items()))
-
-        # Now one function changes, and then nothing.
-        text = open("big.em", encoding="utf-8").read()
-        fresh(all_["lem"])
-        again = min(measure(all_["lem"])[0] for _ in range(5))
-        changed = []
-
-        for i in range(5):
-            new = text.replace("sum + 1;", f"sum + {i + 2};", 1)
-            open("big.em", "w", encoding="utf-8").write(new)
-            changed.append(measure(all_["lem"])[0])
-
-        open("big.em", "w", encoding="utf-8").write(text)
-        print(f"          lem again {again:.1f} ms, one function changed {min(changed):.1f} ms")
-
-    checks = {
-        "lem": [lem, "check", "big.em"],
-        "clang": ["clang", "-fsyntax-only", "big.c"],
-        "rustc": ["rustc", "--emit=metadata", "-Awarnings", "big.rs"],
-    }
-    print("check    ", " ".join(
-        f"{x} {min(measure(a)[0] for _ in range(3)):8.1f} ms          " for x, a in checks.items()))
-
-
-for x in what:
-    {"run": run, "build": build}[x]()
+with tempfile.TemporaryDirectory() as work:
+    for part in [x for x in sys.argv[2:] if x != "native"] or ["run", "build"]:
+        {"run": run, "build": build}[part](work)

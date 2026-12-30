@@ -5,7 +5,7 @@
 #
 #   cmake --workflow --preset release    configure, build and test
 #   cmake --build build -t format        the layout of the C code
-#   cmake --build build -t bench         measurements
+#   cmake --build build -t bench         measurements against clang and rustc
 
 cmake_minimum_required(VERSION 3.25)
 project(Lem VERSION 0.2.0 LANGUAGES C CXX
@@ -80,6 +80,26 @@ install(TARGETS lem RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY std DESTINATION ${CMAKE_INSTALL_DATADIR}/lem)
 install(TARGETS lemgen LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
+# The tests and the random programs of fuzz.py need Python, and so does `bench`.
+find_package(Python REQUIRED COMPONENTS Interpreter)
+
 enable_testing()
 add_subdirectory(test)
-include(cmake/tools.cmake)
+
+# The layout of the C code.
+find_program(LEM_CLANG_FORMAT NAMES clang-format
+             HINTS "${LLVM_TOOLS_BINARY_DIR}")
+
+if(LEM_CLANG_FORMAT)
+  file(GLOB LEM_STYLED CONFIGURE_DEPENDS
+       src/*.h src/*/*.h src/*/*.c src/*/*.cc bench/*.c)
+  add_custom_target(format COMMAND "${LEM_CLANG_FORMAT}" -i ${LEM_STYLED}
+                    VERBATIM)
+  add_custom_target(check-format
+    COMMAND "${LEM_CLANG_FORMAT}" --dry-run -Werror ${LEM_STYLED} VERBATIM)
+endif()
+
+add_custom_target(bench
+  COMMAND Python::Interpreter "${PROJECT_SOURCE_DIR}/bench/compare.py"
+          $<TARGET_FILE:lem>
+  DEPENDS lem lemgen USES_TERMINAL VERBATIM)

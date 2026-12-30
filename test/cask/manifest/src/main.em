@@ -1,0 +1,2 @@
+#![enable(mem)]
+fn main() {}

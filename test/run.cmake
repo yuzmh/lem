@@ -1,0 +1,176 @@
+# run.cmake - Runs one test in an empty folder.
+#
+# Part of the LEM project, under the MIT License.
+# SPDX-License-Identifier: MIT
+#
+#   cmake -DLEM=<lem> -DWORK=<folder> -DKIND=<kind> -DFILE=<path> -P run.cmake
+#
+# KIND is one of:
+#   run    compile FILE, and run its functions with #[test]
+#   fast   the same, optimized
+#   bad    check that the errors of FILE are where they belong
+#   doc    compile the examples of a page, and run their tests
+#   std    check a copy of a cask, and run its tests, optimized and not
+#   cask   copy the folder FILE, and follow its test.cmake
+
+cmake_minimum_required(VERSION 3.25)
+
+get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}" DIRECTORY)
+
+# What `lem` calls its flags and the folders that it writes.
+set(FAST -o:fast)
+set(OUT out)
+set(HIDDEN .lem)
+
+if(NOT DEFINED ENV{ASAN_OPTIONS})
+  set(ENV{ASAN_OPTIONS} detect_leaks=0:use_sigaltstack=0)
+endif()
+
+file(REMOVE_RECURSE "${WORK}")
+file(MAKE_DIRECTORY "${WORK}")
+
+# lem(<folder> <status> <args>...) runs lem in <folder> of WORK. It has to end
+# with <status>, and what it writes is in `out`.
+function(lem folder status)
+  execute_process(COMMAND "${LEM}" ${ARGN} WORKING_DIRECTORY "${WORK}/${folder}"
+                  RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE out
+                  TIMEOUT 100)
+
+  if(NOT code STREQUAL status)
+    message(FATAL_ERROR "lem ${ARGN}: ${code}, not ${status}\n${out}")
+  endif()
+
+  set(out "${out}" PARENT_SCOPE)
+endfunction()
+
+# expect(<text>...) looks for each text in `out`.
+function(expect)
+  foreach(text ${ARGN})
+    string(FIND "${out}" "${text}" at)
+
+    if(at EQUAL -1)
+      message(FATAL_ERROR "missing `${text}` in:\n${out}")
+    endif()
+  endforeach()
+endfunction()
+
+# Makes a list of the lines of a text, in which `;` and brackets would split.
+function(lines name text)
+  string(REGEX REPLACE "[][;]" "." text "${text}")
+  string(REPLACE "\n" ";" text "${text}")
+  set(${name} "${text}" PARENT_SCOPE)
+endfunction()
+
+# In FILE, a comment `//! text` stands behind each line with an error, and the
+# error has this text. There must be no other errors.
+function(bad)
+  execute_process(COMMAND "${LEM}" check "${FILE}" WORKING_DIRECTORY "${WORK}"
+                  RESULT_VARIABLE code ERROR_VARIABLE errors TIMEOUT 100)
+  file(READ "${FILE}" source)
+  lines(source "${source}")
+  lines(found "${errors}")
+  set(number 0)
+  set(wanted)
+
+  # `foreach` skips empty lines, so take them one by one.
+  list(LENGTH source count)
+
+  while(number LESS count)
+    list(GET source ${number} line)
+    math(EXPR number "${number} + 1")
+
+    if(line MATCHES "//! (.*)")
+      set(want_${number} "${CMAKE_MATCH_1}")
+      list(APPEND wanted ${number})
+    endif()
+  endwhile()
+
+  # Of several errors on a line, the last one counts.
+  set(seen)
+
+  foreach(line IN LISTS found)
+    if(line MATCHES ":([0-9]+):[0-9]+: error: (.*)")
+      set(have_${CMAKE_MATCH_1} "${CMAKE_MATCH_2}")
+      list(APPEND seen ${CMAKE_MATCH_1})
+    endif()
+  endforeach()
+
+  set(all ${wanted} ${seen})
+  list(REMOVE_DUPLICATES all)
+  set(wrong "")
+
+  foreach(at IN LISTS all)
+    if(NOT DEFINED have_${at})
+      string(APPEND wrong "${at}: missing: ${want_${at}}\n")
+    elseif(NOT DEFINED want_${at})
+      string(APPEND wrong "${at}: not expected: ${have_${at}}\n")
+    else()
+      string(FIND "${have_${at}}" "${want_${at}}" where)
+
+      if(where EQUAL -1)
+        string(APPEND wrong "${at}: wrong text: ${have_${at}}\n")
+      endif()
+    endif()
+  endforeach()
+
+  if(wrong OR NOT code STREQUAL 1 OR NOT wanted)
+    message(FATAL_ERROR "${FILE} (${code}):\n${wrong}${errors}")
+  endif()
+endfunction()
+
+# Each example is a program, or has tests, or both.
+function(doc)
+  file(READ "${FILE}" page)
+  set(number 0)
+
+  while(TRUE)
+    string(FIND "${page}" "```rust\n" at)
+
+    if(at EQUAL -1)
+      break()
+    endif()
+
+    math(EXPR at "${at} + 8")
+    string(SUBSTRING "${page}" ${at} -1 page)
+    string(FIND "${page}" "```" end)
+    string(SUBSTRING "${page}" 0 ${end} code)
+    math(EXPR number "${number} + 1")
+    file(WRITE "${WORK}/${number}/example${number}.em" "${code}")
+
+    if(code MATCHES "#\\[test")
+      set(how test)
+    elseif(code MATCHES "#\\[bench")
+      set(how bench)
+    else()
+      set(how run)
+    endif()
+
+    lem(${number} 0 ${how} example${number}.em)
+  endwhile()
+endfunction()
+
+# Copies the folder FILE to WORK, without what `lem` wrote there.
+function(copy)
+  file(COPY "${FILE}/" DESTINATION "${WORK}"
+       PATTERN ${HIDDEN} EXCLUDE PATTERN ${OUT} EXCLUDE)
+endfunction()
+
+if(KIND STREQUAL "run")
+  lem(. 0 test "${FILE}")
+elseif(KIND STREQUAL "fast")
+  lem(. 0 test "${FILE}" ${FAST})
+elseif(KIND STREQUAL "bad")
+  bad()
+elseif(KIND STREQUAL "doc")
+  doc()
+elseif(KIND STREQUAL "std")
+  copy()
+  lem(. 0 check -w)
+  lem(. 0 test)
+  lem(. 0 test ${FAST})
+elseif(KIND STREQUAL "cask")
+  copy()
+  include("${WORK}/test.cmake")
+else()
+  message(FATAL_ERROR "no kind of test: ${KIND}")
+endif()
