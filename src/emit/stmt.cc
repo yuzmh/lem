@@ -43,12 +43,19 @@ call (emitter_t &e, const stmt_t *s)
             v = own;
         }
 
-        args.push_back (v);
+        if (isfat (t))
+        {
+            args.push_back (half (e, v, 0));
+            args.push_back (half (e, v, 1));
+        }
+        else
+            args.push_back (v);
     }
 
     CallInst *c = e.b.CreateCall (f, args);
 
     c->setAttributes (f->getAttributes ());
+    c->setCallingConv (f->getCallingConv ());
 
     if (!s->dst || to || !result)
         return nullptr;
@@ -72,11 +79,7 @@ make (emitter_t &e, const stmt_t *s)
 
     if (x->kind == t_ref)
     {
-        Value *both = PoisonValue::get (typeof_ (e, t));
-
-        both = e.b.CreateInsertValue (both, operand (e, list[1]), 0);
-        both = e.b.CreateInsertValue (both, operand (e, list[2]), 1);
-        write (e, s->dst, both);
+        write (e, s->dst, both (e, operand (e, list[1]), operand (e, list[2])));
 
         return;
     }
@@ -176,7 +179,10 @@ drop (emitter_t &e, const stmt_t *s)
         e.b.SetInsertPoint (yes);
     }
 
-    e.b.CreateCall (declare (e, s->fn), { address (e, s->place) });
+    Function *f = declare (e, s->fn);
+
+    e.b.CreateCall (f, { address (e, s->place) })
+        ->setCallingConv (f->getCallingConv ());
 
     if (end)
     {
@@ -254,7 +260,7 @@ statement (emitter_t &e, const stmt_t *s)
     }
 
     case s_len:
-        write (e, s->dst, e.b.CreateExtractValue (operand (e, s->a), 1));
+        write (e, s->dst, half (e, operand (e, s->a), 1));
         break;
 
     case s_make:
@@ -295,16 +301,18 @@ statement (emitter_t &e, const stmt_t *s)
         Value *high = operand (e, m->lists.at[s->list + 1]);
         Value *at = e.b.CreateInBoundsGEP (
             ArrayType::get (e.b.getInt8Ty (), layout (of)->size),
-            e.b.CreateExtractValue (a, 0), n);
+            half (e, a, 0), n);
 
-        a = e.b.CreateInsertValue (a, at, 0);
-        write (e, s->dst,
-               e.b.CreateInsertValue (a, e.b.CreateNUWSub (high, n), 1));
+        write (e, s->dst, both (e, at, e.b.CreateNUWSub (high, n)));
         break;
     }
 
     case s_check:
         check (e, operand (e, s->a), s);
+        break;
+
+    case s_assume:
+        e.b.CreateAssumption (operand (e, s->a));
         break;
 
     case s_bound:

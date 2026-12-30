@@ -141,6 +141,84 @@ arrangenamed (typeinfo_t *t, type_t number)
     t->isdrop |= t->isown;
 }
 
+/* The numbers that refinements allow.  */
+struct limits
+{
+    wide_t low, high;
+};
+
+static vec (struct limits) limits;
+
+/* Return whether N is the name `self`.  */
+static bool
+isself (node_t n)
+{
+    return N (n)->kind == n_name && !N (n)->c
+           && !strcmp (textof (N (n)->a), "self");
+}
+
+/* Narrow X by the condition N, whose names mean what E says.  */
+static void
+narrow (struct limits *x, node_t n, type_t t, const env_t *e)
+{
+    const tree_t *c = N (n);
+
+    if (c->kind != n_bin)
+        return;
+
+    if (c->op == o_both)
+    {
+        narrow (x, c->a, t, e);
+        narrow (x, c->b, t, e);
+        return;
+    }
+
+    if (c->op < o_eq || c->op > o_ge || c->op == o_ne)
+        return;
+
+    bool isleft = isself (c->a);
+    node_t to = isleft ? c->b : c->a;
+
+    /* Only what surely is a constant.  */
+    if ((!isleft && !isself (c->b)) || isself (to)
+        || (N (to)->kind != n_int
+            && (N (to)->kind != n_name || N (to)->b || N (to)->c)))
+        return;
+
+    wide_t v = wrap (t, numberof (to, t, e));
+    op_t op = (op_t)c->op;
+
+    if (!isleft)
+        op = op == o_lt   ? o_gt
+             : op == o_le ? o_ge
+             : op == o_gt ? o_lt
+             : op == o_ge ? o_le
+                          : op;
+
+    if (op == o_eq || op == o_le || op == o_lt)
+        x->high = v - (op == o_lt) < x->high ? v - (op == o_lt) : x->high;
+
+    if (op == o_eq || op == o_ge || op == o_gt)
+        x->low = v + (op == o_gt) > x->low ? v + (op == o_gt) : x->low;
+}
+
+void
+limitsof (type_t t, wide_t *low, wide_t *high)
+{
+    const typeinfo_t *x = T (t);
+
+    if (x->kind == t_refine && x->value)
+    {
+        *low = limits.at[x->value - 1].low;
+        *high = limits.at[x->value - 1].high;
+        return;
+    }
+
+    t = baseof (t);
+    *low = T (t)->kind == t_bool ? 0 : typemin (t);
+    *high = T (t)->kind == t_bool ? 1 : typemax (t);
+}
+
 typeinfo_t *
 layout (type_t number)
 {
@@ -218,6 +296,28 @@ layout (type_t number)
 
         include (t, x);
         t->size = x->size;
+
+        /* The numbers of its condition may need the type.  */
+        t->state = 2;
+
+        type_t base = baseof (number);
+
+        if (T (base)->kind == t_int && T (base)->bits <= 64)
+        {
+            env_t e = envof (t->decl, 0, t->args);
+            struct limits new;
+
+            limitsof (t->of, &new.low, &new.high);
+
+            if (N (D (t->decl)->node)->d)
+                narrow (&new, N (D (t->decl)->node)->d, base, &e);
+
+            if (new.low <= new.high)
+            {
+                push (&limits, new);
+                t->value = limits.n;
+            }
+        }
         break;
     }
     }

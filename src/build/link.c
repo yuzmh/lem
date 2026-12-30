@@ -135,6 +135,14 @@ linkall (const char *path, const nums_t *libraries, const char *texts,
             if (options.level > l_min && !options.isdebug)
                 push (&args, "-s");
 
+            /* Only tools read the table of sections.  */
+            if (options.level == l_size && !options.isdebug
+                && options.output == out_exe)
+            {
+                push (&args, "-z");
+                push (&args, "nosectionheader");
+            }
+
             for (uint32_t i = 0; i < libraries->n; i++)
             {
                 const char *name = textof (libraries->at[i]);

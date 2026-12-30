@@ -55,6 +55,105 @@ passed (emitter_t &e, type_t t)
     return size && size <= small ? e.b.getIntNTy (size * 8) : nullptr;
 }
 
+/* Return what LLVM can know of each T: a range, or null if all is possible.  */
+std::optional<ConstantRange>
+rangeof (type_t t)
+{
+    const typeinfo_t *x = types.at + baseof (t);
+    wide_t low, high;
+
+    if ((x->kind != t_int && x->kind != t_bool) || x->bits > 64)
+        return std::nullopt;
+
+    limitsof (t, &low, &high);
+
+    if (x->kind == t_bool || (low == typemin (t) && high == typemax (t)))
+        return std::nullopt;
+
+    return ConstantRange::getNonEmpty (APInt (x->bits, (uint64_t)low),
+                                       APInt (x->bits, (uint64_t)high) + 1);
+}
+
+/* Return the largest number of elements behind a fat reference of the type T.
+   No object has more bytes than half of all addresses.  */
+static uint64_t
+mostlength (type_t t)
+{
+    const typeinfo_t *of = types.at + types.at[baseof (t)].of;
+    uint64_t size = of->kind == t_slice ? layout (of->of)->size : 1;
+
+    return INT64_MAX / (size ? size : 1);
+}
+
+ConstantRange
+lengths (type_t t)
+{
+    return ConstantRange (APInt (64, 0), APInt (64, mostlength (t) + 1));
+}
+
+/* Tell LLVM what V, a scalar T that was loaded, is.  A raw pointer to it may
+   have been made from anything, so only references have more to tell.  */
+static LoadInst *
+known (emitter_t &e, type_t t, LoadInst *v)
+{
+    const typeinfo_t *x = types.at + baseof (t);
+    MDNode *none = MDNode::get (e.c, {});
+
+    v->setMetadata (LLVMContext::MD_noundef, none);
+
+    if (auto range = rangeof (t))
+        v->setMetadata (LLVMContext::MD_range,
+                        MDBuilder (e.c).createRange (range->getLower (),
+                                                     range->getUpper ()));
+
+    if (x->kind == t_ref)
+    {
+        const typeinfo_t *to = layout (x->of);
+        auto number = [&] (uint64_t n)
+        {
+            return MDNode::get (e.c,
+                                ConstantAsMetadata::get (e.b.getInt64 (n)));
+        };
+
+        v->setMetadata (LLVMContext::MD_nonnull, none);
+
+        if (to->align > 1)
+            v->setMetadata (LLVMContext::MD_align, number (to->align));
+
+        if (to->size && !isfat (t))
+            v->setMetadata (LLVMContext::MD_dereferenceable, number (to->size));
+    }
+
+    return v;
+}
+
+/* Say that I reads or writes a T, and no other scalar.  Two accesses of
+   different types never are to the same memory, which lets LLVM keep the
+   pointer of a list while it writes elements.  Bytes may be a part of anything.
+ */
+template <typename I>
+static I *
+typed (emitter_t &e, type_t t, I *i)
+{
+    const typeinfo_t *x = types.at + baseof (t);
+
+    if (e.israw || (options.level <= l_min) || x->kind == t_bool
+        || (x->kind == t_int && x->bits == 8))
+        return i;
+
+    /* Signed and not is the same.  */
+    std::string name = x->kind == t_ref || x->kind == t_ptr
+                           ? "pointer"
+                           : (x->kind == t_int ? "i" : "f") + utostr (x->bits);
+    MDBuilder b (e.c);
+    MDNode *type = b.createTBAAScalarTypeNode (name, b.createTBAARoot ("lem"));
+
+    i->setMetadata (LLVMContext::MD_tbaa,
+                    b.createTBAAStructTagNode (type, type, 0));
+
+    return i;
+}
+
 /* Return a T that lies at AT.  */
 Value *
 loadfrom (emitter_t &e, type_t t, Value *at)
@@ -62,21 +161,84 @@ loadfrom (emitter_t &e, type_t t, Value *at)
     Align align (layout (t)->align);
 
     if (baseof (t) == ty_bool)
-        return e.b.CreateTrunc (
-            e.b.CreateAlignedLoad (e.b.getInt8Ty (), at, align),
-            e.b.getInt1Ty ());
+    {
+        LoadInst *v = known (
+            e, ty_u8, e.b.CreateAlignedLoad (e.b.getInt8Ty (), at, align));
 
-    return e.b.CreateAlignedLoad (typeof_ (e, t), at, align);
+        v->setMetadata (LLVMContext::MD_range, MDBuilder (e.c).createRange (
+                                                   APInt (8, 0), APInt (8, 2)));
+
+        return e.b.CreateTrunc (v, e.b.getInt1Ty ());
+    }
+
+    if (isfat (t))
+    {
+        /* Two loads tell more than one of both.  */
+        LoadInst *v
+            = known (e, t, e.b.CreateAlignedLoad (e.b.getPtrTy (), at, align));
+        LoadInst *n = known (e, ty_usize,
+                             e.b.CreateAlignedLoad (e.b.getInt64Ty (),
+                                                    offset (e, at, 8), align));
+
+        typed (e, t, v);
+        typed (e, ty_usize, n);
+
+        if (types.at[baseof (t)].kind == t_ref)
+            n->setMetadata (
+                LLVMContext::MD_range,
+                MDBuilder (e.c).createRange (lengths (t).getLower (),
+                                             lengths (t).getUpper ()));
+
+        return both (e, v, n);
+    }
+
+    return typed (
+        e, t, known (e, t, e.b.CreateAlignedLoad (typeof_ (e, t), at, align)));
+}
+
+/* Return a reference with a length.  */
+Value *
+both (emitter_t &e, Value *at, Value *n)
+{
+    Value *v = PoisonValue::get (
+        StructType::get (e.b.getPtrTy (), e.b.getInt64Ty ()));
+
+    return e.b.CreateInsertValue (e.b.CreateInsertValue (v, at, 0), n, 1);
+}
+
+/* Return part I of the fat reference V.  */
+Value *
+half (emitter_t &e, Value *v, unsigned i)
+{
+    /* Mostly it was just put together.  */
+    for (auto *x = dyn_cast<InsertValueInst> (v); x;
+         x = dyn_cast<InsertValueInst> (x->getAggregateOperand ()))
+        if (x->getIndices ()[0] == i)
+            return x->getInsertedValueOperand ();
+
+    return e.b.CreateExtractValue (v, i);
 }
 
 /* Write the T V to AT.  */
 void
 storeto (emitter_t &e, type_t t, Value *v, Value *at)
 {
+    Align align (layout (t)->align);
+
+    if (isfat (t))
+    {
+        typed (e, t, e.b.CreateAlignedStore (half (e, v, 0), at, align));
+        typed (
+            e, ty_usize,
+            e.b.CreateAlignedStore (half (e, v, 1), offset (e, at, 8), align));
+
+        return;
+    }
+
     if (baseof (t) == ty_bool)
         v = e.b.CreateZExt (v, e.b.getInt8Ty ());
 
-    e.b.CreateAlignedStore (v, at, Align (layout (t)->align));
+    typed (e, t, e.b.CreateAlignedStore (v, at, align));
 }
 
 /* Copy a T from FROM to TO.  */
@@ -108,5 +270,8 @@ memory (emitter_t &e, type_t t)
 Value *
 offset (emitter_t &e, Value *at, uint64_t n)
 {
-    return n ? e.b.CreateConstInBoundsGEP1_64 (e.b.getInt8Ty (), at, n) : at;
+    return n ? e.b.CreateGEP (e.b.getInt8Ty (), at, e.b.getInt64 (n), "",
+                              GEPNoWrapFlags::inBounds ()
+                                  | GEPNoWrapFlags::noUnsignedWrap ())
+             : at;
 }

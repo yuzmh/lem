@@ -75,7 +75,8 @@ struct type
     bool isown;          /* It has a function `drop` of its own.  */
     uint32_t align;
     uint64_t size;
-    uint64_t value; /* The length of an array, or a value.  */
+    uint64_t value; /* The length of an array, or a value.  For a refinement,
+                       the number of its limits, or 0.  */
     uint64_t hash;  /* The same in all runs.  */
     uint32_t feats; /* The features that it needs.  */
     type_t of;      /* The element, or what a reference points to.  */
@@ -148,6 +149,10 @@ type_t typeby (sym_t name);
 
 /* Return T with its layout.  */
 typeinfo_t *layout (type_t t);
+
+/* Set LOW and HIGH to the numbers that a T, an integer type, can have, as far
+   as its conditions compare it with numbers.  */
+void limitsof (type_t t, wide_t *low, wide_t *high);
 
 /* Return the type below refinements.  */
 type_t baseof (type_t t);

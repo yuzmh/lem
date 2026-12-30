@@ -3,6 +3,8 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
+#include "llvm/Transforms/Utils/ModuleUtils.h"
+
 #include "emit/emit.h"
 
 /* Constants.  */
@@ -19,6 +21,71 @@ bytes (emitter_t &e, StringRef text, uint32_t align)
     g->setAlignment (Align (align));
 
     return g;
+}
+
+/* Statics of this size that repeat themselves are made when a program starts.
+ */
+constexpr uint64_t longest = 4096;
+
+/* Return after how many bytes X, which is large, repeats itself, or 0.  */
+static uint64_t
+periodof (const blob_t *x)
+{
+    auto *at = static_cast<const char *> (x->at);
+
+    for (uint64_t n = 1; n <= 16; n *= 2)
+        if (x->size % n == 0 && !memcmp (at, at + n, x->size - n))
+            return n;
+
+    return 0;
+}
+
+/* Return whether X only has zeros.  */
+static bool
+isempty_ (const blob_t *x)
+{
+    auto *at = static_cast<const char *> (x->at);
+
+    return !*at && !memcmp (at, at + 1, x->size - 1);
+}
+
+/* Fill G with the first N bytes of X before the program begins.  */
+static void
+repeat (emitter_t &e, GlobalVariable *g, const blob_t *x, uint64_t n)
+{
+    auto *f = Function::Create (FunctionType::get (e.b.getVoidTy (), false),
+                                GlobalValue::LinkOnceODRLinkage,
+                                g->getName () + ".start", e.m);
+    IRBuilder<> b (BasicBlock::Create (e.c, "", f));
+    BasicBlock *from = b.GetInsertBlock ();
+    BasicBlock *body = BasicBlock::Create (e.c, "", f);
+    BasicBlock *end = BasicBlock::Create (e.c, "", f);
+    Comdat *only = e.m.getOrInsertComdat (g->getName ());
+    APInt bits (n * 8, 0);
+
+    for (uint64_t i = n; i-- > 0;)
+        bits = (bits << (n > 1 ? 8 : 0))
+               | APInt (n * 8, static_cast<const uint8_t *> (x->at)[i]);
+
+    g->setComdat (only);
+    f->setComdat (only);
+    f->setVisibility (GlobalValue::HiddenVisibility);
+    f->setDoesNotThrow ();
+    b.CreateBr (body);
+    b.SetInsertPoint (body);
+
+    PHINode *i = b.CreatePHI (b.getInt64Ty (), 2);
+    Value *next = b.CreateNUWAdd (i, b.getInt64 (n));
+
+    b.CreateAlignedStore (b.getInt (bits),
+                          b.CreateInBoundsGEP (b.getInt8Ty (), g, i),
+                          Align (std::min<uint64_t> (n, g->getAlignment ())));
+    i->addIncoming (b.getInt64 (0), from);
+    i->addIncoming (next, body);
+    b.CreateCondBr (b.CreateICmpEQ (next, b.getInt64 (x->size)), end, body);
+    b.SetInsertPoint (end);
+    b.CreateRetVoid ();
+    appendToGlobalCtors (e.m, f, 0, g);
 }
 
 /* Return the address of the static D.  */
@@ -51,12 +118,23 @@ staticof (emitter_t &e, decl_t d)
         data = ConstantDataArray::getString (
             e.c, StringRef ((const char *)x->at, x->size), false);
 
+    /* A large one that repeats a few bytes would be most of the program, so it
+       gets them when this starts.  */
+    uint64_t period = x->size >= longest ? periodof (x) : 0;
+
+    if (period)
+        data = ConstantAggregateZero::get (data->getType ());
+
     /* Each unit has a copy, and the linker keeps one.  */
-    auto *g = new GlobalVariable (e.m, data->getType (), true,
+    auto *g = new GlobalVariable (e.m, data->getType (), !period,
                                   GlobalValue::LinkOnceODRLinkage, data, name);
 
     g->setVisibility (GlobalValue::HiddenVisibility);
+    g->setUnnamedAddr (GlobalValue::UnnamedAddr::Global);
     g->setAlignment (Align (std::max (x->align, 1u)));
+
+    if (period && !isempty_ (x))
+        repeat (e, g, x, period);
 
     return g;
 }
@@ -110,6 +188,8 @@ address (emitter_t &e, uint32_t place, uint32_t less)
     Value *at = e.locals[p->local];
     bool isvalue = m->locals.at[p->local].isvalue;
 
+    e.israw = false;
+
     for (uint32_t i = 0; i + less < p->n; i++)
     {
         proj_t x = m->projs.at[p->first + i];
@@ -123,8 +203,9 @@ address (emitter_t &e, uint32_t place, uint32_t less)
                 at = loadfrom (e, t, at);
 
             if (isfat (t))
-                at = e.b.CreateExtractValue (at, 0);
+                at = half (e, at, 0);
 
+            e.israw = y->kind == t_ptr;
             t = y->of;
             break;
 
@@ -135,8 +216,10 @@ address (emitter_t &e, uint32_t place, uint32_t less)
                                   : loadfrom (e, l->type, e.locals[x.a]);
 
             t = y->of;
-            at = e.b.CreateInBoundsGEP (
-                ArrayType::get (e.b.getInt8Ty (), layout (t)->size), at, n);
+            at = e.b.CreateGEP (
+                ArrayType::get (e.b.getInt8Ty (), layout (t)->size), at, n, "",
+                GEPNoWrapFlags::inBounds ()
+                    | GEPNoWrapFlags::noUnsignedWrap ());
             break;
         }
 

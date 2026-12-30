@@ -194,13 +194,8 @@ convert (emitter_t &e, const stmt_t *s)
     if (isfat (t))
     {
         /* An array becomes a slice.  */
-        Value *both = PoisonValue::get (to);
-
-        both = e.b.CreateInsertValue (both, v, 0);
-
-        return e.b.CreateInsertValue (both,
-                                      e.b.getInt64 (types.at[a->of].value), 1);
+        return both (e, v, e.b.getInt64 (types.at[a->of].value));
     }
 
-    return isfat (from) ? e.b.CreateExtractValue (v, 0) : v;
+    return isfat (from) ? half (e, v, 0) : v;
 }

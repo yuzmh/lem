@@ -34,6 +34,9 @@ setlocals (emitter_t &e)
 
         Value *v = &*arg++;
 
+        if (isfat (t))
+            v = both (e, v, &*arg++);
+
         if (m->locals.at[l].isvalue || !passed (e, t))
         {
             e.locals[l] = v;

@@ -75,8 +75,11 @@ makemain (emitter_t &e)
 
     if (options.run == run_main)
     {
-        Value *v = e.b.CreateCall (declare (e, e.u->roots[0]));
+        Function *start = declare (e, e.u->roots[0]);
+        CallInst *c = e.b.CreateCall (start);
+        Value *v = c;
 
+        c->setCallingConv (start->getCallingConv ());
         e.b.CreateRet (v->getType () == i32 ? v : e.b.getInt32 (0));
 
         return;
@@ -107,7 +110,10 @@ makemain (emitter_t &e)
         e.b.SetInsertPoint (body);
 
         PHINode *n = e.b.CreatePHI (i64, 2);
-        CallInst *c = e.b.CreateCall (declare (e, e.u->roots[i]));
+        Function *one = declare (e, e.u->roots[i]);
+        CallInst *c = e.b.CreateCall (one);
+
+        c->setCallingConv (one->getCallingConv ());
 
         /* What a bench computes must not look useless.  */
         c->addFnAttr (Attribute::NoInline);
@@ -243,6 +249,8 @@ setattributes (Module &m)
             continue;
 
         f.addFnAttr ("target-cpu", cpu.name);
+        f.addFnAttr ("no-trapping-math", "true");
+        f.addFnAttr ("min-legal-vector-width", "0");
 
         if (!cpu.features.empty ())
             f.addFnAttr ("target-features", cpu.features);

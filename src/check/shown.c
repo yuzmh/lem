@@ -43,6 +43,8 @@ constof (wide_t n)
 static uint32_t
 anyof (type_t t)
 {
+    type_t whole = t;
+
     t = baseof (t);
 
     if (T (t)->kind == t_bool)
@@ -51,7 +53,12 @@ anyof (type_t t)
     if (T (t)->kind != t_int)
         return addexpr (h_value, 0, 0, 0, nolow, nohigh);
 
-    return addexpr (h_value, 0, 0, 0, typemin (t), typemax (t));
+    wide_t low, high;
+
+    layout (whole);
+    limitsof (whole, &low, &high);
+
+    return addexpr (h_value, 0, 0, 0, low, high);
 }
 
 /* Set LOW and HIGH to the range of A op B, whose sides have these ranges.

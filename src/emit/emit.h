@@ -15,6 +15,7 @@
 
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Module.h"
@@ -39,6 +40,7 @@ struct emitter
     SmallVector<BasicBlock *> blocks, ends;
     Value *result;      /* Where a large result goes.  */
     uint32_t check = 0; /* The number of the check in work.  */
+    bool israw = false; /* The address in work comes from a raw pointer.  */
 
     emitter (const unit_t *u, LLVMContext &c, Module &m)
         : u (u), c (c), m (m), b (c)
@@ -60,6 +62,14 @@ Type *passed (emitter_t &e, type_t t);
 
 /* Return a T that lies at AT.  */
 Value *loadfrom (emitter_t &e, type_t t, Value *at);
+
+/* Return a fat reference, and part I of one: its address, or its length.  */
+Value *both (emitter_t &e, Value *at, Value *n);
+Value *half (emitter_t &e, Value *v, unsigned i);
+
+/* Return what each T is known to be in, and each length behind a T.  */
+std::optional<ConstantRange> rangeof (type_t t);
+ConstantRange lengths (type_t t);
 
 /* Write the T V to AT.  */
 void storeto (emitter_t &e, type_t t, Value *v, Value *at);
