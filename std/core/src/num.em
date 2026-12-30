@@ -136,26 +136,20 @@ impl int {
     }
 
     pub const fn rotateleft(self, n: u32) -> Self {
-        let width = Self::width();
-        let k = n & width - 1;
-
-        if k == 0 {
-            return self;
-        }
-
         // Each size on its own, so that LLVM sees one instruction.
         if size_of::<Self>() == 4 {
             let x = self as u32;
 
-            (x << (k & 31) | x >> (32 - k & 31)) as Self
+            (x << (n & 31) | x >> (0 -% n & 31)) as Self
         } else if size_of::<Self>() == 8 {
             let x = self as u64;
 
-            (x << (k & 63) | x >> (64 - k & 63)) as Self
+            (x << (n & 63) | x >> (0 -% n & 63)) as Self
         } else {
+            let width = Self::width();
             let x = self as u128 & !0u128 >> 128 - width;
 
-            (x << k | x >> width - k) as Self
+            (x << (n & width - 1) | x >> (0 -% n & width - 1)) as Self
         }
     }
 
