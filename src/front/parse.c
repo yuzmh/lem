@@ -496,18 +496,19 @@ items (bool isinner)
     return since (start);
 }
 
-/* Return what follows `use`, with all names in braces.  */
+/* Return the names that follow BEFORE in a `use`: one, or a module without a
+   name for those in braces.  Each gets ISPUB and ATTRS.  */
 static node_t
-import (node_t before)
+import (node_t before, bool ispub, list_t attrs)
 {
     uint32_t pos = p.now.pos, start = p.stack.n;
+    node_t n;
 
     if (accept (k_begin))
     {
         while (p.now.kind != k_finish)
         {
-            node_t n = import (before);
-
+            n = import (before, ispub, attrs);
             push (&p.stack, n);
 
             if (!accept (k_comma))
@@ -519,14 +520,33 @@ import (node_t before)
         return addnode (n_mod, 0, pos, 0, since (start), 0, 0);
     }
 
-    node_t n = addnode (n_name, 0, pos, readname ("a name"), 0, before, 0);
+    if (p.now.kind == k_mul)
+        fail (pos, "a `use` names each item, so `*` cannot stand here");
 
-    if (accept (k_path))
-        return import (n);
+    sym_t name = readname ("a name");
 
-    sym_t s = accept (k_as) ? readname ("a name") : N (n)->a;
+    /* In braces, `self` is the module before them.  */
+    if (before && name == symof ("self"))
+    {
+        n = before;
+        name = N (n)->a;
+    }
+    else
+    {
+        n = addnode (n_name, 0, pos, name, 0, before, 0);
 
-    return addnode (n_use, 0, pos, n, s, 0, 0);
+        if (accept (k_path))
+            return import (n, ispub, attrs);
+    }
+
+    if (accept (k_as))
+        name = readname ("a name");
+
+    n = addnode (n_use, 0, pos, n, name, 0, 0);
+    N (n)->ispub = ispub;
+    N (n)->attrs = attrs;
+
+    return n;
 }
 
 node_t
@@ -696,7 +716,7 @@ readitem (bool isinner)
     }
 
     case k_use:
-        n = import (0);
+        n = import (0, ispub, attrs);
         expect (k_semi, "`;`");
         break;
 

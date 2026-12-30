@@ -19,6 +19,7 @@ This will be version 0.2.0.
 - Attributes for layout, speed, linking and warnings. [Attributes](doc/language/attributes.md) has
   all.
 - Errors in generic functions that nobody uses.
+- `use a::{self, b, c::{d, e as f}}`, also with `pub`.
 - Dependencies from Git, with exact versions in `cask.lock`.
 - Libraries, object files and text as results, with `-b`.
 - Information for debuggers, with `-g`.

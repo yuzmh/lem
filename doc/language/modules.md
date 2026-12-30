@@ -47,12 +47,13 @@ own functions decide what is in it. The variants of an enum are as visible as th
 
 ```text
 use math::area;
-use math::area::{square, circle as disk};
+use math::area::{self, square, circle as disk};
 use maths::one;             // from the package `maths`
 ```
 
 - A path begins at the root of the package, or with the name of a package from
   [`cask.lem`](../tool/package.md#dependencies).
+- Braces hold several names, also of modules further in. `self` is the module before them.
 - `as` gives another name.
 - `pub use` passes a name on, as if it were declared here.
 
