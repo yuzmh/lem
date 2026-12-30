@@ -48,21 +48,21 @@ endif()
 
 add_custom_command(
   OUTPUT lex.c
-  COMMAND ${LEM_RE2C} -W -b "${PROJECT_SOURCE_DIR}/src/lex.re"
+  COMMAND ${LEM_RE2C} -W -b "${PROJECT_SOURCE_DIR}/src/front/lex.re"
           -o "${CMAKE_CURRENT_BINARY_DIR}/lex.c"
-  DEPENDS src/lex.re VERBATIM)
+  DEPENDS src/front/lex.re VERBATIM)
 
 # The compiler.  LLVM and Z3 are only loaded when they are needed.
-add_executable(lem src/base.c "${CMAKE_CURRENT_BINARY_DIR}/lex.c" src/parse.c
-  src/type.c src/item.c src/gen.c src/match.c src/mir.c src/own.c src/prove.c
-  src/eval.c src/build.c src/main.c)
+file(GLOB LEM_SOURCES CONFIGURE_DEPENDS src/*/*.c)
+add_executable(lem ${LEM_SOURCES} "${CMAKE_CURRENT_BINARY_DIR}/lex.c")
 target_include_directories(lem PRIVATE src ${LEM_Z3_INCLUDE})
-target_compile_definitions(lem PRIVATE LEM_LLVM="${LEM_LLVM_FILE}")
+target_compile_definitions(lem PRIVATE _GNU_SOURCE LEM_LLVM="${LEM_LLVM_FILE}")
 target_link_libraries(lem PRIVATE m ${CMAKE_DL_LIBS})
 set_target_properties(lem PROPERTIES ENABLE_EXPORTS ON)
 
 # What makes machine code.  It uses functions of the compiler.
-add_library(lemgen MODULE src/emit.cc)
+file(GLOB LEM_EMIT CONFIGURE_DEPENDS src/emit/*.cc)
+add_library(lemgen MODULE ${LEM_EMIT})
 target_include_directories(lemgen PRIVATE src)
 target_include_directories(lemgen SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
 target_compile_options(lemgen PRIVATE -fno-rtti -fno-exceptions

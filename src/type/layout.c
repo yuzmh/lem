@@ -1,0 +1,260 @@
+/* layout.c - Where the parts of a type are in memory.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#include "lem.h"
+#include <string.h>
+
+/* Layout.  */
+
+/* Return N rounded up to a multiple of TO.  */
+static uint64_t
+roundup (uint64_t n, uint64_t to)
+{
+    return (n + to - 1) / to * to;
+}
+
+/* Add what a part X means for all of T.  */
+static void
+include (typeinfo_t *t, const typeinfo_t *x)
+{
+    t->iscopy &= x->iscopy;
+    t->isdrop |= x->isdrop;
+    t->hasref |= x->hasref;
+    t->feats |= x->feats;
+
+    if (x->align > t->align)
+        t->align = x->align;
+}
+
+/* Place the FIELDS of T one after another.  Unless they are KEPT in this order,
+   those with a larger alignment come first, so that there are no gaps.  */
+static void
+arrange (typeinfo_t *t, list_t fields, bool iskept)
+{
+    uint32_t n = countof (fields), offsets[n + 1];
+
+    for (uint32_t i = 0; i < n; i++)
+        include (t, layout (itemof (fields, i)));
+
+    for (uint32_t align = iskept ? 1 : 16; align; align /= 2)
+        for (uint32_t i = 0; i < n; i++)
+        {
+            const typeinfo_t *x = T (itemof (fields, i));
+
+            if (!iskept && x->align != align)
+                continue;
+
+            t->size = roundup (t->size, x->align);
+            offsets[i] = t->size;
+
+            if (x->size > INT32_MAX - t->size)
+                fail (0, "a type has more than 2 GB");
+
+            t->size += x->size;
+        }
+
+    t->fields = fields;
+    t->places = listof (offsets, n);
+}
+
+/* Return whether the attributes of T ask for this ARG of NAME.  */
+static bool
+isasked (const typeinfo_t *t, const char *name, const char *arg)
+{
+    node_t a = attrof (D (t->decl)->attrs, name);
+
+    if (a)
+        each (x, N (a)->b) if (N (x)->kind == n_name
+                               && !strcmp (textof (N (x)->a), arg)) return true;
+
+    return false;
+}
+
+/* Set the layout of the struct or enum T.  */
+static void
+arrangenamed (typeinfo_t *t, type_t number)
+{
+    list_t parts = partsof (number);
+    node_t align = attrof (D (t->decl)->attrs, "align");
+
+    t->isown = dropof (number) != 0;
+
+    if (t->kind == t_struct)
+        arrange (t, parts, isasked (t, "repr", "C"));
+    else
+    {
+        uint32_t n = countof (parts), offsets[n + 1];
+
+        t->numbers = numbersof (number);
+        t->state = 2;
+
+        uint32_t tag = layout (tagof (number))->size;
+
+        t->state = 1;
+        t->align = tag;
+
+        for (uint32_t i = 0; i < n; i++)
+        {
+            const typeinfo_t *x = layout (itemof (parts, i));
+
+            include (t, x);
+            offsets[i] = roundup (tag, x->align);
+
+            if (offsets[i] + x->size > t->size)
+                t->size = offsets[i] + x->size;
+        }
+
+        if (t->size < tag)
+            t->size = tag;
+
+        t->fields = parts;
+        t->places = listof (offsets, n);
+    }
+
+    if (align)
+    {
+        uint32_t pos = N (align)->pos;
+
+        if (countof (N (align)->b) != 1
+            || N (itemof (N (align)->b, 0))->kind != n_int)
+            fail (pos, "`align` needs one number");
+
+        uwide_t want = ints.at[N (itemof (N (align)->b, 0))->a];
+
+        if (!want || want & (want - 1) || want > 4096)
+            fail (pos, "an alignment is a power of two up to 4096");
+
+        if (want > t->align)
+            t->align = want;
+    }
+
+    if (!isasked (t, "derive", "Copy"))
+        t->iscopy = false;
+    else if (!t->iscopy || t->isown)
+        fail (D (t->decl)->node ? N (D (t->decl)->node)->pos : 0,
+              "`%s` cannot be Copy, because %s", typetext (number),
+              t->isown ? "it has a function `drop`"
+                       : "one of its fields is not");
+
+    t->isdrop |= t->isown;
+}
+
+typeinfo_t *
+layout (type_t number)
+{
+    typeinfo_t *t = T (number);
+
+    if (t->state == 2)
+        return t;
+
+    if (t->state == 1)
+        fail (N (D (t->decl)->node)->pos, "`%s` contains itself; use a pointer",
+              typetext (number));
+
+    t->state = 1;
+    t->align = 1;
+    t->iscopy = true;
+
+    switch (t->kind)
+    {
+    case t_bool:
+        t->size = 1;
+        break;
+
+    case t_tree:
+    case t_int:
+    case t_float:
+        t->size = t->bits == 80 ? 16 : t->bits / 8;
+        t->align = t->size;
+        break;
+
+    case t_ref:
+    case t_ptr:
+        t->size = isfat (number) ? 16 : 8;
+        t->align = 8;
+        t->iscopy = t->kind == t_ptr || !t->ismut;
+        t->hasref = t->kind == t_ref;
+        break;
+
+    case t_array:
+    {
+        const typeinfo_t *x = layout (t->of);
+
+        include (t, x);
+
+        if (x->size && t->value > INT32_MAX / x->size)
+            fail (0, "`%s` has more than 2 GB", typetext (number));
+
+        t->size = x->size * t->value;
+        break;
+    }
+
+    case t_slice:
+        include (t, layout (t->of));
+        break;
+
+    case t_tuple:
+        arrange (t, t->args, false);
+        break;
+
+    case t_range:
+    {
+        uint32_t ends[] = { t->of, t->of };
+
+        arrange (t, listof (ends, 2), true);
+        break;
+    }
+
+    case t_struct:
+    case t_enum:
+        arrangenamed (t, number);
+        break;
+
+    case t_refine:
+    {
+        const typeinfo_t *x = layout (t->of);
+
+        include (t, x);
+        t->size = x->size;
+        break;
+    }
+    }
+
+    t->size = roundup (t->size, t->align);
+    t->state = 2;
+
+    return t;
+}
+
+type_t
+tagof (type_t t)
+{
+    uint32_t most = 0;
+
+    each (x, T (t)->numbers) if (x > most) most = x;
+
+    return most < 256 ? ty_u8 : most < 65536 ? ty_u16 : ty_u32;
+}
+
+bool
+isfat (type_t t)
+{
+    t = baseof (t);
+
+    if (T (t)->kind != t_ref && T (t)->kind != t_ptr)
+        return false;
+
+    uint8_t kind = T (T (t)->of)->kind;
+
+    return kind == t_slice || kind == t_str;
+}
+
+bool
+isscalar (type_t t)
+{
+    uint8_t kind = T (baseof (t))->kind;
+
+    return kind >= t_bool && kind <= t_ptr;
+}

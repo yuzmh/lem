@@ -1,0 +1,488 @@
+/* expr.c - Constants, names and all other expressions.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#include "gen/gen.h"
+#include <stdlib.h>
+#include <string.h>
+
+/* Values.  */
+
+/* Return the constant that is in blob B.  */
+val_t
+constant (uint32_t b, type_t t)
+{
+    constant_t c = { .type = t };
+    const void *at = blobs.at[b].at;
+
+    if (isempty (t))
+        return (val_t){ 0, t };
+
+    if (T (baseof (t))->kind == t_ref)
+    {
+        /* Only a text can be in a constant.  */
+        struct
+        {
+            const char *at;
+            uint64_t n;
+        } text;
+
+        memcpy (&text, at, sizeof text);
+        c.kind = c_text;
+        c.a = intern (text.at, text.n);
+    }
+    else if (isscalar (t))
+        memcpy (&c.bits, at, layout (t)->size);
+    else
+    {
+        c.kind = c_blob;
+        c.a = b;
+    }
+
+    if (T (baseof (t))->kind == t_int)
+        c.bits = wrap (baseof (t), c.bits);
+
+    return (val_t){ addconst (M, c), t };
+}
+
+/* Return the value of the path N.  */
+static val_t
+named (node_t n, type_t want)
+{
+    const tree_t *x = N (n);
+    uint32_t l = findname (n);
+
+    if (l)
+        return loadfrom (placeof (l), x->pos);
+
+    if (!x->c)
+        each (y, g->env.names) if (N (y)->a == x->a && g->env.args)
+        {
+            const typeinfo_t *t = T (itemof (g->env.args, i_y));
+
+            if (t->kind != t_value)
+                fail (x->pos, "`%s` is a type", textof (x->a));
+
+            return number (t->of, t->value);
+        }
+
+    sym_t rest = 0;
+    decl_t d = pathof (n, &g->env, &rest, NULL);
+
+    if (!rest && d && D (d)->kind == n_const)
+    {
+        uint32_t b = valueof (d);
+
+        needs (g->env.feats, T (D (d)->type)->feats, x->pos);
+
+        return constant (b, D (d)->type);
+    }
+
+    if (!rest && d && D (d)->kind == n_static)
+    {
+        valueof (d);
+
+        type_t t = typeref (D (d)->type, false);
+
+        constant_t c = { .type = t, .kind = c_static, .a = d };
+        val_t v = { addconst (M, c), t };
+
+        /* As a value it is read, and as a place it is this reference.  */
+        return v;
+    }
+
+    return apply (n, 0, false, false, want, x->pos);
+}
+
+/* Return the text of a float as the bits of the type T.  */
+static uwide_t
+floatbits (const char *text, type_t t)
+{
+    uwide_t bits = 0;
+
+    switch (t)
+    {
+    case ty_f16:
+    {
+        _Float16 v = (_Float16)strtod (text, NULL);
+
+        memcpy (&bits, &v, sizeof v);
+        break;
+    }
+    case ty_f32:
+    {
+        float v = strtof (text, NULL);
+
+        memcpy (&bits, &v, sizeof v);
+        break;
+    }
+    case ty_f64:
+    {
+        double v = strtod (text, NULL);
+
+        memcpy (&bits, &v, sizeof v);
+        break;
+    }
+    case ty_f80:
+    {
+        long double v = strtold (text, NULL);
+
+        memcpy (&bits, &v, 10);
+        break;
+    }
+    case ty_f128:
+    {
+        _Float128 v = strtof128 (text, NULL);
+
+        memcpy (&bits, &v, sizeof v);
+        break;
+    }
+    }
+
+    return bits;
+}
+
+/* Return the number N as a T, if this is possible.  */
+static val_t
+numeral (node_t n, type_t want)
+{
+    const tree_t *x = N (n);
+    bool isint = x->kind == n_int;
+    type_t t = x->b ? typeby (x->b) : want ? baseof (want) : 0;
+
+    if (x->b && (!t || T (t)->kind != (isint ? t_int : t_float)))
+        fail (x->pos, "there is no such type for a number");
+
+    if (!t || T (t)->kind != (isint ? t_int : t_float))
+        t = isint ? typeopen () : ty_f64;
+
+    if (!isint)
+        return (val_t){ addbits (M, t, floatbits (textof (x->a), t)), t };
+
+    uwide_t v = ints.at[x->a];
+
+    if (T (t)->isopen)
+        return opennumber (t, v, x->pos);
+
+    unsigned bits = T (t)->bits - T (t)->issigned;
+
+    if (bits < 128 && v >> bits)
+        fail (x->pos, "this number is not a `%s`", typetext (t));
+
+    return number (t, v);
+}
+
+/* Return a list of values, a tuple or an array.  */
+static val_t
+several (node_t n, type_t want)
+{
+    const tree_t *x = N (n);
+    uint32_t count = countof (x->a), types_[count + 1];
+    val_t v[count + 1];
+    bool istuple = x->kind == n_tuple;
+    const typeinfo_t *w = T (baseof (want));
+    bool fits = istuple ? w->kind == t_tuple && countof (w->args) == count
+                        : w->kind == t_array || w->kind == t_slice;
+    type_t of = !istuple && fits ? w->of : 0;
+
+    if (!count && istuple)
+        return (val_t){ 0, ty_unit };
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        type_t t = !fits ? 0 : istuple ? itemof (w->args, i) : of;
+
+        if (!istuple && i)
+            t = of;
+
+        v[i] = expr (itemof (x->a, i), t);
+        v[i] = coerce (v[i], t, pos_ (itemof (x->a, i)));
+        types_[i] = v[i].t;
+
+        if (!istuple)
+            of = v[i].t;
+
+        for (uint32_t k = i + 1; k < count; k++)
+            if (!isquiet (itemof (x->a, k)))
+            {
+                v[i] = hold (v[i], x->pos);
+                break;
+            }
+    }
+
+    if (!istuple && !of)
+        fail (x->pos, "nothing tells the type of this empty array");
+
+    type_t t
+        = istuple ? typetuple (listof (types_, count)) : typearray (of, count);
+
+    layout (t);
+
+    return make (t, 0, v, count, x->pos);
+}
+
+val_t
+value (node_t n, type_t want)
+{
+    const tree_t *x = N (n);
+    uint32_t pos = x->pos;
+
+    switch (x->kind)
+    {
+    case n_int:
+    case n_float:
+        return numeral (n, want);
+
+    case n_bool:
+        return number (ty_bool, x->a);
+
+    case n_text:
+    {
+        type_t t = typeref (ty_str, false);
+
+        return (val_t){
+            addconst (M, (constant_t){ .type = t, .kind = c_text, .a = x->a }),
+            t
+        };
+    }
+
+    case n_name:
+        return named (n, want);
+
+    case n_un:
+        return negate (n, want);
+
+    case n_bin:
+        return operator (n, want);
+
+    case n_set:
+        return set (n);
+
+    case n_cast:
+        return cast (n);
+
+    case n_call:
+        return apply (x->a, x->b, true, false, want, pos);
+
+    case n_new:
+        return apply (x->a, x->b, true, true, want, pos);
+
+    case n_method:
+        return callmethod (n, want);
+
+    case n_macro:
+        return macro (n, want);
+
+    case n_quote:
+        return quote (n);
+
+    case n_splice:
+        fail (pos, "`$` only has a meaning in a quotation");
+
+    case n_field:
+    case n_index:
+    case n_deref:
+        return loadfrom (place (n), pos);
+
+    case n_ref:
+    {
+        type_t of = want && T (want)->kind == t_ref ? T (want)->of : 0;
+        uint8_t kind = N (x->a)->kind;
+        bool isnew = kind == n_array || kind == n_repeat || kind == n_int
+                     || kind == n_float || kind == n_tuple || kind == n_new;
+        uint32_t p
+            = isnew ? placeof (keep (expr (x->a, of), pos)) : place (x->a);
+
+        if (of && T (placetype (p))->isopen && T (of)->kind == t_int)
+            settype (placetype (p), of);
+
+        if (x->op)
+        {
+            needsmut (p, pos);
+            guard (p, true, pos);
+        }
+
+        return refto (p, x->op, pos);
+    }
+
+    case n_range:
+    {
+        type_t of = want && T (want)->kind == t_range ? T (want)->of : 0;
+
+        if (x->op)
+            fail (pos, "`..=` only is for loops and patterns");
+
+        needs (g->env.feats, bit (i_range), pos);
+
+        bool islate = !of && isopen (x->a) && !isopen (x->b);
+        val_t v[2];
+
+        if (islate)
+        {
+            v[1] = expr (x->b, 0);
+            v[0] = expr (x->a, baseof (v[1].t));
+        }
+        else
+        {
+            v[0] = hold (expr (x->a, of), pos);
+            v[1] = expr (x->b, of ? of : baseof (v[0].t));
+        }
+
+        for (int i = 0; i < 2; i++)
+            v[i] = coerce (v[i], of ? of : baseof (v[0].t), pos);
+
+        if (T (v[0].t)->kind != t_int)
+            fail (pos, "a range has integers");
+
+        return make (typerange (v[0].t), 0, v, 2, pos);
+    }
+
+    case n_tuple:
+    case n_array:
+        return several (n, want);
+
+    case n_repeat:
+    {
+        const typeinfo_t *w = T (baseof (want));
+        val_t v
+            = expr (x->a, w->kind == t_array || w->kind == t_slice ? w->of : 0);
+
+        if (w->kind == t_array || w->kind == t_slice)
+            v = coerce (v, w->of, pos);
+
+        const tree_t *y = N (x->b);
+        uint64_t n_ = 0;
+        bool isknown = false;
+
+        if (y->kind == n_name && !y->c)
+            each (p, g->env.names) if (N (p)->a == y->a && g->env.args)
+            {
+                n_ = T (itemof (g->env.args, i_p))->value;
+                isknown = true;
+            }
+
+        if (!isknown)
+            n_ = numberof (x->b, ty_usize, &g->env);
+
+        if (!layout (v.t)->iscopy)
+            fail (pos, "`%s` cannot be copied into all elements",
+                  typetext (v.t));
+
+        type_t t = typearray (v.t, n_);
+
+        layout (t);
+
+        uint32_t l = temp (t, pos), dst = placeof (l);
+        stmt_t *s = put (s_fill, pos);
+
+        s->dst = dst;
+        s->a = v.o;
+
+        return loadfrom (placeof (l), pos);
+    }
+
+    case n_block:
+        return block (n, want);
+
+    case n_with:
+        return with (n, want, NULL);
+
+    case n_do:
+        return expr (x->a, 0);
+
+    case n_let:
+        let (n);
+        return (val_t){ 0, ty_unit };
+
+    case n_if:
+        return choose (n, want);
+
+    case n_match:
+        return match (n, want);
+
+    case n_while:
+        return whileloop (n);
+
+    case n_loop:
+        return endless (n, want);
+
+    case n_for:
+        return forloop (n);
+
+    case n_try:
+        return attempt (n);
+
+    case n_break:
+    case n_continue:
+    {
+        if (!g->loops.n)
+            fail (pos, "this is not in a loop");
+
+        struct loop *l = g->loops.at + g->loops.n - 1;
+        val_t v = { 0, ty_unit };
+
+        if (x->kind == n_break && x->a)
+        {
+            if (!l->isloop)
+                fail (pos, "only `loop` has a value");
+
+            v = expr (x->a, l->want);
+            l = g->loops.at + g->loops.n - 1;
+
+            if (!l->want)
+                l->want = v.t;
+
+            v = coerce (v, l->want, pos);
+
+            if (!l->result && !isempty (v.t))
+                l->result = addlocal (M, v.t, 0, pos);
+
+            if (l->result)
+                storeto (placeof (l->result), v, pos);
+        }
+        else if (x->kind == n_break && l->result)
+            fail (pos, "this `break` needs a value, as another one has");
+
+        l->isleft |= x->kind == n_break;
+
+        uint32_t to = x->kind == n_break ? l->end : l->next;
+
+        leavescopes (l->depth, pos);
+        jump (to);
+        g->cur = addblock (M);
+
+        return (val_t){ 0, ty_never };
+    }
+
+    case n_return:
+    {
+        type_t t = M->locals.at[0].type;
+
+        leavewith (x->a ? expr (x->a, t) : (val_t){ 0, ty_unit }, pos);
+
+        return (val_t){ 0, ty_never };
+    }
+
+    case n_is:
+        fail (pos, "`let` as a condition belongs directly into `if` or "
+                   "`while`");
+    }
+
+    fail (pos, "this is not a value");
+}
+
+val_t
+expr (node_t n, type_t want)
+{
+    here = pos_ (n);
+
+    val_t v = value (n, want);
+
+    v.t = real (v.t);
+
+    /* This also finds types that nobody wrote here.  */
+    needs (g->env.feats, T (v.t)->feats, pos_ (n));
+
+    return v;
+}

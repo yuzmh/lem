@@ -1,0 +1,273 @@
+/* place.c - Places that expressions name.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#include "gen/gen.h"
+#include <stdlib.h>
+#include <string.h>
+
+/* Places.  */
+
+/* Return PLACE behind all its references.  */
+static uint32_t
+derefall (uint32_t place)
+{
+    while (T (baseof (placetype (place)))->kind == t_ref)
+        place = deref (place);
+
+    return place;
+}
+
+/* Return the length of the array or the slice in PLACE.  */
+val_t
+lengthof (uint32_t place, uint32_t pos)
+{
+    const typeinfo_t *t = T (baseof (placetype (place)));
+
+    if (t->kind == t_array)
+        return number (ty_usize, t->value);
+
+    /* A slice always is behind a reference or a pointer.  */
+    place_t p = M->places.at[place];
+    uint32_t ref = again (place);
+
+    M->places.at[ref].n = p.n - 1;
+    M->places.at[ref].type = typeref (p.type, false);
+
+    uint32_t l = temp (ty_usize, pos), dst = placeof (l);
+    stmt_t *s = put (s_len, pos);
+
+    s->dst = dst;
+    s->a = opnd (v_copy, ref);
+
+    return (val_t){ opnd (v_copy, placeof (l)), ty_usize };
+}
+
+/* Return whether PLACE can change.  */
+static bool
+ismutable (uint32_t place)
+{
+    place_t p = M->places.at[place];
+    type_t t = M->locals.at[p.local].type;
+    bool ismut = M->locals.at[p.local].ismut || istemp (placeof (p.local));
+    bool isonly = true;
+
+    for (uint32_t i = 0; i < p.n; i++)
+    {
+        proj_t x = M->projs.at[p.first + i];
+        const typeinfo_t *y = T (baseof (t));
+
+        switch (x.kind)
+        {
+        case p_deref:
+            isonly = y->ismut && (isonly || y->kind == t_ptr);
+            ismut = isonly;
+            t = y->of;
+            break;
+        case p_index:
+            t = y->of;
+            break;
+        default:
+            t = itemof (y->kind == t_tuple ? y->args
+                                           : layout (baseof (t))->fields,
+                        x.a);
+        }
+    }
+
+    return ismut;
+}
+
+/* Fail unless PLACE can change.  */
+void
+needsmut (uint32_t place, uint32_t pos)
+{
+    if (ismutable (place))
+        return;
+
+    const place_t *p = M->places.at + place;
+    sym_t name = M->locals.at[p->local].name;
+
+    fail (pos, "this cannot change, because `%s` is not %s",
+          name ? textof (name) : "it", p->n ? "mutable" : "`mut`");
+}
+
+/* Return the element of PLACE at the index N.  */
+uint32_t
+element (uint32_t place, node_t n, uint32_t pos)
+{
+    place = derefall (place);
+
+    const typeinfo_t *t = T (baseof (placetype (place)));
+
+    if (t->kind != t_array && t->kind != t_slice)
+        fail (pos, "`%s` has no elements", typetext (placetype (place)));
+
+    type_t of = t->of;
+
+    if (N (n)->kind == n_range)
+    {
+        /* A part of it, which is another slice.  */
+        needs (g->env.feats, bit (i_range), N (n)->pos);
+
+        if (N (n)->op)
+            fail (N (n)->pos, "a slice ends before its last index; use `..`");
+
+        val_t low = exprto (N (n)->a, ty_usize);
+
+        low = hold (low, pos);
+
+        val_t high = hold (exprto (N (n)->b, ty_usize), pos);
+        val_t len = lengthof (place, pos);
+        bool ismut = ismutable (place);
+
+        ensurethat (operate (o_le, low, high, ty_bool, pos), y_bound, pos);
+        ensurethat (operate (o_le, high, len, ty_bool, pos), y_bound, pos);
+
+        val_t all = coerce (refto (place, ismut, pos),
+                            typeref (typeslice (of), ismut), pos);
+        uint32_t l = temp (all.t, pos), dst = placeof (l);
+        uint32_t list = M->lists.n;
+
+        push (&M->lists, 1);
+        push (&M->lists, high.o);
+
+        stmt_t *s = put (s_offset, pos);
+
+        s->dst = dst;
+        s->a = all.o;
+        s->b = low.o;
+        s->list = list;
+
+        return deref (placeof (l));
+    }
+
+    val_t i = exprto (n, ty_usize);
+    uint32_t l = keep (hold (i, pos), pos);
+    val_t len = lengthof (place, pos);
+    uint32_t at = placeof (l);
+    stmt_t *s = put (s_bound, pos);
+
+    s->a = opnd (v_copy, at);
+    s->b = len.o;
+    s->why = y_bound;
+    s->check = g->mode == 2 ? x_never : x_open;
+
+    return stepto (place, p_index, l, of);
+}
+
+/* Return the field NAME of PLACE.  */
+static uint32_t
+fieldof (uint32_t place, sym_t name, uint32_t pos)
+{
+    place = derefall (place);
+
+    type_t t = baseof (placetype (place));
+    const typeinfo_t *x = T (t);
+    int i = -1;
+
+    if (x->kind == t_struct)
+    {
+        i = memberof (x->decl, name);
+
+        if (i >= 0)
+        {
+            node_t m = itemof (N (D (x->decl)->node)->c, i);
+
+            if (!N (m)->op && !g->mode && !sees (g->env.mod, D (x->decl)->mod))
+                fail (pos, "the field `%s` of `%s` is private", textof (name),
+                      typetext (t));
+
+            return stepto (place, p_field, i, itemof (layout (t)->fields, i));
+        }
+    }
+    else if (x->kind == t_tuple)
+    {
+        i = strspn (textof (name), "0123456789") == lenof (name)
+                ? atoi (textof (name))
+                : -1;
+
+        if (i >= 0 && i < (int)countof (x->args))
+            return stepto (place, p_field, i, itemof (x->args, i));
+    }
+    else if (x->kind == t_range)
+    {
+        i = !strcmp (textof (name), "start") ? 0
+            : !strcmp (textof (name), "end") ? 1
+                                             : -1;
+
+        if (i >= 0)
+            return stepto (place, p_field, i, x->of);
+    }
+
+    fail (pos, "`%s` has no field `%s`", typetext (t), textof (name));
+}
+
+/* Allow the unsafe capabilities SET here, if the attributes grant them.  */
+void
+needscap (uint32_t set, const char *what, uint32_t pos)
+{
+    uint32_t left = set & ~g->granted;
+
+    if (left)
+        fail (pos, "%s needs `#[unsafe(%s)]`", what,
+              featnames[__builtin_ctz (left)]);
+}
+
+uint32_t
+place (node_t n)
+{
+    const tree_t *x = N (n);
+
+    switch (x->kind)
+    {
+    case n_name:
+    {
+        uint32_t l = findname (n);
+
+        if (l)
+            return placeof (l);
+
+        sym_t rest;
+        decl_t d = x->c ? 0 : pathof (n, &g->env, &rest, NULL);
+
+        if (d && D (d)->kind == n_static)
+        {
+            val_t v = expr (n, 0);
+
+            return deref (placeof (keep (v, x->pos)));
+        }
+
+        break;
+    }
+
+    case n_field:
+        return fieldof (place (x->a), x->b, x->pos);
+
+    case n_index:
+        return element (place (x->a), x->b, x->pos);
+
+    case n_with:
+    {
+        uint32_t p = 0;
+        val_t v = with (n, 0, &p);
+
+        return p ? p : placeof (keep (v, x->pos));
+    }
+
+    case n_deref:
+    {
+        uint32_t p = place (x->a);
+        uint8_t kind = T (baseof (placetype (p)))->kind;
+
+        if (kind == t_ptr)
+            needscap (bit (i_mem), "reading through a pointer", x->pos);
+        else if (kind != t_ref)
+            fail (x->pos, "`%s` is not a reference", typetext (placetype (p)));
+
+        return deref (p);
+    }
+    }
+
+    return placeof (keep (expr (n, 0), x->pos));
+}

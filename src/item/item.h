@@ -1,0 +1,131 @@
+/* item.h - Modules, declarations, features and attributes.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#ifndef LEM_ITEM_H
+#define LEM_ITEM_H
+
+#include "type/type.h"
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+/* Declarations.  */
+
+struct decl
+{
+    uint8_t kind;  /* That of the tree.  */
+    uint8_t state; /* Of a constant: 0 unknown, 1 in work, 2 known.  */
+    bool ispub, isextern;
+    sym_t name;
+    node_t node;
+    decl_t mod;  /* The module, or 0 for a root.  */
+    node_t impl; /* The impl or trait around a function, or 0.  */
+    list_t attrs;
+    list_t generics; /* Trees of what is in <>, first that of the impl.  */
+    uint32_t nimpl;  /* How many of these belong to the impl.  */
+    feats_t feats;
+    decl_t target;      /* What a use stands for.  */
+    type_t type;        /* Of a constant.  */
+    uint32_t blob;      /* The value of a constant.  */
+    const char *folder; /* Of a module: where the modules in it are.  */
+    map_t numbers;      /* The members of a struct or enum, plus 1.  */
+};
+
+typedef struct decl declinfo_t;
+
+extern table (declinfo_t) decls;
+
+#define D(d) (decls.at + (d))
+#define N(n) (nodes.at + (n))
+
+/* Read the program whose first file is PATH.  Folders of dependencies are
+   added with `rootadd` before.  Return the first module.  */
+decl_t load (const char *path, feats_t feats);
+void rootadd (const char *name, const char *folder);
+
+/* Read all files in the folder of the module D, for commands that need every
+   function.  */
+void loadall (decl_t d);
+
+/* The files that were read or looked for, to know when to build again.  */
+extern vec (const char *) probes;
+
+/* What names mean in a declaration: its module, the type Self, and the
+   arguments for the names in <>.  Those not known yet are 0.  */
+struct env
+{
+    decl_t mod;
+    type_t self;
+    list_t names, args; /* The trees of the names, and their types.  */
+    feats_t feats;
+};
+
+typedef struct env env_t;
+
+/* Return the environment of D for these arguments.  */
+env_t envof (decl_t d, type_t self, list_t args);
+
+/* Return the type that the tree N describes.  */
+type_t resolve (node_t n, const env_t *e);
+
+/* Return what the path N names, or 0.  REST gets a name that is left, as that
+   of a variant or of an associated function, and OWNER the path before it.  */
+decl_t pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner);
+
+/* Return the value of N, which has the integer type T.  */
+uint64_t numberof (node_t n, type_t t, const env_t *e);
+
+/* Return the name of D with its modules.  */
+const char *declpath (decl_t d);
+
+/* Check the declaration D, apart from the bodies of functions.  */
+void checkdecl (decl_t d);
+
+/* Return the declaration called NAME in MOD, or 0.  */
+decl_t lookup (decl_t mod, sym_t name);
+
+/* Return the declaration for one more name behind D, seen from module FROM.  */
+decl_t member (decl_t d, sym_t name, decl_t from, uint32_t pos);
+
+/* Return the function NAME for objects of type T, or 0.  */
+decl_t methodof (type_t t, sym_t name);
+
+/* Return the function `drop` that an impl of Drop gives T, or 0.  */
+decl_t dropof (type_t t);
+
+/* Return the number of the member or variant NAME of D, or -1.  */
+int memberof (decl_t d, sym_t name);
+
+/* Return whether code in FROM sees the private parts of module MOD.  */
+bool sees (decl_t from, decl_t mod);
+
+/* Fail at POS unless ARGS fit the names in <> of D.  */
+void checkargs (decl_t d, list_t args, uint32_t pos);
+
+/* Return whether T has an impl of TRAIT.  */
+bool implements (type_t t, decl_t trait);
+
+/* Return the attribute NAME of a list, or 0.  */
+node_t attrof (list_t attrs, const char *name);
+
+/* Return F after the attributes enable, disable and forbid in ATTRS.  */
+feats_t scoped (feats_t f, list_t attrs);
+
+/* Return the set of features or capabilities that the arguments of A name.  */
+uint32_t featset (node_t a);
+
+/* Fail at POS unless F allows all of WANT.  */
+void needs (feats_t f, uint32_t want, uint32_t pos);
+
+/* The names of features.  */
+extern const char *const featnames[numfeatures];
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* LEM_ITEM_H */

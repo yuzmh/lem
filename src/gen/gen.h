@@ -1,0 +1,301 @@
+/* gen.h - What the files of this folder share.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#ifndef LEM_GEN_H
+#define LEM_GEN_H
+
+#include "lem.h"
+
+/* An operand with its type.  Values without bytes have no operand.  */
+struct val
+{
+    opnd_t o;
+    type_t t;
+};
+
+typedef struct val val_t;
+
+/* A name that code can use.  */
+struct var
+{
+    sym_t name;
+    uint32_t mark, local;
+};
+
+struct loop
+{
+    uint32_t next, end; /* The blocks of `continue` and `break`.  */
+    uint32_t depth;     /* The scopes outside of it.  */
+    uint32_t result;    /* The local that `break` sets, or 0.  */
+    type_t want;
+    bool isloop, isleft;
+};
+
+/* The function in work.  */
+struct gen
+{
+    struct gen *before;
+    inst_t inst;
+    mir_t *m;
+    env_t env;
+    uint32_t cur;     /* The block that grows.  */
+    uint32_t granted; /* The unsafe capabilities here.  */
+    uint32_t hidden;  /* Names before this belong to others.  */
+    uint32_t at;      /* If this is not 0, statements get this position.  */
+    uint8_t mode;     /* 1 in a check, and 2 in an assumption.  */
+    uint8_t why;
+    vec (struct var) vars;
+    vec (struct loop) loops;
+    nums_t owned;  /* The locals of all scopes.  */
+    nums_t scopes; /* Pairs: where the locals and the names begin.  */
+};
+
+extern struct gen *g;
+
+#define M (g->m)
+#define pos_(n) (N (n)->pos)
+
+/* What `inside` changes.  */
+struct outside
+{
+    env_t env;
+    uint32_t granted, hidden, nvars, at;
+    uint8_t mode, why;
+};
+
+/* Values for parameters, or for the parts of a struct or a variant.  */
+struct fit
+{
+    decl_t d; /* Whose names in <> are looked for.  */
+    type_t self;
+    uint32_t args[32];
+};
+
+/* Return whether T has no bytes that a statement would have to move.  */
+bool isempty (type_t t);
+
+/* Return a number at POS whose type is not known yet.  */
+val_t opennumber (type_t t, uwide_t bits, uint32_t pos);
+
+/* Return PLACE behind the reference that it has.  */
+uint32_t deref (uint32_t place);
+
+/* Return V so that nothing that runs later changes it.  */
+val_t hold (val_t v, uint32_t pos);
+
+/* Return whether N only reads, so that its order does not matter.  */
+bool isquiet (node_t n);
+
+/* Return whether N is a number without a type.  */
+bool isopen (node_t n);
+
+/* Go on in a block that nothing reaches.  */
+void stop (uint8_t end);
+
+/* End the scope at END, but keep V, which is at POS.  */
+val_t quitwith (val_t v, uint32_t pos, uint32_t end);
+
+/* Return the local for the name N, or 0.  */
+uint32_t findname (node_t n);
+
+/* Check the condition N, or assume it if this is mode 2.  */
+void require (node_t n);
+
+/* Let names mean what they do in E, until `back`.  Errors are those of POS, as
+   whoever has to keep a condition is there.  */
+struct outside inside (env_t e, uint8_t mode, uint8_t why, uint32_t pos);
+
+void back (struct outside o);
+
+/* Check or assume all conditions of the attribute NAME.  */
+void requireall (list_t attrs, const char *name);
+
+/* Check or assume that LOCAL fits the refinement T.  */
+void refined (type_t t, uint32_t local, uint8_t mode, uint32_t pos);
+
+/* Return whether T is a struct with an invariant.  */
+bool hasinv (type_t t);
+
+/* Check or assume the invariant of the struct in PLACE.  */
+void invariant (uint32_t place, uint8_t mode, uint32_t pos);
+
+/* Add DST = A op B and return DST.  */
+val_t operate (op_t op, val_t a, val_t b, type_t t, uint32_t pos);
+
+/* End the program unless V holds.  */
+void ensurethat (val_t v, uint8_t why, uint32_t pos);
+
+/* Return the value of the operator N.  */
+val_t operator(node_t n, type_t want);
+
+/* Return the negative of A, or its opposite.  */
+val_t negate (node_t n, type_t want);
+
+/* Return the value of N as another type.  */
+val_t cast (node_t n);
+
+/* Return the length of the array or the slice in PLACE.  */
+val_t lengthof (uint32_t place, uint32_t pos);
+
+/* Return the element of PLACE at the index N.  */
+uint32_t element (uint32_t place, node_t n, uint32_t pos);
+
+/* Allow the unsafe capabilities SET here, if the attributes grant them.  */
+void needscap (uint32_t set, const char *what, uint32_t pos);
+
+/* Return a new T of the parts V.  VARIANT is that of an enum.  */
+val_t make (type_t t, uint32_t variant, const val_t *v, uint32_t count,
+            uint32_t pos);
+
+/* Bind the parameters of D to LOCALS.  */
+void bindparams (decl_t d, const uint32_t *locals);
+
+/* Call function I with the values V.  */
+val_t callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos);
+
+/* Call D with the trees ARGS.  OBJECT is the place before the dot, or 0.  */
+val_t call (decl_t d, type_t self, list_t explicit_, uint32_t object,
+            list_t args, type_t want, uint32_t pos);
+
+/* Return the value of the call N, or of a path without arguments.  LIST is
+   what it gets, and ISNAMED tells whether these are fields.  */
+val_t apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
+             uint32_t pos);
+
+/* Return the value of `object.name (arguments)`.  */
+val_t callmethod (node_t n, type_t want);
+
+val_t quote (node_t n);
+
+/* Return the value of `name!(arguments)`.  */
+val_t macro (node_t n, type_t want);
+
+/* Declare the names of a let.  */
+void let (node_t n);
+
+/* Run what is behind the attributes of N.  If ISPLACE is not NULL, it gets a
+   place if there is one.  */
+val_t with (node_t n, type_t want, uint32_t *isplace);
+
+val_t block (node_t n, type_t want);
+
+val_t choose (node_t n, type_t want);
+
+val_t whileloop (node_t n);
+
+val_t endless (node_t n, type_t want);
+
+/* Run the body of the loop N for the number in the local AT from LOW to before
+   HIGH, or to HIGH if ISUPTO.  If LIST is not 0, the name is its element.  */
+void count (node_t n, val_t low, val_t high, bool isupto, uint32_t list,
+            bool ismut);
+
+val_t forloop (node_t n);
+
+/* Leave the function with V.  */
+void leavewith (val_t v, uint32_t pos);
+
+/* Return what the first variant of N has, or leave with its second one.  */
+val_t attempt (node_t n);
+
+/* Assign.  */
+val_t set (node_t n);
+
+/* Return the constant that is in blob B.  */
+val_t constant (uint32_t b, type_t t);
+
+val_t value (node_t n, type_t want);
+
+/* Forget the function in work.  */
+void finish (void);
+
+/* Go to NO unless V holds.  */
+void only (val_t v, uint32_t no);
+
+/* Add a statement to the current block.  It is valid until the next one.  */
+stmt_t *put (uint8_t kind, uint32_t pos);
+
+/* Return a new local that ends with the scope, or the place of a local.  */
+uint32_t temp (type_t t, uint32_t pos);
+uint32_t placeof (uint32_t local);
+
+/* Return PLACE with one more step.  */
+uint32_t stepto (uint32_t place, uint32_t kind, uint32_t a, type_t t);
+
+/* Return a new place like PLACE.  */
+uint32_t again (uint32_t place);
+type_t placetype (uint32_t place);
+
+/* Return the value in PLACE.  It is moved unless its type can be copied.  */
+val_t loadfrom (uint32_t place, uint32_t pos);
+
+/* Set PLACE, which has no value that must be dropped.  */
+void storeto (uint32_t place, val_t v, uint32_t pos);
+
+/* Return a new local with V.  */
+uint32_t keep (val_t v, uint32_t pos);
+
+/* Return a reference to PLACE.  */
+val_t refto (uint32_t place, bool ismut, uint32_t pos);
+
+/* Fail unless PLACE can change.  */
+void needsmut (uint32_t place, uint32_t pos);
+
+/* For each struct with an invariant around PLACE whose invariant reads this
+   field: check it, or fail if PLACE is to be borrowed.  */
+void guard (uint32_t place, bool isborrow, uint32_t pos);
+
+/* Return A op B, which is a bool for comparisons.  */
+val_t binary (op_t op, val_t a, val_t b, uint32_t pos);
+val_t number (type_t t, uwide_t bits);
+
+/* Return the value of N.  WANT is the type that would be best, or 0.  EXPRTO
+   changes it to this type, or fails.  */
+val_t expr (node_t n, type_t want);
+val_t exprto (node_t n, type_t want);
+val_t coerce (val_t v, type_t want, uint32_t pos);
+
+/* Return the place that N names, or a new one with its value.  */
+uint32_t place (node_t n);
+
+/* Whether nobody can name PLACE later: it is a value in work.  */
+bool istemp (uint32_t place);
+
+/* Go to the block YES or NO.  */
+void cond (node_t n, uint32_t yes, uint32_t no);
+void branch (val_t v, uint32_t yes, uint32_t no);
+void jump (uint32_t to);
+
+/* Begin and end a scope.  LEAVESCOPES only drops what those from DEPTH on
+   have.  */
+void enter (void);
+void leavescopes (uint32_t depth, uint32_t pos);
+void quit (uint32_t pos);
+
+/* Make NAME stand for LOCAL.  */
+void bindname (sym_t name, uint32_t mark, uint32_t local);
+
+/* Return the number of the variant that the path or the name N has in the enum
+   T, or -1.  */
+int variantof (node_t n, type_t t);
+
+/* Patterns, in match.c.  */
+
+/* Go to NO unless PLACE is like the pattern N.  */
+void test (node_t n, uint32_t place, uint32_t no);
+
+/* Set the names in N.  If ISMOVED, all that has no name is dropped.  */
+void bindall (node_t n, uint32_t place, bool ismoved);
+
+/* Return whether N takes a value that cannot be copied out of a T.  */
+bool ismoving (node_t n, type_t t);
+
+/* Return whether each value of the type of PLACE is like N.  */
+bool iscertain (node_t n, type_t t);
+
+/* Return the value of the match N.  */
+val_t match (node_t n, type_t want);
+
+#endif /* LEM_GEN_H */

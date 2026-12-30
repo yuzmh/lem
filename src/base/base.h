@@ -1,0 +1,191 @@
+/* base.h - Memory, maps, hashes, names, sources and errors.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#ifndef LEM_BASE_H
+#define LEM_BASE_H
+
+#include <inttypes.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+#define LEM_VERSION "0.1.0"
+
+typedef __int128 wide_t;
+typedef unsigned __int128 uwide_t;
+
+typedef uint32_t sym_t;  /* A name, or the text of a string.  */
+typedef uint32_t node_t; /* A tree.  */
+typedef uint32_t list_t; /* Numbers in a row: their count comes first.  */
+typedef uint32_t type_t;
+typedef uint32_t decl_t;
+typedef uint32_t inst_t; /* A function with known types.  */
+
+/* Memory.  */
+
+/* A table that grows in place, so that pointers into it stay valid.  */
+#define table(t)                                                               \
+    struct                                                                     \
+    {                                                                          \
+        t *at;                                                                 \
+        uint32_t n;                                                            \
+    }
+
+/* Reserve addresses for table T.  Memory is only taken where it is used.  */
+#define reserve(t) ((t)->at = pages (sizeof *(t)->at), (t)->n = 1)
+
+/* A list that may move when it grows.  */
+#define vec(t)                                                                 \
+    struct                                                                     \
+    {                                                                          \
+        t *at;                                                                 \
+        uint32_t n, cap;                                                       \
+    }
+
+#define push(v, ...)                                                           \
+    do                                                                         \
+    {                                                                          \
+        __typeof__ (*(v)->at) item_ = (__VA_ARGS__);                           \
+                                                                               \
+        if ((v)->n == (v)->cap)                                                \
+            (v)->at = grow ((v)->at, &(v)->cap, sizeof *(v)->at);              \
+                                                                               \
+        (v)->at[(v)->n++] = item_;                                             \
+    } while (0)
+
+typedef vec (uint32_t) nums_t;
+
+/* Return addresses for the most items of SIZE bytes that a table can have.  */
+void *pages (size_t size);
+
+/* Return SIZE bytes of zeros, which live as long as the process.  */
+void *take (size_t size);
+
+/* Return LIST with room for more items of SIZE bytes, and set CAP.  */
+void *grow (void *list, uint32_t *cap, size_t size);
+
+/* A map from numbers other than 0 to numbers.  */
+struct map
+{
+    uint64_t *keys;
+    uint32_t *values;
+    uint32_t n, cap;
+};
+
+typedef struct map map_t;
+
+/* Return the place for the value of KEY, which is 0 if it is new.  */
+uint32_t *mapat (map_t *m, uint64_t key);
+
+/* Return the value of KEY, or 0.  */
+uint32_t mapget (const map_t *m, uint64_t key);
+
+/* Hashes.  */
+
+struct key
+{
+    uint64_t a, b;
+};
+
+typedef struct key lemkey_t; /* 128 bits, which name a file of the cache.  */
+
+/* Return a hash of SIZE bytes that begins with SEED.  */
+uint64_t hashof (const void *bytes, size_t size, uint64_t seed);
+
+/* Add SIZE bytes, or the number N, to K.  */
+void keyadd (lemkey_t *k, const void *bytes, size_t size);
+void keynum (lemkey_t *k, uint64_t n);
+
+/* Names.  */
+
+/* Return the number of the text of SIZE bytes, which may have zeros.  */
+sym_t intern (const char *text, size_t size);
+sym_t symof (const char *text);
+
+/* Return the text of S, with a zero behind it, and its length.  */
+const char *textof (sym_t s);
+uint32_t lenof (sym_t s);
+
+/* Return printed text, which lives as long as the process.  */
+char *print (const char *format, ...) __attribute__ ((format (printf, 1, 2)));
+
+/* Sources.  */
+
+struct file
+{
+    const char *path;
+    const char *text; /* With a zero behind it.  */
+    uint32_t base;    /* The position of its first byte.  */
+    uint32_t size;
+    nums_t lines; /* Where each line starts in the text.  */
+};
+
+typedef struct file file_t;
+
+extern table (file_t) files;
+
+/* Return the number of the file at PATH, or 0 if it cannot be read.  */
+uint32_t fileopen (const char *path);
+
+/* Return the number of a file with this text.  */
+uint32_t filetext (const char *path, const char *text, size_t size);
+
+/* Return the file, the line and the column of POS.  */
+const file_t *fileat (uint32_t pos, uint32_t *line, uint32_t *column);
+
+/* Errors.  */
+
+extern uint32_t errors;
+
+/* What is looked at, for errors that do not know their position.  */
+extern uint32_t here;
+
+/* Print an error at POS.  */
+void report (uint32_t pos, const char *format, ...)
+    __attribute__ ((format (printf, 2, 3)));
+
+/* Print more about the last error.  */
+void note (uint32_t pos, const char *format, ...)
+    __attribute__ ((format (printf, 2, 3)));
+
+/* The same as report, and leave the declaration or the function.  There is at
+   most one error in each, so none follows from another.  */
+void fail (uint32_t pos, const char *format, ...)
+    __attribute__ ((format (printf, 2, 3), noreturn));
+
+/* Leave without a text, after an error elsewhere.  */
+void leave (void) __attribute__ ((noreturn));
+
+/* Print an error of the compiler or the system, and end.  */
+void die (const char *format, ...)
+    __attribute__ ((format (printf, 1, 2), noreturn));
+
+/* Where errors leave to.  */
+struct trap
+{
+    void *buffer[5];
+    struct trap *before;
+};
+
+typedef struct trap trap_t;
+
+extern trap_t *traps;
+
+/* Run what follows, and then `untrap`.  This is false after an error.  */
+#define trapped(t)                                                             \
+    ((t)->before = traps, traps = (t), !__builtin_setjmp ((t)->buffer))
+#define untrap(t) (traps = (t)->before)
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* LEM_BASE_H */

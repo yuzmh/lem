@@ -1,0 +1,356 @@
+/* inst.c - Functions with known types, and constants.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#include "gen/gen.h"
+#include <string.h>
+
+/* Instances.  */
+
+/* The loans of all parameters are in one number.  */
+#define mostparams 60
+
+/* A function that needs itself with ever larger types has a longer name each
+   time.  */
+#define mostname 8000
+
+inst_t
+instof (decl_t d, type_t self, list_t args)
+{
+    static map_t known;
+    uint64_t key = hashof (&d, sizeof d, self);
+
+    each (a, args) key = hashof (&a, sizeof a, key);
+
+    uint32_t *at = mapat (&known, key | 1);
+
+    if (*at)
+        return *at;
+
+    inst_t i = *at = insts.n++;
+    instinfo_t *f = F (i);
+    const tree_t *x = N (D (d)->node);
+    env_t e = envof (d, self, args);
+    uint32_t n = countof (x->c), params[n + 1];
+    const char *text = "";
+
+    f->state = st_bad;
+
+    for (uint32_t k = 0; k < n; k++)
+    {
+        params[k] = resolve (N (itemof (x->c, k))->b, &e);
+
+        uint8_t kind = T (params[k])->kind;
+
+        if (kind == t_slice || kind == t_str || kind == t_value)
+            fail (pos_ (itemof (x->c, k)), "a parameter needs a known size");
+
+        layout (params[k]);
+    }
+
+    f->decl = d;
+    f->self = e.self;
+    f->args = args;
+    f->params = listof (params, n);
+    f->result = itemof (x->d, 0) ? resolve (itemof (x->d, 0), &e) : ty_unit;
+    layout (f->result);
+    f->isextern = D (d)->isextern;
+    f->isinline = attrof (D (d)->attrs, "inline");
+
+    for (uint32_t k = D (d)->nimpl; k < countof (args); k++)
+        text = print ("%s%s%s", text, *text ? ", " : "",
+                      typetext (itemof (args, k)));
+
+    if (f->isextern || attrof (D (d)->attrs, "export"))
+        f->name = textof (D (d)->name);
+    else if (e.self && D (d)->impl)
+        f->name = print ("%s::%s", typetext (e.self), textof (D (d)->name));
+    else
+        f->name = declpath (d);
+
+    if (*text)
+        f->name = print ("%s<%s>", f->name, text);
+
+    if (strlen (f->name) > mostname)
+        fail (x->pos, "this function needs itself with ever larger types");
+
+    if (n > mostparams)
+        fail (x->pos, "a function has at most %d parameters", mostparams);
+
+    if (f->isextern)
+    {
+        f->lends = ~UINT64_C (0);
+
+        for (uint32_t k = 0; k <= n; k++)
+        {
+            type_t t = k < n ? params[k] : f->result;
+
+            if (!isempty (t) && (!isscalar (t) || isfat (t)))
+                fail (x->pos, "a function of another language only takes and "
+                              "returns numbers and pointers");
+        }
+
+        f->effects = ef_panic | ef_alloc | ef_write | ef_other;
+
+        if (attrof (D (d)->attrs, "pure"))
+            f->effects &= ~(ef_write | ef_other);
+
+        if (attrof (D (d)->attrs, "no_alloc"))
+            f->effects &= ~ef_alloc;
+
+        if (attrof (D (d)->attrs, "no_panic"))
+            f->effects &= ~ef_panic;
+    }
+
+    f->state = f->isextern ? st_done : st_new;
+
+    return i;
+}
+
+inst_t
+glueof (type_t t)
+{
+    static map_t known;
+    uint32_t *at = mapat (&known, t);
+
+    if (*at)
+        return *at;
+
+    inst_t i = *at = insts.n++;
+    uint32_t p = typeptr (t, true);
+
+    *F (i) = (instinfo_t){ .glue = t,
+                           .params = listof (&p, 1),
+                           .result = ty_unit,
+                           .name = print ("drop %s", typetext (t)) };
+
+    return i;
+}
+
+void
+ensure (inst_t i, uint8_t state)
+{
+    static uint32_t depth;
+    instinfo_t *f = F (i);
+
+    if (f->state == st_bad)
+        leave ();
+
+    if (f->state >= state || f->state == st_work)
+        return;
+
+    struct gen *before = g;
+    uint32_t level = depth;
+    uint8_t from = f->state;
+    trap_t t;
+
+    if (depth > 2000)
+        fail (0, "functions need one another too deeply, up to `%s`", f->name);
+
+    if (!trapped (&t))
+    {
+        while (g != before)
+            finish ();
+
+        untrap (&t);
+        depth = level;
+        F (i)->state = st_bad;
+        leave ();
+    }
+
+    depth++;
+    f->state = st_work;
+
+    if (from == st_new)
+    {
+        generate (i);
+        flow (f->mir);
+        own (i);
+        f->state = st_owned;
+    }
+
+    if (state == st_done)
+    {
+        ssa (f->mir);
+        prove (i);
+        sweep (f->mir);
+        f->state = st_done;
+    }
+
+    depth--;
+    untrap (&t);
+}
+
+/* Return a blob with the value of N, a T in the environment E.  */
+static uint32_t
+compute (node_t n, type_t t, const env_t *e)
+{
+    inst_t i = insts.n++;
+
+    *F (i)
+        = (instinfo_t){ .expr = n, .env = *e, .result = t, .name = "constant" };
+
+    const typeinfo_t *x = layout (t);
+    void *to = take (x->size + 16);
+
+    ensure (i, st_done);
+    evaluate (i, NULL, to, pos_ (n));
+    blobs.at[blobs.n] = (blob_t){ to, x->size, x->align };
+
+    return blobs.n++;
+}
+
+uint64_t
+numberof (node_t n, type_t t, const env_t *e)
+{
+    const tree_t *x = N (n);
+    uint64_t v = 0;
+
+    if (T (baseof (t))->kind != t_int && t != ty_bool)
+        fail (x->pos, "only integers and bool can be here");
+
+    if (T (baseof (t))->bits > 64)
+        fail (x->pos, "at most 64 bits can be here");
+
+    if (x->kind == n_int && !x->b && ints.at[x->a] <= (uwide_t)typemax (t))
+        return ints.at[x->a];
+
+    const blob_t *b = blobs.at + 0;
+    uint32_t i = compute (n, t, e);
+
+    b = blobs.at + i;
+    memcpy (&v, b->at, b->size);
+
+    return wrap (baseof (t), v);
+}
+
+uint32_t
+valueof (decl_t d)
+{
+    declinfo_t *i = D (d);
+    const tree_t *x = N (i->node);
+    env_t e = { .mod = i->mod, .feats = i->feats };
+
+    if (i->state == 2)
+        return i->blob;
+
+    if (i->state == 1)
+        fail (x->pos, "the value of `%s` needs itself", declpath (d));
+
+    /* Its error is already there.  */
+    if (i->state == 3)
+        leave ();
+
+    trap_t trap;
+
+    if (!trapped (&trap))
+    {
+        untrap (&trap);
+        i->state = 3;
+        leave ();
+    }
+
+    i->state = 1;
+    i->type = resolve (x->b, &e);
+
+    const typeinfo_t *t = layout (i->type), *b = T (baseof (i->type));
+
+    if ((t->hasref && (b->kind != t_ref || T (b->of)->kind != t_str))
+        || t->isdrop || b->kind == t_ptr || b->kind == t_tree)
+        fail (x->pos, "a `%s` cannot be a constant", typetext (i->type));
+
+    i->blob = compute (x->c, i->type, &e);
+    i->state = 2;
+    untrap (&trap);
+
+    return i->blob;
+}
+
+/* Check the signature that an impl gives for each function of its trait.  */
+static void
+checkimpl (decl_t d)
+{
+    const tree_t *n = N (D (d)->impl);
+    env_t outer = { .mod = D (d)->mod, .feats = D (d)->feats };
+    sym_t rest;
+    decl_t trait = n->b ? pathof (n->b, &outer, &rest, NULL) : 0;
+
+    if (!trait)
+        return;
+
+    node_t want = 0;
+
+    each (x, N (D (trait)->node)->c) if (N (x)->a == D (d)->name) want = x;
+
+    if (!want)
+        fail (pos_ (D (d)->node), "the trait `%s` has no function `%s`",
+              declpath (trait), textof (D (d)->name));
+
+    if (countof (D (d)->generics))
+        return;
+
+    env_t mine = envof (d, 0, 0);
+    env_t other
+        = { .mod = D (trait)->mod, .self = mine.self, .feats = D (d)->feats };
+    const tree_t *a = N (D (d)->node), *b = N (want);
+    bool good = countof (a->c) == countof (b->c)
+                && !itemof (a->d, 0) == !itemof (b->d, 0);
+
+    if (good)
+        each (x, a->c) good &= resolve (N (x)->b, &mine)
+                               == resolve (N (itemof (b->c, i_x))->b, &other);
+
+    if (good && itemof (a->d, 0))
+        good = resolve (itemof (a->d, 0), &mine)
+               == resolve (itemof (b->d, 0), &other);
+
+    if (!good)
+        fail (a->pos, "`%s` has other types than in the trait `%s`",
+              textof (D (d)->name), declpath (trait));
+}
+
+void
+checkdecl (decl_t d)
+{
+    declinfo_t *i = D (d);
+    env_t e = { .mod = i->mod, .feats = i->feats };
+
+    here = pos_ (i->node);
+
+    switch (i->kind)
+    {
+    case n_struct:
+    case n_enum:
+        if (!countof (i->generics))
+            layout (typenamed (i->kind == n_struct ? t_struct : t_enum, d, 0));
+
+        each (a, i->attrs) if (!strcmp (textof (N (a)->a), "derive"))
+            each (x, N (a)->b) if (strcmp (textof (N (x)->a), "Copy")) fail (
+                pos_ (x), "`%s` cannot be derived yet", textof (N (x)->a));
+        break;
+
+    case n_type:
+        if (!countof (i->generics))
+            resolve (addnode (n_name, 0, N (i->node)->pos, i->name, 0, 0, 0),
+                     &e);
+        break;
+
+    case n_const:
+    case n_static:
+        valueof (d);
+        break;
+
+    case n_use:
+        lookup (i->mod, i->name);
+        break;
+
+    case n_fn:
+        if (i->impl)
+            checkimpl (d);
+
+        if (!countof (i->generics))
+            ensure (instof (d, 0, 0), st_done);
+        break;
+    }
+}

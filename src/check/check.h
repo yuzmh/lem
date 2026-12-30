@@ -1,0 +1,41 @@
+/* check.h - Moves, borrows, proofs and effects.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#ifndef LEM_CHECK_H
+#define LEM_CHECK_H
+
+#include "mir/mir.h"
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+/* Check moves and borrows, and make drops explicit.  */
+void own (inst_t i);
+
+/* What to say when each kind of check fails.  */
+extern const char *const reasons[];
+
+/* Mark the checks that cannot fail.  */
+void prove (inst_t i);
+void proveclose (void);
+
+/* The counts of all checks: how many, and by whom they were proven.  */
+struct proofs
+{
+    uint32_t all, byrange, byz3, fromcache, left;
+};
+
+extern struct proofs proofs;
+
+/* Find the effects of all functions, and check what attributes promise.  */
+void effects (void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* LEM_CHECK_H */

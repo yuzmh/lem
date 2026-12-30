@@ -1,0 +1,83 @@
+/* name.c - Names, and printed text.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#include "lem.h"
+#include <stdio.h>
+#include <string.h>
+
+/* Names.  */
+
+struct name
+{
+    const char *text;
+    uint32_t size;
+};
+
+static table (struct name) names;
+static map_t nameby;
+
+sym_t
+intern (const char *text, size_t size)
+{
+    uint64_t hash = hashof (text, size, 0) | 1;
+
+    if (!names.at)
+        reserve (&names);
+
+    for (;; hash += 2)
+    {
+        uint32_t *at = mapat (&nameby, hash);
+
+        if (!*at)
+        {
+            char *copy = take (size + 1);
+
+            memcpy (copy, text, size);
+            *at = names.n;
+            names.at[names.n++] = (struct name){ copy, size };
+        }
+
+        struct name *n = names.at + *at;
+
+        if (n->size == size && !memcmp (n->text, text, size))
+            return *at;
+    }
+}
+
+sym_t
+symof (const char *text)
+{
+    return intern (text, strlen (text));
+}
+
+const char *
+textof (sym_t s)
+{
+    return s ? names.at[s].text : "";
+}
+
+uint32_t
+lenof (sym_t s)
+{
+    return s ? names.at[s].size : 0;
+}
+
+char *
+print (const char *format, ...)
+{
+    va_list args, again;
+
+    va_start (args, format);
+    va_copy (again, args);
+
+    int n = vsnprintf (NULL, 0, format, args);
+    char *text = take (n + 1);
+
+    vsnprintf (text, n + 1, format, again);
+    va_end (args);
+    va_end (again);
+
+    return text;
+}

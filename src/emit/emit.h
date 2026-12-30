@@ -1,0 +1,107 @@
+/* emit.h - What the files of this folder share.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT
+
+   MIR already is in SSA, so each statement becomes a few instructions.  Several
+   threads run this at once for different units.  They only read what the
+   compiler has found, and share nothing else.
+
+   Numbers and pointers are values, and all else is bytes in memory: the layout
+   says where each field is, and LLVM never has to know a struct.  */
+
+#ifndef LEM_EMIT_H
+#define LEM_EMIT_H
+
+#include "llvm/ADT/SmallString.h"
+#include "llvm/ADT/StringExtras.h"
+#include "llvm/IR/IRBuilder.h"
+#include "llvm/IR/MDBuilder.h"
+#include "llvm/IR/Module.h"
+
+/* This comes last, as its macros have short names.  */
+#include "lem.h"
+
+using namespace llvm;
+
+/* A module in work, and the function in it.  */
+struct emitter
+{
+    const unit_t *u;
+    LLVMContext &c;
+    Module &m;
+    IRBuilder<> b;
+
+    inst_t inst;
+    const mir_t *mir;
+    Function *f;
+    SmallVector<Value *> locals; /* A value, or the address of its memory.  */
+    SmallVector<BasicBlock *> blocks, ends;
+    Value *result; /* Where a large result goes.  */
+
+    emitter (const unit_t *u, LLVMContext &c, Module &m)
+        : u (u), c (c), m (m), b (c)
+    {
+    }
+};
+
+typedef struct emitter emitter_t;
+
+/* Values of this size or less are passed as an integer.  */
+constexpr uint64_t small = 16;
+
+/* Return the type of a T that is a value.  */
+Type *typeof_ (emitter_t &e, type_t t);
+
+/* Return the type that a T is passed as, or null if it has no bytes or is
+   passed by its address.  */
+Type *passed (emitter_t &e, type_t t);
+
+/* Return a T that lies at AT.  */
+Value *loadfrom (emitter_t &e, type_t t, Value *at);
+
+/* Write the T V to AT.  */
+void storeto (emitter_t &e, type_t t, Value *v, Value *at);
+
+/* Copy a T from FROM to TO.  */
+void copy (emitter_t &e, type_t t, Value *from, Value *to);
+
+/* Return new memory for a T.  */
+Value *memory (emitter_t &e, type_t t);
+
+/* Return the address N bytes behind AT.  */
+Value *offset (emitter_t &e, Value *at, uint64_t n);
+
+/* Return the function I, which is declared if it is new.  */
+Function *declare (emitter_t &e, inst_t i);
+
+/* Return the address of these bytes.  */
+Constant *bytes (emitter_t &e, StringRef text, uint32_t align);
+
+/* Return the address of PLACE without its last LESS steps.  */
+Value *address (emitter_t &e, uint32_t place, uint32_t less = 0);
+
+/* Return O, or its address if it is not a scalar.  */
+Value *operand (emitter_t &e, opnd_t o);
+
+/* Set PLACE to V, which is an address if it is not a scalar.  */
+void write (emitter_t &e, uint32_t place, Value *v);
+
+/* End the program unless GOOD.  The code for this is behind the function.  */
+void check (emitter_t &e, Value *good, const stmt_t *s);
+
+/* Return A op B for two integers of the type T.  */
+Value *integers (emitter_t &e, const stmt_t *s, type_t t, Value *a, Value *b);
+
+/* Return A op B for two floats.  */
+Value *floats (emitter_t &e, uint8_t op, Value *a, Value *b);
+
+/* Return the value of the cast S.  */
+Value *convert (emitter_t &e, const stmt_t *s);
+
+void statement (emitter_t &e, const stmt_t *s);
+
+/* Make the function I.  */
+void define (emitter_t &e, inst_t i, bool isown);
+
+#endif /* LEM_EMIT_H */

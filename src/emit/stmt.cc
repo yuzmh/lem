@@ -1,0 +1,318 @@
+/* stmt.cc - Calls, and all other statements.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#include "emit/emit.h"
+
+/* Call function I with the operands in LIST, and return its result.  A large
+   one goes to the address TO.  */
+static Value *
+call (emitter_t &e, const stmt_t *s)
+{
+    const mir_t *m = e.mir;
+    const instinfo_t *x = insts.at + s->fn;
+    Function *f = declare (e, s->fn);
+    SmallVector<Value *> args;
+    Value *to = nullptr;
+    Type *result = passed (e, x->result);
+
+    if (!result && layout (x->result)->size)
+        args.push_back (to = address (e, s->dst));
+
+    each (t, x->params)
+    {
+        opnd_t o = m->lists.at[s->list + 1 + i_t];
+
+        if (!layout (t)->size)
+            continue;
+
+        Value *v = operand (e, o);
+
+        if (Type *p = passed (e, t))
+        {
+            if (!isscalar (t))
+                v = e.b.CreateAlignedLoad (p, v, Align (layout (t)->align));
+        }
+        else if (kindof (o) != v_move || m->places.at[indexof (o)].n)
+        {
+            /* The function owns what it gets.  */
+            Value *own = memory (e, t);
+
+            copy (e, t, v, own);
+            v = own;
+        }
+
+        args.push_back (v);
+    }
+
+    CallInst *c = e.b.CreateCall (f, args);
+
+    c->setAttributes (f->getAttributes ());
+
+    if (!s->dst || to || !result)
+        return nullptr;
+
+    if (isscalar (x->result))
+        return c;
+
+    e.b.CreateAlignedStore (c, address (e, s->dst),
+                            Align (layout (x->result)->align));
+
+    return nullptr;
+}
+
+/* Write the parts of S.  */
+static void
+make (emitter_t &e, const stmt_t *s)
+{
+    const uint32_t *list = e.mir->lists.at + s->list;
+    type_t t = baseof (e.mir->places.at[s->dst].type);
+    const typeinfo_t *x = layout (t);
+
+    if (x->kind == t_ref)
+    {
+        Value *both = PoisonValue::get (typeof_ (e, t));
+
+        both = e.b.CreateInsertValue (both, operand (e, list[1]), 0);
+        both = e.b.CreateInsertValue (both, operand (e, list[2]), 1);
+        write (e, s->dst, both);
+
+        return;
+    }
+
+    Value *at = address (e, s->dst);
+
+    if (x->kind == t_enum)
+    {
+        type_t tag = tagof (t);
+
+        storeto (
+            e, tag,
+            ConstantInt::get (typeof_ (e, tag), itemof (x->numbers, s->op)),
+            at);
+        at = offset (e, at, itemof (x->places, s->op));
+        x = layout (itemof (x->fields, s->op));
+    }
+
+    for (uint32_t i = 0; i < list[0]; i++)
+    {
+        type_t of = x->kind == t_array ? x->of : itemof (x->fields, i);
+        const typeinfo_t *y = layout (of);
+
+        if (!y->size || !list[i + 1])
+            continue;
+
+        Value *to = offset (
+            e, at, x->kind == t_array ? i * y->size : itemof (x->places, i));
+        Value *v = operand (e, list[i + 1]);
+
+        if (isscalar (of))
+            storeto (e, of, v, to);
+        else
+            copy (e, of, v, to);
+    }
+}
+
+/* Set all elements of the array of S.  */
+static void
+fill (emitter_t &e, const stmt_t *s)
+{
+    type_t t = baseof (e.mir->places.at[s->dst].type);
+    const typeinfo_t *x = layout (t), *y = layout (x->of);
+    Value *at = address (e, s->dst), *v = operand (e, s->a);
+    auto *known = dyn_cast<Constant> (v);
+
+    if (!x->size)
+        return;
+
+    if (isscalar (x->of) && ((known && known->isNullValue ()) || y->size == 1))
+    {
+        Value *byte = known && known->isNullValue ()
+                          ? e.b.getInt8 (0)
+                          : e.b.CreateIntCast (v, e.b.getInt8Ty (), false);
+
+        e.b.CreateMemSet (at, byte, x->size, Align (x->align));
+        return;
+    }
+
+    BasicBlock *from = e.b.GetInsertBlock ();
+    BasicBlock *body = BasicBlock::Create (e.c, "", e.f);
+    BasicBlock *end = BasicBlock::Create (e.c, "", e.f);
+
+    e.b.CreateBr (body);
+    e.b.SetInsertPoint (body);
+
+    PHINode *i = e.b.CreatePHI (e.b.getInt64Ty (), 2);
+    Value *to = e.b.CreateInBoundsGEP (
+        ArrayType::get (e.b.getInt8Ty (), y->size), at, i);
+
+    if (isscalar (x->of))
+        storeto (e, x->of, v, to);
+    else
+        copy (e, x->of, v, to);
+
+    Value *next = e.b.CreateNUWAdd (i, e.b.getInt64 (1));
+
+    i->addIncoming (e.b.getInt64 (0), from);
+    i->addIncoming (next, body);
+    e.b.CreateCondBr (e.b.CreateICmpEQ (next, e.b.getInt64 (x->value)), end,
+                      body);
+    e.b.SetInsertPoint (end);
+}
+
+/* Drop what is in the place of S.  */
+static void
+drop (emitter_t &e, const stmt_t *s)
+{
+    BasicBlock *end = nullptr;
+
+    if (s->a)
+    {
+        BasicBlock *yes = BasicBlock::Create (e.c, "", e.f);
+
+        end = BasicBlock::Create (e.c, "", e.f);
+        e.b.CreateCondBr (operand (e, s->a), yes, end);
+        e.b.SetInsertPoint (yes);
+    }
+
+    e.b.CreateCall (declare (e, s->fn), { address (e, s->place) });
+
+    if (end)
+    {
+        e.b.CreateBr (end);
+        e.b.SetInsertPoint (end);
+    }
+}
+
+/* Statements.  */
+
+void
+statement (emitter_t &e, const stmt_t *s)
+{
+    const mir_t *m = e.mir;
+    type_t t = s->dst ? baseof (m->places.at[s->dst].type) : 0;
+
+    switch (s->kind)
+    {
+    case s_use:
+        /* Without a value, nothing reads the result.  */
+        if (s->a)
+            write (e, s->dst, operand (e, s->a));
+        else if (!m->places.at[s->dst].n && isscalar (t))
+            write (e, s->dst, PoisonValue::get (typeof_ (e, t)));
+        break;
+
+    case s_bin:
+    {
+        type_t of = baseof (opndtype (m, s->a));
+        Value *a = operand (e, s->a), *b = operand (e, s->b);
+
+        write (e, s->dst,
+               types.at[of].kind == t_float ? floats (e, s->op, a, b)
+                                            : integers (e, s, of, a, b));
+        break;
+    }
+
+    case s_un:
+    {
+        Value *a = operand (e, s->a);
+
+        if (s->op == o_not)
+            write (e, s->dst, e.b.CreateNot (a));
+        else if (types.at[t].kind == t_float)
+            write (e, s->dst, e.b.CreateFNeg (a));
+        else
+        {
+            stmt_t x = *s;
+
+            x.op = o_sub;
+            write (
+                e, s->dst,
+                integers (e, &x, t, Constant::getNullValue (a->getType ()), a));
+        }
+        break;
+    }
+
+    case s_cast:
+        write (e, s->dst, convert (e, s));
+        break;
+
+    case s_ref:
+    case s_addr:
+    {
+        uint8_t kind = types.at[m->places.at[s->place].type].kind;
+        const place_t *p = m->places.at + s->place;
+
+        if (kind != t_slice && kind != t_str)
+            write (e, s->dst, address (e, s->place));
+        else if (p->n == 1 && m->locals.at[p->local].isvalue)
+            write (e, s->dst, e.locals[p->local]);
+        else
+            write (e, s->dst, loadfrom (e, t, address (e, s->place, 1)));
+        break;
+    }
+
+    case s_len:
+        write (e, s->dst, e.b.CreateExtractValue (operand (e, s->a), 1));
+        break;
+
+    case s_make:
+        make (e, s);
+        break;
+
+    case s_fill:
+        fill (e, s);
+        break;
+
+    case s_tag:
+        write (e, s->dst, loadfrom (e, t, address (e, s->place)));
+        break;
+
+    case s_call:
+        if (Value *v = call (e, s))
+            write (e, s->dst, v);
+        break;
+
+    case s_offset:
+    {
+        Value *a = operand (e, s->a), *n = operand (e, s->b);
+        type_t of = types.at[t].of;
+
+        if (!s->list)
+        {
+            /* This may leave the object, so LLVM must not think otherwise.  */
+            write (e, s->dst,
+                   e.b.CreateGEP (
+                       ArrayType::get (e.b.getInt8Ty (), layout (of)->size), a,
+                       n));
+            break;
+        }
+
+        if (types.at[of].kind == t_slice)
+            of = types.at[of].of;
+
+        Value *high = operand (e, m->lists.at[s->list + 1]);
+        Value *at = e.b.CreateInBoundsGEP (
+            ArrayType::get (e.b.getInt8Ty (), layout (of)->size),
+            e.b.CreateExtractValue (a, 0), n);
+
+        a = e.b.CreateInsertValue (a, at, 0);
+        write (e, s->dst,
+               e.b.CreateInsertValue (a, e.b.CreateNUWSub (high, n), 1));
+        break;
+    }
+
+    case s_check:
+        check (e, operand (e, s->a), s);
+        break;
+
+    case s_bound:
+        check (e, e.b.CreateICmpULT (operand (e, s->a), operand (e, s->b)), s);
+        break;
+
+    case s_drop:
+        drop (e, s);
+        break;
+    }
+}

@@ -1,0 +1,183 @@
+/* type.h - Types and their layout.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#ifndef LEM_TYPE_H
+#define LEM_TYPE_H
+
+#include "front/tree.h"
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+/* Features and capabilities, which are bits of one set.  */
+
+#define featurelist(x)                                                         \
+    x (f16) x (f80) x (f128) x (range) x (macro) x (float) x (generic) x (mem) \
+        x (ffi) x (asm) x (simd) x (atomic)
+
+enum feature
+{
+#define x(name) i_##name,
+    featurelist (x)
+#undef x
+        numfeatures
+};
+
+#define bit(i) (1u << (i))
+#define f_unsafe (bit (i_mem) | bit (i_ffi) | bit (i_asm))
+#define f_default (~(bit (i_f16) | bit (i_f80) | bit (i_f128)))
+
+/* What a scope may use, and what no scope inside it can turn on again.  */
+struct feats
+{
+    uint32_t on, locked;
+};
+
+typedef struct feats feats_t;
+
+/* Types.  */
+
+enum kind
+{
+    t_none,
+    t_never,
+    t_bool,
+    t_int,
+    t_float,
+    t_tree, /* Expr, which only exists while the compiler runs.  */
+    t_ref,
+    t_ptr,
+    t_array,
+    t_slice,
+    t_str,
+    t_tuple,
+    t_range,
+    t_struct,
+    t_enum,
+    t_refine,
+    t_value /* A number as an argument in <>.  */
+};
+
+struct type
+{
+    uint8_t kind;
+    bool ismut;    /* For references and pointers.  */
+    bool isopen;   /* It stands for the integer type OF.  */
+    bool issigned; /* For integers, and for values.  */
+    uint8_t state; /* Of the layout: 0 unknown, 1 in work, 2 known.  */
+    uint16_t bits;
+    bool iscopy, isdrop; /* From here on, the layout.  */
+    bool hasref;         /* It has a reference somewhere in it.  */
+    bool isown;          /* It has a function `drop` of its own.  */
+    uint32_t align;
+    uint64_t size;
+    uint64_t value; /* The length of an array, or a value.  */
+    uint64_t hash;  /* The same in all runs.  */
+    uint32_t feats; /* The features that it needs.  */
+    type_t of;      /* The element, or what a reference points to.  */
+    decl_t decl;
+    list_t args;    /* Arguments in <>, or the parts of a tuple.  */
+    list_t fields;  /* Types: of the fields, or of the parts of variants.  */
+    list_t places;  /* Their offsets.  */
+    list_t numbers; /* Of the variants, as they are in memory.  */
+};
+
+typedef struct type typeinfo_t;
+
+extern table (typeinfo_t) types;
+
+#define T(t) (types.at + (t))
+
+/* Types with fixed numbers.  */
+enum
+{
+    ty_never = 1,
+    ty_unit,
+    ty_bool,
+    ty_tree,
+    ty_str,
+    ty_u8,
+    ty_u16,
+    ty_u32,
+    ty_u64,
+    ty_u128,
+    ty_usize,
+    ty_i8,
+    ty_i16,
+    ty_i32,
+    ty_i64,
+    ty_i128,
+    ty_isize,
+    ty_f16,
+    ty_f32,
+    ty_f64,
+    ty_f80,
+    ty_f128,
+    ty_last = ty_f128
+};
+
+/* Make all tables, and the native types.  This comes before all else.  */
+void startall (void);
+
+/* Return a list of the types of the parts of T, a struct or an enum, whose
+   declaration has them.  For an enum these are tuples.  */
+list_t partsof (type_t t);
+
+/* Return the numbers of the variants of the enum T.  */
+list_t numbersof (type_t t);
+
+/* Return the type that carries the number of the variants of T.  */
+type_t tagof (type_t t);
+
+/* Return the type with these parts.  */
+type_t typeref (type_t to, bool ismut);
+type_t typeptr (type_t to, bool ismut);
+type_t typearray (type_t of, uint64_t n);
+type_t typeslice (type_t of);
+type_t typerange (type_t of);
+type_t typetuple (list_t parts);
+type_t typevalue (uint64_t value, type_t of);
+type_t typenamed (uint8_t kind, decl_t d, list_t args);
+
+/* Return the native type called NAME, or 0.  */
+type_t typeby (sym_t name);
+
+/* Return T with its layout.  */
+typeinfo_t *layout (type_t t);
+
+/* Return the type below refinements.  */
+type_t baseof (type_t t);
+
+/* Return the type of a number that nobody gave one.  It stands for an integer
+   type that its first use tells: SETTYPE sets it, REAL returns it, or T itself
+   if it is not known, and FIXED makes it an i32 in this case.  */
+type_t typeopen (void);
+void settype (type_t t, type_t to);
+type_t real (type_t t);
+type_t fixed (type_t t);
+
+/* Return the text of T for errors and names.  */
+const char *typetext (type_t t);
+
+/* Return whether values of T are kept in registers, and whether they are a
+   pointer with a length.  */
+bool isscalar (type_t t);
+bool isfat (type_t t);
+
+/* Return the smallest and the largest value of an integer type.  U128 has a
+   largest value that does not fit, so this returns that of i128 for it.  */
+wide_t typemin (type_t t);
+wide_t typemax (type_t t);
+
+/* Return V as a value of the integer type T, without the bits above it.  */
+uwide_t wrap (type_t t, uwide_t v);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* LEM_TYPE_H */

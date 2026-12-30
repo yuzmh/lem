@@ -1,0 +1,82 @@
+/* parse.h - What the parts of the parser share.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#ifndef LEM_PARSE_H
+#define LEM_PARSE_H
+
+#include "lem.h"
+
+/* The state of the parser: two tokens, and the text behind them.  */
+struct parser
+{
+    const char *cursor, *base;
+    uint32_t pos;
+    tok_t now, next;
+    uint32_t last;  /* The end of the token before.  */
+    bool nonew;     /* A `{` does not begin the fields of a struct here.  */
+    uint32_t depth; /* How deep trees are nested.  */
+    nums_t stack;   /* The parts of lists that are not complete.  */
+};
+
+extern struct parser p;
+
+/* Deeper trees could take the whole stack of the compiler.  */
+#define mostdepth 256
+
+/* Return a list of the parts since START, and forget them.  */
+list_t since (uint32_t start);
+
+/* Move to the next token.  */
+void nexttoken (void);
+
+/* Return the text of the token T.  */
+const char *tokentext (tok_t t);
+
+/* Fail because WANT is missing.  */
+void missing (const char *want);
+
+/* Return whether the token is KIND, and pass it if it is.  */
+bool accept (uint8_t kind);
+
+/* Pass a token of KIND, which is written as WANT.  */
+void expect (uint8_t kind, const char *want);
+
+/* Pass a name and return it.  WHAT tells what it is for.  */
+sym_t readname (const char *what);
+
+/* Return whether the token is a name with this TEXT.  */
+bool isword (const char *text);
+
+/* Go one level deeper.  */
+void deeper (void);
+
+/* Return the arguments up to `>`: types, or numbers.  */
+list_t readargs_ (void);
+
+/* Return a path.  In an expression, arguments need `::` before them.  */
+node_t readpath (bool istype);
+
+/* Return the attributes here: `#[...]`, or `#![...]` for inner ones.  */
+list_t readattrs (bool isinner);
+
+node_t readtype (void);
+
+/* Return `name: X`, or only `name`, up to the token END.  X is a value or a
+   pattern.  OPEN gets whether the list ends with `..`.  */
+list_t inits (bool ispattern, bool *open);
+
+/* Return a number, a text or a word in a pattern.  */
+node_t readliteral (void);
+
+node_t readpattern (void);
+
+/* Return values with commas between them, up to the token END.  */
+list_t readvalues (uint8_t end, const char *want);
+
+node_t readexpr (void);
+
+node_t readblock (void);
+
+#endif /* LEM_PARSE_H */

@@ -1,0 +1,637 @@
+/* parse.c - Items, and what the parts of the parser share.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT
+
+The parser never needs more than two tokens.  The first error ends the file,
+   so that nothing is guessed.  */
+
+#include "front/parse.h"
+#include <string.h>
+
+struct parser p;
+
+/* Return a list of the parts since START, and forget them.  */
+list_t
+since (uint32_t start)
+{
+    list_t l = listof (p.stack.at + start, p.stack.n - start);
+
+    p.stack.n = start;
+
+    return l;
+}
+
+/* Move to the next token.  */
+void
+nexttoken (void)
+{
+    p.last = p.now.end;
+    p.now = p.next;
+    p.next = lex (&p.cursor, p.base, p.pos);
+}
+
+/* Return the text of the token T.  */
+const char *
+tokentext (tok_t t)
+{
+    if (t.kind == k_end)
+        return "the end of the file";
+
+    return print ("`%.*s`", (int)(t.end - t.pos), p.base + (t.pos - p.pos));
+}
+
+/* Fail because WANT is missing.  */
+void
+missing (const char *want)
+{
+    if (p.now.kind == k_bad)
+        fail (p.now.pos, "this is not a token of LEM");
+
+    fail (p.now.pos, "expected %s before %s", want, tokentext (p.now));
+}
+
+/* Return whether the token is KIND, and pass it if it is.  */
+bool
+accept (uint8_t kind)
+{
+    if (p.now.kind != kind)
+        return false;
+
+    nexttoken ();
+
+    return true;
+}
+
+/* Pass a token of KIND, which is written as WANT.  */
+void
+expect (uint8_t kind, const char *want)
+{
+    if (!accept (kind))
+        missing (want);
+}
+
+/* Pass a name and return it.  WHAT tells what it is for.  */
+sym_t
+readname (const char *what)
+{
+    sym_t s = p.now.value;
+
+    if (p.now.kind != k_name)
+        missing (what);
+
+    nexttoken ();
+
+    return s;
+}
+
+/* Return whether the token is a name with this TEXT.  */
+bool
+isword (const char *text)
+{
+    return p.now.kind == k_name && !strcmp (textof (p.now.value), text);
+}
+
+/* Pass a `>`, which may be the first half of `>>`.  */
+static void
+closeangle (void)
+{
+    if (p.now.kind == k_shr)
+    {
+        p.now.kind = k_gt;
+        p.now.pos++;
+    }
+    else
+        expect (k_gt, "`>`");
+}
+
+/* Go one level deeper.  */
+void
+deeper (void)
+{
+    if (++p.depth > mostdepth)
+        fail (p.now.pos, "this is nested too deeply");
+}
+
+/* Return the arguments up to `>`: types, or numbers.  */
+list_t
+readargs_ (void)
+{
+    uint32_t start = p.stack.n;
+
+    while (p.now.kind != k_gt && p.now.kind != k_shr)
+    {
+        node_t n;
+
+        if (p.now.kind == k_begin)
+            n = readblock ();
+        else if (p.now.kind == k_int || p.now.kind == k_true
+                 || p.now.kind == k_false)
+        {
+            bool istrue = p.now.kind == k_true;
+
+            n = p.now.kind == k_int
+                    ? addnode (n_int, 0, p.now.pos, p.now.value, p.now.suffix,
+                               0, 0)
+                    : addnode (n_bool, 0, p.now.pos, istrue, 0, 0, 0);
+            nexttoken ();
+        }
+        else
+            n = readtype ();
+
+        push (&p.stack, n);
+
+        if (!accept (k_comma))
+            break;
+    }
+
+    closeangle ();
+
+    return since (start);
+}
+
+/* Return a path.  In an expression, arguments need `::` before them.  */
+node_t
+readpath (bool istype)
+{
+    node_t n = 0;
+
+    do
+    {
+        uint32_t pos = p.now.pos;
+        sym_t s = readname ("a name");
+        list_t args = 0;
+
+        if (istype && accept (k_lt))
+            args = readargs_ ();
+        else if (p.now.kind == k_path && p.next.kind == k_lt)
+        {
+            nexttoken ();
+            nexttoken ();
+            args = readargs_ ();
+        }
+
+        n = addnode (n_name, 0, pos, s, args, n, 0);
+    } while (accept (k_path));
+
+    return n;
+}
+
+/* Items.  */
+
+/* Return the attributes here: `#[...]`, or `#![...]` for inner ones.  */
+list_t
+readattrs (bool isinner)
+{
+    uint32_t start = p.stack.n;
+
+    while (p.now.kind == k_hash && (p.next.kind == k_not) == isinner)
+    {
+        nexttoken ();
+
+        if (isinner)
+            nexttoken ();
+
+        expect (k_left, "`[`");
+
+        do
+        {
+            uint32_t pos = p.now.pos;
+
+            /* Some names are words, such as `extern`.  */
+            sym_t s
+                = intern (p.base + (p.now.pos - p.pos), p.now.end - p.now.pos);
+
+            if (p.now.kind != k_name
+                && (p.now.kind < k_as || p.now.kind > k_while))
+                missing ("the name of an attribute");
+
+            nexttoken ();
+
+            list_t args = accept (k_open) ? readvalues (k_close, "`)`") : 0;
+
+            push (&p.stack, addnode (n_attr, 0, pos, s, args, 0, 0));
+        } while (accept (k_comma));
+
+        expect (k_right, "`]`");
+    }
+
+    return since (start);
+}
+
+/* Return the parameters in <>, if there are any.  */
+static list_t
+readgenerics (void)
+{
+    uint32_t start = p.stack.n;
+
+    if (!accept (k_lt))
+        return 0;
+
+    while (p.now.kind != k_gt)
+    {
+        uint32_t pos = p.now.pos, inner = p.stack.n;
+        sym_t s = readname ("the name of a parameter");
+        list_t bounds = 0;
+        node_t of = 0;
+
+        if (accept (k_colon))
+        {
+            node_t first = readtype ();
+
+            /* Native types are not traits, so `N: usize` is a number.  */
+            if (N (first)->kind == n_name && !N (first)->c
+                && typeby (N (first)->a))
+                of = first;
+            else
+            {
+                push (&p.stack, first);
+
+                while (accept (k_add))
+                {
+                    first = readtype ();
+                    push (&p.stack, first);
+                }
+
+                bounds = since (inner);
+            }
+        }
+
+        push (&p.stack, addnode (n_generic, 0, pos, s, bounds, of, 0));
+
+        if (!accept (k_comma))
+            break;
+    }
+
+    closeangle ();
+
+    return since (start);
+}
+
+/* Return `self`, `&self` or `&mut self`, or 0 if there is none.  */
+static node_t
+selfparam (void)
+{
+    uint32_t pos = p.now.pos;
+    bool isref = p.now.kind == k_and, ismut = false;
+
+    if (isref && p.next.kind == k_mut)
+    {
+        /* `&mut` always is `&mut self` before a name without a colon, which
+           no other parameter begins with.  */
+        nexttoken ();
+        nexttoken ();
+        ismut = true;
+    }
+    else if (isref && p.next.kind == k_name)
+        nexttoken ();
+    else if (p.now.kind == k_mut && p.next.kind == k_name
+             && !strcmp (textof (p.next.value), "self"))
+    {
+        nexttoken ();
+        ismut = true;
+    }
+
+    if (!isword ("self"))
+    {
+        if (isref)
+            missing ("`self`");
+
+        return 0;
+    }
+
+    sym_t s = readname ("`self`");
+    node_t t;
+
+    if (!isref && accept (k_colon))
+        t = readtype ();
+    else
+        t = addnode (n_name, 0, pos, symof ("Self"), 0, 0, 0);
+
+    if (isref)
+        t = addnode (n_ref, ismut, pos, t, 0, 0, 0);
+
+    return addnode (n_param, !isref && ismut, pos, s, t, 0, 0);
+}
+
+/* Return the function behind `fn` or `macro`.  */
+static node_t
+function (bool isconst, bool ismacro)
+{
+    uint32_t pos = p.now.pos, start = p.stack.n;
+    sym_t s = readname ("the name of a function");
+    list_t params = readgenerics ();
+
+    expect (k_open, "`(`");
+
+    while (p.now.kind != k_close)
+    {
+        node_t n = p.stack.n == start ? selfparam () : 0;
+
+        if (!n)
+        {
+            uint32_t at = p.now.pos;
+            bool ismut = accept (k_mut);
+            sym_t what = readname ("the name of a parameter");
+
+            expect (k_colon, "`:`");
+            n = addnode (n_param, ismut, at, what, readtype (), 0, 0);
+        }
+
+        push (&p.stack, n);
+
+        if (!accept (k_comma))
+            break;
+    }
+
+    expect (k_close, "`)`");
+
+    list_t l = since (start);
+    uint32_t rest[2] = { accept (k_arrow) ? readtype () : 0, 0 };
+
+    if (!accept (k_semi))
+        rest[1] = readblock ();
+
+    node_t n = addnode (n_fn, 0, pos, s, params, l, listof (rest, 2));
+
+    N (n)->isconst = isconst || ismacro;
+    N (n)->ismacro = ismacro;
+
+    return n;
+}
+
+/* Return the members up to END, which have names or are a tuple.  */
+static list_t
+members (bool isnamed)
+{
+    uint32_t start = p.stack.n;
+    uint8_t end = isnamed ? k_finish : k_close;
+
+    while (p.now.kind != end)
+    {
+        uint32_t pos = p.now.pos;
+        bool ispub = accept (k_pub);
+        sym_t s = symof (print ("%u", p.stack.n - start));
+
+        if (isnamed)
+        {
+            s = readname ("the name of a field");
+            expect (k_colon, "`:`");
+        }
+
+        push (&p.stack, addnode (n_member, ispub, pos, s, readtype (), 0, 0));
+
+        if (!accept (k_comma))
+            break;
+    }
+
+    expect (end, isnamed ? "`}`" : "`)`");
+
+    return since (start);
+}
+
+static node_t readitem (bool isinner);
+
+/* Return items up to `}`.  */
+static list_t
+items (bool isinner)
+{
+    uint32_t start = p.stack.n;
+
+    expect (k_begin, "`{`");
+
+    while (p.now.kind != k_finish)
+    {
+        node_t n = readitem (isinner);
+
+        push (&p.stack, n);
+    }
+
+    nexttoken ();
+
+    return since (start);
+}
+
+/* Return what follows `use`, with all names in braces.  */
+static node_t
+import (node_t before)
+{
+    uint32_t pos = p.now.pos, start = p.stack.n;
+
+    if (accept (k_begin))
+    {
+        while (p.now.kind != k_finish)
+        {
+            node_t n = import (before);
+
+            push (&p.stack, n);
+
+            if (!accept (k_comma))
+                break;
+        }
+
+        expect (k_finish, "`}`");
+
+        return addnode (n_mod, 0, pos, 0, since (start), 0, 0);
+    }
+
+    node_t n = addnode (n_name, 0, pos, readname ("a name"), 0, before, 0);
+
+    if (accept (k_path))
+        return import (n);
+
+    sym_t s = accept (k_as) ? readname ("a name") : N (n)->a;
+
+    return addnode (n_use, 0, pos, n, s, 0, 0);
+}
+
+/* Return an item.  In an impl or a trait there are only functions.  */
+static node_t
+readitem (bool isinner)
+{
+    list_t attrs = readattrs (false);
+    bool ispub = accept (k_pub), isconst = false;
+    uint32_t pos = p.now.pos, start = p.stack.n;
+    uint8_t kind = p.now.kind;
+    node_t n = 0;
+
+    if (kind == k_const && p.next.kind == k_fn)
+    {
+        nexttoken ();
+        isconst = true;
+        kind = k_fn;
+    }
+
+    if (isinner && kind != k_fn)
+        missing ("`fn`");
+
+    if (kind >= k_as && kind <= k_while)
+        nexttoken ();
+
+    switch (kind)
+    {
+    case k_fn:
+        n = function (isconst, false);
+        break;
+
+    case k_macro:
+        n = function (true, true);
+        break;
+
+    case k_struct:
+    {
+        sym_t s = readname ("the name of a struct");
+        list_t params = readgenerics (), l = 0;
+
+        if (accept (k_begin))
+            l = members (true);
+        else
+        {
+            if (accept (k_open))
+                l = members (false);
+
+            expect (k_semi, "`;`");
+        }
+
+        n = addnode (n_struct, 0, pos, s, params, l, 0);
+        break;
+    }
+
+    case k_enum:
+    {
+        sym_t s = readname ("the name of an enum");
+        list_t params = readgenerics ();
+
+        expect (k_begin, "`{`");
+
+        while (p.now.kind != k_finish)
+        {
+            uint32_t at = p.now.pos;
+            sym_t what = readname ("the name of a variant");
+            bool isnamed = p.now.kind == k_begin;
+            list_t l = 0;
+            node_t number = 0;
+
+            if (accept (k_begin) || accept (k_open))
+                l = members (isnamed);
+            else if (accept (k_set))
+                number = readexpr ();
+
+            push (&p.stack,
+                  addnode (n_variant, isnamed, at, what, l, number, 0));
+
+            if (!accept (k_comma))
+                break;
+        }
+
+        expect (k_finish, "`}`");
+        n = addnode (n_enum, 0, pos, s, params, since (start), 0);
+        break;
+    }
+
+    case k_impl:
+    {
+        node_t t = readtype (), trait = 0;
+
+        if (accept (k_for))
+        {
+            trait = t;
+            t = readtype ();
+        }
+
+        n = addnode (n_impl, 0, pos, t, trait, items (true), 0);
+        break;
+    }
+
+    case k_trait:
+    {
+        sym_t s = readname ("the name of a trait");
+
+        n = addnode (n_trait, 0, pos, s, 0, items (true), 0);
+        break;
+    }
+
+    case k_type:
+    {
+        sym_t s = readname ("the name of a type");
+        list_t params = readgenerics ();
+
+        expect (k_set, "`=`");
+
+        node_t t = readtype (), cond = accept (k_where) ? readexpr () : 0;
+
+        expect (k_semi, "`;`");
+        n = addnode (n_type, 0, pos, s, params, t, cond);
+        break;
+    }
+
+    case k_const:
+    case k_static:
+    {
+        sym_t s = readname ("the name of a constant");
+
+        expect (k_colon, "`:`");
+
+        node_t t = readtype ();
+
+        expect (k_set, "`=`");
+        n = addnode (kind == k_const ? n_const : n_static, 0, pos, s, t,
+                     readexpr (), 0);
+        expect (k_semi, "`;`");
+        break;
+    }
+
+    case k_use:
+        n = import (0);
+        expect (k_semi, "`;`");
+        break;
+
+    case k_mod:
+    {
+        sym_t s = readname ("the name of a module");
+
+        n = addnode (n_mod, 0, pos, s, items (false), 0, 0);
+        break;
+    }
+
+    case k_extern:
+        if (p.now.kind == k_text && strcmp (textof (p.now.value), "C"))
+            fail (p.now.pos, "the only other language is \"C\"");
+
+        expect (k_text, "`\"C\"`");
+        n = addnode (n_extern, 0, pos, items (true), 0, 0, 0);
+        break;
+
+    default:
+        missing ("an item, such as `fn` or `struct`");
+    }
+
+    N (n)->ispub = ispub;
+    N (n)->extra = attrs;
+
+    return n;
+}
+
+list_t
+parse (uint32_t f, list_t *attrs)
+{
+    const file_t *file = files.at + f;
+
+    p.cursor = p.base = file->text;
+    p.pos = file->base;
+    p.stack.n = 0;
+    p.depth = 0;
+    p.nonew = false;
+    nexttoken ();
+    nexttoken ();
+    *attrs = readattrs (true);
+
+    while (p.now.kind != k_end)
+    {
+        node_t n = readitem (false);
+
+        push (&p.stack, n);
+    }
+
+    return since (0);
+}

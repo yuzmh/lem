@@ -7,8 +7,8 @@ find_program(LEM_CLANG_FORMAT NAMES clang-format
              HINTS "${LLVM_TOOLS_BINARY_DIR}")
 
 file(GLOB LEM_STYLED CONFIGURE_DEPENDS
-  "${PROJECT_SOURCE_DIR}/src/*.h" "${PROJECT_SOURCE_DIR}/src/*.c"
-  "${PROJECT_SOURCE_DIR}/src/*.cc" "${PROJECT_SOURCE_DIR}/bench/*.c")
+  "${PROJECT_SOURCE_DIR}/src/*.h" "${PROJECT_SOURCE_DIR}/src/*/*.h"
+  "${PROJECT_SOURCE_DIR}/src/*/*.c" "${PROJECT_SOURCE_DIR}/src/*/*.cc" "${PROJECT_SOURCE_DIR}/bench/*.c")
 
 if(LEM_CLANG_FORMAT)
   add_custom_target(format COMMAND "${LEM_CLANG_FORMAT}" -i ${LEM_STYLED}

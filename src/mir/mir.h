@@ -1,0 +1,285 @@
+/* mir.h - Functions as blocks of statements, and functions with known types.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#ifndef LEM_MIR_H
+#define LEM_MIR_H
+
+#include "item/item.h"
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+/* MIR.  */
+
+/* An operand: nothing, a place that is read, a place that is given away, or a
+   constant.  The kind is in the two upper bits.  */
+typedef uint32_t opnd_t;
+
+enum
+{
+    v_none,
+    v_copy,
+    v_move,
+    v_const
+};
+
+#define opnd(kind, i) ((uint32_t)(kind) << 30 | (i))
+#define kindof(o) ((o) >> 30)
+#define indexof(o) ((o) & 0x3fffffff)
+
+enum projkind
+{
+    p_deref,
+    p_field,  /* Field number A.  */
+    p_index,  /* The element whose number is in local A.  */
+    p_variant /* The parts of variant A.  */
+};
+
+struct proj
+{
+    uint32_t kind, a;
+};
+
+typedef struct proj proj_t;
+
+/* A place in memory: a local, and steps from there.  */
+struct place
+{
+    uint32_t local;
+    type_t type;
+    uint32_t first, n; /* Its steps.  */
+};
+
+typedef struct place place_t;
+
+/* A constant: a number, a text, or bytes.  */
+struct constant
+{
+    type_t type;
+    uint8_t kind;
+    uwide_t bits;
+    uint32_t a; /* The text or the bytes.  */
+};
+
+typedef struct constant constant_t;
+
+enum
+{
+    c_bits,
+    c_text, /* A &str.  */
+    c_blob,
+    c_static /* The address of a static.  */
+};
+
+struct local
+{
+    type_t type;
+    sym_t name;
+    uint32_t pos;
+    bool ismut, isparam;
+    bool isborrowed; /* Something has its address.  */
+    bool isapart;    /* It is moved in parts, so nobody drops it.  */
+    bool islate;     /* It gets its first value after its declaration.  */
+    bool isvalue;    /* After `ssa`: it is set once and has no address.  */
+};
+
+typedef struct local local_t;
+
+enum stmtkind
+{
+    s_none,
+    s_use,    /* DST = A */
+    s_bin,    /* DST = A op B */
+    s_un,     /* DST = op A */
+    s_cast,   /* DST = A as its type */
+    s_ref,    /* DST = &PLACE, or &mut if OP is 1 */
+    s_addr,   /* DST = the address of PLACE, as a pointer */
+    s_len,    /* DST = the length behind the reference A */
+    s_make,   /* DST = the parts in LIST; OP is the variant.  */
+    s_fill,   /* DST = an array of A */
+    s_tag,    /* DST = the number of the variant in PLACE */
+    s_call,   /* DST = function INST (LIST) */
+    s_offset, /* DST = the pointer A plus B elements */
+    s_check,  /* End the program unless A holds.  */
+    s_bound,  /* End the program unless A < B.  */
+    s_assume, /* A is known to hold.  */
+    s_drop,   /* Drop the value in PLACE, unless the flag A is 0.  */
+    s_dead,   /* The end of the local in PLACE.  */
+    s_quote,  /* DST = a copy of the tree LIST[0] with these parts.  */
+    s_phi     /* DST = one of LIST: pairs of a block and an operand.  */
+};
+
+enum why
+{
+    y_over,
+    y_zero,
+    y_shift,
+    y_bound,
+    y_refine,
+    y_pre,
+    y_post,
+    y_inv,
+    y_assert,
+    y_panic
+};
+
+/* Whether a statement can end the program.  */
+enum check
+{
+    x_never,
+    x_open, /* Nobody has looked.  */
+    x_checked
+};
+
+struct stmt
+{
+    uint8_t kind, op;
+    uint8_t why, check;
+    uint32_t pos;
+    uint32_t dst;   /* A place, or 0.  */
+    uint32_t place; /* A second place, or 0.  */
+    inst_t fn;      /* The function of a call or a drop.  */
+    opnd_t a, b;
+    uint32_t list; /* In `lists` of the function: the count comes first.  */
+};
+
+typedef struct stmt stmt_t;
+
+enum endkind
+{
+    e_none,
+    e_goto,
+    e_if,
+    e_return,
+    e_stop /* Never reached.  */
+};
+
+struct block
+{
+    vec (stmt_t) stmts;
+    uint8_t end;
+    opnd_t cond;
+    uint32_t to[2];
+    nums_t from; /* The blocks before it, after `flow`.  */
+    uint32_t idom, order;
+};
+
+typedef struct block block_t;
+
+struct mir
+{
+    vec (local_t) locals; /* 0 is the result, then the parameters.  */
+    vec (place_t) places;
+    vec (proj_t) projs;
+    vec (constant_t) constants;
+    vec (block_t) blocks; /* 0 is none, and 1 the first.  */
+    nums_t lists;
+    nums_t order; /* Reachable blocks, each after what dominates it.  */
+    uint32_t *slots, frame; /* Where eval.c keeps the locals.  */
+};
+
+typedef struct mir mir_t;
+
+/* What a function may do.  */
+enum effect
+{
+    ef_panic = 1,
+    ef_alloc = 2,
+    ef_write = 4, /* Change memory that is not its own.  */
+    ef_other = 8  /* Anything else, in a function of another language.  */
+};
+
+enum
+{
+    st_new,
+    st_work,
+    st_owned, /* Its moves and borrows are checked.  */
+    st_done,
+    st_bad
+};
+
+struct inst
+{
+    decl_t decl;
+    type_t self;
+    list_t args;
+    type_t glue; /* The function that drops this type.  */
+    node_t expr; /* Without a declaration: this value in this environment.  */
+    env_t env;
+    const char *name;
+    list_t params;
+    type_t result;
+    mir_t *mir;
+    uint8_t state;
+    uint8_t effects;
+    bool isextern, isinline;
+    bool isused;    /* It runs in the program, and not only in lem.  */
+    uint64_t lends; /* The parameters that the result may point into.  */
+    uint32_t unit;
+    lemkey_t key;
+};
+
+typedef struct inst instinfo_t;
+
+extern table (instinfo_t) insts;
+
+#define F(i) (insts.at + (i))
+
+/* Bytes that the compiler computed.  */
+struct blob
+{
+    const void *at;
+    uint64_t size;
+    uint32_t align;
+};
+
+typedef struct blob blob_t;
+
+extern table (blob_t) blobs;
+
+/* Return the function D for these types, with known parameters.  */
+inst_t instof (decl_t d, type_t self, list_t args);
+
+/* Return the function that drops T.  It gets a pointer.  */
+inst_t glueof (type_t t);
+
+/* Do all work up to STATE for function I, or leave if it has an error.  */
+void ensure (inst_t i, uint8_t state);
+
+/* Make the MIR of I.  */
+void generate (inst_t i);
+
+/* Return the value of the constant or static D in a blob.  */
+uint32_t valueof (decl_t d);
+
+/* Print MIR to standard output.  */
+void dump (inst_t i);
+
+/* Add parts of M.  */
+uint32_t addlocal (mir_t *m, type_t t, sym_t name, uint32_t pos);
+uint32_t addplace (mir_t *m, uint32_t local);
+uint32_t addstep (mir_t *m, uint32_t place, uint32_t kind, uint32_t a,
+                  type_t t);
+opnd_t addconst (mir_t *m, constant_t c);
+opnd_t addbits (mir_t *m, type_t t, uwide_t bits);
+uint32_t addblock (mir_t *m);
+
+/* Return the type of O.  */
+type_t opndtype (const mir_t *m, opnd_t o);
+
+/* Call SEE for each place that S reads, and for its lists.  */
+void eachopnd (mir_t *m, stmt_t *s, void (*see) (mir_t *, opnd_t *, void *),
+               void *data);
+
+/* Find the order of the blocks, and which dominates which.  */
+void flow (mir_t *m);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* LEM_MIR_H */

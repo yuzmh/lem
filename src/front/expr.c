@@ -1,0 +1,615 @@
+/* expr.c - Reads expressions and blocks.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#include "front/parse.h"
+
+/* Expressions.  */
+
+/* Return values with commas between them, up to the token END.  */
+list_t
+readvalues (uint8_t end, const char *want)
+{
+    uint32_t start = p.stack.n;
+    bool nonew = p.nonew;
+
+    p.nonew = false;
+
+    while (p.now.kind != end)
+    {
+        node_t n = readexpr ();
+
+        push (&p.stack, n);
+
+        if (!accept (k_comma))
+            break;
+    }
+
+    expect (end, want);
+    p.nonew = nonew;
+
+    return since (start);
+}
+
+/* Return a condition: a value, or `let pattern = value`.  */
+static node_t
+readcond (void)
+{
+    bool nonew = p.nonew;
+    uint32_t pos = p.now.pos;
+    node_t n;
+
+    p.nonew = true;
+
+    if (accept (k_let))
+    {
+        node_t x = readpattern ();
+
+        expect (k_set, "`=`");
+        n = addnode (n_is, 0, pos, x, readexpr (), 0, 0);
+    }
+    else
+        n = readexpr ();
+
+    p.nonew = nonew;
+
+    return n;
+}
+
+/* Return what follows `if`.  */
+static node_t
+choice (void)
+{
+    uint32_t pos = p.now.pos;
+
+    deeper ();
+    expect (k_if, "`if`");
+
+    node_t cond = readcond (), yes = readblock (), no = 0;
+
+    if (accept (k_else))
+        no = p.now.kind == k_if ? choice () : readblock ();
+
+    p.depth--;
+
+    return addnode (n_if, 0, pos, cond, yes, no, 0);
+}
+
+/* Return the arms of a match on the value N.  */
+static node_t
+arms (uint32_t pos, node_t n)
+{
+    uint32_t start = p.stack.n;
+    bool nonew = p.nonew;
+
+    p.nonew = false;
+    expect (k_begin, "`{`");
+
+    while (p.now.kind != k_finish)
+    {
+        uint32_t at = p.now.pos;
+        node_t x = readpattern (), cond = accept (k_if) ? readexpr () : 0;
+
+        expect (k_then, "`=>`");
+
+        bool isblock = p.now.kind == k_begin;
+        node_t value = isblock ? readblock () : readexpr ();
+
+        push (&p.stack, addnode (n_arm, 0, at, x, cond, value, 0));
+
+        if (!accept (k_comma) && !isblock)
+            break;
+    }
+
+    expect (k_finish, "`}`");
+    p.nonew = nonew;
+
+    return addnode (n_match, 0, pos, n, since (start), 0, 0);
+}
+
+/* Return an expression that is not made of others by operators.  */
+static node_t
+primary (void)
+{
+    uint32_t pos = p.now.pos, start = p.stack.n;
+    bool nonew = p.nonew;
+
+    switch (p.now.kind)
+    {
+    case k_int:
+    case k_float:
+    case k_text:
+    case k_true:
+    case k_false:
+        return readliteral ();
+
+    case k_open:
+    {
+        bool iscomma = true;
+
+        nexttoken ();
+        p.nonew = false;
+
+        while (p.now.kind != k_close && iscomma)
+        {
+            node_t n = readexpr ();
+
+            push (&p.stack, n);
+            iscomma = accept (k_comma);
+        }
+
+        expect (k_close, "`)`");
+        p.nonew = nonew;
+
+        if (p.stack.n == start + 1 && !iscomma)
+            return p.stack.at[--p.stack.n];
+
+        return addnode (n_tuple, 0, pos, since (start), 0, 0, 0);
+    }
+
+    case k_left:
+    {
+        nexttoken ();
+        p.nonew = false;
+
+        if (accept (k_right))
+        {
+            p.nonew = nonew;
+            return addnode (n_array, 0, pos, 0, 0, 0, 0);
+        }
+
+        node_t n = readexpr ();
+
+        if (accept (k_semi))
+        {
+            n = addnode (n_repeat, 0, pos, n, readexpr (), 0, 0);
+            expect (k_right, "`]`");
+        }
+        else
+        {
+            push (&p.stack, n);
+
+            while (accept (k_comma) && p.now.kind != k_right)
+            {
+                n = readexpr ();
+                push (&p.stack, n);
+            }
+
+            expect (k_right, "`]`");
+            n = addnode (n_array, 0, pos, since (start), 0, 0, 0);
+        }
+
+        p.nonew = nonew;
+
+        return n;
+    }
+
+    case k_begin:
+        return readblock ();
+
+    case k_hash:
+    {
+        list_t attrs = readattrs (false);
+
+        return addnode (n_with, 0, pos, attrs, readexpr (), 0, 0);
+    }
+
+    case k_if:
+        return choice ();
+
+    case k_while:
+    {
+        nexttoken ();
+
+        node_t cond = readcond ();
+
+        return addnode (n_while, 0, pos, cond, readblock (), 0, 0);
+    }
+
+    case k_loop:
+        nexttoken ();
+        return addnode (n_loop, 0, pos, readblock (), 0, 0, 0);
+
+    case k_for:
+    {
+        nexttoken ();
+
+        node_t x = readpattern ();
+
+        expect (k_in, "`in`");
+        p.nonew = true;
+
+        node_t from = readexpr ();
+
+        p.nonew = nonew;
+
+        return addnode (n_for, 0, pos, x, from, readblock (), 0);
+    }
+
+    case k_match:
+    {
+        nexttoken ();
+        p.nonew = true;
+
+        node_t n = readexpr ();
+
+        p.nonew = nonew;
+
+        return arms (pos, n);
+    }
+
+    case k_break:
+    case k_return:
+    {
+        uint8_t kind = p.now.kind == k_break ? n_break : n_return;
+
+        nexttoken ();
+
+        bool isbare = p.now.kind == k_semi || p.now.kind == k_finish
+                      || p.now.kind == k_comma || p.now.kind == k_close;
+
+        return addnode (kind, 0, pos, isbare ? 0 : readexpr (), 0, 0, 0);
+    }
+
+    case k_continue:
+        nexttoken ();
+        return addnode (n_continue, 0, pos, 0, 0, 0, 0);
+
+    case k_dollar:
+        nexttoken ();
+        return addnode (n_splice, 0, pos, readname ("a name"), 0, 0, 0);
+
+    case k_name:
+    {
+        if (isword ("quote") && p.next.kind == k_begin)
+        {
+            nexttoken ();
+
+            node_t n = readblock ();
+
+            /* A block with one value is only this value.  */
+            if (!countof (N (n)->a) && N (n)->b && !N (n)->c)
+                n = N (n)->b;
+
+            return addnode (n_quote, 0, pos, n, 0, 0, 0);
+        }
+
+        node_t n = readpath (false);
+
+        if (p.now.kind == k_not && p.next.kind == k_open)
+        {
+            nexttoken ();
+            nexttoken ();
+
+            return addnode (n_macro, 0, pos, n, readvalues (k_close, "`)`"), 0,
+                            0);
+        }
+
+        if (p.now.kind == k_begin && !p.nonew)
+        {
+            nexttoken ();
+            p.nonew = false;
+
+            list_t l = inits (false, NULL);
+
+            p.nonew = nonew;
+
+            return addnode (n_new, 0, pos, n, l, 0, 0);
+        }
+
+        return n;
+    }
+
+    default:
+        missing ("a value");
+    }
+
+    return 0;
+}
+
+/* Return N with the calls, fields and indices behind it.  */
+static node_t
+postfix (node_t n)
+{
+    for (;;)
+    {
+        uint32_t pos = p.now.pos;
+
+        switch (p.now.kind)
+        {
+        case k_open:
+            nexttoken ();
+            n = addnode (n_call, 0, pos, n, readvalues (k_close, "`)`"), 0, 0);
+            break;
+
+        case k_left:
+        {
+            bool nonew = p.nonew;
+
+            nexttoken ();
+            p.nonew = false;
+            n = addnode (n_index, 0, pos, n, readexpr (), 0, 0);
+            p.nonew = nonew;
+            expect (k_right, "`]`");
+            break;
+        }
+
+        case k_try:
+            nexttoken ();
+            n = addnode (n_try, 0, pos, n, 0, 0, 0);
+            break;
+
+        case k_dot:
+        {
+            nexttoken ();
+            pos = p.now.pos;
+
+            if (p.now.kind == k_int)
+            {
+                /* A part of a tuple.  */
+                sym_t s = symof (print ("%u", (unsigned)ints.at[p.now.value]));
+
+                nexttoken ();
+                n = addnode (n_field, 0, pos, n, s, 0, 0);
+                break;
+            }
+
+            sym_t s = readname ("the name of a field");
+            list_t args = 0;
+
+            if (p.now.kind == k_path)
+            {
+                nexttoken ();
+                expect (k_lt, "`<`");
+                args = readargs_ ();
+
+                if (p.now.kind != k_open)
+                    missing ("`(`");
+            }
+
+            if (accept (k_open))
+            {
+                list_t l = readvalues (k_close, "`)`");
+
+                n = addnode (n_method, 0, pos, n, s, l, args);
+            }
+            else
+                n = addnode (n_field, 0, pos, n, s, 0, 0);
+
+            break;
+        }
+
+        default:
+            return n;
+        }
+    }
+}
+
+/* Return an operand with the operators before it.  */
+static node_t
+unary (void)
+{
+    uint32_t pos = p.now.pos;
+    node_t n;
+
+    deeper ();
+
+    switch (p.now.kind)
+    {
+    case k_sub:
+        nexttoken ();
+        n = addnode (n_un, o_neg, pos, unary (), 0, 0, 0);
+        break;
+
+    case k_not:
+        nexttoken ();
+        n = addnode (n_un, o_not, pos, unary (), 0, 0, 0);
+        break;
+
+    case k_mul:
+        nexttoken ();
+        n = addnode (n_deref, 0, pos, unary (), 0, 0, 0);
+        break;
+
+    case k_both:
+        p.now.kind = k_and;
+        p.now.pos++;
+        n = addnode (n_ref, 0, pos, unary (), 0, 0, 0);
+        break;
+
+    case k_and:
+    {
+        nexttoken ();
+
+        bool ismut = accept (k_mut);
+
+        n = addnode (n_ref, ismut, pos, unary (), 0, 0, 0);
+        break;
+    }
+
+    default:
+        n = postfix (primary ());
+    }
+
+    p.depth--;
+
+    return n;
+}
+
+/* How strongly each operator binds, from o_add to o_either.  */
+static const uint8_t binds[]
+    = { 9, 9, 10, 10, 10, 7, 5, 6, 8, 8, 4, 4, 4, 4, 4, 4, 9, 9, 10, 3, 2 };
+
+/* Return an expression whose operators bind at least like LEVEL.  */
+static node_t
+readbinary (int level)
+{
+    node_t n = unary ();
+
+    for (;;)
+    {
+        uint32_t pos = p.now.pos;
+
+        if (p.now.kind == k_as)
+        {
+            nexttoken ();
+            n = addnode (n_cast, 0, pos, n, readtype (), 0, 0);
+            continue;
+        }
+
+        if (p.now.kind < k_add || p.now.kind > k_either)
+            return n;
+
+        op_t op = (op_t)(p.now.kind - k_add);
+        int next = binds[op];
+
+        if (next < level)
+            return n;
+
+        nexttoken ();
+
+        node_t right = readbinary (next + 1);
+
+        if (next == 4 && p.now.kind >= k_eq && p.now.kind <= k_ge)
+            fail (p.now.pos, "comparisons cannot follow one another; use `&&`");
+
+        n = addnode (n_bin, op, pos, n, right, 0, 0);
+    }
+}
+
+node_t
+readexpr (void)
+{
+    deeper ();
+
+    node_t n = readbinary (0);
+    uint32_t pos = p.now.pos;
+
+    if (p.now.kind == k_to || p.now.kind == k_upto)
+    {
+        bool isupto = p.now.kind == k_upto;
+
+        nexttoken ();
+        n = addnode (n_range, isupto, pos, n, readbinary (0), 0, 0);
+    }
+    else if (accept (k_set))
+        n = addnode (n_set, 0, pos, n, readexpr (), 0, 0);
+    else if (p.now.kind >= k_setadd && p.now.kind <= k_setshr)
+    {
+        uint8_t op = p.now.kind - k_setadd + 1;
+
+        nexttoken ();
+        n = addnode (n_set, op, pos, n, readexpr (), 0, 0);
+    }
+
+    p.depth--;
+
+    return n;
+}
+
+/* Return whether N needs no `;` as a statement.  */
+static bool
+isclosed (node_t n)
+{
+    switch (N (n)->kind)
+    {
+    case n_with:
+        return isclosed (N (n)->b);
+    case n_block:
+    case n_if:
+    case n_while:
+    case n_loop:
+    case n_for:
+    case n_match:
+        return true;
+    }
+
+    return false;
+}
+
+/* Return a statement, or an expression in LAST if the block ends with it.  */
+static node_t
+statement (node_t *last)
+{
+    uint32_t pos = p.now.pos;
+
+    if (p.now.kind == k_hash)
+    {
+        deeper ();
+
+        list_t attrs = readattrs (false);
+        node_t n = statement (last);
+
+        p.depth--;
+
+        if (!*last)
+            return addnode (n_with, 0, pos, attrs, n, 0, 0);
+
+        *last = addnode (n_with, 0, pos, attrs, *last, 0, 0);
+
+        return 0;
+    }
+
+    if (accept (k_let))
+    {
+        node_t x = readpattern ();
+        node_t t = accept (k_colon) ? readtype () : 0;
+        node_t value = accept (k_set) ? readexpr () : 0;
+
+        expect (k_semi, "`;`");
+
+        return addnode (n_let, 0, pos, x, t, value, 0);
+    }
+
+    /* A statement that ends with a brace is complete: `if a {} *b = 1`.  */
+    bool isbrace = p.now.kind == k_begin || p.now.kind == k_if
+                   || p.now.kind == k_while || p.now.kind == k_loop
+                   || p.now.kind == k_for || p.now.kind == k_match;
+    node_t n = isbrace && p.now.kind != k_begin ? primary ()
+               : isbrace                        ? readblock ()
+                                                : readexpr ();
+
+    if (isbrace && p.now.kind == k_dot)
+        n = postfix (n);
+
+    if (p.now.kind == k_finish)
+        *last = n;
+    else if (!accept (k_semi) && !isclosed (n))
+        missing ("`;`");
+
+    return addnode (n_do, 0, pos, n, 0, 0, 0);
+}
+
+node_t
+readblock (void)
+{
+    uint32_t pos = p.now.pos, start = p.stack.n;
+    bool nonew = p.nonew;
+    node_t last = 0;
+
+    deeper ();
+    expect (k_begin, "`{`");
+    p.nonew = false;
+
+    list_t attrs = readattrs (true);
+
+    while (p.now.kind != k_finish && !last)
+    {
+        if (accept (k_semi))
+            continue;
+
+        node_t n = statement (&last);
+
+        if (!last)
+            push (&p.stack, n);
+    }
+
+    uint32_t end = p.now.pos;
+
+    expect (k_finish, "`}`");
+    p.nonew = nonew;
+    p.depth--;
+
+    return addnode (n_block, 0, pos, since (start), last, attrs, end);
+}

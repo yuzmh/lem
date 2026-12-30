@@ -1,0 +1,365 @@
+/* resolve.c - What paths and types mean.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#include "item/part.h"
+#include <string.h>
+
+int
+memberof (decl_t d, sym_t name)
+{
+    return (int)mapget (&D (d)->numbers, name) - 1;
+}
+
+env_t
+envof (decl_t d, type_t self, list_t args)
+{
+    declinfo_t *i = D (d);
+    env_t e = { i->mod, self, i->generics, args, i->feats };
+
+    if (!self && i->impl)
+    {
+        /* Without arguments, the names stand for themselves in errors.  */
+        const tree_t *head = N (N (i->impl)->a);
+        type_t native = head->c ? 0 : typeby (head->a);
+        env_t outer = { .mod = i->mod, .feats = i->feats };
+        sym_t rest;
+
+        if (native)
+            e.self = native;
+        else
+        {
+            decl_t to = pathof (N (i->impl)->a, &outer, &rest, NULL);
+            list_t own = args ? listof (&itemof (args, 0), i->nimpl) : 0;
+
+            e.self = D (to)->kind == n_type && args
+                         ? resolve (N (i->impl)->a, &e)
+                         : typenamed (D (to)->kind == n_struct ? t_struct
+                                      : D (to)->kind == n_enum ? t_enum
+                                                               : t_refine,
+                                      to, own);
+        }
+    }
+
+    return e;
+}
+
+decl_t
+pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
+{
+    const tree_t *x = N (n);
+    /* A name that a macro wrote means what it does where the macro is.  */
+    decl_t mod = x->extra ? D (expansions.at[x->extra].macro)->mod : e->mod;
+
+    *rest = 0;
+
+    if (!x->c)
+    {
+        decl_t d = lookup (mod, x->a);
+
+        return d ? d : lookup (rootof (mod), x->a);
+    }
+
+    sym_t inner;
+    const tree_t *before = N (x->c);
+    decl_t d = pathof (x->c, e, &inner, owner);
+
+    if (inner)
+        fail (x->pos, "there is nothing in `%s`", textof (inner));
+
+    if (!d && !before->c)
+    {
+        d = mapget (&roots, before->a);
+
+        /* Names in <>, Self and native types are for the caller.  */
+        bool isname
+            = typeby (before->a) || !strcmp (textof (before->a), "Self");
+
+        each (g, e->names) isname |= N (g)->a == before->a;
+
+        if (!d && !isname)
+            d = member (rootof (mod), before->a, mod, before->pos);
+    }
+
+    if (d && D (d)->kind == n_mod)
+        return member (d, x->a, mod, x->pos);
+
+    *rest = x->a;
+
+    if (owner)
+        *owner = x->c;
+
+    return d;
+}
+
+/* Types of trees.  */
+
+/* Return the argument N for the parameter G in <>.  */
+static type_t
+argument (node_t n, node_t g, const env_t *e)
+{
+    const tree_t *x = N (n);
+
+    if (!N (g)->c)
+    {
+        type_t t = resolve (n, e);
+
+        if (T (t)->kind == t_value)
+            fail (x->pos, "a type is expected");
+
+        return t;
+    }
+
+    /* A name may be that of a parameter around this.  */
+    if (x->kind == n_name && !x->c)
+        each (y, e->names) if (N (y)->a == x->a)
+        {
+            type_t t = itemof (e->args, i_y);
+
+            if (T (t)->kind != t_value)
+                fail (x->pos, "a number is expected");
+
+            return t;
+        }
+
+    type_t of = resolve (N (g)->c, e);
+
+    return typevalue (numberof (n, of, e), of);
+}
+
+void
+checkargs (decl_t d, list_t args, uint32_t pos)
+{
+    env_t e = envof (d, 0, args);
+
+    each (g, D (d)->generics) each (b, N (g)->b)
+    {
+        type_t t = itemof (args, i_g);
+        sym_t rest;
+        decl_t trait = pathof (b, &e, &rest, NULL);
+
+        if (!strcmp (textof (N (b)->a), "Copy") && !trait)
+        {
+            if (!layout (t)->iscopy)
+                fail (pos, "`%s` is not Copy", typetext (t));
+
+            continue;
+        }
+
+        if (!trait || rest || D (trait)->kind != n_trait)
+            fail (N (b)->pos, "this is not a trait");
+
+        if (!implements (t, trait))
+            fail (pos, "`%s` has no impl of the trait `%s`", typetext (t),
+                  declpath (trait));
+    }
+}
+
+/* Return the type of the path N.  */
+static type_t
+resolvepath (node_t n, const env_t *e)
+{
+    const tree_t *x = N (n);
+    const char *text = textof (x->a);
+
+    if (!x->c)
+    {
+        type_t native = typeby (x->a);
+
+        each (g, e->names) if (N (g)->a == x->a
+                               && e->args) return itemof (e->args, i_g);
+
+        if (native)
+            return native;
+
+        if (!strcmp (text, "Self") && e->self)
+            return e->self;
+
+        if (!strcmp (text, "range"))
+        {
+            if (countof (x->b) != 1)
+                fail (x->pos, "`range` needs a type of integers in <>");
+
+            type_t of = resolve (itemof (x->b, 0), e);
+
+            if (T (of)->kind != t_int)
+                fail (x->pos, "a range has integers");
+
+            return typerange (of);
+        }
+    }
+
+    sym_t rest;
+    decl_t d = pathof (n, e, &rest, NULL);
+
+    if (!d || rest)
+        fail (x->pos, "there is no type `%s`", text);
+
+    declinfo_t *i = D (d);
+
+    if (i->kind != n_struct && i->kind != n_enum && i->kind != n_type)
+        fail (x->pos, "`%s` is not a type", text);
+
+    uint32_t count = countof (i->generics), args[count + 1];
+
+    if (countof (x->b) != count)
+        fail (x->pos, "`%s` needs %u arguments in <>, and not %u", text, count,
+              countof (x->b));
+
+    for (uint32_t k = 0; k < count; k++)
+        args[k] = argument (itemof (x->b, k), itemof (i->generics, k), e);
+
+    list_t list = listof (args, count);
+
+    if (countof (i->generics))
+        checkargs (d, list, x->pos);
+
+    if (i->kind != n_type)
+        return typenamed (i->kind == n_struct ? t_struct : t_enum, d, list);
+
+    /* Another name, or a refinement.  */
+    env_t inner = { i->mod, 0, i->generics, list, i->feats };
+
+    if (i->state == 1)
+        fail (N (i->node)->pos, "this type is made of itself");
+
+    i->state = 1;
+
+    type_t of = resolve (N (i->node)->c, &inner);
+
+    i->state = 0;
+
+    if (!N (i->node)->d)
+        return of;
+
+    if (T (baseof (of))->kind > t_float)
+        fail (N (i->node)->pos, "only numbers and bool can be refined");
+
+    type_t t = typenamed (t_refine, d, list);
+
+    T (t)->of = of;
+
+    return t;
+}
+
+type_t
+resolve (node_t n, const env_t *e)
+{
+    const tree_t *x = N (n);
+    type_t t;
+
+    switch (x->kind)
+    {
+    case n_name:
+        t = resolvepath (n, e);
+        break;
+
+    case n_ref:
+        t = typeref (resolve (x->a, e), x->op);
+        break;
+
+    case n_ptr:
+        t = typeptr (resolve (x->a, e), x->op);
+        break;
+
+    case n_slice:
+        t = typeslice (resolve (x->a, e));
+        break;
+
+    case n_repeat:
+    {
+        const tree_t *y = N (x->b);
+
+        t = resolve (x->a, e);
+
+        /* A name in <> already is a number.  */
+        if (y->kind == n_name && !y->c)
+            each (g, e->names) if (N (g)->a == y->a
+                                   && e->args) return typearray (t,
+                                                                 T (itemof (
+                                                                        e->args,
+                                                                        i_g))
+                                                                     ->value);
+
+        t = typearray (t, numberof (x->b, ty_usize, e));
+        break;
+    }
+
+    case n_tuple:
+    {
+        uint32_t count = countof (x->a), parts[count + 1];
+
+        for (uint32_t i = 0; i < count; i++)
+            parts[i] = resolve (itemof (x->a, i), e);
+
+        t = typetuple (listof (parts, count));
+        break;
+    }
+
+    default:
+        fail (x->pos, "a type is expected");
+    }
+
+    needs (e->feats, T (t)->feats, x->pos);
+
+    return t;
+}
+
+list_t
+partsof (type_t t)
+{
+    decl_t d = T (t)->decl;
+    const tree_t *x = N (D (d)->node);
+    env_t e = { D (d)->mod, t, D (d)->generics, T (t)->args, D (d)->feats };
+    uint32_t n = countof (x->c), parts[n + 1];
+
+    for (uint32_t i = 0; i < n; i++)
+    {
+        const tree_t *m = N (itemof (x->c, i));
+
+        if (m->kind == n_member)
+        {
+            parts[i] = resolve (m->b, &e);
+            continue;
+        }
+
+        uint32_t count = countof (m->b), inner[count + 1];
+
+        for (uint32_t k = 0; k < count; k++)
+            inner[k] = resolve (N (itemof (m->b, k))->b, &e);
+
+        parts[i] = typetuple (listof (inner, count));
+    }
+
+    for (uint32_t i = 0; i < n; i++)
+        if (T (parts[i])->kind == t_slice || T (parts[i])->kind == t_str)
+            fail (N (itemof (x->c, i))->pos, "a field needs a known size");
+
+    return listof (parts, n);
+}
+
+list_t
+numbersof (type_t t)
+{
+    decl_t d = T (t)->decl;
+    const tree_t *x = N (D (d)->node);
+    env_t e = { D (d)->mod, 0, 0, 0, D (d)->feats };
+    uint32_t n = countof (x->c), numbers[n + 1], next = 0;
+
+    for (uint32_t i = 0; i < n; i++)
+    {
+        const tree_t *v = N (itemof (x->c, i));
+
+        if (v->c)
+            next = numberof (v->c, ty_u32, &e);
+
+        for (uint32_t k = 0; k < i; k++)
+            if (numbers[k] == next)
+                fail (v->pos, "two variants have the number %u", next);
+
+        numbers[i] = next++;
+    }
+
+    return listof (numbers, n);
+}
