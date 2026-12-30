@@ -217,6 +217,11 @@ settarget (const char *name)
         .object = x->object,
         .isbig = x->isbig,
         .isx86 = x->object == EM_X86_64 || x->object == EM_386,
+
+        /* The first PowerPCs had none, and neither has a small ARM.  */
+        .hasroot = strncmp (x->name, "thumb", 5) && x->object != EM_PPC
+                   && strcmp (x->name, "powerpc64"),
+
         .haslibc = os != os_none,
         .isunix = os != os_windows && os != os_none && os != os_wasi,
     };

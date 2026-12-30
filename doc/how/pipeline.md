@@ -103,14 +103,14 @@ The passes on MIR make it smaller before LLVM sees it. They run in each profile 
 twice: less code for LLVM, and better programs without LLVM. They only remove, join and move what is
 there, and never what a program can notice:
 
-| Pass     | What it does                                                          |
-| -------- | --------------------------------------------------------------------- |
-| `cfg`    | joins blocks, and removes those that nothing reaches                  |
-| `ssa`    | gives each value one definition, and splits structs into their fields |
-| `gvn`    | finds what was computed already                                       |
-| `dce`    | removes what nobody reads, and checks that another one covers         |
-| `inline` | copies small functions into their callers                             |
-| `yield`  | makes generators into state machines                                  |
+| Pass     | What it does                                         |
+| -------- | ---------------------------------------------------- |
+| `cfg`    | joins blocks, and removes those that nothing reaches |
+| `ssa`    | sets each value only once                            |
+| `gvn`    | finds what was computed already                      |
+| `dce`    | removes what nobody reads                            |
+| `inline` | copies small functions into their callers            |
+| `yield`  | makes generators into state machines                 |
 
 ## 6. Units and keys
 

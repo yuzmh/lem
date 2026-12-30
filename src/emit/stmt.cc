@@ -425,6 +425,8 @@ statement (emitter_t &e, const stmt_t *s)
 
         if (s->op == o_not)
             write (e, s->dst, e.b.CreateNot (a));
+        else if (s->op == o_root)
+            write (e, s->dst, e.b.CreateUnaryIntrinsic (Intrinsic::sqrt, a));
         else if (types.at[t].kind == t_float)
             write (e, s->dst, e.b.CreateFNeg (a));
         else

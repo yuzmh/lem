@@ -55,7 +55,7 @@ impl float {
 
 // All that needs the bits of a float: `u` has its size, `mantissa` bits of its fraction, and its
 // exponent is stored with `bias` added.
-macro floats(t: Type, u: Type, mantissa: Expr, bias: Expr, root: Expr) -> Items {
+macro floats(t: Type, u: Type, mantissa: Expr, bias: Expr) -> Items {
     quote {
         impl $t {
             pub const fn infinity() -> $t {
@@ -140,67 +140,28 @@ macro floats(t: Type, u: Type, mantissa: Expr, bias: Expr, root: Expr) -> Items 
                 self - self.trunc()
             }
 
-            pub fn sqrt(self) -> $t {
-                $root(self)
+            #[when(root)]
+            pub const fn sqrt(self) -> $t {
+                root(self)
+            }
+
+            #[when(!root)]
+            pub const fn sqrt(self) -> $t {
+                softroot(self as f64) as $t
             }
         }
     }
 }
 
-#[when(arch == "x86_64")]
-fn root64(x: f64) -> f64 {
-    let r: f64;
+// The instruction of the processor for the square root of an `f32` or `f64`.
+#[when(root)]
+#[native]
+const fn root<T>(x: T) -> T;
 
-    #[unsafe(asm)]
-    asm!("sqrtsd xmm0, xmm1", out("xmm0") r, in("xmm1") x);
+floats!(f32, u32, 23, 127);
+floats!(f64, u64, 52, 1023);
 
-    r
-}
-
-#[when(arch == "x86_64")]
-fn root32(x: f32) -> f32 {
-    let r: f32;
-
-    #[unsafe(asm)]
-    asm!("sqrtss xmm0, xmm1", out("xmm0") r, in("xmm1") x);
-
-    r
-}
-
-#[when(arch == "aarch64")]
-fn root64(x: f64) -> f64 {
-    let r: f64;
-
-    #[unsafe(asm)]
-    asm!("fsqrt d0, d1", out("d0") r, in("d1") x);
-
-    r
-}
-
-#[when(arch == "aarch64")]
-fn root32(x: f32) -> f32 {
-    let r: f32;
-
-    #[unsafe(asm)]
-    asm!("fsqrt s0, s1", out("s0") r, in("s1") x);
-
-    r
-}
-
-#[when(arch != "x86_64" && arch != "aarch64")]
-fn root64(x: f64) -> f64 {
-    softroot(x)
-}
-
-#[when(arch != "x86_64" && arch != "aarch64")]
-fn root32(x: f32) -> f32 {
-    softroot(x as f64) as f32
-}
-
-floats!(f32, u32, 23, 127, root32);
-floats!(f64, u64, 52, 1023, root64);
-
-// The square root by integers, for processors whose instruction is not named above. It is
+// The square root by integers, for processors without an instruction. It is
 // exact: the closest number to the true root.
 pub const fn softroot(x: f64) -> f64 {
     if x < 0.0 {

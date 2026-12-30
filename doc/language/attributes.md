@@ -166,6 +166,7 @@ fn chosen() {
 | `profile`       | the [profile](../tool/profiles.md), such as `"fast"`                                |
 | `debug`         | whether the program has information for debuggers                                   |
 | `test`, `bench` | whether this is a build for `lem test`, or for `lem bench`                          |
+| `root`          | whether the processor has an instruction for square roots                           |
 | `has(f)`        | whether the processor of the build has these instructions                           |
 | others          | what the command line gives with `-d:NAME=VALUE`, as a text                         |
 

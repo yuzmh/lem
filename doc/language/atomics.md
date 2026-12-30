@@ -1,8 +1,8 @@
 # Atomics
 
 An `atomic<T>` is a value in memory that several threads can change at once. `T` is an integer, a
-`bool` or a pointer of up to the size that the processor can change at once: 8 bytes, or 4 on those
-with 32 bits.
+`bool` or a pointer of up to 64 bits. A few processors with 32 bits, such as RISC-V, only change 32
+at once, and the compiler says so.
 
 ```rust
 static COUNT: atomic<u32> = atomic::new(0);

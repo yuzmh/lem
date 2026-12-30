@@ -9,6 +9,7 @@
    the result always is the same.  */
 
 #include "mir/run.h"
+#include <math.h>
 
 /* What one run may take.  */
 #define moststeps 50000000u
@@ -354,9 +355,12 @@ run (const struct frame *f, const stmt_t *s)
         if (T (t)->kind == t_float)
         {
             char a[16] = { 0 };
+            bool isroot = s->op == o_root;
 
+            /* The root of a float as f64 is the closest f32, too.  */
             load_ (f, s->a, a);
-            eachfloat (t, real x; memcpy (&x, a, sizeof x); x = -x;
+            eachfloat (t, real x; memcpy (&x, a, sizeof x);
+                       x = isroot ? (real)sqrt ((double)x) : -x;
                        memcpy (to, &x, T (t)->bits / 8));
         }
         else

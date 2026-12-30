@@ -1,9 +1,12 @@
 // Multiplies matrices of f64 with three plain loops.
-type Below<N: usize> = usize where self < N;
 
-struct Matrix { at: [[f64; 512]; 512] }
+struct Matrix {
+    at: [[f64; 512]; 512],
+}
 
-static ONE: Matrix = Matrix { at: [[1.0; 512]; 512] };
+static ONE: Matrix = Matrix {
+    at: [[1.0; 512]; 512],
+};
 
 fn multiply(a: &Matrix, b: &Matrix, c: &mut Matrix) {
     for i in 0..512 {
@@ -18,9 +21,17 @@ fn multiply(a: &Matrix, b: &Matrix, c: &mut Matrix) {
 }
 
 fn main() -> i32 {
-    let mut c = Matrix { at: [[0.0; 512]; 512] };
+    let mut c = Matrix {
+        at: [[0.0; 512]; 512],
+    };
 
-    for i in 0..20 { multiply(&ONE, &ONE, &mut c); }
+    for i in 0..20 {
+        multiply(&ONE, &ONE, &mut c);
+    }
 
-    if c.at[511][511] == 10240.0 { 0 } else { 1 }
+    if c.at[511][511] == 10240.0 {
+        0
+    } else {
+        1
+    }
 }

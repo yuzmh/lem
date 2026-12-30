@@ -168,7 +168,7 @@ Features: `f16 f80 f128 float range macro generic mem ffi asm atomic`, and `unsa
 `mem ffi asm`.
 
 Names in `when`:
-`os arch abi target word little big unix libc cpu profile debug test bench has(...)`, and those of
-`-d:NAME=VALUE`.
+`os arch abi target word little big unix libc root cpu profile debug test bench has(...)`, and those
+of `-d:NAME=VALUE`.
 
 The pages on [`core`](core.md) and [`alloc`](alloc.md) list what the standard casks have.

@@ -713,6 +713,25 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
         return (val_t){ addbits (M, t, 0), t };
     }
 
+    if (!strcmp (text, "root") && countof (args) == 1)
+    {
+        val_t v = expr (itemof (args, 0), 0);
+
+        v = coerce (v, fixed (baseof (v.t)), pos);
+
+        if (v.t != ty_f32 && v.t != ty_f64)
+            fail (pos, "`root` is for f32 and f64");
+
+        uint32_t dst = placeof (temp (v.t, pos));
+        stmt_t *s = put (s_un, pos);
+
+        s->op = o_root;
+        s->dst = dst;
+        s->a = v.o;
+
+        return (val_t){ opnd (v_copy, dst), v.t };
+    }
+
     if (!strcmp (text, "bits") && countof (args) == 1)
     {
         /* The bytes of a number, as another number of the same size.  */

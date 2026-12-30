@@ -48,6 +48,7 @@ settingof (const char *name)
                   || (!strcmp (name, "debug") && options.isdebug)
                   || (!strcmp (name, "unix") && target.isunix)
                   || (!strcmp (name, "libc") && target.haslibc)
+                  || (!strcmp (name, "root") && target.hasroot)
                   || !strcmp (name, target.isbig ? "big" : "little");
 
     return istrue ? "true" : NULL;

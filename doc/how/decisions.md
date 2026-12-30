@@ -24,9 +24,8 @@ matter of a library, and `async` would only be another word.
 a declaration is for. So others can replace `core`, or write programs without it, and nothing about
 operators, drops or loops is hidden in the compiler.
 
-**`core` takes no memory, and `alloc` has an allocator that only the program replaces.** Rust has
-the same division, but `alloc` there needs a line `extern crate` and an allocator before it works
-without `std`. Here a path is enough, and a missing allocator is one clear error.
+**`core` takes no memory, and `alloc` has an allocator that only the program replaces.** A path that
+names `alloc` is enough to have it, and a missing allocator is one clear error.
 
 **No vectors of their own.** LLVM makes them from loops. A type for them was in LEM once, and was
 more to maintain than it was worth.

@@ -1,10 +1,15 @@
-// Counts primes below 200 million / 10, one byte for each number.
-extern "C" { fn malloc(n: usize) -> *mut u8; fn putchar(c: i32) -> i32; }
+// Counts the primes below 40 million, with one byte for each number.
+
+extern "C" {
+    fn malloc(n: usize) -> *mut u8;
+}
 
 fn sieve(a: &mut [u8]) -> u64 {
     let n = a.len();
 
-    for x in &mut *a { *x = 1; }
+    for x in &mut *a {
+        *x = 1;
+    }
 
     let mut i = 2usize;
     let mut count = 0u64;
@@ -29,7 +34,16 @@ fn sieve(a: &mut [u8]) -> u64 {
 
 fn main() -> i32 {
     let n = 40_000_000usize;
-    let a = #[unsafe(mem)] slice_mut(#[unsafe(ffi)] malloc(n), n);
+    let a = #[unsafe(mem)]
+    slice_mut(
+        #[unsafe(ffi)]
+        malloc(n),
+        n,
+    );
 
-    if sieve(a) == 2433654 { 0 } else { 1 }
+    if sieve(a) == 2433654 {
+        0
+    } else {
+        1
+    }
 }
