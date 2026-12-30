@@ -6,16 +6,16 @@ those of Odin:
 | Flag            | What it does                          | For                                       |
 | --------------- | ------------------------------------- | ----------------------------------------- |
 | `-o:none`       | no optimization at all                | the fastest build                         |
-| `-o:minimal`    | the passes of LEM, and none of LLVM   | `run` and `test`, which use it by default |
+| `-o:min`    | the passes of LEM, and none of LLVM   | `run` and `test`, which use it by default |
 | `-o:size`       | `Oz` and thin LTO                     | small programs                            |
-| `-o:speed`      | `O3` and thin LTO                     | `build`, which uses it by default         |
-| `-o:aggressive` | `O3` and full LTO, for this processor | the last bit of speed                     |
+| `-o:fast`      | `O3` and thin LTO                     | `build`, which uses it by default         |
+| `-o:max` | `O3` and full LTO, for this processor | the last bit of speed                     |
 
 ```sh
 lem run                   # minimal
-lem run -o:speed          # as fast as a build
-lem build                 # speed, to out/speed/
-lem build -o:aggressive   # to out/aggressive/
+lem run -o:fast          # as fast as a build
+lem build                 # speed, to out/fast/
+lem build -o:max   # to out/max/
 ```
 
 Each profile has its own folder in `out/`, so they do not overwrite one another.
@@ -39,7 +39,7 @@ instructions. `-a` allows more:
 | `-a x86-64`    | all with 64 bits. This is the default.                                  |
 | `-a x86-64-v3` | those with AVX2, from about 2015 on                                     |
 | `-a x86-64-v4` | those with AVX-512                                                      |
-| `-a native`    | this one, and those that have all that it has. Default of `aggressive`. |
+| `-a native`    | this one, and those that have all that it has. Default of `max`. |
 
 Other names are those that LLVM knows, such as `znver3`. A program with instructions that a
 processor does not have is stopped by the system.
@@ -60,13 +60,13 @@ libraries of C.
 
 ## Change a profile
 
-A section in [`package.lem`](package.md#profiles) changes a profile for a package, and a flag
+A section in [`cask.lem`](package.md#profiles) changes a profile for a package, and a flag
 changes it for one build:
 
 ```text
 profile = none          # of run and test
 
-[speed]
+[fast]
 cpu = x86-64-v3
 ```
 

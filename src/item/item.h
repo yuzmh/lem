@@ -40,12 +40,18 @@ typedef struct decl declinfo_t;
 extern table (declinfo_t) decls;
 
 #define D(d) (decls.at + (d))
-#define N(n) (nodes.at + (n))
 
 /* Read the program whose first file is PATH.  Folders of dependencies are
-   added with `rootadd` before.  Return the first module.  */
-decl_t load (const char *path, feats_t feats);
+   added with `rootadd` before.  Return the first module, whose paths begin with
+   NAME if this is not NULL.  */
+decl_t load (const char *path, const char *name, feats_t feats);
 void rootadd (const char *name, const char *folder, feats_t feats);
+
+/* Let paths begin with NAME for the first module D.  */
+void rootname (const char *name, decl_t d);
+
+/* Return whether D belongs to the program, and not to a cask that it needs.  */
+bool isours (decl_t d);
 
 /* Read all files in the folder of the module D, for commands that need every
    function.  */

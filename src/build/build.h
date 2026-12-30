@@ -17,10 +17,10 @@ extern "C"
 enum level
 {
     l_none,
-    l_minimal,
+    l_min,
     l_size,
-    l_speed,
-    l_aggressive
+    l_fast,
+    l_max
 };
 
 /* What the linker optimizes over all units.  */

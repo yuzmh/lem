@@ -4,6 +4,7 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "front/parse.h"
+#include <string.h>
 
 /* Expressions.  */
 
@@ -18,9 +19,30 @@ readvalues (uint8_t end, const char *want)
 
     while (p.now.kind != end)
     {
-        node_t n = readexpr ();
+        bool isoff = false;
 
-        push (&p.stack, n);
+        /* An argument or an element can depend on a `when`.  */
+        if (p.now.kind == k_hash)
+        {
+            uint32_t pos = p.now.pos;
+            list_t attrs = readattrs (false);
+
+            isoff = p.isoff;
+
+            node_t n = readexpr ();
+
+            if (countof (attrs))
+                n = addnode (n_with, 0, pos, attrs, n, 0, 0);
+
+            if (!isoff)
+                push (&p.stack, n);
+        }
+        else
+        {
+            node_t n = readexpr ();
+
+            push (&p.stack, n);
+        }
 
         if (!accept (k_comma))
             break;
@@ -88,6 +110,9 @@ arms (uint32_t pos, node_t n)
 
     while (p.now.kind != k_finish)
     {
+        onlywhen (readattrs (false));
+
+        bool isoff = p.isoff;
         uint32_t at = p.now.pos;
         node_t x = readpattern (), cond = accept (k_if) ? readexpr () : 0;
 
@@ -96,7 +121,10 @@ arms (uint32_t pos, node_t n)
         bool isblock = p.now.kind == k_begin;
         node_t value = isblock ? readblock () : readexpr ();
 
-        push (&p.stack, addnode (n_arm, 0, at, x, cond, value, 0));
+        x = addnode (n_arm, 0, at, x, cond, value, 0);
+
+        if (!isoff)
+            push (&p.stack, x);
 
         if (!accept (k_comma) && !isblock)
             break;
@@ -192,6 +220,9 @@ primary (void)
     {
         list_t attrs = readattrs (false);
 
+        if (p.isoff)
+            fail (pos, "a value has to be there; use `if when!(...)`");
+
         return addnode (n_with, 0, pos, attrs, readexpr (), 0, 0);
     }
 
@@ -282,8 +313,19 @@ primary (void)
             nexttoken ();
             nexttoken ();
 
-            return addnode (n_macro, 0, pos, n, readvalues (k_close, "`)`"), 0,
-                            0);
+            list_t args = readvalues (k_close, "`)`");
+
+            /* The same as #[when(...)], as a value.  */
+            if (!N (n)->c && !strcmp (textof (N (n)->a), "when"))
+            {
+                if (countof (args) != 1)
+                    fail (pos, "write `when!(condition)`");
+
+                return addnode (n_bool, 0, pos, isgiven (itemof (args, 0)), 0,
+                                0, 0);
+            }
+
+            return addnode (n_macro, 0, pos, n, args, 0, 0);
         }
 
         if (p.now.kind == k_begin && !p.nonew)
@@ -439,7 +481,7 @@ unary (void)
 
 /* How strongly each operator binds, from o_add to o_either.  */
 static const uint8_t binds[]
-    = { 9, 9, 10, 10, 10, 7, 5, 6, 8, 8, 4, 4, 4, 4, 4, 4, 9, 9, 10, 3, 2 };
+    = { 9, 9, 10, 10, 10, 7, 5, 6, 8, 8, 4, 4, 4, 4, 4, 4, 9, 9, 10, 4, 3, 2 };
 
 /* Return an expression whose operators bind at least like LEVEL.  */
 static node_t
@@ -471,7 +513,8 @@ readbinary (int level)
 
         node_t right = readbinary (next + 1);
 
-        if (next == 4 && p.now.kind >= k_eq && p.now.kind <= k_ge)
+        if (next == 4 && p.now.kind >= k_add && p.now.kind <= k_either
+            && binds[p.now.kind - k_add] == 4)
             fail (p.now.pos, "comparisons cannot follow one another; use `&&`");
 
         n = addnode (n_bin, op, pos, n, right, 0, 0);
@@ -539,9 +582,22 @@ statement (node_t *last)
         deeper ();
 
         list_t attrs = readattrs (false);
+        bool isoff = p.isoff;
         node_t n = statement (last);
 
         p.depth--;
+
+        /* A statement that is not there is an empty block.  */
+        if (isoff)
+        {
+            *last = 0;
+            n = addnode (n_block, 0, pos, 0, 0, 0, pos);
+
+            return addnode (n_do, 0, pos, n, 0, 0, 0);
+        }
+
+        if (!countof (attrs))
+            return n;
 
         if (!*last)
             return addnode (n_with, 0, pos, attrs, n, 0, 0);

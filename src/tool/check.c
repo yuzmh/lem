@@ -4,7 +4,35 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "tool/tool.h"
+#include <dirent.h>
+#include <stdlib.h>
 #include <string.h>
+
+void
+loadtests (const char *name, decl_t root, feats_t feats)
+{
+    struct dirent **files;
+    int n = scandir ("test", &files, NULL, alphasort);
+
+    push (&probes, "test");
+    rootname (name, root);
+
+    for (int i = 0; i < n; i++)
+    {
+        const char *dot = strrchr (files[i]->d_name, '.');
+
+        if (dot && dot != files[i]->d_name && !strcmp (dot, ".em"))
+            load (print ("test/%s", files[i]->d_name),
+                  print ("test/%.*s", (int)(dot - files[i]->d_name),
+                         files[i]->d_name),
+                  feats);
+
+        free (files[i]);
+    }
+
+    if (n >= 0)
+        free (files);
+}
 
 nums_t
 checkall (decl_t root, const char *filter)
@@ -28,7 +56,9 @@ checkall (decl_t root, const char *filter)
         declinfo_t *i = D (d);
         bool ismain = !istest && i->kind == n_fn && i->mod == root
                       && !strcmp (textof (i->name), "main") && !i->impl;
-        node_t test = istest && i->kind == n_fn ? attrof (i->attrs, name) : 0;
+        node_t test = istest && i->kind == n_fn && isours (d)
+                          ? attrof (i->attrs, name)
+                          : 0;
 
         if (ismain || test)
         {

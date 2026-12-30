@@ -125,7 +125,7 @@ fn owned() {
 
 ## Libraries
 
-All programs are linked with the library for C. Name others in `package.lem`:
+All programs are linked with the library for C. Name others in `cask.lem`:
 
 ```text
 link = z m

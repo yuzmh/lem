@@ -107,6 +107,6 @@ fn dots() {
 
 Try the plain loop first. LLVM makes vectors of many of them alone, and
 [`#[vectorize]`](attributes.md#speed) asks for it. Longer vectors need a processor that has them:
-`-a native`, or `cpu = native` in [`package.lem`](../tool/package.md#profiles).
+`-a native`, or `cpu = native` in [`cask.lem`](../tool/package.md#profiles).
 
 The [feature](features.md) `simd` turns all of this off.

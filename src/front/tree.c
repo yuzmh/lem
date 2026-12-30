@@ -6,11 +6,15 @@
 #include "lem.h"
 #include <string.h>
 
+#ifdef __SANITIZE_ADDRESS__
+#include <sanitizer/asan_interface.h>
+#endif
+
 __typeof__ (nodes) nodes;
 __typeof__ (lists) lists;
 
 /* The fields of each kind of tree, as in `treekinds`.  */
-static const char *const shapes[] = { "____",
+static const char *const shapes[] = { "",
 #define x(name, fields) fields,
                                       treekinds (x)
 #undef x
@@ -31,15 +35,47 @@ listof (const uint32_t *at, uint32_t n)
     return l;
 }
 
+/* Return a new tree of KIND, which has no parts yet.  */
+static node_t
+newnode (uint8_t kind)
+{
+    static uint8_t sizes[sizeof shapes / sizeof *shapes];
+
+    if (!sizes[n_name])
+        for (size_t i = 0; i < sizeof sizes; i++)
+            sizes[i] = 2 + strlen (shapes[i]);
+
+    node_t n = nodes.n;
+
+#ifdef __SANITIZE_ADDRESS__
+    /* This finds uses of fields that a tree does not have.  */
+    n = (n + 7) & ~7u;
+    nodes.n = n + 8;
+    ASAN_POISON_MEMORY_REGION (nodes.at + n + sizes[kind],
+                               (8 - sizes[kind]) * sizeof *nodes.at);
+#else
+    nodes.n += sizes[kind];
+#endif
+
+    return n;
+}
+
 node_t
 addnode (uint8_t kind, uint8_t op, uint32_t pos, uint32_t a, uint32_t b,
          uint32_t c, uint32_t d)
 {
-    nodes.at[nodes.n] = (tree_t){
-        .kind = kind, .op = op, .pos = pos, .a = a, .b = b, .c = c, .d = d
-    };
+    const uint32_t fields[] = { a, b, c, d };
+    node_t n = newnode (kind);
+    tree_t *x = N (n);
 
-    return nodes.n++;
+    x->kind = kind;
+    x->op = op;
+    x->pos = pos;
+
+    for (uint32_t i = 0; i < 4 && shapes[kind][i]; i++)
+        (&x->a)[i] = fields[i];
+
+    return n;
 }
 
 /* Copies.  */
@@ -50,34 +86,41 @@ copytree (node_t n, uint32_t mark, node_t (*splice) (sym_t, void *), void *data)
     if (!n)
         return 0;
 
-    tree_t t = *N (n);
-    uint32_t *fields[] = { &t.a, &t.b, &t.c, &t.d };
+    const tree_t *old = N (n);
+    const char *shape = shapes[old->kind];
+    uint32_t fields[5];
 
-    if (t.kind == n_splice)
-        return copytree (splice (t.a, data), 0, splice, data);
+    if (old->kind == n_splice)
+        return copytree (splice (old->a, data), 0, splice, data);
 
-    /* Names that come from an argument already know where they are from.  */
-    if (mark && (t.kind == n_name || t.kind == n_bind))
-        t.extra = mark;
-
-    for (int i = 0; i < 4; i++)
+    for (uint32_t i = 0; shape[i]; i++)
     {
-        char shape = shapes[t.kind][i];
+        uint32_t x = (&old->a)[i];
 
-        if (shape == 'n')
-            *fields[i] = copytree (*fields[i], mark, splice, data);
-        else if (shape == 'l' && *fields[i])
+        if (shape[i] == 'n')
+            x = copytree (x, mark, splice, data);
+        else if (shape[i] == 'l' && x)
         {
             nums_t copy = { 0 };
 
-            each (x, *fields[i]) push (&copy, copytree (x, mark, splice, data));
+            each (y, x) push (&copy, copytree (y, mark, splice, data));
 
-            *fields[i] = listof (copy.at, copy.n);
+            x = listof (copy.at, copy.n);
             vecdrop (&copy);
         }
+
+        fields[i] = x;
     }
 
-    nodes.at[nodes.n] = t;
+    node_t to = newnode (old->kind);
+    tree_t *new = N (to);
 
-    return nodes.n++;
+    memcpy (new, old, offsetof (tree_t, a));
+    memcpy (&new->a, fields, strlen (shape) * sizeof *fields);
+
+    /* Names that come from an argument already know where they are from.  */
+    if (mark && (old->kind == n_name || old->kind == n_bind))
+        new->mark = mark;
+
+    return to;
 }

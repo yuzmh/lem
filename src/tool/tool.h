@@ -8,7 +8,7 @@
 
 #include "lem.h"
 
-/* A package that this one needs.  */
+/* A cask that this one needs.  */
 struct depend
 {
     const char *name, *from; /* A folder, or the address of a repository.  */
@@ -24,8 +24,8 @@ struct profile
     const char *cpu;
 };
 
-/* What a file package.lem says.  */
-struct package
+/* What a file cask.lem says.  */
+struct cask
 {
     const char *folder;
     const char *name, *version;
@@ -33,41 +33,41 @@ struct package
     nums_t libraries;
     feats_t feats;
     vec (struct depend) depends;
-    struct profile profiles[l_aggressive + 1];
+    struct profile profiles[l_max + 1];
 };
 
-typedef struct package package_t;
+typedef struct cask cask_t;
 
 /* The folder for all that can be made again, and the one for programs.  */
 #define hidden ".lem"
 #define outside "out"
 
 /* The names of the profiles, in the order of `enum level`.  */
-extern const char *const levels[l_aggressive + 1];
+extern const char *const levels[l_max + 1];
 
 /* Return the number of TEXT in the N texts at NAMES, or -1.  */
 int oneof (const char *text, const char *const *names, int n);
 
-/* Return the file package.lem in FOLDER.  */
-package_t readpackage (const char *folder);
+/* Return the file cask.lem in FOLDER.  */
+cask_t readcask (const char *folder);
 
-/* Add all packages that P needs, and those that these need.  With ISNEW, the
-   newest commits are taken, and not those of package.lock.  */
-void adddepends (const package_t *p, bool isnew);
+/* Add all casks that P needs, and those that these need.  With ISNEW, the
+   newest commits are taken, and not those of cask.lock.  */
+void adddepends (const cask_t *p, bool isnew);
 
 /* Return the folder with the repository of D, which is read from the net if it
    is not there.  */
 const char *fetch (const struct depend *d, bool isnew);
 
-/* Read and write package.lock.  */
+/* Read and write cask.lock.  */
 void openlock (void);
 void closelock (void);
 
-/* Print the packages that P needs, each behind the one that needs it.  */
-void printtree (const package_t *p, int depth);
+/* Print the casks that P needs, each behind the one that needs it.  */
+void printtree (const cask_t *p, int depth);
 
-/* Make a package called NAME in FOLDER.  */
-void newpackage (const char *folder, const char *name, bool islibrary);
+/* Make a cask called NAME in FOLDER.  */
+void newcask (const char *folder, const char *name, bool islibrary);
 
 /* Return whether the build at PATH is there, and nothing that it was made of
    has changed.  SAVESTATE remembers the files of this build.  */
@@ -78,6 +78,9 @@ void savestate (const char *path);
    them failed.  */
 bool runtests (const char *path, const nums_t *tests);
 bool runbenches (const char *path, const nums_t *benches);
+
+/* Read the files in the folder `test`, which know the cask ROOT as NAME.  */
+void loadtests (const char *name, decl_t root, feats_t feats);
 
 /* Check all declarations that are there, and return the functions that the
    program begins with.  */

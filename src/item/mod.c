@@ -1,4 +1,4 @@
-/* module.c - Modules, and the declarations in them.
+/* mod.c - Modules, and the declarations in them.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT
@@ -31,7 +31,7 @@ adddecl (decl_t mod, node_t n, sym_t name)
                            .name = name,
                            .node = n,
                            .mod = mod,
-                           .attrs = n ? N (n)->extra : 0 };
+                           .attrs = n ? N (n)->attrs : 0 };
 
     return d;
 }
@@ -108,6 +108,7 @@ rootadd (const char *name, const char *folder, feats_t feats)
 
     D (d)->folder = folder;
     D (d)->feats = feats;
+    D (d)->isextern = true;
     *mapat (&roots, symof (name)) = d;
     readmodule (d, print ("%s/lib.em", folder));
 }
@@ -154,11 +155,25 @@ loadall (decl_t d)
     vecdrop (&found);
 }
 
+bool
+isours (decl_t d)
+{
+    d = rootof (D (d)->kind == n_mod && !D (d)->mod ? d : D (d)->mod);
+
+    return !D (d)->isextern;
+}
+
+void
+rootname (const char *name, decl_t d)
+{
+    *mapat (&roots, symof (name)) = d;
+}
+
 decl_t
-load (const char *path, feats_t feats)
+load (const char *path, const char *name, feats_t feats)
 {
     const char *slash = strrchr (path, '/');
-    decl_t d = adddecl (0, 0, 0);
+    decl_t d = adddecl (0, 0, name ? symof (name) : 0);
 
     D (d)->folder = slash ? print ("%.*s", (int)(slash - path), path) : ".";
     D (d)->feats = feats;
@@ -289,7 +304,7 @@ collect (decl_t mod, list_t items)
         const tree_t *x = N (n);
         feats_t feats = D (mod)->feats;
 
-        checkattrs (x->extra);
+        checkattrs (x->attrs);
 
         if (x->kind == n_impl)
             push (&rest, n);
@@ -302,9 +317,9 @@ collect (decl_t mod, list_t items)
                     fail (N (f)->pos, "a function of another language has "
                                       "neither <> nor a body");
 
-                checkattrs (N (f)->extra);
+                checkattrs (N (f)->attrs);
                 D (d)->isextern = true;
-                D (d)->feats = scoped (feats, N (f)->extra);
+                D (d)->feats = scoped (feats, N (f)->attrs);
                 *mapat (&symbols, both (mod, N (f)->a)) = d;
             }
         else if (x->kind == n_mod && !x->a)
@@ -322,7 +337,7 @@ collect (decl_t mod, list_t items)
 
             decl_t d = *at = adddecl (mod, n, name);
 
-            D (d)->feats = scoped (feats, x->extra);
+            D (d)->feats = scoped (feats, x->attrs);
 
             if (x->kind == n_fn || x->kind == n_struct || x->kind == n_enum
                 || x->kind == n_type)

@@ -1,4 +1,4 @@
-/* error.c - Errors, and the time.
+/* err.c - Errors, and the time.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */

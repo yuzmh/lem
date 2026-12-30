@@ -1,4 +1,4 @@
-/* value.c - Values, places and references.
+/* val.c - Values, places and references.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT

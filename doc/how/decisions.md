@@ -53,7 +53,7 @@ each computer. LLD, LLVM and libgit2 are libraries.
 | `O3`   | level 3        |     |   1492 | 2079 |
 
 Version 0.1 used `O2` for fast programs. `O3` takes 16 % longer here, and `lem build` is for
-programs that are used more often than they are built. `-o:minimal` is there for all other builds.
+programs that are used more often than they are built. `-o:min` is there for all other builds.
 
 **64 functions in a unit.** For 2000 functions, optimized with `O2`: 512 take 1.54 s, 256 take 1.14
 s, 128 take 1.14 s and 64 take 0.99 s, which also needs the least memory.
@@ -66,11 +66,11 @@ be left out would cost as much, and could be wrong.
 
 ## Packages
 
-**A format of its own for `package.lem`.** Version 0.1 used attributes in a file of LEM. That needed
+**A format of its own for `cask.lem`.** Version 0.1 used attributes in a file of LEM. That needed
 quotes, brackets and a compiler to read it. Now each line is a key and a value, which any script can
 read and write.
 
-**One line for each package in `package.lock`.** Changes of it are easy to read and to merge.
+**One line for each package in `cask.lock`.** Changes of it are easy to read and to merge.
 
 **The names of profiles are those of Odin.** They say what a build is for, and not only which level
 LLVM gets.

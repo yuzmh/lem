@@ -1,4 +1,4 @@
-/* effect.c - What functions may do, and what their attributes promise.
+/* eff.c - What functions may do, and what their attributes promise.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */

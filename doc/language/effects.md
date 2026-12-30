@@ -118,5 +118,5 @@ Making a pointer and moving it is safe, and only using it is not:
 
 ## Forbidding it
 
-`#![forbid(unsafe)]` at the start of a file, or `forbid = unsafe` in `package.lem`, turns all three
+`#![forbid(unsafe)]` at the start of a file, or `forbid = unsafe` in `cask.lem`, turns all three
 off. Nothing inside can turn them on again, not even a macro. See [Features](features.md).

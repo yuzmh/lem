@@ -1,4 +1,4 @@
-/* operator.c - Operators, and changes of types.
+/* op.c - Operators, and changes of types.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
@@ -130,8 +130,8 @@ val_t
 binary (op_t op, val_t a, val_t b, uint32_t pos)
 {
     static const char *const signs[]
-        = { "+",  "-", "*",  "/", "%",  "&",  "|",  "^",  "<<", ">>", "==",
-            "!=", "<", "<=", ">", ">=", "+%", "-%", "*%", "&&", "||" };
+        = { "+",  "-", "*",  "/", "%",  "&",  "|",  "^",  "<<",  ">>", "==",
+            "!=", "<", "<=", ">", ">=", "+%", "-%", "*%", "<=>", "&&", "||" };
     bool iscompare = op >= o_eq && op <= o_ge;
     bool isshift = op == o_shl || op == o_shr;
 

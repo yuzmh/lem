@@ -1,11 +1,11 @@
 # Packages
 
-A package is a folder with a file `package.lem`. `lem new app` makes one:
+A package is a folder with a file `cask.lem`. `lem new app` makes one:
 
 ```text
 app/
-  package.lem      the configuration, written by people
-  package.lock     exact versions of dependencies, written by lem
+  cask.lem      the configuration, written by people
+  cask.lock     exact versions of dependencies, written by lem
   src/main.em      the program; src/lib.em is what other packages see
   out/PROFILE/app  what a build makes
   .lem/            the cache, a hidden folder; safe to delete
@@ -13,12 +13,12 @@ app/
 ```
 
 `lem init` does the same in the folder where you are. `-l` makes a library, with `src/lib.em` in
-place of `src/main.em`. A package can have both. `package.lock` comes with the first dependency from
+place of `src/main.em`. A package can have both. `cask.lock` comes with the first dependency from
 Git.
 
-Put `package.lem`, `package.lock` and `src/` into Git, and leave out the rest.
+Put `cask.lem`, `cask.lock` and `src/` into Git, and leave out the rest.
 
-## package.lem
+## cask.lem
 
 ```text
 # What this package is.
@@ -31,7 +31,7 @@ forbid = asm
 maths = ../maths
 json = https://example.org/json.git v1.2.0
 
-[speed]
+[fast]
 cpu = native
 ```
 
@@ -52,7 +52,7 @@ These stand at the start of the file, before the first section:
 | ----------------------------- | -------------------------------------------------------- | --------------------- |
 | `name`                        | the name, in small letters, digits and `_`               | an error              |
 | `version`                     | the version of the package                               |                       |
-| `profile`                     | the [profile](profiles.md) of `run` and `test`           | `minimal`             |
+| `profile`                     | the [profile](profiles.md) of `run` and `test`           | `min`             |
 | `link`                        | the [libraries](#libraries) for C                        | only that of C itself |
 | `enable`, `disable`, `forbid` | [features](../language/features.md) of the whole package |                       |
 
@@ -67,7 +67,7 @@ A section with the name of a [profile](profiles.md) changes it for this package:
 | `debug` | `yes` or `no`: information for debuggers. As `-g`.        |
 
 ```text
-[speed]
+[fast]
 cpu = x86-64-v3
 lto = full
 debug = yes
@@ -83,7 +83,7 @@ maths = ../maths
 json = https://example.org/json.git v1.2.0
 ```
 
-- A path is a folder with a package, seen from this `package.lem`.
+- A path is a folder with a package, seen from this `cask.lem`.
 - A URL is a Git repository. The tag, branch or commit to use stands behind it, and has to be there.
 
 The name is what the source calls it. It does not have to be the name that the package has itself:
@@ -100,18 +100,18 @@ one package in the whole program, and packages cannot need each other in a circl
 
 A dependency keeps its own features, but gets your profile. `link` of all packages is joined.
 
-## package.lock
+## cask.lock
 
-A branch or a tag can move. So `package.lock` has the exact commit of each repository, one in a
+A branch or a tag can move. So `cask.lock` has the exact commit of each repository, one in a
 line:
 
 ```text
 json https://example.org/json.git v1.2.0 3f2a9c0d5e8b7714a6c1f09e2b8d4c57a1e60f3b
 ```
 
-These are the name, the URL, what `package.lem` asks for, and the commit. A commit is a hash of all
+These are the name, the URL, what `cask.lem` asks for, and the commit. A commit is a hash of all
 files in it, so everybody builds the same. `lem` writes the file. `lem update` looks for newer
-commits of the tags and branches in `package.lem`, and writes it again.
+commits of the tags and branches in `cask.lem`, and writes it again.
 
 LEM reads repositories itself, with the library libgit2. It is only loaded for this. The sources lie
 in the [cache](cache.md), so a build needs no network after the first one.

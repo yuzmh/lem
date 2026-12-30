@@ -58,5 +58,5 @@ fn floats() {
 - Before you write some, look at [vectors](simd.md) and [atomics](atomics.md). They become the same
   instructions, and work on each processor.
 
-The [feature](features.md) `asm` turns it off, and `forbid = asm` in `package.lem` does so for a
+The [feature](features.md) `asm` turns it off, and `forbid = asm` in `cask.lem` does so for a
 whole package.

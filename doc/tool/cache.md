@@ -6,7 +6,7 @@
 | ----------------------- | ----------------------------------------------- |
 | object files            | LLVM takes most of the time of a build          |
 | answers of proofs       | Z3 is only asked once about a condition         |
-| sources of dependencies | those from Git, at the commit of `package.lock` |
+| sources of dependencies | those from Git, at the commit of `cask.lock` |
 
 The folder can be deleted at any time. The next build is slower then, and makes the same program.
 `lem clean` removes it together with `out/`.

@@ -1,4 +1,4 @@
-/* borrow.c - Checks what references borrow.
+/* loan.c - Checks what references borrow.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */

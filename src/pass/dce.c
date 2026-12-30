@@ -1,4 +1,4 @@
-/* sweep.c - Removes what nobody needs.
+/* dce.c - Removes what nobody needs.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */

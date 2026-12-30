@@ -64,9 +64,9 @@ dump (inst_t i)
             "len",   "make",   "fill", "tag",  "call",  "offset", "check",
             "bound", "assume", "drop", "dead", "quote", "phi" };
     static const char *const ops[]
-        = { "+",  "-",  "*",  "/",  "%",  "&",  "|",  "^",
-            "<<", ">>", "==", "!=", "<",  "<=", ">",  ">=",
-            "+%", "-%", "*%", "&&", "||", "!",  "neg" };
+        = { "+",  "-",  "*",  "/",   "%",  "&",  "|", "^",
+            "<<", ">>", "==", "!=",  "<",  "<=", ">", ">=",
+            "+%", "-%", "*%", "<=>", "&&", "||", "!", "neg" };
     mir_t *m = F (i)->mir;
 
     printf ("fn %s -> %s\n", F (i)->name, typetext (F (i)->result));

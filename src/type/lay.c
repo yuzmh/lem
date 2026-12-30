@@ -1,4 +1,4 @@
-/* layout.c - Where the parts of a type are in memory.
+/* lay.c - Where the parts of a type are in memory.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */

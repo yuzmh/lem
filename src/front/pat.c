@@ -1,4 +1,4 @@
-/* pattern.c - Reads types and patterns.
+/* pat.c - Reads types and patterns.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
@@ -108,6 +108,9 @@ inits (bool ispattern, bool *open)
 
     while (p.now.kind != k_finish)
     {
+        onlywhen (readattrs (false));
+
+        bool isoff = p.isoff;
         uint32_t pos = p.now.pos;
 
         if (ispattern && accept (k_to))
@@ -125,7 +128,10 @@ inits (bool ispattern, bool *open)
         else
             x = addnode (ispattern ? n_bind : n_name, ismut, pos, s, 0, 0, 0);
 
-        push (&p.stack, addnode (n_init, 0, pos, s, x, 0, 0));
+        x = addnode (n_init, 0, pos, s, x, 0, 0);
+
+        if (!isoff)
+            push (&p.stack, x);
 
         if (!accept (k_comma))
             break;

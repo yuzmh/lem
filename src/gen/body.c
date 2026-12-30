@@ -209,7 +209,7 @@ generate (inst_t i)
         M->locals.at[l].isparam = true;
         M->locals.at[l].ismut = N (p)->op;
         push (&g->owned, l);
-        bindname (N (p)->a, N (p)->extra, l);
+        bindname (N (p)->a, 0, l);
     }
 
     /* What callers have made sure of.  */

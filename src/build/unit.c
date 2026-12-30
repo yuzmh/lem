@@ -178,7 +178,7 @@ lookaround (struct job *j)
 void
 divide (nums_t *all, const inst_t *roots, uint32_t n)
 {
-    uint32_t many = options.level > l_minimal ? manyfunctions : fewfunctions;
+    uint32_t many = options.level > l_min ? manyfunctions : fewfunctions;
     decl_t home = 0;
 
     /* These are one text for people.  */
@@ -216,7 +216,7 @@ divide (nums_t *all, const inst_t *roots, uint32_t n)
         struct job *j = w.jobs.at + i;
 
         /* The linker does this better if it optimizes all units.  */
-        if (options.level > l_minimal && !options.lto && w.jobs.n > 1)
+        if (options.level > l_min && !options.lto && w.jobs.n > 1)
             lookaround (j);
 
         sharecalls (&j->own, i + 1);

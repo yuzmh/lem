@@ -16,7 +16,7 @@ lem run
 
 ```text
 hello/
-  package.lem      the name of the package, and its settings
+  cask.lem      the name of the package, and its settings
   src/main.em      the program
   .gitignore       leaves out what lem makes
 ```
@@ -37,7 +37,7 @@ fn main() {
 - `fn main` is where the program begins.
 - `extern "C"` declares what comes from C. The compiler cannot look into it, so each call needs
   `#[unsafe(ffi)]`.
-- `lem run` compiles and starts it. `lem build` makes `out/speed/hello`, which is optimized for
+- `lem run` compiles and starts it. `lem build` makes `out/fast/hello`, which is optimized for
   speed.
 
 More in [The command](tool/index.md) and [C and other languages](language/ffi.md).

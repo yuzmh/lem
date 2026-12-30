@@ -184,6 +184,7 @@ list_t
 readattrs (bool isinner)
 {
     uint32_t start = p.stack.n;
+    bool isoff = false;
 
     while (p.now.kind == k_hash && (p.next.kind == k_not) == isinner)
     {
@@ -210,11 +211,22 @@ readattrs (bool isinner)
 
             list_t args = accept (k_open) ? readvalues (k_close, "`)`") : 0;
 
+            if (!strcmp (textof (s), "when"))
+            {
+                if (countof (args) != 1)
+                    fail (pos, "write `when(condition)`");
+
+                isoff |= !isgiven (itemof (args, 0));
+                continue;
+            }
+
             push (&p.stack, addnode (n_attr, 0, pos, s, args, 0, 0));
         } while (accept (k_comma));
 
         expect (k_right, "`]`");
     }
+
+    p.isoff = isoff;
 
     return since (start);
 }
@@ -369,6 +381,8 @@ members (bool isnamed)
 
     while (p.now.kind != end)
     {
+        list_t attrs = readattrs (false);
+        bool isoff = p.isoff;
         uint32_t pos = p.now.pos;
         bool ispub = accept (k_pub);
         sym_t s = symof (print ("%u", p.stack.n - start));
@@ -379,7 +393,10 @@ members (bool isnamed)
             expect (k_colon, "`:`");
         }
 
-        push (&p.stack, addnode (n_member, ispub, pos, s, readtype (), 0, 0));
+        node_t n = addnode (n_member, ispub, pos, s, readtype (), attrs, 0);
+
+        if (!isoff)
+            push (&p.stack, n);
 
         if (!accept (k_comma))
             break;
@@ -404,7 +421,8 @@ items (bool isinner)
     {
         node_t n = readitem (isinner);
 
-        push (&p.stack, n);
+        if (n)
+            push (&p.stack, n);
     }
 
     nexttoken ();
@@ -445,12 +463,13 @@ import (node_t before)
     return addnode (n_use, 0, pos, n, s, 0, 0);
 }
 
-/* Return an item.  In an impl or a trait there are only functions.  */
+/* Return an item, or 0 if its `when` does not hold.  In an impl or a trait
+   there are only functions.  */
 static node_t
 readitem (bool isinner)
 {
     list_t attrs = readattrs (false);
-    bool ispub = accept (k_pub), isconst = false;
+    bool isoff = p.isoff, ispub = accept (k_pub), isconst = false;
     uint32_t pos = p.now.pos, start = p.stack.n;
     uint8_t kind = p.now.kind;
     node_t n = 0;
@@ -506,6 +525,8 @@ readitem (bool isinner)
 
         while (p.now.kind != k_finish)
         {
+            list_t attrs = readattrs (false);
+            bool isoff = p.isoff;
             uint32_t at = p.now.pos;
             sym_t what = readname ("the name of a variant");
             bool isnamed = p.now.kind == k_begin;
@@ -517,8 +538,10 @@ readitem (bool isinner)
             else if (accept (k_set))
                 number = readexpr ();
 
-            push (&p.stack,
-                  addnode (n_variant, isnamed, at, what, l, number, 0));
+            node_t x = addnode (n_variant, isnamed, at, what, l, number, attrs);
+
+            if (!isoff)
+                push (&p.stack, x);
 
             if (!accept (k_comma))
                 break;
@@ -607,9 +630,9 @@ readitem (bool isinner)
     }
 
     N (n)->ispub = ispub;
-    N (n)->extra = attrs;
+    N (n)->attrs = attrs;
 
-    return n;
+    return isoff ? 0 : n;
 }
 
 list_t
@@ -626,12 +649,18 @@ parse (uint32_t f, list_t *attrs)
     nexttoken ();
     *attrs = readattrs (true);
 
+    bool isoff = p.isoff;
+
     while (p.now.kind != k_end)
     {
         node_t n = readitem (false);
 
-        push (&p.stack, n);
+        if (n)
+            push (&p.stack, n);
     }
+
+    if (isoff)
+        p.stack.n = 0;
 
     return since (0);
 }

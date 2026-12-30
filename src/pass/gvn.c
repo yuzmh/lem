@@ -1,4 +1,4 @@
-/* value.c - Finds values that are known, or were computed before.
+/* gvn.c - Finds values that are known, or were computed before.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT

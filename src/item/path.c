@@ -1,4 +1,4 @@
-/* resolve.c - What paths and types mean.
+/* path.c - What paths and types mean.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
@@ -50,7 +50,7 @@ pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
 {
     const tree_t *x = N (n);
     /* A name that a macro wrote means what it does where the macro is.  */
-    decl_t mod = x->extra ? D (expansions.at[x->extra].macro)->mod : e->mod;
+    decl_t mod = x->mark ? D (expansions.at[x->mark].macro)->mod : e->mod;
 
     *rest = 0;
 

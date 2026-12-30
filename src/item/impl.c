@@ -95,7 +95,7 @@ addimpl (decl_t mod, node_t n)
         }
     }
 
-    if (!trait && (d ? D (d)->mod != mod : D (rootof (mod))->name != 0))
+    if (!trait && (d ? D (d)->mod != mod : D (rootof (mod))->isextern))
         fail (pos, "this impl belongs into the module of the type");
 
     /* What the impl leaves out comes from the trait.  */

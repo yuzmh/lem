@@ -1,11 +1,11 @@
-/* fetch.c - Packages from Git repositories, and the file package.lock.
+/* git.c - Casks from Git repositories, and the file cask.lock.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   A line of package.lock is `name address version commit`.  A commit is a hash
+   A line of cask.lock is `name address version commit`.  A commit is a hash
    of all files, so it says exactly what is built.  libgit2 is only loaded when
-   a package is not there yet.  */
+   a cask is not there yet.  */
 
 #include "tool/tool.h"
 #include <dlfcn.h>
@@ -15,7 +15,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#define lockpath "package.lock"
+#define lockpath "cask.lock"
 
 struct lock
 {
@@ -122,7 +122,7 @@ start (void)
         git.library = dlopen (print ("libgit2.so.1.%d", i), RTLD_NOW);
 
     if (!git.library)
-        die ("packages from Git need libgit2, which is not there");
+        die ("casks from Git need libgit2, which is not there");
 
 #define x(name)                                                                \
     git.name = (__typeof__ (git.name))dlsym (git.library, "git_" #name);       \
@@ -197,7 +197,7 @@ fetch (const struct depend *d, bool isnew)
     if (l && (!isnew || l->isused))
     {
         const char *folder
-            = print (hidden "/package/%s-%.16s", d->name, l->commit);
+            = print (hidden "/cask/%s-%.16s", d->name, l->commit);
 
         l->isused = true;
 
@@ -205,14 +205,14 @@ fetch (const struct depend *d, bool isnew)
             return folder;
     }
 
-    const char *new = print (hidden "/package/%s.%d", d->name, getpid ());
+    const char *new = print (hidden "/cask/%s.%d", d->name, getpid ());
 
-    makefolder (hidden "/package");
+    makefolder (hidden "/cask");
     removefolder (new);
 
     bool isknown = l && !isnew;
     const char *commit = download (d, isknown ? l->commit : d->want, new);
-    const char *folder = print (hidden "/package/%s-%.16s", d->name, commit);
+    const char *folder = print (hidden "/cask/%s-%.16s", d->name, commit);
 
     if (isknown && strcmp (commit, l->commit))
         fail (d->pos, "`%s` is not what " lockpath " says", d->name);

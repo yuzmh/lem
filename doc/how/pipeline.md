@@ -143,7 +143,7 @@ each function, and none follows from another.
 | `src/mir`   | blocks, dominators, and MIR as text                   |
 | `src/check` | owners and borrows, conditions, and effects           |
 | `src/pass`  | passes that make MIR smaller and faster               |
-| `src/eval`  | runs MIR, for constants and macros                    |
+| `src/mir`  | runs MIR, for constants and macros                    |
 | `src/build` | units, keys, the cache and threads                    |
 | `src/emit`  | LLVM and LLD. The only C++, and a library of its own. |
 | `src/tool`  | the commands, packages and tests                      |

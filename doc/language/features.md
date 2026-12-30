@@ -42,7 +42,7 @@ fn features() {
 ```
 
 `#![...]` with a `!` is for what is around it: a file, a module or a block. `#[...]` is for the item
-or the expression behind it. For the whole package, `package.lem` has the keys [`enable`, `disable`
+or the expression behind it. For the whole package, `cask.lem` has the keys [`enable`, `disable`
 and `forbid`](../tool/package.md#keys).
 
 ## Forbidden is forbidden
@@ -60,4 +60,4 @@ What is forbidden stays so in all code that comes from elsewhere:
 fn sneaky() {}
 ```
 
-A dependency has its own `package.lem`, so what you forbid does not reach into it.
+A dependency has its own `cask.lem`, so what you forbid does not reach into it.

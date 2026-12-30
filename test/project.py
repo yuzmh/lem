@@ -1,4 +1,4 @@
-"""project.py - Tests the command `lem` on projects: modules, packages and the cache.
+"""project.py - Tests the command `lem` on projects: modules, casks and the cache.
 
 Part of the LEM project, under the MIT License.
 SPDX-License-Identifier: MIT
@@ -42,11 +42,11 @@ run("first", "run")
 run("first", "test")
 run("first", "check")
 
-# Modules, privacy, and a package of its own.
-write("maths/package.lem", "name = maths\nversion = 0.1.0\n")
+# Modules, privacy, and a cask of its own.
+write("maths/cask.lem", "name = maths\nversion = 0.1.0\n")
 write("maths/src/lib.em", "pub fn one() -> i32 { 1 }\nfn hidden() {}\n")
 write("maths/src/area.em", "pub fn of(w: i32, h: i32) -> i32 { w * h }\n")
-write("app/package.lem", "name = app\n[depend]\nmaths = ../maths  # near\n")
+write("app/cask.lem", "name = app\n[depend]\nmaths = ../maths  # near\n")
 main = """use maths::area;
 use tools::twice;
 
@@ -55,14 +55,14 @@ fn main() -> i32 { area::of(3, 2) + maths::one() + twice(%d) }
 write("app/src/main.em", main % 4)
 write("app/src/tools.em", "pub fn twice(x: i32) -> i32 { x * 2 }\nfn own() {}\n")
 run("app", "run", code=15)
-run("app", "run", "-o:speed", code=15)
+run("app", "run", "-o:fast", code=15)
 
 # Changes are seen, wherever they are.
 write("app/src/main.em", main % 5)
 run("app", "run", code=17)
 write("maths/src/area.em", "pub fn of(w: i32, h: i32) -> i32 { w * h + 1 }\n")
 run("app", "run", code=18)
-run("app", "run", "-o:speed", code=18)
+run("app", "run", "-o:fast", code=18)
 write("app/src/tools.em", "pub fn twice(x: i32) -> i32 { x * 3 }\nfn own() {}\n")
 run("app", "run", code=23)
 run("app", "run", code=23)
@@ -83,27 +83,27 @@ write("app/src/main.em", "use nowhere::x;\nfn main() {}\n")
 assert "nowhere" in run("app", "check", code=1)
 
 # What the manifest forbids is forbidden in all files.
-write("app/package.lem", "name = app\nforbid = mem\n")
+write("app/cask.lem", "name = app\nforbid = mem\n")
 write("app/src/main.em", "#![enable(mem)]\nfn main() {}\n")
 assert "forbidden" in run("app", "check", code=1)
 
-# Mistakes in the file of a package.
+# Mistakes in the file of a cask.
 for text, what in {
     "name = app\nnam = x\n": "no key `nam`",
     "name = 1x\n": "small letters",
     "version = 1\n": "needs a `name`",
     "name = app\n[what]\n": "no section",
     "name = app\nenable = f17\n": "no feature",
-    "name = app\n[speed]\nlto = much\n": "thin",
+    "name = app\n[fast]\nlto = much\n": "thin",
     "name = app\nprofile\n": "key = value",
 }.items():
-    write("app/package.lem", text)
+    write("app/cask.lem", text)
     assert what in run("app", "check", code=1), text
 
-# A package from Git, with a lock.
+# A cask from Git, with a lock.
 if shutil.which("git"):
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", "json"]
-    write("json/package.lem", "name = json\nversion = 1.0.0\n")
+    write("json/cask.lem", "name = json\nversion = 1.0.0\n")
     write("json/src/lib.em", "pub fn value() -> i32 { 1 }\n")
 
     def commit(*tag):
@@ -116,22 +116,27 @@ if shutil.which("git"):
     subprocess.run([*git, "init", "-qb", "main"], check=True)
     commit("v1")
     address = "file://" + os.path.abspath("json")
-    write("app/package.lem", f"name = app\n[depend]\njson = {address} main\n")
+    write("app/cask.lem", f"name = app\n[depend]\njson = {address} main\n")
     write("app/src/main.em", "fn main() -> i32 { json::value() }\n")
     run("app", "run", code=1)
-    lock = open("app/package.lock").read()
+    lock = open("app/cask.lock").read()
     write("json/src/lib.em", "pub fn value() -> i32 { 2 }\n")
     commit()
     run("app", "clean")
     run("app", "run", code=1)
-    assert lock == open("app/package.lock").read(), "the lock has changed"
+    assert lock == open("app/cask.lock").read(), "the lock has changed"
     run("app", "update")
     run("app", "run", code=2)
-    write("app/package.lem", f"name = app\n[depend]\njson = {address} v1\n")
+    write("app/cask.lem", f"name = app\n[depend]\njson = {address} v1\n")
     run("app", "run", code=1)
     assert "json 1.0.0" in run("app", "tree")
-    write("app/package.lem", f"name = app\n[depend]\njson = {address} v9\n")
+    write("app/cask.lem", f"name = app\n[depend]\njson = {address} v9\n")
     assert "cannot get" in run("app", "check", code=1)
+
+# Tests in a folder of their own.
+run(".", "new", "both", "-l")
+out = run("both", "test")
+assert "test/all::doubles" in out and "2 passed" in out, out
 
 # Wrong uses of the command.
 run(".", "nothing", code=1)

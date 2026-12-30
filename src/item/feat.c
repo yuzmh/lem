@@ -1,4 +1,4 @@
-/* feature.c - Features and attributes.
+/* feat.c - Features and attributes.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */

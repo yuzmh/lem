@@ -18,7 +18,7 @@ import time
 
 here = os.path.dirname(os.path.abspath(__file__))
 lem = os.path.abspath(sys.argv[1])
-fast = os.environ.get("LEM_PROFILE", "speed")
+fast = os.environ.get("LEM_PROFILE", "fast")
 what = sys.argv[2:] or ["run", "build"]
 folder = tempfile.TemporaryDirectory()
 os.chdir(folder.name)
@@ -45,7 +45,7 @@ def fresh(args):
 
 
 def commands(name, isfast):
-    level = [f"-o:{fast}"] if isfast else ["-o:minimal"]
+    level = [f"-o:{fast}"] if isfast else ["-o:min"]
 
     return {
         "lem": [lem, "build", *level, "-p", "x.lem", f"{name}.em"],
@@ -56,7 +56,7 @@ def commands(name, isfast):
 
 
 def run():
-    print("ms of the program with -o:speed, -O3 and opt-level=3, and its KB without symbols\n")
+    print("ms of the program with -o:fast, -O3 and opt-level=3, and its KB without symbols\n")
     print(f"{'':8}" + "".join(f"{x:>18}" for x in ("lem", "clang", "rustc")))
 
     for name in "sieve", "matrix", "bodies":

@@ -37,11 +37,11 @@ gdb out/none/app
 ```
 
 Take `-o:none` with it, or the optimizer removes variables and changes the order of lines. To find
-where a fast program spends its time, use `-g` with `-o:speed` and `perf`:
+where a fast program spends its time, use `-g` with `-o:fast` and `perf`:
 
 ```sh
 lem build -g
-perf record out/speed/app
+perf record out/fast/app
 perf report
 ```
 

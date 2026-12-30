@@ -1,4 +1,4 @@
-/* own.h - What own.c and borrow.c share.
+/* own.h - What own.c and loan.c share.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */

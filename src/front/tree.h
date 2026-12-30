@@ -97,6 +97,7 @@ enum token
     k_addw,
     k_subw,
     k_mulw,
+    k_cmp,
     k_both,
     k_either,
     k_not,
@@ -154,6 +155,7 @@ enum op
     o_addw, /* These three wrap.  */
     o_subw,
     o_mulw,
+    o_cmp, /* Which of both is less, as an Ordering.  */
     o_both,
     o_either,
     o_not,
@@ -162,71 +164,74 @@ enum op
 
 typedef enum op op_t;
 
-/* The kinds of trees, with what the fields A to D are: a tree (n), a list of
-   trees (l), or something else (_).  */
-#define treekinds(x)                                                           \
-    x (int, "____")     /* a place in `ints`, the type behind it */            \
-    x (float, "____")   /* the text, the type */                               \
-    x (text, "____")    /* the text */                                         \
-    x (bool, "____")    /* 0 or 1 */                                           \
-    x (name, "_ln_")    /* the name, arguments <>, the path before it */       \
-    x (un, "n___")      /* op */                                               \
-    x (bin, "nn__")     /* op */                                               \
-    x (set, "nn__")     /* op 0, or an operator plus 1 */                      \
-    x (ref, "n___")     /* op is 1 for &mut; as a type, too */                 \
-    x (deref, "n___")                                                          \
-    x (cast, "nn__")                                                           \
-    x (call, "nl__")                                                           \
+/* The kinds of trees, with what their fields are: a tree (n), a list of trees
+   (l), or something else (_).  A tree has no memory for others.  */
+#define treekinds(x)                                                             \
+    x (int, "__")       /* a place in `ints`, the type behind it */            \
+    x (float, "__")     /* the text, the type */                               \
+    x (text, "_")       /* the text */                                         \
+    x (bool, "_")       /* 0 or 1 */                                           \
+    x (name, "_ln_")    /* the name, arguments <>, the path before it, mark */ \
+    x (un, "n")         /* op */                                               \
+    x (bin, "nn")       /* op */                                               \
+    x (set, "nn")       /* op 0, or an operator plus 1 */                      \
+    x (ref, "n")        /* op is 1 for &mut; as a type, too */                 \
+    x (deref, "n")                                                             \
+    x (cast, "nn")                                                             \
+    x (call, "nl")                                                             \
     x (method, "n_ll")  /* object, name, arguments, arguments <> */            \
-    x (field, "n___")   /* object, name */                                     \
-    x (index, "nn__")                                                          \
-    x (try, "n___")                                                            \
-    x (range, "nn__")   /* op is 1 with the end */                             \
-    x (new, "nl__")     /* path, list of init */                               \
-    x (init, "_n__")    /* name, value or pattern */                           \
-    x (tuple, "l___")   /* also a type and a pattern */                        \
-    x (array, "l___")                                                          \
-    x (repeat, "nn__")  /* also the type [T; N] */                             \
+    x (field, "n_")     /* object, name */                                     \
+    x (index, "nn")                                                            \
+    x (try, "n")                                                               \
+    x (range, "nn")     /* op is 1 with the end */                             \
+    x (new, "nl")       /* path, list of init */                               \
+    x (init, "_n")      /* name, value or pattern */                           \
+    x (tuple, "l")      /* also a type and a pattern */                        \
+    x (array, "l")                                                             \
+    x (repeat, "nn")    /* also the type [T; N] */                             \
     x (block, "lnl_")   /* statements, last value, attributes, its end */      \
-    x (if, "nnn_")                                                             \
-    x (is, "nn__")      /* let pattern = value, as a condition */              \
-    x (while, "nn__")                                                          \
-    x (loop, "n___")                                                           \
-    x (for, "nnn_")     /* pattern, values, body */                            \
-    x (match, "nl__")                                                          \
-    x (arm, "nnn_")     /* pattern, condition, value */                        \
-    x (break, "n___")                                                          \
-    x (continue, "____")                                                       \
-    x (return, "n___")                                                         \
-    x (macro, "nl__")   /* name!(arguments) */                                 \
-    x (quote, "n___")                                                          \
-    x (splice, "n___")  /* $name */                                            \
-    x (with, "ln__")    /* attributes, tree */                                 \
-    x (let, "nnn_")     /* pattern, type, value */                             \
-    x (do, "n___")      /* an expression as a statement */                     \
-    x (any, "____")     /* the pattern _ */                                    \
-    x (bind, "____")    /* a pattern that is a name; op is 1 for mut */        \
-    x (part, "nl__")    /* a pattern: variant (patterns) */                    \
-    x (fields, "nl__")  /* a pattern: path { list of init }; op is 1 for .. */ \
-    x (alt, "l___")     /* a pattern: a | b */                                 \
-    x (ptr, "n___")     /* the type *const T, or *mut T if op is 1 */          \
-    x (slice, "n___")   /* the type [T] */                                     \
-    x (attr, "_l__")    /* name, arguments */                                  \
-    x (fn, "_llt")      /* name, <>, parameters, [result, body] */             \
-    x (param, "_n__")   /* name, type; op is 1 for mut */                      \
-    x (generic, "_ln_") /* name, bounds, type of a value */                    \
-    x (struct, "_ll_")  /* name, <>, members */                                \
-    x (member, "_n__")  /* name, type; op is 1 for pub */                      \
-    x (enum, "_ll_")    /* name, <>, variants */                               \
-    x (variant, "_ln_") /* name, members, number; op is 1 with names */        \
-    x (impl, "nnl_")    /* type, trait, functions */                           \
-    x (trait, "_ll_")   /* name, <>, functions */                              \
-    x (type, "_lnn")    /* name, <>, type, condition */                        \
-    x (const, "_nn_")   /* name, type, value */                                \
-    x (static, "_nn_")                                                         \
-    x (use, "n___")     /* path, new name */                                   \
-    x (mod, "_l__")     /* name, items */                                      \
-    x (extern, "l___")
+    x (if, "nnn")                                                              \
+    x (is, "nn")        /* let pattern = value, as a condition */              \
+    x (while, "nn")                                                            \
+    x (loop, "n")                                                              \
+    x (for, "nnn")      /* pattern, values, body */                            \
+    x (match, "nl")                                                            \
+    x (arm, "nnn")      /* pattern, condition, value */                        \
+    x (break, "n")                                                             \
+    x (continue, "")                                                           \
+    x (return, "n")                                                            \
+    x (macro, "nl")     /* name!(arguments) */                                 \
+    x (quote, "n")                                                             \
+    x (splice, "_")     /* $name */                                            \
+    x (with, "ln")      /* attributes, tree */                                 \
+    x (let, "nnn")      /* pattern, type, value */                             \
+    x (do, "n")         /* an expression as a statement */                     \
+    x (any, "")         /* the pattern _ */                                    \
+    x (bind, "___m")    /* a pattern that is a name; op is 1 for mut */        \
+    x (part, "nl")      /* a pattern: variant (patterns) */                    \
+    x (fields, "nl")    /* a pattern: path { list of init }; op is 1 for .. */ \
+    x (alt, "l")        /* a pattern: a | b */                                 \
+    x (ptr, "n")        /* the type *const T, or *mut T if op is 1 */          \
+    x (slice, "n")      /* the type [T] */                                     \
+    x (attr, "_l")      /* name, arguments */                                  \
+    x (param, "_n")     /* name, type; op is 1 for mut */                      \
+    x (generic, "_ln")  /* name, bounds, type of a value */                    \
+    x (member, "_nl")   /* name, type, attributes; op is 1 for pub */          \
+    x (variant, "_lnl") /* name, members, number, attributes; op is 1 with     \
+                           names */                                            \
+                                                                               \
+    /* Items, whose last field has their attributes.  */                       \
+    x (fn, "_llt_")     /* name, <>, parameters, [result, body] */             \
+    x (struct, "_ll__") /* name, <>, members */                                \
+    x (enum, "_ll__")   /* name, <>, variants */                               \
+    x (impl, "nnl__")   /* type, trait, functions */                           \
+    x (trait, "_ll__")  /* name, <>, functions */                              \
+    x (type, "_lnn_")   /* name, <>, type, condition */                        \
+    x (const, "_nn__")  /* name, type, value */                                \
+    x (static, "_nn__")                                                        \
+    x (use, "n____")    /* path, new name */                                   \
+    x (mod, "_l___")    /* name, items */                                      \
+    x (extern, "l____")
 
 enum tree
 {
@@ -236,20 +241,31 @@ enum tree
 #undef x
 };
 
+/* A tree.  It takes 8 bytes, and 4 for each field that its kind has, and stands
+   behind its parts: so a walk mostly reads what is in the cache already.  */
 struct node
 {
     uint8_t kind, op;
-    bool ispub, ismacro, isconst;
+    bool ispub : 1, ismacro : 1, isconst : 1;
     uint32_t pos;
-    uint32_t a, b, c, d;
-    /* For names, the expansion of a macro that they come from.  For items, the
-       list of their attributes.  */
-    uint32_t extra;
+    uint32_t a, b, c;
+
+    union
+    {
+        uint32_t d;
+        uint32_t mark; /* Of a name: the expansion that it comes from.  */
+    };
+
+    uint32_t attrs; /* Of an item.  */
 };
 
 typedef struct node tree_t;
 
-extern table (tree_t) nodes;
+/* Trees are numbers of words in this table.  */
+extern table (uint32_t) nodes;
+
+#define N(n) ((tree_t *)(void *)(nodes.at + (n)))
+
 extern table (uint32_t) lists;
 
 #define countof(list) (lists.at[list])

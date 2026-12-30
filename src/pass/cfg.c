@@ -1,4 +1,4 @@
-/* join.c - Makes one block of those that always follow one another.
+/* cfg.c - Makes one block of those that always follow one another.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */

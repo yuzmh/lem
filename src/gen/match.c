@@ -244,7 +244,7 @@ test (node_t n, uint32_t place, uint32_t no)
         {
             node_t name = addnode (n_name, 0, x->pos, x->a, 0, 0, 0);
 
-            N (name)->extra = x->extra;
+            N (name)->mark = x->mark;
             only (binary (o_eq, v, exprto (name, of), x->pos), no);
         }
         else
@@ -329,7 +329,7 @@ bindto (node_t n, uint32_t place, bool ismoved, int mode)
             storeto (placeof (to), v, x->pos);
             g->m->locals.at[to].name = x->a;
             g->m->locals.at[to].ismut = x->op;
-            bindname (x->a, x->extra, to);
+            bindname (x->a, x->mark, to);
         }
         else if (ismoved && layout (t)->isdrop)
             put (s_drop, n ? x->pos : 0)->place = place;

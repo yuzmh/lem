@@ -26,7 +26,7 @@ lem test              # all of the package
 lem test file.em      # those of one file and its modules
 lem test -f half      # only those with `half` in their name
 lem test -k           # all, also after one has failed
-lem test -o:speed     # optimized, as a build is
+lem test -o:fast     # optimized, as a build is
 ```
 
 ```text
@@ -83,7 +83,7 @@ fn small() {
 
 ```sh
 lem bench
-lem bench -f sums -o:aggressive
+lem bench -f sums -o:max
 ```
 
 The optimizer removes work whose result nobody uses, so use it, as this `assert!` does. Compare two

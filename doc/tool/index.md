@@ -25,7 +25,7 @@ lem new hello
 cd hello
 lem r
 lem t -f parse
-lem b -o:aggressive
+lem b -o:max
 lem run tool.em -- first second
 ```
 
@@ -55,7 +55,7 @@ the next argument.
 | `-w`                            | makes errors of warnings                                     |
 | `-l`                            | with `new` and `init`: makes a library                       |
 
-A flag wins over `package.lem`, and `package.lem` over what a profile says.
+A flag wins over `cask.lem`, and `cask.lem` over what a profile says.
 
 ## What to build
 

@@ -20,17 +20,17 @@ static const struct command
 {
     const char *name, *usage, *what, *flags;
 } commands[] = {
-    { "new", "NAME", "make a package", "lq" },
-    { "init", "", "make a package in this folder", "lq" },
-    { "build", "[FILE]", "build a package, or one file", "oplabdgjctvqwm" },
+    { "new", "NAME", "make a cask", "lq" },
+    { "init", "", "make a cask in this folder", "lq" },
+    { "build", "[FILE]", "build a cask, or one file", "oplabdgjctvqwm" },
     { "run", "[FILE] [-- ARGUMENTS]", "build and run it", "oplabdgjctvqw" },
     { "check", "[FILE]", "only look for errors", "djctvqwm" },
     { "test", "[FILE]", "run the functions with #[test]", "olabdgjctvqwf" },
     { "bench", "[FILE]", "measure the functions with #[bench]",
       "oladgjctvqwf" },
     { "clean", "", "remove " outside " and " hidden, "q" },
-    { "update", "", "take the newest versions of packages from Git", "q" },
-    { "tree", "", "show the packages that this one needs", "q" },
+    { "update", "", "take the newest versions of casks from Git", "q" },
+    { "tree", "", "show the casks that this one needs", "q" },
     { "version", "", "print the version", "" },
     { "help", "[COMMAND]", "explain a command", "" },
 };
@@ -40,7 +40,7 @@ static const struct flag
     char letter;
     const char *usage, *what;
 } flags[] = {
-    { 'o', "-o:PROFILE", "none, minimal, size, speed or aggressive" },
+    { 'o', "-o:PROFILE", "none, min, size, fast or max" },
     { 'p', "-p PATH", "where the result goes" },
     { 'l', "-l:LTO", "none, thin or full: what the linker optimizes" },
     { 'a', "-a CPU", "the processor, such as native or x86-64-v3" },
@@ -101,17 +101,17 @@ runprogram (const char *path)
     die ("cannot run %s: %s", path, strerror (errno));
 }
 
-/* Take what the package P and the command line say of the options.  */
+/* Take what the cask P and the command line say of the options.  */
 static void
-setoptions (const package_t *x)
+setoptions (const cask_t *x)
 {
-    int usual = is ("build") || is ("bench") ? l_speed
+    int usual = is ("build") || is ("bench") ? l_fast
                 : x && x->level >= 0         ? x->level
-                                             : l_minimal;
-    static const struct profile plain[l_aggressive + 1]
+                                             : l_min;
+    static const struct profile plain[l_max + 1]
         = { [l_size] = { .lto = lto_thin },
-            [l_speed] = { .lto = lto_thin },
-            [l_aggressive] = { .lto = lto_full, .cpu = "native" } };
+            [l_fast] = { .lto = lto_thin },
+            [l_max] = { .lto = lto_full, .cpu = "native" } };
 
     options.level = p.level >= 0 ? p.level : usual;
 
@@ -133,7 +133,7 @@ setoptions (const package_t *x)
 
     /* Without passes there is nothing for the linker to finish, and others
        cannot read what is not finished.  */
-    if (options.level <= l_minimal || options.output > out_dyn)
+    if (options.level <= l_min || options.output > out_dyn)
         options.lto = lto_none;
 
     if (options.output != out_exe && !is ("build"))
@@ -209,7 +209,7 @@ compile (void *data)
     }
 
     feats_t feats = { f_default, 0 };
-    package_t package = { 0 };
+    cask_t cask = { 0 };
 
     if (p.file)
     {
@@ -226,10 +226,10 @@ compile (void *data)
     }
     else
     {
-        package = readpackage (".");
+        cask = readcask (".");
         main = "src/main.em";
-        name = package.name;
-        feats = package.feats;
+        name = cask.name;
+        feats = cask.feats;
         isall = ischeck || options.run != run_main;
 
         if (access (main, R_OK))
@@ -238,7 +238,7 @@ compile (void *data)
             p.islibrary = is ("build");
         }
 
-        setoptions (&package);
+        setoptions (&cask);
     }
 
     cacheopen (hidden);
@@ -264,15 +264,18 @@ compile (void *data)
     if (!p.file)
     {
         openlock ();
-        adddepends (&package, false);
+        adddepends (&cask, false);
         closelock ();
     }
 
     double ready = now ();
-    decl_t root = load (main, feats);
+    decl_t root = load (main, NULL, feats);
 
     if (isall)
         loadall (root);
+
+    if (isall && !p.file)
+        loadtests (name, root, feats);
 
     double read = now ();
     nums_t roots = checkall (root, p.filter);
@@ -314,7 +317,7 @@ compile (void *data)
         if (options.output != out_exe && !roots.n)
             die ("%s exports nothing; write #[export] before a function", main);
 
-        if (!build (roots.at, roots.n, path, &package.libraries))
+        if (!build (roots.at, roots.n, path, &cask.libraries))
             p.status = 1;
         else if (options.run == run_main && options.output < out_asm)
             savestate (path);
@@ -501,7 +504,7 @@ readflags (int argc, char **argv)
         switch (x[1])
         {
         case 'o':
-            p.level = choice (x, value, levels, l_aggressive + 1);
+            p.level = choice (x, value, levels, l_max + 1);
             break;
         case 'p':
             p.path = value;
@@ -588,7 +591,7 @@ main (int argc, char **argv)
 
         const char *slash = strrchr (p.file, '/');
 
-        newpackage (p.file, slash ? slash + 1 : p.file, p.islibrary);
+        newcask (p.file, slash ? slash + 1 : p.file, p.islibrary);
 
         return 0;
     }
@@ -600,7 +603,7 @@ main (int argc, char **argv)
         if (!getcwd (path, sizeof path))
             die ("cannot find this folder");
 
-        newpackage (".", strrchr (path, '/') + 1, p.islibrary);
+        newcask (".", strrchr (path, '/') + 1, p.islibrary);
 
         return 0;
     }
@@ -617,7 +620,7 @@ main (int argc, char **argv)
 
         startall ();
 
-        package_t x = readpackage (".");
+        cask_t x = readcask (".");
 
         openlock ();
 

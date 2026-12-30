@@ -1,4 +1,4 @@
-/* module.cc - Whole units, from MIR to an object file.
+/* mod.cc - Whole units, from MIR to an object file.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
@@ -156,7 +156,7 @@ start ()
 static bool
 islight ()
 {
-    return options.level == l_minimal && !options.isdebug;
+    return options.level == l_min && !options.isdebug;
 }
 
 /* Return a new target machine for programs, or end.  */
@@ -169,11 +169,11 @@ newmachine ()
     pthread_once (&once, start);
 
     /* So the linker can leave out what nobody calls.  */
-    how.FunctionSections = how.DataSections = options.level > l_minimal;
+    how.FunctionSections = how.DataSections = options.level > l_min;
 
     std::unique_ptr<TargetMachine> tm (cpu.target->createTargetMachine (
         cpu.triple, cpu.name, cpu.features, how, Reloc::PIC_, std::nullopt,
-        options.level >= l_speed  ? CodeGenOptLevel::Aggressive
+        options.level >= l_fast   ? CodeGenOptLevel::Aggressive
         : options.level == l_size ? CodeGenOptLevel::Default
         : islight ()              ? CodeGenOptLevel::Less
                                   : CodeGenOptLevel::None));
@@ -189,7 +189,7 @@ static void
 optimize (Module &m, TargetMachine &tm, raw_ostream &out)
 {
     PipelineTuningOptions how;
-    bool isfast = options.level >= l_speed;
+    bool isfast = options.level >= l_fast;
 
     how.LoopVectorization = how.SLPVectorization = how.LoopInterleaving
         = how.LoopUnrolling = isfast;
@@ -299,7 +299,7 @@ lem_emit (const unit_t *u, char **out, size_t *size)
     raw_svector_ostream stream (buffer);
     bool islate = options.lto && !istext;
 
-    if (options.level > l_minimal || islight ())
+    if (options.level > l_min || islight ())
         optimize (m, *tm, stream);
 
     if (options.output == out_llvm)

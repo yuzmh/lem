@@ -117,7 +117,7 @@ findname (node_t n)
         return 0;
 
     for (uint32_t i = g->vars.n; i-- > g->hidden;)
-        if (g->vars.at[i].name == x->a && g->vars.at[i].mark == x->extra)
+        if (g->vars.at[i].name == x->a && g->vars.at[i].mark == x->mark)
             return g->vars.at[i].local;
 
     return 0;

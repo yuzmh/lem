@@ -124,7 +124,7 @@ linkall (const char *path, const nums_t *libraries, const char *texts,
             }
 
             /* Folding equal functions and constants takes a moment.  */
-            if (options.level > l_minimal)
+            if (options.level > l_min)
             {
                 push (&args, "--icf=all");
                 push (&args, "-O2");
@@ -132,7 +132,7 @@ linkall (const char *path, const nums_t *libraries, const char *texts,
             else
                 push (&args, "-O0");
 
-            if (options.level > l_minimal && !options.isdebug)
+            if (options.level > l_min && !options.isdebug)
                 push (&args, "-s");
 
             for (uint32_t i = 0; i < libraries->n; i++)

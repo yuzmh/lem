@@ -4,7 +4,7 @@ Part of the LEM project, under the MIT License.
 SPDX-License-Identifier: MIT
 
     check.py LEM run FILE    compile FILE, and run its functions with #[test]
-    check.py LEM fast FILE   the same, with -o:speed
+    check.py LEM fast FILE   the same, with -o:fast
     check.py LEM bad FILE    check that the errors of FILE are where they belong
 
     check.py LEM doc FILE    compile the examples of a page, and run their tests
@@ -95,4 +95,4 @@ if how == "bad":
 elif how == "doc":
     sys.exit(doc(lem, file))
 else:
-    sys.exit(run(lem, file, *["-o:speed"] * (how == "fast")))
+    sys.exit(run(lem, file, *["-o:fast"] * (how == "fast")))

@@ -1,4 +1,4 @@
-/* control.c - Statements, loops and branches.
+/* flow.c - Statements, loops and branches.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
@@ -26,7 +26,7 @@ let (node_t n)
         M->locals.at[l].ismut = y->op;
         M->locals.at[l].islate = true;
         put (s_dead, x->pos)->place = p;
-        bindname (y->a, y->extra, l);
+        bindname (y->a, y->mark, l);
 
         return;
     }
@@ -53,7 +53,7 @@ let (node_t n)
         M->locals.at[l].name = y->a;
         M->locals.at[l].pos = y->pos;
         M->locals.at[l].ismut = y->op;
-        bindname (y->a, y->extra, l);
+        bindname (y->a, y->mark, l);
 
         return;
     }
@@ -332,7 +332,7 @@ count (node_t n, val_t low, val_t high, bool isupto, uint32_t list, bool ismut)
         storeto (placeof (l), now, pos);
         M->locals.at[l].name = name->a;
         M->locals.at[l].ismut = name->op;
-        bindname (name->a, name->extra, l);
+        bindname (name->a, name->mark, l);
     }
     else if (iscertain (x->a, now.t))
         bindall (x->a, placeof (keep (now, pos)), false);

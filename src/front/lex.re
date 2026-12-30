@@ -326,6 +326,7 @@ again:
     "=="  { end (give (k_eq)); }
     "!="  { end (give (k_ne)); }
     "<"   { end (give (k_lt)); }
+    "<=>" { end (give (k_cmp)); }
     "<="  { end (give (k_le)); }
     ">"   { end (give (k_gt)); }
     ">="  { end (give (k_ge)); }

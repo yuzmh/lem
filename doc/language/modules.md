@@ -52,7 +52,7 @@ use maths::one;             // from the package `maths`
 ```
 
 - A path begins at the root of the package, or with the name of a package from
-  [`package.lem`](../tool/package.md#dependencies).
+  [`cask.lem`](../tool/package.md#dependencies).
 - `as` gives another name.
 - `pub use` passes a name on, as if it were declared here.
 

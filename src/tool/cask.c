@@ -1,4 +1,4 @@
-/* package.c - The file package.lem.
+/* cask.c - The file cask.lem.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT
@@ -13,8 +13,7 @@
 #include <string.h>
 #include <unistd.h>
 
-const char *const levels[]
-    = { "none", "minimal", "size", "speed", "aggressive" };
+const char *const levels[] = { "none", "min", "size", "fast", "max" };
 
 int
 oneof (const char *text, const char *const *names, int n)
@@ -70,9 +69,9 @@ isyes (const char *value, uint32_t pos)
     return i;
 }
 
-/* Set what KEY means for a package.  */
+/* Set what KEY means for a cask.  */
 static void
-setkey (package_t *p, const char *key, char *value, uint32_t pos)
+setkey (cask_t *p, const char *key, char *value, uint32_t pos)
 {
     static const char *const keys[] = { "name",   "version", "profile", "link",
                                         "enable", "disable", "forbid" };
@@ -93,7 +92,7 @@ setkey (package_t *p, const char *key, char *value, uint32_t pos)
         break;
 
     case 2:
-        p->level = oneof (value, levels, l_aggressive + 1);
+        p->level = oneof (value, levels, l_max + 1);
 
         if (p->level < 0)
             fail (pos, "there is no profile `%s`", value);
@@ -169,20 +168,20 @@ setprofile (struct profile *x, const char *key, char *value, uint32_t pos)
     }
 }
 
-package_t
-readpackage (const char *folder)
+cask_t
+readcask (const char *folder)
 {
-    char *path = strcmp (folder, ".") ? print ("%s/package.lem", folder)
-                                      : "package.lem";
+    char *path
+        = strcmp (folder, ".") ? print ("%s/cask.lem", folder) : "cask.lem";
     uint32_t f = fileopen (path);
-    package_t p = { .folder = folder,
-                    .version = "0.0.0",
-                    .level = -1,
-                    .feats = { f_default, 0 },
-                    .profiles = { [l_size] = { .lto = lto_thin },
-                                  [l_speed] = { .lto = lto_thin },
-                                  [l_aggressive]
-                                  = { .lto = lto_full, .cpu = "native" } } };
+    cask_t p
+        = { .folder = folder,
+            .version = "0.0.0",
+            .level = -1,
+            .feats = { f_default, 0 },
+            .profiles = { [l_size] = { .lto = lto_thin },
+                          [l_fast] = { .lto = lto_thin },
+                          [l_max] = { .lto = lto_full, .cpu = "native" } } };
 
     push (&probes, path);
 
@@ -214,7 +213,7 @@ readpackage (const char *folder)
                 fail (pos, "write a section as `[name]`");
 
             char *name = trimmed (line + 1, close);
-            int level = oneof (name, levels, l_aggressive + 1);
+            int level = oneof (name, levels, l_max + 1);
 
             isdepend = !strcmp (name, "depend");
             profile = level < 0 ? NULL : p.profiles + level;
@@ -253,12 +252,12 @@ readpackage (const char *folder)
     }
 
     if (!p.name)
-        fail (files.at[f].base, "a package needs a `name`");
+        fail (files.at[f].base, "a cask needs a `name`");
 
     return p;
 }
 
-/* Return the folder of the package D, which FOLDER needs.  */
+/* Return the folder of the cask D, which FOLDER needs.  */
 static const char *
 folderof (const struct depend *d, const char *folder, bool isnew)
 {
@@ -271,14 +270,14 @@ folderof (const struct depend *d, const char *folder, bool isnew)
 }
 
 void
-adddepends (const package_t *p, bool isnew)
+adddepends (const cask_t *p, bool isnew)
 {
     static map_t known;
     static vec (const char *) folders;
     static int depth;
 
     if (++depth > 32)
-        die ("packages need one another in a circle");
+        die ("casks need one another in a circle");
 
     for (uint32_t i = 0; i < p->depends.n; i++)
     {
@@ -292,7 +291,7 @@ adddepends (const package_t *p, bool isnew)
 
             if (!realpath (folder, a) || !realpath (folders.at[*at - 1], b)
                 || strcmp (a, b))
-                fail (d->pos, "two packages called `%s` are needed", d->name);
+                fail (d->pos, "two casks called `%s` are needed", d->name);
 
             continue;
         }
@@ -300,7 +299,7 @@ adddepends (const package_t *p, bool isnew)
         push (&folders, folder);
         *at = folders.n;
 
-        package_t inner = readpackage (folder);
+        cask_t inner = readcask (folder);
 
         adddepends (&inner, isnew);
         rootadd (d->name, print ("%s/src", folder), inner.feats);
@@ -310,17 +309,17 @@ adddepends (const package_t *p, bool isnew)
 }
 
 void
-printtree (const package_t *p, int depth)
+printtree (const cask_t *p, int depth)
 {
     printf ("%*s%s %s\n", depth * 2, "", p->name, p->version);
 
     if (depth > 32)
-        die ("packages need one another in a circle");
+        die ("casks need one another in a circle");
 
     for (uint32_t i = 0; i < p->depends.n; i++)
     {
-        package_t inner
-            = readpackage (folderof (p->depends.at + i, p->folder, false));
+        cask_t inner
+            = readcask (folderof (p->depends.at + i, p->folder, false));
 
         printtree (&inner, depth + 1);
     }
@@ -338,22 +337,22 @@ writenew (const char *path, const char *text)
 }
 
 void
-newpackage (const char *folder, const char *name, bool islibrary)
+newcask (const char *folder, const char *name, bool islibrary)
 {
     if (!*name || name[strspn (name, "abcdefghijklmnopqrstuvwxyz0123456789_")]
         || (*name >= '0' && *name <= '9'))
-        die ("the name of a package has small letters, digits and _, and `%s` "
+        die ("the name of a cask has small letters, digits and _, and `%s` "
              "does not",
              name);
 
     makefolder (print ("%s/src", folder));
-    writenew (print ("%s/package.lem", folder),
+    writenew (print ("%s/cask.lem", folder),
               print ("name = %s\nversion = 0.1.0\n\n[depend]\n", name));
 
     if (islibrary)
         writenew (
             print ("%s/src/lib.em", folder),
-            "// What other packages can use.\n\n"
+            "// What other casks can use.\n\n"
             "pub fn twice(x: u32) -> u32 {\n    x * 2\n}\n\n"
             "#[test]\nfn doubles() {\n    assert!(twice(21) == 42);\n}\n");
     else
@@ -361,6 +360,16 @@ newpackage (const char *folder, const char *name, bool islibrary)
                   "extern \"C\" {\n    fn puts(text: *const u8) -> i32;\n}\n\n"
                   "fn main() {\n    #[unsafe(ffi)]\n"
                   "    puts(\"Hello from LEM\\0\" as *const u8);\n}\n");
+
+    makefolder (print ("%s/test", folder));
+    writenew (print ("%s/test/all.em", folder),
+              islibrary
+                  ? print ("// Tests that only see what is public.\n\n"
+                           "use %s::twice;\n\n#[test]\nfn doubles() {\n"
+                           "    assert!(twice(4) == 8);\n}\n",
+                           name)
+                  : "// Tests that only see what is public.\n\n"
+                    "#[test]\nfn works() {\n    assert!(1 + 1 == 2);\n}\n");
 
     if (access (print ("%s/.gitignore", folder), F_OK))
         writenew (print ("%s/.gitignore", folder),

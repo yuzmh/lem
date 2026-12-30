@@ -19,7 +19,7 @@ This will be version 0.2.0.
 - Attributes for layout, speed, linking and warnings. [Attributes](doc/language/attributes.md) has
   all.
 - Errors in generic functions that nobody uses.
-- Dependencies from Git, with exact versions in `package.lock`.
+- Dependencies from Git, with exact versions in `cask.lock`.
 - Libraries, object files and text as results, with `-b`.
 - Information for debuggers, with `-g`.
 - LTO, thin or full.
@@ -27,8 +27,8 @@ This will be version 0.2.0.
 
 **Changed**
 
-- `package.lem` replaces `lem.em`. It has lines `key = value`, and no code.
-- Profiles have the names of Odin: `none`, `minimal`, `size`, `speed` and `aggressive`. `-o:speed`
+- `cask.lem` replaces `lem.em`. It has lines `key = value`, and no code.
+- Profiles have the names of Odin: `none`, `min`, `size`, `fast` and `max`. `-o:fast`
   replaces `-r`, and is the default of `lem build`, with `O3` in place of `O2`.
 - The path of the result is `-p` in place of `-o`. `-b:mir` and `-b:llvm` replace `-m` and `-l`.
 - Programs are in `out/`, and the cache is in the hidden folder `.lem/`. Both were in `build/`.

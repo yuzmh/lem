@@ -1,4 +1,4 @@
-/* value.cc - Constants, places and operands.
+/* val.cc - Constants, places and operands.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
