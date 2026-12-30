@@ -114,8 +114,21 @@ refto (uint32_t place, bool ismut, uint32_t pos)
     const place_t *p = M->places.at + place;
     bool isbehind = false;
 
+    type_t at = M->locals.at[p->local].type;
+    bool ispacked = false;
+
     for (uint32_t i = 0; i < p->n; i++)
-        isbehind |= M->projs.at[p->first + i].kind == p_deref;
+    {
+        proj_t x = M->projs.at[p->first + i];
+
+        isbehind |= x.kind == p_deref;
+        ispacked = x.kind != p_deref && (ispacked || T (baseof (at))->ispacked);
+        at = steptype (at, x);
+    }
+
+    if (ispacked && layout (placetype (place))->align > 1)
+        fail (pos, "a part of a packed struct may have any address, so it can "
+                   "only be copied");
 
     if (!isbehind)
         M->locals.at[p->local].isborrowed = true;

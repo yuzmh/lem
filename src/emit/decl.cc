@@ -91,13 +91,25 @@ extended (emitter_t &e, list_t list, uint32_t n, type_t of, bool isobject)
     return all;
 }
 
+/* Return the name of the instructions that TEXT names, as LLVM has it.  */
+static std::string
+featureof (const char *text)
+{
+    std::string name = text;
+
+    /* A name has no dots.  */
+    if (name.rfind ("sse4_", 0) == 0)
+        name[4] = '.';
+
+    return name;
+}
+
 /* Return the function I, which is declared if it is new.  */
 Function *
 declare (emitter_t &e, inst_t i)
 {
     const instinfo_t *x = insts.at + i;
-    bool isown = x->isextern
-                 || (x->decl && attrof (decls.at[x->decl].attrs, "export"));
+    bool isown = x->isnamed;
     std::string name = isown ? x->name : std::string ("lem.") + x->name;
 
     if (Function *known = e.m.getFunction (name))
@@ -133,6 +145,22 @@ declare (emitter_t &e, inst_t i)
 
     if (attrof (attrs, "cold"))
         f->addFnAttr (Attribute::Cold);
+
+    if (attrof (attrs, "hot"))
+        f->addFnAttr (Attribute::Hot);
+
+    if (const char *section = attrtext (attrs, "section"))
+        f->setSection (section);
+
+    if (node_t target = attrof (attrs, "target"))
+    {
+        std::string all;
+
+        for (uint32_t i = 0; const char *text = attrarg (target, i); i++)
+            all += (i ? ",+" : "+") + featureof (text);
+
+        f->addFnAttr ("target-features", all);
+    }
 
     if (attrof (attrs, "noinline"))
         f->addFnAttr (Attribute::NoInline);

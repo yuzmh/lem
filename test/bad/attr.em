@@ -1,0 +1,39 @@
+// Attributes where they have no meaning.
+
+#[inline] //! `inline` has no meaning here
+struct A {}
+
+#[nothing] //! there is no attribute `nothing`
+fn b() {}
+
+#[cold(1)] //! `cold` has no arguments
+fn c() {}
+
+#[align(3)] //! a power of two up to 4096
+struct D { n: u8 }
+
+fn e(n: u32) {
+    #[unroll(2)] //! `unroll` has no meaning here
+    if n == 1 {}
+}
+
+#[packed]
+struct F { a: u8, b: u32 }
+
+fn g(f: &F) -> &u32 { &f.b } //! may have any address
+
+#[target(avx2)]
+fn h() {}
+
+fn i() { h(); } //! calling `h` needs `#[unsafe(asm)]`
+
+#[deny(unused)]
+fn j() {
+    let n = 1; //! the variable `n` is never used
+}
+
+#[repr(u8)]
+enum K { One = 300 } //! does not fit
+
+#[repr(rust)] //! `repr` has `c`
+enum L { One }

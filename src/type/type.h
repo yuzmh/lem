@@ -31,10 +31,18 @@ enum feature
 #define f_unsafe (bit (i_mem) | bit (i_ffi) | bit (i_asm))
 #define f_default (~(bit (i_f16) | bit (i_f80) | bit (i_f128)))
 
+enum
+{
+    u_warn,
+    u_allow,
+    u_deny
+};
+
 /* What a scope may use, and what no scope inside it can turn on again.  */
 struct feats
 {
     uint32_t on, locked;
+    uint32_t unused; /* What to do about what nobody uses.  */
 };
 
 typedef struct feats feats_t;
@@ -81,6 +89,7 @@ struct type
     bool iscopy, isdrop; /* From here on, the layout.  */
     bool hasref;         /* It has a reference somewhere in it.  */
     bool hasatomic;      /* It has an atomic somewhere in it.  */
+    bool ispacked;       /* Its fields have no gaps, and any address.  */
     bool haslink;        /* It has a reference or a function in it.  */
     bool isown;          /* It has a function `drop` of its own.  */
     uint8_t borrows;     /* Of `borrowing`: 0 unknown, 1 no, 2 yes.  */

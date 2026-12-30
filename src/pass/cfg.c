@@ -79,6 +79,8 @@ join (mir_t *m, bool istrimmed)
 
             b->end = x->end;
             b->cond = x->cond;
+            b->odds = x->odds;
+            b->hints = x->hints;
             b->to[0] = x->to[0];
             b->to[1] = x->to[1];
 

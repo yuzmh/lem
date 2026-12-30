@@ -62,7 +62,12 @@ pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
             d = lookup (rootof (mod), x->a);
 
         /* The names of core need no `use`, and all others come first.  */
-        return d ? d : lookup (coremod, x->a);
+        if (!d)
+            return lookup (coremod, x->a);
+
+        mention (d, x->pos);
+
+        return d;
     }
 
     sym_t inner;
@@ -87,7 +92,12 @@ pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
     }
 
     if (d && D (d)->kind == n_mod)
-        return member (d, x->a, mod, x->pos);
+    {
+        d = member (d, x->a, mod, x->pos);
+        mention (d, x->pos);
+
+        return d;
+    }
 
     *rest = x->a;
 
@@ -404,6 +414,12 @@ numbersof (type_t t)
         for (uint32_t k = 0; k < i; k++)
             if (numbers[k] == next)
                 fail (v->pos, "two variants have the number %u", next);
+
+        node_t repr = attrof (D (d)->attrs, "repr");
+
+        if (repr && (wide_t)next > typemax (tagof (t)))
+            fail (v->pos, "the number %u does not fit into a `%s`", next,
+                  typetext (tagof (t)));
 
         numbers[i] = next++;
     }

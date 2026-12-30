@@ -20,6 +20,7 @@ struct decl
     uint8_t kind;  /* That of the tree.  */
     uint8_t state; /* Of a constant: 0 unknown, 1 in work, 2 known.  */
     bool ispub, isextern;
+    bool isnamed; /* Something uses it.  */
     sym_t name;
     node_t node;
     decl_t mod;  /* The module, or 0 for a root.  */
@@ -122,6 +123,25 @@ bool iscallable (type_t t, type_t as);
 
 /* Return whether T has an impl of TRAIT.  */
 bool implements (type_t t, decl_t trait);
+
+/* Fail if there is an attribute in ATTRS that has no meaning for the tree N, or
+   for a file if this is 0.  */
+void checkattrs (list_t attrs, node_t n);
+
+/* Return the text or the name that is argument I of the attribute A, or NULL.
+   ATTRTEXT is for the first one of the attribute NAME.  */
+const char *attrarg (node_t a, uint32_t i);
+const char *attrtext (list_t attrs, const char *name);
+
+/* Return the number that the attribute A has, a power of two up to MOST, or 0
+   if it has none.  */
+uint32_t attrnumber (node_t a, uint32_t most);
+
+/* Remember that the code at POS uses D, and warn if it should not.  */
+void mention (decl_t d, uint32_t pos);
+
+/* Tell that nobody uses the WHAT called NAME.  */
+void unused (feats_t f, uint32_t pos, const char *what, const char *name);
 
 /* Return the attribute NAME of a list, or 0.  */
 node_t attrof (list_t attrs, const char *name);

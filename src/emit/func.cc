@@ -14,6 +14,7 @@ setlocals (emitter_t &e)
     auto *arg = e.f->arg_begin ();
 
     e.locals.assign (m->locals.n, nullptr);
+    e.loose.clear ();
     e.result = nullptr;
 
     if (!passed (e, x->result) && layout (x->result)->size)
@@ -72,6 +73,42 @@ needopnd (mir_t *m, opnd_t *o, void *data)
         needlocal (*static_cast<emitter_t *> (data), indexof (*o));
 }
 
+/* Tell LLVM what the program says of the end B of the block X.  */
+static void
+hint (emitter_t &e, Instruction *b, const block_t *x)
+{
+    MDBuilder md (e.c);
+    SmallVector<Metadata *> all = { nullptr };
+    auto add = [&] (const char *name, Constant *v)
+    {
+        all.push_back (MDNode::get (
+            e.c, { MDString::get (e.c, name), ConstantAsMetadata::get (v) }));
+    };
+
+    if (x->odds)
+        b->setMetadata (LLVMContext::MD_prof,
+                        x->odds == 1 ? md.createLikelyBranchWeights ()
+                                     : md.createUnlikelyBranchWeights ());
+
+    if (x->hints.vector)
+        add ("llvm.loop.vectorize.enable", e.b.getTrue ());
+
+    if (x->hints.vector && x->hints.vector < 255)
+        add ("llvm.loop.vectorize.width", e.b.getInt32 (x->hints.vector));
+
+    if (x->hints.unroll)
+        add ("llvm.loop.unroll.count", e.b.getInt32 (x->hints.unroll));
+
+    if (all.size () == 1)
+        return;
+
+    /* Such a node is its own first part, so that no two loops are one.  */
+    MDNode *loop = MDNode::getDistinct (e.c, all);
+
+    loop->replaceOperandWith (0, loop);
+    b->setMetadata (LLVMContext::MD_loop, loop);
+}
+
 /* Make the function I.  */
 void
 define (emitter_t &e, inst_t i, bool isown)
@@ -85,11 +122,14 @@ define (emitter_t &e, inst_t i, bool isown)
 
     if (!isown)
         e.f->setLinkage (GlobalValue::AvailableExternallyLinkage);
-    else if (!insts.at[i].isshared)
+    else if (!insts.at[i].isshared && !insts.at[i].isnamed)
     {
         e.f->setLinkage (GlobalValue::InternalLinkage);
         e.f->setVisibility (GlobalValue::DefaultVisibility);
     }
+
+    if (isown && insts.at[i].isweak)
+        e.f->setLinkage (GlobalValue::WeakAnyLinkage);
 
     BasicBlock *entry = BasicBlock::Create (e.c, "", e.f);
 
@@ -149,15 +189,17 @@ define (emitter_t &e, inst_t i, bool isown)
         switch (x->end)
         {
         case e_goto:
-            e.b.CreateBr (e.blocks[x->to[0]]);
+            hint (e, e.b.CreateBr (e.blocks[x->to[0]]), x);
             break;
 
         case e_if:
             if (x->to[0] == x->to[1])
                 e.b.CreateBr (e.blocks[x->to[0]]);
             else
-                e.b.CreateCondBr (operand (e, x->cond), e.blocks[x->to[0]],
-                                  e.blocks[x->to[1]]);
+                hint (e,
+                      e.b.CreateCondBr (operand (e, x->cond),
+                                        e.blocks[x->to[0]], e.blocks[x->to[1]]),
+                      x);
             break;
 
         case e_return:

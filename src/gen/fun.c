@@ -192,6 +192,7 @@ instfor (decl_t d, type_t self, list_t explicit_, list_t want, uint32_t pos)
     if (!D (d)->ispub && !sees (g->env.mod, D (d)->mod))
         fail (pos, "`%s` is private", declpath (d));
 
+    mention (d, pos);
     beginfit (&f, explicit_, pos);
 
     if (countof (want) == n + 1)

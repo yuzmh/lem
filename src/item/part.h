@@ -14,9 +14,6 @@ extern map_t symbols, methods, impls, roots;
 
 #define both(a, b) ((uint64_t)(a) << 32 | (b))
 
-/* Fail if there is an attribute in ATTRS that nobody would read.  */
-void checkattrs (list_t attrs);
-
 /* Return a new declaration in MOD for the tree N.  */
 decl_t adddecl (decl_t mod, node_t n, sym_t name);
 

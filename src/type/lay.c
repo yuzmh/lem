@@ -35,20 +35,25 @@ include (typeinfo_t *t, const typeinfo_t *x)
 static void
 arrange (typeinfo_t *t, list_t fields, bool iskept)
 {
+    bool isclose = t->ispacked;
+
     uint32_t n = countof (fields), offsets[n + 1];
 
     for (uint32_t i = 0; i < n; i++)
         include (t, layout (itemof (fields, i)));
 
-    for (uint32_t align = iskept ? 1 : 16; align; align /= 2)
+    if (isclose)
+        t->align = 1;
+
+    for (uint32_t align = iskept || isclose ? 1 : 16; align; align /= 2)
         for (uint32_t i = 0; i < n; i++)
         {
             const typeinfo_t *x = T (itemof (fields, i));
 
-            if (!iskept && x->align != align)
+            if (!iskept && !isclose && x->align != align)
                 continue;
 
-            t->size = roundup (t->size, x->align);
+            t->size = isclose ? t->size : roundup (t->size, x->align);
             offsets[i] = t->size;
 
             if (x->size > INT32_MAX - t->size)
@@ -81,10 +86,13 @@ arrangenamed (typeinfo_t *t, type_t number)
     list_t parts = partsof (number);
     node_t align = attrof (D (t->decl)->attrs, "align");
 
+    list_t attrs = D (t->decl)->attrs;
+
     t->isown = dropof (number) != 0;
+    t->ispacked = attrof (attrs, "packed") != 0;
 
     if (t->kind == t_struct)
-        arrange (t, parts, isasked (t, "repr", "C"));
+        arrange (t, parts, isasked (t, "repr", "c"));
     else
     {
         uint32_t n = countof (parts), offsets[n + 1];
@@ -93,6 +101,13 @@ arrangenamed (typeinfo_t *t, type_t number)
         t->state = 2;
 
         uint32_t tag = layout (tagof (number))->size;
+        bool isc = isasked (t, "repr", "c");
+        uint32_t most = tag;
+
+        /* In C, the values are a union behind the tag.  */
+        for (uint32_t i = 0; isc && i < n; i++)
+            if (layout (itemof (parts, i))->align > most)
+                most = layout (itemof (parts, i))->align;
 
         t->state = 1;
         t->align = tag;
@@ -102,7 +117,7 @@ arrangenamed (typeinfo_t *t, type_t number)
             const typeinfo_t *x = layout (itemof (parts, i));
 
             include (t, x);
-            offsets[i] = roundup (tag, x->align);
+            offsets[i] = roundup (tag, isc ? most : x->align);
 
             if (offsets[i] + x->size > t->size)
                 t->size = offsets[i] + x->size;
@@ -117,16 +132,7 @@ arrangenamed (typeinfo_t *t, type_t number)
 
     if (align)
     {
-        uint32_t pos = N (align)->pos;
-
-        if (countof (N (align)->b) != 1
-            || N (itemof (N (align)->b, 0))->kind != n_int)
-            fail (pos, "`align` needs one number");
-
-        uwide_t want = ints.at[N (itemof (N (align)->b, 0))->a];
-
-        if (!want || want & (want - 1) || want > 4096)
-            fail (pos, "an alignment is a power of two up to 4096");
+        uint32_t want = attrnumber (align, 4096);
 
         if (want > t->align)
             t->align = want;
@@ -141,6 +147,10 @@ arrangenamed (typeinfo_t *t, type_t number)
                        : "one of its fields is not");
 
     t->isdrop |= t->isown;
+
+    if (t->ispacked && t->isdrop)
+        fail (N (D (t->decl)->node)->pos,
+              "a packed struct cannot have fields that are dropped");
 }
 
 /* Look for references in T, whose types so far are in SEEN.  */
@@ -395,6 +405,22 @@ type_t
 tagof (type_t t)
 {
     uint32_t most = 0;
+    node_t repr = attrof (D (T (t)->decl)->attrs, "repr");
+
+    /* An enum of C is an int, and others can have a type that they name.  */
+    if (repr)
+    {
+        node_t x = itemof (N (repr)->b, 0);
+        type_t to = N (x)->kind == n_name ? typeby (N (x)->a) : 0;
+
+        if (T (to)->kind == t_int && T (to)->bits <= 32 && !T (to)->issigned)
+            return to;
+
+        if (N (x)->kind != n_name || strcmp (textof (N (x)->a), "c"))
+            fail (N (x)->pos, "`repr` has `c`, or u8, u16 or u32 for an enum");
+
+        return ty_u32;
+    }
 
     each (x, T (t)->numbers) if (x > most) most = x;
 

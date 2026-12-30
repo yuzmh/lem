@@ -208,7 +208,7 @@ compile (void *data)
         return NULL;
     }
 
-    feats_t feats = { f_default, 0 };
+    feats_t feats = { f_default, 0, u_warn };
     cask_t cask = { 0 };
 
     if (p.file)

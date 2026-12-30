@@ -34,6 +34,30 @@ loadtests (const char *name, decl_t root, feats_t feats)
         free (files);
 }
 
+/* Warn if nothing uses D, which only its own cask could.  */
+static void
+checkused (decl_t d)
+{
+    static const char *const words[]
+        = { [n_fn] = "the function",    [n_struct] = "the struct",
+            [n_enum] = "the enum",      [n_type] = "the type",
+            [n_const] = "the constant", [n_static] = "the static" };
+    static const char *const uses[]
+        = { "test", "bench", "export", "name", "weak" };
+    const declinfo_t *i = D (d);
+
+    if (i->isnamed || i->ispub || i->isextern || !i->node || !isours (d)
+        || i->kind >= sizeof words / sizeof *words || !words[i->kind]
+        || N (i->node)->ismacro || !strcmp (textof (i->name), "main"))
+        return;
+
+    for (size_t k = 0; k < sizeof uses / sizeof *uses; k++)
+        if (attrof (i->attrs, uses[k]))
+            return;
+
+    unused (i->feats, N (i->node)->pos, words[i->kind], textof (i->name));
+}
+
 nums_t
 checkall (decl_t root, const char *filter)
 {
@@ -103,6 +127,9 @@ checkall (decl_t root, const char *filter)
 
         untrap (&t);
     }
+
+    for (decl_t d = 1; d < decls.n && !errors; d++)
+        checkused (d);
 
     /* The program comes first.  */
     for (uint32_t i = 0; i < roots.n; i++)

@@ -26,8 +26,25 @@ keyhead (lemkey_t *k, inst_t i)
                    | f->istaken << 10);
 
     if (f->decl)
-        keynum (k, (attrof (D (f->decl)->attrs, "cold") != 0)
-                       | (attrof (D (f->decl)->attrs, "export") != 0) << 1);
+    {
+        list_t attrs = D (f->decl)->attrs;
+        const char *section = attrtext (attrs, "section");
+        node_t target = attrof (attrs, "target");
+
+        keynum (k, (attrof (attrs, "cold") != 0)
+                       | (attrof (attrs, "hot") != 0) << 1
+                       | (attrof (attrs, "noinline") != 0) << 2
+                       | f->isnamed << 3 | f->isweak << 4);
+        keyadd (k, section, section ? strlen (section) : 0);
+
+        if (target)
+            each (x, N (target)->b)
+            {
+                const char *name = textof (N (x)->a);
+
+                keyadd (k, name, strlen (name));
+            }
+    }
 
     each (t, f->params)
     {
@@ -164,8 +181,21 @@ keyopnd (mir_t *m, opnd_t *o, void *data)
         case c_static:
         {
             const char *name = declpath (c->a);
+            list_t attrs = D (c->a)->attrs;
 
             keyadd (x->k, name, strlen (name));
+            keynum (x->k, blobs.at[valueof (c->a)].align);
+
+            each (a, attrs)
+            {
+                const char *text = attrtext (attrs, textof (N (a)->a));
+
+                keyadd (x->k, textof (N (a)->a), lenof (N (a)->a));
+
+                if (text && N (itemof (N (a)->b, 0))->kind == n_text)
+                    keyadd (x->k, text, strlen (text));
+            }
+
             keybytes (x->k, T (c->type)->of, blobs.at[valueof (c->a)].at);
             break;
         }
@@ -259,7 +289,8 @@ keyof_ (inst_t i)
                     keynum (k, m->lists.at[s->list + p]);
         }
 
-        keynum (k, b->end);
+        keynum (k, b->end | b->odds << 8 | b->hints.unroll << 16
+                       | (uint64_t)b->hints.vector << 24);
         keynum (k, b->to[0]);
         keynum (k, b->to[1]);
         keyopnd (m, (opnd_t *)&b->cond, &x);

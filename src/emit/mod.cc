@@ -252,8 +252,13 @@ setattributes (Module &m)
         f.addFnAttr ("no-trapping-math", "true");
         f.addFnAttr ("min-legal-vector-width", "0");
 
+        /* Those that a function asks for come last, so they count.  */
+        std::string own
+            = f.getFnAttribute ("target-features").getValueAsString ().str ();
+
         if (!cpu.features.empty ())
-            f.addFnAttr ("target-features", cpu.features);
+            f.addFnAttr ("target-features",
+                         cpu.features + (own.empty () ? "" : ",") + own);
 
         if (options.level == l_size)
         {

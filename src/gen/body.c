@@ -83,7 +83,7 @@ static void
 makeglue (inst_t i)
 {
     type_t t = F (i)->glue;
-    env_t e = { .feats = { ~0u, 0 }, .mod = 1 };
+    env_t e = { .feats = { ~0u, 0, u_allow }, .mod = 1 };
 
     begin (i, e, ty_unit);
     g->granted = f_unsafe;

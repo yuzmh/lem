@@ -69,6 +69,10 @@ scoped (feats_t f, list_t attrs)
         }
         else if (!strcmp (name, "disable"))
             f.on &= ~featset (a);
+        else if (!strcmp (name, "allow"))
+            f.unused = u_allow;
+        else if (!strcmp (name, "deny"))
+            f.unused = u_deny;
         else if (!strcmp (name, "forbid"))
         {
             uint32_t set = featset (a);
@@ -101,24 +105,209 @@ attrof (list_t attrs, const char *name)
     return 0;
 }
 
-/* Fail if there is an attribute in ATTRS that nobody would read.  */
-void
-checkattrs (list_t attrs)
+/* Where an attribute can stand.  */
+enum
 {
-    static const char *const known[]
-        = { "align",    "bench",  "cold",   "derive", "disable",  "enable",
-            "export",   "forbid", "inline", "inv",    "no_alloc", "no_panic",
-            "noinline", "open",   "post",   "pre",    "pure",     "repr",
-            "test",     "try",    "unsafe" };
+    w_fn = 1,
+    w_struct = 2,
+    w_enum = 4,
+    w_static = 8,
+    w_member = 16,
+    w_block = 32, /* A file, a module, or statements in braces.  */
+    w_other = 64,
+    w_if = 128,
+    w_loop = 256,
+    w_expr = 512,
+    w_type = w_struct | w_enum,
+    w_item = w_fn | w_type | w_static | w_block | w_other,
+    w_code = w_if | w_loop | w_expr,
+    w_scope = w_item | w_code
+};
+
+static const struct
+{
+    const char *name;
+    uint16_t where;
+    uint8_t least, most; /* How many arguments it has.  */
+} known[] = {
+    { "align", w_struct | w_static, 1, 1 },
+    { "allow", w_scope, 1, 9 },
+    { "bench", w_fn, 0, 0 },
+    { "cold", w_fn, 0, 0 },
+    { "deny", w_scope, 1, 9 },
+    { "deprecated", w_item, 0, 1 },
+    { "derive", w_type, 1, 99 },
+    { "disable", w_scope, 1, 99 },
+    { "enable", w_scope, 1, 99 },
+    { "export", w_fn | w_static, 0, 0 },
+    { "forbid", w_scope, 1, 99 },
+    { "hot", w_fn, 0, 0 },
+    { "inline", w_fn, 0, 0 },
+    { "inv", w_struct, 1, 99 },
+    { "likely", w_if, 0, 0 },
+    { "must_use", w_fn | w_type, 0, 0 },
+    { "name", w_fn | w_static, 1, 1 },
+    { "no_alloc", w_fn, 0, 0 },
+    { "no_panic", w_fn, 0, 0 },
+    { "noinline", w_fn, 0, 0 },
+    { "open", w_other, 0, 0 },
+    { "packed", w_struct, 0, 0 },
+    { "post", w_fn, 1, 99 },
+    { "pre", w_fn, 1, 99 },
+    { "pure", w_fn, 0, 0 },
+    { "repr", w_type, 1, 1 },
+    { "section", w_fn | w_static, 1, 1 },
+    { "target", w_fn, 1, 99 },
+    { "test", w_fn, 0, 1 },
+    { "try", w_enum, 0, 0 },
+    { "unlikely", w_if, 0, 0 },
+    { "unroll", w_loop, 1, 1 },
+    { "unsafe", w_fn | w_code, 1, 3 },
+    { "vectorize", w_loop, 0, 1 },
+    { "weak", w_fn | w_static, 0, 0 },
+};
+
+/* Return where the tree N has its attributes.  */
+static uint32_t
+whereof (node_t n)
+{
+    switch (n ? N (n)->kind : n_mod)
+    {
+    case n_fn:
+        return w_fn;
+    case n_struct:
+        return w_struct;
+    case n_enum:
+        return w_enum;
+    case n_static:
+        return w_static;
+    case n_mod:
+        return w_block;
+    case n_block:
+        return w_block | w_expr;
+    case n_member:
+    case n_variant:
+        return w_member;
+    case n_trait:
+    case n_type:
+    case n_const:
+    case n_use:
+    case n_impl:
+    case n_extern:
+        return w_other;
+    case n_if:
+        return w_if;
+    case n_while:
+    case n_loop:
+    case n_for:
+        return w_loop;
+    }
+
+    return w_expr;
+}
+
+void
+checkattrs (list_t attrs, node_t n)
+{
+    uint32_t where = whereof (n);
 
     each (a, attrs)
     {
-        bool good = false;
+        const tree_t *x = N (a);
+        const char *name = textof (x->a);
+        size_t i = 0, count = sizeof known / sizeof *known;
 
-        for (size_t i = 0; i < sizeof known / sizeof *known; i++)
-            good |= !strcmp (known[i], textof (N (a)->a));
+        while (i < count && strcmp (known[i].name, name))
+            i++;
 
-        if (!good)
-            fail (N (a)->pos, "there is no attribute `%s`", textof (N (a)->a));
+        if (i == count)
+            fail (x->pos, "there is no attribute `%s`", name);
+
+        if (!(known[i].where & where))
+            fail (x->pos, "`%s` has no meaning here", name);
+
+        if (countof (x->b) < known[i].least || countof (x->b) > known[i].most)
+            fail (x->pos,
+                  known[i].most ? "`%s` needs other arguments"
+                                : "`%s` has no arguments",
+                  name);
+
+        /* These are texts.  */
+        if (!strcmp (name, "name") || !strcmp (name, "section")
+            || !strcmp (name, "deprecated"))
+            each (y, x->b) if (N (y)->kind != n_text)
+                fail (N (y)->pos, "a text is expected");
+
+        if (!strcmp (name, "allow") || !strcmp (name, "deny"))
+            each (y, x->b) if (N (y)->kind != n_name
+                               || strcmp (textof (N (y)->a), "unused"))
+                fail (N (y)->pos, "the only warning with a name is `unused`");
     }
+}
+
+const char *
+attrarg (node_t a, uint32_t i)
+{
+    return a && i < countof (N (a)->b) ? textof (N (itemof (N (a)->b, i))->a)
+                                       : NULL;
+}
+
+const char *
+attrtext (list_t attrs, const char *name)
+{
+    return attrarg (attrof (attrs, name), 0);
+}
+
+uint32_t
+attrnumber (node_t a, uint32_t most)
+{
+    if (!countof (N (a)->b))
+        return 0;
+
+    const tree_t *x = N (itemof (N (a)->b, 0));
+
+    if (x->kind != n_int || !ints.at[x->a] || ints.at[x->a] > most
+        || ints.at[x->a] & (ints.at[x->a] - 1))
+        fail (x->pos, "a power of two up to %u is expected", most);
+
+    return ints.at[x->a];
+}
+
+/* What is used.  */
+
+void
+mention (decl_t d, uint32_t pos)
+{
+    static map_t seen;
+    node_t old = d ? attrof (D (d)->attrs, "deprecated") : 0;
+
+    if (!d)
+        return;
+
+    D (d)->isnamed = true;
+
+    if (!old || *mapat (&seen, pos + 1))
+        return;
+
+    const char *text = attrtext (D (d)->attrs, "deprecated");
+
+    *mapat (&seen, pos + 1) = 1;
+    warn (pos, "`%s` is deprecated%s%s", declpath (d), text ? ": " : "",
+          text ? text : "");
+}
+
+void
+unused (feats_t f, uint32_t pos, const char *what, const char *name)
+{
+    static map_t seen;
+
+    if (*name == '_' || f.unused == u_allow || !pos || *mapat (&seen, pos))
+        return;
+
+    *mapat (&seen, pos) = 1;
+
+    if (f.unused == u_deny)
+        report (pos, "%s `%s` is never used", what, name);
+    else
+        warn (pos, "%s `%s` is never used", what, name);
 }

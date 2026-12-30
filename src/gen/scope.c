@@ -77,6 +77,16 @@ void
 quit (uint32_t pos)
 {
     leavescopes (g->scopes.n - 2, pos);
+
+    /* What the program names should have a use.  */
+    for (uint32_t i = g->scopes.at[g->scopes.n - 1]; i < g->vars.n; i++)
+    {
+        const local_t *l = M->locals.at + g->vars.at[i].local;
+
+        if (!l->isread && l->name && !g->vars.at[i].mark && !g->mode)
+            unused (g->env.feats, l->pos, "the variable", textof (l->name));
+    }
+
     g->vars.n = g->scopes.at[--g->scopes.n];
     g->owned.n = g->scopes.at[--g->scopes.n];
 }
@@ -119,7 +129,11 @@ findname (node_t n)
 
     for (uint32_t i = g->vars.n; i-- > g->hidden;)
         if (g->vars.at[i].name == x->a && g->vars.at[i].mark == x->mark)
+        {
+            M->locals.at[g->vars.at[i].local].isread = true;
+
             return g->vars.at[i].local;
+        }
 
     return outername (n);
 }

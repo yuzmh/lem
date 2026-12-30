@@ -50,7 +50,8 @@ owneffects (inst_t i)
         }
     }
 
-    return all;
+    /* One that replaces it may do anything.  */
+    return F (i)->isweak ? all | ef_all : all;
 }
 
 /* Fail if an attribute of I promises something else.  */

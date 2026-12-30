@@ -64,8 +64,13 @@ instof (decl_t d, type_t self, list_t args)
         text = print ("%s%s%s", text, *text ? ", " : "",
                       typetext (itemof (args, k)));
 
-    if (f->isextern || attrof (D (d)->attrs, "export"))
-        f->name = textof (D (d)->name);
+    const char *own = attrtext (D (d)->attrs, "name");
+
+    f->isnamed = f->isextern || own || attrof (D (d)->attrs, "export");
+    f->isweak = attrof (D (d)->attrs, "weak") != 0;
+
+    if (f->isnamed)
+        f->name = own ? own : textof (D (d)->name);
     else if (e.self && D (d)->impl)
         f->name = print ("%s::%s", typetext (e.self), textof (D (d)->name));
     else
@@ -266,6 +271,12 @@ valueof (decl_t d)
         fail (x->pos, "a `%s` cannot be a constant", typetext (i->type));
 
     i->blob = blobof (x->c, i->type, &e);
+
+    node_t align = attrof (i->attrs, "align");
+
+    if (align && attrnumber (align, 4096) > blobs.at[i->blob].align)
+        blobs.at[i->blob].align = attrnumber (align, 4096);
+
     i->state = 2;
     untrap (&trap);
 

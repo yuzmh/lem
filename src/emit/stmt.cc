@@ -69,7 +69,7 @@ call (emitter_t &e, const stmt_t *s)
         if (Type *p = passed (e, t))
         {
             if (!isscalar (t))
-                v = e.b.CreateAlignedLoad (p, v, Align (layout (t)->align));
+                v = e.b.CreateAlignedLoad (p, v, alignof_ (e, t, v));
         }
         else if (kindof (o) != v_move || m->places.at[indexof (o)].n)
         {
@@ -108,7 +108,8 @@ call (emitter_t &e, const stmt_t *s)
     if (isscalar (of))
         return c;
 
-    e.b.CreateAlignedStore (c, address (e, s->dst), Align (layout (of)->align));
+    to = address (e, s->dst);
+    e.b.CreateAlignedStore (c, to, alignof_ (e, of, to));
 
     return nullptr;
 }
@@ -160,6 +161,9 @@ make (emitter_t &e, const stmt_t *s)
         Value *to = offset (
             e, at, x->kind == t_array ? i * y->size : itemof (x->places, i));
         Value *v = operand (e, list[i + 1]);
+
+        if (x->ispacked)
+            e.loose.insert (to);
 
         if (isscalar (of))
             storeto (e, of, v, to);

@@ -85,6 +85,7 @@ struct local
     sym_t name;
     uint32_t pos;
     bool ismut, isparam;
+    bool isread;     /* The program names it somewhere.  */
     bool isborrowed; /* Something has its address.  */
     bool isapart;    /* It is moved in parts, so nobody drops it.  */
     bool islate;     /* It gets its first value after its declaration.  */
@@ -191,6 +192,12 @@ enum endkind
     e_stop /* Never reached.  */
 };
 
+/* What a program asks of LLVM for a loop.  */
+struct hints
+{
+    uint8_t unroll, vector; /* How often, or 0.  255 is any.  */
+};
+
 struct block
 {
     vec (stmt_t) stmts;
@@ -199,6 +206,8 @@ struct block
     opnd_t cond;
     uint32_t idom, order;
     uint8_t end;
+    uint8_t odds; /* Of an `if`: 1 if the first way is likely, 2 the other. */
+    struct hints hints; /* On the way back of a loop.  */
 };
 
 typedef struct block block_t;
@@ -264,6 +273,8 @@ struct inst
     uint8_t effects;
     inst_t calls; /* It only checks what this function asks for.  */
     bool isextern, isinline;
+    bool isnamed;  /* Its name is for the linker, and as in C.  */
+    bool isweak;   /* Another one may replace it.  */
     bool isfun;    /* It is that of a closure.  */
     bool istaken;  /* Something has its address.  */
     bool isused;   /* It runs in the program, and not only in lem.  */

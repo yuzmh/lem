@@ -185,7 +185,7 @@ addimpl (decl_t mod, node_t n)
         uint32_t *at = mapat (&methods, both (key, N (x)->a));
         nums_t names = { 0 };
 
-        checkattrs (info->attrs);
+        checkattrs (info->attrs, x);
 
         if (*at)
             fail (N (x)->pos, "the type already has a function `%s`",

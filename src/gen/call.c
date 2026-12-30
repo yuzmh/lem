@@ -424,6 +424,14 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
     if (caps)
         needscap (caps, print ("calling `%s`", textof (D (d)->name)), pos);
 
+    /* Its instructions may be unknown to the processor that runs this.  */
+    if (attrof (attrs, "target")
+        && !attrof (D (F (g->inst)->decl)->attrs, "target"))
+        needscap (bit (i_asm), print ("calling `%s`", textof (D (d)->name)),
+                  pos);
+
+    g->called = d;
+
     if (g->mode && !N (D (d)->node)->isconst && !attrof (attrs, "pure"))
         fail (pos, "a condition only calls functions that are `const` or "
                    "`#[pure]`");
@@ -521,6 +529,9 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
 
     if (!D (d)->ispub && !sees (g->env.mod, D (d)->mod))
         fail (pos, "`%s` is private", declpath (d));
+
+    if (D (d)->impl)
+        mention (d, pos);
 
     f.self = self;
     beginfit (&f, explicit_, pos);

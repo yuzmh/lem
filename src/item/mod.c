@@ -55,7 +55,7 @@ readmodule (decl_t d, const char *path)
         list_t attrs;
 
         items = parse (f, &attrs);
-        checkattrs (attrs);
+        checkattrs (attrs, 0);
         D (d)->feats = scoped (D (d)->feats, attrs);
         untrap (&t);
     }
@@ -115,7 +115,7 @@ corestart (void)
     list_t attrs;
 
     D (d)->isextern = true;
-    D (d)->feats = (feats_t){ ~0u, 0 };
+    D (d)->feats = (feats_t){ ~0u, 0, u_allow };
     *mapat (&roots, symof ("core")) = d;
     collect (d, parse (filetext ("core.em", text, sizeof text - 1), &attrs));
 }
@@ -133,6 +133,7 @@ rootadd (const char *name, const char *folder, feats_t feats)
 
     D (d)->folder = folder;
     D (d)->feats = feats;
+    D (d)->feats.unused = u_allow;
     D (d)->isextern = true;
     *mapat (&roots, symof (name)) = d;
     readmodule (d, print ("%s/lib.em", folder));
@@ -329,7 +330,7 @@ collect (decl_t mod, list_t items)
         const tree_t *x = N (n);
         feats_t feats = D (mod)->feats;
 
-        checkattrs (x->attrs);
+        checkattrs (x->attrs, n);
 
         if (x->kind == n_impl)
             push (&rest, n);
@@ -342,7 +343,7 @@ collect (decl_t mod, list_t items)
                     fail (N (f)->pos, "a function of another language has "
                                       "neither <> nor a body");
 
-                checkattrs (N (f)->attrs);
+                checkattrs (N (f)->attrs, f);
                 D (d)->isextern = true;
                 D (d)->feats = scoped (feats, N (f)->attrs);
                 *mapat (&symbols, both (mod, N (f)->a)) = d;

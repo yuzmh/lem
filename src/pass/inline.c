@@ -25,7 +25,7 @@ issmall (inst_t i)
     const mir_t *m = f->mir;
     uint32_t most = f->isinline ? largesize : smallsize, count = 0;
 
-    if (f->isextern || f->glue || (!f->decl && !f->isfun)
+    if (f->isextern || f->isweak || f->glue || (!f->decl && !f->isfun)
         || m->order.n > most / 3 + 1)
         return false;
 

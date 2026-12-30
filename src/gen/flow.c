@@ -78,6 +78,9 @@ with (node_t n, type_t want, uint32_t *isplace)
     feats_t feats = g->env.feats;
     val_t v = { 0, ty_unit };
 
+    /* A statement is around the expression.  */
+    checkattrs (x->a, N (x->b)->kind == n_do ? N (x->b)->a : x->b);
+
     each (a, x->a)
     {
         const char *name = textof (N (a)->a);
@@ -92,9 +95,17 @@ with (node_t n, type_t want, uint32_t *isplace)
             needs (g->env.feats, set, N (a)->pos);
             g->granted |= set;
         }
-        else if (strcmp (name, "enable") && strcmp (name, "disable")
-                 && strcmp (name, "forbid"))
-            fail (N (a)->pos, "`%s` has no meaning here", name);
+        else if (!strcmp (name, "likely"))
+            g->odds = 1;
+        else if (!strcmp (name, "unlikely"))
+            g->odds = 2;
+        else if (!strcmp (name, "unroll"))
+            g->unroll = attrnumber (a, 128);
+        else if (!strcmp (name, "vectorize"))
+        {
+            g->vector = attrnumber (a, 128);
+            g->vector = g->vector ? g->vector : 255;
+        }
     }
 
     g->env.feats = scoped (feats, x->a);
@@ -128,6 +139,24 @@ discard (val_t v, uint32_t pos)
         keep (v, pos);
 }
 
+/* Warn if the statement N, whose value is a T, should not drop it.  */
+static void
+isused (node_t n, type_t t)
+{
+    uint8_t kind = N (n)->kind;
+    decl_t d = T (baseof (t))->decl;
+
+    if (isempty (t) || (kind != n_call && kind != n_method))
+        return;
+
+    if ((d && attrof (D (d)->attrs, "must_use"))
+        || (g->called && attrof (D (g->called)->attrs, "must_use")))
+        warn (pos_ (n),
+              "nobody uses this `%s`; use `let _ = ...` if this is "
+              "right",
+              typetext (t));
+}
+
 val_t
 block (node_t n, type_t want)
 {
@@ -148,8 +177,12 @@ block (node_t n, type_t want)
             let (s);
         else
         {
-            v = expr (y->kind == n_do ? y->a : s, 0);
+            node_t n = y->kind == n_do ? y->a : s;
+
+            g->called = 0;
+            v = expr (n, 0);
             isleft |= v.t == ty_never;
+            isused (n, v.t);
             discard (v, y->pos);
         }
     }
@@ -202,8 +235,23 @@ choose (node_t n, type_t want)
     uint32_t yes = addblock (M), no = addblock (M), end = addblock (M), l = 0;
     type_t t = x->c ? want : ty_unit;
 
+    uint8_t odds = g->odds;
+    uint32_t first = g->cur, last = M->blocks.n;
+
+    g->odds = 0;
     enter ();
     cond (x->a, yes, no);
+
+    /* All branches that decide this get the hint.  */
+    for (uint32_t i = first; odds && i < M->blocks.n;
+         i = i == first && first < last ? last : i + 1)
+    {
+        block_t *b = M->blocks.at + i;
+
+        if (b->end == e_if && (b->to[0] == yes || b->to[1] == no))
+            b->odds = odds;
+    }
+
     g->cur = yes;
     meet (expr (x->b, t), &l, &t, end, pos_ (x->b));
     g->cur = no;
@@ -226,6 +274,25 @@ choose (node_t n, type_t want)
     return (val_t){ 0, t ? t : ty_never };
 }
 
+/* Go back to the first block of a loop, which is HEAD.  HINTS are for LLVM.  */
+static void
+repeat (uint32_t head, struct hints hints)
+{
+    jump (head);
+    M->blocks.at[g->cur].hints = hints;
+}
+
+/* Return the hints for the loop that begins, and forget them.  */
+static struct hints
+takehints (void)
+{
+    struct hints h = { g->unroll, g->vector };
+
+    g->unroll = g->vector = 0;
+
+    return h;
+}
+
 /* Begin a loop whose `continue` goes to NEXT.  */
 static void
 openloop (uint32_t next, uint32_t end, bool isloop, type_t want)
@@ -243,6 +310,7 @@ whileloop (node_t n)
     const tree_t *x = N (n);
     uint32_t head = addblock (M), body = addblock (M), no = addblock (M);
     uint32_t end = addblock (M);
+    struct hints hints = takehints ();
 
     jump (head);
     openloop (head, end, false, 0);
@@ -252,7 +320,7 @@ whileloop (node_t n)
     g->cur = body;
     discard (exprto (x->b, ty_unit), x->pos);
     leavescopes (g->scopes.n - 2, x->pos);
-    jump (head);
+    repeat (head, hints);
     g->cur = no;
     quit (x->pos);
     jump (end);
@@ -267,12 +335,13 @@ endless (node_t n, type_t want)
 {
     const tree_t *x = N (n);
     uint32_t head = addblock (M), end = addblock (M);
+    struct hints hints = takehints ();
 
     jump (head);
     openloop (head, end, true, want);
     g->cur = head;
     exprto (x->a, ty_unit);
-    jump (head);
+    repeat (head, hints);
     g->cur = end;
 
     struct loop l = g->loops.at[--g->loops.n];
@@ -295,6 +364,7 @@ count (node_t n, val_t low, val_t high, bool isupto, uint32_t list, bool ismut)
     const tree_t *x = N (n), *name = N (x->a);
     uint32_t pos = x->pos, head = addblock (M), body = addblock (M);
     uint32_t next = addblock (M), end = addblock (M);
+    struct hints hints = takehints ();
     type_t t = low.t;
 
     /* The counter gets a local of its own, so the body cannot change it.  */
@@ -359,7 +429,7 @@ count (node_t n, val_t low, val_t high, bool isupto, uint32_t list, bool ismut)
 
     /* This cannot overflow, as it is below HIGH.  */
     storeto (placeof (at), operate (o_add, now, number (t, 1), t, pos), pos);
-    jump (head);
+    repeat (head, hints);
     g->cur = end;
     g->loops.n--;
 }
@@ -373,6 +443,7 @@ iterate (node_t n, uint32_t object, decl_t d)
     const tree_t *x = N (n);
     uint32_t pos = x->pos, head = addblock (M), body = addblock (M);
     uint32_t no = addblock (M), end = addblock (M);
+    struct hints hints = takehints ();
 
     jump (head);
     openloop (head, end, false, 0);
@@ -431,7 +502,7 @@ iterate (node_t n, uint32_t object, decl_t d)
     exprto (x->c, ty_unit);
     quit (pos);
     leavescopes (g->scopes.n - 2, pos);
-    jump (head);
+    repeat (head, hints);
     g->cur = no;
     quit (pos);
     jump (end);

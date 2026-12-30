@@ -57,6 +57,95 @@ onename (node_t n)
     return textof (x->a);
 }
 
+#ifdef __x86_64__
+/* Return whether this processor has the instructions NAME.  */
+static bool
+hascpu (const char *name)
+{
+    /* The compiler only takes a constant here.  */
+#define try_(text, builtin)                                                    \
+    if (!strcmp (name, text))                                                  \
+    return __builtin_cpu_supports (builtin)
+
+    try_ ("sse", "sse");
+    try_ ("sse2", "sse2");
+    try_ ("sse3", "sse3");
+    try_ ("ssse3", "ssse3");
+    try_ ("sse4_1", "sse4.1");
+    try_ ("sse4_2", "sse4.2");
+    try_ ("popcnt", "popcnt");
+    try_ ("avx", "avx");
+    try_ ("avx2", "avx2");
+    try_ ("bmi", "bmi");
+    try_ ("bmi2", "bmi2");
+    try_ ("fma", "fma");
+    try_ ("f16c", "f16c");
+    try_ ("lzcnt", "lzcnt");
+    try_ ("movbe", "movbe");
+    try_ ("avx512f", "avx512f");
+    try_ ("avx512bw", "avx512bw");
+    try_ ("avx512cd", "avx512cd");
+    try_ ("avx512dq", "avx512dq");
+    try_ ("avx512vl", "avx512vl");
+    try_ ("aes", "aes");
+    try_ ("pclmul", "pclmul");
+    try_ ("sha", "sha");
+    try_ ("adx", "adx");
+    try_ ("avx512vnni", "avx512vnni");
+#undef try_
+
+    return false;
+}
+#endif
+
+/* Return whether the processor of the build has the instructions NAME.  */
+static bool
+hasset (const char *name, uint32_t pos)
+{
+#ifdef __x86_64__
+    /* The levels are those of the processors with these names.  */
+    static const struct
+    {
+        const char *name;
+        int level; /* The first one that has it, or 5.  */
+    } all[] = {
+        { "sse", 1 },        { "sse2", 1 },     { "sse3", 2 },
+        { "ssse3", 2 },      { "sse4_1", 2 },   { "sse4_2", 2 },
+        { "popcnt", 2 },     { "avx", 3 },      { "avx2", 3 },
+        { "bmi", 3 },        { "bmi2", 3 },     { "fma", 3 },
+        { "f16c", 3 },       { "lzcnt", 3 },    { "movbe", 3 },
+        { "avx512f", 4 },    { "avx512bw", 4 }, { "avx512cd", 4 },
+        { "avx512dq", 4 },   { "avx512vl", 4 }, { "aes", 5 },
+        { "pclmul", 5 },     { "sha", 5 },      { "adx", 5 },
+        { "avx512vnni", 5 },
+    };
+
+    const char *cpu = options.cpu;
+    int level = !strcmp (cpu, "x86-64")         ? 1
+                : !strncmp (cpu, "x86-64-v", 8) ? cpu[8] - '0'
+                                                : 0;
+
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++)
+    {
+        if (strcmp (all[i].name, name))
+            continue;
+
+        if (level)
+            return all[i].level <= level;
+
+        if (strcmp (cpu, "native"))
+            fail (pos,
+                  "`has` knows x86-64, x86-64-v2 to x86-64-v4 and native, "
+                  "but not `%s`",
+                  cpu);
+
+        return hascpu (name);
+    }
+#endif
+
+    fail (pos, "there are no instructions `%s`", name);
+}
+
 bool
 isgiven (node_t n)
 {
@@ -68,6 +157,10 @@ isgiven (node_t n)
 
     if (x->kind == n_un && x->op == o_not)
         return !isgiven (x->a);
+
+    if (x->kind == n_call && !strcmp (onename (x->a), "has")
+        && countof (x->b) == 1)
+        return hasset (onename (itemof (x->b, 0)), x->pos);
 
     if (x->kind != n_bin)
     {

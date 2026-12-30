@@ -38,8 +38,9 @@ struct emitter
     Function *f;
     SmallVector<Value *> locals; /* A value, or the address of its memory.  */
     SmallVector<BasicBlock *> blocks, ends;
-    Value *result;      /* Where a large result goes.  */
-    uint32_t check = 0; /* The number of the check in work.  */
+    Value *result;                 /* Where a large result goes.  */
+    uint32_t check = 0;            /* The number of the check in work.  */
+    SmallPtrSet<Value *, 4> loose; /* Addresses in packed structs.  */
     bool israw = false; /* The address in work comes from a raw pointer.  */
 
     emitter (const unit_t *u, LLVMContext &c, Module &m)
@@ -59,6 +60,9 @@ Type *typeof_ (emitter_t &e, type_t t);
 /* Return the type that a T is passed as, or null if it has no bytes or is
    passed by its address.  */
 Type *passed (emitter_t &e, type_t t);
+
+/* Return what the address AT of a T is a multiple of.  */
+Align alignof_ (emitter_t &e, type_t t, Value *at);
 
 /* Return a T that lies at AT.  */
 Value *loadfrom (emitter_t &e, type_t t, Value *at);

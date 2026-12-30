@@ -53,6 +53,9 @@ struct gen
     struct fun *fun; /* The closure that this is, or NULL.  */
     uint32_t nfuns;  /* The closures in it so far.  */
     bool haswaiting; /* It had one without types.  */
+    decl_t called;   /* The last function that it called.  */
+    uint8_t odds;    /* Hints for the next `if` or loop.  */
+    uint8_t unroll, vector;
 };
 
 extern struct gen *g;

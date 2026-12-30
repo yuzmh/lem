@@ -155,11 +155,18 @@ typed (emitter_t &e, type_t t, I *i)
     return i;
 }
 
+Align
+alignof_ (emitter_t &e, type_t t, Value *at)
+{
+    return Align (e.loose.empty () || !e.loose.count (at) ? layout (t)->align
+                                                          : 1);
+}
+
 /* Return a T that lies at AT.  */
 Value *
 loadfrom (emitter_t &e, type_t t, Value *at)
 {
-    Align align (layout (t)->align);
+    Align align = alignof_ (e, t, at);
 
     if (baseof (t) == ty_bool)
     {
@@ -225,7 +232,7 @@ half (emitter_t &e, Value *v, unsigned i)
 void
 storeto (emitter_t &e, type_t t, Value *v, Value *at)
 {
-    Align align (layout (t)->align);
+    Align align = alignof_ (e, t, at);
 
     if (isfat (t))
     {
@@ -250,7 +257,7 @@ copy (emitter_t &e, type_t t, Value *from, Value *to)
     const typeinfo_t *x = layout (t);
 
     if (from != to)
-        e.b.CreateMemCpy (to, Align (x->align), from, Align (x->align),
+        e.b.CreateMemCpy (to, alignof_ (e, t, to), from, alignof_ (e, t, from),
                           x->size);
 }
 

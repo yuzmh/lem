@@ -174,7 +174,12 @@ repeat (emitter_t &e, GlobalVariable *g, const blob_t *x, uint64_t n)
 static Constant *
 staticof (emitter_t &e, decl_t d)
 {
-    std::string name = std::string ("lem.static.") + declpath (d);
+    list_t attrs = decls.at[d].attrs;
+    const char *own = attrtext (attrs, "name");
+    bool isnamed = own || attrof (attrs, "export");
+    std::string name = isnamed
+                           ? std::string (own ? own : textof (decls.at[d].name))
+                           : std::string ("lem.static.") + declpath (d);
     const blob_t *x = blobs.at + decls.at[d].blob;
 
     if (GlobalVariable *known = e.m.getGlobalVariable (name))
@@ -201,6 +206,15 @@ staticof (emitter_t &e, decl_t d)
 
     if (!isfree)
         g->setUnnamedAddr (GlobalValue::UnnamedAddr::Global);
+
+    if (isnamed)
+        g->setVisibility (GlobalValue::DefaultVisibility);
+
+    if (isnamed || attrof (attrs, "weak"))
+        g->setLinkage (GlobalValue::WeakAnyLinkage);
+
+    if (const char *section = attrtext (attrs, "section"))
+        g->setSection (section);
 
     g->setAlignment (Align (std::max (x->align, 1u)));
 
@@ -271,6 +285,8 @@ address (emitter_t &e, uint32_t place, uint32_t less)
     Value *at = e.locals[p->local];
     bool isvalue = m->locals.at[p->local].isvalue;
 
+    bool ispacked = false;
+
     e.israw = false;
 
     for (uint32_t i = 0; i + less < p->n; i++)
@@ -288,6 +304,7 @@ address (emitter_t &e, uint32_t place, uint32_t less)
             if (isfat (t))
                 at = half (e, at, 0);
 
+            ispacked = false;
             e.israw = y->kind == t_ptr;
             t = y->of;
             break;
@@ -307,10 +324,14 @@ address (emitter_t &e, uint32_t place, uint32_t less)
         }
 
         default:
+            ispacked |= y->ispacked;
             at = offset (e, at, itemof (y->places, x.a));
             t = itemof (y->fields, x.a);
         }
     }
+
+    if (ispacked)
+        e.loose.insert (at);
 
     return at;
 }
