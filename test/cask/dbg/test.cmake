@@ -1,7 +1,7 @@
 # Debuggers get lines, variables and types.
 lem(. 0 build -g -o:raw)
 
-set(program "${WORK}/${OUT}/none/seen")
+set(program "${WORK}/${OUT}/raw/seen")
 execute_process(COMMAND "${program}" ERROR_VARIABLE out OUTPUT_QUIET)
 expect("the index is 5, and the length 2" "main.em:7:")
 
