@@ -25,8 +25,8 @@ This will be version 0.2.0.
 - [Workspaces](doc/tool/cask.md#workspaces): several casks with one cache, one `cask.lock` and
   common settings. `-k` chooses one of them.
 - [Targets](doc/tool/target.md) for all processors of LLVM, named as `linux/aarch64-musl`, with
-  `-x`, `-r`, `-e` and `lem targets`. `-a`, `-i`, `-u` and `-s` say more of the machine, and
-  `lem cpus` and `lem features` list what there is.
+  `-x`, `-r`, `-e` and `-x list`. `-a`, `-i`, `-u` and `-s` say more of the machine, and `list` as
+  their value shows what there is.
 - `#[when(...)]` for code that depends on the target, the profile or a value from the command line.
 - Attributes for layout, speed, linking and warnings. [Attributes](doc/lang/attr.md) has all.
 - `use a::{self, b, c::{d, e as f}}`, also with `pub`.
@@ -37,8 +37,8 @@ This will be version 0.2.0.
 - Libraries, object files and text as results, with `-b`.
 - Information for debuggers, with `-g`.
 - LTO, thin or full.
-- The commands `bench`, `update`, `tree`, `targets`, `version` and `help`, and the folders `test/`
-  and `bench/`.
+- The command `update`, `lem test -b` for measurements, and the folders `test/` and `bench/`. `-h`
+  explains each command, and `-v` tells the version.
 
 **Changed**
 
@@ -47,6 +47,7 @@ This will be version 0.2.0.
   `lem build`, with `O3` in place of `O2`.
 - The path of the result is `-p` in place of `-o`. `-b:llvm` replaces `-l`, and `-m` is a flag of
   `lem check`.
+- `lem new .` replaces `lem init`.
 - Programs are in `out/`, and the cache is in the hidden folder `.lem/`. Both were in `build/`.
 - `run` and `test` use no passes of LLVM.
 - The fields of a struct are in the order with the least padding, unless it has `#[repr(c)]`.

@@ -53,12 +53,12 @@ newcask (const char *folder, const char *name, bool islibrary, bool ismember)
     makefolder (print ("%s/bench", folder));
     writenew (print ("%s/bench/all.em", folder),
               islibrary
-                  ? print ("// Measured with `lem bench`.\n\n"
+                  ? print ("// Measured with `lem test -b`.\n\n"
                            "use core::mem::keep;\nuse %s::twice;\n\n"
                            "#[bench]\nfn doubles() {\n"
                            "    keep(twice(keep(21)));\n}\n",
                            name)
-                  : "// Measured with `lem bench`.\n\n"
+                  : "// Measured with `lem test -b`.\n\n"
                     "use core::mem::keep;\n\n#[bench]\nfn sums() {\n"
                     "    let mut sum = 0u64;\n\n"
                     "    for i in 0..keep(1000u64) {\n        sum += i * i;\n"

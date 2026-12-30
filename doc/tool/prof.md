@@ -37,9 +37,9 @@ x86-64:
 | `-a x86-64-v4` | those with AVX-512                             |
 | `-a native`    | this one, and those that have all that it has. |
 
-`lem cpus` lists all others, such as `znver3` or `cortex-a72`. `-i` adds features and `-u` removes
-some: [Processors and features](target.md#processors-and-features). A program with instructions that
-a processor does not have is stopped by the system.
+`lem build -a list` shows all others, such as `znver3` or `cortex-a72`. `-i` adds features and `-u`
+removes some: [Processors and features](target.md#processors-and-features). A program with
+instructions that a processor does not have is stopped by the system.
 
 For the last bit of speed on this computer, use `lem build -a native -l:full`.
 

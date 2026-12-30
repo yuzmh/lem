@@ -1,5 +1,5 @@
 # Makes an object file for each target that `lem` knows.
-lem(. 0 targets)
+lem(. 0 build -x list)
 string(REGEX MATCHALL "[a-z0-9]+/[a-z0-9_-]+" targets "${out}")
 list(LENGTH targets count)
 

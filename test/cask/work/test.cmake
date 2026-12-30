@@ -35,7 +35,7 @@ if(NOT EXISTS "${WORK}/app/here")
 endif()
 
 # Versions, and changes in one cask that others use.
-lem(. 0 tree)
+lem(. 0 update -l)
 expect("app 1.2.0\n  maths 1.2.0\n    words 0.3.0\n  words 0.3.0")
 replace(lib/words/src/lib.em "7" "8")
 lem(. 17 run)

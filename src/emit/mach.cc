@@ -33,13 +33,13 @@ static void
 look ()
 {
     if (machine.cpu && !cpu.known->isCPUStringValid (cpu.name))
-        die ("there is no processor `%s` for %s; `lem cpus %s` lists them",
+        die ("there is no processor `%s` for %s; `-x %s -a list` shows them",
              cpu.name.c_str (), target.arch, target.name);
 
     for (const char *list : { machine.with, machine.without })
         for (StringRef x : split (list ? list : "", ','))
             if (!x.empty () && !hasfeature (x))
-                die ("there is no feature `%s` for %s; `lem features %s` lists "
+                die ("there is no feature `%s` for %s; `-x %s -i list` shows "
                      "them",
                      x.str ().c_str (), target.arch, target.name);
 }

@@ -72,8 +72,8 @@ hasset (const char *name, uint32_t pos)
 
     if (has < 0)
         fail (pos,
-              "a processor of the kind %s has no feature `%s`; `lem features` "
-              "lists them",
+              "a processor of the kind %s has no feature `%s`; `-i list` "
+              "shows them",
               target.arch, name);
 
     return has;

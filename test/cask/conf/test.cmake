@@ -23,6 +23,3 @@ refused("${APP}[feat]\nenable = f17\n" "no feature")
 refused("${APP}[feat]\nforbid = mem\n" "forbidden")
 refused("${APP}[feat]\nforbid = mem\nenable = mem\n" "enabled and forbidden")
 refused("${APP}[dep]\njson = work\n" "no workspace")
-
-lem(. 1 nothing)
-lem(. 1 build --release)

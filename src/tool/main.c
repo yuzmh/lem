@@ -16,85 +16,21 @@
 
 struct options options;
 
-/* The commands, with the flags that each knows.  */
-static const struct command
-{
-    const char *name, *usage, *what, *flags;
-} commands[] = {
-    { "new", "NAME", "make a cask", "lwq" },
-    { "init", "", "make a cask in this folder", "lwq" },
-    { "build", "[FILE]", "build a cask, or one file", "koplaiusbdgjctvqwnxr" },
-    { "run", "[FILE] [-- ARGUMENTS]", "build and run it",
-      "koplaiusbdgjctvqwnxre" },
-    { "check", "[FILE]", "only look for errors", "kaiusdjctvqwmnx" },
-    { "test", "[FILE]", "run the functions with #[test]",
-      "kolaiusbdgjctvqwfnxre" },
-    { "bench", "[FILE]", "measure the functions with #[bench]",
-      "kolaiusdgjctvqwfnxre" },
-    { "clean", "", "remove " outside " and " hidden, "q" },
-    { "update", "", "take the newest versions of casks from Git", "q" },
-    { "tree", "", "show the casks that this one needs", "q" },
-    { "targets", "[TEXT]", "list what programs can be built for", "" },
-    { "cpus", "[TARGET]", "list the processors of a target", "" },
-    { "features", "[TARGET]", "list what they can have, and mark what is used",
-      "aius" },
-    { "version", "", "print the version", "" },
-    { "help", "[COMMAND]", "explain a command", "" },
-};
-
-static const struct flag
-{
-    char letter;
-    const char *usage, *what;
-} flags[] = {
-    { 'k', "-k NAME", "only this cask of the workspace" },
-    { 'o', "-o:PROFILE", "raw, dev, min or max" },
-    { 'p', "-p PATH", "where the result goes" },
-    { 'l', "-l:LTO", "none, thin or full: what the linker optimizes" },
-    { 'a', "-a CPU", "the processor, such as native or x86-64-v3" },
-    { 'i', "-i FEATURES", "use these too, such as avx2,bmi2" },
-    { 'u', "-u FEATURES", "do not use these" },
-    { 's', "-s:KEY=VALUE", "a setting of the machine; see below" },
-    { 'x', "-x TARGET", "build for it, such as linux/aarch64-gnu" },
-    { 'r', "-r FOLDER", "where the system of the target is" },
-    { 'e', "-e PROGRAM", "what runs programs of the target" },
-    { 'b', "-b:KIND", "exe, dyn, lib, obj, asm, llvm or mir" },
-    { 'd', "-d:NAME=VALUE", "a value for #[when(...)]" },
-    { 'g', "-g", "with information for debuggers" },
-    { 'n', "-n", "without `core`" },
-    { 'f', "-f TEXT", "only those with TEXT in their name" },
-    { 'j', "-j N", "use N threads" },
-    { 'c', "-c", "show the checks that stay for run time" },
-    { 't', "-t", "show how long each step takes" },
-    { 'w', "-w", "warnings are errors" },
-    { 'v', "-v", "say more" },
-    { 'q', "-q", "say less" },
-    { 'm', "-m", "print MIR before its passes" },
-};
-
-#define countin(x) (sizeof (x) / sizeof *(x))
-
-/* What the command line says.  */
+/* What this process works on.  */
 static struct
 {
-    const struct command *command;
-    const char *file, *filter, *path, *target;
-    const char *only;   /* The cask that -k names.  */
-    const cask_t *cask; /* The one to work on, or NULL for a file.  */
-    bool isone;         /* It is the only one.  */
+    const cask_t *cask; /* Or NULL for a file.  */
+    bool isone;         /* No other cask is built.  */
+    bool islibrary;     /* It has no `main`.  */
     double start;
-    struct machine machine;
-    char **rest; /* The arguments for the program.  */
-    int level, lto, output;
-    bool islibrary, ismir;
     int status;
-} p = { .level = -1, .lto = -1, .output = -1 };
+} p;
 
-/* Return whether the command is NAME.  */
+/* Return whether the command is C.  */
 static bool
-is (const char *name)
+is (enum action c)
 {
-    return !strcmp (p.command->name, name);
+    return args.command == c;
 }
 
 /* Replace this process by the program at PATH.  */
@@ -104,25 +40,25 @@ runprogram (const char *path)
     char full[4096];
     size_t n = 0;
 
-    while (p.rest && p.rest[n])
+    while (args.rest && args.rest[n])
         n++;
 
-    char **args = calloc (n + mostwords + 2, sizeof *args);
+    char **all = calloc (n + mostwords + 2, sizeof *all);
 
-    if (!args)
+    if (!all)
         die ("there is no memory");
 
-    int k = addrunner (args);
+    int k = addrunner (all);
 
-    args[k] = realpath (path, full) ? full : (char *)path;
+    all[k] = realpath (path, full) ? full : (char *)path;
     goback ();
 
     if (n)
-        memcpy (args + k + 1, p.rest, n * sizeof *args);
+        memcpy (all + k + 1, args.rest, n * sizeof *all);
 
     fflush (stdout);
-    execvp (args[0], args);
-    die ("cannot run %s: %s%s", args[0], strerror (errno),
+    execvp (all[0], all);
+    die ("cannot run %s: %s%s", all[0], strerror (errno),
          target.ishost ? "" : "; -e names what runs it");
 }
 
@@ -139,11 +75,11 @@ takemachine (const struct machine *x)
 static void
 findtarget (const cask_t *x)
 {
-    const char *name = p.target         ? p.target
+    const char *name = args.target      ? args.target
                        : x && x->target ? x->target
                                         : LEM_HOST;
 
-    machine = p.machine;
+    machine = args.machine;
     settarget (name);
 
     for (uint32_t i = 0; x && i < x->goals.n; i++)
@@ -159,14 +95,35 @@ findtarget (const cask_t *x)
     }
 }
 
-/* Print the processors or the features of the target that is asked for.  */
-static void
-listcpus (void)
+/* Show what a flag with the value `list` can take, and return whether there is
+   one.  */
+static bool
+showlist (void)
 {
-    p.target = p.file;
-    findtarget (NULL);
-    settarget (target.name);
-    cpulist (is ("cpus"));
+    struct machine *m = &args.machine;
+    const char **asked = m->cpu && !strcmp (m->cpu, "list")     ? &m->cpu
+                         : m->with && !strcmp (m->with, "list") ? &m->with
+                         : m->without && !strcmp (m->without, "list")
+                             ? &m->without
+                             : NULL;
+
+    if (args.target && !strcmp (args.target, "list"))
+        printtargets ();
+    else if (args.issettings)
+        for (const struct setting *s = settings; s->key; s++)
+            printf ("%-10s%s%s%s\n", s->key, s->what, s->choices ? ": " : "",
+                    s->choices ? s->choices : "");
+    else if (asked)
+    {
+        *asked = NULL;
+        findtarget (NULL);
+        settarget (target.name);
+        cpulist (asked == &m->cpu);
+    }
+    else
+        return false;
+
+    return true;
 }
 
 /* Take what the cask X and the command line say of the options.  */
@@ -175,17 +132,19 @@ setoptions (const cask_t *x)
 {
     findtarget (x);
 
-    int usual = is ("build") || is ("bench") ? l_max
+    int usual = is (c_build) || args.isbench ? l_max
                 : x && x->level >= 0         ? x->level
                                              : l_dev;
 
-    options.level = p.level >= 0 ? p.level : usual;
+    options.level = args.level >= 0 ? args.level : usual;
 
     const struct profile *y = (x ? x->profiles : plain) + options.level;
 
-    options.lto = p.lto >= 0 ? p.lto : y->lto;
+    options.lto = args.lto >= 0 ? args.lto : y->lto;
     options.isdebug |= y->isdebug;
-    options.output = p.output >= 0 ? p.output : p.islibrary ? out_lib : out_exe;
+    options.output = args.output >= 0 ? args.output
+                     : p.islibrary    ? out_lib
+                                      : out_exe;
 
     bool isset = machine.cpu;
 
@@ -205,16 +164,13 @@ setoptions (const cask_t *x)
     settarget (target.name);
     sizewords ();
 
-    if (options.run != run_main && !target.haslibc && !is ("check"))
+    if (options.run != run_main && !target.haslibc && !is (c_check))
         die ("%s has nothing to run tests with", target.name);
 
     /* Without passes there is nothing for the linker to finish, and others
        cannot read what is not finished.  */
     if (options.level <= l_dev || options.output > out_dyn)
         options.lto = lto_none;
-
-    if (options.output != out_exe && !is ("build"))
-        die ("`%s` needs a program; leave out -b", p.command->name);
 }
 
 /* Return where the build called NAME goes.  */
@@ -241,8 +197,8 @@ outputpath (const char *name)
     else if (target.format == f_wasm && (isexe || isdyn))
         form = "%s.wasm";
 
-    if (p.path)
-        return p.path;
+    if (args.path)
+        return args.path;
 
     makefolder (folder);
 
@@ -289,7 +245,7 @@ compile (void *data)
     (void)data;
 
     double start = p.start;
-    bool ischeck = is ("check");
+    bool ischeck = is (c_check);
     const cask_t *cask = p.cask;
     const char *main, *name;
     trap_t t;
@@ -304,15 +260,15 @@ compile (void *data)
 
     if (!cask)
     {
-        const char *slash = strrchr (p.file, '/');
-        const char *last = slash ? slash + 1 : p.file,
+        const char *slash = strrchr (args.file, '/');
+        const char *last = slash ? slash + 1 : args.file,
                    *dot = strrchr (last, '.');
 
         if (!dot || strcmp (dot, ".em"))
-            die ("%s is no .em file", p.file);
+            die ("%s is no .em file", args.file);
 
         name = print ("%.*s", (int)(dot - last), last);
-        main = p.file;
+        main = args.file;
         setoptions (NULL);
     }
     else
@@ -324,7 +280,7 @@ compile (void *data)
         if (access (main, R_OK))
         {
             main = joined (cask->folder, "src/lib.em");
-            p.islibrary = is ("build");
+            p.islibrary = is (c_build);
         }
 
         setoptions (cask);
@@ -335,16 +291,16 @@ compile (void *data)
     keyadd (&stamp, main, strlen (main));
 
     const char *path = ischeck ? "" : outputpath (name);
-    bool isshown = options.output > out_obj || options.ischecks || p.ismir;
+    bool isshown = options.output > out_obj || options.ischecks || args.ismir;
 
-    if (is ("build") || is ("run"))
+    if (is (c_build) || is (c_run))
         if (!isshown && isfresh (path))
         {
             if (options.istimed)
                 fprintf (stderr, "%8.2f ms  nothing has changed\n",
                          now () - start);
 
-            if (is ("run"))
+            if (is (c_run))
                 runprogram (path);
 
             return NULL;
@@ -371,7 +327,7 @@ compile (void *data)
         loadmore (cask, "bench", root);
 
     double read = now ();
-    nums_t roots = checkall (root, p.filter);
+    nums_t roots = checkall (root, args.filter);
 
     proveclose ();
 
@@ -383,7 +339,7 @@ compile (void *data)
     if (ischeck)
         effects ();
 
-    if (p.ismir)
+    if (args.ismir)
         for (inst_t i = 1; i < insts.n; i++)
             if (F (i)->state == st_done && F (i)->mir)
                 dump (i);
@@ -460,264 +416,10 @@ compile (void *data)
         p.status = runtests (path, &roots);
     else if (options.run == run_bench)
         p.status = runbenches (path, &roots);
-    else if (is ("run"))
+    else if (is (c_run))
         runprogram (path);
-    else if (options.istold)
-        fprintf (stderr, "made %s\n", path);
 
     return NULL;
-}
-
-/* The command line.  */
-
-/* Print what the command C does, or a list of all.  */
-static void
-help (const struct command *c)
-{
-    if (!c)
-    {
-        printf ("lem " LEM_VERSION "\n\n");
-
-        for (size_t i = 0; i < countin (commands); i++)
-        {
-            const struct command *x = commands + i;
-
-            printf ("  lem %-8s%-10s%s\n", x->name,
-                    strlen (x->usage) > 9 ? "[FILE]" : x->usage, x->what);
-        }
-
-        printf ("\n`lem help COMMAND` lists the flags of a command.  The first "
-                "letters are enough\nwhere only one command begins with them, "
-                "and b, c, r and t are build, check, run\nand test.\n");
-
-        return;
-    }
-
-    printf ("lem %s %s\n\n  %s\n", c->name, c->usage, c->what);
-
-    if (*c->flags)
-        printf ("\n");
-
-    for (size_t i = 0; i < countin (flags); i++)
-        if (strchr (c->flags, flags[i].letter))
-        {
-            bool isnew = !strcmp (c->name, "new") || !strcmp (c->name, "init");
-            const char *other = !isnew                   ? NULL
-                                : flags[i].letter == 'l' ? "make a library"
-                                : flags[i].letter == 'w' ? "make a workspace"
-                                                         : NULL;
-
-            printf ("  %-16s%s\n",
-                    other ? print ("-%c", flags[i].letter) : flags[i].usage,
-                    other ? other : flags[i].what);
-        }
-
-    if (!strchr (c->flags, 's'))
-        return;
-
-    printf ("\nThe settings of -s, which `cask.lem` knows too:\n\n");
-
-    for (const struct setting *s = settings; s->key; s++)
-        printf ("  %-16s%s%s%s\n", s->key, s->choices ? s->choices : "",
-                s->choices ? ": " : "", s->what);
-}
-
-/* Return the command that TEXT begins, or fail.  */
-static const struct command *
-findcommand (const char *text)
-{
-    static const char *const usual[] = { "build", "check", "run", "test" };
-    const struct command *found = NULL;
-    size_t n = strlen (text);
-
-    for (size_t i = 0; n == 1 && i < countin (usual); i++)
-        if (*usual[i] == *text)
-            text = usual[i], n = strlen (text);
-
-    for (size_t i = 0; i < countin (commands); i++)
-    {
-        const struct command *c = commands + i;
-
-        if (!strcmp (c->name, text))
-            return c;
-
-        if (strncmp (c->name, text, n))
-            continue;
-
-        if (found)
-            die ("`%s` can be %s or %s", text, found->name, c->name);
-
-        found = c;
-    }
-
-    if (!found || !n)
-        die ("there is no command `%s`; `lem help` lists them", text);
-
-    return found;
-}
-
-/* Return the number of VALUE in NAMES for the flag X, or fail.  */
-static int
-choice (const char *x, const char *value, const char *const *names, int n)
-{
-    int i = oneof (value, names, n);
-
-    if (i >= 0)
-        return i;
-
-    char *all = "";
-
-    for (int k = 0; k < n; k++)
-        all = print ("%s%s%s", all, k ? ", " : "", names[k]);
-
-    die ("%s takes one of: %s", x, all);
-}
-
-/* Read the flags and names behind the command.  */
-static void
-readflags (int argc, char **argv)
-{
-    static const char *const ltos[] = { "none", "thin", "full" };
-    static const char *const outputs[]
-        = { "exe", "dyn", "lib", "obj", "asm", "llvm", "mir" };
-
-    for (int i = 2; i < argc; i++)
-    {
-        char *x = argv[i];
-
-        if (!strcmp (x, "--"))
-        {
-            p.rest = argv + i + 1;
-            return;
-        }
-
-        if (*x != '-')
-        {
-            if (p.file)
-                die ("there are two names: %s and %s", p.file, x);
-
-            p.file = x;
-            continue;
-        }
-
-        /* A value stands behind a colon, or is the next argument.  */
-        char *value = strchr (x, ':');
-
-        if (value)
-            *value++ = 0;
-
-        if (strlen (x) != 2 || !strchr (p.command->flags, x[1]))
-            die ("`lem %s` has no flag %s; `lem help %s` lists them",
-                 p.command->name, x, p.command->name);
-
-        bool isalone = strchr ("gnctwvqm", x[1])
-                       || (x[1] == 'l' && !is ("build") && !is ("run")
-                           && !is ("test") && !is ("bench"));
-
-        if (!isalone && !value)
-        {
-            if (i + 1 == argc)
-                die ("%s needs a value", x);
-
-            value = argv[++i];
-        }
-
-        if (isalone && value)
-            die ("%s takes no value", x);
-
-        switch (x[1])
-        {
-        case 'o':
-            p.level = choice (x, value, levels, l_max + 1);
-            break;
-        case 'p':
-            p.path = value;
-            break;
-        case 'l':
-            if (isalone)
-                p.islibrary = true;
-            else
-                p.lto = choice (x, value, ltos, 3);
-            break;
-        case 'k':
-            p.only = value;
-            break;
-        case 'x':
-            p.target = value;
-            break;
-        case 'r':
-            options.root = value;
-            break;
-        case 'e':
-            options.runner = value;
-            break;
-        case 'a':
-            p.machine.cpu = value;
-            break;
-        case 'i':
-            p.machine.with = value;
-            break;
-        case 'u':
-            p.machine.without = value;
-            break;
-        case 's':
-        {
-            char *sign = strchr (value, '=');
-
-            if (sign)
-                *sign = 0;
-
-            if (!sign || !setmachine (&p.machine, value, sign + 1, 0))
-                die ("-s needs a setting, such as -s:code=small; `lem help "
-                     "build` lists them");
-            break;
-        }
-        case 'b':
-            p.output = choice (x, value, outputs, 7);
-            break;
-        case 'd':
-        {
-            char *sign = strchr (value, '=');
-
-            if (sign)
-                *sign = 0;
-
-            push (&options.defines, symof (value));
-            push (&options.defines, symof (sign ? sign + 1 : "true"));
-            break;
-        }
-        case 'j':
-            options.jobs = atoi (value);
-            break;
-        case 'f':
-            p.filter = value;
-            break;
-        case 'g':
-            options.isdebug = true;
-            break;
-        case 'n':
-            options.isalone = true;
-            break;
-        case 'c':
-            options.ischecks = true;
-            break;
-        case 't':
-            options.istimed = true;
-            break;
-        case 'w':
-            options.isstrict = true;
-            break;
-        case 'v':
-            options.istold = true;
-            break;
-        case 'q':
-            options.isquiet = true;
-            break;
-        case 'm':
-            p.ismir = true;
-            break;
-        }
-    }
 }
 
 /* Do what the command asks for with `p.cask`, and return the status.  */
@@ -749,14 +451,14 @@ choose (const cask_t *here)
     const cask_t *w = here->work;
     casks_t all = { 0 };
 
-    if (p.only)
+    if (args.only)
     {
-        const cask_t *x = w                              ? caskof (w, p.only)
-                          : !strcmp (here->name, p.only) ? here
-                                                         : NULL;
+        const cask_t *x = w ? caskof (w, args.only)
+                          : !strcmp (here->name, args.only) ? here
+                                                            : NULL;
 
         if (!x)
-            die ("there is no cask `%s` here", p.only);
+            die ("there is no cask `%s` here", args.only);
 
         push (&all, x);
 
@@ -778,7 +480,7 @@ choose (const cask_t *here)
         push (&all, x);
     }
 
-    if (!is ("run") || all.n < 2)
+    if (!is (c_run) || all.n < 2)
         return all;
 
     /* One of them can be run, if only one has a program.  */
@@ -814,9 +516,9 @@ workall (const cask_t *here)
     if (!all.n)
         die ("there is no cask for this; `lem new NAME` makes one");
 
-    p.path = fromuser (p.path);
+    args.path = fromuser (args.path);
     options.root = fromuser (options.root);
-    p.machine.script = fromuser (p.machine.script);
+    args.machine.script = fromuser (args.machine.script);
     p.isone = all.n == 1;
     untrap (&t);
 
@@ -827,7 +529,7 @@ workall (const cask_t *here)
         return work ();
     }
 
-    if (p.path)
+    if (args.path)
         die ("-p is for one cask, which -k can name");
 
     /* A process compiles one program, so each cask gets a new one.  */
@@ -859,7 +561,7 @@ workall (const cask_t *here)
     return bad;
 }
 
-/* Print all casks that those of HERE need.  */
+/* Print the casks that HERE needs, or that all in its workspace need.  */
 static void
 showtree (const cask_t *here)
 {
@@ -870,33 +572,34 @@ showtree (const cask_t *here)
         printtree (readcask (here->members.at[i]), 0);
 }
 
-/* Make what `lem new` or `lem init` asks for.  */
+/* Make the cask or the workspace that `lem new` asks for.  */
 static void
 makecask (void)
 {
     char path[4096];
-    bool iswork = options.isstrict;
+    const char *folder = args.file;
+    size_t n = strlen (folder);
 
-    if (is ("new") && !p.file)
-        die ("`lem new` needs a name");
+    while (n > 1 && folder[n - 1] == '/')
+        n--;
+
+    folder = print ("%.*s", (int)n, folder);
+
+    if (args.iswork)
+        return newwork (folder);
 
     if (!getcwd (path, sizeof path))
         die ("cannot find this folder");
 
-    const char *folder = is ("init") ? "." : p.file;
-    const char *name = strrchr (is ("init") ? path : p.file, '/');
-
-    name = name ? name + 1 : p.file;
-
-    if (iswork)
-        return newwork (folder);
+    bool ishere = !strcmp (folder, ".");
+    const char *name = ishere ? path : folder, *slash = strrchr (name, '/');
 
     /* A cask in the folder of a workspace belongs to it.  */
-    const cask_t *here = is ("init") ? NULL : findwork ();
+    const cask_t *here = ishere ? NULL : findwork ();
     const cask_t *w = here ? here->work : NULL;
 
     goback ();
-    newcask (folder, name, p.islibrary, w);
+    newcask (folder, print ("%s", slash ? slash + 1 : name), args.islibrary, w);
 
     if (w && realpath (folder, path))
         joinwork (findwork ()->work, path);
@@ -906,60 +609,45 @@ int
 main (int argc, char **argv)
 {
     cpu_set_t mine;
-
-    if (argc < 2 || !strcmp (argv[1], "-h"))
-        return help (NULL), 0;
-
-    p.command = findcommand (argv[1]);
-    readflags (argc, argv);
-
-    if (!options.jobs || options.jobs > 256)
-        options.jobs
-            = sched_getaffinity (0, sizeof mine, &mine) ? 1 : CPU_COUNT (&mine);
-
-    if (is ("help"))
-        return help (p.file ? findcommand (p.file) : NULL), 0;
-
-    if (is ("targets"))
-        return printtargets (p.file), 0;
-
-    if (is ("cpus") || is ("features"))
-        return listcpus (), 0;
-
-    if (is ("version"))
-        return puts ("lem " LEM_VERSION), 0;
-
-    options.run = is ("test") ? run_test : is ("bench") ? run_bench : run_main;
-
     trap_t t;
 
     if (!trapped (&t))
         return 1;
 
+    readargs (argc, argv);
+
+    if (showlist ())
+        return 0;
+
+    if (!options.jobs)
+        options.jobs
+            = sched_getaffinity (0, sizeof mine, &mine) ? 1 : CPU_COUNT (&mine);
+
+    options.run = !is (c_test) ? run_main : args.isbench ? run_bench : run_test;
     p.start = now ();
     startall ();
 
-    if (is ("new") || is ("init"))
+    if (is (c_new))
         return makecask (), 0;
 
-    const cask_t *here = p.file ? NULL : findwork ();
+    const cask_t *here = args.file ? NULL : findwork ();
 
-    if (is ("clean"))
+    if (is (c_clean))
         return !removefolder (outside) | !removefolder (hidden);
 
-    if (!p.file && !here)
-        die ("there is no cask.lem; `lem init` makes one");
+    if (!args.file && !here)
+        die ("there is no cask.lem; `lem new .` makes one");
 
-    if (is ("update") || is ("tree"))
+    if (is (c_update))
     {
         openlock ();
 
-        if (is ("update"))
-            updateall (here);
-        else
+        if (args.islist)
             showtree (here);
+        else
+            updateall (here);
 
-        closelock (is ("update") || !here->work);
+        closelock (!args.islist || !here->work);
 
         return errors != 0;
     }

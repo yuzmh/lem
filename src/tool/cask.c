@@ -407,7 +407,7 @@ parsecask (const char *folder, const cask_t *w)
     push (&probes, path);
 
     if (!f)
-        die ("there is no %s; `lem init` makes one", path);
+        die ("there is no %s; `lem new .` makes one", path);
 
     cask_t *p = begin (folder, w);
     const char *at = files.at[f].text, *start = at;

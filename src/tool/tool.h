@@ -54,6 +54,38 @@ struct cask
     const char *common;         /* The version that these can take.  */
 };
 
+/* What `lem` can do.  */
+enum action
+{
+    c_new,
+    c_build,
+    c_run,
+    c_check,
+    c_test,
+    c_clean,
+    c_update
+};
+
+/* What the command line says.  Some of it goes to `options` at once.  */
+struct args
+{
+    uint8_t command;
+    const char *file; /* The file or the folder, or NULL.  */
+    const char *path, *filter, *target;
+    const char *only;       /* The cask that -k names.  */
+    char **rest;            /* The arguments for the program, or NULL.  */
+    int level, lto, output; /* Each is -1 if nothing is said.  */
+    struct machine machine;
+    bool islibrary, iswork; /* What `new` makes.  */
+    bool isbench, islist, ismir;
+    bool issettings; /* Only show the settings of the machine.  */
+};
+
+extern struct args args;
+
+/* Read the command line.  After a mistake or `-h`, this does not return.  */
+void readargs (int argc, char **argv);
+
 /* The folder for all that can be made again, and the one for programs.  */
 #define hidden ".lem"
 #define outside "out"

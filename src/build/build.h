@@ -58,7 +58,8 @@ struct options
     uint8_t level, lto, output, run;
     bool isdebug; /* With information for debuggers.  */
     bool isalone; /* Without `core`.  */
-    bool istimed, ischecks, isquiet, istold;
+    bool istimed, ischecks, isquiet;
+    bool istold;   /* Good tests show what they print.  */
     bool isstrict; /* Warnings are errors.  */
     unsigned jobs;
     const char *root;   /* The folder with the system of the target.  */

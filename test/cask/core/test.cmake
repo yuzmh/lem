@@ -18,7 +18,7 @@ endif()
 
 take(core net/std/core)
 take(alloc net/std/alloc)
-lem(. 0 version)
+lem(. 0 -v)
 string(REGEX REPLACE "^[^ ]+ ([^ \n]+).*" "\\1" version "${out}")
 
 foreach(command "init;-qb;main" "add;-A" "commit;-qm;x" "tag;v${version}")

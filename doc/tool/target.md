@@ -43,8 +43,8 @@ The processors are all those of LLVM that are not for graphics:
 | for `none` | `avr msp430 bpf bpfeb lanai xcore`                                |
 | virtual    | `wasm32 wasm64`                                                   |
 
-`lem targets` lists all names that fit together, and `lem targets riscv` those with `riscv` in them.
-LLVM is often built without `arc`, `csky`, `m68k` and `xtensa`, and then `lem` says so.
+`lem build -x list` shows all names that fit together. LLVM is often built without `arc`, `csky`,
+`m68k` and `xtensa`, and then `lem` says so.
 
 ## Processors and features
 
@@ -60,8 +60,8 @@ lem build -x linux/riscv64 -i v,zba,zbb
 Two commands list what LLVM knows. The features that are used have a `*`:
 
 ```sh
-lem cpus linux/aarch64
-lem features linux/aarch64 -a cortex-a72
+lem build -x linux/aarch64 -a list
+lem build -x linux/aarch64 -a cortex-a72 -i list
 ```
 
 ## Settings of the machine
@@ -70,9 +70,9 @@ lem features linux/aarch64 -a cortex-a72
 
 | Key               | Values                            | Meaning                                             |
 | ----------------- | --------------------------------- | --------------------------------------------------- |
-| `cpu`             | see `lem cpus`                    | the processor, as `-a`                              |
-| `with`, `without` | see `lem features`                | features, as `-i` and `-u`                          |
-| `tune`            | see `lem cpus`                    | the processor that the order of instructions is for |
+| `cpu`             | see `-a list`                     | the processor, as `-a`                              |
+| `with`, `without` | see `-i list`                     | features, as `-i` and `-u`                          |
+| `tune`            | see `-a list`                     | the processor that the order of instructions is for |
 | `abi`             | such as `lp64d`, `ilp32`, `elfv2` | how functions of C call one another                 |
 | `float`           | `hard soft`                       | whether floats have registers of their own          |
 | `code`            | `tiny small kernel medium large`  | how far away code and data can be                   |

@@ -43,7 +43,7 @@ lem(app 2 run)
 
 depend(v1)
 lem(app 1 run)
-lem(app 0 tree)
+lem(app 0 update -l)
 expect("json 1.0.0")
 depend(v9)
 lem(app 1 check)

@@ -95,9 +95,8 @@ bool isgood (const struct setting *s, const char *value);
 /* Build for the target NAME, or end if there is none.  */
 void settarget (const char *name);
 
-/* Print the names of all targets that have TEXT in them, or all if it is
-   NULL.  */
-void printtargets (const char *text);
+/* Print the names of all targets.  */
+void printtargets (void);
 
 /* The most bytes that something in memory can have.  */
 #define mostsize ((uint64_t)INT64_MAX >> (64 - 8 * target.word))

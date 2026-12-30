@@ -88,7 +88,7 @@ the names of LLVM says nothing. One table in `src/base/target.c` has all facts a
 another one those about systems.
 
 **Features are not a part of the name.** They belong to one processor, and there are hundreds. LLVM
-has the lists of them, so `lem cpus`, `lem features` and `has(...)` ask it, and LEM keeps none.
+has the lists of them, so `-a list`, `-i list` and `has(...)` ask it, and LEM keeps none.
 
 **A target can be there before LEM can link for it.** An object file is of use already, and other
 tools can link it.

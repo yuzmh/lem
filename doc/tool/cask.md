@@ -11,7 +11,7 @@ app/
   .gitignore       leaves out what lem writes
 ```
 
-`lem init` does the same in the folder where you are. `-l` makes a library, with `src/lib.em` in
+`lem new .` does the same in the folder where you are. `-l` makes a library, with `src/lib.em` in
 place of `src/main.em`. All commands work in the folders inside a cask, too.
 
 `lem` writes `out/PROFILE/app`, the [cache](cache.md) `.lem/`, and `cask.lock` once there is a
@@ -104,8 +104,8 @@ fn main() {
 }
 ```
 
-Only what is `pub` can be used. Dependencies have dependencies, too, and `lem tree` shows all of
-them. One name stands for one cask in the whole program, and casks cannot need each other in a
+Only what is `pub` can be used. Dependencies have dependencies, too, and `lem update -l` shows all
+of them. One name stands for one cask in the whole program, and casks cannot need each other in a
 circle. Each keeps its own features, and gets your profile.
 
 The [standard casks](../lang/core.md) need no line. `core = ../mine` puts another one in the place
@@ -162,12 +162,12 @@ json = work
 `prices` is another cask here, and `json` comes from the `[dep]` of the workspace. So all casks use
 the same version of it.
 
-| Command                  | In the folder of the workspace                | In that of a cask |
-| ------------------------ | --------------------------------------------- | ----------------- |
-| `check build test bench` | all casks, one after the other                | this cask         |
-| `run`                    | the cask with a program, if there is only one | this cask         |
-| `tree`                   | all casks                                     | this cask         |
-| `update clean`           | the whole workspace                           | the same          |
+| Command            | In the folder of the workspace                | In that of a cask |
+| ------------------ | --------------------------------------------- | ----------------- |
+| `check build test` | all casks, one after the other                | this cask         |
+| `run`              | the cask with a program, if there is only one | this cask         |
+| `update -l`        | all casks                                     | this cask         |
+| `update clean`     | the whole workspace                           | the same          |
 
 `-k NAME` chooses one cask from everywhere: `lem run -k front`.
 

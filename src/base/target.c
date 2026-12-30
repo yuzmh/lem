@@ -202,10 +202,11 @@ static const struct os
 #define at(x) offsetof (struct machine, x)
 
 const struct setting settings[] = {
-    { "cpu", NULL, "the processor; `lem cpus` lists them", at (cpu) },
+    { "cpu", NULL, "the processor; `-a list` shows them", at (cpu) },
     { "tune", NULL, "the one that the order of instructions is for",
       at (tune) },
-    { "with", NULL, "features to use too, such as avx2,bmi2; `lem features`",
+    { "with", NULL,
+      "features to use too, such as avx2,bmi2; `-i list` shows them",
       at (with) },
     { "without", NULL, "features not to use", at (without) },
     { "abi", NULL, "how functions call one another, such as lp64d", at (abi) },
@@ -412,7 +413,7 @@ static void __attribute__ ((noreturn))
 unknown (const char *name)
 {
     die ("there is no target `%s`; its name is os/arch or os/arch-abi, such as "
-         "linux/aarch64-musl, and `lem targets` lists them",
+         "linux/aarch64-musl, and `-x list` shows them",
          name);
 }
 
@@ -503,7 +504,7 @@ settarget (const char *name)
 }
 
 void
-printtargets (const char *text)
+printtargets (void)
 {
     for (size_t i = 0; i < countin (systems); i++)
         for (size_t k = 0; k < countin (archs); k++)
@@ -517,7 +518,7 @@ printtargets (const char *text)
                 const char *name = print ("%s/%s%s%.*s", x->name, a->name,
                                           n ? "-" : "", (int)n, abi);
 
-                if (fits (x, a, abi, n) && (!text || strstr (name, text)))
+                if (fits (x, a, abi, n))
                     printf ("%s%s\n", name,
                             strcmp (name, LEM_HOST) ? "" : "  (this computer)");
 
