@@ -1,0 +1,46 @@
+# Runs programs for those targets that this computer can run.
+set(WASM wasm32-none)
+set(WINDOWS x86_64-windows-gnu)
+set(X86 x86-linux-gnu)
+set(LINE "lime 0.30000000000000004")
+
+find_program(NODE node)
+
+if(NODE)
+  set(script "WebAssembly.instantiate(require('fs').readFileSync('add.wasm'), {})\
+.then(m => console.log(m.instance.exports.sum(1000)))")
+
+  foreach(level none fast)
+    lem(. 0 build -b:dyn -o:${level} -x ${WASM} -p add.wasm add.em)
+    execute_process(COMMAND "${NODE}" -e "${script}" WORKING_DIRECTORY "${WORK}"
+                    OUTPUT_VARIABLE out TIMEOUT 60)
+    expect("499500")
+  endforeach()
+
+  message("ok ${WASM}")
+endif()
+
+# Runs a program of main.em that ends with 7 and writes a line.
+function(runs target)
+  execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${WORK}"
+                  RESULT_VARIABLE code OUTPUT_VARIABLE out TIMEOUT 100)
+
+  if(NOT code STREQUAL 7)
+    message(FATAL_ERROR "${target}: ${code}\n${out}")
+  endif()
+
+  expect("${LINE}")
+  message("ok ${target}")
+endfunction()
+
+find_program(WINE wine)
+
+if(WINE AND EXISTS /usr/x86_64-w64-mingw32)
+  lem(. 0 build -x ${WINDOWS} -p main.exe main.em)
+  set(ENV{WINEDEBUG} -all)
+  runs(${WINDOWS} "${WINE}" main.exe)
+endif()
+
+if(EXISTS /usr/lib32/libc.so.6)
+  runs(${X86} "${LEM}" run -x ${X86} main.em)
+endif()

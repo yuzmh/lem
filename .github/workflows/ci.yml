@@ -1,0 +1,85 @@
+# Builds LEM and runs its tests, in release and with sanitizers, checks the
+# layout of the C code, tests another processor with qemu, and builds the
+# documentation. Arch Linux has the latest LLVM.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PACKAGES: cmake ninja re2c gcc clang llvm lld z3 libgit2 python git
+
+jobs:
+  test:
+    name: Test (${{ matrix.preset }})
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { preset: release, build: build }
+          - { preset: debug, build: build/debug }
+    steps:
+      # git has to be there before the checkout.
+      - run: pacman -Syu --noconfirm --needed $PACKAGES nodejs
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: cmake --preset ${{ matrix.preset }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+      - run: cmake --build ${{ matrix.build }}
+      - run: ctest --preset ${{ matrix.preset }} -j "$(nproc)"
+      - name: Check the layout
+        if: matrix.preset == 'release'
+        run: cmake --build build -t check-format
+      - name: Compare random programs
+        if: matrix.preset == 'release'
+        run: python3 test/fuzz.py build/lem compare 2000 "$GITHUB_RUN_NUMBER"
+      - name: Break programs at random
+        if: matrix.preset == 'debug'
+        env:
+          ASAN_OPTIONS: detect_leaks=0:use_sigaltstack=0
+        run: python3 test/fuzz.py build/debug/lem break 120 "$GITHUB_RUN_NUMBER"
+
+  cross:
+    name: Test (aarch64 with qemu)
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    timeout-minutes: 30
+    env:
+      SYSROOT: /usr/aarch64-linux-gnu
+      QEMU_LD_PREFIX: /usr/aarch64-linux-gnu
+    steps:
+      - run: pacman -Syu --noconfirm --needed $PACKAGES aarch64-linux-gnu-gcc qemu-user
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: cmake --preset release
+      - run: cmake --build build
+      - name: Run the tests of the language
+        shell: bash
+        run: |
+          lem=$PWD/build/lem
+          tests=$PWD/test/run
+          mkdir "$RUNNER_TEMP/cross" && cd "$RUNNER_TEMP/cross"
+          for file in "$tests"/*.em; do
+            "$lem" test "$file" -x aarch64-linux-gnu -r "$SYSROOT" -e qemu-aarch64
+          done
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: pipx run --spec "mkdocs-material>=9.8,<10" mkdocs build --strict
