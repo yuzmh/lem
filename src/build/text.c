@@ -196,8 +196,8 @@ textsof (const nums_t *all)
         uint32_t at = t.data.n, n = texts (&t.data, all->at[k]);
 
         if (n)
-            push (&t.marks, (mark_t){ print ("lem.at.%s", F (all->at[k])->name),
-                                      at, t.data.n - at, n });
+            push (&t.marks, (mark_t){ mangled ('p', F (all->at[k])->name), at,
+                                      t.data.n - at, n });
     }
 
     return t;

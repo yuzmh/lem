@@ -121,7 +121,7 @@ checkall (decl_t root, const char *filter)
                       "`#[panic]` is for a `fn(&str) -> never`");
 
             F (f)->isnamed = true;
-            F (f)->name = "lem.halt";
+            F (f)->name = mangled ('x', "halt");
             push (&roots, f);
         }
 

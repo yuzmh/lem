@@ -8,6 +8,7 @@
    all come from these tables.  */
 
 #include "tool/tool.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -168,6 +169,7 @@ help (int c)
         printf ("\nFlags:\n");
         line ("-h", "this help, or that of a command");
         line ("-v", "the version");
+        line ("-d", "read a text, and write the names in it as in LEM");
         exit (0);
     }
 
@@ -397,6 +399,36 @@ readflags (char *x, char *next)
     return false;
 }
 
+/* Copy the text that comes in, with names in place of symbols.  */
+static void
+readsymbols (void)
+{
+    char *text = NULL;
+    size_t room = 0;
+
+    while (getline (&text, &room, stdin) > 0)
+        for (char *at = text; *at;)
+        {
+            size_t n = 0;
+
+            while (at[n] == '_' || isalnum ((unsigned char)at[n]))
+                n++;
+
+            /* Some systems write one more `_` before each symbol.  */
+            char *word = print ("%.*s", (int)n, at);
+            const char *name = demangled (word + !strncmp (word, "__L", 3));
+
+            if (name)
+                fputs (name, stdout);
+            else
+                fwrite (at, 1, n ? n : 1, stdout);
+
+            at += n ? n : 1;
+        }
+
+    free (text);
+}
+
 void
 readargs (int argc, char **argv)
 {
@@ -406,6 +438,12 @@ readargs (int argc, char **argv)
     if (!strcmp (argv[1], "-v"))
     {
         puts ("lem " LEM_VERSION);
+        exit (0);
+    }
+
+    if (!strcmp (argv[1], "-d"))
+    {
+        readsymbols ();
         exit (0);
     }
 

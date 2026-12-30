@@ -84,4 +84,5 @@ nav:
       - Performance: tool/perf.md
   - How it works:
       - how/stages.md
+      - how/sym.md
       - how/why.md

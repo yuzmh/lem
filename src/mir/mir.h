@@ -289,6 +289,7 @@ enum
 struct inst
 {
     const char *name;
+    const char *symbol; /* For the linker, once it is in a unit.  */
     mir_t *mir;
     mir_t *small; /* A copy for those that call it, if it is small.  */
     lemkey_t key;

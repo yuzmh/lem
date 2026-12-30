@@ -200,6 +200,14 @@ typedef struct trap trap_t;
 
 extern trap_t *traps;
 
+/* Return the symbol of the function NAME, or of what KIND says: a static `s`, a
+   table of functions `t`, the places `p` of the checks in a function, or `x`
+   for what the compiler makes.  */
+char *mangled (char kind, const char *name);
+
+/* Return what SYMBOL stands for, or NULL if it is none of LEM.  */
+char *demangled (const char *symbol);
+
 /* Run what follows, and then `untrap`.  This is false after an error.  */
 #define trapped(t)                                                             \
     ((t)->before = traps, traps = (t), !__builtin_setjmp ((t)->buffer))

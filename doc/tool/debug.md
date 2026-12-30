@@ -63,6 +63,7 @@ language is Rust, since none knows LEM.
 ```sh
 lem build -g
 perf record out/max/app
+perf script | lem -d
 perf report
 ```
 

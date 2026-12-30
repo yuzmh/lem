@@ -47,6 +47,7 @@ This will be version 0.2.0.
   `lem build`, with `O3` in place of `O2`.
 - The path of the result is `-p` in place of `-o`. `-b:llvm` replaces `-l`, and `-m` is a flag of
   `lem check`.
+- [Symbols](doc/how/sym.md) are short, such as `_L5twice`, and `lem -d` reads them.
 - `lem new .` replaces `lem init`.
 - Programs are in `out/`, and the cache is in the hidden folder `.lem/`. Both were in `build/`.
 - `run` and `test` use no passes of LLVM.

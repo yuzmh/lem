@@ -34,8 +34,8 @@ static Constant *
 tableof (emitter_t &e, uint32_t i)
 {
     const table_t *t = tables.at + i;
-    std::string name = std::string ("lem.table.") + typetext (t->type) + " as "
-                       + declpath (t->trait);
+    const char *name = mangled (
+        't', print ("%s as %s", typetext (t->type), declpath (t->trait)));
 
     if (GlobalVariable *known = e.m.getGlobalVariable (name, true))
         return known;
@@ -186,9 +186,9 @@ staticof (emitter_t &e, decl_t d)
     list_t attrs = decls.at[d].attrs;
     const char *own = attrtext (attrs, "name");
     bool isnamed = own || attrof (attrs, "export");
-    std::string name = isnamed
-                           ? std::string (own ? own : textof (decls.at[d].name))
-                           : std::string ("lem.static.") + declpath (d);
+    const char *name = own       ? own
+                       : isnamed ? textof (decls.at[d].name)
+                                 : mangled ('s', declpath (d));
     const blob_t *x = blobs.at + decls.at[d].blob;
 
     if (GlobalVariable *known = e.m.getGlobalVariable (name))

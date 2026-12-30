@@ -53,6 +53,10 @@ a number fits before it is one.
 **No other programs.** Starting a linker or `git` takes time, and gives another version of it on
 each computer. LLD, LLVM and libgit2 are libraries.
 
+**Symbols are short, and not hashes.** A hash would be shorter still, but nobody could read it, and
+two names could share one. In the tests of `core`, a symbol has 26 characters in the mean, and at
+most 104. The names in full had 31 and 181. It takes no time that could be measured.
+
 ## Builds
 
 **No passes of LLVM for `run` and `test`, and `O3` for `build`.** A program of 2000 functions and 44

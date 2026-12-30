@@ -23,7 +23,7 @@ makepanic (emitter_t &e)
     Type *i32 = e.b.getInt32Ty (), *word = e.word;
     Type *ptr = e.b.getPtrTy (), *none = e.b.getVoidTy ();
     auto *f = cast<Function> (
-        e.m.getOrInsertFunction ("lem.panic",
+        e.m.getOrInsertFunction (PANIC,
                                  FunctionType::get (none, { ptr, i32 }, false))
             .getCallee ());
     Value *at = f->getArg (0), *k = f->getArg (1);
@@ -45,7 +45,7 @@ makepanic (emitter_t &e)
     if (roleof (r_panic) && options.run == run_main)
         e.b.CreateCall (
             e.m.getOrInsertFunction (
-                "lem.halt", FunctionType::get (none, { ptr, word }, false)),
+                HALT, FunctionType::get (none, { ptr, word }, false)),
             { text, size });
     else if (target.word == 2)
     {
@@ -86,7 +86,7 @@ makeindex (emitter_t &e)
     Type *i32 = e.b.getInt32Ty ();
     auto *f = cast<Function> (
         e.m.getOrInsertFunction (
-               "lem.index",
+               INDEX,
                FunctionType::get (e.b.getVoidTy (), { e.word, e.word }, false))
             .getCallee ());
 

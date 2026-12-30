@@ -21,6 +21,7 @@ them before you change a pass. This file only adds what these leave out.
 ## Looking into a program
 
 - `lem check -m FILE` prints the MIR, and `lem build -b:llvm` the code for LLVM.
+- `lem -d` reads symbols, as in `nm FILE | lem -d`.
 - `lem check -c` shows the checks that stay, and `-t` the time of each step.
 
 ## Decisions

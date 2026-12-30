@@ -28,6 +28,11 @@ using namespace llvm;
 
 typedef struct debug debug_t;
 
+/* The functions that the compiler makes, as `mangled` names them.  */
+#define PANIC "_L_x5panic"
+#define INDEX "_L_x5index"
+#define HALT "_L_x4halt"
+
 /* A module in work, and the function in it.  */
 struct emitter
 {
@@ -38,6 +43,7 @@ struct emitter
     IntegerType *word; /* A `usize`.  */
 
     inst_t inst;
+    const char *places = nullptr; /* The symbol of its texts, or NULL.  */
     const mir_t *mir;
     Function *f;
     SmallVector<Value *> locals; /* A value, or the address of its memory.  */

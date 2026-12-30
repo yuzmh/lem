@@ -19,19 +19,21 @@ check (emitter_t &e, Value *good, const stmt_t *s)
     e.b.SetInsertPoint (bad);
 
     /* The texts are in an object file of their own; see build/text.c.  */
-    std::string name = std::string ("lem.at.") + insts.at[e.inst].name;
-    auto *texts = e.m.getGlobalVariable (name);
+    if (!e.places)
+        e.places = mangled ('p', insts.at[e.inst].name);
+
+    auto *texts = e.m.getGlobalVariable (e.places);
 
     if (!texts)
     {
-        texts
-            = new GlobalVariable (e.m, e.b.getInt32Ty (), true,
-                                  GlobalValue::ExternalLinkage, nullptr, name);
+        texts = new GlobalVariable (e.m, e.b.getInt32Ty (), true,
+                                    GlobalValue::ExternalLinkage, nullptr,
+                                    e.places);
         texts->setVisibility (GlobalValue::HiddenVisibility);
     }
 
     auto stop = e.m.getOrInsertFunction (
-        "lem.panic",
+        PANIC,
         FunctionType::get (e.b.getVoidTy (),
                            { e.b.getPtrTy (), e.b.getInt32Ty () }, false));
 
@@ -49,7 +51,7 @@ check (emitter_t &e, Value *good, const stmt_t *s)
         && !target.iswindows)
     {
         auto tell = e.m.getOrInsertFunction (
-            "lem.index",
+            INDEX,
             FunctionType::get (e.b.getVoidTy (), { e.word, e.word }, false));
 
         if (auto *f = dyn_cast<Function> (tell.getCallee ()); f && f->empty ())

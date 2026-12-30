@@ -114,7 +114,9 @@ declare (emitter_t &e, inst_t i)
 {
     const instinfo_t *x = insts.at + i;
     bool isown = x->isnamed;
-    std::string name = isown ? x->name : std::string ("lem.") + x->name;
+    const char *name = x->symbol ? x->symbol
+                       : isown   ? x->name
+                                 : mangled (0, x->name);
 
     if (Function *known = e.m.getFunction (name))
         return known;

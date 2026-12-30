@@ -229,6 +229,7 @@ divide (nums_t *all, const inst_t *roots, uint32_t n)
 
         home = mod;
         F (f)->unit = w.jobs.n;
+        F (f)->symbol = F (f)->isnamed ? F (f)->name : mangled (0, F (f)->name);
         push (&j->own, f);
     }
 

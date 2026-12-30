@@ -12,7 +12,8 @@
 | `lem clean`             | removes what `lem` has made                                            |
 | `lem update`, `u`       | renews the exact versions of the [dependencies](cask.md#dependencies)  |
 
-`lem -h` lists them, `lem build -h` explains one, and `lem -v` tells the version.
+`lem -h` lists them, `lem build -h` explains one, and `lem -v` tells the version. `lem -d` reads the
+[symbols](../how/sym.md) in a text.
 
 ```sh
 lem r
