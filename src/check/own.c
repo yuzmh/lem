@@ -14,8 +14,8 @@
      read.
 
    Nobody writes lifetimes.  What a function returns may hold loans of its
-   parameters, and which these are follows from its body.  References never move
-   behind another reference, so this is all that a caller has to know.  */
+   parameters, and it may store some behind others.  Which these are follows
+   from its body, and is all that a caller has to know.  */
 
 #include "check/own.h"
 #include <stdlib.h>
@@ -347,6 +347,7 @@ own (inst_t i)
     done (o.mayno);
     done (o.flags);
     done (o.holder);
+    done (o.memory);
     vecdrop (&o.loans);
     done (o.held);
     done (o.live);

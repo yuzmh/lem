@@ -3,7 +3,7 @@
 mod ret_param {  fn g(x:u32)->&u32{&x} } //! `x` cannot end here, because it is borrowed
 mod ret_slice {  fn g()->&[u32]{ let a=[1u32,2]; &a } } //! `a` cannot end here, because it is borrowed
 mod ret_struct {  struct H{r:&u32} fn g()->H{ let x=1u32; H{r:&x} } } //! `x` cannot end here, because it is borrowed
-mod push_through {  struct L{r:&u32} fn set(l:&mut L,x:&u32){ l.r=x; } fn f(){ let y=1u32; let mut l=L{r:&y}; { let x=2u32; set(&mut l,&x); } let z=*l.r; } } //! a value that borrows cannot be stored behind a reference or 
+mod push_through {  struct L{r:&u32} fn set(l:&mut L,x:&u32){ l.r=x; } fn f(){ let y=1u32; let mut l=L{r:&y}; { let x=2u32; set(&mut l,&x); } let z=*l.r; } } //! `x` cannot end here
 mod replace_loop {  fn f(){ let y=1u32; let mut r=&y; for i in 0..2 { let x=i as u32; r=&x; } let z=*r; } } //! `x` cannot end here, because it is borrowed
 mod break_uninit {  fn f(c:bool)->u32{ let x:u32; loop { if c {break;} x=1; break; } x } } //! `x` may have no value here
 mod move_loop_break { struct Box { at: *mut u32 } impl Drop for Box { fn drop(&mut self) {} } fn new() -> Box { Box { at: 0usize as *mut u32 } } fn e(b:Box){} fn f(c:bool){ let b=new(); loop { e(b); if c {break;} } } } //! `b` may have been moved before

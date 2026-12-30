@@ -29,6 +29,7 @@ struct owner
     /* Loans.  Number 0 is that of memory behind pointers, and then come those
        of the parameters.  */
     uint32_t *holder; /* Of each local with references, plus 1.  */
+    uint32_t *memory; /* The same for the memory behind each parameter.  */
     uint32_t nholders, hwidth;
     vec (stmt_t) loans;
     uint32_t nparams, lwidth;

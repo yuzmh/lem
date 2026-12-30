@@ -11,4 +11,4 @@ mod inv_deref {  #[inv(*self.r<5)] struct S{r:&mut u32} fn f(){ let mut x=1u32; 
 mod inv_method {  #[inv(self.a.v<5)] struct S{a:V} struct V{v:u32} impl V{fn set(&mut self){self.v=9;}} fn f(){ let mut s=S{a:V{v:1}}; s.a.set(); } } //! `a` is part of an invariant, so nobody can borrow it with &m
 mod inv_for {  #[inv(self.a[0]<5)] struct S{a:[u32;2]} fn f(){ let mut s=S{a:[1,2]}; for x in &mut s.a { *x=9; } } } //! `a` is part of an invariant, so nobody can borrow it with &m
 mod glue_ref {  struct H{r:&u32} impl Drop for H{fn drop(&mut self){assert!(*self.r==1);}} fn mk(x:&u32)->H{H{r:x}} fn f(){ let mut x=1u32; let h=mk(&x); x=2; } } //! `x` cannot change, because it is borrowed
-mod no_panic_generic {  fn k<T>(t:&T,x:u32)->u32{ 1/x } #[no_panic] fn l(x:u32){ k(&1u8,x); } } //! `no_panic_generic::l` may end the program
+mod no_panic_generic {  fn k<T>(t:&T,x:u32)->u32{ 1/x } #[no_panic] fn l(x:u32){ k(&1u8,x); } } //! nothing proves that a division by zero

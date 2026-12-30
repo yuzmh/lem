@@ -73,6 +73,7 @@ struct type
     bool iscopy, isdrop; /* From here on, the layout.  */
     bool hasref;         /* It has a reference somewhere in it.  */
     bool isown;          /* It has a function `drop` of its own.  */
+    uint8_t borrows;     /* Of `borrowing`: 0 unknown, 1 no, 2 yes.  */
     uint32_t align;
     uint64_t size;
     uint64_t value; /* The length of an array, or a value.  For a refinement,
@@ -153,6 +154,9 @@ typeinfo_t *layout (type_t t);
 /* Set LOW and HIGH to the numbers that a T, an integer type, can have, as far
    as its conditions compare it with numbers.  */
 void limitsof (type_t t, wide_t *low, wide_t *high);
+
+/* Return whether a T can have references in it, or behind pointers in it.  */
+bool borrowing (type_t t);
 
 /* Return the type below refinements.  */
 type_t baseof (type_t t);

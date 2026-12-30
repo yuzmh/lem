@@ -208,7 +208,12 @@ struct inst
     mir_t *mir;
     mir_t *small; /* A copy for those that call it, if it is small.  */
     lemkey_t key;
-    uint64_t lends; /* The parameters that the result may point into.  */
+    /* What a caller has to know of loans, as sets of parameters.  Two sets
+       belong together: the parameters themselves, and only what is behind them.
+     */
+    uint64_t lends[2]; /* What the result may borrow from.  */
+    list_t stores; /* What gets stored: a parameter whose memory gets loans, and
+                      the halves of the two sets where they come from.  */
     env_t env;
     decl_t decl;
     type_t self;

@@ -132,13 +132,53 @@ arrangenamed (typeinfo_t *t, type_t number)
 
     if (!isasked (t, "derive", "Copy"))
         t->iscopy = false;
-    else if (!t->iscopy || t->isown)
+    else if ((!t->iscopy && !countof (t->args)) || t->isown)
         fail (D (t->decl)->node ? N (D (t->decl)->node)->pos : 0,
               "`%s` cannot be Copy, because %s", typetext (number),
               t->isown ? "it has a function `drop`"
                        : "one of its fields is not");
 
     t->isdrop |= t->isown;
+}
+
+/* Look for references in T, whose types so far are in SEEN.  */
+static bool
+search (type_t t, nums_t *seen)
+{
+    const typeinfo_t *x = layout (t);
+
+    if (x->hasref || x->borrows)
+        return x->hasref || x->borrows == 2;
+
+    for (uint32_t i = 0; i < seen->n; i++)
+        if (seen->at[i] == t)
+            return false;
+
+    push (seen, t);
+
+    if (x->kind == t_ptr || x->kind == t_array || x->kind == t_slice
+        || x->kind == t_refine)
+        return search (x->of, seen);
+
+    each (f, x->fields) if (search (f, seen)) return true;
+
+    return false;
+}
+
+bool
+borrowing (type_t t)
+{
+    typeinfo_t *x = layout (t);
+
+    if (!x->borrows)
+    {
+        nums_t seen = { 0 };
+
+        x->borrows = search (t, &seen) ? 2 : 1;
+        vecdrop (&seen);
+    }
+
+    return x->borrows == 2;
 }
 
 /* The numbers that refinements allow.  */

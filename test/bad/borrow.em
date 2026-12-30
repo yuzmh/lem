@@ -145,7 +145,7 @@ fn in_loop_good() {
 }
 
 fn behind(to: &mut &u32, r: &u32) {
-    *to = r; //! cannot be stored behind a reference
+    *to = r;
 }
 
 fn matched() {

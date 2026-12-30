@@ -80,7 +80,7 @@ instof (decl_t d, type_t self, list_t args)
 
     if (f->isextern)
     {
-        f->lends = ~UINT64_C (0);
+        f->lends[0] = ~UINT64_C (0);
 
         for (uint32_t k = 0; k <= n; k++)
         {

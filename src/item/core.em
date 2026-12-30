@@ -7,6 +7,7 @@
 // Values that may be missing, or have failed.
 
 #[try]
+#[derive(Copy)]
 pub enum Option<T> { Some(T), None }
 
 impl Option<T> {
@@ -38,6 +39,7 @@ impl Option<T> {
 }
 
 #[try]
+#[derive(Copy)]
 pub enum Result<T, E> { Ok(T), Err(E) }
 
 impl Result<T, E> {

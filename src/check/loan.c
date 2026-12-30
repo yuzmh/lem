@@ -7,7 +7,22 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Loans.  */
+/* Loans.
+
+   Each local that can borrow holds a set of loans: those of what it points to,
+   and those of all that is there.  Such a set begins with loan 0, that of
+   memory behind pointers.  Then come two for each parameter: one for all that
+   it holds, and one for what is behind it only.  The others are those of each
+   `&`.
+
+   A value that borrows can be stored behind a reference.  Then all that this
+   reference borrows from holds the loans as well.  Memory of a parameter
+   belongs to the caller, so for each there is one more holder, which lives
+   until the end, and the caller learns what it got.  */
+
+#define whole(i) (i) /* Parameter I with all that it holds.  */
+#define inner(o, i) ((o)->nparams + (i)) /* What is behind it.  */
+#define firstloan(o) (2 * (o)->nparams + 1)
 
 #define heldby(set, o, h) ((set) + (size_t)(h) * (o)->lwidth)
 
@@ -18,6 +33,17 @@ rowof (const struct owner *o, const uint64_t *set, uint32_t place)
     uint32_t h = o->holder[o->m->places.at[place].local];
 
     return h ? heldby (set, o, h - 1) : NULL;
+}
+
+/* Return the type that the step X from a T leads to.  */
+static type_t
+stepped (type_t t, proj_t x)
+{
+    const typeinfo_t *y = T (baseof (t));
+
+    return x.kind == p_deref || x.kind == p_index ? y->of
+           : y->kind == t_tuple ? itemof (y->args, x.a)
+                                : itemof (layout (baseof (t))->fields, x.a);
 }
 
 /* Return whether PLACE is behind a pointer, and with ISREF whether it is behind
@@ -37,12 +63,85 @@ isbehind (const mir_t *m, uint32_t place, uint32_t from, bool isref)
             && y->kind == (isref ? t_ref : t_ptr))
             return true;
 
-        t = x.kind == p_deref || x.kind == p_index ? y->of
-            : y->kind == t_tuple ? itemof (y->args, x.a)
-                                 : itemof (layout (baseof (t))->fields, x.a);
+        t = stepped (t, x);
     }
 
     return false;
+}
+
+/* Add what is behind the references that have the loans ROW to TO.  */
+static void
+behind (const struct owner *o, const uint64_t *set, const uint64_t *row,
+        uint64_t *to)
+{
+    uint32_t w = o->lwidth;
+
+    if (has (row, 0))
+        put1 (to, 0);
+
+    for (uint32_t i = 1; i <= o->nparams; i++)
+        if (has (row, whole (i)) || has (row, inner (o, i)))
+            put1 (to, inner (o, i));
+
+    for (uint32_t k = 0; k < w; k++)
+        for (uint64_t left = row[k]; left; left &= left - 1)
+        {
+            uint32_t i = k * 64 + __builtin_ctzll (left);
+
+            if (i < firstloan (o))
+                continue;
+
+            const uint64_t *from = rowof (o, set, o->loans.at[i].place);
+
+            for (uint32_t x = 0; from && x < w; x++)
+                to[x] |= from[x];
+        }
+}
+
+/* Add the loans of what is in PLACE to TO.  LESS references of its way count as
+   a part of the value.  */
+static void
+loansof (const struct owner *o, const uint64_t *set, uint32_t place,
+         uint32_t less, uint64_t *to)
+{
+    const mir_t *m = o->m;
+    const place_t *p = m->places.at + place;
+    const uint64_t *row = rowof (o, set, place);
+    uint32_t w = o->lwidth, steps = 0;
+    type_t t = m->locals.at[p->local].type;
+    uint64_t now[w], next[w];
+
+    for (uint32_t i = 0; i < p->n; i++)
+    {
+        proj_t x = m->projs.at[p->first + i];
+        const typeinfo_t *y = T (baseof (t));
+
+        steps += x.kind == p_deref && y->kind == t_ref;
+        t = stepped (t, x);
+    }
+
+    if (isbehind (m, place, 0, false))
+        put1 (to, 0);
+
+    if (!row)
+        return;
+
+    memcpy (now, row, sizeof now);
+
+    for (; steps > less; steps--)
+    {
+        memset (next, 0, sizeof next);
+        behind (o, set, now, next);
+
+        /* It ends at what is behind all.  */
+        if (!memcmp (now, next, sizeof now))
+            break;
+
+        memcpy (now, next, sizeof now);
+    }
+
+    for (uint32_t i = 0; i < w; i++)
+        to[i] |= now[i];
 }
 
 struct gathering
@@ -50,8 +149,6 @@ struct gathering
     const struct owner *o;
     const uint64_t *set;
     uint64_t *to;
-    uint64_t mask; /* Which operands count.  */
-    uint32_t i;
 };
 
 /* Add the loans that O brings.  */
@@ -59,30 +156,162 @@ static void
 gather (mir_t *m, opnd_t *o, void *data)
 {
     struct gathering *x = data;
-    bool counts = x->i > 63 || x->mask >> x->i & 1;
 
-    x->i++;
-
-    if (!counts || (kindof (*o) != v_copy && kindof (*o) != v_move))
-        return;
-
-    const uint64_t *row = rowof (x->o, x->set, indexof (*o));
-
-    for (uint32_t i = 0; row && i < x->o->lwidth; i++)
-        x->to[i] |= row[i];
-
-    if (isbehind (m, indexof (*o), 0, false))
-        put1 (x->to, 0);
+    if ((kindof (*o) == v_copy || kindof (*o) == v_move)
+        && borrowing (m->places.at[indexof (*o)].type))
+        loansof (x->o, x->set, indexof (*o), 0, x->to);
 }
 
-/* Return the loans that a call of F gives to its result.  */
-static uint64_t
-lendsof (inst_t f)
+/* Return what F does with loans.  One that calls itself, or that nobody knows,
+   may do all that its types allow.  */
+static const instinfo_t *
+summaryof (inst_t f)
 {
+    if (!f)
+        return NULL;
+
     if (F (f)->state < st_owned)
         ensure (f, st_owned);
 
-    return F (f)->state == st_work ? ~UINT64_C (0) : F (f)->lends;
+    return F (f)->state == st_work ? NULL : F (f);
+}
+
+/* Return whether a function can store a value that borrows behind a T.  */
+static bool
+isstore (type_t t)
+{
+    const typeinfo_t *x = T (baseof (t));
+
+    if (x->kind == t_ref)
+        return x->ismut ? borrowing (x->of) : isstore (x->of);
+
+    /* Something inside may be such a reference.  */
+    return x->kind != t_ptr && borrowing (t);
+}
+
+/* Add the loans NEW to all that the loans ROW are for.  */
+static void
+spread (const struct owner *o, uint64_t *set, const uint64_t *row,
+        const uint64_t *new)
+{
+    uint32_t w = o->lwidth;
+    uint64_t to[w];
+    bool isfound = false;
+
+    memcpy (to, row, sizeof to);
+
+    for (uint32_t k = 0; k < w; k++)
+        for (uint64_t left = to[k]; left; left &= left - 1)
+        {
+            uint32_t i = k * 64 + __builtin_ctzll (left);
+            uint32_t h = 0;
+
+            if (i >= firstloan (o))
+                h = o->holder[o->m->places.at[o->loans.at[i].place].local];
+            else if (i)
+                h = o->memory[i > o->nparams ? i - o->nparams : i];
+
+            isfound |= h != 0;
+
+            for (uint32_t x = 0; h && x < w; x++)
+                heldby (set, o, h - 1)[x] |= new[x];
+        }
+
+    /* It is behind a pointer that may come from anywhere.  */
+    for (uint32_t i = 1; !isfound && i <= o->nparams; i++)
+        for (uint32_t x = 0; o->memory[i] && x < w; x++)
+            heldby (set, o, o->memory[i] - 1)[x] |= new[x];
+}
+
+/* Return whether the set ROW has something.  */
+static bool
+isany (const struct owner *o, const uint64_t *row)
+{
+    for (uint32_t i = 0; i < o->lwidth; i++)
+        if (row[i])
+            return true;
+
+    return false;
+}
+
+/* Add the loans of the parameters in FROM, whose values are in the list of S,
+   to TO.  */
+static void
+passed (const struct owner *o, const uint64_t *set, const stmt_t *s,
+        const uint64_t from[2], uint64_t *to)
+{
+    const uint32_t *list = o->m->lists.at + s->list;
+    uint32_t w = o->lwidth;
+
+    for (uint32_t i = 0; i < list[0]; i++)
+    {
+        opnd_t v = list[i + 1];
+        bool isall = from[0] >> i & 1;
+
+        if ((!isall && !(from[1] >> i & 1))
+            || (kindof (v) != v_copy && kindof (v) != v_move)
+            || !borrowing (o->m->places.at[indexof (v)].type))
+            continue;
+
+        uint64_t row[w];
+
+        memset (row, 0, sizeof row);
+        loansof (o, set, indexof (v), 0, row);
+
+        if (isall)
+            for (uint32_t x = 0; x < w; x++)
+                to[x] |= row[x];
+        else
+            behind (o, set, row, to);
+    }
+}
+
+/* Follow the loans through the call S, and add those of the result to NEW.  */
+static void
+followcall (const struct owner *o, uint64_t *set, const stmt_t *s,
+            uint64_t *new)
+{
+    static const uint64_t all[2] = { ~UINT64_C (0), 0 };
+    const instinfo_t *f = summaryof (s->fn);
+    const uint32_t *list = o->m->lists.at + s->list;
+    uint32_t w = o->lwidth, n = f ? countof (f->stores) / 5 : list[0];
+
+    for (uint32_t i = 0; i < n; i++)
+    {
+        uint32_t to = i;
+        uint64_t from[2] = { all[0] & ~(UINT64_C (1) << i), 0 };
+
+        if (f)
+        {
+            const uint32_t *x = &itemof (f->stores, 5 * i);
+
+            to = x[0];
+            from[0] = x[1] | (uint64_t)x[2] << 32;
+            from[1] = x[3] | (uint64_t)x[4] << 32;
+        }
+
+        opnd_t v = list[to + 1];
+
+        if ((kindof (v) != v_copy && kindof (v) != v_move)
+            || (!f && !isstore (o->m->places.at[indexof (v)].type)))
+            continue;
+
+        uint64_t row[w], got[w];
+
+        memset (row, 0, sizeof row);
+        memset (got, 0, sizeof got);
+        passed (o, set, s, from, got);
+        loansof (o, set, indexof (v), 0, row);
+
+        if (isany (o, got))
+            spread (o, set, row, got);
+    }
+
+    passed (o, set, s, f ? f->lends : all, new);
+
+    /* A pointer from a function may lead anywhere.  */
+    if (s->a)
+        new[0] |= 1;
 }
 
 /* Follow the statement S, whose loan is number LOAN if it makes one.  */
@@ -91,33 +320,30 @@ followloans (const struct owner *o, uint64_t *set, stmt_t *s, uint32_t loan)
 {
     mir_t *m = o->m;
     uint32_t w = o->lwidth;
+    bool isneeded = s->dst && borrowing (m->places.at[s->dst].type);
 
-    if (!s->dst || !layout (m->places.at[s->dst].type)->hasref)
+    if (!isneeded && s->kind != s_call)
         return;
 
     uint64_t new[w];
-    struct gathering x = { o, set, new, ~UINT64_C (0), 0 };
+    struct gathering x = { o, set, new };
 
     memset (new, 0, sizeof new);
 
-    /* The operands A and B come before those of the list.  */
     if (s->kind == s_call)
-        x.mask = lendsof (s->fn) << 2;
+        followcall (o, set, s, new);
+    else
+        eachopnd (m, s, gather, &x);
 
-    eachopnd (m, s, gather, &x);
+    if (!isneeded)
+        return;
 
     if (s->kind == s_ref)
     {
-        const uint64_t *row = rowof (o, set, s->place);
-
-        for (uint32_t i = 0; row && i < w; i++)
-            new[i] |= row[i];
+        loansof (o, set, s->place, 1, new);
 
         if (loan)
             put1 (new, loan);
-
-        if (isbehind (m, s->place, 0, false))
-            put1 (new, 0);
     }
 
     /* A slice made of a pointer.  */
@@ -126,22 +352,17 @@ followloans (const struct owner *o, uint64_t *set, stmt_t *s, uint32_t loan)
 
     const place_t *p = m->places.at + s->dst;
     uint32_t h = o->holder[p->local];
-    bool isany = false;
-
-    for (uint32_t i = 0; i < w; i++)
-        isany |= new[i] != 0;
+    uint64_t *row = h ? heldby (set, o, h - 1) : NULL;
 
     if (p->n
-        && (isbehind (m, s->dst, 0, true) || isbehind (m, s->dst, 0, false)))
+        && (isbehind (m, s->dst, 0, true) || isbehind (m, s->dst, 0, false))
+        && isany (o, new))
     {
-        if (isany)
-            fail (s->pos, "a value that borrows cannot be stored behind a "
-                          "reference or a pointer");
+        uint64_t none[w];
 
-        return;
+        memset (none, 0, sizeof none);
+        spread (o, set, row ? row : none, new);
     }
-
-    uint64_t *row = h ? heldby (set, o, h - 1) : NULL;
 
     for (uint32_t i = 0; row && i < w; i++)
         row[i] = p->n ? row[i] | new[i] : new[i];
@@ -206,8 +427,16 @@ liveafter (const struct owner *o, const block_t *b, uint64_t *live)
         for (uint32_t i = 0; i < o->hwidth; i++)
             live[i] |= o->live[(size_t)b->to[e] * o->hwidth + i];
 
-    if (b->end == e_return && o->holder[0])
+    if (b->end != e_return)
+        return;
+
+    if (o->holder[0])
         put1 (live, o->holder[0] - 1);
+
+    /* The caller has what was stored in its memory.  */
+    for (uint32_t i = 1; i <= o->nparams; i++)
+        if (o->memory[i])
+            put1 (live, o->memory[i] - 1);
 }
 
 /* Conflicts.  */
@@ -262,7 +491,7 @@ accesses (const struct checking *c, uint32_t place, enum access how)
     const struct owner *o = c->o;
     const mir_t *m = o->m;
 
-    for (uint32_t i = o->nparams + 1; i < o->loans.n; i++)
+    for (uint32_t i = firstloan (o); i < o->loans.n; i++)
     {
         const stmt_t *l = o->loans.at + i;
 
@@ -343,6 +572,42 @@ loanat (const struct owner *o, uint32_t block, uint32_t i)
     return mapget (&o->loanof, (uint64_t)block << 32 | i);
 }
 
+/* Add the parameters that the loans ROW come from to TO.  */
+static void
+sources (const struct owner *o, const uint64_t *row, uint64_t to[2])
+{
+    for (uint32_t i = 1; i <= o->nparams; i++)
+    {
+        /* Memory behind a pointer may belong to any parameter.  */
+        if (has (row, whole (i)) || (has (row, 0) && o->holder[i]))
+            to[0] |= UINT64_C (1) << (i - 1);
+
+        if (has (row, inner (o, i)))
+            to[1] |= UINT64_C (1) << (i - 1);
+    }
+}
+
+/* Add to LIST that the memory of parameter I gets loans of those in FROM.  */
+static void
+merge (nums_t *list, uint32_t i, const uint64_t from[2])
+{
+    uint32_t at = 0;
+
+    while (at < list->n && list->at[at] != i)
+        at += 5;
+
+    if (at == list->n)
+    {
+        push (list, i);
+
+        for (int k = 0; k < 4; k++)
+            push (list, 0);
+    }
+
+    for (int k = 0; k < 4; k++)
+        list->at[at + 1 + k] |= from[k / 2] >> (k % 2 * 32);
+}
+
 /* Check all loans, and find what the result borrows.  */
 void
 borrows (struct owner *o)
@@ -352,13 +617,19 @@ borrows (struct owner *o)
     o->holder = zeros (m->locals.n, sizeof *o->holder);
 
     for (uint32_t l = 0; l < m->locals.n; l++)
-        if (layout (m->locals.at[l].type)->hasref)
+        if (borrowing (m->locals.at[l].type))
             o->holder[l] = ++o->nholders;
 
     if (!o->nholders)
         return;
 
-    for (uint32_t i = 0; i <= o->nparams; i++)
+    o->memory = zeros (o->nparams + 1, sizeof *o->memory);
+
+    for (uint32_t i = 1; i <= o->nparams; i++)
+        if (isstore (m->locals.at[i].type))
+            o->memory[i] = ++o->nholders;
+
+    for (uint32_t i = 0; i < firstloan (o); i++)
         push (&o->loans, (stmt_t){ 0 });
 
     for (uint32_t k = 0; k < m->order.n; k++)
@@ -394,7 +665,7 @@ borrows (struct owner *o)
 
     for (uint32_t i = 1; i <= o->nparams; i++)
         if (o->holder[i])
-            put1 (heldby (o->held + row, o, o->holder[i] - 1), i);
+            put1 (heldby (o->held + row, o, o->holder[i] - 1), whole (i));
 
     for (bool isnew = true; isnew;)
     {
@@ -446,7 +717,8 @@ borrows (struct owner *o)
         }
     }
 
-    uint64_t lends = 0;
+    uint64_t lends[2] = { 0, 0 };
+    nums_t stores = { 0 };
 
     for (uint32_t k = 0; k < m->order.n; k++)
     {
@@ -475,22 +747,33 @@ borrows (struct owner *o)
 
         done (after);
 
-        if (b->end != e_return || !o->holder[0])
+        if (b->end != e_return)
             continue;
 
-        const uint64_t *result = heldby (set, o, o->holder[0] - 1);
+        if (o->holder[0])
+            sources (o, heldby (set, o, o->holder[0] - 1), lends);
 
         for (uint32_t i = 1; i <= o->nparams; i++)
-            if (has (result, i))
-                lends |= UINT64_C (1) << (i - 1);
+        {
+            uint64_t from[2] = { 0, 0 };
 
-        /* Memory behind a pointer may belong to any parameter.  */
-        if (has (result, 0))
-            for (uint32_t i = 1; i <= o->nparams; i++)
-                if (o->holder[i])
-                    lends |= UINT64_C (1) << (i - 1);
+            if (!o->memory[i])
+                continue;
+
+            sources (o, heldby (set, o, o->memory[i] - 1), from);
+
+            /* What it had before is no news.  */
+            from[0] &= ~(UINT64_C (1) << (i - 1));
+            from[1] &= ~(UINT64_C (1) << (i - 1));
+
+            if (from[0] || from[1])
+                merge (&stores, i - 1, from);
+        }
     }
 
-    F (o->inst)->lends = lends;
+    F (o->inst)->lends[0] = lends[0];
+    F (o->inst)->lends[1] = lends[1];
+    F (o->inst)->stores = listof (stores.at, stores.n);
+    vecdrop (&stores);
     done (set);
 }
