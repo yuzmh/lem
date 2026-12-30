@@ -10,6 +10,16 @@
 
 /* Memory.  */
 
+/* AddressSanitizer does not know who uses a block of an arena.  */
+#ifdef __SANITIZE_ADDRESS__
+#include <sanitizer/asan_interface.h>
+#define poison ASAN_POISON_MEMORY_REGION
+#define unpoison ASAN_UNPOISON_MEMORY_REGION
+#else
+#define poison(at, size) ((void)0)
+#define unpoison(at, size) ((void)0)
+#endif
+
 /* The most items of a table.  Trees, the longest tables, have about one for
    each four bytes of the source.  */
 #define mostitems (UINT64_C (1) << 28)
@@ -26,41 +36,124 @@ pages (size_t size)
     return at;
 }
 
+/* What each thread takes memory from.  Blocks of a list or a map have a power of
+   two of bytes, and wait in SPARE for the next one of this size.  So a pass has
+   its memory at once, and nothing is lost when an error leaves it.  */
+static _Thread_local struct
+{
+    char *next;
+    size_t left;
+    void *spare[48];
+} arena;
+
+/* The bytes that an arena grows by.  */
+#define chunk ((size_t)1 << 20)
+
 void *
 take (size_t size)
 {
-    static char *next;
-    static size_t left;
-
     size = (size + 15) & ~(size_t)15;
 
-    if (size > left)
+    if (size > arena.left)
     {
-        left = size > 1 << 20 ? size : 1 << 20;
-        next = calloc (1, left);
+        /* A large block gets its own memory, and the rest stays in use.  */
+        bool isalone = size > chunk / 4;
+        char *at = calloc (1, isalone ? size : chunk);
 
-        if (!next)
+        if (!at)
             die ("there is no memory");
+
+        if (isalone)
+            return at;
+
+        arena.next = at;
+        arena.left = chunk;
     }
 
-    char *at = next;
+    char *at = arena.next;
 
-    next += size;
-    left -= size;
+    arena.next += size;
+    arena.left -= size;
+
+    return at;
+}
+
+/* Return the power of two of the smallest block with SIZE bytes.  */
+static int
+classof (size_t size)
+{
+    return size <= 16 ? 4 : 64 - __builtin_clzll (size - 1);
+}
+
+/* Return a block of class C, whose bytes can be anything.  */
+static void *
+block (int c)
+{
+    void *at = arena.spare[c];
+
+    if (!at)
+        return take ((size_t)1 << c);
+
+    unpoison (at, (size_t)1 << c);
+    memcpy (&arena.spare[c], at, sizeof at);
 
     return at;
 }
 
 void *
+lend (size_t size)
+{
+    return memset (block (classof (size)), 0, size);
+}
+
+void
+giveback (void *at, size_t size)
+{
+    int c = classof (size);
+
+    if (!at)
+        return;
+
+    memcpy (at, &arena.spare[c], sizeof at);
+    arena.spare[c] = at;
+    poison (at, (size_t)1 << c);
+}
+
+void *
+zeros (size_t n, size_t size)
+{
+    size_t *at = lend (n * size + 16);
+
+    /* The size stands before the items.  */
+    *at = n * size + 16;
+
+    return at + 2;
+}
+
+void
+done (void *at)
+{
+    if (at)
+        giveback ((size_t *)at - 2, ((size_t *)at)[-2]);
+}
+
+void *
 grow (void *list, uint32_t *cap, size_t size)
 {
-    *cap = *cap ? *cap * 2 : 8;
-    list = realloc (list, *cap * size);
+    size_t old = *cap * size;
+    int c = classof (old ? old * 2 : size * 4);
+    void *new = block (c);
 
-    if (!list)
+    if (((size_t)1 << c) / size > UINT32_MAX)
         die ("there is no memory");
 
-    return list;
+    if (old)
+        memcpy (new, list, old);
+
+    giveback (list, old);
+    *cap = ((size_t)1 << c) / size;
+
+    return new;
 }
 
 /* Return the place of KEY in M, or the free one for it.  */
@@ -83,11 +176,8 @@ mapat (map_t *m, uint64_t key)
         map_t old = *m;
 
         m->cap = old.cap ? old.cap * 2 : 64;
-        m->keys = calloc (m->cap, sizeof *m->keys);
-        m->values = calloc (m->cap, sizeof *m->values);
-
-        if (!m->keys || !m->values)
-            die ("there is no memory");
+        m->keys = lend (m->cap * sizeof *m->keys);
+        m->values = lend (m->cap * sizeof *m->values);
 
         for (uint32_t i = 0; i < old.cap; i++)
             if (old.keys[i])
@@ -98,8 +188,7 @@ mapat (map_t *m, uint64_t key)
                 m->values[at] = old.values[i];
             }
 
-        free (old.keys);
-        free (old.values);
+        mapdrop (&old);
     }
 
     uint32_t i = findkey (m, key);
@@ -111,6 +200,14 @@ mapat (map_t *m, uint64_t key)
     }
 
     return m->values + i;
+}
+
+void
+mapdrop (map_t *m)
+{
+    giveback (m->keys, m->cap * sizeof *m->keys);
+    giveback (m->values, m->cap * sizeof *m->values);
+    *m = (map_t){ 0 };
 }
 
 uint32_t

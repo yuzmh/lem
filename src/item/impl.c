@@ -69,7 +69,7 @@ addimpl (decl_t mod, node_t n)
         }
 
         generics = listof (names.at, names.n);
-        __builtin_free (names.at);
+        vecdrop (&names);
     }
 
     if (N (n)->b)
@@ -147,13 +147,13 @@ addimpl (decl_t mod, node_t n)
         each (g, N (x)->b) push (&names, g);
 
         info->generics = listof (names.at, names.n);
-        __builtin_free (names.at);
+        vecdrop (&names);
 
         if (!itemof (N (x)->d, 1))
             fail (N (x)->pos, "this function has no body");
     }
 
-    __builtin_free (all.at);
+    vecdrop (&all);
 }
 
 decl_t

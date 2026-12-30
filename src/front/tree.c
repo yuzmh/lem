@@ -73,7 +73,7 @@ copytree (node_t n, uint32_t mark, node_t (*splice) (sym_t, void *), void *data)
             each (x, *fields[i]) push (&copy, copytree (x, mark, splice, data));
 
             *fields[i] = listof (copy.at, copy.n);
-            __builtin_free (copy.at);
+            vecdrop (&copy);
         }
     }
 

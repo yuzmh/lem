@@ -195,7 +195,7 @@ build (const inst_t *roots, uint32_t n, const char *path,
                  ready - start, all.n, w.jobs.n, made - ready, left,
                  now () - made);
 
-    free (all.at);
+    vecdrop (&all);
 
     return good;
 }

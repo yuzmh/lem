@@ -59,8 +59,8 @@ quote (node_t n)
 
     s->dst = dst;
     s->list = list;
-    free (found.at);
-    free (ops.at);
+    vecdrop (&found);
+    vecdrop (&ops);
 
     return (val_t){ opnd (v_copy, placeof (l)), ty_tree };
 }

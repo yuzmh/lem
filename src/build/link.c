@@ -171,7 +171,7 @@ linkall (const char *path, const nums_t *libraries, const char *texts,
         good = w.link (args.at, args.n);
     }
 
-    __builtin_free (args.at);
+    vecdrop (&args);
 
     /* A program that runs keeps its old file.  */
     if (good && rename (new, path))

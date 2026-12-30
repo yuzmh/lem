@@ -61,6 +61,11 @@ typedef uint32_t inst_t; /* A function with known types.  */
         (v)->at[(v)->n++] = item_;                                             \
     } while (0)
 
+/* Give back the memory of the list V, which is empty then.  */
+#define vecdrop(v)                                                             \
+    (giveback ((v)->at, (v)->cap * sizeof *(v)->at), (v)->at = NULL,           \
+     (v)->n = (v)->cap = 0)
+
 typedef vec (uint32_t) nums_t;
 
 /* Return addresses for the most items of SIZE bytes that a table can have.  */
@@ -68,6 +73,15 @@ void *pages (size_t size);
 
 /* Return SIZE bytes of zeros, which live as long as the process.  */
 void *take (size_t size);
+
+/* Return SIZE bytes of zeros, and take them back.  Another call can get them
+   then.  */
+void *lend (size_t size);
+void giveback (void *at, size_t size);
+
+/* Return N items of SIZE bytes, all zeros, and take them back.  */
+void *zeros (size_t n, size_t size);
+void done (void *at);
 
 /* Return LIST with room for more items of SIZE bytes, and set CAP.  */
 void *grow (void *list, uint32_t *cap, size_t size);
@@ -84,6 +98,9 @@ typedef struct map map_t;
 
 /* Return the place for the value of KEY, which is 0 if it is new.  */
 uint32_t *mapat (map_t *m, uint64_t key);
+
+/* Give back the memory of M, which is empty then.  */
+void mapdrop (map_t *m);
 
 /* Return the value of KEY, or 0.  */
 uint32_t mapget (const map_t *m, uint64_t key);

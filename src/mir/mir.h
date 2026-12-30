@@ -59,10 +59,10 @@ typedef struct place place_t;
 /* A constant: a number, a text, or bytes.  */
 struct constant
 {
-    type_t type;
-    uint8_t kind;
     uwide_t bits;
+    type_t type;
     uint32_t a; /* The text or the bytes.  */
+    uint8_t kind;
 };
 
 typedef struct constant constant_t;
@@ -161,11 +161,11 @@ enum endkind
 struct block
 {
     vec (stmt_t) stmts;
-    uint8_t end;
-    opnd_t cond;
-    uint32_t to[2];
     nums_t from; /* The blocks before it, after `flow`.  */
+    uint32_t to[2];
+    opnd_t cond;
     uint32_t idom, order;
+    uint8_t end;
 };
 
 typedef struct block block_t;
@@ -204,24 +204,24 @@ enum
 
 struct inst
 {
+    const char *name;
+    mir_t *mir;
+    lemkey_t key;
+    uint64_t lends; /* The parameters that the result may point into.  */
+    env_t env;
     decl_t decl;
     type_t self;
     list_t args;
     type_t glue; /* The function that drops this type.  */
     node_t expr; /* Without a declaration: this value in this environment.  */
-    env_t env;
-    const char *name;
     list_t params;
     type_t result;
-    mir_t *mir;
+    uint32_t unit;
     uint8_t state;
     uint8_t effects;
     bool isextern, isinline;
     bool isused;    /* It runs in the program, and not only in lem.  */
     bool isshared;  /* Other units call it.  */
-    uint64_t lends; /* The parameters that the result may point into.  */
-    uint32_t unit;
-    lemkey_t key;
 };
 
 typedef struct inst instinfo_t;

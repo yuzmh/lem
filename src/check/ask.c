@@ -134,8 +134,7 @@ gather (struct question *q, uint32_t a, uint32_t b)
         }
     }
 
-    free (seen.keys);
-    free (seen.values);
+    mapdrop (&seen);
 }
 
 /* Return the number N for Z3.  */
@@ -335,10 +334,9 @@ byz3 (uint8_t op, uint32_t a, uint32_t b)
         ischanged = true;
     }
 
-    free (q.exprs.at);
-    free (q.facts.at);
-    free (q.number.keys);
-    free (q.number.values);
+    vecdrop (&q.exprs);
+    vecdrop (&q.facts);
+    mapdrop (&q.number);
 
     return *at == 2;
 }

@@ -227,11 +227,8 @@ prove (inst_t i)
     mir_t *m = F (i)->mir;
     decl_t d = F (i)->decl;
     bool isneeded = false;
-    uint32_t *child = calloc (m->blocks.n, sizeof *child);
-    uint32_t *next = calloc (m->blocks.n, sizeof *next);
-
-    if (!child || !next)
-        die ("there is no memory");
+    uint32_t *child = zeros (m->blocks.n, sizeof *child);
+    uint32_t *next = zeros (m->blocks.n, sizeof *next);
 
     v.m = m;
     v.inst = i;
@@ -281,6 +278,6 @@ prove (inst_t i)
     if (isneeded)
         walk (1, child, next);
 
-    free (child);
-    free (next);
+    done (child);
+    done (next);
 }

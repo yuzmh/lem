@@ -151,7 +151,7 @@ loadall (decl_t d)
             loadall (m);
     }
 
-    __builtin_free (found.at);
+    vecdrop (&found);
 }
 
 decl_t
@@ -235,7 +235,7 @@ follow (decl_t d)
     for (uint32_t k = parts.n - 1; k-- > 0;)
         to = member (to, N (parts.at[k])->a, i->mod, N (parts.at[k])->pos);
 
-    __builtin_free (parts.at);
+    vecdrop (&parts);
     i->state = 2;
 
     return i->target = to;
@@ -366,5 +366,5 @@ collect (decl_t mod, list_t items)
         untrap (&t);
     }
 
-    __builtin_free (rest.at);
+    vecdrop (&rest);
 }

@@ -168,8 +168,7 @@ lookaround (struct job *j)
         }
     }
 
-    free (known.keys);
-    free (known.values);
+    mapdrop (&known);
 }
 
 /* Divide the functions in ALL into units.  Neighbors call one another most, so

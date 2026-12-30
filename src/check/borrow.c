@@ -473,7 +473,7 @@ borrows (struct owner *o)
             followloans (o, set, b->stmts.at + j, loanat (o, n, j));
         }
 
-        free (after);
+        done (after);
 
         if (b->end != e_return || !o->holder[0])
             continue;
@@ -492,5 +492,5 @@ borrows (struct owner *o)
     }
 
     F (o->inst)->lends = lends;
-    free (set);
+    done (set);
 }

@@ -55,10 +55,7 @@ countstmt (mir_t *m, stmt_t *s, struct counting *c)
 void
 sweep (mir_t *m)
 {
-    struct counting c = { calloc (m->locals.n, sizeof *c.uses), 1 };
-
-    if (!c.uses)
-        die ("there is no memory");
+    struct counting c = { zeros (m->locals.n, sizeof *c.uses), 1 };
 
     for (uint32_t i = 0; i < m->order.n; i++)
     {
@@ -122,5 +119,5 @@ sweep (mir_t *m)
         b->stmts.n = n;
     }
 
-    free (c.uses);
+    done (c.uses);
 }

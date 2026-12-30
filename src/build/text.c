@@ -51,6 +51,7 @@ texts (bytes_t *data, inst_t i)
     const mir_t *m = F (i)->mir;
     nums_t ends = { 0 };
     bytes_t all = { 0 };
+    bool isany;
 
     push (&ends, 0);
 
@@ -93,10 +94,11 @@ texts (bytes_t *data, inst_t i)
     }
 
     add (data, all.at, all.n);
-    free (all.at);
-    free (ends.at);
+    isany = ends.n > 1;
+    vecdrop (&all);
+    vecdrop (&ends);
 
-    return ends.n > 1;
+    return isany;
 }
 
 char *
@@ -195,10 +197,10 @@ writetexts (const nums_t *all)
     if (!cachehas (path) && !writeall (path, file.at, file.n))
         die ("cannot write %s", path);
 
-    free (data.at);
-    free (symbols.at);
-    free (names.at);
-    free (file.at);
+    vecdrop (&data);
+    vecdrop (&symbols);
+    vecdrop (&names);
+    vecdrop (&file);
 
     return path;
 }

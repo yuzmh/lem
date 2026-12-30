@@ -295,11 +295,8 @@ ssa (mir_t *m)
 {
     struct version v = { .m = m, .nold = m->locals.n };
 
-    v.now = calloc (v.nold, sizeof *v.now);
-    v.since = calloc (v.nold, sizeof *v.since);
-
-    if (!v.now || !v.since)
-        die ("there is no memory");
+    v.now = zeros (v.nold, sizeof *v.now);
+    v.since = zeros (v.nold, sizeof *v.since);
 
     for (uint32_t i = 0; i < v.nold; i++)
     {
@@ -418,7 +415,7 @@ ssa (mir_t *m)
             if (b->stmts.at[k].kind != s_none)
                 push (&new.stmts, b->stmts.at[k]);
 
-        free (b->stmts.at);
+        vecdrop (&b->stmts);
         *b = new;
 
         for (uint32_t k = 0; k < b->stmts.n; k++)
@@ -440,13 +437,11 @@ ssa (mir_t *m)
     for (uint32_t i = 0; i < m->places.n; i++)
         resolveplace (&v, i);
 
-    free (v.now);
-    free (v.since);
-    free (v.phis.at);
-    free (v.same.at);
-    free (v.old.at);
-    free (v.last.keys);
-    free (v.last.values);
-    free (v.first.keys);
-    free (v.first.values);
+    done (v.now);
+    done (v.since);
+    vecdrop (&v.phis);
+    vecdrop (&v.same);
+    vecdrop (&v.old);
+    mapdrop (&v.last);
+    mapdrop (&v.first);
 }

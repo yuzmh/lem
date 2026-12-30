@@ -21,17 +21,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-void *
-zeros (size_t n, size_t size)
-{
-    void *at = calloc (n + 1, size);
-
-    if (!at)
-        die ("there is no memory");
-
-    return at;
-}
-
 /* Return a name for the local L in an error.  */
 const char *
 nameof (const mir_t *m, uint32_t l)
@@ -203,7 +192,7 @@ addflags (struct owner *o)
                 push (&f.stmts, setflag (o, i - 1, false, s.pos));
         }
 
-        free (b->stmts.at);
+        vecdrop (&b->stmts);
         b->stmts.at = f.stmts.at;
         b->stmts.n = f.stmts.n;
         b->stmts.cap = f.stmts.cap;
@@ -321,7 +310,7 @@ values (struct owner *o)
         uint32_t *more = zeros (m->locals.n, sizeof *more);
 
         memcpy (more, o->number, nlocals * sizeof *more);
-        free (o->number);
+        done (o->number);
         o->number = more;
         addflags (o);
     }
@@ -353,14 +342,13 @@ own (inst_t i)
         }
     }
 
-    free (o.number);
-    free (o.may);
-    free (o.mayno);
-    free (o.flags);
-    free (o.holder);
-    free (o.loans.at);
-    free (o.held);
-    free (o.live);
-    free (o.loanof.keys);
-    free (o.loanof.values);
+    done (o.number);
+    done (o.may);
+    done (o.mayno);
+    done (o.flags);
+    done (o.holder);
+    vecdrop (&o.loans);
+    done (o.held);
+    done (o.live);
+    mapdrop (&o.loanof);
 }

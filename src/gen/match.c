@@ -442,7 +442,7 @@ coverspart (const struct rows *r, const type_t *of, type_t t, int i,
 
     bool good = covers (&next, inner);
 
-    free (next.cells.at);
+    vecdrop (&next.cells);
 
     return good;
 }
@@ -511,7 +511,7 @@ covers (const struct rows *r, const type_t *of)
         /* Only rows for all numbers are sure to fit.  */
         good = coverspart (&flat, of, t, -2, 0);
 
-    free (flat.cells.at);
+    vecdrop (&flat.cells);
 
     return good;
 }
@@ -525,7 +525,7 @@ iscertain (node_t n, type_t t)
 
     bool good = covers (&r, &t);
 
-    free (r.cells.at);
+    vecdrop (&r.cells);
 
     return good;
 }
@@ -608,7 +608,7 @@ match (node_t n, type_t want)
     if (!covers (&r, &of))
         fail (x->pos, "this does not cover all values of `%s`", typetext (of));
 
-    free (r.cells.at);
+    vecdrop (&r.cells);
     m->blocks.at[g->cur].end = e_stop;
     g->cur = end;
     quit (x->pos);

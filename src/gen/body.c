@@ -12,7 +12,7 @@
 static struct gen *
 begin (inst_t i, env_t e, type_t t)
 {
-    struct gen *new = calloc (1, sizeof *new);
+    struct gen *new = lend (sizeof *new);
 
     if (!new)
         die ("there is no memory");
@@ -69,11 +69,11 @@ finish (void)
     struct gen *old = g;
 
     g = old->before;
-    free (old->vars.at);
-    free (old->loops.at);
-    free (old->owned.at);
-    free (old->scopes.at);
-    free (old);
+    vecdrop (&old->vars);
+    vecdrop (&old->loops);
+    vecdrop (&old->owned);
+    vecdrop (&old->scopes);
+    giveback (old, sizeof *old);
 }
 
 /* Make the function that drops what its parameter points to.  */
