@@ -9,19 +9,32 @@
 
 /* Macros.  */
 
-/* Remember the names that a quotation inserts.  */
+/* Remember the expressions that a quotation inserts.  */
 static node_t
-collectname (sym_t name, void *list)
+collectnode (node_t n, void *list)
 {
     nums_t *l = list;
 
-    for (uint32_t i = 0; i < l->n; i++)
-        if (l->at[i] == name)
-            return 0;
-
-    push (l, name);
+    push (l, n);
 
     return 0;
+}
+
+/* Return whether the code in work is that of a macro, or of a function that
+   helps one: it takes or returns trees, which nothing else has.  */
+static bool
+ismacro (void)
+{
+    const instinfo_t *f = F (g->inst);
+
+    if (!g->inst || !f->decl)
+        return false;
+
+    bool is = f->result == ty_tree;
+
+    each (p, f->params) is |= p == ty_tree;
+
+    return is || N (D (f->decl)->node)->ismacro;
 }
 
 val_t
@@ -30,18 +43,13 @@ quote (node_t n)
     const tree_t *x = N (n);
     nums_t found = { 0 }, ops = { 0 };
 
-    if (!g->inst || !F (g->inst)->decl
-        || !N (D (F (g->inst)->decl)->node)->ismacro)
+    if (!ismacro ())
         fail (x->pos, "only a macro can quote");
 
-    copytree (x->a, 0, collectname, &found);
+    copytree (x->a, 0, collectnode, &found);
 
     for (uint32_t i = 0; i < found.n; i++)
-    {
-        node_t name = addnode (n_name, 0, x->pos, found.at[i], 0, 0, 0);
-
-        push (&ops, exprto (name, ty_tree).o);
-    }
+        push (&ops, exprto (found.at[i], ty_tree).o);
 
     uint32_t l = temp (ty_tree, x->pos), dst = placeof (l);
     uint32_t list = M->lists.n;
@@ -65,14 +73,185 @@ quote (node_t n)
     return (val_t){ opnd (v_copy, placeof (l)), ty_tree };
 }
 
+/* Return what OP makes of A and B, which is a T.  */
+static val_t
+treeval (uint8_t op, opnd_t a, opnd_t b, type_t t, uint32_t pos)
+{
+    uint32_t l = temp (t, pos), dst = placeof (l);
+    stmt_t *s = put (s_tree, pos);
+
+    s->op = op;
+    s->dst = dst;
+    s->a = a;
+    s->b = b;
+
+    return (val_t){ opnd (v_copy, placeof (l)), t };
+}
+
+val_t
+jointrees (val_t a, val_t b, uint32_t pos)
+{
+    return treeval (tr_add, a.o, b.o, ty_tree, pos);
+}
+
+val_t
+maketree (sym_t name, list_t args, uint32_t pos)
+{
+    static const char *const names[] = { "ident", "text", "number", "error" };
+
+    uint32_t count = countof (args);
+
+    if (!ismacro () || !count)
+        return (val_t){ 0, 0 };
+
+    for (int i = 0; i < 4; i++)
+    {
+        /* A name can have a number at its end.  */
+        if (strcmp (textof (name), names[i]) || count > (i == tr_ident ? 2 : 1))
+            continue;
+
+        type_t want = i == tr_number ? ty_usize : typeref (ty_str, false);
+        val_t v = exprto (itemof (args, 0), want);
+
+        if (i != tr_error)
+        {
+            v = hold (v, pos);
+
+            opnd_t b = count > 1 ? exprto (itemof (args, 1), ty_usize).o : 0;
+
+            return treeval (i, v.o, b, ty_tree, pos);
+        }
+
+        stmt_t *s = put (s_tree, pos);
+
+        s->op = tr_error;
+        s->a = v.o;
+        stop (e_stop);
+
+        return (val_t){ 0, ty_never };
+    }
+
+    return (val_t){ 0, 0 };
+}
+
+val_t
+asktree (uint32_t at, sym_t name, list_t args, uint32_t pos)
+{
+    static const struct
+    {
+        const char *name;
+        uint8_t op, args;
+        type_t type;
+    } all[] = {
+        { "name", tr_name, 0, 0 },          { "isenum", tr_isenum, 0, ty_bool },
+        { "count", tr_count, 0, ty_usize }, { "field", tr_field, 1, ty_tree },
+        { "type", tr_type, 0, ty_tree },
+    };
+
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++)
+    {
+        if (strcmp (all[i].name, textof (name))
+            || all[i].args != countof (args))
+            continue;
+
+        opnd_t o = loadfrom (at, pos).o;
+        opnd_t b = countof (args) ? exprto (itemof (args, 0), ty_usize).o : 0;
+        type_t t = all[i].type ? all[i].type : typeref (ty_str, false);
+
+        return treeval (all[i].op, o, b, t, pos);
+    }
+
+    fail (pos, "a tree has no function `%s`", textof (name));
+}
+
+/* Return the type that the expression N looks like, such as `[u8; 4]`.  */
+static node_t
+astype (node_t n)
+{
+    const tree_t *x = N (n);
+
+    switch (x->kind)
+    {
+    case n_ref:
+        return addnode (n_ref, x->op, x->pos, astype (x->a), 0, 0, 0);
+
+    case n_array:
+        if (countof (x->a) == 1)
+            return addnode (n_slice, 0, x->pos, astype (itemof (x->a, 0)), 0, 0,
+                            0);
+        break;
+
+    case n_repeat:
+        return addnode (n_repeat, 0, x->pos, astype (x->a), x->b, 0, 0);
+
+    case n_tuple:
+    {
+        uint32_t all[countof (x->a) + 1];
+
+        each (y, x->a) all[i_y] = astype (y);
+
+        return addnode (n_tuple, 0, x->pos, listof (all, countof (x->a)), 0, 0,
+                        0);
+    }
+
+    case n_name:
+    case n_slice:
+    case n_ptr:
+    case n_sign:
+    case n_dyn:
+        return n;
+    }
+
+    fail (x->pos, "a type is expected");
+}
+
+list_t
+checkmacro (decl_t d, list_t args, uint32_t pos, int first, int result)
+{
+    const tree_t *x = N (D (d)->node);
+    const char *name = textof (D (d)->name);
+    uint32_t n = countof (x->c), count = countof (args), all[count + 1];
+    node_t last = n ? N (itemof (x->c, n - 1))->b : 0;
+    bool isopen = last && N (last)->kind == n_slice;
+    int made = treekind (itemof (x->d, 0));
+
+    if (isopen ? count + 1 < n : count != n)
+        fail (pos, "`%s` needs %s%u argument%s", name,
+              isopen ? "at least " : "", n - isopen,
+              n - isopen == 1 ? "" : "s");
+
+    if ((made == 4) != (result == 4))
+        fail (pos,
+              result == 4 ? "`%s` makes no items, which are expected here"
+                          : "`%s` makes items, and no value",
+              name);
+
+    if (first && treekind (N (itemof (x->c, 0))->b) != first)
+        fail (pos, "`%s` has no parameter of the type Item", name);
+
+    each (a, args)
+    {
+        bool isrest = isopen && i_a >= n - 1;
+        node_t t = isrest ? N (last)->a : N (itemof (x->c, i_a))->b;
+
+        all[i_a] = treekind (t) == 2 ? astype (a) : a;
+
+        if (treekind (t) == 3 && N (a)->kind < n_fn)
+            fail (N (a)->pos, "`%s` stands before an item, as an attribute",
+                  name);
+    }
+
+    return listof (all, count);
+}
+
 /* Return the value of `name!(arguments)`.  */
 val_t
 macro (node_t n, type_t want)
 {
     static uint32_t depth;
     const tree_t *x = N (n);
-    const char *name = N (x->a)->c ? "" : textof (N (x->a)->a);
-    sym_t rest;
+    const tree_t *path = N (x->a);
+    const char *name = path->kind != n_name || path->c ? "" : textof (path->a);
 
     needs (g->env.feats, bit (i_macro), x->pos);
 
@@ -94,14 +273,13 @@ macro (node_t n, type_t want)
     if (!strcmp (name, "asm"))
         return assembly (x->b, x->pos);
 
-    decl_t d = pathof (x->a, &g->env, &rest, NULL);
+    decl_t d = macroof (x->a, g->env.mod);
 
-    if (!d || rest || D (d)->kind != n_fn || !N (D (d)->node)->ismacro)
-        fail (x->pos, "there is no macro `%s`", textof (N (x->a)->a));
+    if (!d)
+        fail (x->pos, "there is no macro `%s`",
+              path->kind == n_name ? textof (path->a) : "");
 
-    if (countof (x->b) != countof (N (D (d)->node)->c))
-        fail (x->pos, "`%s` has %u parameters", textof (D (d)->name),
-              countof (N (D (d)->node)->c));
+    list_t args = checkmacro (d, x->b, x->pos, 0, 1);
 
     if (depth > 64)
         fail (x->pos, "macros call one another too deeply");
@@ -119,7 +297,7 @@ macro (node_t n, type_t want)
         leave ();
     }
 
-    node_t made = expand (instof (d, 0, 0), x->b, x->pos);
+    node_t made = expand (instof (d, 0, 0), args, x->pos, path->mark, false);
 
     v = expr (made, want);
     untrap (&t);

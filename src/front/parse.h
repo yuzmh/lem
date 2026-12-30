@@ -17,6 +17,7 @@ struct parser
     uint32_t last;  /* The end of the token before.  */
     bool nonew;     /* A `{` does not begin the fields of a struct here.  */
     bool isasm;     /* These are the arguments of asm!.  */
+    bool isquote;   /* This is a quotation.  */
     bool isoff;     /* The last attributes had a `when` that does not hold.  */
     uint32_t depth; /* How deep trees are nested.  */
     nums_t stack;   /* The parts of lists that are not complete.  */
@@ -47,6 +48,12 @@ void expect (uint8_t kind, const char *want);
 
 /* Pass a name and return it.  WHAT tells what it is for.  */
 sym_t readname (const char *what);
+
+/* Pass the `$x` or `${ x }` here, and return the tree of x.  */
+node_t readsplice (void);
+
+/* Pass what follows `$` and return a tree that stands for it.  */
+node_t splice (void);
 
 /* Return whether the token is a name with this TEXT.  */
 bool isword (const char *text);
@@ -80,11 +87,24 @@ node_t readliteral (void);
 
 node_t readpattern (void);
 
+/* Return an arm of a match, or 0 if its `when` does not hold.  */
+node_t readarm (void);
+
+/* Return the trees of a quotation, and pass its braces.  */
+node_t readquote (void);
+
+/* Return an item, or 0 if its `when` does not hold.  With ISINNER, there only
+   are functions.  */
+node_t readitem (bool isinner);
+
 /* The same without `|`.  */
 node_t onepattern (void);
 
 /* Return values with commas between them, up to the token END.  */
 list_t readvalues (uint8_t end, const char *want);
+
+/* Return the arguments of a macro, up to `)`: values or types.  */
+list_t readtrees (void);
 
 node_t readexpr (void);
 

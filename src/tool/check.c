@@ -46,9 +46,10 @@ checkused (decl_t d)
         = { "test", "bench", "export", "name", "weak" };
     const declinfo_t *i = D (d);
 
-    if (i->isnamed || i->ispub || i->isextern || !i->node || !isours (d)
-        || i->kind >= sizeof words / sizeof *words || !words[i->kind]
-        || N (i->node)->ismacro || !strcmp (textof (i->name), "main"))
+    if (i->isnamed || i->ispub || i->isextern || i->from || !i->node
+        || !isours (d) || i->kind >= sizeof words / sizeof *words
+        || !words[i->kind] || N (i->node)->ismacro
+        || !strcmp (textof (i->name), "main"))
         return;
 
     for (size_t k = 0; k < sizeof uses / sizeof *uses; k++)

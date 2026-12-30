@@ -109,6 +109,7 @@ readtype (void)
         break;
     }
 
+    case k_dollar:
     case k_name:
         if (isword ("dyn") && p.next.kind == k_name)
         {
@@ -152,8 +153,29 @@ inits (bool ispattern, bool *open)
         }
 
         bool ismut = ispattern && accept (k_mut);
-        sym_t s = readname ("the name of a field");
+        sym_t s = p.now.value;
         node_t x;
+
+        /* A tuple has numbers.  */
+        if (p.now.kind == k_int && p.next.kind == k_colon)
+        {
+            s = symof (print ("%u", (unsigned)ints.at[s]));
+            nexttoken ();
+        }
+        else
+            s = readname ("the name of a field");
+
+        /* Fields that a macro made.  */
+        if (isspliced (s) && p.now.kind != k_colon)
+        {
+            push (&p.stack,
+                  addnode (n_splice, 0, pos, s & ~(1u << 31), 0, 0, 0));
+
+            if (!accept (k_comma))
+                break;
+
+            continue;
+        }
 
         if (!ismut && accept (k_colon))
             x = ispattern ? readpattern () : readexpr ();
@@ -213,6 +235,7 @@ onepattern (void)
         nexttoken ();
         return addnode (n_bind, 1, pos, readname ("a name"), 0, 0, 0);
 
+    case k_dollar:
     case k_name:
     {
         if (isword ("_"))
@@ -250,6 +273,9 @@ onepattern (void)
 
             return addnode (n_fields, open, pos, n, l, 0, 0);
         }
+
+        if (N (n)->kind == n_splice)
+            return addnode (n_bind, 0, pos, splicedname (N (n)->a), 0, 0, 0);
 
         /* A name alone may be a constant or a variant, too, which only its
            declaration tells.  */

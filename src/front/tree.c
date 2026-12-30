@@ -80,37 +80,134 @@ addnode (uint8_t kind, uint8_t op, uint32_t pos, uint32_t a, uint32_t b,
 
 /* Copies.  */
 
-node_t
-copytree (node_t n, uint32_t mark, node_t (*splice) (sym_t, void *), void *data)
+/* What a copy needs on its way.  */
+struct copier
+{
+    uint32_t mark;
+    node_t (*splice) (node_t, void *);
+    void *data;
+};
+
+/* Return N, which stands where a pattern is, as one.  */
+static node_t
+aspattern (node_t n)
+{
+    const tree_t *x = n ? N (n) : NULL;
+
+    if (!n)
+        return 0;
+
+    if (x->kind == n_name)
+    {
+        if (x->c || x->b)
+            return addnode (n_part, 0, x->pos, n, 0, 0, 0);
+
+        return addnode (n_bind, 0, x->pos, x->a, 0, 0, x->mark);
+    }
+
+    if (x->kind == n_items)
+    {
+        nums_t all = { 0 };
+
+        each (y, x->a) push (&all, aspattern (y));
+
+        n = addnode (n_items, 0, x->pos, listof (all.at, all.n), 0, 0, 0);
+        vecdrop (&all);
+    }
+
+    return n;
+}
+
+static node_t copy (node_t n, const struct copier *c);
+
+/* Return a copy of the list L for a tree of KIND.  */
+static list_t
+copylist (list_t l, uint8_t kind, const struct copier *c)
+{
+    nums_t all = { 0 };
+
+    each (y, l)
+    {
+        node_t n = copy (y, c);
+
+        /* Trees that belong together take the place of one.  */
+        if (!n || N (n)->kind != n_items)
+            push (&all, n);
+        else
+            each (z, N (n)->a) push (&all, z);
+    }
+
+    if (kind == n_new || kind == n_fields)
+        for (uint32_t i = 0; i < all.n; i++)
+            if (all.at[i] && N (all.at[i])->kind != n_init)
+                fail (N (all.at[i])->pos, "a field is expected here");
+
+    l = listof (all.at, all.n);
+    vecdrop (&all);
+
+    return l;
+}
+
+static node_t
+copy (node_t n, const struct copier *c)
 {
     if (!n)
         return 0;
 
     const tree_t *old = N (n);
     const char *shape = shapes[old->kind];
-    uint32_t fields[5];
+    uint32_t fields[5] = { 0 }, mark = c->mark;
 
     if (old->kind == n_splice)
-        return copytree (splice (old->a, data), 0, splice, data);
+    {
+        struct copier plain = { 0, c->splice, c->data };
+
+        return copy (c->splice (old->a, c->data), &plain);
+    }
 
     for (uint32_t i = 0; shape[i]; i++)
     {
         uint32_t x = (&old->a)[i];
 
         if (shape[i] == 'n')
-            x = copytree (x, mark, splice, data);
+            x = copy (x, c);
         else if (shape[i] == 'l' && x)
+            x = copylist (x, old->kind, c);
+        else if (shape[i] == 's' && isspliced (x))
         {
-            nums_t copy = { 0 };
+            node_t from = c->splice (x & ~(1u << 31), c->data);
 
-            each (y, x) push (&copy, copytree (y, mark, splice, data));
+            /* They are only collected.  */
+            if (!from)
+                continue;
 
-            x = listof (copy.at, copy.n);
-            vecdrop (&copy);
+            const tree_t *y = N (from);
+
+            if (old->kind == n_bind && (y->kind != n_name || y->b || y->c))
+            {
+                struct copier plain = { 0, c->splice, c->data };
+
+                return aspattern (copy (from, &plain));
+            }
+
+            if (y->kind != n_name || y->b || y->c)
+                fail (old->pos, "a name is expected here");
+
+            /* It already knows where it is from.  */
+            x = y->a;
+            mark = 0;
+            fields[3] = y->mark;
         }
+        else if (shape[i] == 'm')
+            x = mark ? mark : c->mark ? fields[3] : x;
 
         fields[i] = x;
     }
+
+    /* The value of a field is a pattern here.  */
+    if (old->kind == n_fields)
+        each (y, fields[1]) if (N (y)->kind == n_init) N (y)->b
+            = aspattern (N (y)->b);
 
     node_t to = newnode (old->kind);
     tree_t *new = N (to);
@@ -118,9 +215,29 @@ copytree (node_t n, uint32_t mark, node_t (*splice) (sym_t, void *), void *data)
     memcpy (new, old, offsetof (tree_t, a));
     memcpy (&new->a, fields, strlen (shape) * sizeof *fields);
 
-    /* Names that come from an argument already know where they are from.  */
-    if (mark && (old->kind == n_name || old->kind == n_bind))
-        new->mark = mark;
-
     return to;
+}
+
+node_t
+copytree (node_t n, uint32_t mark, node_t (*splice) (node_t, void *),
+          void *data)
+{
+    struct copier c = { mark, splice, data };
+
+    return copy (n, &c);
+}
+
+list_t
+partsoftree (node_t n)
+{
+    const tree_t *x = N (n);
+
+    if (x->kind == n_items)
+        return x->a;
+
+    /* `quote {}` is nothing.  */
+    if (x->kind == n_block && !x->b && !countof (x->a) && !countof (x->c))
+        return 0;
+
+    return listof (&n, 1);
 }

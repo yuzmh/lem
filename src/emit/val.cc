@@ -301,6 +301,10 @@ constant (emitter_t &e, uint32_t i)
     if (type->isFloatingPointTy ())
         return ConstantFP::get (e.c, APFloat (type->getFltSemantics (), bits));
 
+    if (type->isPointerTy ())
+        return ConstantExpr::getIntToPtr (e.b.getInt64 ((uint64_t)x->bits),
+                                          type);
+
     return ConstantInt::get (e.c, bits);
 }
 

@@ -61,6 +61,10 @@ pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
         if (!d)
             d = lookup (rootof (mod), x->a);
 
+        /* An item that a macro made can name what came with it.  */
+        if (!d && x->mark && expansions.at[x->mark].isitem)
+            d = lookup (e->mod, x->a);
+
         /* The names of core need no `use`, and all others come first.  */
         if (!d)
             return lookup (coremod, x->a);
@@ -72,6 +76,18 @@ pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
 
     sym_t inner;
     const tree_t *before = N (x->c);
+
+    /* A type that is no name, which a macro put here.  */
+    if (before->kind != n_name)
+    {
+        *rest = x->a;
+
+        if (owner)
+            *owner = x->c;
+
+        return 0;
+    }
+
     decl_t d = pathof (x->c, e, &inner, owner);
 
     if (inner)
@@ -108,6 +124,19 @@ pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
 }
 
 /* Types of trees.  */
+
+int
+treekind (node_t n)
+{
+    static const char *const names[] = { "Expr", "Type", "Item", "Items" };
+
+    if (n && N (n)->kind == n_name && !N (n)->b && !N (n)->c)
+        for (int i = 0; i < 4; i++)
+            if (!strcmp (textof (N (n)->a), names[i]))
+                return i + 1;
+
+    return 0;
+}
 
 /* Return the argument N for the parameter G in <>.  */
 static type_t
@@ -226,6 +255,9 @@ resolvepath (node_t n, const env_t *e)
 
     sym_t rest;
     decl_t d = pathof (n, e, &rest, NULL);
+
+    if (!d && !x->c && treekind (n))
+        return ty_tree;
 
     if (!d || rest)
         fail (x->pos, "there is no type `%s`", text);

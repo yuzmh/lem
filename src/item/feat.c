@@ -167,6 +167,16 @@ static const struct
     { "weak", w_fn | w_static, 0, 0 },
 };
 
+bool
+isattr (sym_t name)
+{
+    for (size_t i = 0; i < sizeof known / sizeof *known; i++)
+        if (!strcmp (known[i].name, textof (name)))
+            return true;
+
+    return false;
+}
+
 /* Return where the tree N has its attributes.  */
 static uint32_t
 whereof (node_t n)

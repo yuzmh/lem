@@ -62,7 +62,7 @@ A quotation can use the tree that another one made. So a loop can build a large 
 macro repeat3(x: Expr) -> Expr {
     let mut all = quote { 0 };
 
-    for i in 0..3 { all = quote { $all + $x }; }
+    for _ in 0..3 { all = quote { $all + $x }; }
 
     all
 }

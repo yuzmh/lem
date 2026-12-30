@@ -340,12 +340,11 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
     if (countof (list) != count)
         fail (pos, "there are %u values, and not %u", count, countof (list));
 
-    if (count
-        && isnamed
-               != (i < 0 ? strcmp (textof (N (itemof (parts, 0))->a), "0") != 0
-                         : N (itemof (x->c, i))->op))
-        fail (pos, isnamed ? "these values have no names"
-                           : "these values need names, as in `name: value`");
+    /* Without names, the fields have numbers, which can be used as names.  */
+    if (count && !isnamed
+        && (i < 0 ? strcmp (textof (N (itemof (parts, 0))->a), "0") != 0
+                  : N (itemof (x->c, i))->op))
+        fail (pos, "these values need names, as in `name: value`");
 
     explicit (&f, explicit_, 0, pos);
 
@@ -406,7 +405,7 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
 void
 bindparams (decl_t d, const uint32_t *locals)
 {
-    each (p, N (D (d)->node)->c) bindname (N (p)->a, 0, locals[i_p]);
+    each (p, N (D (d)->node)->c) bindname (N (p)->a, N (p)->mark, locals[i_p]);
 }
 
 /* Call function I with the values V.  */
@@ -488,7 +487,7 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
         struct outside o = inside (e, 2, y_post, pos);
 
         each (p, N (D (d)->node)->c) if (layout (v[i_p].t)->iscopy)
-            bindname (N (p)->a, 0, locals[i_p]);
+            bindname (N (p)->a, N (p)->mark, locals[i_p]);
 
         bindname (symof ("result"), 0, l);
 
@@ -510,6 +509,61 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
     return l ? loadfrom (placeof (l), pos) : (val_t){ 0, F (i)->result };
 }
 
+/* Return V as a T of the same kind, which has room for it.  */
+static val_t
+castto (val_t v, type_t t, uint32_t pos)
+{
+    uint32_t l = temp (t, pos), dst = placeof (l);
+    stmt_t *s = put (s_cast, pos);
+
+    s->dst = dst;
+    s->a = v.o;
+
+    return (val_t){ opnd (v_copy, placeof (l)), t };
+}
+
+/* Call D, a function of C that takes more than it names, with the trees ARGS.
+ */
+static val_t
+callopen (decl_t d, list_t args, uint32_t pos)
+{
+    list_t params = N (D (d)->node)->c;
+    uint32_t count = countof (args), named = countof (params);
+    inst_t i = instof (d, 0, 0);
+    val_t v[count + 1];
+
+    for (uint32_t k = 0; k < count; k++)
+    {
+        node_t n = itemof (args, k);
+
+        v[k] = expr (n, k < named ? itemof (F (i)->params, k) : 0);
+
+        if (k < named)
+            v[k] = coerce (v[k], itemof (F (i)->params, k), pos_ (n));
+        else
+        {
+            v[k].t = real (v[k].t);
+            v[k] = coerce (v[k], baseof (fixed (v[k].t)), pos_ (n));
+
+            const typeinfo_t *t = T (v[k].t);
+
+            /* C has no smaller ones here.  */
+            if ((t->kind == t_int && t->bits < 32) || t->kind == t_bool)
+                v[k] = castto (v[k], ty_i32, pos_ (n));
+            else if (t->kind == t_float && t->bits < 64)
+                v[k] = castto (v[k], ty_f64, pos_ (n));
+            else if ((t->kind != t_int && t->kind != t_float
+                      && t->kind != t_ptr)
+                     || isfat (v[k].t))
+                fail (pos_ (n), "`...` only takes numbers and pointers");
+        }
+
+        v[k] = hold (v[k], pos_ (n));
+    }
+
+    return callinst (i, v, count, pos);
+}
+
 /* Call D with the trees ARGS.  OBJECT is the place before the dot, or 0.  */
 val_t
 call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
@@ -522,6 +576,9 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
     val_t v[count + 1];
 
     memset (v, 0, sizeof v);
+
+    if (D (d)->isextern && x->op && countof (args) >= count)
+        return callopen (d, args, pos);
 
     if (countof (args) + first != count)
         fail (pos, "`%s` has %u parameters, and not %u", textof (D (d)->name),
@@ -677,7 +734,26 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
         return make (typeref (typeslice (T (p.t)->of), ismut), 0, v, 2, pos);
     }
 
-    return (val_t){ 0, 0 };
+    if (!strcmp (text, "tag") && countof (args) == 1 && !countof (types_))
+    {
+        /* The number of the variant that an enum has.  */
+        uint32_t p = derefall (place (itemof (args, 0)));
+        type_t t = baseof (placetype (p));
+
+        if (T (t)->kind != t_enum)
+            fail (pos, "only an enum has a `tag`");
+
+        uint32_t l = temp (tagof (t), pos), dst = placeof (l);
+        stmt_t *s = put (s_tag, pos);
+
+        s->dst = dst;
+        s->place = p;
+
+        return castto ((val_t){ opnd (v_copy, placeof (l)), tagof (t) }, ty_u32,
+                       pos);
+    }
+
+    return maketree (name, args, pos);
 }
 
 int
@@ -868,6 +944,9 @@ callmethod (node_t n, type_t want)
             return callobject (p, x->b, x->c, x->pos);
 
         val_t v;
+
+        if (t == ty_tree)
+            return asktree (p, x->b, x->c, x->pos);
 
         if (y->kind == t_atomic && callatomic (p, x->b, x->c, x->pos, &v))
             return v;

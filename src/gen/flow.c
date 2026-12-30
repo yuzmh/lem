@@ -4,6 +4,7 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "gen/gen.h"
+#include <stdlib.h>
 #include <string.h>
 
 /* Statements and blocks.  */
@@ -623,7 +624,7 @@ leavewith (val_t v, uint32_t pos)
         struct outside o = inside (g->env, 1, y_post, pos);
         uint32_t i = 1;
 
-        each (p, N (D (d)->node)->c) bindname (N (p)->a, 0, i++);
+        each (p, N (D (d)->node)->c) bindname (N (p)->a, N (p)->mark, i++);
 
         uint32_t l = keep (v, pos);
 
@@ -750,6 +751,96 @@ attempt (node_t n)
     return v;
 }
 
+/* Return the type of the place N, or 0 if it is not simple.  HAS gets whether a
+   function `index` is on the way to it.  */
+static type_t
+looksat (node_t n, bool *has)
+{
+    const tree_t *x = N (n);
+    type_t t = 0;
+
+    if (x->kind == n_name)
+    {
+        uint32_t l = findname (n);
+
+        return l ? M->locals.at[l].type : 0;
+    }
+
+    if (x->kind != n_field && x->kind != n_deref && x->kind != n_index)
+        return 0;
+
+    t = looksat (x->a, has);
+
+    if (!t)
+        return 0;
+
+    if (x->kind == n_deref)
+        return T (baseof (t))->of;
+
+    while (T (baseof (t))->kind == t_ref)
+        t = T (baseof (t))->of;
+
+    const typeinfo_t *y = T (baseof (t));
+
+    if (x->kind == n_index)
+    {
+        *has |= y->kind != t_array && y->kind != t_slice;
+
+        return *has ? 0 : y->of;
+    }
+
+    if (y->kind == t_tuple)
+        return atoi (textof (x->b)) < (int)countof (y->args)
+                   ? itemof (y->args, atoi (textof (x->b)))
+                   : 0;
+
+    int i = y->kind == t_struct ? memberof (y->decl, x->b) : -1;
+
+    return i < 0 ? 0 : itemof (layout (baseof (t))->fields, i);
+}
+
+/* Return the type of the place N if a function `index` is called on the way to
+   it, or 0.  Nothing of this runs.  */
+static type_t
+callsindex (node_t n)
+{
+    bool has = false;
+
+    if (looksat (n, &has) && !has)
+        return 0;
+
+    if (!has)
+    {
+        for (node_t x = n; !has && x;)
+        {
+            uint8_t kind = N (x)->kind;
+
+            has = kind == n_index;
+            x = kind == n_field || kind == n_deref ? N (x)->a : 0;
+        }
+
+        if (!has)
+            return 0;
+    }
+
+    /* The place is made only for its type, and then all is as before.  */
+    uint32_t block = g->cur, stmts = M->blocks.at[block].stmts.n;
+    uint32_t owned = g->owned.n, vars = g->vars.n, before = g->indexed.n;
+    uint32_t blocks = M->blocks.n;
+    uint32_t to = place (n);
+    type_t t = g->indexed.n > before ? placetype (to) : 0;
+
+    M->blocks.at[block].stmts.n = stmts;
+    M->blocks.at[block].end = 0;
+    M->blocks.n = blocks;
+    g->cur = block;
+    g->owned.n = owned;
+    g->vars.n = vars;
+    g->indexed.n = before;
+
+    return t;
+}
+
 /* Assign.  */
 val_t
 set (node_t n)
@@ -757,10 +848,30 @@ set (node_t n)
     const tree_t *x = N (n);
     val_t v;
     uint32_t to;
+    type_t of = callsindex (x->a);
+
+    if (of)
+    {
+        /* The function `indexmut` borrows all of its object, so the new value
+           comes first.  */
+        bool isnumber = T (baseof (of))->kind <= t_float;
+        sym_t name = symof ("new value");
+        uint32_t l = keep (x->op ? expr (x->b, isnumber ? baseof (of) : 0)
+                                 : exprto (x->b, of),
+                           x->pos);
+
+        bindname (name, 0, l);
+        n = addnode (n_set, x->op, x->pos, x->a,
+                     addnode (n_name, 0, pos_ (x->b), name, 0, 0, 0), 0, 0);
+        x = N (n);
+    }
 
     if (x->op)
     {
         to = place (x->a);
+
+        if (of)
+            needsmut (to, x->pos);
 
         val_t now = overloaded ((op_t)(x->op - 1), again (to), x->b, 0, x->pos);
 
@@ -808,6 +919,10 @@ set (node_t n)
     else
     {
         to = place (x->a);
+
+        if (of)
+            needsmut (to, x->pos);
+
         v = hold (exprto (x->b, placetype (to)), x->pos);
     }
 

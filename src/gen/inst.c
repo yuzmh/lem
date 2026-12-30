@@ -43,6 +43,10 @@ instof (decl_t d, type_t self, list_t args)
     {
         params[k] = resolve (N (itemof (x->c, k))->b, &e);
 
+        /* The arguments that are left.  */
+        if (x->ismacro && k == n - 1 && T (params[k])->kind == t_slice)
+            params[k] = typeref (params[k], false);
+
         uint8_t kind = T (params[k])->kind;
 
         if (isunsized (kind) || kind == t_value)
@@ -135,6 +139,14 @@ glueof (type_t t)
     return i;
 }
 
+bool
+isvarying (inst_t i)
+{
+    decl_t d = F (i)->decl;
+
+    return d && D (d)->isextern && D (d)->node && N (D (d)->node)->op;
+}
+
 void
 ensure (inst_t i, uint8_t state)
 {
@@ -159,6 +171,9 @@ ensure (inst_t i, uint8_t state)
     {
         while (g != before)
             finish ();
+
+        if (from == st_new && f->decl)
+            tellmacro (F (i)->decl);
 
         untrap (&t);
         depth = level;
@@ -345,9 +360,6 @@ checkdecl (decl_t d)
         if (!countof (i->generics))
             layout (typenamed (i->kind == n_struct ? t_struct : t_enum, d, 0));
 
-        each (a, i->attrs) if (!strcmp (textof (N (a)->a), "derive"))
-            each (x, N (a)->b) if (strcmp (textof (N (x)->a), "Copy")) fail (
-                pos_ (x), "`%s` cannot be derived yet", textof (N (x)->a));
         break;
 
     case n_type:

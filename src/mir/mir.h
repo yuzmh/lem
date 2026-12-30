@@ -116,6 +116,7 @@ enum stmtkind
     s_assume, /* A is known to hold.  */
     s_drop,   /* Drop the value in PLACE, unless the flag A is 0.  */
     s_dead,   /* The end of the local in PLACE.  */
+    s_tree,   /* DST = what OP makes of the trees or texts A and B.  */
     s_quote,  /* DST = a copy of the tree LIST[0] with these parts.  */
     s_atomic, /* DST = what was in PLACE before OP with A and B, and WHY is its
                  order.  */
@@ -192,6 +193,21 @@ enum endkind
     e_if,
     e_return,
     e_stop /* Never reached.  */
+};
+
+/* What a macro can do with trees.  */
+enum
+{
+    tr_ident,
+    tr_text,
+    tr_number,
+    tr_error,
+    tr_add,
+    tr_name,
+    tr_isenum,
+    tr_count,
+    tr_field,
+    tr_type
 };
 
 /* What a program asks of LLVM for a loop.  */
@@ -352,6 +368,9 @@ inst_t instof (decl_t d, type_t self, list_t args);
 
 /* Return the function that drops T.  It gets a pointer.  */
 inst_t glueof (type_t t);
+
+/* Return whether I is a function of C that takes more than it names.  */
+bool isvarying (inst_t i);
 
 /* Do all work up to STATE for function I, or leave if it has an error.  */
 void ensure (inst_t i, uint8_t state);

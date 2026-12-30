@@ -397,7 +397,19 @@ value (node_t n, type_t want)
 
         uint8_t kind = N (x->a)->kind;
         bool isnew = kind == n_array || kind == n_repeat || kind == n_int
-                     || kind == n_float || kind == n_tuple || kind == n_new;
+                     || kind == n_float || kind == n_tuple || kind == n_new
+                     || kind == n_call || kind == n_macro;
+
+        /* A variant, such as `None`, needs to know its enum.  */
+        if (kind == n_name && of && T (baseof (of))->kind == t_enum
+            && !findname (x->a))
+        {
+            sym_t rest;
+            decl_t d = pathof (x->a, &g->env, &rest, NULL);
+
+            isnew = !d || rest || D (d)->kind != n_static;
+        }
+
         uint32_t p
             = isnew ? placeof (keep (expr (x->a, of), pos)) : place (x->a);
 

@@ -69,6 +69,7 @@ enum token
     k_dot,
     k_to,
     k_upto,
+    k_more,
     k_arrow,
     k_then,
     k_hash,
@@ -165,13 +166,14 @@ enum op
 typedef enum op op_t;
 
 /* The kinds of trees, with what their fields are: a tree (n), a list of trees
-   (l), or something else (_).  A tree has no memory for others.  */
+   (l), a name (s), the expansion that a name comes from (m), or something else
+   (_).  A tree has no memory for others.  */
 #define treekinds(x)                                                             \
     x (int, "__")       /* a place in `ints`, the type behind it */            \
     x (float, "__")     /* the text, the type */                               \
     x (text, "_")       /* the text */                                         \
     x (bool, "_")       /* 0 or 1 */                                           \
-    x (name, "_ln_")    /* the name, arguments <>, the path before it, mark */ \
+    x (name, "slnm")    /* the name, arguments <>, the path before it, mark */ \
     x (un, "n")         /* op */                                               \
     x (bin, "nn")       /* op */                                               \
     x (set, "nn")       /* op 0, or an operator plus 1 */                      \
@@ -179,13 +181,13 @@ typedef enum op op_t;
     x (deref, "n")                                                             \
     x (cast, "nn")                                                             \
     x (call, "nl")                                                             \
-    x (method, "n_ll")  /* object, name, arguments, arguments <> */            \
-    x (field, "n_")     /* object, name */                                     \
+    x (method, "nsll")  /* object, name, arguments, arguments <> */            \
+    x (field, "ns")     /* object, name */                                     \
     x (index, "nn")                                                            \
     x (try, "n")                                                               \
     x (range, "nn")     /* op is 1 with the end */                             \
     x (new, "nl")       /* path, list of init */                               \
-    x (init, "_n")      /* name, value or pattern */                           \
+    x (init, "sn")      /* name, value or pattern */                           \
     x (tuple, "l")      /* also a type and a pattern */                        \
     x (array, "l")                                                             \
     x (repeat, "nn")    /* also the type [T; N] */                             \
@@ -204,12 +206,13 @@ typedef enum op op_t;
     x (macro, "nl")     /* name!(arguments) */                                 \
     x (reg, "nn")       /* in("eax") x, only in asm! */                        \
     x (quote, "n")                                                             \
-    x (splice, "_")     /* $name */                                            \
+    x (splice, "_")     /* the expression behind $ */                          \
+    x (items, "l")      /* what is not one tree, in a macro */                 \
     x (with, "ln")      /* attributes, tree */                                 \
     x (let, "nnn")      /* pattern, type, value */                             \
     x (do, "n")         /* an expression as a statement */                     \
     x (any, "")         /* the pattern _ */                                    \
-    x (bind, "___m")    /* a pattern that is a name; op is 1 for mut */        \
+    x (bind, "s__m")    /* a pattern that is a name; op is 1 for mut */        \
     x (part, "nl")      /* a pattern: variant (patterns) */                    \
     x (fields, "nl")    /* a pattern: path { list of init }; op is 1 for .. */ \
     x (alt, "l")        /* a pattern: a | b */                                 \
@@ -217,25 +220,26 @@ typedef enum op op_t;
     x (slice, "n")      /* the type [T] */                                     \
     x (sign, "l")       /* the type fn(A) -> B, with B at the end */           \
     x (dyn, "n")        /* the type dyn Trait */                               \
-    x (attr, "_l")      /* name, arguments */                                  \
-    x (param, "_n")     /* name, type; op is 1 for mut */                      \
-    x (generic, "_ln")  /* name, bounds, type of a value */                    \
-    x (member, "_nl")   /* name, type, attributes; op is 1 for pub */          \
-    x (variant, "_lnl") /* name, members, number, attributes; op is 1 with     \
+    x (attr, "sl")      /* name, arguments */                                  \
+    x (param, "sn_m")   /* name, type; op is 1 for mut */                      \
+    x (generic, "sln")  /* name, bounds, type of a value */                    \
+    x (member, "snl")   /* name, type, attributes; op is 1 for pub */          \
+    x (variant, "slnl") /* name, members, number, attributes; op is 1 with     \
                            names */                                            \
                                                                                \
     /* Items, whose last field has their attributes.  */                       \
-    x (fn, "_llt_")     /* name, <>, parameters, [result, body] */             \
-    x (struct, "_ll__") /* name, <>, members */                                \
-    x (enum, "_ll__")   /* name, <>, variants */                               \
-    x (impl, "nnl__")   /* type, trait, functions */                           \
-    x (trait, "_ll__")  /* name, <>, functions */                              \
-    x (type, "_lnn_")   /* name, <>, type, condition */                        \
-    x (const, "_nn__")  /* name, type, value */                                \
-    x (static, "_nn__")                                                        \
-    x (use, "n____")    /* path, new name */                                   \
-    x (mod, "_l___")    /* name, items */                                      \
-    x (extern, "l____")
+    x (fn, "sllll")     /* name, <>, parameters, [result, body];   \
+                           op is 1 with `...` */             \
+    x (struct, "sll_l") /* name, <>, members */                                \
+    x (enum, "sll_l")   /* name, <>, variants */                               \
+    x (impl, "nnl_l")   /* type, trait, functions */                           \
+    x (trait, "sll_l")  /* name, <>, functions */                              \
+    x (type, "slnnl")   /* name, <>, type, condition */                        \
+    x (const, "snn_l")  /* name, type, value */                                \
+    x (static, "snn_l")                                                        \
+    x (use, "ns__l")    /* path, new name */                                   \
+    x (mod, "sl__l")    /* name, items */                                      \
+    x (extern, "l___l")
 
 enum tree
 {
@@ -291,10 +295,17 @@ node_t addnode (uint8_t kind, uint8_t op, uint32_t pos, uint32_t a, uint32_t b,
 /* Return the items of file number F.  ATTRS gets its inner attributes.  */
 list_t parse (uint32_t f, list_t *attrs);
 
-/* Return a copy of N for expansion MARK.  Each $name becomes a copy of the tree
-   that SPLICE returns.  */
-node_t copytree (node_t n, uint32_t mark, node_t (*splice) (sym_t, void *),
+/* A name in a quotation that is `$x`: the tree of the expression x.  */
+#define isspliced(s) ((s) >> 31)
+#define splicedname(n) ((n) | 1u << 31)
+
+/* Return a copy of N for expansion MARK.  Each $x becomes a copy of the tree
+   that SPLICE returns for the expression x.  */
+node_t copytree (node_t n, uint32_t mark, node_t (*splice) (node_t, void *),
                  void *data);
+
+/* Return the trees that N is made of, if it is not one, or only N.  */
+list_t partsoftree (node_t n);
 
 #ifdef __cplusplus
 }

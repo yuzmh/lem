@@ -306,6 +306,7 @@ again:
     "."   { end (give (k_dot)); }
     ".."  { end (give (k_to)); }
     "..=" { end (give (k_upto)); }
+    "..." { end (give (k_more)); }
     "->"  { end (give (k_arrow)); }
     "=>"  { end (give (k_then)); }
     "#"   { end (give (k_hash)); }

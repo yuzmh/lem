@@ -145,6 +145,9 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
     if (a.t == ty_never || b.t == ty_never)
         return (val_t){ 0, iscompare ? ty_bool : ty_never };
 
+    if (a.t == ty_tree && b.t == ty_tree && op == o_add)
+        return jointrees (a, b, pos);
+
     a = coerce (a, baseof (a.t), pos);
     b = coerce (b, baseof (b.t), pos);
 

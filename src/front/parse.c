@@ -77,12 +77,55 @@ readname (const char *what)
 {
     sym_t s = p.now.value;
 
+    if (p.now.kind == k_dollar)
+        return splicedname (readsplice ());
+
     if (p.now.kind != k_name)
         missing (what);
 
     nexttoken ();
 
     return s;
+}
+
+node_t
+readsplice (void)
+{
+    uint32_t pos = p.now.pos;
+
+    if (!p.isquote)
+        fail (pos, "`$` only is in a quotation of a macro");
+
+    nexttoken ();
+
+    if (p.now.kind == k_begin)
+    {
+        /* This runs in the macro, and is not quoted.  */
+        p.isquote = false;
+
+        node_t n = readblock ();
+
+        p.isquote = true;
+
+        return n;
+    }
+
+    if (p.now.kind != k_name)
+        missing ("a name or `{` behind `$`");
+
+    node_t n = addnode (n_name, 0, p.now.pos, p.now.value, 0, 0, 0);
+
+    nexttoken ();
+
+    return n;
+}
+
+node_t
+splice (void)
+{
+    uint32_t pos = p.now.pos;
+
+    return addnode (n_splice, 0, pos, readsplice (), 0, 0, 0);
 }
 
 /* Return whether the token is a name with this TEXT.  */
@@ -159,8 +202,23 @@ readpath (bool istype)
     do
     {
         uint32_t pos = p.now.pos;
+        bool isalone = p.now.kind == k_dollar && !n;
         sym_t s = readname ("a name");
         list_t args = 0;
+
+        /* Any tree can stand before `::`, such as a type.  */
+        if (isalone && p.now.kind != k_lt
+            && (p.now.kind != k_path || p.next.kind != k_lt))
+        {
+            n = addnode (n_splice, 0, pos, s & ~(1u << 31), 0, 0, 0);
+            continue;
+        }
+
+        if (isalone && !istype && p.now.kind == k_lt)
+        {
+            n = addnode (n_splice, 0, pos, s & ~(1u << 31), 0, 0, 0);
+            break;
+        }
 
         if (istype && accept (k_lt))
             args = readargs_ ();
@@ -336,9 +394,19 @@ function (bool isconst, bool ismacro)
 
     expect (k_open, "`(`");
 
+    bool isopen = false;
+
     while (p.now.kind != k_close)
     {
-        node_t n = p.stack.n == start ? selfparam () : 0;
+        /* A function of C can take more than it names.  */
+        if (accept (k_more))
+        {
+            isopen = true;
+            break;
+        }
+
+        node_t n
+            = p.stack.n == start && p.now.kind != k_dollar ? selfparam () : 0;
 
         if (!n)
         {
@@ -364,7 +432,7 @@ function (bool isconst, bool ismacro)
     if (!accept (k_semi))
         rest[1] = readblock ();
 
-    node_t n = addnode (n_fn, 0, pos, s, params, l, listof (rest, 2));
+    node_t n = addnode (n_fn, isopen, pos, s, params, l, listof (rest, 2));
 
     N (n)->isconst = isconst || ismacro;
     N (n)->ismacro = ismacro;
@@ -406,8 +474,6 @@ members (bool isnamed)
 
     return since (start);
 }
-
-static node_t readitem (bool isinner);
 
 /* Return items up to `}`.  */
 static list_t
@@ -463,9 +529,7 @@ import (node_t before)
     return addnode (n_use, 0, pos, n, s, 0, 0);
 }
 
-/* Return an item, or 0 if its `when` does not hold.  In an impl or a trait
-   there are only functions.  */
-static node_t
+node_t
 readitem (bool isinner)
 {
     list_t attrs = readattrs (false);
@@ -473,6 +537,33 @@ readitem (bool isinner)
     uint32_t pos = p.now.pos, start = p.stack.n;
     uint8_t kind = p.now.kind;
     node_t n = 0;
+
+    if (kind == k_dollar || (kind == k_name && !isinner))
+    {
+        /* What a macro makes, or what a quotation inserts.  */
+        if (countof (attrs) || ispub)
+            fail (pos, "an attribute or `pub` belongs before an item");
+
+        n = kind == k_dollar && p.isquote ? splice () : readpath (false);
+
+        if (N (n)->kind != n_splice || p.now.kind == k_not)
+        {
+            if (p.now.kind != k_not)
+                fail (pos,
+                      "expected an item, such as `fn` or `struct`, before "
+                      "`%s`",
+                      textof (N (n)->a));
+
+            nexttoken ();
+            expect (k_open, "`(`");
+            n = addnode (n_macro, 0, pos, n, readtrees (), 0, 0);
+            expect (k_semi, "`;`");
+        }
+        else
+            accept (k_semi);
+
+        return isoff ? 0 : n;
+    }
 
     if (kind == k_const && p.next.kind == k_fn)
     {
@@ -644,7 +735,7 @@ parse (uint32_t f, list_t *attrs)
     p.pos = file->base;
     p.stack.n = 0;
     p.depth = 0;
-    p.nonew = false;
+    p.nonew = p.isquote = p.isasm = false;
     nexttoken ();
     nexttoken ();
     *attrs = readattrs (true);

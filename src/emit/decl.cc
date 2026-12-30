@@ -25,7 +25,8 @@ haspointer (type_t t)
 }
 
 FunctionType *
-shapeof (emitter_t &e, list_t list, uint32_t n, type_t of, bool isobject)
+shapeof (emitter_t &e, list_t list, uint32_t n, type_t of, bool isobject,
+         bool isopen)
 {
     SmallVector<Type *> params;
     Type *result = passed (e, of);
@@ -50,7 +51,7 @@ shapeof (emitter_t &e, list_t list, uint32_t n, type_t of, bool isobject)
     }
 
     return FunctionType::get (result ? result : e.b.getVoidTy (), params,
-                              false);
+                              isopen);
 }
 
 /* Return how a T is made 32 bits wide in a call as in C, if it is.  */
@@ -117,8 +118,8 @@ declare (emitter_t &e, inst_t i)
 
     Type *result = passed (e, x->result);
     bool ismemory = !result && layout (x->result)->size;
-    FunctionType *type
-        = shapeof (e, x->params, countof (x->params), x->result, false);
+    FunctionType *type = shapeof (e, x->params, countof (x->params), x->result,
+                                  false, isvarying (i));
     auto *f = Function::Create (type, Function::ExternalLinkage, name, e.m);
 
     list_t attrs = x->decl ? decls.at[x->decl].attrs : 0;

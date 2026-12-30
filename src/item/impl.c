@@ -13,6 +13,8 @@ enum
 {
     many_copy = 1u << 30 | 1,
     many_scalar,
+    many_int,
+    many_float,
     many_list
 };
 
@@ -22,6 +24,8 @@ manyof (const char *name)
 {
     return !strcmp (name, "copy")     ? many_copy
            : !strcmp (name, "scalar") ? many_scalar
+           : !strcmp (name, "int")    ? many_int
+           : !strcmp (name, "float")  ? many_float
            : !strcmp (name, "list")   ? many_list
                                       : 0;
 }
@@ -35,6 +39,9 @@ findmany (const map_t *map, uint32_t other, type_t t, bool isfirst)
 
     uint8_t kind = T (t)->kind;
     uint32_t keys[] = {
+        kind == t_int     ? many_int
+        : kind == t_float ? many_float
+                          : 0,
         kind == t_array || kind == t_slice ? many_list
         : kind == t_bool || kind == t_int || kind == t_float || kind == t_ptr
             ? many_scalar
@@ -45,7 +52,7 @@ findmany (const map_t *map, uint32_t other, type_t t, bool isfirst)
             : 0,
     };
 
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < 3; i++)
     {
         uint32_t x = keys[i] ? mapget (map, isfirst ? both (other, keys[i])
                                                     : both (keys[i], other))
@@ -234,10 +241,70 @@ dropof (type_t t)
     return trait && !strcmp (textof (N (trait)->a), "Drop") ? d : 0;
 }
 
+/* Return whether N is or has the type Self.  */
+static bool
+hasself (node_t n)
+{
+    if (!n)
+        return false;
+
+    const tree_t *x = N (n);
+    bool has = false;
+
+    switch (x->kind)
+    {
+    case n_name:
+        each (y, x->b) has |= hasself (y);
+
+        return has || hasself (x->c) || !strcmp (textof (x->a), "Self");
+
+    case n_tuple:
+    case n_sign:
+        each (y, x->a) has |= hasself (y);
+
+        return has;
+
+    case n_ref:
+    case n_ptr:
+    case n_slice:
+    case n_repeat:
+        return hasself (x->a);
+    }
+
+    return false;
+}
+
+/* Return whether all functions of TRAIT take `&self`, and have no other Self.
+ */
+static bool
+onlyreads (decl_t trait)
+{
+    each (f, N (D (trait)->node)->c)
+    {
+        list_t params = N (f)->c;
+
+        if (!countof (params)
+            || strcmp (textof (N (itemof (params, 0))->a), "self")
+            || N (N (itemof (params, 0))->b)->kind != n_ref
+            || N (N (itemof (params, 0))->b)->op
+            || hasself (itemof (N (f)->d, 0)))
+            return false;
+
+        each (p, params) if (i_p && hasself (N (p)->b)) return false;
+    }
+
+    return true;
+}
+
 bool
 implements (type_t t, decl_t trait)
 {
     uint32_t key = typekey (t, 0);
+
+    /* A call finds what is behind a reference.  */
+    if (T (t)->kind == t_ref && !T (t)->ismut && onlyreads (trait))
+        return implements (baseof (T (t)->of), trait)
+               || implements (T (t)->of, trait);
 
     if (T (t)->kind == t_dyn)
         return T (t)->decl == trait;

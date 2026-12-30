@@ -10,7 +10,7 @@
 /* Places.  */
 
 /* Return PLACE behind all its references.  */
-static uint32_t
+uint32_t
 derefall (uint32_t place)
 {
     while (T (baseof (placetype (place)))->kind == t_ref)
@@ -78,10 +78,136 @@ ismutable (uint32_t place)
     return ismut;
 }
 
+/* Make PLACE, which a call of `index` led to, one of `indexmut`, as it has to
+   change.  Nothing has used it yet.  */
+static void
+changeable (uint32_t place, uint32_t pos)
+{
+    for (uint32_t k = g->indexed.n; k-- > 0;)
+    {
+        struct indexed x = g->indexed.at[k];
+
+        if (x.local != M->places.at[place].local)
+            continue;
+
+        type_t self = F (x.fn)->self;
+        decl_t d = methodof (self, symof ("indexmut"));
+
+        if (!d)
+            fail (pos, "this cannot change, because `%s` has no `indexmut`",
+                  typetext (self));
+
+        const char *const bad[] = { "pre", "post", "unsafe", "target" };
+
+        for (int i = 0; i < 4; i++)
+            if (attrof (D (d)->attrs, bad[i]))
+                fail (pos, "`indexmut` cannot have `%s`", bad[i]);
+
+        if (!D (d)->ispub && !sees (g->env.mod, D (d)->mod))
+            fail (pos, "`%s` is private", declpath (d));
+
+        inst_t fn = instof (d, self, F (x.fn)->args);
+        list_t a = F (fn)->params, b = F (x.fn)->params;
+
+        if (countof (a) != 2 || itemof (a, 0) != typeref (self, true)
+            || itemof (a, 1) != itemof (b, 1)
+            || F (fn)->result != typeref (T (F (x.fn)->result)->of, true))
+            fail (pos, "`indexmut` has other types than `index`");
+
+        /* All that led to it can change, too.  */
+        needsmut (x.object, pos);
+        guard (x.object, true, pos);
+
+        block_t *to = M->blocks.at + x.block;
+
+        for (uint32_t i = x.first; i < to->stmts.n; i++)
+        {
+            stmt_t *s = to->stmts.at + i;
+
+            if (s->kind == s_call && s->fn == x.fn)
+            {
+                opnd_t object = M->lists.at[s->list + 1];
+
+                s->fn = fn;
+                M->locals.at[M->places.at[s->dst].local].type = F (fn)->result;
+                M->locals.at[M->places.at[indexof (object)].local].type
+                    = itemof (a, 0);
+
+                for (uint32_t j = x.first; j < i; j++)
+                    if (to->stmts.at[j].kind == s_ref
+                        && M->places.at[to->stmts.at[j].dst].local
+                               == M->places.at[indexof (object)].local)
+                        to->stmts.at[j].op = 1;
+            }
+        }
+
+        M->locals.at[x.local].type = F (fn)->result;
+
+        for (uint32_t i = 1; i < M->places.n; i++)
+            if (!M->places.at[i].n)
+                M->places.at[i].type = M->locals.at[M->places.at[i].local].type;
+
+        g->indexed.at[k].local = 0;
+        return;
+    }
+}
+
+/* Return the place that the function `index` of the T in PLACE gives for N.  */
+static uint32_t
+indexed (uint32_t place, type_t t, node_t n, uint32_t pos)
+{
+    decl_t d = methodof (t, symof ("index"));
+
+    if (!d)
+        fail (pos, "`%s` has no elements", typetext (placetype (place)));
+
+    /* Its index may need other blocks, so it comes first.  */
+    node_t params = N (D (d)->node)->c;
+
+    if (countof (params) != 2)
+        fail (pos, "`index` has `self` and one parameter");
+
+    if (N (n)->kind != n_int && N (n)->kind != n_name)
+    {
+        type_t want
+            = countof (D (d)->generics) > D (d)->nimpl
+                  ? 0
+                  : itemof (F (instof (d, t, T (baseof (t))->args))->params, 1);
+        val_t v = want ? exprto (n, want) : expr (n, 0);
+        sym_t name = symof ("index of");
+        uint32_t l = keep (v, pos);
+
+        bindname (name, 0, l);
+        n = addnode (n_name, 0, pos, name, 0, 0, 0);
+    }
+
+    uint32_t block = g->cur, first = M->blocks.at[block].stmts.n;
+    val_t v = call (d, t, 0, place, listof (&n, 1), 0, pos);
+
+    if (T (v.t)->kind != t_ref)
+        fail (pos, "`index` returns a reference");
+
+    stmt_t *s = NULL;
+
+    for (uint32_t i = first; i < M->blocks.at[block].stmts.n; i++)
+        if (M->blocks.at[block].stmts.at[i].kind == s_call)
+            s = M->blocks.at[block].stmts.at + i;
+
+    inst_t fn = s ? s->fn : 0;
+    uint32_t l = keep (v, pos);
+
+    push (&g->indexed, (struct indexed){ l, block, first, place, fn });
+
+    return deref (placeof (l));
+}
+
 /* Fail unless PLACE can change.  */
 void
 needsmut (uint32_t place, uint32_t pos)
 {
+    if (g->indexed.n && !ismutable (place))
+        changeable (place, pos);
+
     if (ismutable (place))
         return;
 
@@ -101,7 +227,7 @@ element (uint32_t place, node_t n, uint32_t pos)
     const typeinfo_t *t = T (baseof (placetype (place)));
 
     if (t->kind != t_array && t->kind != t_slice)
-        fail (pos, "`%s` has no elements", typetext (placetype (place)));
+        return indexed (place, baseof (placetype (place)), n, pos);
 
     type_t of = t->of;
 

@@ -4,6 +4,7 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "gen/gen.h"
+#include <string.h>
 
 /* Blocks and scopes.  */
 
@@ -134,6 +135,14 @@ findname (node_t n)
 
             return g->vars.at[i].local;
         }
+
+    /* `self` and `result` of a contract that a macro wrote.  */
+    if (x->mark && g->mode)
+        for (uint32_t i = g->vars.n; i-- > g->hidden;)
+            if (!g->vars.at[i].mark && g->vars.at[i].name == x->a
+                && (!strcmp (textof (x->a), "self")
+                    || !strcmp (textof (x->a), "result")))
+                return g->vars.at[i].local;
 
     return outername (n);
 }

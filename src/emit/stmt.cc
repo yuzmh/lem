@@ -92,9 +92,13 @@ call (emitter_t &e, const stmt_t *s)
             args.push_back (v);
     }
 
+    /* What `...` takes.  */
+    for (uint32_t i = count; !s->op && f && i < m->lists.at[s->list]; i++)
+        args.push_back (operand (e, m->lists.at[s->list + 1 + i]));
+
     CallInst *c = e.b.CreateCall (shape, what, args);
 
-    if (f)
+    if (f && f->getFunctionType () == shape)
     {
         c->setAttributes (f->getAttributes ());
         c->setCallingConv (f->getCallingConv ());

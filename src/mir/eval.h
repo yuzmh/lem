@@ -20,15 +20,19 @@ void evaluate (inst_t i, void *const *args, void *result, uint32_t pos);
    false if the program would end there.  */
 bool fold (const stmt_t *s, type_t t, uwide_t a, uwide_t b, uwide_t *v);
 
-/* Return the tree that a macro makes of ARGS.  */
-node_t expand (inst_t i, list_t args, uint32_t pos);
+/* Return the tree that a macro makes of ARGS.  It is called at POS, where names
+   come from expansion MARK, and makes items if ISITEM.  */
+node_t expand (inst_t i, list_t args, uint32_t pos, uint32_t mark, bool isitem);
 
 /* The calls of macros so far.  A name in a tree has the number of its call.  */
 struct expansion
 {
     decl_t macro;
     uint32_t pos;
+    uint32_t mark; /* Where the names of its call are from.  */
     uint32_t before;
+    uint32_t outer; /* The one that made the call of this one.  */
+    bool isitem;
 };
 
 extern table (struct expansion) expansions;

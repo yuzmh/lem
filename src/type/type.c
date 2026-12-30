@@ -108,7 +108,10 @@ startall (void)
     {
         bool issize = i + 1 == ty_usize || i + 1 == ty_isize;
 
-        *mapat (&natives, symof (fixed[i].name)) = i + 1;
+        /* That of trees has several names, which are only looked up last.  */
+        if (fixed[i].kind != t_tree)
+            *mapat (&natives, symof (fixed[i].name)) = i + 1;
+
         add ((typeinfo_t){ .kind = fixed[i].kind,
                            .issigned = fixed[i].issigned,
                            .bits = fixed[i].bits,

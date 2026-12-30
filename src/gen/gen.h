@@ -34,6 +34,15 @@ struct loop
 };
 
 /* The function in work.  */
+/* A call of `index`, which becomes one of `indexmut` if its place changes.  */
+struct indexed
+{
+    uint32_t local;        /* It has the result.  */
+    uint32_t block, first; /* The first statement of the call.  */
+    uint32_t object;
+    inst_t fn;
+};
+
 struct gen
 {
     struct gen *before;
@@ -53,8 +62,9 @@ struct gen
     struct fun *fun; /* The closure that this is, or NULL.  */
     uint32_t nfuns;  /* The closures in it so far.  */
     bool haswaiting; /* It had one without types.  */
-    decl_t called;   /* The last function that it called.  */
-    uint8_t odds;    /* Hints for the next `if` or loop.  */
+    vec (struct indexed) indexed; /* The calls of `index` so far.  */
+    decl_t called;                /* The last function that it called.  */
+    uint8_t odds;                 /* Hints for the next `if` or loop.  */
     uint8_t unroll, vector;
 };
 
@@ -168,6 +178,9 @@ val_t cast (node_t n);
 /* Return the length of the array or the slice in PLACE.  */
 val_t lengthof (uint32_t place, uint32_t pos);
 
+/* Return PLACE behind all its references.  */
+uint32_t derefall (uint32_t place);
+
 /* Return the element of PLACE at the index N.  */
 uint32_t element (uint32_t place, node_t n, uint32_t pos);
 
@@ -247,6 +260,16 @@ val_t apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
 val_t callmethod (node_t n, type_t want);
 
 val_t quote (node_t n);
+
+/* Return the trees of A and then those of B.  */
+val_t jointrees (val_t a, val_t b, uint32_t pos);
+
+/* Return the tree that a macro makes with the function NAME, such as `ident`,
+   or a value with type 0.  */
+val_t maketree (sym_t name, list_t args, uint32_t pos);
+
+/* Return what the function NAME tells of the tree in the place AT.  */
+val_t asktree (uint32_t at, sym_t name, list_t args, uint32_t pos);
 
 /* Return the value of `name!(arguments)`.  */
 val_t macro (node_t n, type_t want);

@@ -114,6 +114,24 @@ choice (void)
     return addnode (n_if, 0, pos, cond, yes, no, 0);
 }
 
+node_t
+readarm (void)
+{
+    onlywhen (readattrs (false));
+
+    bool isoff = p.isoff;
+    uint32_t pos = p.now.pos;
+    node_t x = readpattern (), cond = accept (k_if) ? readexpr () : 0;
+
+    expect (k_then, "`=>`");
+
+    node_t value = p.now.kind == k_begin ? readblock () : readexpr ();
+
+    x = addnode (n_arm, 0, pos, x, cond, value, 0);
+
+    return isoff ? 0 : x;
+}
+
 /* Return the arms of a match on the value N.  */
 static node_t
 arms (uint32_t pos, node_t n)
@@ -126,23 +144,38 @@ arms (uint32_t pos, node_t n)
 
     while (p.now.kind != k_finish)
     {
-        onlywhen (readattrs (false));
+        node_t x = 0;
+        bool isarms = false;
 
-        bool isoff = p.isoff;
-        uint32_t at = p.now.pos;
-        node_t x = readpattern (), cond = accept (k_if) ? readexpr () : 0;
+        if (p.now.kind == k_dollar)
+        {
+            /* Arms that a macro made, or a pattern.  */
+            struct parser old = p;
+            uint32_t at = nodes.n;
 
-        expect (k_then, "`=>`");
+            x = splice ();
+            /* What follows a pattern, and never a list of arms.  */
+            isarms = p.now.kind != k_begin && p.now.kind != k_open
+                     && p.now.kind != k_then && p.now.kind != k_or
+                     && p.now.kind != k_if && p.now.kind != k_path
+                     && p.now.kind != k_to && p.now.kind != k_upto;
 
-        bool isblock = p.now.kind == k_begin;
-        node_t value = isblock ? readblock () : readexpr ();
+            if (!isarms)
+            {
+                p = old;
+                nodes.n = at;
+            }
+        }
 
-        x = addnode (n_arm, 0, at, x, cond, value, 0);
+        if (!isarms)
+            x = readarm ();
 
-        if (!isoff)
+        if (x)
             push (&p.stack, x);
 
-        if (!accept (k_comma) && !isblock)
+        /* An arm that ends with braces needs no comma.  */
+        if (!accept (k_comma) && !isarms && p.last
+            && p.base[p.last - p.pos - 1] != '}')
             break;
     }
 
@@ -150,6 +183,256 @@ arms (uint32_t pos, node_t n)
     p.nonew = nonew;
 
     return addnode (n_match, 0, pos, n, since (start), 0, 0);
+}
+
+/* Pass a group in braces, or one token.  */
+static void
+skip (void)
+{
+    uint32_t depth = 0;
+
+    do
+    {
+        uint8_t kind = p.now.kind;
+
+        depth += kind == k_open || kind == k_left || kind == k_begin;
+        depth -= depth
+                 && (kind == k_close || kind == k_right || kind == k_finish);
+        nexttoken ();
+    } while (depth && p.now.kind != k_end);
+}
+
+/* Return whether an argument of a macro is a type that is no expression.  */
+static bool
+istype (void)
+{
+    struct parser old = p;
+    bool is = false;
+
+    while (p.now.kind == k_and || p.now.kind == k_both || p.now.kind == k_mut)
+        nexttoken ();
+
+    if (p.now.kind == k_mul)
+        is = p.next.kind == k_const || p.next.kind == k_mut;
+    else if (p.now.kind == k_fn)
+        is = true;
+    else if (isword ("dyn") && p.next.kind == k_name)
+        is = true;
+    else if (p.now.kind == k_left || p.now.kind == k_open)
+    {
+        /* What is inside tells it.  */
+        uint8_t end = p.now.kind == k_left ? k_right : k_close;
+
+        nexttoken ();
+
+        while (p.now.kind != end && p.now.kind != k_end && !is)
+        {
+            is = istype ();
+
+            while (p.now.kind != end && p.now.kind != k_end
+                   && p.now.kind != k_comma)
+                skip ();
+
+            if (p.now.kind == k_comma)
+                nexttoken ();
+        }
+    }
+    else if (p.now.kind == k_name)
+    {
+        /* `Name<...>` is one if nothing but a comma or an end follows.  */
+        nexttoken ();
+
+        while (p.now.kind == k_path && p.next.kind == k_name)
+        {
+            nexttoken ();
+            nexttoken ();
+        }
+
+        int depth = 0;
+
+        if (p.now.kind == k_lt)
+            do
+            {
+                depth += p.now.kind == k_lt;
+                depth -= p.now.kind == k_gt ? 1 : p.now.kind == k_shr ? 2 : 0;
+
+                if (p.now.kind == k_semi || p.now.kind == k_finish
+                    || p.now.kind == k_end)
+                    break;
+
+                if (p.now.kind == k_open || p.now.kind == k_left
+                    || p.now.kind == k_begin)
+                    skip ();
+                else
+                    nexttoken ();
+
+                is = depth <= 0;
+            } while (depth > 0);
+
+        is &= p.now.kind == k_comma || p.now.kind == k_close
+              || p.now.kind == k_right || p.now.kind == k_semi;
+    }
+
+    p = old;
+
+    return is;
+}
+
+list_t
+readtrees (void)
+{
+    uint32_t start = p.stack.n;
+    bool nonew = p.nonew;
+
+    p.nonew = false;
+
+    while (p.now.kind != k_close)
+    {
+        node_t n = istype () ? readtype () : readexpr ();
+
+        push (&p.stack, n);
+
+        if (!accept (k_comma))
+            break;
+    }
+
+    expect (k_close, "`)`");
+    p.nonew = nonew;
+
+    return since (start);
+}
+
+/* What a quotation has.  */
+enum
+{
+    q_block,
+    q_items,
+    q_arms,
+    q_fields
+};
+
+/* Return what the quotation is that begins here.  Its first tokens tell it, and
+   nobody has to write it.  */
+static int
+quoted (void)
+{
+    struct parser old = p;
+    int kind = q_block;
+
+    nexttoken ();
+
+    while (p.now.kind == k_hash)
+    {
+        nexttoken ();
+        skip ();
+    }
+
+    bool issplice = p.now.kind == k_dollar;
+
+    if (issplice)
+        nexttoken ();
+
+    if (issplice || p.now.kind == k_name)
+    {
+        skip ();
+
+        if (p.now.kind == k_colon)
+            kind = q_fields;
+    }
+
+    switch (p.now.kind)
+    {
+    case k_dollar:
+    case k_hash:
+        if (issplice)
+            kind = q_items;
+        break;
+    case k_struct:
+    case k_enum:
+    case k_impl:
+    case k_trait:
+    case k_mod:
+    case k_static:
+    case k_const:
+    case k_macro:
+    case k_use:
+    case k_extern:
+    case k_type:
+    case k_pub:
+    case k_fn:
+        kind = q_items;
+    }
+
+    /* Only arms have a `=>` outside of all braces.  */
+    if (kind == q_block)
+    {
+        p = old;
+        nexttoken ();
+
+        while (p.now.kind != k_finish && p.now.kind != k_end
+               && p.now.kind != k_then && p.now.kind != k_semi)
+            skip ();
+
+        if (p.now.kind == k_then)
+            kind = q_arms;
+    }
+
+    p = old;
+
+    return kind;
+}
+
+node_t
+readquote (void)
+{
+    uint32_t pos = p.now.pos, start = p.stack.n;
+    bool nonew = p.nonew, wasquote = p.isquote;
+    int kind = quoted ();
+
+    if (wasquote)
+        fail (pos, "a quotation cannot be in another one");
+
+    node_t n;
+
+    p.isquote = true;
+
+    if (kind == q_block)
+    {
+        n = readblock ();
+
+        /* A block with one value is only this value.  */
+        if (!countof (N (n)->a) && N (n)->b && !N (n)->c)
+            n = N (n)->b;
+    }
+    else
+    {
+        nexttoken ();
+        p.nonew = false;
+
+        if (kind == q_fields)
+            n = addnode (n_items, 0, pos, inits (false, NULL), 0, 0, 0);
+        else
+        {
+            while (p.now.kind != k_finish)
+            {
+                n = kind == q_items ? readitem (false) : readarm ();
+
+                if (n)
+                    push (&p.stack, n);
+
+                if (kind == q_arms)
+                    accept (k_comma);
+            }
+
+            nexttoken ();
+            n = addnode (n_items, 0, pos, since (start), 0, 0, 0);
+        }
+    }
+
+    p.nonew = nonew;
+    p.isquote = false;
+
+    return n;
 }
 
 /* Return a closure, whose parameters are patterns.  */
@@ -341,22 +624,12 @@ primary (void)
         return addnode (n_continue, 0, pos, 0, 0, 0, 0);
 
     case k_dollar:
-        nexttoken ();
-        return addnode (n_splice, 0, pos, readname ("a name"), 0, 0, 0);
-
     case k_name:
     {
         if (isword ("quote") && p.next.kind == k_begin)
         {
             nexttoken ();
-
-            node_t n = readblock ();
-
-            /* A block with one value is only this value.  */
-            if (!countof (N (n)->a) && N (n)->b && !N (n)->c)
-                n = N (n)->b;
-
-            return addnode (n_quote, 0, pos, n, 0, 0, 0);
+            return addnode (n_quote, 0, pos, readquote (), 0, 0, 0);
         }
 
         node_t n = readpath (false);
@@ -366,16 +639,19 @@ primary (void)
             nexttoken ();
             nexttoken ();
 
-            bool wasasm = p.isasm;
+            bool wasasm = p.isasm, isname = N (n)->kind == n_name;
+            const char *name = isname && !N (n)->c && !isspliced (N (n)->a)
+                                   ? textof (N (n)->a)
+                                   : "";
 
-            p.isasm = !N (n)->c && !strcmp (textof (N (n)->a), "asm");
+            p.isasm = !strcmp (name, "asm");
 
-            list_t args = readvalues (k_close, "`)`");
+            list_t args = p.isasm ? readvalues (k_close, "`)`") : readtrees ();
 
             p.isasm = wasasm;
 
             /* The same as #[when(...)], as a value.  */
-            if (!N (n)->c && !strcmp (textof (N (n)->a), "when"))
+            if (!strcmp (name, "when"))
             {
                 if (countof (args) != 1)
                     fail (pos, "write `when!(condition)`");
@@ -454,6 +730,13 @@ postfix (node_t n)
                 nexttoken ();
                 n = addnode (n_field, 0, pos, n, s, 0, 0);
                 break;
+            }
+
+            /* `type` is a word, and only a name here.  */
+            if (p.now.kind == k_type)
+            {
+                p.now.kind = k_name;
+                p.now.value = symof ("type");
             }
 
             sym_t s = readname ("the name of a field");

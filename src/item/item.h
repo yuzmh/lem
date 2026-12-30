@@ -33,6 +33,7 @@ struct decl
     type_t type;        /* Of a constant.  */
     uint32_t blob;      /* The value of a constant.  */
     const char *folder; /* Of a module: where the modules in it are.  */
+    uint32_t from;      /* The call of a macro that made it, or 0.  */
     map_t numbers;      /* The members of a struct or enum, plus 1.  */
 };
 
@@ -88,6 +89,18 @@ type_t resolve (node_t n, const env_t *e);
    of a variant or of an associated function, and OWNER the path before it.  */
 decl_t pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner);
 
+/* Return which kind of trees the type N names: 1 for Expr, 2 for Type, 3 for
+   Item, 4 for Items, or 0.  */
+int treekind (node_t n);
+
+/* Return the macro that the path N names in the module MOD, or 0.  */
+decl_t macroof (node_t n, decl_t mod);
+
+/* Return the arguments ARGS for the macro D, as the trees that it wants.  The
+   first is of the kind FIRST if this is not 0, and the result of the kind
+   RESULT: these numbers are those of `treekind`.  */
+list_t checkmacro (decl_t d, list_t args, uint32_t pos, int first, int result);
+
 /* Return the value of N, which has the integer type T.  */
 uint64_t numberof (node_t n, type_t t, const env_t *e);
 
@@ -142,6 +155,9 @@ void mention (decl_t d, uint32_t pos);
 
 /* Tell that nobody uses the WHAT called NAME.  */
 void unused (feats_t f, uint32_t pos, const char *what, const char *name);
+
+/* Tell which macro made D, after an error in it.  */
+void tellmacro (decl_t d);
 
 /* Return the attribute NAME of a list, or 0.  */
 node_t attrof (list_t attrs, const char *name);
