@@ -233,7 +233,10 @@ values (struct owner *o)
             put1 (m->locals.at[l].isparam ? o->may + w : o->mayno + w,
                   o->number[l] - 1);
 
-    /* What may be so on any way to a block, may be so there.  */
+    /* What may be so on any way to a block, may be so there.  A block is only
+       looked at again when a loop brings it something new.  */
+    bool *isknown = zeros (m->blocks.n, sizeof *isknown);
+
     for (bool isnew = true; isnew;)
     {
         isnew = false;
@@ -244,6 +247,10 @@ values (struct owner *o)
             block_t *b = m->blocks.at + n;
             struct step s = { o, may, mayno, 0, false };
 
+            if (isknown[n])
+                continue;
+
+            isknown[n] = true;
             memcpy (may, o->may + (size_t)n * w, bytes);
             memcpy (mayno, o->mayno + (size_t)n * w, bytes);
 
@@ -251,17 +258,31 @@ values (struct owner *o)
                 followvalue (&s, b->stmts.at + j);
 
             for (uint32_t e = 0; e < waysof (b); e++)
+            {
+                uint32_t to = b->to[e];
+                uint64_t more = 0;
+
                 for (uint32_t i = 0; i < w; i++)
                 {
-                    uint64_t *x = o->may + (size_t)b->to[e] * w + i;
-                    uint64_t *y = o->mayno + (size_t)b->to[e] * w + i;
+                    uint64_t *x = o->may + (size_t)to * w + i;
+                    uint64_t *y = o->mayno + (size_t)to * w + i;
 
-                    isnew |= (may[i] & ~*x) || (mayno[i] & ~*y);
+                    more |= (may[i] & ~*x) | (mayno[i] & ~*y);
                     *x |= may[i];
                     *y |= mayno[i];
                 }
+
+                /* Blocks further on have their turn in this round.  */
+                if (more && isknown[to])
+                {
+                    isknown[to] = false;
+                    isnew = true;
+                }
+            }
         }
     }
+
+    done (isknown);
 
     bool hasflags = false;
 

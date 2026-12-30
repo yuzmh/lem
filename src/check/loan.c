@@ -682,6 +682,9 @@ borrows (struct owner *o)
         if (o->holder[i])
             put1 (heldby (o->held + row, o, o->holder[i] - 1), whole (i));
 
+    /* As in `values`, a block is only looked at again for something new.  */
+    bool *isknown = zeros (m->blocks.n, sizeof *isknown);
+
     for (bool isnew = true; isnew;)
     {
         isnew = false;
@@ -691,21 +694,36 @@ borrows (struct owner *o)
             uint32_t n = m->order.at[k];
             block_t *b = m->blocks.at + n;
 
+            if (isknown[n])
+                continue;
+
+            isknown[n] = true;
             memcpy (set, o->held + n * row, row * sizeof *set);
 
             for (uint32_t j = 0; j < b->stmts.n; j++)
                 followloans (o, set, b->stmts.at + j, loanat (o, n, j));
 
             for (uint32_t e = 0; e < waysof (b); e++)
+            {
+                uint64_t *x = o->held + b->to[e] * row, more = 0;
+
                 for (size_t i = 0; i < row; i++)
                 {
-                    uint64_t *x = o->held + b->to[e] * row + i;
-
-                    isnew |= (set[i] & ~*x) != 0;
-                    *x |= set[i];
+                    more |= set[i] & ~x[i];
+                    x[i] |= set[i];
                 }
+
+                if (more && isknown[b->to[e]])
+                {
+                    isknown[b->to[e]] = false;
+                    isnew = true;
+                }
+            }
         }
     }
+
+    /* The same backwards, for what is read later.  */
+    memset (isknown, 0, m->blocks.n * sizeof *isknown);
 
     for (bool isnew = true; isnew;)
     {
@@ -716,7 +734,12 @@ borrows (struct owner *o)
             uint32_t n = m->order.at[k];
             block_t *b = m->blocks.at + n;
             struct living l = { o, live };
+            uint64_t more = 0;
 
+            if (isknown[n])
+                continue;
+
+            isknown[n] = true;
             liveafter (o, b, live);
 
             for (uint32_t j = b->stmts.n; j-- > 0;)
@@ -726,11 +749,20 @@ borrows (struct owner *o)
             {
                 uint64_t *x = o->live + (size_t)n * hw + i;
 
-                isnew |= *x != live[i];
+                more |= *x ^ live[i];
                 *x = live[i];
             }
+
+            for (uint32_t i = 0; more && i < b->from.n; i++)
+                if (isknown[b->from.at[i]])
+                {
+                    isknown[b->from.at[i]] = false;
+                    isnew = true;
+                }
         }
     }
+
+    done (isknown);
 
     uint64_t lends[2] = { 0, 0 };
     nums_t stores = { 0 };
