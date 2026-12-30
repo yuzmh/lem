@@ -17,7 +17,32 @@ static struct
     std::string name, features;
     const Target *target;
     Triple triple;
+    std::unique_ptr<MCSubtargetInfo> known; /* All that there can be.  */
 } cpu;
+
+/* Return whether processors of the target can have the feature NAME.  */
+static bool
+hasfeature (StringRef name)
+{
+    return any_of (cpu.known->getAllProcessorFeatures (),
+                   [&] (auto &f) { return name == f.key (); });
+}
+
+/* End if there is no processor or feature that somebody asks for.  */
+static void
+look ()
+{
+    if (machine.cpu && !cpu.known->isCPUStringValid (cpu.name))
+        die ("there is no processor `%s` for %s; `lem cpus %s` lists them",
+             cpu.name.c_str (), target.arch, target.name);
+
+    for (const char *list : { machine.with, machine.without })
+        for (StringRef x : split (list ? list : "", ','))
+            if (!x.empty () && !hasfeature (x))
+                die ("there is no feature `%s` for %s; `lem features %s` lists "
+                     "them",
+                     x.str ().c_str (), target.arch, target.name);
+}
 
 /* Find the processor.  */
 static void
@@ -46,6 +71,7 @@ start ()
     if (!cpu.target)
         die ("this LLVM makes no code for %s", target.name);
 
+    cpu.known.reset (cpu.target->createMCSubtargetInfo (cpu.triple, "", ""));
     cpu.name = machine.cpu ? machine.cpu : target.cpu;
     cpu.features = target.features;
 
@@ -62,13 +88,16 @@ start ()
             add (x.second ? '+' : '-', x.first ());
     }
 
-    if (machine.floats && !strcmp (machine.floats, "soft"))
+    /* Some processors leave this to the ABI.  */
+    if (machine.floats && *machine.floats == 's' && hasfeature ("soft-float"))
         add ('+', "soft-float");
 
     for (bool is : { true, false })
         if (const char *list = is ? machine.with : machine.without)
             for (StringRef x : split (list, ','))
-                add (is ? '+' : '-', x.trim ());
+                add (is ? '+' : '-', x);
+
+    look ();
 }
 
 std::unique_ptr<TargetMachine>
@@ -113,11 +142,6 @@ newmachine ()
         options.level >= l_fast   ? CodeGenOptLevel::Aggressive
         : options.level == l_size ? CodeGenOptLevel::Default
                                   : CodeGenOptLevel::None));
-
-    /* A usual name is right, also where LLVM has no list.  */
-    if (machine.cpu && !tm->getMCSubtargetInfo ().isCPUStringValid (cpu.name))
-        die ("LLVM knows no processor `%s` for %s; `lem cpus %s` lists them",
-             cpu.name.c_str (), target.arch, target.name);
 
     return tm;
 }

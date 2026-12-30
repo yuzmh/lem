@@ -2,21 +2,23 @@
 
 `lem` is one command for all work on a program. Its first argument says what to do:
 
-| Command              | What it does                                                          |
-| -------------------- | --------------------------------------------------------------------- |
-| `lem new NAME`       | makes a [cask](cask.md) in a new folder                               |
-| `lem init`           | makes one in this folder                                              |
-| `lem build [FILE]`   | builds the cask, or one file                                          |
-| `lem run [FILE]`     | builds and runs it. Arguments for the program follow `--`.            |
-| `lem check [FILE]`   | only looks for errors                                                 |
-| `lem test [FILE]`    | runs the [tests](tests.md)                                            |
-| `lem bench [FILE]`   | runs the [measurements](tests.md#measurements)                        |
-| `lem clean`          | removes what `lem` has made                                           |
-| `lem update`         | renews the exact versions of the [dependencies](cask.md#dependencies) |
-| `lem tree`           | shows the dependencies, and theirs                                    |
-| `lem targets`        | lists what programs can be [built for](targets.md)                    |
-| `lem version`        | the version of `lem`                                                  |
-| `lem help [COMMAND]` | all commands, or the flags of one                                     |
+| Command                 | What it does                                                          |
+| ----------------------- | --------------------------------------------------------------------- |
+| `lem new NAME`          | makes a [cask](cask.md) in a new folder                               |
+| `lem init`              | makes one in this folder                                              |
+| `lem build [FILE]`      | builds the cask, or one file                                          |
+| `lem run [FILE]`        | builds and runs it. Arguments for the program follow `--`.            |
+| `lem check [FILE]`      | only looks for errors                                                 |
+| `lem test [FILE]`       | runs the [tests](tests.md)                                            |
+| `lem bench [FILE]`      | runs the [measurements](tests.md#measurements)                        |
+| `lem clean`             | removes what `lem` has made                                           |
+| `lem update`            | renews the exact versions of the [dependencies](cask.md#dependencies) |
+| `lem tree`              | shows the dependencies, and theirs                                    |
+| `lem targets [TEXT]`    | lists what programs can be [built for](targets.md)                    |
+| `lem cpus [TARGET]`     | lists the processors of a target                                      |
+| `lem features [TARGET]` | lists what these can have, and marks what is used                     |
+| `lem version`           | the version of `lem`                                                  |
+| `lem help [COMMAND]`    | all commands, or the flags of one                                     |
 
 The first letters are enough where only one command begins with them. `b`, `c`, `r` and `t` are
 `build`, `check`, `run` and `test`:
@@ -41,6 +43,8 @@ the next argument.
 | `-o:PROFILE`                    | how much to optimize: a [profile](profiles.md)                               |
 | `-l:none`, `-l:thin`, `-l:full` | whether to [optimize across the program](profiles.md#lto)                    |
 | `-a CPU`                        | the [processor](profiles.md#the-processor): `native`, `x86-64-v3`, and so on |
+| `-i LIST`, `-u LIST`            | [features](targets.md#processors-and-features) to use too, and not to use    |
+| `-s:KEY=VALUE`                  | any other [setting of the machine](targets.md#settings-of-the-machine)       |
 | `-x TARGET`                     | the [target](targets.md) to build for                                        |
 | `-r FOLDER`                     | where the libraries of the target are                                        |
 | `-e PROGRAM`                    | what runs programs of the target                                             |

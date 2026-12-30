@@ -303,12 +303,57 @@ fits (const struct os *x, const struct arch *a, const char *abi, size_t n)
     return true;
 }
 
+/* Return whether the name ABI is for floats in software.  */
+static bool
+endssoft (const char *abi)
+{
+    size_t n = strlen (abi);
+
+    return n > 2 && !strcmp (abi + n - 2, "sf");
+}
+
+/* Return the features that programs for A use without a word of anybody.  */
+static const char *
+featuresof (const struct arch *a, bool issoft)
+{
+    bool isrisc = a->object == EM_RISCV;
+
+    /* Here a processor has all by its name, and others have less.  */
+    if (machine.cpu
+        && (isrisc || a->object == EM_ARM || a->object == EM_LOONGARCH))
+        return "";
+
+    return !issoft                     ? a->features
+           : isrisc                    ? "+m,+a,+c"
+           : a->object == EM_LOONGARCH ? "-lasx,-lsx,-d,-f"
+                                       : "";
+}
+
+/* Return the name of the usual ABI of A.  With ISSHORT, addresses have 32 bits
+   on a processor of 64.  */
+static const char *
+callsof (const struct arch *a, bool isshort, bool issoft)
+{
+    if (isshort)
+        return a->object == EM_MIPS      ? "n32"
+               : a->object == EM_AARCH64 ? "ilp32"
+                                         : "";
+
+    if (issoft && a->object == EM_RISCV)
+        return a->word == 8 ? "lp64" : "ilp32";
+
+    if (issoft && a->object == EM_LOONGARCH)
+        return a->word == 8 ? "lp64s" : "ilp32s";
+
+    return a->calls;
+}
+
 /* Return what LLVM calls ABI on the processor A with the system X.  */
 static const char *
 environment (const struct arch *a, const struct os *x, const char *abi)
 {
     bool isarm = a->object == EM_ARM;
-    bool issoft = strlen (abi) > 2 && !strcmp (abi + strlen (abi) - 2, "sf");
+    bool issoft = endssoft (abi);
     const char *base = !strncmp (abi, "musl", 4) ? "musl" : "gnu";
 
     if (x->format != f_elf || !strcmp (abi, "ohos") || !strcmp (abi, "mlibc"))
@@ -405,7 +450,7 @@ settarget (const char *name)
 
     bool isapple = x->has & s_apple;
     bool isshort = strstr (abi, "32"); /* 64 bits with short addresses.  */
-    bool issoft = strlen (abi) > 4 && !strcmp (abi + strlen (abi) - 2, "sf");
+    bool issoft = machine.floats ? *machine.floats == 's' : endssoft (abi);
     const char *version
         = machine.system ? machine.system : oldest (x->name, abi);
     bool isenv = !strcmp (abi, "android");
@@ -432,21 +477,17 @@ settarget (const char *name)
         .arch = a->name,
         .abi = abi,
         .cpu = cpu,
-        .features = issoft ? "" : a->features,
-        .calls = machine.abi                           ? machine.abi
-                 : isshort && a->object == EM_MIPS     ? "n32"
-                 : isshort && a->object == EM_AARCH64  ? "ilp32"
-                 : issoft && a->object == EM_LOONGARCH ? "lp64s"
-                 : x->format != f_elf                  ? ""
-                                                       : a->calls,
+        .features = featuresof (a, issoft),
+        .calls = machine.abi          ? machine.abi
+                 : x->format != f_elf ? ""
+                                      : callsof (a, isshort, issoft),
         .format = a->object ? x->format : f_wasm,
         .word = isshort ? 4 : a->word,
         .atomic = a->atomic,
         .object = a->object,
         .isbig = a->has & a_big,
         .isx86 = a->object == EM_X86_64 || a->object == EM_386,
-        .hasroot = a->has & a_root && !issoft
-                   && !(machine.floats && !strcmp (machine.floats, "soft")),
+        .hasroot = a->has & a_root && !issoft,
         .haslibc = x->has & s_libc,
         .isunix = x->has & s_unix,
         .iswindows = x->has & s_windows,

@@ -39,9 +39,9 @@ x86-64:
 | `-a x86-64-v4` | those with AVX-512                                               |
 | `-a native`    | this one, and those that have all that it has. Default of `max`. |
 
-Other names are those that LLVM knows, such as `znver3` or `cortex-a72`. `+avx2` and `-avx2` behind
-a name add or remove one part, as in `x86-64-v3+aes`. A program with instructions that a processor
-does not have is stopped by the system.
+`lem cpus` lists all others, such as `znver3` or `cortex-a72`. `-i` adds features and `-u` removes
+some: [Processors and features](targets.md#processors-and-features). A program with instructions
+that a processor does not have is stopped by the system.
 
 ## LTO
 

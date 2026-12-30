@@ -4,7 +4,6 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "mir/run.h"
-#include <string.h>
 
 uint32_t
 addlocal (mir_t *m, type_t t, sym_t name, uint32_t pos)

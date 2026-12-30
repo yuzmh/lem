@@ -14,7 +14,6 @@
 #include "llvm/Transforms/Utils/IntegerDivision.h"
 
 #include "emit/emit.h"
-#include <elf.h>
 
 /* Make the function that ends the program after a failed check: it prints text
    number K behind AT.  */

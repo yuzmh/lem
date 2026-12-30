@@ -103,11 +103,13 @@ isgiven (node_t n)
         return text && strcmp (text, "false") && *text;
     }
 
+    /* A feature is only known to some processors, so what stands before it can
+       ask for these.  */
     if (x->op == o_both)
-        return isgiven (x->a) & isgiven (x->b);
+        return isgiven (x->a) && isgiven (x->b);
 
     if (x->op == o_either)
-        return isgiven (x->a) | isgiven (x->b);
+        return isgiven (x->a) || isgiven (x->b);
 
     if ((x->op != o_eq && x->op != o_ne) || N (x->b)->kind != n_text)
         fail (x->pos, "a `when` knows names, `name == \"text\"`, `&&`, `||` "
