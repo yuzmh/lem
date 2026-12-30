@@ -26,6 +26,14 @@ static struct
     uint32_t mark; /* The expansion that quotations are for.  */
 } e;
 
+/* What `prepare` makes of a function.  */
+struct program
+{
+    uint32_t *slots, frame;
+    char *constants;
+    struct ready *blocks;
+};
+
 /* A function that runs.  */
 struct frame
 {
@@ -40,7 +48,7 @@ static void call (inst_t i, void *const *args, void *result);
 static char *
 local (const struct frame *f, uint32_t l)
 {
-    return f->at + f->m->slots[l];
+    return f->at + f->m->program->slots[l];
 }
 
 /* Return the address of PLACE without its last LESS steps.  */
@@ -152,10 +160,12 @@ stopped (const stmt_t *s)
     fail (s->pos, "%s while the program is compiled", reasons[s->why]);
 }
 
-/* Write A op B, two integers of the type T, to TO.  */
-static void
-compute (const stmt_t *s, type_t t, uwide_t a, uwide_t b, void *to)
+bool
+fold (const stmt_t *s, type_t t, uwide_t a, uwide_t b, uwide_t *to)
 {
+    a = wrap (t, a);
+    b = wrap (t, b);
+
     bool issigned = T (t)->issigned, isover = false;
     wide_t x = a, y = b;
     uwide_t v = 0;
@@ -184,6 +194,9 @@ compute (const stmt_t *s, type_t t, uwide_t a, uwide_t b, void *to)
         break;
     case o_div:
     case o_rem:
+        if (!b)
+            return false;
+
         if (issigned && y == -1)
         {
             isover = x == typemin (t);
@@ -204,10 +217,13 @@ compute (const stmt_t *s, type_t t, uwide_t a, uwide_t b, void *to)
         v = a ^ b;
         break;
     case o_shl:
-        v = a << (unsigned)b;
-        break;
     case o_shr:
-        v = issigned ? (uwide_t)(x >> (unsigned)b) : a >> (unsigned)b;
+        if (b >= T (t)->bits)
+            return false;
+
+        v = op == o_shl ? a << (unsigned)b
+            : issigned  ? (uwide_t)(x >> (unsigned)b)
+                        : a >> (unsigned)b;
         break;
     default:
         v = op == o_eq   ? order == 0
@@ -216,16 +232,26 @@ compute (const stmt_t *s, type_t t, uwide_t a, uwide_t b, void *to)
             : op == o_le ? order <= 0
             : op == o_gt ? order > 0
                          : order >= 0;
-        memcpy (to, &v, 1);
+        *to = v;
 
-        return;
+        return true;
     }
 
-    if (s->check == x_checked && (isover || wrap (t, v) != v))
+    *to = wrap (t, v);
+
+    return !s->check || (!isover && *to == v);
+}
+
+/* Write A op B, two integers of the type T, to TO.  */
+static void
+compute (const stmt_t *s, type_t t, uwide_t a, uwide_t b, void *to)
+{
+    uwide_t v;
+
+    if (!fold (s, t, a, b, &v))
         stopped (s);
 
-    v = wrap (t, v);
-    memcpy (to, &v, layout (t)->size);
+    memcpy (to, &v, s->op >= o_eq && s->op <= o_ge ? 1 : layout (t)->size);
 }
 
 /* Run what follows for the type N of a float called REAL.  */
@@ -440,9 +466,6 @@ run (const struct frame *f, const stmt_t *s)
 
     e.pos = s->pos ? s->pos : e.pos;
 
-    if (++e.steps > moststeps)
-        fail (e.pos, "this takes too many steps while the program is compiled");
-
     switch (s->kind)
     {
     case s_use:
@@ -610,45 +633,205 @@ run (const struct frame *f, const stmt_t *s)
     }
 }
 
-/* Set all phis of block B, which come from block FROM, at once.  */
-static void
-arrive (const struct frame *f, const block_t *b, uint32_t from)
+/* The fast part.  Most statements move or compute numbers of up to 8 bytes.
+   Before a function runs for the first time, all that its statements need of
+   types and places is found once.  */
+
+/* Where a value is: at AT in the frame or among the constants, or ADD bytes
+   behind the address that is there, and then INDEX times STRIDE behind this. */
+struct where
 {
-    char values[b->stmts.n + 1][16];
-    uint32_t n = 0;
+    uint32_t at, add, index, stride;
+    uint8_t isconst, isfar, isindexed;
+};
 
-    for (; n < b->stmts.n && b->stmts.at[n].kind == s_phi; n++)
-    {
-        const uint32_t *list = f->m->lists.at + b->stmts.at[n].list;
+enum
+{
+    q_slow,
+    q_bin,
+    q_copy,
+    q_bound,
+    q_check,
+    q_ref
+};
 
-        for (uint32_t i = 1; i < list[0]; i += 2)
-            if (list[i] == from)
-                load_ (f, list[i + 1], values[n]);
-    }
+/* A statement that is ready to run.  */
+struct code
+{
+    struct where a, b, to;
+    uint32_t size;
+    uint8_t kind, op, check;
+    uint8_t width; /* Of the numbers: the logarithm of their bytes, and 4 if
+                      they have a sign.  */
+};
 
-    for (uint32_t i = 0; i < n; i++)
-    {
-        uint32_t dst = b->stmts.at[i].dst;
+/* What a block does: some codes, and the copies for each block before it.  */
+struct ready
+{
+    struct code *codes;
+    uint32_t n;
+    uint32_t first;    /* Behind the phis.  */
+    struct code *phis; /* As many as phis for each block of `from`.  */
+    struct where cond;
+};
 
-        memcpy (address (f, dst, 0), values[i],
-                layout (f->m->places.at[dst].type)->size);
-    }
+/* Return the logarithm of the bytes of the number type T, and whether it has a
+   sign, or -1 if it is no such type.  */
+static int
+widthof (type_t t)
+{
+    const typeinfo_t *x = T (baseof (t));
+    uint64_t size = layout (t)->size;
+
+    if ((x->kind != t_int && x->kind != t_bool && x->kind != t_ref
+         && x->kind != t_ptr)
+        || size > 8)
+        return -1;
+
+    return __builtin_ctzll (size) | (x->issigned && x->kind == t_int) << 2;
 }
 
-/* Give each local of M a place in the frame.  */
-static void
-place_ (mir_t *m)
+/* Find PLACE of a function whose locals are at SLOTS.  Return false if it has
+   more steps than fit.  */
+static bool
+findplace (const mir_t *m, uint32_t place, bool isglue, struct where *w)
 {
-    uint64_t size = 0;
+    const place_t *p = m->places.at + place;
+    type_t t = m->locals.at[p->local].type;
 
-    m->slots = take (m->locals.n * sizeof *m->slots);
+    *w = (struct where){ .at = m->program->slots[p->local] };
 
-    for (uint32_t i = 0; i < m->locals.n; i++)
+    for (uint32_t i = 0; i < p->n; i++)
     {
-        const typeinfo_t *t = layout (m->locals.at[i].type);
+        proj_t x = m->projs.at[p->first + i];
+        const typeinfo_t *y = layout (baseof (t));
+
+        if (x.kind == p_deref)
+        {
+            if ((y->kind == t_ptr && !isglue) || w->isfar || w->isindexed)
+                return false;
+
+            w->isfar = true;
+            t = y->of;
+        }
+        else if (x.kind == p_index)
+        {
+            if (w->isindexed)
+                return false;
+
+            t = y->of;
+            w->isindexed = true;
+            w->index = m->program->slots[x.a];
+            w->stride = layout (t)->size;
+        }
+        else
+        {
+            *(w->isfar ? &w->add : &w->at) += itemof (y->places, x.a);
+            t = itemof (y->fields, x.a);
+        }
+    }
+
+    return true;
+}
+
+/* Find the operand O in the same way.  A constant goes to the constants.  */
+static bool
+findopnd (const mir_t *m, opnd_t o, bool isglue, struct where *w)
+{
+    if (!o)
+        return false;
+
+    if (kindof (o) != v_const)
+        return findplace (m, indexof (o), isglue, w);
+
+    const constant_t *c = m->constants.at + indexof (o);
+
+    if (c->kind != c_bits)
+        return false;
+
+    memcpy (m->program->constants + 16 * indexof (o), &c->bits, 16);
+    *w = (struct where){ .at = 16 * indexof (o), .isconst = true };
+
+    return true;
+}
+
+/* Return what runs for S.  */
+static struct code
+decode (const mir_t *m, const stmt_t *s, bool isglue)
+{
+    struct code c = { .op = s->op, .check = s->check };
+    int width;
+
+    switch (s->kind)
+    {
+    case s_use:
+        if (findopnd (m, s->a, isglue, &c.a)
+            && findplace (m, s->dst, isglue, &c.to))
+        {
+            c.kind = q_copy;
+            c.size = layout (m->places.at[s->dst].type)->size;
+        }
+        break;
+
+    case s_bin:
+        width = widthof (opndtype (m, s->a));
+
+        if (width >= 0 && findopnd (m, s->a, isglue, &c.a)
+            && findopnd (m, s->b, isglue, &c.b)
+            && widthof (opndtype (m, s->b)) >= 0
+            && layout (opndtype (m, s->b))->size == 1u << (width & 3)
+            && findplace (m, s->dst, isglue, &c.to))
+        {
+            c.kind = q_bin;
+            c.width = width;
+        }
+        break;
+
+    case s_bound:
+        if (findopnd (m, s->a, isglue, &c.a)
+            && findopnd (m, s->b, isglue, &c.b))
+            c.kind = q_bound;
+        break;
+
+    case s_check:
+        if (findopnd (m, s->a, isglue, &c.a))
+            c.kind = q_check;
+        break;
+
+    case s_ref:
+    {
+        uint8_t kind = T (m->places.at[s->place].type)->kind;
+
+        if (kind != t_slice && kind != t_str
+            && findplace (m, s->place, isglue, &c.a)
+            && findplace (m, s->dst, isglue, &c.to))
+            c.kind = q_ref;
+        break;
+    }
+    }
+
+    return c;
+}
+
+/* Make function I ready to run.  */
+static void
+prepare (inst_t i)
+{
+    mir_t *m = F (i)->mir;
+    struct program *p = m->program = take (sizeof *p);
+    uint64_t size = 0;
+    bool isglue = F (i)->glue != 0;
+
+    p->slots = take (m->locals.n * sizeof *p->slots);
+    p->constants = take ((size_t)m->constants.n * 16);
+    p->blocks = take (m->blocks.n * sizeof *p->blocks);
+
+    for (uint32_t k = 0; k < m->locals.n; k++)
+    {
+        const typeinfo_t *t = layout (m->locals.at[k].type);
 
         size = (size + t->align - 1) / t->align * t->align;
-        m->slots[i] = size;
+        p->slots[k] = size;
         size += t->size;
 
         if (size > mostbytes)
@@ -656,7 +839,204 @@ place_ (mir_t *m)
                          "program is compiled");
     }
 
-    m->frame = (size + 63) & ~63u;
+    p->frame = (size + 63) & ~63u;
+
+    for (uint32_t k = 0; k < m->order.n; k++)
+    {
+        const block_t *b = m->blocks.at + m->order.at[k];
+        struct ready *r = p->blocks + m->order.at[k];
+
+        r->n = b->stmts.n;
+        r->codes = take (r->n * sizeof *r->codes);
+
+        for (uint32_t j = 0; j < r->n; j++)
+            if (b->stmts.at[j].kind == s_phi)
+                r->first = j + 1;
+            else
+                r->codes[j] = decode (m, b->stmts.at + j, isglue);
+
+        r->phis = take ((size_t)r->first * b->from.n * sizeof *r->phis);
+
+        for (uint32_t f = 0; f < b->from.n; f++)
+            for (uint32_t j = 0; j < r->first; j++)
+            {
+                const uint32_t *list = m->lists.at + b->stmts.at[j].list;
+                struct code *c = r->phis + (size_t)f * r->first + j;
+                uint32_t dst = b->stmts.at[j].dst;
+
+                findplace (m, dst, isglue, &c->to);
+                c->size = layout (m->places.at[dst].type)->size;
+
+                for (uint32_t x = 1; x < list[0]; x += 2)
+                    if (list[x] == b->from.at[f])
+                        c->kind = findopnd (m, list[x + 1], isglue, &c->a)
+                                      ? q_copy
+                                      : q_slow;
+            }
+
+        if (b->end == e_if && !findopnd (m, b->cond, isglue, &r->cond))
+            fail (e.pos, "this cannot run while the program is compiled");
+    }
+}
+
+/* Return the address of W, whose frame or constants begin at BASE.  */
+static inline char *
+find (char *const *base, const struct where *w)
+{
+    char *at = base[w->isconst] + w->at;
+
+    if (w->isfar)
+    {
+        memcpy (&at, at, sizeof at);
+        at += w->add;
+    }
+
+    if (w->isindexed)
+    {
+        uint64_t n;
+
+        memcpy (&n, base[0] + w->index, sizeof n);
+        at += n * w->stride;
+    }
+
+    return at;
+}
+
+/* Return the number of WIDTH at AT.  */
+static inline wide_t
+number (const char *at, uint8_t width)
+{
+#define as(t)                                                                  \
+    ({                                                                         \
+        t x;                                                                   \
+        memcpy (&x, at, sizeof x);                                             \
+        (wide_t) x;                                                            \
+    })
+
+    switch (width)
+    {
+    case 0:
+        return as (uint8_t);
+    case 1:
+        return as (uint16_t);
+    case 2:
+        return as (uint32_t);
+    case 3:
+        return as (uint64_t);
+    case 4:
+        return as (int8_t);
+    case 5:
+        return as (int16_t);
+    case 6:
+        return as (int32_t);
+    default:
+        return as (int64_t);
+    }
+#undef as
+}
+
+/* Copy SIZE bytes, mostly a few.  */
+static inline void
+move (void *to, const void *from, uint32_t size)
+{
+    if (size == 8)
+        memcpy (to, from, 8);
+    else if (size == 4)
+        memcpy (to, from, 4);
+    else if (size == 1)
+        memcpy (to, from, 1);
+    else
+        memmove (to, from, size);
+}
+
+/* Run C, a computation for S.  */
+static inline void
+runbin (const struct code *c, const stmt_t *s, char *const *base)
+{
+    wide_t a = number (find (base, &c->a), c->width);
+    wide_t b = number (find (base, &c->b), c->width), v;
+    char *to = find (base, &c->to);
+
+    switch ((op_t)c->op)
+    {
+    case o_add:
+    case o_addw:
+        v = a + b;
+        break;
+    case o_sub:
+    case o_subw:
+        v = a - b;
+        break;
+    case o_mul:
+    case o_mulw:
+        v = (wide_t)((uwide_t)a * (uwide_t)b);
+        break;
+    case o_div:
+    case o_rem:
+        if (!b)
+            stopped (s);
+
+        v = c->op == o_div ? a / b : a % b;
+        break;
+    case o_and:
+        v = a & b;
+        break;
+    case o_or:
+        v = a | b;
+        break;
+    case o_xor:
+        v = a ^ b;
+        break;
+    case o_shl:
+        v = (wide_t)((uwide_t)a << ((unsigned)b & 63));
+        break;
+    case o_shr:
+        v = a >> ((unsigned)b & 63);
+        break;
+    default:
+        *to = c->op == o_eq   ? a == b
+              : c->op == o_ne ? a != b
+              : c->op == o_lt ? a < b
+              : c->op == o_le ? a <= b
+              : c->op == o_gt ? a > b
+                              : a >= b;
+
+        return;
+    }
+
+    move (to, &v, 1u << (c->width & 3));
+
+    if (c->check == x_checked && number (to, c->width) != v)
+        stopped (s);
+}
+
+/* Set all phis of block B, which is R and comes from block FROM, at once.  */
+static void
+arrive (const struct frame *f, const block_t *b, const struct ready *r,
+        uint32_t from, char *const *base)
+{
+    char values[r->first][16];
+    uint32_t which = 0;
+
+    while (b->from.at[which] != from)
+        which++;
+
+    const struct code *c = r->phis + (size_t)which * r->first;
+
+    for (uint32_t i = 0; i < r->first; i++)
+        if (c[i].kind == q_copy)
+            move (values[i], find (base, &c[i].a), c[i].size);
+        else
+        {
+            const uint32_t *list = f->m->lists.at + b->stmts.at[i].list;
+
+            for (uint32_t k = 1; k < list[0]; k += 2)
+                if (list[k] == from)
+                    load_ (f, list[k + 1], values[i]);
+        }
+
+    for (uint32_t i = 0; i < r->first; i++)
+        move (find (base, &c[i].to), values[i], c[i].size);
 }
 
 /* Run function I.  */
@@ -667,56 +1047,97 @@ call (inst_t i, void *const *args, void *result)
         fail (e.pos, "`%s` cannot run while the program is compiled",
               F (i)->name);
 
-    ensure (i, st_done);
+    if (F (i)->state != st_done)
+        ensure (i, st_done);
 
     mir_t *m = F (i)->mir;
 
     if (F (i)->state != st_done)
         fail (e.pos, "a constant needs itself");
 
-    if (!m->slots)
-        place_ (m);
+    if (!m->program)
+        prepare (i);
 
+    const struct program *p = m->program;
     size_t used = e.used;
     struct frame f
         = { m, e.stack + ((e.used + 63) & ~(size_t)63), F (i)->glue != 0 };
+    char *const base[2] = { f.at, p->constants };
 
-    e.used = f.at - e.stack + m->frame;
+    e.used = f.at - e.stack + p->frame;
 
     if (e.used > mostbytes || ++e.calls > mostcalls)
         fail (e.pos, "too many functions call one another while the program is "
                      "compiled");
 
-    memset (f.at, 0, m->frame);
+    memset (f.at, 0, p->frame);
 
     for (uint32_t k = 0; k < countof (F (i)->params); k++)
         memcpy (local (&f, k + 1), args[k],
-                layout (itemof (F (i)->params, k))->size);
+                T (itemof (F (i)->params, k))->size);
 
     for (uint32_t b = 1, from = 0;;)
     {
         const block_t *x = m->blocks.at + b;
+        const struct ready *r = p->blocks + b;
 
-        if (from)
-            arrive (&f, x, from);
+        if (r->first)
+            arrive (&f, x, r, from, base);
 
-        for (uint32_t k = 0; k < x->stmts.n; k++)
-            if (x->stmts.at[k].kind != s_phi)
-                run (&f, x->stmts.at + k);
+        e.steps += r->n + 1;
 
-        if (++e.steps > moststeps)
-            fail (e.pos,
+        if (e.steps > moststeps)
+            fail (x->stmts.n && x->stmts.at[0].pos ? x->stmts.at[0].pos : e.pos,
                   "this takes too many steps while the program is compiled");
+
+        for (uint32_t k = r->first; k < r->n; k++)
+        {
+            const struct code *c = r->codes + k;
+
+            switch (c->kind)
+            {
+            case q_slow:
+                run (&f, x->stmts.at + k);
+                break;
+
+            case q_bin:
+                runbin (c, x->stmts.at + k, base);
+                break;
+
+            case q_copy:
+                move (find (base, &c->to), find (base, &c->a), c->size);
+                break;
+
+            case q_bound:
+                if (number (find (base, &c->a), 3)
+                    >= number (find (base, &c->b), 3))
+                    stopped (x->stmts.at + k);
+                break;
+
+            case q_check:
+                if (!*find (base, &c->a))
+                    stopped (x->stmts.at + k);
+                break;
+
+            case q_ref:
+            {
+                const char *at = find (base, &c->a);
+
+                memcpy (find (base, &c->to), &at, sizeof at);
+                break;
+            }
+            }
+        }
 
         if (x->end != e_goto && x->end != e_if)
             break;
 
         from = b;
-        b = x->to[x->end == e_if && !integer (&f, x->cond)];
+        b = x->to[x->end == e_if && !*find (base, &r->cond)];
     }
 
     if (result)
-        memcpy (result, f.at + m->slots[0], layout (F (i)->result)->size);
+        memcpy (result, f.at + p->slots[0], T (F (i)->result)->size);
 
     e.used = used;
     e.calls--;

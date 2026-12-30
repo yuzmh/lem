@@ -233,6 +233,7 @@ fn shadow() {
     assert!(y == 5);
 }
 
+#[noinline]
 fn some(n: u8) -> u8 { n }
 
 #[test(panic)]

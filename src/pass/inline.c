@@ -1,0 +1,267 @@
+/* inline.c - Puts small functions into those that call them.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT
+
+   This runs behind the checks of moves and borrows, and before `ssa`.  So the
+   prover sees what `len` or `get` does, and LLVM gets less to work on.  A small
+   function keeps a copy of its MIR for this, as its own goes on to later
+   passes.  */
+
+#include "lem.h"
+
+/* What a function has at most to be small, and with #[inline].  */
+#define smallsize 14
+#define largesize 80
+
+/* What a function gets at most from others.  */
+#define mostgrowth 2000
+
+/* Return whether function I is small enough for others.  */
+static bool
+issmall (inst_t i)
+{
+    const instinfo_t *f = F (i);
+    const mir_t *m = f->mir;
+    uint32_t most = f->isinline ? largesize : smallsize, count = 0;
+
+    if (f->isextern || f->glue || !f->decl || m->order.n > most / 3 + 1)
+        return false;
+
+    if (attrof (D (f->decl)->attrs, "noinline")
+        || attrof (D (f->decl)->attrs, "cold")
+        || attrof (D (f->decl)->attrs, "target"))
+        return false;
+
+    each (t,
+          f->params) if (!isscalar (t) && layout (t)->size > 16) return false;
+
+    if (!isscalar (f->result) && layout (f->result)->size > 32)
+        return false;
+
+    for (uint32_t k = 0; k < m->order.n; k++)
+    {
+        const block_t *b = m->blocks.at + m->order.at[k];
+
+        count++;
+
+        for (uint32_t j = 0; j < b->stmts.n; j++)
+        {
+            uint8_t kind = b->stmts.at[j].kind;
+
+            if (kind == s_quote)
+                return false;
+
+            count += kind == s_call
+                         ? 3
+                         : kind != s_none && kind != s_dead && kind != s_assume;
+        }
+    }
+
+    return count <= most;
+}
+
+/* Copy all lists of FROM to TO, a new function.  */
+static void
+copyall (mir_t *to, const mir_t *from)
+{
+#define all(list)                                                              \
+    for (uint32_t i = 0; i < from->list.n; i++)                                \
+    push (&to->list, from->list.at[i])
+
+    all (locals);
+    all (places);
+    all (projs);
+    all (constants);
+    all (lists);
+    all (order);
+    all (blocks);
+
+    for (uint32_t k = 0; k < to->blocks.n; k++)
+    {
+        block_t *b = to->blocks.at + k;
+        const block_t *old = from->blocks.at + k;
+
+        b->stmts.at = NULL;
+        b->stmts.n = b->stmts.cap = 0;
+        b->from.at = NULL;
+        b->from.n = b->from.cap = 0;
+
+        for (uint32_t j = 0; j < old->stmts.n; j++)
+            push (&b->stmts, old->stmts.at[j]);
+    }
+#undef all
+}
+
+/* Where the parts of a function begin in the one that gets it.  */
+struct base
+{
+    uint32_t locals, places, projs, constants, lists, blocks;
+};
+
+/* Return O of the old function in the new one.  */
+static opnd_t
+moved (opnd_t o, const struct base *x)
+{
+    return !o ? 0 : o + (kindof (o) == v_const ? x->constants : x->places);
+}
+
+/* Put FROM, the MIR of function F, in place of statement K of block B.  */
+static void
+insert (mir_t *m, uint32_t b, uint32_t k, const mir_t *from, inst_t f)
+{
+    struct base x = { m->locals.n,    m->places.n, m->projs.n,
+                      m->constants.n, m->lists.n,  m->blocks.n };
+    stmt_t call = m->blocks.at[b].stmts.at[k];
+    uint32_t end = m->blocks.n + from->blocks.n;
+
+    for (uint32_t i = 0; i < from->locals.n; i++)
+    {
+        local_t l = from->locals.at[i];
+
+        l.isparam = false;
+        push (&m->locals, l);
+    }
+
+    for (uint32_t i = 0; i < from->places.n; i++)
+    {
+        place_t p = from->places.at[i];
+
+        p.local += x.locals;
+        p.first += x.projs;
+        push (&m->places, p);
+    }
+
+    for (uint32_t i = 0; i < from->projs.n; i++)
+    {
+        proj_t p = from->projs.at[i];
+
+        p.a += p.kind == p_index ? x.locals : 0;
+        push (&m->projs, p);
+    }
+
+    for (uint32_t i = 0; i < from->constants.n; i++)
+        push (&m->constants, from->constants.at[i]);
+
+    for (uint32_t i = 0; i < from->lists.n; i++)
+        push (&m->lists, from->lists.at[i]);
+
+    for (uint32_t i = 0; i < from->blocks.n; i++)
+    {
+        block_t new = from->blocks.at[i];
+
+        new.stmts.at = NULL;
+        new.stmts.n = new.stmts.cap = 0;
+        new.from.at = NULL;
+        new.from.n = new.from.cap = 0;
+        new.to[0] += x.blocks;
+        new.to[1] += x.blocks;
+        new.cond = moved (new.cond, &x);
+
+        if (new.end == e_return)
+        {
+            new.end = e_goto;
+            new.to[0] = end;
+        }
+
+        for (uint32_t j = 0; j < from->blocks.at[i].stmts.n; j++)
+        {
+            stmt_t s = from->blocks.at[i].stmts.at[j];
+
+            s.dst += s.dst ? x.places : 0;
+            s.place += s.place ? x.places : 0;
+            s.a = moved (s.a, &x);
+            s.b = moved (s.b, &x);
+
+            if (s.list)
+            {
+                s.list += x.lists;
+
+                for (uint32_t n = 1; n <= m->lists.at[s.list]; n++)
+                    m->lists.at[s.list + n]
+                        = moved (m->lists.at[s.list + n], &x);
+            }
+
+            push (&new.stmts, s);
+        }
+
+        push (&m->blocks, new);
+    }
+
+    /* What follows the call is a block of its own now.  */
+    block_t *old = m->blocks.at + b, rest = *old;
+
+    rest.stmts.at = NULL;
+    rest.stmts.n = rest.stmts.cap = 0;
+    rest.from.at = NULL;
+    rest.from.n = rest.from.cap = 0;
+
+    if (call.dst && layout (F (f)->result)->size)
+        push (&rest.stmts,
+              (stmt_t){ .kind = s_use,
+                        .pos = call.pos,
+                        .dst = call.dst,
+                        .a = opnd (v_move, addplace (m, x.locals)) });
+
+    for (uint32_t j = k + 1; j < old->stmts.n; j++)
+        push (&rest.stmts, old->stmts.at[j]);
+
+    old->stmts.n = k;
+
+    for (uint32_t i = 0; i < m->lists.at[call.list]; i++)
+        push (&old->stmts, (stmt_t){ .kind = s_use,
+                                     .pos = call.pos,
+                                     .dst = addplace (m, x.locals + 1 + i),
+                                     .a = m->lists.at[call.list + 1 + i] });
+
+    old->end = e_goto;
+    old->to[0] = x.blocks + 1;
+    old->cond = 0;
+    push (&m->blocks, rest);
+}
+
+void
+inlines (inst_t i)
+{
+    mir_t *m = F (i)->mir;
+    uint32_t growth = 0, count = m->order.n;
+    bool isnew = false;
+    nums_t work = { 0 };
+
+    for (uint32_t n = 0; n < count; n++)
+        push (&work, m->order.at[n]);
+
+    for (uint32_t n = 0; n < work.n; n++)
+    {
+        uint32_t at = work.at[n];
+
+        for (uint32_t k = 0; k < m->blocks.at[at].stmts.n; k++)
+        {
+            const stmt_t *s = m->blocks.at[at].stmts.at + k;
+            const mir_t *small
+                = s->kind == s_call && s->fn != i ? F (s->fn)->small : NULL;
+
+            if (!small || growth > mostgrowth)
+                continue;
+
+            growth += small->places.n;
+            insert (m, at, k, small, s->fn);
+
+            /* The other calls of this block are behind it now.  */
+            push (&work, m->blocks.n - 1);
+            isnew = true;
+            break;
+        }
+    }
+
+    vecdrop (&work);
+
+    if (isnew)
+        flow (m);
+
+    if (issmall (i))
+    {
+        F (i)->small = take (sizeof (mir_t));
+        copyall (F (i)->small, m);
+    }
+}

@@ -124,6 +124,7 @@ fn values() {
     assert!(size_of::<Grid<u16, 5, 5>>() == 50);
 }
 
+#[noinline]
 fn some(n: u8) -> u8 { n }
 
 #[test]

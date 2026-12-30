@@ -173,8 +173,8 @@ lookaround (struct job *j)
 
 /* Divide the functions in ALL into units.  Neighbors call one another most, so
    they stay together.  A unit ends where the hash of a name says so, and not
-   after a number of functions: then one more function only changes its own unit,
-   and not all behind it.  */
+   after a number of functions: then one more function only changes its own
+   unit, and not all behind it.  */
 void
 divide (nums_t *all, const inst_t *roots, uint32_t n)
 {

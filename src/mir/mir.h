@@ -179,7 +179,7 @@ struct mir
     vec (block_t) blocks; /* 0 is none, and 1 the first.  */
     nums_t lists;
     nums_t order; /* Reachable blocks, each after what dominates it.  */
-    uint32_t *slots, frame; /* Where eval.c keeps the locals.  */
+    struct program *program; /* What eval.c runs.  */
 };
 
 typedef struct mir mir_t;
@@ -206,6 +206,7 @@ struct inst
 {
     const char *name;
     mir_t *mir;
+    mir_t *small; /* A copy for those that call it, if it is small.  */
     lemkey_t key;
     uint64_t lends; /* The parameters that the result may point into.  */
     env_t env;
@@ -220,8 +221,8 @@ struct inst
     uint8_t state;
     uint8_t effects;
     bool isextern, isinline;
-    bool isused;    /* It runs in the program, and not only in lem.  */
-    bool isshared;  /* Other units call it.  */
+    bool isused;   /* It runs in the program, and not only in lem.  */
+    bool isshared; /* Other units call it.  */
 };
 
 typedef struct inst instinfo_t;

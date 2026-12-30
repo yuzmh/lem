@@ -13,8 +13,20 @@ extern "C"
 {
 #endif
 
+/* Put small functions in place of their calls in I, and keep a copy of I if it
+   is small itself.  */
+void inlines (inst_t i);
+
 /* Set each scalar without an address only once.  */
 void ssa (mir_t *m);
+
+/* Find constants and values that were computed before.  This is for MIR that
+   has been through `ssa`.  */
+void findvalues (mir_t *m);
+
+/* Join blocks that always follow one another.  With ISTRIMMED, some branches
+   are gone, and phis have to forget them.  */
+void join (mir_t *m, bool istrimmed);
 
 /* Remove statements whose result nobody needs.  */
 void sweep (mir_t *m);

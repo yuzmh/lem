@@ -40,6 +40,10 @@ lem_test(project "${CMAKE_CURRENT_SOURCE_DIR}/project.py" $<TARGET_FILE:lem>)
 
 # A few programs made at random; fuzz.py says how to run more.
 set(FUZZ "${CMAKE_CURRENT_SOURCE_DIR}/fuzz.py" $<TARGET_FILE:lem>)
-lem_test(fuzz.compare ${FUZZ} compare 200)
+
+foreach(seed 1 2 3 4)
+  lem_test(fuzz.compare${seed} ${FUZZ} compare 50 ${seed})
+endforeach()
+
 lem_test(fuzz.break ${FUZZ} break 10)
 set_tests_properties(fuzz.break PROPERTIES RUN_SERIAL ON)

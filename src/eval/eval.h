@@ -16,6 +16,10 @@ extern "C"
 /* Copy the parameters from ARGS, run I, and write its result to RESULT.  */
 void evaluate (inst_t i, void *const *args, void *result, uint32_t pos);
 
+/* Set V to A op B, two integers of the type T, for the statement S.  Return
+   false if the program would end there.  */
+bool fold (const stmt_t *s, type_t t, uwide_t a, uwide_t b, uwide_t *v);
+
 /* Return the tree that a macro makes of ARGS.  */
 node_t expand (inst_t i, list_t args, uint32_t pos);
 

@@ -106,10 +106,10 @@ void
 checkattrs (list_t attrs)
 {
     static const char *const known[]
-        = { "align",    "bench",    "cold",   "derive", "disable",
-            "enable",   "export",   "forbid", "inline", "inv",
-            "no_alloc", "no_panic", "post",   "pre",    "pure",
-            "repr",     "test",     "try",    "unsafe" };
+        = { "align",    "bench",    "cold",     "derive", "disable",
+            "enable",   "export",   "forbid",   "inline", "inv",
+            "no_alloc", "no_panic", "noinline", "post",   "pre",
+            "pure",     "repr",     "test",     "try",    "unsafe" };
 
     each (a, attrs)
     {

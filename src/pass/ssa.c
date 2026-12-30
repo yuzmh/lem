@@ -212,6 +212,16 @@ resolvecopy (mir_t *m, opnd_t *o, void *data)
         *o = sameas (v, p.local);
 }
 
+/* Return the last local that L is a copy of.  */
+static uint32_t
+lastof (const struct version *v, uint32_t l)
+{
+    for (opnd_t o; (o = v->same.at[l]) && kindof (o) != v_const;)
+        l = v->m->places.at[indexof (o)].local;
+
+    return l;
+}
+
 /* Replace copies among the locals of PLACE.  */
 static void
 resolveplace (struct version *v, uint32_t place)
@@ -222,22 +232,14 @@ resolveplace (struct version *v, uint32_t place)
     if (!p->n)
         return;
 
-    opnd_t o = sameas (v, p->local);
-
-    if (o && kindof (o) != v_const)
-        p->local = m->places.at[indexof (o)].local;
+    p->local = lastof (v, p->local);
 
     for (uint32_t i = 0; i < p->n; i++)
     {
         proj_t *x = m->projs.at + p->first + i;
 
-        if (x->kind != p_index)
-            continue;
-
-        o = sameas (v, x->a);
-
-        if (o && kindof (o) != v_const)
-            x->a = m->places.at[indexof (o)].local;
+        if (x->kind == p_index)
+            x->a = lastof (v, x->a);
     }
 }
 

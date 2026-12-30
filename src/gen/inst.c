@@ -167,12 +167,14 @@ ensure (inst_t i, uint8_t state)
         generate (i);
         flow (f->mir);
         own (i);
+        inlines (i);
         f->state = st_owned;
     }
 
     if (state == st_done)
     {
         ssa (f->mir);
+        findvalues (f->mir);
         prove (i);
         sweep (f->mir);
         f->state = st_done;

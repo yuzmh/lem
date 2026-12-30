@@ -36,9 +36,9 @@ pages (size_t size)
     return at;
 }
 
-/* What each thread takes memory from.  Blocks of a list or a map have a power of
-   two of bytes, and wait in SPARE for the next one of this size.  So a pass has
-   its memory at once, and nothing is lost when an error leaves it.  */
+/* What each thread takes memory from.  Blocks of a list or a map have a power
+   of two of bytes, and wait in SPARE for the next one of this size.  So a pass
+   has its memory at once, and nothing is lost when an error leaves it.  */
 static _Thread_local struct
 {
     char *next;
