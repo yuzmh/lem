@@ -3,22 +3,18 @@
 ## Limits
 
 - **The language may still change** in each version before 1.0, without a way to keep old programs.
-- **There is no standard library.** `core` has `Option`, `Result`, a few traits and their derives.
-  There are no strings that grow, no lists and no files; take them from C, or write them. The
-  [cookbook](language/cookbook.md) has a list.
-- **Only Linux**, and only processors.
+- **Files, threads and the network** come from C. The standard casks are [`core`](language/core.md)
+  and [`alloc`](language/alloc.md) so far.
+- **The compiler runs on Linux.** Its programs run on [many systems](tool/targets.md), of which not
+  all are tested.
 - **A body is a part of the interface.** What a result may borrow follows from the body of a
-  function. So a change there can break its callers; see
+  function, so a change there can break its callers; see
   [Ownership](language/ownership.md#functions).
-- **No threads.** Memory that threads share has [atomics](language/atomics.md), but a thread itself
-  comes from C.
-- **A trait has functions only.** It has no types, no constants and no parameters in `<>`.
-- **`main` has no parameters.** The arguments of the command line come from C, too.
-- **A macro sees trees, not types.** It knows the names and the written types of a struct, but not
-  what a name stands for; see [Limits](language/macros.md#limits).
-- **Limits of the compiler**: 60 parameters of a function, 32 parameters in `<>`, 256 levels of
+- **A trait has functions only**: no types, no constants and no parameters in `<>`.
+- **An index of your own type is a `usize`**, and no range.
+- **A macro sees trees, not types**; see [Limits](language/macros.md#limits).
+- **Limits of the compiler**: 60 parameters of a function, 64 parameters in `<>`, 256 levels of
   nesting, 2 GB for a type, and 4 GB of source.
-- An expression with many thousand `&&` in a row takes quadratic time.
 
 ## FAQ
 
@@ -42,7 +38,7 @@ that borrows from its parameters. The error names the value that is still borrow
 **Can I store references in a list?** Yes, `Vec<&T>` works. See [References in
 containers](language/ownership.md#references-in-containers).
 
-**Why can I not write `a[..2]`?** Both ends of a range have to be there: `a[0..2]`.
+
 
 **Why is my build slow the first time?** `lem build` uses `-O3` and optimizes across the whole
 program. `lem run` and `lem test` do not. Later builds take what did not change from the
@@ -52,9 +48,12 @@ program. `lem run` and `lem test` do not. Later builds take what did not change 
 `cpu = native`, the processor has to be the same, too.
 
 **Does `lem` start other programs?** Not to build. LLVM, LLD, Z3 and libgit2 are libraries that it
-loads when they are needed. `lem run` and `lem test` start the program that they have built.
+loads when they are needed. `lem run` and `lem test` start the program that they have built, or the
+emulator that you name.
 
 **Can C call LEM?** Yes, functions with `#[export]`. See [C and other
 languages](language/ffi.md#from-c).
+
+**Is there a formatter?** Not yet.
 
 **How do I remove what LEM has made?** `lem clean`, or delete `out/` and `.lem/`.

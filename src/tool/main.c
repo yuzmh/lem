@@ -22,7 +22,7 @@ static const struct command
 } commands[] = {
     { "new", "NAME", "make a cask", "lq" },
     { "init", "", "make a cask in this folder", "lq" },
-    { "build", "[FILE]", "build a cask, or one file", "oplabdgjctvqwmnxr" },
+    { "build", "[FILE]", "build a cask, or one file", "oplabdgjctvqwnxr" },
     { "run", "[FILE] [-- ARGUMENTS]", "build and run it", "oplabdgjctvqwnxre" },
     { "check", "[FILE]", "only look for errors", "adjctvqwmnx" },
     { "test", "[FILE]", "run the functions with #[test]", "olabdgjctvqwfnxre" },
@@ -59,7 +59,7 @@ static const struct flag
     { 'w', "-w", "warnings are errors" },
     { 'v', "-v", "say more" },
     { 'q', "-q", "say less" },
-    { 'm', "-m", "print MIR" },
+    { 'm', "-m", "print MIR before its passes" },
 };
 
 #define countin(x) (sizeof (x) / sizeof *(x))

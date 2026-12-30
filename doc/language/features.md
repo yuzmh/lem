@@ -1,19 +1,19 @@
 # Features
 
 A _feature_ is a part of the language that a scope can turn on or off. This keeps code for a small
-processor free of floats, or a package free of unsafe code.
+processor free of floats, or a cask free of unsafe code.
 
-| Feature              | What needs it                                     | At first |
-| -------------------- | ------------------------------------------------- | -------- |
-| `f16`, `f80`, `f128` | these types                                       | off      |
-| `float`              | all floats                                        | on       |
-| `range`              | `for` over numbers, and `range<T>`                | on       |
-| `generic`            | functions with `<>`                               | on       |
-| `macro`              | calls of macros                                   | on       |
-| `simd`               | `simd<T, N>`                                      | on       |
-| `atomic`             | `atomic<T>`                                       | on       |
-| `mem`, `ffi`, `asm`  | the [capabilities](effects.md#unsafe) of `unsafe` | on       |
-| `unsafe`             | a name for these three                            | on       |
+| Feature              | What needs it                      | At first |
+| -------------------- | ---------------------------------- | -------- |
+| `f16`, `f80`, `f128` | these types                        | off      |
+| `float`              | all floats                         | on       |
+| `range`              | `for` over numbers, and `range<T>` | on       |
+| `generic`            | functions with `<>`                | on       |
+| `macro`              | calls of macros                    | on       |
+
+| `atomic` | `atomic<T>`            | on  |
+| -------- | ---------------------- | --- |
+| `unsafe` | a name for these three | on  |
 
 Three attributes change them:
 
@@ -28,10 +28,14 @@ Three attributes change them:
 #![forbid(asm)]
 
 #[enable(f128)]
-fn third() -> f64 { (1.0f128 / 3.0) as f64 }
+fn third() -> f64 {
+    (1.0f128 / 3.0) as f64
+}
 
 #[disable(float)]
-fn double(x: u32) -> u32 { x * 2 }
+fn double(x: u32) -> u32 {
+    x * 2
+}
 
 #[test]
 fn features() {
@@ -42,8 +46,8 @@ fn features() {
 ```
 
 `#![...]` with a `!` is for what is around it: a file, a module or a block. `#[...]` is for the item
-or the expression behind it. For the whole package, `cask.lem` has the keys [`enable`, `disable`
-and `forbid`](../tool/package.md#keys).
+or the expression behind it. For the whole cask, `cask.lem` has the keys [`enable`, `disable` and
+`forbid`](../tool/cask.md#keys). `f80` only exists on x86.
 
 ## Forbidden is forbidden
 

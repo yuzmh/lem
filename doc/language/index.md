@@ -1,9 +1,8 @@
 # Language guide
 
 LEM looks like Rust: it has owners and references, enums with values, `match`, traits and `<>`. This
-guide explains all of it, and dwells on what is different. The [quick start](../start.md) shows the
-main parts on one page. Every page can be read alone, and each of its examples is a program that
-compiles without the others.
+guide explains all of it. The [quick start](../start.md) shows the main parts on one page. Each
+example is a program that compiles without the others.
 
 A file `name.em` has _items_: functions, types, constants, macros and modules, in any order. Text
 behind `//` and between `/*` and `*/` is a comment.
@@ -29,6 +28,11 @@ behind `//` and between `/*` and `*/` is a comment.
 
 - [Constants](constants.md): functions that the compiler runs.
 - [Macros and derives](macros.md): code that writes code.
+
+**The standard casks**
+
+- [The cask core](core.md): what is always there, and how to replace it.
+- [Memory from the heap](alloc.md): lists, texts, boxes, arenas, and your own allocator.
 
 **Hardware and systems**
 

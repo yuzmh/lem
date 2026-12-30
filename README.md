@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="doc/assets/logo.svg" alt="The logo of LEM, a lunar module" width="144">
+<img src="doc/assets/logo.svg" alt="The logo of LEM, a lime cut in half" width="144">
 
 # LEM
 
@@ -28,7 +28,11 @@ fn div(a: u32, b: u32) -> u32 {
 // Nothing in here can stop the program, and the compiler has proven it.
 #[no_panic]
 fn middle(a: &[u8], low: usize, high: usize) -> u8 {
-    if low < high && high <= a.len() { a[low + (high - low) / 2] } else { 0 }
+    if low < high && high <= a.len() {
+        a[low + (high - low) / 2]
+    } else {
+        0
+    }
 }
 
 macro square(x: Expr) -> Expr {
@@ -43,8 +47,9 @@ fn main() {
 }
 ```
 
-This is version 0.2. The language is not stable yet, there is no standard library, and all of it may
-change. The [changes](CHANGELOG.md) of each version are listed.
+This is version 0.2. The language is not stable yet, and all of it may change. There are no
+functions for files, threads or the network so far. The [changes](CHANGELOG.md) of each version are
+listed.
 
 [Installation](#installation) | [Quick start](doc/start.md) | [Language](doc/language/index.md) |
 [The command](doc/tool/index.md)
@@ -55,7 +60,9 @@ Each value has one owner. The compiler reads the body of a function to find out 
 borrows, and tells the callers:
 
 ```rust
-fn second(a: &u32, b: &u32) -> &u32 { b }
+fn second(a: &u32, b: &u32) -> &u32 {
+    b
+}
 
 #[test]
 fn inferred() {
@@ -74,22 +81,30 @@ fn inferred() {
 Types and numbers are parameters alike. A closure is a type as well, and calling it costs nothing:
 
 ```rust
-struct Grid<T, W: usize, H: usize> { cells: [[T; W]; H] }
+struct Grid<T, W: usize, H: usize> {
+    cells: [[T; W]; H],
+}
 
 impl Grid<T, W, H> {
     fn each<F: fn(&mut T)>(&mut self, f: F) {
         for row in &mut self.cells {
-            for x in row { f(x); }
+            for x in row {
+                f(x);
+            }
         }
     }
 }
 
 #[test]
 fn scales() {
-    let mut g = Grid::<u32, 3, 2> { cells: [[1, 2, 3], [4, 5, 6]] };
+    let mut g = Grid::<u32, 3, 2> {
+        cells: [[1, 2, 3], [4, 5, 6]],
+    };
     let by = 10u32;
 
-    g.each(|x| { *x *= by; });
+    g.each(|x| {
+        *x *= by;
+    });
 
     assert!(g.cells[1][2] == 60);
 }
@@ -101,7 +116,9 @@ A macro is a function that runs in the compiler. It takes trees and returns tree
 such macros too, with the type behind it:
 
 ```rust
-trait Fields { fn fields(&self) -> usize; }
+trait Fields {
+    fn fields(&self) -> usize;
+}
 
 macro Fields(item: Item) -> Items {
     let name = ident(item.name());
@@ -111,7 +128,10 @@ macro Fields(item: Item) -> Items {
 }
 
 #[derive(Fields)]
-struct Point { x: i32, y: i32 }
+struct Point {
+    x: i32,
+    y: i32,
+}
 
 #[test]
 fn counts() {
@@ -128,21 +148,44 @@ tasks are made of the same:
 
 ```rust
 fn count(n: u32) -> gen<u32> {
-    for i in 0..n { yield i; }
+    for i in 0..n {
+        yield i;
+    }
 }
 
 #[test]
 fn sums() {
     let mut sum = 0;
 
-    for x in count(4) { sum += x; }
+    for x in count(4) {
+        sum += x;
+    }
 
     assert!(sum == 6);
 }
 ```
 
-There also are [vectors](doc/language/simd.md), [atomics](doc/language/atomics.md),
-[assembly](doc/language/assembly.md) and calls [from and to C](doc/language/ffi.md).
+## Memory that you control
+
+`core` takes no memory. `alloc` has `Vec`, `String`, `Box`, `Rc` and `Arena`, and a program can
+replace the [allocator](doc/language/alloc.md#your-own-allocator) of all of them:
+
+```rust
+use alloc::{format, list};
+
+#[test]
+fn grows() {
+    let mut v = list!(1u32, 2);
+
+    v.push(3);
+    assert!(format!("sum of ", v.len(), " is ", v[0] + v[1] + v[2]).text() == "sum of 3 is 6");
+}
+```
+
+The compiler knows no name of these casks, so you can [replace
+`core`](doc/language/core.md#a-core-of-your-own), too. There also are
+[atomics](doc/language/atomics.md), [assembly](doc/language/assembly.md) and calls [from and to
+C](doc/language/ffi.md).
 
 ## Speed
 
@@ -173,13 +216,14 @@ faster than another.
 
 ## Platforms and types
 
-|            |                                                                |
-| ---------- | -------------------------------------------------------------- |
-| Systems    | Linux                                                          |
-| Processors | x86-64, and ARM64                                              |
-| Integers   | 8 to 128 bits, with and without a sign                         |
-| Floats     | `f32` and `f64`; `f16`, `f80` and `f128` when they are enabled |
-| Results    | programs, libraries for C, object files, assembly              |
+|            |                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------- |
+| Compiler   | Linux                                                                                             |
+| Systems    | Linux, Windows, macOS, BSD, WASI, and none; see [Targets](doc/tool/targets.md) for what is tested |
+| Processors | x86, ARM, RISC-V, LoongArch, PowerPC, MIPS, s390x, SPARC and WebAssembly                          |
+| Integers   | 8 to 128 bits, with and without a sign                                                            |
+| Floats     | `f32` and `f64`; `f16`, `f80` and `f128` when they are enabled                                    |
+| Results    | programs, libraries for C, object files, assembly                                                 |
 
 ## Installation
 
@@ -193,7 +237,7 @@ cd hello && ../build/lem run
 ```
 
 See [Install](doc/install.md) for the packages. `lem help` lists all commands. A single file needs
-no package: `lem run file.em`.
+no cask: `lem run file.em`.
 
 ## Contributing
 

@@ -1,12 +1,15 @@
 # Atomics
 
-An `atomic<T>` is a number in memory that several threads can change at once. `T` is an integer of
-up to 64 bits, or a `bool`.
+An `atomic<T>` is a value in memory that several threads can change at once. `T` is an integer, a
+`bool` or a pointer of up to the size that the processor can change at once: 8 bytes, or 4 on those
+with 32 bits.
 
 ```rust
 static COUNT: atomic<u32> = atomic::new(0);
 
-fn next() -> u32 { COUNT.add(1) }
+fn next() -> u32 {
+    COUNT.add(1)
+}
 
 #[test]
 fn counting() {
@@ -31,7 +34,7 @@ All functions take `&self`. So it can be a `static`, or a field of something tha
 | `a.and(x)`, `a.or(x)`, `a.xor(x)` | changes bits                              |
 | `a.min(x)`, `a.max(x)`            | keeps the smaller or the larger one       |
 | `a.cas(old, new)`                 | sets it to `new`, but only if it is `old` |
-| `atomic::fence(order)`                    | orders all memory around it               |
+| `atomic::fence(order)`            | orders all memory around it               |
 
 Except for `load` and `store`, those of an atomic return the value from before.
 
@@ -54,17 +57,23 @@ Begin without one. A weaker order pays in code that runs very often, such as a c
 ## A lock
 
 ```rust
-struct Lock { taken: atomic<bool> }
+struct Lock {
+    taken: atomic<bool>,
+}
 
 impl Lock {
     fn enter(&self) {
         while self.taken.swap(true, acquire) {}
     }
 
-    fn leave(&self) { self.taken.store(false, release); }
+    fn leave(&self) {
+        self.taken.store(false, release);
+    }
 }
 
-static LOCK: Lock = Lock { taken: atomic::new(false) };
+static LOCK: Lock = Lock {
+    taken: atomic::new(false),
+};
 
 #[test]
 fn locks() {
@@ -88,7 +97,9 @@ fn double(a: &atomic<u32>) -> u32 {
     loop {
         let was = a.cas(old, old *% 2);
 
-        if was == old { return old; }
+        if was == old {
+            return old;
+        }
 
         old = was;
     }

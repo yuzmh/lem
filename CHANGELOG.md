@@ -9,31 +9,41 @@ This will be version 0.2.0.
 - Functions as values, with the type `fn(A) -> B`, and closures.
 - Trait objects: `&dyn Trait` and `&mut dyn Trait`.
 - References in containers, such as `Vec<&T>`: a function may store what it gets.
-- Generators, with `gen<T>`, `yield` and `yield each`. Tasks are made of them.
-- `simd<T, N>`, `atomic<T>` with all orders, `fence`, and `asm!`.
+- Generators, with `gen<T>`, `yield` and `yield each`. Tasks are made of them. The bound `G: gen<T>`
+  takes all that `for` can go through.
+- Traits for all operators, and the operator `<=>`.
+- `atomic<T>` with all orders, and `asm!`, also with registers that the compiler chooses.
 - Macros for items, attributes and derives. `quote` takes `${ ... }`, and a macro can look into an
-  item.
-- The module `core`, which is always there: `Option`, `Result`, `Ordering`, and traits with derives.
-- `#[when(...)]` for code that depends on the system, the processor or a value from the command
-  line.
+  item. Patterns can be arguments.
+- The [cask `core`](doc/language/core.md), which is always there, with texts, numbers, slices,
+  sorting and printing. Attributes tell the compiler what its items are for, so it can be replaced.
+- The [cask `alloc`](doc/language/alloc.md), with `Vec`, `String`, `Box`, `Rc`, `Arena`, and an
+  allocator that a program can replace.
+- [96 targets](doc/tool/targets.md) for 23 processors, with `-x`, `-r`, `-e` and `lem targets`.
+- `#[when(...)]` for code that depends on the target, the profile or a value from the command line.
 - Attributes for layout, speed, linking and warnings. [Attributes](doc/language/attributes.md) has
   all.
-- Errors in generic functions that nobody uses.
 - `use a::{self, b, c::{d, e as f}}`, also with `pub`.
+- Parts of slices without an end: `a[..2]`, `a[1..]` and `a[..]`.
+- `Option<&T>` and `Option<fn(T)>` in functions of C, where `None` is null.
+- Errors in generic functions that nobody uses.
 - Dependencies from Git, with exact versions in `cask.lock`.
 - Libraries, object files and text as results, with `-b`.
 - Information for debuggers, with `-g`.
 - LTO, thin or full.
-- The commands `bench`, `update`, `tree`, `version` and `help`.
+- The commands `bench`, `update`, `tree`, `targets`, `version` and `help`, and the folders `test/`
+  and `bench/`.
 
 **Changed**
 
 - `cask.lem` replaces `lem.em`. It has lines `key = value`, and no code.
-- Profiles have the names of Odin: `none`, `min`, `size`, `fast` and `max`. `-o:fast`
-  replaces `-r`, and is the default of `lem build`, with `O3` in place of `O2`.
-- The path of the result is `-p` in place of `-o`. `-b:mir` and `-b:llvm` replace `-m` and `-l`.
+- Profiles are `none`, `min`, `size`, `fast` and `max`. `-o:fast` replaces `-r`, and is the default
+  of `lem build`, with `O3` in place of `O2`.
+- The path of the result is `-p` in place of `-o`. `-b:llvm` replaces `-l`, and `-m` is a flag of
+  `lem check`.
 - Programs are in `out/`, and the cache is in the hidden folder `.lem/`. Both were in `build/`.
 - The fields of a struct are in the order with the least padding, unless it has `#[repr(c)]`.
+- A result that nobody uses ends with its statement, and not with the block.
 
 ## 0.1.0
 
@@ -42,4 +52,4 @@ This will be version 0.2.0.
 - The language: numbers, structs, enums, patterns, slices, functions and values in `<>`, traits,
   modules, ownership without lifetimes, refinements, contracts, constants, and macros for
   expressions.
-- The command `lem`, with packages, tests and a cache for objects and proofs.
+- The command `lem`, with casks, tests and a cache for objects and proofs.

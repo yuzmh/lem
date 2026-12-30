@@ -26,7 +26,9 @@ vectors. `lem check -c` lists all that stay. To get rid of one:
 fn dot(a: &[u32], b: &[u32]) -> u64 {
     let mut all = 0u64;
 
-    for i in 0..a.len() { all = all +% a[i] as u64 *% b[i] as u64; }
+    for i in 0..a.len() {
+        all = all +% a[i] as u64 *% b[i] as u64;
+    }
 
     all
 }
@@ -46,11 +48,12 @@ loops over many numbers, and nothing else. See [Profiles](profiles.md#the-proces
 
 - What is read together belongs next to each other. An array of structs is good if a loop needs all
   fields, and one array for each field if it needs one of them.
-- LEM orders the fields of a struct to waste no space. `size_of::<T>()` tells the result.
+- LEM orders the fields of a struct to waste no space, and puts the tag of an enum where a field has
+  room for it. `size_of::<T>()` tells the result.
 - Take small types in large arrays, such as `u32` in place of `usize` for an index.
-- Take memory once, and use it again. An [arena](../language/cookbook.md#an-arena) is faster than
-  many calls of `malloc`. [`#[no_alloc]`](../language/effects.md) makes sure that a function takes
-  none.
+- Take memory once, and use it again. An [`Arena`](../language/alloc.md#arenas) is faster than many
+  small values of their own, and `Vec::with(n)` saves the growing.
+  [`#[no_alloc]`](../language/effects.md) makes sure that a function takes none.
 - Threads that write to different numbers in the same 64 bytes slow each other down. `#[align(64)]`
   keeps them apart.
 
@@ -67,19 +70,17 @@ loops over many numbers, and nothing else. See [Profiles](profiles.md#the-proces
 
 LLVM makes vectors of simple loops alone. If it does not:
 
-1. Look for a check, a call or a `break` in the loop.
-2. Try [`#[vectorize]`](../language/attributes.md#speed).
-3. Write it with [`simd<T, N>`](../language/simd.md).
-
-Sums of floats need the third way: LLVM keeps the order of the loop, as another one gives other last
-digits.
+- Look for a check, a call or a `break` in the loop.
+- Try [`#[vectorize]`](../language/attributes.md#speed). Sums of floats keep the order of the loop,
+  as another one gives other last digits. Add up several sums at once in the loop, and join them
+  after it.
 
 ## Faster builds
 
 | Do                                             | Because                                     |
 | ---------------------------------------------- | ------------------------------------------- |
 | use `lem check` while you write                | it needs no machine code                    |
-| use `-o:min` or `-o:none` for tests        | LLVM takes most of the time of a build      |
+| use `-o:min` or `-o:none` for tests            | LLVM takes most of the time of a build      |
 | divide large files into modules                | functions of a module are compiled together |
 | use `&dyn` for large functions with many types | each set of types is compiled               |
 | keep `.lem/`                                   | it has all that did not change              |

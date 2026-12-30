@@ -68,10 +68,16 @@ A pattern for a value also fits a reference to it. The names are references then
 moved:
 
 ```rust
-enum Shape { Circle(u32), Empty }
+enum Shape {
+    Circle(u32),
+    Empty,
+}
 
 fn grow(s: &mut Shape) {
-    match s { Circle(r) => *r += 1, Empty => {} }
+    match s {
+        Circle(r) => *r += 1,
+        Empty => {},
+    }
 }
 
 #[test]
@@ -80,7 +86,10 @@ fn behind() {
 
     grow(&mut s);
 
-    match &s { Circle(r) => assert!(*r == 2), Empty => panic!() }
+    match &s {
+        Circle(r) => assert!(*r == 2),
+        Empty => panic!(),
+    }
 }
 ```
 
@@ -90,14 +99,20 @@ fn behind() {
 
 ```rust
 fn half(n: u32) -> Option<u32> {
-    if n % 2 == 0 && n > 0 { Some(n / 2) } else { None }
+    if n % 2 == 0 && n > 0 {
+        Some(n / 2)
+    } else {
+        None
+    }
 }
 
 #[test]
 fn halves() {
     let mut n = 40;
 
-    while let Some(x) = half(n) { n = x; }
+    while let Some(x) = half(n) {
+        n = x;
+    }
 
     assert!(n == 5);
 
@@ -114,19 +129,31 @@ fn halves() {
 A pattern in `let` has to fit all values. This is how a value gives its fields away:
 
 ```rust
-struct Pair { left: Option<u32>, right: Option<u32> }
+struct Pair {
+    left: Option<u32>,
+    right: Option<u32>,
+}
 
 fn swap(p: Pair) -> Pair {
     let Pair { left, right } = p;
 
-    Pair { left: right, right: left }
+    Pair {
+        left: right,
+        right: left,
+    }
 }
 
 #[test]
 fn apart() {
-    let Pair { left, .. } = swap(Pair { left: None, right: Some(3) });
+    let Pair { left, .. } = swap(Pair {
+        left: None,
+        right: Some(3),
+    });
 
-    match left { Some(n) => assert!(n == 3), None => panic!() }
+    match left {
+        Some(n) => assert!(n == 3),
+        None => panic!(),
+    }
 }
 ```
 

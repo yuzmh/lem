@@ -31,9 +31,13 @@ A refinement is a number or a `bool` with a condition on `self`:
 type Percent = u8 where self <= 100;
 type Even = u32 where self % 2 == 0;
 
-fn part(all: u32, p: Percent) -> u32 { all / 100 * p as u32 }
+fn part(all: u32, p: Percent) -> u32 {
+    all / 100 * p as u32
+}
 
-fn read() -> u8 { 101 }
+fn read() -> u8 {
+    101
+}
 
 #[test]
 fn refined() {
@@ -60,7 +64,9 @@ A refinement can have parameters. `Below<N>` is an index that always fits:
 type Below<N: usize> = usize where self < N;
 
 #[no_panic]
-fn pick(a: &[u8; 16], i: Below<16>) -> u8 { a[i] }
+fn pick(a: &[u8; 16], i: Below<16>) -> u8 {
+    a[i]
+}
 
 #[test]
 fn below() {
@@ -75,10 +81,14 @@ fn below() {
 ```rust
 #[pre(b != 0)]
 #[post(result <= a)]
-fn div(a: u32, b: u32) -> u32 { a / b }
+fn div(a: u32, b: u32) -> u32 {
+    a / b
+}
 
 #[no_panic]
-fn rest(a: u32) -> u32 { a - div(a, 4) }
+fn rest(a: u32) -> u32 {
+    a - div(a, 4)
+}
 
 #[test]
 fn contracts() {
@@ -100,13 +110,20 @@ A condition can use the parameters, their fields and lengths, and functions that
 
 ```rust
 #[inv(self.low <= self.high)]
-struct Span { low: u32, high: u32 }
+struct Span {
+    low: u32,
+    high: u32,
+}
 
 impl Span {
     #[no_panic]
-    fn size(&self) -> u32 { self.high - self.low }
+    fn size(&self) -> u32 {
+        self.high - self.low
+    }
 
-    fn grow(&mut self, by: u32) { self.high += by; }
+    fn grow(&mut self, by: u32) {
+        self.high += by;
+    }
 }
 
 #[test]
@@ -120,8 +137,9 @@ fn spans() {
 ```
 
 It is checked when a value is made, and after each assignment to a field that the condition reads.
-So two such fields need an order in which it never breaks, or a new value: `*s = Span { low, high
-};`. Such a field cannot be borrowed with `&mut`, because nobody could check it then.
+So two such fields need an order in which it never breaks, or a new value:
+`*s = Span { low, high };`. Such a field cannot be borrowed with `&mut`, because nobody could check
+it then.
 
 ## No panics
 
@@ -131,14 +149,20 @@ in it, and of all functions that it calls:
 ```rust
 #[no_panic]
 fn middle(a: &[u8], low: usize, high: usize) -> u8 {
-    if low < high && high <= a.len() { a[low + (high - low) / 2] } else { 0 }
+    if low < high && high <= a.len() {
+        a[low + (high - low) / 2]
+    } else {
+        0
+    }
 }
 
 #[no_panic]
 fn sum(a: &[u32]) -> u64 {
     let mut n = 0u64;
 
-    for x in a { n = n +% (*x as u64); }
+    for x in a {
+        n = n +% (*x as u64);
+    }
 
     n
 }

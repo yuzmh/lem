@@ -1,24 +1,22 @@
 # Profiles
 
-A profile says how much work goes into a fast program, and how much into a fast build. The names are
-those of Odin:
+A profile says how much work goes into a fast program, and how much into a fast build. Each has a
+folder of its own in `out/`:
 
-| Flag            | What it does                          | For                                       |
-| --------------- | ------------------------------------- | ----------------------------------------- |
-| `-o:none`       | no optimization at all                | the fastest build                         |
-| `-o:min`    | the passes of LEM, and none of LLVM   | `run` and `test`, which use it by default |
-| `-o:size`       | `Oz` and thin LTO                     | small programs                            |
-| `-o:fast`      | `O3` and thin LTO                     | `build`, which uses it by default         |
-| `-o:max` | `O3` and full LTO, for this processor | the last bit of speed                     |
+| Flag      | What it does                          | For                                       |
+| --------- | ------------------------------------- | ----------------------------------------- |
+| `-o:none` | no optimization at all                | the fastest build                         |
+| `-o:min`  | the passes of LEM, and none of LLVM   | `run` and `test`, which use it by default |
+| `-o:size` | `Oz` and thin LTO                     | small programs                            |
+| `-o:fast` | `O3` and thin LTO                     | `build`, which uses it by default         |
+| `-o:max`  | `O3` and full LTO, for this processor | the last bit of speed                     |
 
 ```sh
-lem run                   # minimal
-lem run -o:fast          # as fast as a build
-lem build                 # speed, to out/fast/
-lem build -o:max   # to out/max/
+lem run              # min
+lem run -o:fast      # as fast as a build
+lem build            # fast, to out/fast/
+lem build -o:max     # to out/max/
 ```
-
-Each profile has its own folder in `out/`, so they do not overwrite one another.
 
 ## What stays the same
 
@@ -27,22 +25,23 @@ The meaning of a program does not depend on the profile. Checks for overflows, i
 compiler proves is proven in all of them, too: a function with `#[no_panic]` is fine in each profile
 or in none.
 
-If you want code that differs, use [`#[when(profile == "speed")]`](../language/attributes.md#when).
+If you want code that differs, use [`#[when(profile == "fast")]`](../language/attributes.md#when).
 
 ## The processor
 
-A program runs on all processors of its kind, `x86-64` or ARM64, which means without the newest
-instructions. `-a` allows more:
+A program runs on all processors of its kind, so it has no newer instructions. `-a` allows more. For
+x86-64:
 
-| Flag           | Runs on                                                                 |
-| -------------- | ----------------------------------------------------------------------- |
-| `-a x86-64`    | all with 64 bits. This is the default.                                  |
-| `-a x86-64-v3` | those with AVX2, from about 2015 on                                     |
-| `-a x86-64-v4` | those with AVX-512                                                      |
+| Flag           | Runs on                                                          |
+| -------------- | ---------------------------------------------------------------- |
+| `-a x86-64`    | all with 64 bits. This is the default.                           |
+| `-a x86-64-v3` | those with AVX2, from about 2015 on                              |
+| `-a x86-64-v4` | those with AVX-512                                               |
 | `-a native`    | this one, and those that have all that it has. Default of `max`. |
 
-Other names are those that LLVM knows, such as `znver3`. A program with instructions that a
-processor does not have is stopped by the system.
+Other names are those that LLVM knows, such as `znver3` or `cortex-a72`. `+avx2` and `-avx2` behind
+a name add or remove one part, as in `x86-64-v3+aes`. A program with instructions that a processor
+does not have is stopped by the system.
 
 ## LTO
 
@@ -55,13 +54,13 @@ optimization_ (LTO) then looks across them:
 | `-l:thin` | units take what they need from each other, still at the same time       |
 | `-l:full` | all units become one. The most thorough, and the slowest.               |
 
-LTO is a part of LEM and LLVM, and needs no other linker. It works across packages, but not into
+LTO is a part of LEM and LLVM, and needs no other linker. It works across casks, but not into
 libraries of C.
 
 ## Change a profile
 
-A section in [`cask.lem`](package.md#profiles) changes a profile for a package, and a flag
-changes it for one build:
+A section in [`cask.lem`](cask.md#profiles) changes a profile for a cask, and a flag changes it for
+one build:
 
 ```text
 profile = none          # of run and test

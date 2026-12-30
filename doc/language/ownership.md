@@ -30,9 +30,14 @@ tuples of them. Your own type is copied if it says so, and if all its parts can 
 
 ```rust
 #[derive(Copy)]
-struct Point { x: i32, y: i32 }
+struct Point {
+    x: i32,
+    y: i32,
+}
 
-fn left(p: Point) -> i32 { p.x }
+fn left(p: Point) -> i32 {
+    p.x
+}
 
 #[test]
 fn copies() {
@@ -49,11 +54,16 @@ fn copies() {
 A type with something to clean up has an `impl Drop`. Its function runs when the value ends:
 
 ```rust
-struct Bell { count: *mut u32 }
+struct Bell {
+    count: *mut u32,
+}
 
 impl Drop for Bell {
     fn drop(&mut self) {
-        #[unsafe(mem)] { *self.count += 1; }
+        #[unsafe(mem)]
+        {
+            *self.count += 1;
+        }
     }
 }
 
@@ -64,8 +74,12 @@ fn ends() {
     let mut n = 0u32;
 
     {
-        let a = Bell { count: &mut n as *mut u32 };
-        let b = Bell { count: &mut n as *mut u32 };
+        let a = Bell {
+            count: &mut n as *mut u32,
+        };
+        let b = Bell {
+            count: &mut n as *mut u32,
+        };
 
         eat(a);
         assert!(n == 1);
@@ -76,6 +90,7 @@ fn ends() {
 ```
 
 - Variables end with their block, the last one first. Then the fields of a struct end.
+- A value without a variable, such as the result of `f();`, ends with its statement.
 - What was moved away does not end here, and what may have been moved is tracked by a flag.
 - A new value for a variable ends the old one first.
 - Nobody calls `drop`. To end a value early, move it into a function or a block.
@@ -89,7 +104,9 @@ fn ends() {
 3. A borrow lasts until its reference is used for the last time, and not until the end of the block.
 
 ```rust
-fn grow(n: &mut u32) { *n += 1; }
+fn grow(n: &mut u32) {
+    *n += 1;
+}
 
 #[test]
 fn borrows() {
@@ -123,7 +140,7 @@ fn dangling() {
 ```
 
 Two fields of a struct can be borrowed apart. Elements of an array cannot, as an index is only known
-at run time.
+at run time; `core::slice::splitatmut` divides a slice in two.
 
 ## Functions
 
@@ -131,7 +148,9 @@ A reference that a function returns points into one of its parameters. The compi
 to find out which, and tells the callers:
 
 ```rust
-fn second(a: &u32, b: &u32) -> &u32 { b }
+fn second(a: &u32, b: &u32) -> &u32 {
+    b
+}
 
 #[test]
 fn inferred() {
@@ -155,16 +174,24 @@ object, whose body nobody knows.
 A struct can have references. The value borrows then what they point to:
 
 ```rust
-struct Words { text: &[u8], at: usize }
+struct Words {
+    text: &[u8],
+    at: usize,
+}
 
 impl Words {
-    fn first(&self) -> &u8 { &self.text[self.at] }
+    fn first(&self) -> &u8 {
+        &self.text[self.at]
+    }
 }
 
 #[test]
 fn holds() {
     let bytes = [7u8, 8, 9];
-    let w = Words { text: &bytes, at: 1 };
+    let w = Words {
+        text: &bytes,
+        at: 1,
+    };
 
     assert!(*w.first() == 8);
 }
@@ -176,9 +203,13 @@ A function may also store a reference into something that it has with `&mut`. Th
 this in its body, as it does for results:
 
 ```rust
-struct Last { word: &u32 }
+struct Last {
+    word: &u32,
+}
 
-fn keep(l: &mut Last, word: &u32) { l.word = word; }
+fn keep(l: &mut Last, word: &u32) {
+    l.word = word;
+}
 
 #[test]
 fn stored() {
@@ -191,6 +222,6 @@ fn stored() {
 }
 ```
 
-After the call, `l` borrows `b` as well as `a`. So a list of references such as `Vec<&T>` needs
-nothing special: `push` stores its parameter, and the list borrows it from then on. The
-[cookbook](cookbook.md#a-list-that-grows) has such a list.
+After the call, `l` borrows `b` as well as `a`. So a list of references such as
+[`Vec<&T>`](alloc.md#lists) needs nothing special: `push` stores its parameter, and the list borrows
+it from then on.

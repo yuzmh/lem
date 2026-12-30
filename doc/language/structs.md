@@ -5,16 +5,27 @@
 A struct has fields with names, or in an order, or none:
 
 ```rust
-struct Point { x: i32, y: i32 }
+struct Point {
+    x: i32,
+    y: i32,
+}
+
 struct Meters(f64);
 struct Nothing;
 
 impl Point {
-    fn new(x: i32, y: i32) -> Self { Self { x, y } }
+    fn new(x: i32, y: i32) -> Self {
+        Self { x, y }
+    }
 
-    fn dot(&self, other: &Point) -> i32 { self.x * other.x + self.y * other.y }
+    fn dot(&self, other: &Point) -> i32 {
+        self.x * other.x + self.y * other.y
+    }
 
-    fn shift(&mut self, by: i32) { self.x += by; self.y += by; }
+    fn shift(&mut self, by: i32) {
+        self.x += by;
+        self.y += by;
+    }
 }
 
 #[test]
@@ -70,7 +81,11 @@ Variants without values have numbers, from 0 on or as written. `as` gives the nu
 
 ```rust
 #[derive(Copy, Equal)]
-enum Color { Red, Green = 5, Blue }
+enum Color {
+    Red,
+    Green = 5,
+    Blue,
+}
 
 #[test]
 fn numbers() {
@@ -82,7 +97,7 @@ fn numbers() {
 
 ## Option and Result
 
-Two enums are always there, from the module [`core`](reference.md#core):
+Two enums are always there, from the cask [`core`](core.md):
 
 ```text
 #[try]
@@ -92,13 +107,16 @@ enum Option<T> { Some(T), None }
 enum Result<T, E> { Ok(T), Err(E) }
 ```
 
-`Option<T>` is a value that may be missing, in place of a null. `Result<T, E>` is one that may have
-failed. [`?`](functions.md#errors) works with both, and with your own enums that have `#[try]`.
+`Option<T>` is a value that may be missing, in place of a null. An `Option<&T>` is no larger than a
+`&T`. `Result<T, E>` is one that may have failed. [`?`](functions.md#errors) works with both, and
+with your own enums that have `#[try]`.
 
 ```rust
 fn find(a: &[u32], x: u32) -> Option<usize> {
     for i in 0..a.len() {
-        if a[i] == x { return Some(i); }
+        if a[i] == x {
+            return Some(i);
+        }
     }
 
     None
@@ -108,9 +126,14 @@ fn find(a: &[u32], x: u32) -> Option<usize> {
 fn options() {
     let a = [4u32, 5, 6];
 
-    match find(&a, 6) { Some(i) => assert!(i == 2), None => panic!() }
+    match find(&a, 6) {
+        Some(i) => assert!(i == 2),
+        None => panic!(),
+    }
 
-    if let Some(i) = find(&a, 7) { panic!(); }
+    if let Some(i) = find(&a, 7) {
+        panic!();
+    }
 }
 ```
 
@@ -118,34 +141,107 @@ fn options() {
 
 `#[derive(...)]` writes an `impl` for you:
 
-| Derive    | What a type gets                                        |
-| --------- | ------------------------------------------------------- |
-| `Copy`    | values are [copied](ownership.md#copies) and not moved  |
-| `Clone`   | a copy that has to be asked for                         |
-| `Equal`   | comparison with `==` and `!=`                           |
-| `Order`   | comparison with `<`, `<=`, `>` and `>=`, field by field |
-| `Default` | a value to begin with, made of those of the fields      |
-| `Hash`    | a number for tables                                     |
-| `Debug`   | a text for people who look for mistakes                 |
+| Derive    | What a type gets                                               |
+| --------- | -------------------------------------------------------------- |
+| `Copy`    | values are [copied](ownership.md#copies) and not moved         |
+| `Clone`   | a copy that has to be asked for                                |
+| `Equal`   | comparison with `==` and `!=`                                  |
+| `Order`   | comparison with `<`, `<=`, `>`, `>=` and `<=>`, field by field |
+| `Default` | a value to begin with, made of those of the fields             |
+| `Hash`    | a number for tables                                            |
+| `Debug`   | a text for people who look for mistakes                        |
 
 `Copy` is known to the compiler. All others are macros in `core`, and the page on
-[macros](macros.md#derives) shows how to write more.
+[macros](macros.md#derives) shows how to write more. A derive for a type with parameters, such as
+`Pair<A, B>`, works for each `A` and `B` that have the trait.
+
+## Operators
+
+An operator calls the function of a trait, so an `impl` gives it to your type:
+
+| Trait              | Operator                   | Trait               | Operator                      |
+| ------------------ | -------------------------- | ------------------- | ----------------------------- |
+| `Add`              | `a + b`, `a += b`          | `Shl`, `Shr`        | `a << b`, `a >> b`            |
+| `Sub`              | `a - b`                    | `Neg`, `Not`        | `-a`, `!a`                    |
+| `Mul`              | `a * b`                    | `Equal`             | `a == b`, `a != b`            |
+| `Div`, `Rem`       | `a / b`, `a % b`           | `Order`             | `a <=> b`, `a < b`, and so on |
+| `And`, `Or`, `Xor` | `a & b`, `a \| b`, `a ^ b` | `Index`, `IndexMut` | `a[i]`, and a change of it    |
+
+```rust
+#[derive(Copy, Equal, Debug)]
+struct Vec2 {
+    x: i32,
+    y: i32,
+}
+
+impl Add for Vec2 {
+    fn add(self, other: Vec2) -> Vec2 {
+        Vec2 {
+            x: self.x + other.x,
+            y: self.y + other.y,
+        }
+    }
+}
+
+impl Mul for Vec2 {
+    fn mul(self, by: i32) -> Vec2 {
+        Vec2 {
+            x: self.x * by,
+            y: self.y * by,
+        }
+    }
+}
+
+impl Order for Vec2 {
+    fn order(&self, other: &Vec2) -> Ordering {
+        (self.x <=> other.x).then(self.y <=> other.y)
+    }
+}
+
+#[test]
+fn operators() {
+    let mut a = Vec2 { x: 1, y: 2 } + Vec2 { x: 3, y: 4 } * 2;
+
+    a += Vec2 { x: 1, y: 0 };
+
+    same!(a, Vec2 { x: 8, y: 10 });
+    assert!(a > Vec2 { x: 8, y: 9 });
+}
+```
+
+The other side and the result can have any type, as in `Mul`. An index is always a `usize`.
 
 ## Layout
 
-The fields of a struct lie in the order with the least padding, whatever the order in the source:
+The fields of a struct lie in the order with the least padding, whatever the order in the source.
+The number of a variant lies in a field that has room for it, such as a `bool` or a reference, so
+many enums need no space for it.
 
 ```rust
-struct Mixed { a: u8, b: u32, c: u8 }
+struct Mixed {
+    a: u8,
+    b: u32,
+    c: u8,
+}
 
 #[repr(c)]
-struct AsInC { a: u8, b: u32, c: u8 }
+struct AsInC {
+    a: u8,
+    b: u32,
+    c: u8,
+}
 
 #[packed]
-struct Tight { a: u8, b: u32, c: u8 }
+struct Tight {
+    a: u8,
+    b: u32,
+    c: u8,
+}
 
 #[align(64)]
-struct Line { a: u8 }
+struct Line {
+    a: u8,
+}
 
 #[test]
 fn layout() {

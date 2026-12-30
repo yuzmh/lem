@@ -6,13 +6,17 @@
 fn power(base: u64, n: u32) -> u64 {
     let mut result = 1;
 
-    for i in 0..n { result *= base; }
+    for i in 0..n {
+        result *= base;
+    }
 
     result
 }
 
 fn check(n: u32) {
-    if n == 0 { return; }
+    if n == 0 {
+        return;
+    }
 
     assert!(power(2, n) % 2 == 0);
 }
@@ -29,6 +33,7 @@ fn calls() {
 - The result is the last value of the body, or that of a `return`.
 - A parameter can change if it is `mut`, as in `fn f(mut n: u32)`. The caller does not see this.
 - A function that never returns has the result `never`.
+- There are up to 60 parameters.
 
 What the result of a function borrows follows from its body; see
 [Ownership](ownership.md#functions). Attributes say more about a function, such as its
@@ -39,17 +44,26 @@ What the result of a function borrows follows from its body; see
 `fn(A, B) -> C` is the type of a function. Its values are copied, and are as large as a pointer:
 
 ```rust
-fn double(x: i32) -> i32 { x * 2 }
-fn negate(x: i32) -> i32 { -x }
+fn double(x: i32) -> i32 {
+    x * 2
+}
 
-fn apply(f: fn(i32) -> i32, x: i32) -> i32 { f(x) }
+fn negate(x: i32) -> i32 {
+    -x
+}
+
+fn apply(f: fn(i32) -> i32, x: i32) -> i32 {
+    f(x)
+}
 
 #[test]
 fn values() {
     let all = [double, negate];
     let mut x = 5;
 
-    for f in &all { x = apply(*f, x); }
+    for f in &all {
+        x = apply(*f, x);
+    }
 
     assert!(x == -10);
 }
@@ -66,7 +80,13 @@ A closure is a function without a name, which can use the variables around it:
 fn closures() {
     let n = 10;
     let add = |x| x + n;
-    let clamp = |x: u32| -> u32 { if x > 9 { 9 } else { x } };
+    let clamp = |x: u32| -> u32 {
+        if x > 9 {
+            9
+        } else {
+            x
+        }
+    };
 
     assert!(add(5) == 15 && clamp(20) == 9);
 }
@@ -88,7 +108,9 @@ How a closure takes a variable follows from its body:
 #[test]
 fn counting() {
     let mut n = 0u32;
-    let mut add = |by: u32| { n += by; };
+    let mut add = |by: u32| {
+        n += by;
+    };
 
     add(2);
     add(3);
@@ -107,14 +129,18 @@ with a bound `fn(...)`:
 
 ```rust
 fn map<T: Copy, F: fn(T) -> T>(a: &mut [T], f: F) {
-    for x in a { *x = f(*x); }
+    for x in a {
+        *x = f(*x);
+    }
 }
 
 fn count<F: fn(u32) -> bool>(n: u32, good: F) -> u32 {
     let mut all = 0;
 
     for i in 0..n {
-        if good(i) { all += 1; }
+        if good(i) {
+            all += 1;
+        }
     }
 
     all
@@ -145,26 +171,43 @@ A function that can fail returns an `Option` or a `Result`. `?` takes the value 
 function with what is wrong:
 
 ```rust
-enum Wrong { Empty, Digit(u8) }
+enum Wrong {
+    Empty,
+    Digit(u8),
+}
 
 fn digit(c: u8) -> Result<u32, Wrong> {
-    if c >= '0' && c <= '9' { Ok((c - '0') as u32) } else { Err(Digit(c)) }
+    if c >= '0' && c <= '9' {
+        Ok((c - '0') as u32)
+    } else {
+        Err(Digit(c))
+    }
 }
 
 fn number(text: &[u8]) -> Result<u32, Wrong> {
-    if text.len() == 0 { return Err(Empty); }
+    if text.len() == 0 {
+        return Err(Empty);
+    }
 
     let mut n = 0;
 
-    for c in text { n = n * 10 + digit(*c)?; }
+    for c in text {
+        n = n * 10 + digit(*c)?;
+    }
 
     Ok(n)
 }
 
 #[test]
 fn trying() {
-    match number(&['4', '2']) { Ok(n) => assert!(n == 42), Err(_) => panic!() }
-    match number(&['4', 'x']) { Err(Digit(c)) => assert!(c == 'x'), _ => panic!() }
+    match number(&['4', '2']) {
+        Ok(n) => assert!(n == 42),
+        Err(_) => panic!(),
+    }
+    match number(&['4', 'x']) {
+        Err(Digit(c)) => assert!(c == 'x'),
+        _ => panic!(),
+    }
 }
 ```
 
@@ -174,19 +217,31 @@ own if the names of `core` do not fit:
 
 ```rust
 #[try]
-enum Found { Yes(usize), No }
+enum Found {
+    Yes(usize),
+    No,
+}
 
 fn at(a: &[u8], x: u8) -> Found {
-    for i in 0..a.len() { if a[i] == x { return Yes(i); } }
+    for i in 0..a.len() {
+        if a[i] == x {
+            return Yes(i);
+        }
+    }
 
     No
 }
 
-fn after(a: &[u8], x: u8) -> Found { Yes(at(a, x)? + 1) }
+fn after(a: &[u8], x: u8) -> Found {
+    Yes(at(a, x)? + 1)
+}
 
 #[test]
 fn own() {
-    match after(&[5, 6, 7], 6) { Yes(i) => assert!(i == 2), No => panic!() }
+    match after(&[5, 6, 7], 6) {
+        Yes(i) => assert!(i == 2),
+        No => panic!(),
+    }
 }
 ```
 
@@ -198,11 +253,15 @@ with an [`assert!`](conditions.md) that fails. Nothing can catch this.
 `for x in v` works for each type with the trait `Iter`, whose function `next` returns such an enum:
 
 ```rust
-struct Down { n: u32 }
+struct Down {
+    n: u32,
+}
 
 impl Iter for Down {
     fn next(&mut self) -> Option<u32> {
-        if self.n == 0 { return None; }
+        if self.n == 0 {
+            return None;
+        }
 
         self.n -= 1;
         Some(self.n)
@@ -213,7 +272,9 @@ impl Iter for Down {
 fn iterating() {
     let mut sum = 0;
 
-    for x in (Down { n: 4 }) { sum += x; }
+    for x in (Down { n: 4 }) {
+        sum += x;
+    }
 
     assert!(sum == 6);
 }
@@ -221,3 +282,31 @@ fn iterating() {
 
 The parentheses are needed, as `{` would begin the body of the loop. A [generator](generators.md) is
 often shorter.
+
+The bound `G: gen<T>` takes all that `for` can go through: ranges, slices, generators and types with
+`Iter`. It also tells what `T` is:
+
+```rust
+fn total<G: gen<T>, T: Default>(all: G) -> T {
+    let mut sum = T::default();
+
+    for x in all {
+        sum = sum + x;
+    }
+
+    sum
+}
+
+fn three() -> gen<f64> {
+    yield 0.5;
+    yield 1.0;
+    yield 2.0;
+}
+
+#[test]
+fn totals() {
+    assert!(total(0..5) == 10 && total(three()) == 3.5);
+}
+```
+
+[`core::iter`](core.md#slices-order-and-loops) has many such functions.

@@ -1,11 +1,11 @@
 # Cache
 
-`lem` keeps what took long to make, in the hidden folder `.lem/` of the package:
+`lem` keeps what took long to make, in the hidden folder `.lem/` of the cask:
 
-| What                    | Why                                             |
-| ----------------------- | ----------------------------------------------- |
-| object files            | LLVM takes most of the time of a build          |
-| answers of proofs       | Z3 is only asked once about a condition         |
+| What                    | Why                                          |
+| ----------------------- | -------------------------------------------- |
+| object files            | LLVM takes most of the time of a build       |
+| answers of proofs       | Z3 is only asked once about a condition      |
 | sources of dependencies | those from Git, at the commit of `cask.lock` |
 
 The folder can be deleted at any time. The next build is slower then, and makes the same program.

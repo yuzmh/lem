@@ -69,19 +69,24 @@ perf report
 A build with `-g` takes about a third longer. The information is in the program file, and never
 changes the code of the profiles above `min`.
 
-`debug = yes` in a [profile](package.md#profiles) turns it on for good.
+`debug = yes` in a [profile](cask.md#profiles) turns it on for good.
 
 ## Looking at values
 
-`println!` writes all its arguments. They need [`Debug`](../language/structs.md#derives), which all
-native types have:
+`dbg!(x)` writes `x` with its place and returns it. `println!` writes all its arguments, one behind
+the other. They need [`Debug`](../language/structs.md#derives), which all native types have:
 
 ```rust
 #[derive(Debug)]
-struct Point { x: i32, y: i32 }
+struct Point {
+    x: i32,
+    y: i32,
+}
 
 #[test]
-fn prints() { println!("p is ", Point { x: 1, y: -2 }, " and n is ", 2.5f64); }
+fn prints() {
+    println!("p is ", Point { x: 1, y: -2 }, " and n is ", 2.5f64);
+}
 ```
 
 `print!` ends without a new line, and `eprint!` and `eprintln!` write to the output for errors.
@@ -90,12 +95,13 @@ fn prints() { println!("p is ", Point { x: 1, y: -2 }, " and n is ", 2.5f64); }
 
 The stages of the compiler can be printed as text:
 
-| Command                 | What it shows                                      |
-| ----------------------- | -------------------------------------------------- |
-| `lem check -c`          | each check that stays for run time, with its place |
-| `lem check -m FILE    ` | MIR, after all macros and with all drops           |
-| `lem build -b:llvm`     | the code for LLVM                                  |
-| `lem build -b:asm`      | the machine code                                   |
-| `lem build -t`          | the time of each step                              |
+| Command             | What it shows                                      |
+| ------------------- | -------------------------------------------------- |
+| `lem check -c`      | each check that stays for run time, with its place |
+| `lem check -m`      | MIR as it was checked, with all drops              |
+| `lem build -b:mir`  | MIR after its passes                               |
+| `lem build -b:llvm` | the code for LLVM                                  |
+| `lem build -b:asm`  | the machine code                                   |
+| `lem build -t`      | the time of each step                              |
 
 [How it works](../how/pipeline.md) explains the stages.

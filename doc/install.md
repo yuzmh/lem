@@ -1,6 +1,6 @@
 # Install
 
-LEM is built from its source. There are no packages of it yet.
+LEM runs on Linux, and is built from its source.
 
 ## Requirements
 
@@ -10,7 +10,7 @@ LEM is built from its source. There are no packages of it yet.
 | building          | LLVM 23 and LLD 23, with headers and libraries, and the headers of Z3 and libgit2 |
 | programs          | the library for C of the system: its headers are not needed, but `Scrt1.o` is     |
 | proofs            | the library of Z3, which is loaded when a condition needs it                      |
-| packages from Git | the library `libgit2`, which is loaded when a package needs it; optional          |
+| casks from Git    | the library `libgit2`, which is loaded when a cask needs it; optional             |
 | the tests         | Python 3                                                                          |
 | the documentation | MkDocs with the theme Material; optional                                          |
 
@@ -19,7 +19,7 @@ LEM is built from its source. There are no packages of it yet.
 | Arch Linux     | `cmake ninja re2c gcc llvm lld z3 libgit2 python`                                                              |
 | Debian, Ubuntu | from apt.llvm.org: `llvm-23-dev liblld-23-dev`, and `cmake ninja-build re2c g++ libz3-dev libgit2-dev python3` |
 
-LEM only runs on Linux, and makes programs for processors.
+
 
 ## Build
 
@@ -37,9 +37,11 @@ cmake --build build
 ```
 
 `lem` loads the library `liblemgen.so` when it has to make machine code. It looks for it in its own
-folder first, and in `../lib` after that. So both files belong together if you copy them.
+folder first, and in `../lib` after that. The [standard casks](language/core.md#where-it-is) are in
+the folder `std` of the source, or in `../share/lem/std`. So all of them belong together if you copy
+them.
 
-To have them in the system:
+To have it in the system:
 
 ```sh
 sudo cmake --install build
@@ -70,9 +72,9 @@ all of them.
 ## What a program needs
 
 A program only needs the library for C, and the libraries that it names with
-[`link`](tool/package.md#libraries). It does not need LLVM, Z3 or anything else of LEM.
+[`link`](tool/cask.md#libraries). It does not need LLVM, Z3 or anything else of LEM.
 
 ## Files that LEM writes
 
-LEM writes to the folder of the package, and nowhere else: programs to `out/`, and the
-[cache](tool/cache.md) to `.lem/`. Both can be deleted at any time.
+LEM writes to the folder of the cask: programs to `out/`, and the [cache](tool/cache.md) to `.lem/`.
+Both can be deleted at any time. Standard casks from the net go to `~/.lemlang`.

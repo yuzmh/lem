@@ -17,7 +17,11 @@ fn div(a: u32, b: u32) -> u32 {
 // Nothing in here can stop the program, and the compiler has proven it.
 #[no_panic]
 fn middle(a: &[u8], low: usize, high: usize) -> u8 {
-    if low < high && high <= a.len() { a[low + (high - low) / 2] } else { 0 }
+    if low < high && high <= a.len() {
+        a[low + (high - low) / 2]
+    } else {
+        0
+    }
 }
 
 #[test]
@@ -31,8 +35,9 @@ fn works() {
 
 The [quick start](start.md) explains this step by step.
 
-This is version 0.2. The language is not stable yet, and all of it may still change. There is no
-standard library: a program has the small module `core`, and what it takes from C.
+This is version 0.2. The language is not stable yet, and all of it may still change. A program has
+the cask [`core`](language/core.md), and [`alloc`](language/alloc.md) for lists and texts. There are
+no functions for files, threads or the network yet; take them from C.
 
 ## Where to go next
 
@@ -44,6 +49,7 @@ standard library: a program has the small module `core`, and what it takes from 
 | copy a complete program                | [Cookbook](language/cookbook.md)            |
 | look up a word, a type or an attribute | [Language reference](language/reference.md) |
 | know the command `lem`                 | [The command](tool/index.md)                |
+| build for another computer             | [Targets](tool/targets.md)                  |
 | write your own derive                  | [Macros and derives](language/macros.md)    |
 | know what happens to a program         | [How it works](how/pipeline.md)             |
 | know what LEM cannot do                | [Limits and FAQ](faq.md)                    |

@@ -16,38 +16,36 @@ lem run
 
 ```text
 hello/
-  cask.lem      the name of the package, and its settings
+  cask.lem         the name of the cask, and its settings
   src/main.em      the program
+  test/all.em      tests
+  bench/all.em     measurements
   .gitignore       leaves out what lem makes
 ```
 
-`src/main.em` prints a text. LEM has no function for this, so it takes one from C:
+`src/main.em` prints a text:
 
 ```rust
-extern "C" {
-    fn puts(text: *const u8) -> i32;
-}
-
 fn main() {
-    #[unsafe(ffi)]
-    puts("Hello from LEM\0" as *const u8);
+    println!("Hello from LEM");
 }
 ```
 
 - `fn main` is where the program begins.
-- `extern "C"` declares what comes from C. The compiler cannot look into it, so each call needs
-  `#[unsafe(ffi)]`.
+- `println!` writes all its arguments, one behind the other: `println!("n = ", 5)`.
 - `lem run` compiles and starts it. `lem build` makes `out/fast/hello`, which is optimized for
   speed.
 
-More in [The command](tool/index.md) and [C and other languages](language/ffi.md).
+More in [The command](tool/index.md) and [Casks](tool/cask.md).
 
 ## Tests
 
 A function with `#[test]` is a test. `lem test` runs all of them:
 
 ```rust
-fn area(w: u32, h: u32) -> u32 { w * h }
+fn area(w: u32, h: u32) -> u32 {
+    w * h
+}
 
 #[test]
 fn areas() {
@@ -66,9 +64,16 @@ expects a _panic_, which is such an end. More in [Tests](tool/tests.md).
 ## Values
 
 ```rust
-struct Point { x: i32, y: i32 }
+struct Point {
+    x: i32,
+    y: i32,
+}
 
-enum Shape { Circle(f64), Rect { w: f64, h: f64 }, Empty }
+enum Shape {
+    Circle(f64),
+    Rect { w: f64, h: f64 },
+    Empty,
+}
 
 fn area(s: &Shape) -> f64 {
     match s {
@@ -83,7 +88,9 @@ fn values() {
     let p = Point { x: 1, y: 2 };
     let mut sum = p.x + p.y;
 
-    for i in 0..10 { sum += i; }
+    for i in 0..10 {
+        sum += i;
+    }
 
     assert!(sum == 48);
     assert!(area(&Shape::Rect { w: 2.0, h: 3.0 }) == 6.0);
@@ -100,7 +107,11 @@ long it may live, so nobody writes lifetimes:
 
 ```rust
 fn longer(a: &[u8], b: &[u8]) -> &[u8] {
-    if a.len() > b.len() { a } else { b }
+    if a.len() > b.len() {
+        a
+    } else {
+        b
+    }
 }
 
 #[test]
@@ -121,7 +132,9 @@ Types and functions can say what has to hold. The compiler proves it, or checks 
 type Percent = u8 where self <= 100;
 
 #[pre(b != 0)]
-fn div(a: u32, b: u32) -> u32 { a / b }
+fn div(a: u32, b: u32) -> u32 {
+    a / b
+}
 
 #[no_panic]
 fn part(all: u32, p: Percent) -> u32 {
@@ -144,15 +157,23 @@ trait Area {
     fn area(&self) -> u32;
 }
 
-struct Square { side: u32 }
-
-impl Area for Square {
-    fn area(&self) -> u32 { self.side * self.side }
+struct Square {
+    side: u32,
 }
 
-fn both<A: Area, B: Area>(a: &A, b: &B) -> u32 { a.area() + b.area() }
+impl Area for Square {
+    fn area(&self) -> u32 {
+        self.side * self.side
+    }
+}
 
-fn twice<T, F: fn(T) -> T>(x: T, f: F) -> T { f(f(x)) }
+fn both<A: Area, B: Area>(a: &A, b: &B) -> u32 {
+    a.area() + b.area()
+}
+
+fn twice<T, F: fn(T) -> T>(x: T, f: F) -> T {
+    f(f(x))
+}
 
 #[test]
 fn generic() {
@@ -176,7 +197,10 @@ macro square(x: Expr) -> Expr {
 }
 
 #[derive(Copy, Equal)]
-struct Point { x: i32, y: i32 }
+struct Point {
+    x: i32,
+    y: i32,
+}
 
 #[test]
 fn made() {
@@ -196,14 +220,18 @@ A generator returns many values, and waits between them:
 
 ```rust
 fn count(n: u32) -> gen<u32> {
-    for i in 0..n { yield i; }
+    for i in 0..n {
+        yield i;
+    }
 }
 
 #[test]
 fn sums() {
     let mut sum = 0;
 
-    for x in count(4) { sum += x; }
+    for x in count(4) {
+        sum += x;
+    }
 
     assert!(sum == 6);
 }
@@ -211,12 +239,57 @@ fn sums() {
 
 It takes no memory from the heap. More in [Generators and tasks](language/generators.md).
 
+## Memory from the heap
+
+The cask `alloc` has lists, texts and more. A program has it as soon as it names it:
+
+```rust
+use alloc::{format, list};
+
+#[test]
+fn heap() {
+    let mut v = list!(3u32, 1, 2);
+
+    v.push(9);
+    core::sort::sort(v.allmut());
+
+    let text = format!(v[0], " to ", v[3]);
+
+    assert!(text.text() == "1 to 9");
+}
+```
+
+More in [Memory from the heap](language/alloc.md).
+
+## C
+
+`extern "C"` declares what comes from C. The compiler cannot look into it, so each call needs
+`#[unsafe(ffi)]`:
+
+```rust
+extern "C" {
+    fn getpid() -> i32;
+}
+
+#[test]
+fn calls() {
+    assert!(
+        #[unsafe(ffi)]
+        getpid()
+            > 0
+    );
+}
+```
+
+More in [C and other languages](language/ffi.md).
+
 ## Look inside
 
 ```sh
 lem check -c        # which checks are left for run time
 lem build -t        # how long each step takes
 lem build -b:asm    # the machine code
+lem build -x aarch64-linux-gnu -r FOLDER    # for another computer
 ```
 
 More in [Debugging](tool/debug.md) and [Performance](tool/performance.md).

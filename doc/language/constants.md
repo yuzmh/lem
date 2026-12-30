@@ -6,7 +6,9 @@ A `const` is a value that the compiler computes. A `static` is one that also has
 const fn power(base: u64, n: u32) -> u64 {
     let mut result = 1u64;
 
-    for i in 0..n { result *= base; }
+    for i in 0..n {
+        result *= base;
+    }
 
     result
 }
@@ -42,7 +44,9 @@ const fn table() -> [u8; 256] {
     for i in 0usize..256 {
         let mut n = 0u8;
 
-        for bit in 0u32..8 { n += (i >> bit) as u8 & 1; }
+        for bit in 0u32..8 {
+            n += (i >> bit) as u8 & 1;
+        }
 
         t[i] = n;
     }
@@ -52,7 +56,9 @@ const fn table() -> [u8; 256] {
 
 static BITS: [u8; 256] = table();
 
-fn ones(x: u16) -> u32 { BITS[(x & 255) as usize] as u32 + BITS[(x >> 8) as usize] as u32 }
+fn ones(x: u16) -> u32 {
+    BITS[(x & 255) as usize] as u32 + BITS[(x >> 8) as usize] as u32
+}
 
 #[test]
 fn counted() {

@@ -8,7 +8,9 @@ brackets, with commas between them. An unknown one is an error, unless a
 ```rust
 #[inline, pure]
 #[pre(x < 1000)]
-fn square(x: u32) -> u32 { x * x }
+fn square(x: u32) -> u32 {
+    x * x
+}
 
 #[test]
 fn squares() {
@@ -49,13 +51,19 @@ fn squares() {
 
 ## Types
 
-| Attribute      | On                | Meaning                                                       |
-| -------------- | ----------------- | ------------------------------------------------------------- |
-| `derive(A, B)` | structs, enums    | writes an `impl` for each; see [Derives](macros.md#derives)   |
-| `try`          | enums             | `?` and `for` work with it; see [Errors](functions.md#errors) |
-| `repr(c)`      | structs, enums    | the [layout](structs.md#layout) of C                          |
-| `packed`       | structs           | no padding                                                    |
-| `align(n)`     | structs, `static` | begins at a multiple of `n`                                   |
+| Attribute            | On                | Meaning                                                                                  |
+| -------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
+| `derive(A, B)`       | structs, enums    | writes an `impl` for each; see [Derives](macros.md#derives)                              |
+| `try`                | enums             | `?` works with it; see [Errors](functions.md#errors)                                     |
+| `bare`               | enums             | its variants need no path anywhere                                                       |
+| `repr(c)`            | structs, enums    | the [layout](structs.md#layout) of C                                                     |
+| `repr(u8)` and so on | enums             | the type of the number of the variant                                                    |
+| `packed`             | structs           | no padding                                                                               |
+| `align(n)`           | structs, `static` | begins at a multiple of `n`                                                              |
+| `open`               | traits            | an `impl` can have other types in its functions, as [operators](structs.md#operators) do |
+
+[Others](core.md#a-core-of-your-own) tell the compiler what the items of `core` are for, and
+`global` names an [allocator](alloc.md#your-own-allocator).
 
 ## Speed
 
@@ -77,10 +85,14 @@ fn sum(a: &[u32]) -> u32 {
     let mut n = 0u32;
 
     #[vectorize(8)]
-    for x in a { n = n +% *x; }
+    for x in a {
+        n = n +% *x;
+    }
 
     #[unlikely]
-    if n == 0 { return 1; }
+    if n == 0 {
+        return 1;
+    }
 
     n
 }
@@ -95,7 +107,7 @@ fn hints() {
 
 | Attribute      | On                  | Meaning                                                     |
 | -------------- | ------------------- | ----------------------------------------------------------- |
-| `export`       | functions           | others can call it, by its own name; see [C](ffi.md#from-c) |
+| `export`       | functions, `static` | others can call it, by its own name; see [C](ffi.md#from-c) |
 | `name("x")`    | functions, `static` | its name for the linker                                     |
 | `section("x")` | functions, `static` | the section of the program it is in                         |
 | `weak`         | functions, `static` | another one with the same name replaces it                  |
@@ -117,16 +129,24 @@ not checked:
 
 ```rust
 #[when(os == "linux")]
-fn lines() -> u32 { 10 }
+fn lines() -> u32 {
+    10
+}
 
 #[when(os != "linux")]
-fn lines() -> u32 { 13 }
+fn lines() -> u32 {
+    13
+}
 
 #[when(test && !has(avx512f))]
-fn small() -> bool { true }
+fn small() -> bool {
+    true
+}
 
 #[when(!test || has(avx512f))]
-fn small() -> bool { false }
+fn small() -> bool {
+    false
+}
 
 #[test]
 fn chosen() {
@@ -134,15 +154,20 @@ fn chosen() {
 }
 ```
 
-| Name      | Value                                                       |
-| --------- | ----------------------------------------------------------- |
-| `os`      | the system: `"linux"`                                       |
-| `arch`    | the processor, such as `"x86_64"` or `"aarch64"`            |
-| `profile` | the [profile](../tool/profiles.md), such as `"speed"`       |
-| `debug`   | whether the program has information for debuggers           |
-| `test`    | whether this is a build for `lem test`                      |
-| `has(f)`  | whether the processor of the build has these instructions   |
-| others    | what the command line gives with `-d:NAME=VALUE`, as a text |
+| Name            | Value                                                                               |
+| --------------- | ----------------------------------------------------------------------------------- |
+| `os`            | the [system](../tool/targets.md#names): `"linux"`, `"windows"`, `"none"`, and so on |
+| `arch`          | the processor, such as `"x86_64"` or `"aarch64"`                                    |
+| `abi`           | the library for C, such as `"gnu"` or `"musl"`                                      |
+| `target`        | all three, such as `"x86_64-linux-gnu"`                                             |
+| `word`          | the bits of an address: `"64"` or `"32"`                                            |
+| `little`, `big` | whether the lowest byte of a number is first, or last                               |
+| `unix`, `libc`  | whether the system is like Unix, and has a library for C                            |
+| `profile`       | the [profile](../tool/profiles.md), such as `"fast"`                                |
+| `debug`         | whether the program has information for debuggers                                   |
+| `test`, `bench` | whether this is a build for `lem test`, or for `lem bench`                          |
+| `has(f)`        | whether the processor of the build has these instructions                           |
+| others          | what the command line gives with `-d:NAME=VALUE`, as a text                         |
 
 They are joined with `==`, `!=`, `&&`, `||` and `!`. This program is for a server or a desktop:
 
@@ -157,8 +182,8 @@ lem build -d:kind=server
 
 ## Target
 
-A build is for one processor, which `-a` or [`cpu`](../tool/package.md#profiles) names. `target`
-allows more for one function:
+A build is for one processor, which `-a` or [`cpu`](../tool/cask.md#profiles) names. `target` allows
+more for one function:
 
 ```text
 #[target(avx2)]

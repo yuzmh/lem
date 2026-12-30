@@ -15,7 +15,9 @@ has none, and the compiler verifies this through all calls.
 #[pure]
 #[no_alloc]
 #[no_panic]
-fn mean(a: u32, b: u32) -> u32 { (a & b) +% ((a ^ b) >> 1) }
+fn mean(a: u32, b: u32) -> u32 {
+    (a & b) +% ((a ^ b) >> 1)
+}
 
 #[test]
 fn promises() {
@@ -45,7 +47,10 @@ extern "C" {
 }
 
 #[pure]
-fn distance(a: i32, b: i32) -> i32 { #[unsafe(ffi)] abs(a - b) }
+fn distance(a: i32, b: i32) -> i32 {
+    #[unsafe(ffi)]
+    abs(a - b)
+}
 
 #[test]
 fn trusted() {
@@ -57,11 +62,11 @@ fn trusted() {
 
 Some operations cannot be verified. Each needs one of three capabilities:
 
-| Capability | What needs it                                                         |
-| ---------- | --------------------------------------------------------------------- |
-| `mem`      | reading and writing through a pointer, and `slice_of` and `slice_mut` |
-| `ffi`      | calling a function of another language                                |
-| `asm`      | [`asm!`](assembly.md)                                                 |
+| Capability | What needs it                                                                    |
+| ---------- | -------------------------------------------------------------------------------- |
+| `mem`      | reading and writing through a pointer, and `slice_of`, `slice_mut` and `text_of` |
+| `ffi`      | calling a function of another language                                           |
+| `asm`      | [`asm!`](assembly.md)                                                            |
 
 `#[unsafe(...)]` allows it for the expression or the block behind it. The smaller this is, the less
 has to be read with care:
@@ -72,9 +77,15 @@ fn pointers() {
     let mut x = 5u32;
     let p = &mut x as *mut u32;
 
-    #[unsafe(mem)] { *p += 1; }
+    #[unsafe(mem)]
+    {
+        *p += 1;
+    }
 
-    assert!(#[unsafe(mem)] *p == 6);
+    assert!(
+        #[unsafe(mem)]
+        *p == 6
+    );
 }
 ```
 
@@ -86,13 +97,20 @@ capability then, and so does the body itself:
 ```rust
 // The caller knows that `p` points to N numbers.
 #[unsafe(mem)]
-fn first(p: *const u32) -> u32 { #[unsafe(mem)] *p }
+fn first(p: *const u32) -> u32 {
+    #[unsafe(mem)]
+    *p
+}
 
 #[test]
 fn callers() {
     let a = [3u32, 4];
 
-    assert!(#[unsafe(mem)] first(&a as *const u32) == 3);
+    assert!(
+        #[unsafe(mem)]
+        first(&a as *const u32)
+            == 3
+    );
 }
 ```
 
@@ -114,7 +132,8 @@ Making a pointer and moving it is safe, and only using it is not:
 | `p as usize`                         | the address as a number                                            |
 
 `read` and `write` are for memory that a type manages itself. The
-[cookbook](cookbook.md#a-list-that-grows) has a list that does this.
+[cookbook](cookbook.md#a-stack-on-the-heap) has a stack that does this. A `*mut T` becomes a
+`*const T` by itself.
 
 ## Forbidding it
 

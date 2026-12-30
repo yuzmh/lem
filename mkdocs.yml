@@ -12,14 +12,14 @@ theme:
     - media: "(prefers-color-scheme: light)"
       scheme: default
       primary: black
-      accent: blue
+      accent: light green
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
       primary: black
-      accent: blue
+      accent: light green
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
@@ -74,6 +74,9 @@ nav:
       - At compile time:
           - Constants: language/constants.md
           - Macros and derives: language/macros.md
+      - Standard casks:
+          - The cask core: language/core.md
+          - Memory from the heap: language/alloc.md
       - Hardware and systems:
           - Generators and tasks: language/generators.md
           - Atomics: language/atomics.md
@@ -83,8 +86,9 @@ nav:
       - Reference: language/reference.md
   - Tool:
       - tool/index.md
-      - Packages: tool/package.md
+      - Casks: tool/cask.md
       - Profiles: tool/profiles.md
+      - Targets: tool/targets.md
       - Cache: tool/cache.md
       - Tests: tool/tests.md
       - Debugging: tool/debug.md

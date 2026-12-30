@@ -1,11 +1,12 @@
 # Working on LEM
 
 LEM is a systems language, and this is its compiler. It checks owners, borrows and conditions on its
-own form of a program, MIR, and makes machine code with LLVM. It only is for processors.
+own form of a program, MIR, and makes machine code with LLVM. It is only for processors, and has no
+vectors of its own.
 
-@CONTRIBUTING.md has the commands, the folders and the rules for every change.
-[How it works](doc/how/pipeline.md) explains the stages, and [Decisions](doc/how/decisions.md) why
-they are so; read them before you change a pass. This file only adds what these leave out.
+@CONTRIBUTING.md has the commands, the folders and the rules for every change. [How it
+works](doc/how/pipeline.md) explains the stages, and [Decisions](doc/how/decisions.md) why they are
+so; read them before you change a pass. This file only adds what these leave out.
 
 ## Checking a change
 
@@ -19,7 +20,7 @@ they are so; read them before you change a pass. This file only adds what these 
 
 ## Looking into a program
 
-- `lem check -b:mir FILE` prints the MIR, and `lem build -b:llvm` the code for LLVM.
+- `lem check -m FILE` prints the MIR, and `lem build -b:llvm` the code for LLVM.
 - `lem check -c` shows the checks that stay, and `-t` the time of each step.
 
 ## Decisions
@@ -29,7 +30,9 @@ they are so; read them before you change a pass. This file only adds what these 
 - LEM uses the latest LLVM and supports no older one.
 - LEM starts no other program to build one. What it needs is a library, and is loaded when it is
   used.
-- `core` stays small. There is no standard library, and tests must not need one.
+- `core` takes no memory, and `alloc` only takes it from the static with `#[global]`. The compiler
+  knows neither by name: what it needs of them has an attribute in `src/item/role.c`.
+- Facts about processors and systems are in `src/base/target.c`, and nowhere else.
 - The language is not stable before 1.0. Rename or remove things directly: change the tests and
   `doc/`, and leave no old way behind.
 - Fix the cause of a problem where it arises, not its symptom in a later stage.

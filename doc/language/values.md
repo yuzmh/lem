@@ -13,7 +13,7 @@ The compiler knows the type of each value. It is one of these, or one that a pro
 | references              | `&T`, `&mut T`                                                            |
 | pointers                | `*const T`, `*mut T`                                                      |
 | functions               | `fn(T, U) -> V`                                                           |
-| made by LEM             | `range<T>`, `gen<T>`, `simd<T, N>`, `atomic<T>`                           |
+| made by LEM             | `range<T>`, `gen<T>`, `atomic<T>`                                         |
 | nothing                 | `()`, and `never` for what does not return                                |
 
 Native types have names in lowercase. All others are written like `Point`. `usize` and `isize` are
@@ -36,7 +36,11 @@ fn variables() {
     let a = n + 1;
     let late;
 
-    if a > 200 { late = 1; } else { late = 2; }
+    if a > 200 {
+        late = 1;
+    } else {
+        late = 2;
+    }
 
     assert!(a == 211 && late == 1);
 }
@@ -73,6 +77,7 @@ fn numbers() {
 | `& \| ^ !`        | bits of integers, and logic on `bool`                                                                 |
 | `<< >>`           | shifts. `>>` fills with the sign if there is one. Too many bits end the program.                      |
 | `== != < <= > >=` | comparisons, with a `bool` as the result                                                              |
+| `<=>`             | how both compare: `Less`, `Same` or `Greater`                                                         |
 | `&& \|\| !`       | logic; the right side only runs if it matters                                                         |
 
 ```rust
@@ -84,7 +89,9 @@ fn arithmetic() {
     assert!(-8i32 >> 1 == -4);
 }
 
-fn largest() -> u8 { 255 }
+fn largest() -> u8 {
+    255
+}
 
 #[test(panic)]
 fn overflow() {
@@ -92,9 +99,10 @@ fn overflow() {
 }
 ```
 
-Both sides have the same type; nothing is converted for you. Comparisons do not follow one another:
-write `a < b && b < c`. Unlike in C, `&`, `^` and `|` bind stronger than comparisons, so `x & 1 ==
-0` means `(x & 1) == 0`. The [reference](reference.md#operators) has the order of all of them.
+Both sides have the same type; nothing is converted for you. Your own types get these operators with
+[traits](structs.md#operators). Comparisons do not follow one another: write `a < b && b < c`.
+Unlike in C, `&`, `^` and `|` bind stronger than comparisons, so `x & 1 == 0` means `(x & 1) == 0`.
+The [reference](reference.md#operators) has the order of all of them.
 
 The checks for overflow stay in all [profiles](../tool/profiles.md), unless the compiler
 [proves](conditions.md) that they cannot fail.
@@ -134,7 +142,9 @@ and knows its length when the program runs.
 fn sum(a: &[u32]) -> u32 {
     let mut n = 0;
 
-    for x in a { n += *x; }
+    for x in a {
+        n += *x;
+    }
 
     n
 }
@@ -154,8 +164,8 @@ fn arrays() {
 
 - An index is a `usize`. One that is out of bounds ends the program, or is an error if the compiler
   knows it.
-- `a[from..to]` is the part from `from` to before `to`. Both have to be there, and `..=` only is for
-  loops and patterns.
+- `a[from..to]` is the part from `from` to before `to`. Each of them can be left out, as in
+  `a[..2]`, `a[1..]` and `a[..]`. `..=` is only for loops and patterns.
 - `[x; n]` needs an `x` that can be [copied](ownership.md#copies).
 
 ## Texts
@@ -172,13 +182,16 @@ fn texts() {
 ```
 
 The escapes are `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'`, `\x41` for a byte, and `\u{e9}` for a
-character. For a function of C, end the text with `\0` and convert it, as in `"text\0" as *const
-u8`.
+character. For a function of C, end the text with `\0` and convert it, as in
+`"text\0" as *const u8`. The cask `core` has [functions of texts](core.md#texts-and-numbers), and
+`alloc` has a [`String`](alloc.md#texts) that grows.
 
 ## Tuples
 
 ```rust
-fn divide(a: u32, b: u32) -> (u32, u32) { (a / b, a % b) }
+fn divide(a: u32, b: u32) -> (u32, u32) {
+    (a / b, a % b)
+}
 
 #[test]
 fn tuples() {
@@ -189,7 +202,8 @@ fn tuples() {
 }
 ```
 
-Write `(t.1).0` for a part of a part, since `1.0` is a number.
+Write `(t.1).0` for a part of a part, since `1.0` is a number. Tuples are compared, hashed and
+printed if all their parts can be.
 
 ## Blocks, conditions and loops
 
@@ -204,8 +218,12 @@ fn flow() {
     let mut sum = 0u32;
 
     for i in 0..10 {
-        if i == 3 { continue; }
-        if i == 7 { break; }
+        if i == 3 {
+            continue;
+        }
+        if i == 7 {
+            break;
+        }
 
         sum += i;
     }
@@ -214,10 +232,14 @@ fn flow() {
     let power = loop {
         k *= 2;
 
-        if k > 50 { break k; }
+        if k > 50 {
+            break k;
+        }
     };
 
-    while k > 1 { k /= 2; }
+    while k > 1 {
+        k /= 2;
+    }
 
     assert!(kind == 'o' && sum == 18 && power == 64 && k == 1);
 }

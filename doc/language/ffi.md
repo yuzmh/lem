@@ -12,14 +12,22 @@ extern "C" {
 
 #[test]
 fn calls() {
-    let n = #[unsafe(ffi)] strlen("hello\0" as *const u8);
+    let n = #[unsafe(ffi)]
+    strlen("hello\0" as *const u8);
 
-    assert!(n == 5 && #[unsafe(ffi)] getpid() > 0);
+    assert!(
+        n == 5
+            && #[unsafe(ffi)]
+            getpid()
+                > 0
+    );
 }
 ```
 
-- Such a function takes and returns numbers, `bool` and pointers. Give a struct by its address.
-- It has a fixed number of parameters. Functions such as `printf` cannot be declared.
+- Such a function takes and returns numbers, `bool`, pointers, references and functions. Give a
+  struct by its address.
+- `...` at the end of the parameters is for functions such as `printf`, which take any number of
+  arguments.
 - The compiler believes the declaration. A wrong type is a mistake that nobody finds.
 - It also believes promises such as [`#[pure]`](effects.md#functions-of-c) on it.
 - `#[name("x")]` calls it `x` for the linker, and something else in LEM.
@@ -29,19 +37,22 @@ too.
 
 ## Types
 
-| LEM                          | C                                              |
-| ---------------------------- | ---------------------------------------------- |
-| `i8` to `i64`, `u8` to `u64` | `int8_t` to `int64_t`, `uint8_t` to `uint64_t` |
-| `i32`                        | `int`                                          |
-| `usize`, `isize`             | `size_t`, `ptrdiff_t`                          |
-| `f32`, `f64`                 | `float`, `double`                              |
-| `bool`                       | `bool`                                         |
-| `*const T`, `*mut T`         | `const T *`, `T *`                             |
-| `*const u8`                  | `const char *`, for a text that ends with `\0` |
-| a struct with `#[repr(c)]`   | the same struct                                |
+| LEM                           | C                                              |
+| ----------------------------- | ---------------------------------------------- |
+| `i8` to `i64`, `u8` to `u64`  | `int8_t` to `int64_t`, `uint8_t` to `uint64_t` |
+| `i32`                         | `int`                                          |
+| `usize`, `isize`              | `size_t`, `ptrdiff_t`                          |
+| `f32`, `f64`                  | `float`, `double`                              |
+| `bool`                        | `bool`                                         |
+| `*const T`, `*mut T`          | `const T *`, `T *`                             |
+| `*const u8`                   | `const char *`, for a text that ends with `\0` |
+| `&T`, `&mut T`                | a pointer that is never null                   |
+| `Option<&T>`, `Option<fn(T)>` | one that can be null, which is `None`          |
+| `fn(T) -> U`                  | `U (*) (T)`                                    |
+| a struct with `#[repr(c)]`    | the same struct                                |
 
-`long` has 64 bits on Linux, so it is an `i64`. A slice or a `&str` is two values, a pointer and a
-length, and has no type in C. Give both:
+`long` is an `isize` on all systems but Windows, where it is an `i32`. A slice or a `&str` is two
+values, a pointer and a length, and has no type in C. Give both:
 
 ```rust
 extern "C" {
@@ -49,7 +60,8 @@ extern "C" {
 }
 
 fn print(text: &str) {
-    #[unsafe(ffi)] write(1, text as *const u8, text.len());
+    #[unsafe(ffi)]
+    write(1, text as *const u8, text.len());
 }
 
 fn main() {
@@ -64,10 +76,16 @@ padding:
 
 ```rust
 #[repr(c)]
-struct Div { quot: i32, rem: i32 }
+struct Div {
+    quot: i32,
+    rem: i32,
+}
 
 #[repr(c)]
-struct Time { seconds: i64, nanos: i64 }
+struct Time {
+    seconds: i64,
+    nanos: i64,
+}
 
 extern "C" {
     fn clock_gettime(clock: i32, to: *mut Time) -> i32;
@@ -75,17 +93,24 @@ extern "C" {
 
 #[test]
 fn now() {
-    let mut t = Time { seconds: 0, nanos: 0 };
+    let mut t = Time {
+        seconds: 0,
+        nanos: 0,
+    };
 
-    assert!(#[unsafe(ffi)] clock_gettime(0, &mut t as *mut Time) == 0);
+    assert!(
+        #[unsafe(ffi)]
+        clock_gettime(0, &mut t as *mut Time)
+            == 0
+    );
     assert!(t.seconds > 0 && size_of::<Div>() == 8);
 }
 ```
 
 ## Memory
 
-What C gives has no owner in LEM. Put it into a struct with `impl Drop`, and let only its functions
-touch the pointer:
+The cask [`alloc`](alloc.md) has all that most programs need. What C itself gives has no owner in
+LEM. Put it into a struct with `impl Drop`, and let only its functions touch the pointer:
 
 ```rust
 extern "C" {
@@ -93,24 +118,37 @@ extern "C" {
     fn free(at: *mut u8);
 }
 
-struct Bytes { at: *mut u8, len: usize }
+struct Bytes {
+    at: *mut u8,
+    len: usize,
+}
 
 impl Bytes {
     fn new(len: usize) -> Self {
-        let at = #[unsafe(ffi)] malloc(len);
+        let at = #[unsafe(ffi)]
+        malloc(len);
 
         assert!(at as usize != 0 || len == 0);
 
-        for i in 0..len { #[unsafe(mem)] at.at(i).write(0); }
+        for i in 0..len {
+            #[unsafe(mem)]
+            at.at(i).write(0);
+        }
 
         Self { at, len }
     }
 
-    fn all(&mut self) -> &mut [u8] { #[unsafe(mem)] slice_mut(self.at, self.len) }
+    fn all(&mut self) -> &mut [u8] {
+        #[unsafe(mem)]
+        slice_mut(self.at, self.len)
+    }
 }
 
 impl Drop for Bytes {
-    fn drop(&mut self) { #[unsafe(ffi)] free(self.at); }
+    fn drop(&mut self) {
+        #[unsafe(ffi)]
+        free(self.at);
+    }
 }
 
 #[test]
@@ -125,7 +163,8 @@ fn owned() {
 
 ## Libraries
 
-All programs are linked with the library for C. Name others in `cask.lem`:
+A program is linked with the library for C, if its [target](../tool/targets.md) has one. Name others
+in `cask.lem`:
 
 ```text
 link = z m
@@ -139,7 +178,9 @@ This is `-lz -lm` for the linker.
 
 ```rust
 #[export]
-fn lem_add(a: i32, b: i32) -> i32 { a +% b }
+fn lem_add(a: i32, b: i32) -> i32 {
+    a +% b
+}
 
 #[test]
 fn exported() {

@@ -22,7 +22,9 @@ This page follows one function through all of them:
 fn total(a: &[u32], n: usize) -> u64 {
     let mut sum = 0u64;
 
-    for i in 0..n { sum += a[i] as u64; }
+    for i in 0..n {
+        sum += a[i] as u64;
+    }
 
     sum
 }
@@ -33,7 +35,7 @@ fn works() {
 }
 ```
 
-`lem check -b:mir FILE` prints the MIR, and [Debugging](../tool/debug.md#look-at-the-code) has the
+`lem check -m FILE` prints the MIR, and [Debugging](../tool/debug.md#look-at-the-code) has the
 commands for the other stages.
 
 ## 1. Tokens and trees
@@ -99,7 +101,16 @@ and then through the calls until nothing changes.
 
 The passes on MIR make it smaller before LLVM sees it. They run in each profile but `none`, and pay
 twice: less code for LLVM, and better programs without LLVM. They only remove, join and move what is
-there, and never what a program can notice.
+there, and never what a program can notice:
+
+| Pass     | What it does                                                          |
+| -------- | --------------------------------------------------------------------- |
+| `cfg`    | joins blocks, and removes those that nothing reaches                  |
+| `ssa`    | gives each value one definition, and splits structs into their fields |
+| `gvn`    | finds what was computed already                                       |
+| `dce`    | removes what nobody reads, and checks that another one covers         |
+| `inline` | copies small functions into their callers                             |
+| `yield`  | makes generators into state machines                                  |
 
 ## 6. Units and keys
 
@@ -112,11 +123,13 @@ cache](../tool/cache.md) has a file with this name, the unit is done.
 
 ## 7. Machine code
 
-The rest is LLVM, with one thread for each unit. LEM tells it what references promise: that nothing
-else reaches the memory behind a `&mut`, and that nobody writes behind a `&`. The
+The rest is LLVM, with one thread for each unit. In fast profiles, units become bitcode first, and
+are optimized together when they are linked. LEM tells it what references promise: that nothing else
+reaches the memory behind a `&mut`, and that nobody writes behind a `&`. The
 [profile](../tool/profiles.md) chooses the passes, and whether units are optimized together.
 
-LLD links the units with the library for C. It is a library as well, so no other program is started.
+LLD links the units, with the library for C if the target has one. It is a library as well, so no
+other program is started.
 
 ## Data
 
@@ -133,20 +146,20 @@ each function, and none follows from another.
 
 ## Source
 
-| Folder      | What it does                                          |
-| ----------- | ----------------------------------------------------- |
-| `src/base`  | memory, tables, hashes, names, files and errors       |
-| `src/front` | tokens and trees                                      |
-| `src/type`  | types and their layout                                |
-| `src/item`  | modules, `impl`, features and attributes              |
-| `src/gen`   | types of functions, patterns, and the way to MIR      |
-| `src/mir`   | blocks, dominators, and MIR as text                   |
-| `src/check` | owners and borrows, conditions, and effects           |
-| `src/pass`  | passes that make MIR smaller and faster               |
-| `src/mir`  | runs MIR, for constants and macros                    |
-| `src/build` | units, keys, the cache and threads                    |
-| `src/emit`  | LLVM and LLD. The only C++, and a library of its own. |
-| `src/tool`  | the commands, packages and tests                      |
+| Folder      | What it does                                                                           |
+| ----------- | -------------------------------------------------------------------------------------- |
+| `src/base`  | memory, tables, hashes, names, files, errors and targets                               |
+| `src/front` | tokens and trees                                                                       |
+| `src/type`  | types and their layout                                                                 |
+| `src/item`  | modules, `impl`, features, and what attributes tell the compiler                       |
+| `src/gen`   | types of functions, patterns, and the way to MIR                                       |
+| `src/mir`   | blocks, dominators, MIR as text, and the machine that runs it for constants and macros |
+| `src/check` | owners and borrows, conditions, and effects                                            |
+| `src/pass`  | passes that make MIR smaller and faster                                                |
 
-Each folder only knows those above it, and what they share is in `src/lem.h`. LLVM, Z3 and libgit2
-are loaded when something needs them.
+| `src/build` | units, keys, the cache and threads |
+| ----------- | ---------------------------------- |
+| `src/tool`  | the commands, casks and tests      |
+
+What the folders share is in `src/lem.h`. The [standard casks](../language/core.md) are in `std/`.
+LLVM, Z3 and libgit2 are loaded when something needs them.

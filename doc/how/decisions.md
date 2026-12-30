@@ -20,8 +20,16 @@ become known. A derive writes calls, and the types are checked in what it made.
 **Generators, and nothing more for tasks.** A task is a generator without values. An executor is a
 matter of a library, and `async` would only be another word.
 
-**A small `core`, and no standard library.** `Option` and the derives have to be the same
-everywhere. All else can be a package.
+**`core` is a cask, and the compiler knows no name of it.** Attributes such as `#[op("+")]` say what
+a declaration is for. So others can replace `core`, or write programs without it, and nothing about
+operators, drops or loops is hidden in the compiler.
+
+**`core` takes no memory, and `alloc` has an allocator that only the program replaces.** Rust has
+the same division, but `alloc` there needs a line `extern crate` and an allocator before it works
+without `std`. Here a path is enough, and a missing allocator is one clear error.
+
+**No vectors of their own.** LLVM makes them from loops. A type for them was in LEM once, and was
+more to maintain than it was worth.
 
 ## The compiler
 
@@ -41,8 +49,8 @@ each computer. LLD, LLVM and libgit2 are libraries.
 
 ## Builds
 
-**No passes of LLVM for `run` and `test`, and `O3` for `build`.** For 400 functions, in ms (`cmake
---build build -t benchllvm`):
+**No passes of LLVM for `run` and `test`, and `O3` for `build`.** For 400 functions, in ms
+(`cmake --build build -t benchllvm`):
 
 | Passes | Code generator |  IR | Passes | Code |
 | ------ | -------------- | --: | -----: | ---: |
@@ -64,13 +72,24 @@ copied to all units, and an optimized build took 4.2 s instead of 1.5 s.
 **The whole front end runs each time.** It takes about 1 ms for 1000 lines. Finding out what could
 be left out would cost as much, and could be wrong.
 
-## Packages
+## Casks
 
 **A format of its own for `cask.lem`.** Version 0.1 used attributes in a file of LEM. That needed
 quotes, brackets and a compiler to read it. Now each line is a key and a value, which any script can
 read and write.
 
-**One line for each package in `cask.lock`.** Changes of it are easy to read and to merge.
+**One line for each cask in `cask.lock`.** Changes of it are easy to read and to merge.
 
-**The names of profiles are those of Odin.** They say what a build is for, and not only which level
-LLVM gets.
+**Short names for profiles.** They say what a build is for, and not only which level LLVM gets.
+
+## Targets
+
+**Names have two or three parts.** The vendor in the names of LLVM says nothing, and the system
+decides most of the rest. One table in `src/base/target.c` has all facts about processors, and
+another one those about systems.
+
+**The machine for constants uses the memory layout of the target.** So a constant for a processor
+with 32 bits is the same as at run time. Its memory lies below 4 GB then, where addresses fit.
+
+**128-bit divisions become instructions** where no library has them. So a program without a library
+for C still links.

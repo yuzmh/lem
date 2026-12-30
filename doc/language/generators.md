@@ -7,14 +7,18 @@ waits there until the next one is wanted:
 
 ```rust
 fn count(n: u32) -> gen<u32> {
-    for i in 0..n { yield i; }
+    for i in 0..n {
+        yield i;
+    }
 }
 
 #[test]
 fn counting() {
     let mut sum = 0;
 
-    for x in count(4) { sum += x; }
+    for x in count(4) {
+        sum += x;
+    }
 
     assert!(sum == 6);
 }
@@ -30,7 +34,10 @@ fn counting() {
 fn evens() -> gen<u64> {
     let mut n = 0u64;
 
-    loop { yield n; n += 2; }
+    loop {
+        yield n;
+        n += 2;
+    }
 }
 
 #[test]
@@ -39,7 +46,10 @@ fn stepping() {
 
     g.next();
 
-    match g.next() { Some(x) => assert!(x == 2), None => panic!() }
+    match g.next() {
+        Some(x) => assert!(x == 2),
+        None => panic!(),
+    }
 }
 ```
 
@@ -59,7 +69,9 @@ Its parameters are a part of it. What it borrows stays borrowed as long as it is
 ```rust
 fn above(a: &[u32], limit: u32) -> gen<u32> {
     for x in a {
-        if *x > limit { yield *x; }
+        if *x > limit {
+            yield *x;
+        }
     }
 }
 
@@ -68,7 +80,9 @@ fn borrowed() {
     let a = [4u32, 9, 2, 7];
     let mut n = 0;
 
-    for x in above(&a, 3) { n = n * 10 + x; }
+    for x in above(&a, 3) {
+        n = n * 10 + x;
+    }
 
     assert!(n == 497);
 }
@@ -80,7 +94,9 @@ fn borrowed() {
 
 ```rust
 fn count(from: u32, to: u32) -> gen<u32> {
-    for i in from..to { yield i; }
+    for i in from..to {
+        yield i;
+    }
 }
 
 fn both() -> gen<u32> {
@@ -93,7 +109,9 @@ fn both() -> gen<u32> {
 fn joined() {
     let mut sum = 0;
 
-    for x in both() { sum += x; }
+    for x in both() {
+        sum += x;
+    }
 
     assert!(sum == 114);
 }
@@ -109,15 +127,28 @@ can do other work then. `yield each` waits for another task:
 
 ```rust
 #[derive(Copy)]
-struct Line { at: *mut u32 }
+struct Line {
+    at: *mut u32,
+}
 
 impl Line {
-    fn get(self) -> u32 { #[unsafe(mem)] *self.at }
-    fn set(self, x: u32) { #[unsafe(mem)] { *self.at = x; } }
+    fn get(self) -> u32 {
+        #[unsafe(mem)]
+        *self.at
+    }
+
+    fn set(self, x: u32) {
+        #[unsafe(mem)]
+        {
+            *self.at = x;
+        }
+    }
 }
 
 fn until(line: Line, x: u32) -> gen<()> {
-    while line.get() != x { yield (); }
+    while line.get() != x {
+        yield ();
+    }
 }
 
 fn ping(line: Line) -> gen<()> {
@@ -138,7 +169,9 @@ fn pong(line: Line) -> gen<()> {
 #[test]
 fn tasks() {
     let mut x = 0u32;
-    let line = Line { at: &mut x as *mut u32 };
+    let line = Line {
+        at: &mut x as *mut u32,
+    };
     let (mut a, mut b) = (ping(line), pong(line));
     let mut turns = 0;
 
@@ -146,7 +179,9 @@ fn tasks() {
         let first = if let Some(_) = a.next() { true } else { false };
         let second = if let Some(_) = b.next() { true } else { false };
 
-        if !first && !second { break; }
+        if !first && !second {
+            break;
+        }
 
         turns += 1;
     }

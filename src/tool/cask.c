@@ -395,9 +395,7 @@ newcask (const char *folder, const char *name, bool islibrary)
             "#[test]\nfn doubles() {\n    assert!(twice(21) == 42);\n}\n");
     else
         writenew (print ("%s/src/main.em", folder),
-                  "extern \"C\" {\n    fn puts(text: *const u8) -> i32;\n}\n\n"
-                  "fn main() {\n    #[unsafe(ffi)]\n"
-                  "    puts(\"Hello from LEM\\0\" as *const u8);\n}\n");
+                  "fn main() {\n    println!(\"Hello from LEM\");\n}\n");
 
     makefolder (print ("%s/bench", folder));
     writenew (print ("%s/bench/all.em", folder),

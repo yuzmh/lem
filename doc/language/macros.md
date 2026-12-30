@@ -62,7 +62,9 @@ A quotation can use the tree that another one made. So a loop can build a large 
 macro repeat3(x: Expr) -> Expr {
     let mut all = quote { 0 };
 
-    for _ in 0..3 { all = quote { $all + $x }; }
+    for _ in 0..3 {
+        all = quote { $all + $x };
+    }
 
     all
 }
@@ -73,7 +75,9 @@ macro power4(x: Expr) -> Expr {
     quote { square!($two) }
 }
 
-macro square(x: Expr) -> Expr { quote { { let v = $x; v * v } } }
+macro square(x: Expr) -> Expr {
+    quote { { let v = $x; v * v } }
+}
 
 #[test]
 fn built() {
@@ -113,7 +117,9 @@ fn many() {
 ## Types as arguments
 
 ```rust
-macro zeros(t: Type, n: Expr) -> Expr { quote { [0 as $t; $n] } }
+macro zeros(t: Type, n: Expr) -> Expr {
+    quote { [0 as $t; $n] }
+}
 
 #[test]
 fn typed() {
@@ -156,7 +162,9 @@ fn units() {
 `+` joins `Items`, so a loop can make one item for each argument:
 
 ```rust
-trait Number { fn number(&self) -> usize; }
+trait Number {
+    fn number(&self) -> usize;
+}
 
 macro numbers(all: [Expr]) -> Items {
     let mut out: Items = quote {};
@@ -229,7 +237,10 @@ macro counted(item: Item) -> Items {
 }
 
 #[counted]
-struct Point { x: i32, y: i32 }
+struct Point {
+    x: i32,
+    y: i32,
+}
 
 #[test]
 fn fields() {
@@ -333,7 +344,10 @@ trait Encode {
 }
 
 impl Encode for u8 {
-    fn encode(&self, to: &mut [u8], at: usize) -> usize { to[at] = *self; at + 1 }
+    fn encode(&self, to: &mut [u8], at: usize) -> usize {
+        to[at] = *self;
+        at + 1
+    }
 }
 
 impl Encode for u16 {
@@ -348,7 +362,9 @@ macro Encode(item: Item) -> Items {
     let name = ident(item.name());
     let mut body = quote { at };
 
-    if item.isenum() && item.count() > 256 { error("the number of a variant is one byte"); }
+    if item.isenum() && item.count() > 256 {
+        error("the number of a variant is one byte");
+    }
 
     for i in 0..item.count() {
         let part = ident(item.field(i).name());
@@ -381,10 +397,17 @@ macro Encode(item: Item) -> Items {
 }
 
 #[derive(Encode)]
-struct Pixel { x: u8, y: u16 }
+struct Pixel {
+    x: u8,
+    y: u16,
+}
 
 #[derive(Encode)]
-enum Event { Nothing, Click(Pixel), Key(u8) }
+enum Event {
+    Nothing,
+    Click(Pixel),
+    Key(u8),
+}
 
 #[derive(Encode)]
 struct Empty;
@@ -416,7 +439,9 @@ A macro of your own with the same name wins, as all names do over those of `core
 Names in a macro and names of its caller do not meet by accident:
 
 ```rust
-macro twice(x: Expr) -> Expr { quote { { let v = 2; v * $x } } }
+macro twice(x: Expr) -> Expr {
+    quote { { let v = 2; v * $x } }
+}
 
 #[test]
 fn apart() {
@@ -456,7 +481,7 @@ them.
 - An error in the code that a macro made shows the place in the quotation. A note says "in this call
   of the macro", with the place of the call.
 
-To find a mistake, put a part of the quotation into a normal function first. `lem check -b:mir FILE`
+To find a mistake, put a part of the quotation into a normal function first. `lem check -m FILE`
 prints the code after all macros.
 
 ## Limits
