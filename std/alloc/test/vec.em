@@ -1,5 +1,5 @@
 use alloc::{list, Vec};
-use drops::{counted, Counted};
+use drop::{counted, Counted};
 use core::iter;
 
 #[test]

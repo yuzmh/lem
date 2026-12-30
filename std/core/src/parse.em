@@ -1,7 +1,7 @@
 // Values from texts.
 
 use mem::bits;
-use shortest::{power, product};
+use digits::{power, product};
 
 pub trait Parse {
     fn parse(text: &str) -> Option<Self>;

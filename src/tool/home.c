@@ -6,7 +6,7 @@
    The compiler has no part of LEM in it.  `core`, `alloc` and what else is
    standard are casks, each in a folder:
 
-   1. the one that `cask.lem` names, with `core = ...` under `[depend]`,
+   1. the one that `cask.lem` names, with `core = ...` under `[dep]`,
    2. `std/core` beside the compiler, or in `share/lem` of its installation,
    3. `~/.lemlang/VERSION/core`, for which LEM_HOME can name another folder.
 
@@ -130,9 +130,8 @@ addnamed (const char *name)
         return false;
 
     const char *folder = print ("%s/%s", stdfolder (), name);
-    cask_t p = readcask (folder);
 
-    rootadd (name, print ("%s/src", folder), p.feats);
+    rootadd (name, joined (folder, "src"), readcask (folder)->feats);
 
     return true;
 }
@@ -160,7 +159,6 @@ addcore (const cask_t *p, bool isnew)
 
     const char *folder
         = d ? folderof (d, p->folder, isnew) : print ("%s/core", stdfolder ());
-    cask_t core = readcask (folder);
 
-    coreadd (print ("%s/src", folder), core.feats);
+    coreadd (joined (folder, "src"), readcask (folder)->feats);
 }

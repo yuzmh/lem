@@ -159,7 +159,7 @@ impl Debug for f32 {
     fn debug<W: Write>(&self, to: &mut W) {
         let x = bits::<u32>(*self);
         let mut text = [0u8; 32];
-        let n = shortest::write(
+        let n = digits::write(
             x as u64 & 0x7fffff,
             x >> 23 & 0xff,
             x >> 31 != 0,
@@ -176,7 +176,7 @@ impl Debug for f64 {
         let x = bits::<u64>(*self);
         let mut text = [0u8; 32];
         let exponent = (x >> 52) as u32 & 0x7ff;
-        let n = shortest::write(x & 0xfffffffffffff, exponent, x >> 63 != 0, 52, &mut text);
+        let n = digits::write(x & 0xfffffffffffff, exponent, x >> 63 != 0, 52, &mut text);
 
         to.write(&text[..n]);
     }

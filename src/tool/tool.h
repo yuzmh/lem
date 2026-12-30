@@ -11,7 +11,8 @@
 /* A cask that this one needs.  */
 struct depend
 {
-    const char *name, *from; /* A folder, or the address of a repository.  */
+    const char *name;
+    const char *from; /* A folder, `work`, or the address of a repository.  */
     const char *want; /* A tag, a branch or a commit, for a repository. */
     uint32_t pos;
 };
@@ -32,21 +33,26 @@ struct goal
     struct machine machine;
 };
 
+typedef struct cask cask_t;
+
 /* What a file cask.lem says.  */
 struct cask
 {
     const char *folder;
-    const char *name, *version;
-    int level; /* Of `run` and `test`, or -1.  */
+    const char *name, *version; /* The name is NULL if there is only [work].  */
+    int level;                  /* Of `run` and `test`, or -1.  */
     nums_t libraries;
     feats_t feats;
     vec (struct depend) depends;
     const char *target; /* The one to build for, or NULL.  */
     vec (struct goal) goals;
     struct profile profiles[l_max + 1];
-};
 
-typedef struct cask cask_t;
+    /* The workspace that this belongs to, which can be itself, or NULL.  */
+    const cask_t *work;
+    vec (const char *) members; /* The folders of its casks.  */
+    const char *common;         /* The version that these can take.  */
+};
 
 /* The folder for all that can be made again, and the one for programs.  */
 #define hidden ".lem"
@@ -63,8 +69,34 @@ int oneof (const char *text, const char *const *names, int n);
 bool setmachine (struct machine *x, const char *key, const char *value,
                  uint32_t pos);
 
-/* Return the file cask.lem in FOLDER.  */
-cask_t readcask (const char *folder);
+/* Return the file cask.lem in FOLDER, with what its workspace says.  */
+const cask_t *readcask (const char *folder);
+
+/* Read that file for the first time.  W is its workspace, or NULL.  */
+const cask_t *parsecask (const char *folder, const cask_t *w);
+
+/* Return PATH as seen from FOLDER, without steps back where there are none.  */
+const char *joined (const char *folder, const char *path);
+
+/* Return whether TEXT can be the name of a cask.  */
+bool isname (const char *text);
+
+/* Go to the folder of the workspace, or of the cask, that the current folder
+   belongs to.  Return the cask of the current folder, or NULL if there is
+   none.  */
+const cask_t *findwork (void);
+
+/* Return PATH, which somebody named before `findwork`.  */
+const char *fromuser (const char *path);
+
+/* Go back to where `findwork` was called.  */
+void goback (void);
+
+/* Return the cask NAME of the workspace W, or NULL.  */
+const cask_t *caskof (const cask_t *w, const char *name);
+
+/* Make sure that the workspace W has the new cask at the full path FOLDER.  */
+void joinwork (const cask_t *w, const char *folder);
 
 /* Add all casks that P needs, and those that these need.  With ISNEW, the
    newest commits are taken, and not those of cask.lock.  */
@@ -85,15 +117,23 @@ void addcore (const cask_t *p, bool isnew);
 /* Return the folder of D, which the cask in FOLDER needs.  */
 const char *folderof (const struct depend *d, const char *folder, bool isnew);
 
-/* Read and write cask.lock.  */
+/* Find the newest commits of all that P and the casks of its workspace need. */
+void updateall (const cask_t *p);
+
+/* Read and write cask.lock.  With ISALL, what nobody asked for goes away.  */
 void openlock (void);
-void closelock (void);
+void closelock (bool isall);
 
 /* Print the casks that P needs, each behind the one that needs it.  */
 void printtree (const cask_t *p, int depth);
 
-/* Make a cask called NAME in FOLDER.  */
-void newcask (const char *folder, const char *name, bool islibrary);
+/* Make a cask called NAME in FOLDER, which belongs to a workspace with
+   ISMEMBER.  */
+void newcask (const char *folder, const char *name, bool islibrary,
+              bool ismember);
+
+/* Make a workspace in FOLDER.  */
+void newwork (const char *folder);
 
 /* Return whether the build at PATH is there, and nothing that it was made of
    has changed.  SAVESTATE remembers the files of this build.  */
@@ -110,10 +150,9 @@ int addrunner (char **args);
 bool runtests (const char *path, const nums_t *tests);
 bool runbenches (const char *path, const nums_t *benches);
 
-/* Read the files in FOLDER, which is `test` or `bench`.  They know the cask
-   ROOT as NAME.  */
-void loadmore (const char *folder, const char *name, decl_t root,
-               feats_t feats);
+/* Read the files in the folder KIND of the cask P, which is `test` or `bench`.
+   They know the cask as ROOT.  */
+void loadmore (const cask_t *p, const char *kind, decl_t root);
 
 /* Check all declarations that are there, and return the functions that the
    program begins with.  */

@@ -9,13 +9,14 @@
 #include <string.h>
 
 void
-loadmore (const char *folder, const char *name, decl_t root, feats_t feats)
+loadmore (const cask_t *p, const char *kind, decl_t root)
 {
     struct dirent **files;
+    const char *folder = joined (p->folder, kind);
     int n = scandir (folder, &files, NULL, alphasort);
 
     push (&probes, folder);
-    rootname (name, root);
+    rootname (p->name, root);
 
     for (int i = 0; i < n; i++)
     {
@@ -23,9 +24,9 @@ loadmore (const char *folder, const char *name, decl_t root, feats_t feats)
 
         if (dot && dot != files[i]->d_name && !strcmp (dot, ".em"))
             load (print ("%s/%s", folder, files[i]->d_name),
-                  print ("%s/%.*s", folder, (int)(dot - files[i]->d_name),
+                  print ("%s/%.*s", kind, (int)(dot - files[i]->d_name),
                          files[i]->d_name),
-                  feats, false);
+                  p->feats, false);
 
         free (files[i]);
     }

@@ -78,13 +78,13 @@ compare (const void *a, const void *b)
 }
 
 void
-closelock (void)
+closelock (bool isall)
 {
     char *text = "# lem writes this file.\n";
     uint32_t n = 0;
 
     for (uint32_t i = 0; i < locks.n; i++)
-        ischanged |= !locks.at[i].isused;
+        ischanged |= isall && !locks.at[i].isused;
 
     if (!ischanged)
         return;
@@ -95,7 +95,7 @@ closelock (void)
     {
         const struct lock *l = locks.at + i;
 
-        if (!l->isused)
+        if (isall && !l->isused)
             continue;
 
         text = print ("%s%s %s %s %s\n", text, l->name, l->from, l->want,

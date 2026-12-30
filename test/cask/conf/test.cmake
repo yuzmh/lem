@@ -1,0 +1,27 @@
+# Mistakes in `cask.lem`, and what it forbids.
+function(refused text what)
+  file(WRITE "${WORK}/cask.lem" "${text}")
+  lem(. 1 check)
+  expect("${what}")
+endfunction()
+
+set(APP "[cask]\nname = app\n")
+
+refused("name = app\n" "before the first section")
+refused("[cask]\nname = 1x\n" "small letters")
+refused("[cask]\nversion = 1\n" "needs a `name`")
+refused("${APP}nam = x\n" "no key `nam`")
+refused("${APP}version\n" "key = value")
+refused("${APP}version = work\n" "no `version`")
+refused("${APP}[what]\n" "no section")
+refused("${APP}[dep what]\n" "[dep]")
+refused("${APP}[profile]\n" "[profile NAME]")
+refused("${APP}[profile much]\n" "no profile")
+refused("${APP}[profile fast]\nlto = much\n" "thin")
+refused("${APP}[feat]\nenable = f17\n" "no feature")
+refused("${APP}[feat]\nforbid = mem\n" "forbidden")
+refused("${APP}[feat]\nforbid = mem\nenable = mem\n" "enabled and forbidden")
+refused("${APP}[dep]\njson = work\n" "no workspace")
+
+lem(. 1 nothing)
+lem(. 1 build --release)

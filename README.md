@@ -51,7 +51,7 @@ This is version 0.2. The language is not stable yet, and all of it may change. T
 functions for files, threads or the network so far. The [changes](CHANGELOG.md) of each version are
 listed.
 
-[Installation](#installation) | [Quick start](doc/start.md) | [Language](doc/language/index.md) |
+[Installation](#installation) | [Quick start](doc/start.md) | [Language](doc/lang/index.md) |
 [The command](doc/tool/index.md)
 
 ## Ownership without lifetimes
@@ -139,7 +139,7 @@ fn counts() {
 }
 ```
 
-[Macros and derives](doc/language/macros.md) writes a larger one step by step.
+[Macros and derives](doc/lang/macro.md) writes a larger one step by step.
 
 ## Functions that wait
 
@@ -168,7 +168,7 @@ fn sums() {
 ## Memory that you control
 
 `core` takes no memory. `alloc` has `Vec`, `String`, `Box`, `Rc` and `Arena`, and a program can
-replace the [allocator](doc/language/alloc.md#your-own-allocator) of all of them:
+replace the [allocator](doc/lang/alloc.md#your-own-allocator) of all of them:
 
 ```rust
 use alloc::{format, list};
@@ -183,9 +183,9 @@ fn grows() {
 ```
 
 The compiler knows no name of these casks, so you can [replace
-`core`](doc/language/core.md#a-core-of-your-own), too. There also are
-[atomics](doc/language/atomics.md), [assembly](doc/language/assembly.md) and calls [from and to
-C](doc/language/ffi.md).
+`core`](doc/lang/core.md#a-core-of-your-own), too. There also are
+[atomics](doc/lang/atomic.md), [assembly](doc/lang/asm.md) and calls [from and to
+C](doc/lang/ffi.md).
 
 ## Speed
 
@@ -226,7 +226,7 @@ instructions there.
 |            |                                                                                                 |
 | ---------- | ----------------------------------------------------------------------------------------------- |
 | Compiler   | Linux                                                                                           |
-| Systems    | all that LLVM knows, and none; see [Targets](doc/tool/targets.md) for what is linked and tested |
+| Systems    | all that LLVM knows, and none; see [Targets](doc/tool/target.md) for what is linked and tested |
 | Processors | all of LLVM that are not for graphics                                                           |
 | Integers   | 8 to 128 bits, with and without a sign                                                          |
 | Floats     | `f32` and `f64`; `f16`, `f80` and `f128` when they are enabled                                  |
@@ -249,7 +249,7 @@ no cask: `lem run file.em`.
 ## Contributing
 
 See [Contributing](CONTRIBUTING.md) for the tests and the rules, and [How it
-works](doc/how/pipeline.md) for the stages of the compiler.
+works](doc/how/stages.md) for the stages of the compiler.
 
 ## License
 

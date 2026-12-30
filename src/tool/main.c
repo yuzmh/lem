@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 struct options options;
@@ -20,16 +21,16 @@ static const struct command
 {
     const char *name, *usage, *what, *flags;
 } commands[] = {
-    { "new", "NAME", "make a cask", "lq" },
-    { "init", "", "make a cask in this folder", "lq" },
-    { "build", "[FILE]", "build a cask, or one file", "oplaiusbdgjctvqwnxr" },
+    { "new", "NAME", "make a cask", "lwq" },
+    { "init", "", "make a cask in this folder", "lwq" },
+    { "build", "[FILE]", "build a cask, or one file", "koplaiusbdgjctvqwnxr" },
     { "run", "[FILE] [-- ARGUMENTS]", "build and run it",
-      "oplaiusbdgjctvqwnxre" },
-    { "check", "[FILE]", "only look for errors", "aiusdjctvqwmnx" },
+      "koplaiusbdgjctvqwnxre" },
+    { "check", "[FILE]", "only look for errors", "kaiusdjctvqwmnx" },
     { "test", "[FILE]", "run the functions with #[test]",
-      "olaiusbdgjctvqwfnxre" },
+      "kolaiusbdgjctvqwfnxre" },
     { "bench", "[FILE]", "measure the functions with #[bench]",
-      "olaiusdgjctvqwfnxre" },
+      "kolaiusdgjctvqwfnxre" },
     { "clean", "", "remove " outside " and " hidden, "q" },
     { "update", "", "take the newest versions of casks from Git", "q" },
     { "tree", "", "show the casks that this one needs", "q" },
@@ -46,6 +47,7 @@ static const struct flag
     char letter;
     const char *usage, *what;
 } flags[] = {
+    { 'k', "-k NAME", "only this cask of the workspace" },
     { 'o', "-o:PROFILE", "none, min, size, fast or max" },
     { 'p', "-p PATH", "where the result goes" },
     { 'l', "-l:LTO", "none, thin or full: what the linker optimizes" },
@@ -77,6 +79,10 @@ static struct
 {
     const struct command *command;
     const char *file, *filter, *path, *target;
+    const char *only;   /* The cask that -k names.  */
+    const cask_t *cask; /* The one to work on, or NULL for a file.  */
+    bool isone;         /* It is the only one.  */
+    double start;
     struct machine machine;
     char **rest; /* The arguments for the program.  */
     int level, lto, output;
@@ -95,6 +101,7 @@ is (const char *name)
 static void
 runprogram (const char *path)
 {
+    char full[4096];
     size_t n = 0;
 
     while (p.rest && p.rest[n])
@@ -107,7 +114,8 @@ runprogram (const char *path)
 
     int k = addrunner (args);
 
-    args[k] = strchr (path, '/') ? (char *)path : print ("./%s", path);
+    args[k] = realpath (path, full) ? full : (char *)path;
+    goback ();
 
     if (n)
         memcpy (args + k + 1, p.rest, n * sizeof *args);
@@ -284,13 +292,11 @@ compile (void *data)
 {
     (void)data;
 
-    double start = now ();
+    double start = p.start;
     bool ischeck = is ("check");
+    const cask_t *cask = p.cask;
     const char *main, *name;
     trap_t t;
-
-    options.run = is ("test") ? run_test : is ("bench") ? run_bench : run_main;
-    startall ();
 
     if (!trapped (&t))
     {
@@ -299,9 +305,8 @@ compile (void *data)
     }
 
     feats_t feats = { f_default, 0, u_warn };
-    cask_t cask = { 0 };
 
-    if (p.file)
+    if (!cask)
     {
         const char *slash = strrchr (p.file, '/');
         const char *last = slash ? slash + 1 : p.file,
@@ -316,18 +321,17 @@ compile (void *data)
     }
     else
     {
-        cask = readcask (".");
-        main = "src/main.em";
-        name = cask.name;
-        feats = cask.feats;
+        main = joined (cask->folder, "src/main.em");
+        name = cask->name;
+        feats = cask->feats;
 
         if (access (main, R_OK))
         {
-            main = "src/lib.em";
+            main = joined (cask->folder, "src/lib.em");
             p.islibrary = is ("build");
         }
 
-        setoptions (&cask);
+        setoptions (cask);
     }
 
     cacheopen (hidden);
@@ -350,25 +354,25 @@ compile (void *data)
             return NULL;
         }
 
-    if (!p.file)
+    if (cask)
         openlock ();
 
-    addcore (p.file ? NULL : &cask, false);
+    addcore (cask, false);
 
-    if (!p.file)
+    if (cask)
     {
-        adddepends (&cask, false);
-        closelock ();
+        adddepends (cask, false);
+        closelock (!cask->work);
     }
 
     double ready = now ();
-    decl_t root = load (main, NULL, feats, !p.file);
+    decl_t root = load (main, NULL, feats, cask);
 
-    if (!p.file && (ischeck || options.run == run_test))
-        loadmore ("test", name, root, feats);
+    if (cask && (ischeck || options.run == run_test))
+        loadmore (cask, "test", root);
 
-    if (!p.file && (ischeck || options.run == run_bench))
-        loadmore ("bench", name, root, feats);
+    if (cask && (ischeck || options.run == run_bench))
+        loadmore (cask, "bench", root);
 
     double read = now ();
     nums_t roots = checkall (root, p.filter);
@@ -393,6 +397,7 @@ compile (void *data)
 
     if (!ischeck && !errors)
     {
+        static const nums_t none;
         bool ismain
             = roots.n
               && !strcmp (textof (D (F (roots.at[0])->decl)->name), "main");
@@ -408,10 +413,14 @@ compile (void *data)
             && target.haslibc)
             die ("%s has no function `main`", main);
 
+        /* Its code is in the programs that use it.  */
+        if (p.islibrary && !p.isone && !roots.n)
+            return NULL;
+
         if (options.output != out_exe && !roots.n)
             die ("%s exports nothing; write #[export] before a function", main);
 
-        if (!build (roots.at, roots.n, path, &cask.libraries))
+        if (!build (roots.at, roots.n, path, cask ? &cask->libraries : &none))
             p.status = 1;
         else if (options.run == run_main && options.output < out_asm)
             savestate (path);
@@ -436,9 +445,22 @@ compile (void *data)
 
     if (errors)
         p.status = 1;
-    else if (p.status || ischeck)
+
+    if (p.status || ischeck)
         return NULL;
-    else if (options.run == run_test)
+
+    /* Tests find their files beside the cask.  */
+    char full[4096];
+
+    if (cask && options.run != run_main && realpath (path, full))
+    {
+        path = full;
+
+        if (chdir (cask->folder))
+            die ("cannot go to %s", cask->folder);
+    }
+
+    if (options.run == run_test)
         p.status = runtests (path, &roots);
     else if (options.run == run_bench)
         p.status = runbenches (path, &roots);
@@ -483,12 +505,15 @@ help (const struct command *c)
     for (size_t i = 0; i < countin (flags); i++)
         if (strchr (c->flags, flags[i].letter))
         {
-            bool islib
-                = flags[i].letter == 'l'
-                  && (!strcmp (c->name, "new") || !strcmp (c->name, "init"));
+            bool isnew = !strcmp (c->name, "new") || !strcmp (c->name, "init");
+            const char *other = !isnew                   ? NULL
+                                : flags[i].letter == 'l' ? "make a library"
+                                : flags[i].letter == 'w' ? "make a workspace"
+                                                         : NULL;
 
-            printf ("  %-16s%s\n", islib ? "-l" : flags[i].usage,
-                    islib ? "make a library" : flags[i].what);
+            printf ("  %-16s%s\n",
+                    other ? print ("-%c", flags[i].letter) : flags[i].usage,
+                    other ? other : flags[i].what);
         }
 
     if (!strchr (c->flags, 's'))
@@ -618,6 +643,9 @@ readflags (int argc, char **argv)
             else
                 p.lto = choice (x, value, ltos, 3);
             break;
+        case 'k':
+            p.only = value;
+            break;
         case 'x':
             p.target = value;
             break;
@@ -696,6 +724,188 @@ readflags (int argc, char **argv)
     }
 }
 
+/* Do what the command asks for with `p.cask`, and return the status.  */
+static int
+work (void)
+{
+    /* Trees can be deep, and each level of a tree is a call.  */
+    pthread_t thread;
+    pthread_attr_t how;
+
+    pthread_attr_init (&how);
+    pthread_attr_setstacksize (&how, (size_t)512 << 20);
+
+    if (pthread_create (&thread, &how, compile, NULL))
+        die ("cannot start a thread");
+
+    pthread_join (thread, NULL);
+
+    return p.status;
+}
+
+typedef vec (const cask_t *) casks_t;
+
+/* Return the casks that the command is for, from HERE: this one, or all if this
+   is the workspace.  */
+static casks_t
+choose (const cask_t *here)
+{
+    const cask_t *w = here->work;
+    casks_t all = { 0 };
+
+    if (p.only)
+    {
+        const cask_t *x = w                              ? caskof (w, p.only)
+                          : !strcmp (here->name, p.only) ? here
+                                                         : NULL;
+
+        if (!x)
+            die ("there is no cask `%s` here", p.only);
+
+        push (&all, x);
+
+        return all;
+    }
+
+    if (here->name)
+        push (&all, here);
+
+    if (here != w)
+        return all;
+
+    for (uint32_t i = 0; i < w->members.n; i++)
+    {
+        const cask_t *x = readcask (w->members.at[i]);
+
+        /* Two of one name would write the same program.  */
+        caskof (w, x->name);
+        push (&all, x);
+    }
+
+    if (!is ("run") || all.n < 2)
+        return all;
+
+    /* One of them can be run, if only one has a program.  */
+    casks_t programs = { 0 };
+    char *names = "";
+
+    for (uint32_t i = 0; i < all.n; i++)
+        if (!access (joined (all.at[i]->folder, "src/main.em"), R_OK))
+        {
+            push (&programs, all.at[i]);
+            names
+                = print ("%s%s%s", names, *names ? ", " : "", all.at[i]->name);
+        }
+
+    if (programs.n > 1)
+        die ("-k names the cask to run: %s", names);
+
+    return programs;
+}
+
+/* Do what the command asks for, from the cask HERE, and return the status.  */
+static int
+workall (const cask_t *here)
+{
+    trap_t t;
+
+    if (!trapped (&t))
+        return 1;
+
+    casks_t all = choose (here);
+    int bad = 0;
+
+    if (!all.n)
+        die ("there is no cask for this; `lem new NAME` makes one");
+
+    p.path = fromuser (p.path);
+    options.root = fromuser (options.root);
+    p.machine.script = fromuser (p.machine.script);
+    p.isone = all.n == 1;
+    untrap (&t);
+
+    if (p.isone)
+    {
+        p.cask = all.at[0];
+
+        return work ();
+    }
+
+    if (p.path)
+        die ("-p is for one cask, which -k can name");
+
+    /* A process compiles one program, so each cask gets a new one.  */
+    for (uint32_t i = 0; i < all.n; i++)
+    {
+        int status;
+
+        if (options.run != run_main && !options.isquiet)
+            printf ("%s%s:\n", i ? "\n" : "", all.at[i]->name);
+
+        fflush (NULL);
+
+        pid_t pid = fork ();
+
+        if (pid < 0)
+            die ("cannot start a process");
+
+        if (!pid)
+        {
+            p.cask = all.at[i];
+            p.start = now ();
+            exit (work ());
+        }
+
+        waitpid (pid, &status, 0);
+        bad |= !WIFEXITED (status) || WEXITSTATUS (status);
+    }
+
+    return bad;
+}
+
+/* Print all casks that those of HERE need.  */
+static void
+showtree (const cask_t *here)
+{
+    if (here->name)
+        printtree (here, 0);
+
+    for (uint32_t i = 0; here->work == here && i < here->members.n; i++)
+        printtree (readcask (here->members.at[i]), 0);
+}
+
+/* Make what `lem new` or `lem init` asks for.  */
+static void
+makecask (void)
+{
+    char path[4096];
+    bool iswork = options.isstrict;
+
+    if (is ("new") && !p.file)
+        die ("`lem new` needs a name");
+
+    if (!getcwd (path, sizeof path))
+        die ("cannot find this folder");
+
+    const char *folder = is ("init") ? "." : p.file;
+    const char *name = strrchr (is ("init") ? path : p.file, '/');
+
+    name = name ? name + 1 : p.file;
+
+    if (iswork)
+        return newwork (folder);
+
+    /* A cask in the folder of a workspace belongs to it.  */
+    const cask_t *here = is ("init") ? NULL : findwork ();
+    const cask_t *w = here ? here->work : NULL;
+
+    goback ();
+    newcask (folder, name, p.islibrary, w);
+
+    if (w && realpath (folder, path))
+        joinwork (findwork ()->work, path);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -723,67 +933,42 @@ main (int argc, char **argv)
     if (is ("version"))
         return puts ("lem " LEM_VERSION), 0;
 
-    if (is ("new"))
-    {
-        if (!p.file)
-            die ("`lem new` needs a name");
+    options.run = is ("test") ? run_test : is ("bench") ? run_bench : run_main;
 
-        const char *slash = strrchr (p.file, '/');
+    trap_t t;
 
-        newcask (p.file, slash ? slash + 1 : p.file, p.islibrary);
+    if (!trapped (&t))
+        return 1;
 
-        return 0;
-    }
+    p.start = now ();
+    startall ();
 
-    if (is ("init"))
-    {
-        char path[4096];
+    if (is ("new") || is ("init"))
+        return makecask (), 0;
 
-        if (!getcwd (path, sizeof path))
-            die ("cannot find this folder");
-
-        newcask (".", strrchr (path, '/') + 1, p.islibrary);
-
-        return 0;
-    }
+    const cask_t *here = p.file ? NULL : findwork ();
 
     if (is ("clean"))
         return !removefolder (outside) | !removefolder (hidden);
 
+    if (!p.file && !here)
+        die ("there is no cask.lem; `lem init` makes one");
+
     if (is ("update") || is ("tree"))
     {
-        trap_t t;
-
-        if (!trapped (&t))
-            return 1;
-
-        startall ();
-
-        cask_t x = readcask (".");
-
         openlock ();
 
-        if (is ("tree"))
-            printtree (&x, 0);
+        if (is ("update"))
+            updateall (here);
         else
-            adddepends (&x, true);
+            showtree (here);
 
-        closelock ();
+        closelock (is ("update") || !here->work);
 
         return errors != 0;
     }
 
-    /* Trees can be deep, and each level of a tree is a call.  */
-    pthread_t thread;
-    pthread_attr_t how;
+    untrap (&t);
 
-    pthread_attr_init (&how);
-    pthread_attr_setstacksize (&how, (size_t)512 << 20);
-
-    if (pthread_create (&thread, &how, compile, NULL))
-        die ("cannot start a thread");
-
-    pthread_join (thread, NULL);
-
-    return p.status;
+    return here ? workall (here) : work ();
 }

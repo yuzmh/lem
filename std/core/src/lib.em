@@ -22,4 +22,4 @@ pub use result::Result;
 pub use check::{dbg, differ, same};
 
 #[when(libc)]
-pub use output::{eprint, eprintln, print, println};
+pub use out::{eprint, eprintln, print, println};

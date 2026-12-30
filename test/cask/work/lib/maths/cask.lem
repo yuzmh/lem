@@ -1,0 +1,6 @@
+[cask]
+name = maths
+version = work
+
+[dep]
+words = ../words

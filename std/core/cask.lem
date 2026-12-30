@@ -1,4 +1,7 @@
 # What each program has without a `use`. It needs nothing but the compiler.
+[cask]
 name = core
 version = 0.2.0
+
+[feat]
 enable = f16 f80 f128

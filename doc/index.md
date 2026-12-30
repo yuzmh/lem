@@ -36,7 +36,7 @@ fn works() {
 The [quick start](start.md) explains this step by step.
 
 This is version 0.2. The language is not stable yet, and all of it may still change. A program has
-the cask [`core`](language/core.md), and [`alloc`](language/alloc.md) for lists and texts. There are
+the cask [`core`](lang/core.md), and [`alloc`](lang/alloc.md) for lists and texts. There are
 no functions for files, threads or the network yet; take them from C.
 
 ## Where to go next
@@ -45,11 +45,11 @@ no functions for files, threads or the network yet; take them from C.
 | -------------------------------------- | ------------------------------------------- |
 | install LEM                            | [Install](install.md)                       |
 | see the main features in ten minutes   | [Quick start](start.md)                     |
-| learn the language                     | [Language guide](language/index.md)         |
-| copy a complete program                | [Cookbook](language/cookbook.md)            |
-| look up a word, a type or an attribute | [Language reference](language/reference.md) |
+| learn the language                     | [Language guide](lang/index.md)         |
+| copy a complete program                | [Cookbook](lang/cook.md)            |
+| look up a word, a type or an attribute | [Language reference](lang/ref.md) |
 | know the command `lem`                 | [The command](tool/index.md)                |
-| build for another computer             | [Targets](tool/targets.md)                  |
-| write your own derive                  | [Macros and derives](language/macros.md)    |
-| know what happens to a program         | [How it works](how/pipeline.md)             |
+| build for another computer             | [Targets](tool/target.md)                  |
+| write your own derive                  | [Macros and derives](lang/macro.md)    |
+| know what happens to a program         | [How it works](how/stages.md)             |
 | know what LEM cannot do                | [Limits and FAQ](faq.md)                    |

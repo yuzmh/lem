@@ -1,3 +1,0 @@
-name = app
-[depend]
-maths = ../maths  # near

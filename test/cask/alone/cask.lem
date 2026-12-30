@@ -1,3 +1,5 @@
+[cask]
 name = alone
-[depend]
+
+[dep]
 core = none

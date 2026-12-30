@@ -59,7 +59,7 @@ fn too_large() {
 ```
 
 `w * h` stops the program if the result does not fit into a `u32`, in all builds. So the second test
-expects a _panic_, which is such an end. More in [Tests](tool/tests.md).
+expects a _panic_, which is such an end. More in [Tests](tool/test.md).
 
 ## Values
 
@@ -97,8 +97,8 @@ fn values() {
 }
 ```
 
-A `match` covers all variants, or is an error. More in [Values and types](language/values.md),
-[Structs and enums](language/structs.md) and [Patterns](language/patterns.md).
+A `match` covers all variants, or is an error. More in [Values and types](lang/value.md),
+[Structs and enums](lang/struct.md) and [Patterns](lang/match.md).
 
 ## Ownership
 
@@ -122,7 +122,7 @@ fn borrowed() {
 }
 ```
 
-A reference that would outlive its value is an error. More in [Ownership](language/ownership.md).
+A reference that would outlive its value is an error. More in [Ownership](lang/own.md).
 
 ## Conditions
 
@@ -148,7 +148,7 @@ fn conditions() {
 ```
 
 `#[no_panic]` asks for a proof of all of them. Here, 100 is not 0, and `*%` cannot fail. More in
-[Conditions](language/conditions.md).
+[Conditions](lang/cond.md).
 
 ## Any type
 
@@ -185,7 +185,7 @@ fn generic() {
 ```
 
 `|x| x + step` is a _closure_: a function that uses what is around it. More in [Generics and
-traits](language/generics.md) and [Functions and closures](language/functions.md).
+traits](lang/generic.md) and [Functions and closures](lang/fn.md).
 
 ## Code that writes code
 
@@ -212,7 +212,7 @@ fn made() {
 ```
 
 `derive` calls macros as well, and you can write your own. More in [Macros and
-derives](language/macros.md).
+derives](lang/macro.md).
 
 ## Values one after another
 
@@ -237,7 +237,7 @@ fn sums() {
 }
 ```
 
-It takes no memory from the heap. More in [Generators and tasks](language/generators.md).
+It takes no memory from the heap. More in [Generators and tasks](lang/gen.md).
 
 ## Memory from the heap
 
@@ -259,7 +259,7 @@ fn heap() {
 }
 ```
 
-More in [Memory from the heap](language/alloc.md).
+More in [Memory from the heap](lang/alloc.md).
 
 ## C
 
@@ -281,7 +281,7 @@ fn calls() {
 }
 ```
 
-More in [C and other languages](language/ffi.md).
+More in [C and other languages](lang/ffi.md).
 
 ## Look inside
 
@@ -292,4 +292,4 @@ lem build -b:asm    # the machine code
 lem build -x linux/aarch64 -r FOLDER        # for another computer
 ```
 
-More in [Debugging](tool/debug.md) and [Performance](tool/performance.md).
+More in [Debugging](tool/debug.md) and [Performance](tool/perf.md).

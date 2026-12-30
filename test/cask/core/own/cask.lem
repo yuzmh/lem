@@ -1,3 +1,5 @@
+[cask]
 name = own
-[depend]
+
+[dep]
 core = ../mine

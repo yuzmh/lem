@@ -4,7 +4,7 @@
 // static with `#[global]`, which the program can replace with its own.
 
 pub use arena::Arena;
-pub use boxed::Box;
+pub use box::Box;
 pub use free::Heap;
 pub use heap::Alloc;
 pub use rc::Rc;

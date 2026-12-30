@@ -1,0 +1,7 @@
+[cask]
+name = app
+version = work
+
+[dep]
+maths = work
+words = work

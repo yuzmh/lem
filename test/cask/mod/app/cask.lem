@@ -1,0 +1,5 @@
+[cask]
+name = app
+
+[dep]
+maths = ../maths  # near

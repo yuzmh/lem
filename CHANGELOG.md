@@ -16,16 +16,16 @@ This will be version 0.2.0.
 - `atomic<T>` with all orders, and `asm!`, also with registers that the compiler chooses.
 - Macros for items, attributes and derives. `quote` takes `${ ... }`, and a macro can look into an
   item. Patterns can be arguments.
-- The [cask `core`](doc/language/core.md), which is always there, with texts, numbers, slices,
+- The [cask `core`](doc/lang/core.md), which is always there, with texts, numbers, slices,
   sorting and printing. Attributes tell the compiler what its items are for, so it can be replaced.
-- The [cask `alloc`](doc/language/alloc.md), with `Vec`, `String`, `Box`, `Rc` and `Arena`. It uses
+- The [cask `alloc`](doc/lang/alloc.md), with `Vec`, `String`, `Box`, `Rc` and `Arena`. It uses
   `malloc`, or a `Heap` without a system, and a program can replace either.
 - Constants that cannot be copied can fill an array: `[ZERO; 4]`.
-- [Targets](doc/tool/targets.md) for all processors of LLVM, named as `linux/aarch64-musl`, with
+- [Targets](doc/tool/target.md) for all processors of LLVM, named as `linux/aarch64-musl`, with
   `-x`, `-r`, `-e` and `lem targets`. `-a`, `-i`, `-u` and `-s` say more of the machine, and
   `lem cpus` and `lem features` list what there is.
 - `#[when(...)]` for code that depends on the target, the profile or a value from the command line.
-- Attributes for layout, speed, linking and warnings. [Attributes](doc/language/attributes.md) has
+- Attributes for layout, speed, linking and warnings. [Attributes](doc/lang/attr.md) has
   all.
 - `use a::{self, b, c::{d, e as f}}`, also with `pub`.
 - Parts of slices without an end: `a[..2]`, `a[1..]` and `a[..]`.

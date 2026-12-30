@@ -57,43 +57,43 @@ nav:
   - Install: install.md
   - Quick start: start.md
   - Language:
-      - language/index.md
+      - lang/index.md
       - Basics:
-          - Values and types: language/values.md
-          - Ownership: language/ownership.md
-          - Structs and enums: language/structs.md
-          - Patterns: language/patterns.md
-          - Functions and closures: language/functions.md
-          - Generics and traits: language/generics.md
-          - Modules: language/modules.md
+          - Values and types: lang/value.md
+          - Ownership: lang/own.md
+          - Structs and enums: lang/struct.md
+          - Patterns: lang/match.md
+          - Functions and closures: lang/fn.md
+          - Generics and traits: lang/generic.md
+          - Modules: lang/mod.md
       - Safety:
-          - Conditions: language/conditions.md
-          - Effects and unsafe: language/effects.md
-          - Features: language/features.md
-          - Attributes: language/attributes.md
+          - Conditions: lang/cond.md
+          - Effects and unsafe: lang/effect.md
+          - Features: lang/feat.md
+          - Attributes: lang/attr.md
       - At compile time:
-          - Constants: language/constants.md
-          - Macros and derives: language/macros.md
+          - Constants: lang/const.md
+          - Macros and derives: lang/macro.md
       - Standard casks:
-          - The cask core: language/core.md
-          - Memory from the heap: language/alloc.md
+          - The cask core: lang/core.md
+          - Memory from the heap: lang/alloc.md
       - Hardware and systems:
-          - Generators and tasks: language/generators.md
-          - Atomics: language/atomics.md
-          - Assembly: language/assembly.md
-          - C and other languages: language/ffi.md
-      - Cookbook: language/cookbook.md
-      - Reference: language/reference.md
+          - Generators and tasks: lang/gen.md
+          - Atomics: lang/atomic.md
+          - Assembly: lang/asm.md
+          - C and other languages: lang/ffi.md
+      - Cookbook: lang/cook.md
+      - Reference: lang/ref.md
   - Tool:
       - tool/index.md
       - Casks: tool/cask.md
-      - Profiles: tool/profiles.md
-      - Targets: tool/targets.md
+      - Profiles: tool/prof.md
+      - Targets: tool/target.md
       - Cache: tool/cache.md
-      - Tests: tool/tests.md
+      - Tests: tool/test.md
       - Debugging: tool/debug.md
-      - Performance: tool/performance.md
+      - Performance: tool/perf.md
   - How it works:
-      - how/pipeline.md
-      - how/decisions.md
+      - how/stages.md
+      - how/why.md
   - Limits and FAQ: faq.md

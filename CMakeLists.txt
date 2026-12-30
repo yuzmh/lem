@@ -100,6 +100,6 @@ if(LEM_CLANG_FORMAT)
 endif()
 
 add_custom_target(bench
-  COMMAND Python::Interpreter "${PROJECT_SOURCE_DIR}/bench/compare.py"
+  COMMAND Python::Interpreter "${PROJECT_SOURCE_DIR}/bench/run.py"
           $<TARGET_FILE:lem>
   DEPENDS lem lemgen USES_TERMINAL VERBATIM)

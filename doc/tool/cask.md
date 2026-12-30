@@ -50,22 +50,22 @@ These stand before the first section:
 | ----------------------------- | ----------------------------------------------------- | --------------------- |
 | `name`                        | small letters, digits and `_`                         | an error              |
 | `version`                     | the version of the cask                               | `0.0.0`               |
-| `profile`                     | the [profile](profiles.md) of `run` and `test`        | `min`                 |
-| `target`                      | the [target](targets.md) to build for                 | this computer         |
+| `profile`                     | the [profile](prof.md) of `run` and `test`        | `min`                 |
+| `target`                      | the [target](target.md) to build for                 | this computer         |
 | `link`                        | [libraries](#libraries) of C                          | only that of C itself |
-| `enable`, `disable`, `forbid` | [features](../language/features.md) of the whole cask |                       |
+| `enable`, `disable`, `forbid` | [features](../lang/feat.md) of the whole cask |                       |
 
 ## Profiles
 
-A section with the name of a [profile](profiles.md) changes it for this cask:
+A section with the name of a [profile](prof.md) changes it for this cask:
 
 | Key     | Meaning                                                                                         |
 | ------- | ----------------------------------------------------------------------------------------------- |
 | `lto`   | `none`, `thin` or `full`, as `-l:`                                                              |
 | `debug` | `yes` or `no`: information for debuggers, as `-g`                                               |
-| others  | [settings of the machine](targets.md#settings-of-the-machine), such as `cpu`, `with` and `tune` |
+| others  | [settings of the machine](target.md#settings-of-the-machine), such as `cpu`, `with` and `tune` |
 
-`[target NAME]` does the same for a [target](targets.md#settings), with `root`, `run` and the same
+`[target NAME]` does the same for a [target](target.md#settings), with `root`, `run` and the same
 settings.
 
 ## Dependencies
@@ -95,7 +95,7 @@ Only what is `pub` can be used. Dependencies have dependencies, too, and `lem tr
 them. One name stands for one cask in the whole program, and casks cannot need each other in a
 circle. Each keeps its own features, and gets your profile.
 
-The [standard casks](../language/core.md) need no line. `core = ../mine` puts another one in the
+The [standard casks](../lang/core.md) need no line. `core = ../mine` puts another one in the
 place of `core`, and `core = none` leaves it out.
 
 ## cask.lock
@@ -112,4 +112,4 @@ writes it again. Later builds need no network, as the sources are in the [cache]
 ## Libraries
 
 `link = z m` links with `libz` and `libm`. The library for C is always linked where a system has
-one. [C and other languages](../language/ffi.md) shows how to call them.
+one. [C and other languages](../lang/ffi.md) shows how to call them.
