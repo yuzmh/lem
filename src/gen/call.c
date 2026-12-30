@@ -640,6 +640,11 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
         env_t e = envof (d, self, list);
         type_t t = resolve (N (itemof (x->c, 0))->b, &e);
 
+        /* Its conditions read the arguments when it is borrowed already.  */
+        if (attrof (D (d)->attrs, "pre"))
+            for (uint32_t i = first; i < count; i++)
+                v[i] = hold (v[i], pos);
+
         if (T (t)->kind == t_ref && placetype (object) != t)
         {
             if (T (t)->ismut)
@@ -754,6 +759,23 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
         val_t v[] = { p, n };
 
         return make (typeref (typeslice (T (p.t)->of), ismut), 0, v, 2, pos);
+    }
+
+    if (!strcmp (text, "text_of") && countof (args) == 1)
+    {
+        /* A text is a slice of bytes, and only its type changes.  */
+        val_t v = exprto (itemof (args, 0), typeref (typeslice (ty_u8), false));
+        type_t to = typeref (ty_str, false);
+        uint32_t l = temp (to, pos), dst = placeof (l);
+
+        needscap (bit (i_mem), "bytes as a text without a check", pos);
+
+        stmt_t *s = put (s_cast, pos);
+
+        s->dst = dst;
+        s->a = v.o;
+
+        return (val_t){ opnd (v_move, placeof (l)), to };
     }
 
     if (!strcmp (text, "tag") && countof (args) == 1 && !countof (types_))

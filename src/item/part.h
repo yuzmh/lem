@@ -20,6 +20,13 @@ decl_t adddecl (decl_t mod, node_t n, sym_t name);
 /* Return the first module of the program or the dependency around MOD.  */
 decl_t rootof (decl_t mod);
 
+/* Return what NAME means at the beginning of a path in MOD: a cask, or
+   something in the first module around MOD.  */
+decl_t beginof (sym_t name, decl_t mod, uint32_t pos);
+
+/* Return D, or the static of the program in place of one with `global`.  */
+decl_t currentof (decl_t d);
+
 /* Return whether NAME is an attribute of LEM.  */
 bool isattr (sym_t name);
 

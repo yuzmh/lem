@@ -21,6 +21,10 @@ pub const fn slice_of<T>(at: *const T, n: usize) -> &[T];
 #[native]
 pub const fn slice_mut<T>(at: *mut T, n: usize) -> &mut [T];
 
+// Bytes that are UTF-8 as a text. Needs `unsafe(mem)`, and `utf8::check` is the safe way.
+#[native]
+pub const fn text_of(bytes: &[u8]) -> &str;
+
 // A number or a pointer whose bytes are zeros. Needs `unsafe(mem)`.
 #[native]
 pub const fn zero<T>() -> T;

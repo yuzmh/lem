@@ -1,35 +1,5 @@
 // UTF-8, and what texts can do. Positions count bytes.
 
-// The bytes as a text, without a check that they are UTF-8. A text is a slice of bytes with
-// another type, so the two words are the same.
-fn unchecked(bytes: &[u8]) -> &str {
-    let at = bytes as *const u8 as usize;
-    let parts = Parts {
-        at,
-        length: bytes.len(),
-    };
-    let as_text = &parts as *const Parts as usize as *const &str;
-    let held = Held {
-        text: #[unsafe(mem)]
-        as_text.read(),
-        from: bytes,
-    };
-
-    held.text
-}
-
-#[repr(c)]
-struct Parts {
-    at: usize,
-    length: usize,
-}
-
-// Makes the borrow checker see that the text points into the bytes.
-struct Held {
-    text: &str,
-    from: &[u8],
-}
-
 // The bytes as a text, if they are UTF-8.
 pub fn check(bytes: &[u8]) -> Option<&str> {
     let mut at = 0usize;
@@ -40,7 +10,7 @@ pub fn check(bytes: &[u8]) -> Option<&str> {
         at += size;
     }
 
-    Some(unchecked(bytes))
+    Some(#[unsafe(mem)] text_of(bytes))
 }
 
 // The character that begins at `at`, and how many bytes it takes. `None` if the bytes there are
@@ -117,7 +87,8 @@ pub fn encode(c: u32, to: &mut [u8; 4]) -> &str {
         }
     }
 
-    unchecked(&to[0..size])
+    #[unsafe(mem)]
+    text_of(&to[0..size])
 }
 
 impl str {
@@ -134,7 +105,8 @@ impl str {
     #[pre(from <= to && to <= self.len())]
     pub fn sub(&self, from: usize, to: usize) -> &str {
         assert!(self.isboundary(from) && self.isboundary(to));
-        unchecked(&self.bytes()[from..to])
+        #[unsafe(mem)]
+        text_of(&self.bytes()[from..to])
     }
 
     pub fn chars(&self) -> gen<u32> {

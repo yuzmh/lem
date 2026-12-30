@@ -17,11 +17,38 @@ trap_t *traps;
 /* More errors than this are only counted.  */
 #define mosterrors 20
 
+/* Whether what is told now was told before, as something generic can be wrong
+   for each of its types.  Its notes are left out as well.  */
+static bool isagain;
+
+/* Return whether an error or a warning is new.  */
+static bool
+isnew (uint32_t pos, const char *format, va_list args)
+{
+    static map_t told;
+    char text[1024];
+    va_list again;
+
+    va_copy (again, args);
+
+    int n = vsnprintf (text, sizeof text, format, again);
+
+    va_end (again);
+
+    size_t size = n < (int)sizeof text ? (size_t)n : sizeof text - 1;
+    uint32_t *at = mapat (&told, hashof (text, size, pos) | 1);
+
+    isagain = *at;
+    *at = 1;
+
+    return !isagain;
+}
+
 /* Print a text of KIND for POS, and the line of the source.  */
 static void
 tell (uint32_t pos, const char *kind, const char *format, va_list args)
 {
-    if (errors > mosterrors)
+    if (errors > mosterrors || isagain)
         return;
 
     if (!pos)
@@ -53,8 +80,8 @@ report (uint32_t pos, const char *format, ...)
 {
     va_list args;
 
-    errors++;
     va_start (args, format);
+    errors += isnew (pos, format, args);
     tell (pos, "error", format, args);
     va_end (args);
 }
@@ -64,8 +91,8 @@ warn (uint32_t pos, const char *format, ...)
 {
     va_list args;
 
-    warnings++;
     va_start (args, format);
+    warnings += isnew (pos, format, args);
     tell (pos, "warning", format, args);
     va_end (args);
 }
@@ -94,9 +121,10 @@ fail (uint32_t pos, const char *format, ...)
 {
     va_list args;
 
-    errors++;
+    pos = pos ? pos : here;
     va_start (args, format);
-    tell (pos ? pos : here, "error", format, args);
+    errors += isnew (pos, format, args);
+    tell (pos, "error", format, args);
     va_end (args);
     leave ();
 }

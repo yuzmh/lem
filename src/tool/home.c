@@ -3,13 +3,15 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   The compiler has no part of LEM in it.  `core` is a cask in a folder:
+   The compiler has no part of LEM in it.  `core`, `alloc` and what else is
+   standard are casks, each in a folder:
 
    1. the one that `cask.lem` names, with `core = ...` under `[depend]`,
    2. `std/core` beside the compiler, or in `share/lem` of its installation,
    3. `~/.lemlang/VERSION/core`, for which LEM_HOME can name another folder.
 
-   What is in none of them is read from the net, once for each version.  */
+   What is in none of them is read from the net, once for each version.  Every
+   program has `core`, and the others when a path names them.  */
 
 #include "tool/tool.h"
 #include <stdio.h>
@@ -72,9 +74,9 @@ getstd (const char *from, const char *home, const char *to)
     removefolder (new);
 }
 
-/* Return the folder of the usual `core`.  */
+/* Return the folder with the standard casks.  */
 static const char *
-usual (void)
+stdfolder (void)
 {
     const char *from = getenv ("LEM_STD"), *own = getenv ("LEM_HOME");
     const char *home = getenv ("HOME");
@@ -83,14 +85,14 @@ usual (void)
     if (!from || !*from)
     {
         static const char *const places[]
-            = { "std/core", "../std/core", "../share/lem/std/core" };
+            = { "std", "../std", "../share/lem/std" };
         const char *folder = beside ();
 
         for (int i = 0; i < 3; i++)
         {
             const char *path = print ("%s/%s", folder, places[i]);
 
-            if (iscask (path))
+            if (iscask (print ("%s/core", path)))
                 return path;
         }
 
@@ -104,10 +106,9 @@ usual (void)
     own = own ? own : print ("%s/.lemlang", home);
 
     const char *to = print ("%s/%s", own, LEM_VERSION);
-    const char *path = print ("%s/core", to);
 
-    if (iscask (path))
-        return path;
+    if (iscask (print ("%s/core", to)))
+        return to;
 
     if (!*from)
         die ("there is no `core` in %s; set LEM_STD to the address of a "
@@ -116,13 +117,32 @@ usual (void)
 
     getstd (from, own, to);
 
-    return path;
+    return to;
+}
+
+/* Add the standard cask NAME, which something names.  */
+static bool
+addnamed (const char *name)
+{
+    static const char *const known[] = { "alloc" };
+
+    if (oneof (name, known, sizeof known / sizeof *known) < 0)
+        return false;
+
+    const char *folder = print ("%s/%s", stdfolder (), name);
+    cask_t p = readcask (folder);
+
+    rootadd (name, print ("%s/src", folder), p.feats);
+
+    return true;
 }
 
 void
 addcore (const cask_t *p, bool isnew)
 {
     const struct depend *d = NULL;
+
+    addstd = addnamed;
 
     if (p && !strcmp (p->name, "core"))
     {
@@ -138,7 +158,8 @@ addcore (const cask_t *p, bool isnew)
     if (options.isalone || (d && !d->want && !strcmp (d->from, "none")))
         return;
 
-    const char *folder = d ? folderof (d, p->folder, isnew) : usual ();
+    const char *folder
+        = d ? folderof (d, p->folder, isnew) : print ("%s/core", stdfolder ());
     cask_t core = readcask (folder);
 
     coreadd (print ("%s/src", folder), core.feats);

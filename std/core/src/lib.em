@@ -7,7 +7,7 @@ pub use check::todo;
 pub use clone::{Clone, Copy, Default};
 pub use fmt::{write, writeln, Debug, Write};
 pub use hash::{mix, Hash};
-pub use mem::{align_of, bits, replace, size_of, slice_mut, slice_of, swap, tag, zero, Drop};
+pub use mem::{align_of, bits, replace, size_of, slice_mut, slice_of, swap, tag, text_of, zero, Drop};
 pub use op::{Add, And, Div, Index, IndexMut, Iter, Mul, Neg, Not, Or, Rem, Shl, Shr, Sub, Xor};
 pub use option::Option;
 pub use order::{Equal, Order, Ordering};

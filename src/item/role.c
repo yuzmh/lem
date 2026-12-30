@@ -16,6 +16,7 @@ static const struct
     const char *attr, *text; /* The argument, or NULL.  */
     const char *what;        /* For who has no `core`.  */
     uint8_t kind, count;     /* Of a trait: how many functions it has.  */
+#define anycount 255
 } known[r_count] = {
     [o_add] = { "op", "+", "`+`", n_trait, 1 },
     [o_sub] = { "op", "-", "`-`", n_trait, 1 },
@@ -39,12 +40,24 @@ static const struct
     [r_gen] = { "gen", NULL, "a generator", n_enum, 0 },
     [r_tuple] = { "tuple", NULL, "a tuple", n_fn, 0 },
     [r_panic] = { "panic", NULL, "a failed check", n_fn, 0 },
+    [r_alloc] = { "alloc", NULL, "an allocator", n_trait, anycount },
+    [r_global] = { "global", NULL, "all memory", n_static, 0 },
 };
 
 static decl_t roles[r_count];
 
 /* The enums whose variants need no path.  */
 static nums_t bares;
+
+/* Return whether D, a static for all memory, is that of the cask with the trait
+   for it.  */
+static bool
+isusual (decl_t d)
+{
+    decl_t trait = roles[r_alloc];
+
+    return trait && rootof (D (d)->mod) == rootof (D (trait)->mod);
+}
 
 void
 addroles (decl_t d)
@@ -77,10 +90,17 @@ addroles (decl_t d)
         if (D (d)->kind != known[r].kind)
             fail (pos, "`%s` has no meaning here", name);
 
-        if (known[r].kind == n_trait
+        if (known[r].kind == n_trait && known[r].count != anycount
             && countof (N (D (d)->node)->c) != known[r].count)
             fail (pos, "this trait has to have %s",
                   known[r].count ? "one function" : "no functions");
+
+        /* The one in the cask of the trait is only there until the program has
+           its own.  */
+        if (r == r_global && roles[r] && isours (d) && isusual (roles[r]))
+            roles[r] = 0;
+        else if (r == r_global && roles[r] && isusual (d))
+            continue;
 
         if (roles[r])
             fail (pos, "`%s` is for %s already", declpath (roles[r]),
@@ -89,6 +109,31 @@ addroles (decl_t d)
         roles[r] = d;
         D (d)->isnamed = true;
     }
+}
+
+decl_t
+currentof (decl_t d)
+{
+    return d && D (d)->kind == n_static && attrof (D (d)->attrs, "global")
+               ? roles[r_global]
+               : d;
+}
+
+void
+checkglobal (void)
+{
+    decl_t trait = roles[r_alloc], d = roles[r_global];
+
+    if (!trait || !d)
+        return;
+
+    valueof (d);
+
+    if (!implements (D (d)->type, trait))
+        fail (N (D (d)->node)->pos,
+              "`%s` has no impl of `%s`, so it cannot give "
+              "memory to the program",
+              typetext (D (d)->type), declpath (trait));
 }
 
 decl_t

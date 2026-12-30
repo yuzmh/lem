@@ -37,3 +37,6 @@ enum K { One = 300 } //! does not fit
 
 #[repr(rust)] //! `repr` has `c`
 enum L { One }
+
+#[repr(align(8))] //! a struct has `repr(c)`
+struct Aligned { x: u8 }

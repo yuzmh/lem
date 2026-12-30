@@ -52,8 +52,9 @@ envof (decl_t d, type_t self, list_t args)
     return e;
 }
 
-decl_t
-pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
+/* The same as `pathof`, but a static that the program replaced is itself.  */
+static decl_t
+findpath (node_t n, const env_t *e, sym_t *rest, node_t *owner)
 {
     const tree_t *x = N (n);
     /* A name that a macro wrote means what it does where the macro is.  */
@@ -95,15 +96,13 @@ pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
         return 0;
     }
 
-    decl_t d = pathof (x->c, e, &inner, owner);
+    decl_t d = findpath (x->c, e, &inner, owner);
 
     if (inner)
         fail (x->pos, "there is nothing in `%s`", textof (inner));
 
     if (!d && !before->c)
     {
-        d = mapget (&roots, before->a);
-
         /* Names in <>, Self and native types are for the caller.  */
         bool isname = typeby (before->a) || !strcmp (textof (before->a), "Self")
                       || !strcmp (textof (before->a), "atomic");
@@ -111,8 +110,8 @@ pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
         each (g, e->names)
             isname |= N (g)->a == before->a;
 
-        if (!d && !isname)
-            d = member (rootof (mod), before->a, mod, before->pos);
+        if (!isname)
+            d = beginof (before->a, mod, before->pos);
     }
 
     if (d && D (d)->kind == n_mod)
@@ -129,6 +128,12 @@ pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
         *owner = x->c;
 
     return d;
+}
+
+decl_t
+pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
+{
+    return currentof (findpath (n, e, rest, owner));
 }
 
 /* Types of trees.  */

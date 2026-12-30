@@ -131,6 +131,7 @@ static const struct
     uint8_t least, most; /* How many arguments it has.  */
 } known[] = {
     { "align", w_struct | w_static, 1, 1 },
+    { "alloc", w_other, 0, 0 },
     { "allow", w_scope, 1, 9 },
     { "bare", w_enum, 0, 0 },
     { "bench", w_fn, 0, 0 },
@@ -145,6 +146,7 @@ static const struct
     { "export", w_fn | w_static, 0, 0 },
     { "forbid", w_scope, 1, 99 },
     { "gen", w_enum, 0, 0 },
+    { "global", w_static, 0, 0 },
     { "hot", w_fn, 0, 0 },
     { "inline", w_fn, 0, 0 },
     { "inv", w_struct, 1, 99 },
@@ -256,6 +258,15 @@ checkattrs (list_t attrs, node_t n)
             each (y, x->b)
                 if (N (y)->kind != n_text)
                     fail (N (y)->pos, "a text is expected");
+
+        /* An enum also has numbers, which `tagof` checks.  */
+        node_t first = itemof (x->b, 0);
+
+        if (!strcmp (name, "repr") && where == w_struct
+            && (N (first)->kind != n_name
+                || strcmp (textof (N (first)->a), "c")))
+            fail (N (first)->pos, "a struct has `repr(c)`; its address is "
+                                  "for `align`");
 
         if (!strcmp (name, "allow") || !strcmp (name, "deny"))
             each (y, x->b)

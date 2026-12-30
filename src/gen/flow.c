@@ -131,13 +131,14 @@ with (node_t n, type_t want, uint32_t *isplace)
     return v;
 }
 
-/* Drop the value V of a statement.  */
-static void
-discard (val_t v, uint32_t pos)
+/* Return whether the statement N makes variables.  */
+static bool
+isletting (node_t n)
 {
-    /* It ends with the scope, as all others do.  */
-    if (v.o && kindof (v.o) == v_move)
-        keep (v, pos);
+    while (N (n)->kind == n_with)
+        n = N (n)->b;
+
+    return N (n)->kind == n_let;
 }
 
 /* Warn if the statement N, whose value is a T, should not drop it.  */
@@ -176,15 +177,23 @@ block (node_t n, type_t want)
 
         if (y->kind == n_let)
             let (s);
+        else if (isletting (s))
+            expr (s, 0);
         else
         {
             node_t n = y->kind == n_do ? y->a : s;
 
+            /* All values that it makes and nobody has end behind it.  */
+            enter ();
             g->called = 0;
             v = expr (n, 0);
             isleft |= v.t == ty_never;
             isused (n, v.t);
-            discard (v, y->pos);
+
+            if (v.o && kindof (v.o) == v_move)
+                keep (v, y->pos);
+
+            quit (y->pos);
         }
     }
 
@@ -319,7 +328,7 @@ whileloop (node_t n)
     enter ();
     cond (x->a, body, no);
     g->cur = body;
-    discard (exprto (x->b, ty_unit), x->pos);
+    exprto (x->b, ty_unit);
     leavescopes (g->scopes.n - 2, x->pos);
     repeat (head, hints);
     g->cur = no;
@@ -997,7 +1006,10 @@ set (node_t n)
     }
     else if (N (x->a)->kind == n_name && !strcmp (textof (N (x->a)->a), "_"))
     {
-        discard (expr (x->b, 0), x->pos);
+        v = expr (x->b, 0);
+
+        if (v.o && kindof (v.o) == v_move)
+            keep (v, x->pos);
 
         return (val_t){ 0, ty_unit };
     }

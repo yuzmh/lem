@@ -469,8 +469,8 @@ setattributes (Module &m)
     }
 }
 
-/* Divide numbers of 128 bits with instructions.  LLVM calls a function for them,
-   which only the systems of 64 bits have.  */
+/* Divide numbers of 128 bits with instructions.  LLVM calls a function for
+   them, which only the systems of 64 bits have.  */
 static void
 expanddivisions (Module &m)
 {

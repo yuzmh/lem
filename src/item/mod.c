@@ -115,6 +115,7 @@ findmodule (decl_t mod, sym_t name)
 }
 
 decl_t coremod;
+bool (*addstd) (const char *name);
 static bool ishere;
 
 void
@@ -307,6 +308,30 @@ macroname (sym_t name)
     return *at ? *at : (*at = symof (print ("%s!", textof (name))));
 }
 
+decl_t
+beginof (sym_t name, decl_t mod, uint32_t pos)
+{
+    decl_t first = rootof (mod), to = mapget (&roots, name);
+
+    if (to)
+        return to;
+
+    /* What the cask itself has comes before `core` and what else is standard.
+     */
+    if (!lookup (first, name) && !findmodule (first, name))
+    {
+        to = lookup (coremod, name);
+
+        if (to)
+            return to;
+
+        if (addstd && addstd (textof (name)))
+            return mapget (&roots, name);
+    }
+
+    return member (first, name, mod, pos);
+}
+
 /* Return the declaration that the path N of a use leads to.  It begins in the
    first module of MOD, or with a dependency.  */
 static decl_t
@@ -317,9 +342,7 @@ walk (node_t n, decl_t mod)
     if (x->c)
         return member (walk (x->c, mod), x->a, mod, x->pos);
 
-    decl_t to = mapget (&roots, x->a);
-
-    return to ? to : member (rootof (mod), x->a, mod, x->pos);
+    return beginof (x->a, mod, x->pos);
 }
 
 /* Return what D stands for if it is a use.  */

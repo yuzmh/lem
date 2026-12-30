@@ -100,6 +100,19 @@ coerce (val_t v, type_t want, uint32_t pos)
         }
     }
 
+    /* A pointer that can write also reads.  */
+    if (from->kind == t_ptr && to->kind == t_ptr && from->of == to->of
+        && !to->ismut)
+    {
+        uint32_t l = temp (want, pos), dst = placeof (l);
+        stmt_t *s = put (s_cast, pos);
+
+        s->dst = dst;
+        s->a = v.o;
+
+        return (val_t){ opnd (v_copy, placeof (l)), want };
+    }
+
     if (to->kind == t_fn && tofn (&v, want, pos))
         return v;
 
@@ -539,7 +552,14 @@ cast (node_t n)
 {
     const tree_t *x = N (n);
     type_t t = resolve (x->b, &g->env);
-    val_t v = expr (x->a, isopen (x->a) ? t : 0);
+    type_t want = isopen (x->a) ? t : 0;
+    const typeinfo_t *p = T (baseof (t));
+
+    /* A pointer tells what a number behind a reference is.  */
+    if (N (x->a)->kind == n_ref && p->kind == t_ptr && T (p->of)->kind == t_int)
+        want = typeref (p->of, N (x->a)->op);
+
+    val_t v = expr (x->a, want);
 
     if (v.t == t || v.t == ty_never)
         return coerce (v, t, x->pos);

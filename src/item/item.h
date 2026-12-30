@@ -57,6 +57,10 @@ void rootadd (const char *name, const char *folder, feats_t feats);
 extern decl_t coremod;
 void coreadd (const char *folder, feats_t feats);
 
+/* Add the standard cask NAME with `rootadd` when a path names it, and return
+   whether there is one.  */
+extern bool (*addstd) (const char *name);
+
 /* Let the program itself be `core`, as it is when somebody works on that.  */
 void corehere (void);
 
@@ -75,6 +79,8 @@ enum role
     r_gen,   /* What `next` of a generator returns.  */
     r_tuple, /* A macro that makes the impls for tuples.  */
     r_panic, /* The function that ends the program.  */
+    r_alloc, /* What an allocator can do, and the one of the program.  */
+    r_global,
     r_count
 };
 
@@ -84,6 +90,9 @@ void addroles (decl_t d);
 /* Return the declaration for R, or 0.  NEEDROLE fails if there is none.  */
 decl_t roleof (uint8_t r);
 decl_t needrole (uint8_t r, uint32_t pos);
+
+/* Fail if the static for all memory is no allocator.  */
+void checkglobal (void);
 
 /* Return the name of the function in the trait for R, or 0.  */
 sym_t rolename (uint8_t r);

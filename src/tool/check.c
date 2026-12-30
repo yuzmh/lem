@@ -132,11 +132,16 @@ checkall (decl_t root, const char *filter)
         untrap (&t);
     }
 
+    trap_t t;
+
+    if (trapped (&t))
+        checkglobal ();
+
+    untrap (&t);
+
     /* The functions that these need with their types, and what those need.  */
     for (inst_t i = 1; i < insts.n; i++)
     {
-        trap_t t;
-
         if (trapped (&t) && !F (i)->isextern)
             ensure (i, st_done);
 

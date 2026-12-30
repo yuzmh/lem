@@ -329,3 +329,19 @@ fn nothing() {
 
     x.unwrap();
 }
+
+#[test]
+fn ignored() {
+    let mut n = 0;
+
+    tick(&mut n, 1);
+    assert!(n == 1);
+    (tick(&mut n, 2), 3).1;
+    assert!(n == 12);
+
+    if tick(&mut n, 3).by == 3 {
+        assert!(n == 12);
+    }
+
+    assert!(n == 123);
+}
