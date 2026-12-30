@@ -219,6 +219,17 @@ keylayout (lemkey_t *k, type_t t)
     each (p, x->places) keynum (k, p);
 
     each (p, x->numbers) keynum (k, p);
+
+    keynum (k, x->tagat);
+
+    if (x->niche)
+    {
+        const niche_t *s = niches.at + x->niche;
+
+        keynum (k, T (s->as)->hash);
+        keynum (k, s->big);
+        keynum (k, s->first);
+    }
 }
 
 /* Add the line at POS to K.  */

@@ -142,11 +142,28 @@ static void
 variants (debug_t &d, DICompositeType *to, type_t t)
 {
     const typeinfo_t *x = layout (t);
-    type_t tag = tagof (t);
+    const niche_t *s = x->niche ? niches.at + x->niche : nullptr;
+    type_t tag = !s                              ? tagof (t)
+                 : types.at[s->as].kind == t_int ? s->as
+                                                 : type_t (ty_usize);
     uint32_t bits = layout (tag)->size * 8;
-    auto *number
-        = d.b.createMemberType (to, "", d.unit->getFile (), 0, bits, bits, 0,
-                                DINode::FlagArtificial, describe (d, tag));
+    auto *number = d.b.createMemberType (
+        to, "", d.unit->getFile (), 0, bits, bits, (uint64_t)x->tagat * 8,
+        DINode::FlagArtificial, describe (d, tag));
+
+    /* The large variant of an enum without a tag is that of all other values.
+     */
+    auto value = [&] (uint32_t v) -> Constant *
+    {
+        if (s && v == s->big)
+            return nullptr;
+
+        uint64_t is = s ? s->first + v - (v > s->big) : itemof (x->numbers, v);
+
+        return ConstantInt::get (to->getContext (),
+                                 APInt (bits, is, false, true));
+    };
+
     SmallVector<Metadata *> all;
     auto *part = d.b.createVariantPart (
         to, "", d.unit->getFile (), 0, x->size * 8, x->align * 8,
@@ -166,9 +183,7 @@ variants (debug_t &d, DICompositeType *to, type_t t)
         d.b.replaceArrays (one, d.b.getOrCreateArray (parts));
         all.push_back (d.b.createVariantMemberType (
             part, name, d.unit->getFile (), 0, x->size * 8, x->align * 8, 0,
-            ConstantInt::get (Type::getIntNTy (to->getContext (), bits),
-                              itemof (x->numbers, i_v)),
-            DINode::FlagZero, one));
+            value (i_v), DINode::FlagZero, one));
     }
 
     d.b.replaceArrays (part, d.b.getOrCreateArray (all));

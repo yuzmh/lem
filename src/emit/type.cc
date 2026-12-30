@@ -55,11 +55,19 @@ passed (emitter_t &e, type_t t)
 
     /* Two parts go through two registers, and LLVM follows each one better than
        both as one number.  */
-    if (size > 8 && size <= small)
-        return StructType::get (e.b.getInt64Ty (),
-                                e.b.getIntNTy ((size - 8) * 8));
+    auto word = [&] (uint64_t at, uint64_t bytes) -> Type *
+    {
+        /* What an address is made from must not get lost in a number.  */
+        if (bytes == 8 && haspointerat (t, at))
+            return e.b.getPtrTy ();
 
-    return size && size <= small ? e.b.getIntNTy (size * 8) : nullptr;
+        return e.b.getIntNTy (bytes * 8);
+    };
+
+    if (size > 8 && size <= small)
+        return StructType::get (word (0, 8), word (8, size - 8));
+
+    return size && size <= small ? word (0, size) : nullptr;
 }
 
 /* Return what LLVM can know of each T: a range, or null if all is possible.  */

@@ -103,6 +103,7 @@ startall (void)
     reserve (&blobs);
     reserve (&expansions);
     reserve (&gens);
+    reserve (&niches);
     lists.at[0] = 0;
 
     for (uint32_t i = 0; i < sizeof fixed / sizeof *fixed; i++)

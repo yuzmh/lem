@@ -438,13 +438,13 @@ fill (const struct frame *f, const stmt_t *s, char *to)
     type_t t = baseof (f->m->places.at[s->dst].type);
     const typeinfo_t *x = layout (t);
 
+    char *all = NULL;
+
     memset (to, 0, x->size);
 
     if (x->kind == t_enum)
     {
-        uint32_t tag = itemof (x->numbers, s->op);
-
-        memcpy (to, &tag, T (tagof (t))->bits / 8);
+        all = to;
         to += itemof (x->places, s->op);
         x = layout (itemof (x->fields, s->op));
     }
@@ -456,6 +456,10 @@ fill (const struct frame *f, const stmt_t *s, char *to)
                       : x->kind == t_atomic ? 0
                       : x->kind == t_array  ? i * layout (x->of)->size
                                             : itemof (x->places, i)));
+
+    /* The tag may be in a field of another variant.  */
+    if (all)
+        writetag (t, s->op, all);
 }
 
 /* The values for the names of a quotation.  */
@@ -786,8 +790,13 @@ run (const struct frame *f, const stmt_t *s)
     }
 
     case s_tag:
-        memcpy (to, address (f, s->place, 0), layout (t)->size);
+    {
+        uint32_t tag = readtag (baseof (m->places.at[s->place].type),
+                                address (f, s->place, 0));
+
+        memcpy (to, &tag, layout (t)->size);
         break;
+    }
 
     case s_call:
     {

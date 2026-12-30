@@ -105,7 +105,9 @@ struct type
     list_t args;    /* Arguments in <>, or the parts of a tuple.  */
     list_t fields;  /* Types: of the fields, or of the parts of variants.  */
     list_t places;  /* Their offsets.  */
-    list_t numbers; /* Of the variants, as they are in memory.  */
+    list_t numbers; /* Of the variants, as `tag` tells them.  */
+    uint32_t tagat; /* Where the number of a variant is.  */
+    uint32_t niche; /* Its place in `niches`, or 0.  */
 };
 
 typedef struct type typeinfo_t;
@@ -154,6 +156,29 @@ list_t numbersof (type_t t);
 
 /* Return the type that carries the number of the variants of T.  */
 type_t tagof (type_t t);
+
+/* An enum without a tag: its variant BIG has a field that never is one of COUNT
+   values from FIRST on, and these stand for the other variants.  The field is
+   an AS at the place `tagat` of the enum.  */
+struct niche
+{
+    type_t as;
+    uint32_t big;
+    uint64_t first, count;
+};
+
+typedef struct niche niche_t;
+
+extern table (niche_t) niches;
+
+/* Return the number of the variant that the T at FROM has.  */
+uint32_t readtag (type_t t, const char *from);
+
+/* Make the T at TO one of variant V, whose fields it already has.  */
+void writetag (type_t t, uint32_t v, char *to);
+
+/* Return whether the eight bytes at AT in a T are a pointer.  */
+bool haspointerat (type_t t, uint64_t at);
 
 /* Return the type with these parts.  */
 type_t typeref (type_t to, bool ismut);

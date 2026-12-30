@@ -79,6 +79,265 @@ isasked (const typeinfo_t *t, const char *name, const char *arg)
     return false;
 }
 
+/* Values that a type never has.  */
+
+__typeof__ (niches) niches;
+
+/* Set S to COUNT values from FIRST on, and return whether NEED fit.  */
+static bool
+spare (niche_t *s, type_t as, uint64_t first, uint64_t count, uint64_t need)
+{
+    *s = (niche_t){ .as = as, .first = first, .count = count };
+
+    return count >= need;
+}
+
+/* Look in T for NEED values that a part of it never has.  Set AT to where this
+   part is.  */
+static bool
+sparein (type_t t, uint64_t need, niche_t *s, uint64_t *at)
+{
+    const typeinfo_t *x = layout (t);
+
+    *at = 0;
+
+    if (x->ispacked || !x->size)
+        return false;
+
+    switch (x->kind)
+    {
+    case t_bool:
+        return spare (s, ty_u8, 2, 254, need);
+
+    case t_ref:
+        if (need == 1)
+            return spare (s, t, 0, 1, 1);
+
+        if (!isfat (t) || T (x->of)->kind == t_dyn)
+            return false;
+
+        /* No length is above half of all numbers.  */
+        *at = 8;
+
+        return spare (s, ty_usize, UINT64_C (1) << 63, INT64_MAX, need);
+
+    case t_fn:
+        return spare (s, t, 0, 1, need);
+
+    case t_refine:
+    {
+        type_t base = baseof (t);
+        wide_t low, high;
+
+        if (T (base)->kind != t_int || T (base)->bits > 64)
+            return sparein (x->of, need, s, at);
+
+        limitsof (t, &low, &high);
+
+        return spare (s, base, (uint64_t)(high + 1),
+                      (uint64_t)(typemax (base) - high), need)
+               || spare (s, base, (uint64_t)typemin (base),
+                         (uint64_t)(low - typemin (base)), need);
+    }
+
+    case t_enum:
+    {
+        *at = x->tagat;
+
+        if (x->niche)
+        {
+            const niche_t *y = niches.at + x->niche;
+            uint32_t used = countof (x->fields) - 1;
+
+            return spare (s, y->as, y->first + used, y->count - used, need);
+        }
+
+        uint32_t most = 0;
+
+        each (n, x->numbers) if (n > most) most = n;
+
+        type_t tag = tagof (t);
+
+        return spare (s, tag, (uint64_t)most + 1,
+                      (uint64_t)(typemax (tag) - most), need);
+    }
+
+    case t_array:
+        return x->value && sparein (x->of, need, s, at);
+
+    case t_struct:
+    case t_tuple:
+    case t_closure:
+    case t_range:
+        each (f, x->fields) if (sparein (f, need, s, at))
+        {
+            *at += itemof (x->places, i_f);
+
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/* Return how many bytes the fields of T reach, without those behind them that
+   only make its size a multiple of its alignment.  */
+static uint64_t
+reach (const typeinfo_t *t)
+{
+    uint64_t most = 0;
+
+    each (f, t->fields)
+    {
+        uint64_t end = itemof (t->places, i_f) + T (f)->size;
+
+        if (T (f)->size && end > most)
+            most = end;
+    }
+
+    return most;
+}
+
+/* Leave out the tag of the enum T, whose variants are PARTS, if a part of the
+   largest one can tell which it is.  Return whether this is so, and it makes T
+   smaller than SIZE.  */
+static bool
+arrangeniche (typeinfo_t *t, list_t parts, uint64_t size)
+{
+    uint32_t n = countof (parts), big = 0, offsets[n + 1];
+    niche_t s;
+    uint64_t at;
+
+    each (p, parts) if (reach (T (p)) > reach (T (itemof (parts, big)))) big
+        = i_p;
+
+    /* Other numbers than 0, 1, 2 would need a table.  */
+    each (x, t->numbers) if (n > 2 && x != i_x) return false;
+
+    const typeinfo_t *most = T (itemof (parts, big));
+
+    if (n < 2 || roundup (reach (most), t->align) >= size
+        || !sparein (itemof (parts, big), n - 1, &s, &at))
+        return false;
+
+    uint64_t end = at + layout (s.as)->size;
+
+    if (T (s.as)->kind == t_ref)
+        end = at + 8;
+
+    each (p, parts)
+    {
+        const typeinfo_t *x = T (p);
+        uint64_t behind = roundup (end, x->align);
+
+        if (i_p == big || reach (x) <= at)
+            offsets[i_p] = 0;
+        else if (behind + reach (x) <= roundup (reach (most), t->align))
+            offsets[i_p] = (uint32_t)behind;
+        else
+            return false;
+    }
+
+    s.big = big;
+    t->niche = niches.n;
+    niches.at[niches.n++] = s;
+    t->tagat = (uint32_t)at;
+    t->size = roundup (reach (most), t->align);
+    t->places = listof (offsets, n);
+
+    return true;
+}
+
+/* Return the size of what tells the variant of a T.  */
+static uint32_t
+tagsize (type_t t)
+{
+    const typeinfo_t *x = T (t);
+
+    return !x->niche ? T (tagof (t))->bits / 8
+           : T (niches.at[x->niche].as)->kind == t_int
+               ? T (niches.at[x->niche].as)->bits / 8
+               : 8;
+}
+
+uint32_t
+readtag (type_t t, const char *from)
+{
+    const typeinfo_t *x = T (t);
+    uint64_t is = 0;
+
+    memcpy (&is, from + x->tagat, tagsize (t));
+
+    if (!x->niche)
+        return (uint32_t)is;
+
+    const niche_t *s = niches.at + x->niche;
+    uint32_t size = tagsize (t), v = s->big;
+    uint64_t k = is - s->first;
+
+    if (size < 8)
+        k &= (UINT64_C (1) << 8 * size) - 1;
+
+    if (k < countof (x->fields) - 1)
+        v = (uint32_t)k + (k >= s->big);
+
+    return itemof (x->numbers, v);
+}
+
+void
+writetag (type_t t, uint32_t v, char *to)
+{
+    const typeinfo_t *x = T (t);
+    uint64_t is = itemof (x->numbers, v);
+
+    if (x->niche)
+    {
+        const niche_t *s = niches.at + x->niche;
+
+        if (v == s->big)
+            return;
+
+        is = s->first + v - (v > s->big);
+    }
+
+    memcpy (to + x->tagat, &is, tagsize (t));
+}
+
+bool
+haspointerat (type_t t, uint64_t at)
+{
+    const typeinfo_t *x = layout (t);
+
+    if (at >= x->size)
+        return false;
+
+    switch (x->kind)
+    {
+    case t_ref:
+    case t_ptr:
+        return !at || (at == 8 && T (x->of)->kind == t_dyn);
+
+    case t_fn:
+        return true;
+
+    case t_refine:
+        return haspointerat (x->of, at);
+
+    case t_array:
+        return haspointerat (x->of, at % layout (x->of)->size);
+    }
+
+    each (f, x->fields)
+    {
+        uint32_t from = itemof (x->places, i_f);
+
+        if (at >= from && haspointerat (f, at - from))
+            return true;
+    }
+
+    return false;
+}
+
 /* Set the layout of the struct or enum T.  */
 static void
 arrangenamed (typeinfo_t *t, type_t number)
@@ -101,33 +360,52 @@ arrangenamed (typeinfo_t *t, type_t number)
         t->state = 2;
 
         uint32_t tag = layout (tagof (number))->size;
-        bool isc = isasked (t, "repr", "c");
-        uint32_t most = tag;
-
-        /* In C, the values are a union behind the tag.  */
-        for (uint32_t i = 0; isc && i < n; i++)
-            if (layout (itemof (parts, i))->align > most)
-                most = layout (itemof (parts, i))->align;
+        uint64_t most = tag, end = 0;
 
         t->state = 1;
-        t->align = tag;
+        t->align = 1;
+        t->fields = parts;
 
-        for (uint32_t i = 0; i < n; i++)
+        each (p, parts)
         {
-            const typeinfo_t *x = layout (itemof (parts, i));
+            include (t, layout (p));
 
-            include (t, x);
-            offsets[i] = roundup (tag, isc ? most : x->align);
-
-            if (offsets[i] + x->size > t->size)
-                t->size = offsets[i] + x->size;
+            if (reach (T (p)) > end)
+                end = reach (T (p));
         }
 
-        if (t->size < tag)
-            t->size = tag;
+        if (attrof (attrs, "repr"))
+        {
+            /* In C, the values are a union behind the tag.  */
+            if (t->align > most)
+                most = t->align;
 
-        t->fields = parts;
+            for (uint32_t i = 0; i < n; i++)
+            {
+                offsets[i] = (uint32_t)most;
+
+                if (most + T (itemof (parts, i))->size > t->size)
+                    t->size = most + T (itemof (parts, i))->size;
+            }
+
+            if (!end)
+                t->size = tag;
+        }
+        else
+        {
+            /* Behind all fields, the tag often takes bytes that are free.  */
+            memset (offsets, 0, sizeof offsets);
+            t->tagat = (uint32_t)roundup (end, tag);
+            t->size = t->tagat + tag;
+        }
+
         t->places = listof (offsets, n);
+
+        uint32_t all = t->align > tag ? t->align : tag;
+
+        if (attrof (attrs, "repr")
+            || !arrangeniche (t, parts, roundup (t->size, all)))
+            t->align = all;
     }
 
     if (align)

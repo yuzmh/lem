@@ -177,9 +177,7 @@ findaddrs (type_t t, const void *at, uint64_t base, addrs_t *addrs)
 
     case t_enum:
     {
-        uint32_t tag = 0;
-
-        memcpy (&tag, from, layout (tagof (t))->size);
+        uint32_t tag = readtag (t, from);
 
         each (n, x->numbers) if (n == tag)
         {

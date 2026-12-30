@@ -90,6 +90,14 @@ coerce (val_t v, type_t want, uint32_t pos)
 
         if (toobject (&v, want, pos))
             return v;
+
+        /* A reference to a reference can be read through both.  */
+        if (x->kind == t_ref && !to->ismut)
+        {
+            uint32_t p = deref (deref (placeof (keep (v, pos))));
+
+            return coerce (refto (p, false, pos), want, pos);
+        }
     }
 
     if (to->kind == t_fn && tofn (&v, want, pos))

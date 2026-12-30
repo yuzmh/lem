@@ -118,6 +118,115 @@ call (emitter_t &e, const stmt_t *s)
     return nullptr;
 }
 
+/* Return what tells the variant of the T at AT, or set it to V.  It can be in a
+   field of any type, so nothing tells LLVM which.  */
+static Value *
+rawtag (emitter_t &e, type_t t, Value *at, uint64_t v, bool isset)
+{
+    const typeinfo_t *x = layout (t);
+    type_t as = x->niche ? niches.at[x->niche].as : tagof (t);
+    bool ispointer = types.at[as].kind != t_int;
+    unsigned bits = ispointer ? 64 : types.at[as].bits;
+    Type *type = ispointer ? static_cast<Type *> (e.b.getPtrTy ())
+                           : e.b.getIntNTy (bits);
+    Align align (std::min (x->align, bits / 8));
+
+    at = offset (e, at, x->tagat);
+
+    if (!isset)
+        return e.b.CreateAlignedLoad (type, at, align);
+
+    e.b.CreateAlignedStore (
+        ispointer
+            ? static_cast<Value *> (ConstantPointerNull::get (e.b.getPtrTy ()))
+            : ConstantInt::get (e.c, APInt (bits, v, false, true)),
+        at, align);
+
+    return nullptr;
+}
+
+/* Make the T at AT one of variant V.  */
+static void
+settag (emitter_t &e, type_t t, uint32_t v, Value *at)
+{
+    const typeinfo_t *x = layout (t);
+    uint64_t number = itemof (x->numbers, v);
+
+    if (x->niche)
+    {
+        const niche_t *s = niches.at + x->niche;
+
+        /* Its own field says it.  */
+        if (v == s->big)
+            return;
+
+        number = s->first + v - (v > s->big);
+    }
+
+    rawtag (e, t, at, number, true);
+}
+
+/* Return the number of the variant of the T at AT.  */
+static Value *
+gettag (emitter_t &e, type_t t, Value *at)
+{
+    const typeinfo_t *x = layout (t);
+    uint32_t n = countof (x->fields);
+    auto *type = cast<IntegerType> (typeof_ (e, tagof (t)));
+    Value *is = rawtag (e, t, at, 0, false);
+
+    if (!x->niche)
+    {
+        uint32_t most = 0;
+
+        each (k, x->numbers) most = std::max (most, k);
+
+        auto *load = cast<LoadInst> (is);
+
+        load->setMetadata (LLVMContext::MD_noundef, MDNode::get (e.c, {}));
+
+        if (most < type->getBitMask ())
+            load->setMetadata (LLVMContext::MD_range,
+                               MDBuilder (e.c).createRange (
+                                   APInt (type->getBitWidth (), 0),
+                                   APInt (type->getBitWidth (), most + 1)));
+
+        return is;
+    }
+
+    const niche_t *s = niches.at + x->niche;
+
+    auto number = [&] (uint32_t v) -> Value *
+    {
+        return ConstantInt::get (type, itemof (x->numbers, v));
+    };
+
+    if (is->getType ()->isPointerTy ())
+        return e.b.CreateSelect (e.b.CreateIsNull (is), number (1 - s->big),
+                                 number (s->big));
+
+    unsigned bits = is->getType ()->getIntegerBitWidth ();
+    Value *first = ConstantInt::get (e.c, APInt (bits, s->first, false, true));
+
+    if (n == 2)
+        return e.b.CreateSelect (e.b.CreateICmpEQ (is, first),
+                                 number (1 - s->big), number (s->big));
+
+    /* The others have numbers without a gap, but for the large one.  */
+    Value *k = e.b.CreateSub (is, first);
+    Value *isother
+        = e.b.CreateICmpULT (k, ConstantInt::get (k->getType (), n - 1));
+    Value *v = e.b.CreateZExtOrTrunc (k, type);
+
+    if (s->big < n - 1)
+        v = e.b.CreateAdd (
+            v,
+            e.b.CreateZExt (
+                e.b.CreateICmpUGE (v, ConstantInt::get (type, s->big)), type));
+
+    return e.b.CreateSelect (isother, v, number (s->big));
+}
+
 /* Write the parts of S.  */
 static void
 make (emitter_t &e, const stmt_t *s)
@@ -133,7 +242,7 @@ make (emitter_t &e, const stmt_t *s)
         return;
     }
 
-    Value *at = address (e, s->dst);
+    Value *at = address (e, s->dst), *all = nullptr;
 
     if (x->kind == t_atomic)
     {
@@ -144,12 +253,7 @@ make (emitter_t &e, const stmt_t *s)
 
     if (x->kind == t_enum)
     {
-        type_t tag = tagof (t);
-
-        storeto (
-            e, tag,
-            ConstantInt::get (typeof_ (e, tag), itemof (x->numbers, s->op)),
-            at);
+        all = at;
         at = offset (e, at, itemof (x->places, s->op));
         x = layout (itemof (x->fields, s->op));
     }
@@ -174,6 +278,9 @@ make (emitter_t &e, const stmt_t *s)
         else
             copy (e, of, v, to);
     }
+
+    if (all)
+        settag (e, t, s->op, all);
 }
 
 /* Set all elements of the array of S.  */
@@ -363,7 +470,9 @@ statement (emitter_t &e, const stmt_t *s)
         break;
 
     case s_tag:
-        write (e, s->dst, loadfrom (e, t, address (e, s->place)));
+        write (e, s->dst,
+               gettag (e, baseof (m->places.at[s->place].type),
+                       address (e, s->place)));
         break;
 
     case s_call:
