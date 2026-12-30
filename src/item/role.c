@@ -111,29 +111,38 @@ addroles (decl_t d)
     }
 }
 
-decl_t
-currentof (decl_t d)
+/* Fail if the static D cannot give memory.  */
+static void
+checkglobal (decl_t d)
 {
-    return d && D (d)->kind == n_static && attrof (D (d)->attrs, "global")
-               ? roles[r_global]
-               : d;
-}
+    decl_t trait = roles[r_alloc];
 
-void
-checkglobal (void)
-{
-    decl_t trait = roles[r_alloc], d = roles[r_global];
-
-    if (!trait || !d)
+    if (!trait)
         return;
 
     valueof (d);
 
     if (!implements (D (d)->type, trait))
         fail (N (D (d)->node)->pos,
-              "`%s` has no impl of `%s`, so it cannot give "
-              "memory to the program",
+              "`%s` has no impl of `%s`, so it gives no memory; the program "
+              "needs a static with `#[global]` that has one",
               typetext (D (d)->type), declpath (trait));
+}
+
+decl_t
+currentof (decl_t d)
+{
+    static decl_t good;
+
+    if (!d || D (d)->kind != n_static || !attrof (D (d)->attrs, "global"))
+        return d;
+
+    d = roles[r_global];
+
+    if (d != good)
+        checkglobal (d);
+
+    return good = d;
 }
 
 decl_t

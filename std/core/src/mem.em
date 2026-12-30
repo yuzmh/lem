@@ -67,6 +67,18 @@ pub fn take<T>(at: &mut T) -> T {
     replace(at, T::default())
 }
 
+// Returns `x`, but the optimizer knows nothing about it. A bench keeps its work with this:
+// `keep(sum(keep(100)))`.
+#[inline]
+pub fn keep<T>(x: T) -> T {
+    let at = &x as *const T;
+
+    #[unsafe(asm)]
+    asm!("", in("any") at, clobber("memory"));
+
+    x
+}
+
 // The first multiple of `align`, a power of two, that is not below `n`.
 #[pre(align != 0 && align & (align - 1) == 0)]
 pub const fn alignup(n: usize, align: usize) -> usize {

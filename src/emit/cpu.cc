@@ -103,37 +103,66 @@ assembly (emitter_t &e, const stmt_t *s)
     SmallVector<Type *> params, results;
     list_t outs = s->dst ? types.at[m->places.at[s->dst].type].args : 0;
 
-    /* A `$` is for operands, which this does not have.  */
+    /* LLVM writes `${1:w}` for `{0:w}`, and counts what comes out first.  */
     for (const char *c = textof (x->text); *c; c++)
-        text += *c == '$' ? "$$" : std::string (1, *c);
+        if (*c == '{' && c[1] >= '0' && c[1] <= '9')
+        {
+            char *end;
+            uint32_t to = x->order.at[strtoul (c + 1, &end, 10)];
 
-    auto add = [&] (const char *kind, const char *name)
+            text += "${" + std::to_string (to / 2 + (to % 2 ? 0 : x->out.n));
+            c = end - 1;
+        }
+        else
+            text += *c == '$' ? "$$" : std::string (1, *c);
+
+    auto add = [&] (const std::string &what)
+    { how += (how.empty () ? "" : ",") + what; };
+
+    /* Return the register NAME for a T, or the letter for any of them.  */
+    auto reg = [&] (sym_t name, Type *t) -> std::string
     {
-        how += (how.empty () ? "" : ",") + std::string (kind) + "{" + name
-               + "}";
+        const Triple &to = e.m.getTargetTriple ();
+
+        if (strcmp (textof (name), "any"))
+            return "{" + std::string (textof (name)) + "}";
+
+        return !t->isFloatingPointTy ()          ? "r"
+               : to.isX86 ()                     ? "x"
+               : to.isAArch64 () || to.isARM ()  ? "w"
+                                                 : "f";
     };
 
     for (uint32_t i = 0; i < x->out.n; i++)
     {
-        add ("=", textof (x->out.at[i]));
         results.push_back (typeof_ (e, itemof (outs, i)));
+
+        std::string name = reg (x->out.at[i], results.back ());
+
+        /* One that LLVM chooses is none of those that go in.  */
+        add ((name[0] == '{' ? "=" : "=&") + name);
     }
 
     for (uint32_t i = 0; i < x->in.n; i++)
     {
-        add ("", textof (x->in.at[i]));
         args.push_back (operand (e, m->lists.at[s->list + 1 + i]));
+
+        std::string name = reg (x->in.at[i], args.back ()->getType ());
+
+        add (x->ties.at[i] && name[0] != '{'
+                 ? std::to_string (x->ties.at[i] - 1)
+                 : name);
         params.push_back (args.back ()->getType ());
     }
 
     each (c, x->clobbers)
-        add ("~", textof (c));
+        add ("~{" + std::string (textof (c)) + "}");
 
     bool isx86 = e.m.getTargetTriple ().isX86 ();
 
     if (isx86)
         for (const char *c : { "dirflag", "fpsr", "flags" })
-            add ("~", c);
+            add (std::string ("~{") + c + "}");
 
     Type *result = results.empty ()       ? e.b.getVoidTy ()
                    : results.size () == 1 ? results[0]

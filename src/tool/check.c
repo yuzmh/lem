@@ -9,12 +9,12 @@
 #include <string.h>
 
 void
-loadtests (const char *name, decl_t root, feats_t feats)
+loadmore (const char *folder, const char *name, decl_t root, feats_t feats)
 {
     struct dirent **files;
-    int n = scandir ("test", &files, NULL, alphasort);
+    int n = scandir (folder, &files, NULL, alphasort);
 
-    push (&probes, "test");
+    push (&probes, folder);
     rootname (name, root);
 
     for (int i = 0; i < n; i++)
@@ -22,8 +22,8 @@ loadtests (const char *name, decl_t root, feats_t feats)
         const char *dot = strrchr (files[i]->d_name, '.');
 
         if (dot && dot != files[i]->d_name && !strcmp (dot, ".em"))
-            load (print ("test/%s", files[i]->d_name),
-                  print ("test/%.*s", (int)(dot - files[i]->d_name),
+            load (print ("%s/%s", folder, files[i]->d_name),
+                  print ("%s/%.*s", folder, (int)(dot - files[i]->d_name),
                          files[i]->d_name),
                   feats, false);
 
@@ -132,16 +132,11 @@ checkall (decl_t root, const char *filter)
         untrap (&t);
     }
 
-    trap_t t;
-
-    if (trapped (&t))
-        checkglobal ();
-
-    untrap (&t);
-
     /* The functions that these need with their types, and what those need.  */
     for (inst_t i = 1; i < insts.n; i++)
     {
+        trap_t t;
+
         if (trapped (&t) && !F (i)->isextern)
             ensure (i, st_done);
 

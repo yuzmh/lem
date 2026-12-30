@@ -4,6 +4,7 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "gen/gen.h"
+#include <stdlib.h>
 #include <string.h>
 
 __typeof__ (asms) asms;
@@ -166,6 +167,15 @@ textarg (node_t n, uint32_t i)
     return N (x)->a;
 }
 
+/* Fail if TEXT names more registers than the N that are there.  */
+static void
+checkasm (const char *text, uint32_t n, uint32_t pos)
+{
+    for (const char *c = text; (c = strchr (c, '{')); c++)
+        if (c[1] >= '0' && c[1] <= '9' && strtoul (c + 1, NULL, 10) >= n)
+            fail (pos, "`{%lu}` is no argument", strtoul (c + 1, NULL, 10));
+}
+
 val_t
 assembly (list_t args, uint32_t pos)
 {
@@ -209,19 +219,44 @@ assembly (list_t args, uint32_t pos)
             if (!isscalar (v.t) || isfat (v.t))
                 fail (x->pos, "a register has a number or a pointer");
 
+            if (!isboth)
+                push (&new.order, new.in.n * 2);
+
             push (&new.in, textarg (call, 0));
+            push (&new.ties, 0);
             push (&in, v.o);
         }
         else if (strcmp (what, "out"))
             fail (x->pos, "expected in, out, inout or clobber");
     }
 
+    uint32_t nins = 0, nregs = 0;
+
     for (uint32_t i = 1; i < count; i++)
     {
         const tree_t *x = N (itemof (args, i));
+        const char *what
+            = x->kind == n_reg ? textof (N (N (x->a)->a)->a) : "clobber";
 
-        if (x->kind != n_reg || !strcmp (textof (N (N (x->a)->a)->a), "in"))
+        if (!strcmp (what, "clobber"))
             continue;
+
+        uint32_t nth = nregs++;
+
+        if (strcmp (what, "out"))
+            nins++;
+
+        if (!strcmp (what, "in"))
+            continue;
+
+        if (!strcmp (what, "inout"))
+            new.ties.at[nins - 1] = nouts + 1;
+
+        /* It stands where the argument does.  */
+        push (&new.order, 0);
+        memmove (new.order.at + nth + 1, new.order.at + nth,
+                 (new.order.n - 1 - nth) * sizeof *new.order.at);
+        new.order.at[nth] = nouts * 2 + 1;
 
         uint32_t p = place (x->b);
         type_t t = placetype (p);
@@ -241,6 +276,7 @@ assembly (list_t args, uint32_t pos)
         nouts++;
     }
 
+    checkasm (textof (new.text), nregs, pos);
     new.clobbers = listof (names.at, names.n);
 
     uint32_t l = 0, dst = 0;

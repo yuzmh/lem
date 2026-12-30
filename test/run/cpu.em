@@ -89,3 +89,29 @@ fn instructions() {
 
     assert!(ticks() >= first && sum(3, 4) == 7);
 }
+
+#[when(arch == "x86_64")]
+#[test]
+fn chosen() {
+    let mut sum = 5u64;
+    let twice: u64;
+    let half: f64;
+
+    #[unsafe(asm)]
+    {
+        asm!("lea {1}, [{0} + {2}]\n add {0}, 1", inout("any") sum, out("any") twice, in("any") 7u64);
+        asm!("movaps {0}, {1}\n mulsd {0}, {2}", out("any") half, in("any") 3.0, in("any") 0.5);
+    }
+
+    assert!(sum == 6 && twice == 12 && half == 1.5);
+}
+
+#[when(arch == "aarch64")]
+#[test]
+fn chosen() {
+    let mut sum = 5u32;
+
+    #[unsafe(asm)]
+    asm!("add {0:w}, {0:w}, {1:w}", inout("any") sum, in("any") 7u32);
+    assert!(sum == 12);
+}

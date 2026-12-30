@@ -104,8 +104,10 @@ int addrunner (char **args);
 bool runtests (const char *path, const nums_t *tests);
 bool runbenches (const char *path, const nums_t *benches);
 
-/* Read the files in the folder `test`, which know the cask ROOT as NAME.  */
-void loadtests (const char *name, decl_t root, feats_t feats);
+/* Read the files in FOLDER, which is `test` or `bench`.  They know the cask ROOT
+   as NAME.  */
+void loadmore (const char *folder, const char *name, decl_t root,
+               feats_t feats);
 
 /* Check all declarations that are there, and return the functions that the
    program begins with.  */

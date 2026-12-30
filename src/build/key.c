@@ -156,6 +156,10 @@ keyopnd (mir_t *m, opnd_t *o, void *data)
 
             keyadd (x->k, textof (a->text), lenof (a->text));
 
+            keynum (x->k, (uint64_t)a->in.n << 32 | a->out.n);
+            keyadd (x->k, a->order.at, a->order.n * sizeof *a->order.at);
+            keyadd (x->k, a->ties.at, a->ties.n * sizeof *a->ties.at);
+
             for (uint32_t i = 0; i < a->in.n; i++)
                 keyadd (x->k, textof (a->in.at[i]), lenof (a->in.at[i]) + 1);
 

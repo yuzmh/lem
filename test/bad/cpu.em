@@ -17,3 +17,8 @@ fn quiet(a: &atomic<u32>) -> u32 { a.load() }
 fn nop() { asm!("nop"); } //! assembly needs `#[unsafe(asm)]`
 
 fn copied(a: &atomic<u32>) { let b = *a; } //! cannot be moved out
+
+fn chosen(x: u32) {
+    #[unsafe(asm)]
+    asm!("inc {1}", in("any") x); //! `{1}` is no argument
+}

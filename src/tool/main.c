@@ -245,7 +245,7 @@ compile (void *data)
     (void)data;
 
     double start = now ();
-    bool ischeck = is ("check"), isall = false;
+    bool ischeck = is ("check");
     const char *main, *name;
     trap_t t;
 
@@ -280,7 +280,6 @@ compile (void *data)
         main = "src/main.em";
         name = cask.name;
         feats = cask.feats;
-        isall = ischeck || options.run != run_main;
 
         if (access (main, R_OK))
         {
@@ -325,8 +324,11 @@ compile (void *data)
     double ready = now ();
     decl_t root = load (main, NULL, feats, !p.file);
 
-    if (isall && !p.file)
-        loadtests (name, root, feats);
+    if (!p.file && (ischeck || options.run == run_test))
+        loadmore ("test", name, root, feats);
+
+    if (!p.file && (ischeck || options.run == run_bench))
+        loadmore ("bench", name, root, feats);
 
     double read = now ();
     nums_t roots = checkall (root, p.filter);

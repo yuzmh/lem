@@ -91,9 +91,6 @@ void addroles (decl_t d);
 decl_t roleof (uint8_t r);
 decl_t needrole (uint8_t r, uint32_t pos);
 
-/* Fail if the static for all memory is no allocator.  */
-void checkglobal (void);
-
 /* Return the name of the function in the trait for R, or 0.  */
 sym_t rolename (uint8_t r);
 

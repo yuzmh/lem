@@ -368,11 +368,15 @@ typedef struct blob blob_t;
 
 extern table (blob_t) blobs;
 
-/* Instructions of the processor, and their registers.  */
+/* Instructions of the processor, and their registers.  One called `any` is
+   chosen by LLVM.  */
 struct assembly
 {
     sym_t text;
     nums_t in, out;
+    nums_t ties;  /* For each of IN: the number of the same one in OUT + 1.  */
+    nums_t order; /* What `{0}`, `{1}` and so on are: one of IN * 2, or one of
+                     OUT * 2 + 1.  */
     list_t clobbers;
 };
 
