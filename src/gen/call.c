@@ -743,6 +743,53 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
         return number (ty_u32,
                        plainness (resolve (itemof (types_, 0), &g->env)));
 
+    if (!strcmp (text, "unset") && isone && !countof (args))
+    {
+        type_t t = resolve (itemof (types_, 0), &g->env);
+        type_t of = baseof (t);
+
+        needscap (bit (i_mem), "an array without values", pos);
+
+        if (T (of)->kind != t_array || T (T (of)->of)->kind != t_int)
+            fail (pos, "`unset` is for an array of integers");
+
+        uint32_t dst = placeof (temp (t, pos));
+        stmt_t *s = put (s_fill, pos);
+
+        s->op = 1;
+        s->dst = dst;
+        s->a = number (T (of)->of, 0).o;
+
+        return (val_t){ opnd (v_move, dst), t };
+    }
+
+    if (!strcmp (text, "copy") && countof (args) == 3)
+    {
+        val_t from = hold (expr (itemof (args, 0), 0), pos);
+
+        if (T (from.t)->kind != t_ptr || isfat (from.t))
+            fail (pos, "a pointer to the first value is expected");
+
+        type_t of = T (from.t)->of;
+        val_t to = hold (exprto (itemof (args, 1), typeptr (of, true)), pos);
+        val_t n = exprto (itemof (args, 2), ty_usize);
+
+        needscap (bit (i_mem), "copying memory", pos);
+
+        uint32_t list = M->lists.n;
+
+        push (&M->lists, 1);
+        push (&M->lists, n.o);
+
+        stmt_t *s = put (s_copy, pos);
+
+        s->a = from.o;
+        s->b = to.o;
+        s->list = list;
+
+        return (val_t){ 0, ty_unit };
+    }
+
     if (!strcmp (text, "compare") && countof (args) == 3)
     {
         /* Which of two areas comes first, as `memcmp` tells.  */

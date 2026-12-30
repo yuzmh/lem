@@ -159,13 +159,14 @@ operate (op_t op, val_t a, val_t b, type_t t, uint32_t pos)
     return (val_t){ opnd (v_copy, placeof (l)), t };
 }
 
-/* End the program unless V holds.  */
+/* End the program unless V holds, and say TEXT if that is not 0.  */
 void
-ensurethat (val_t v, uint8_t why, uint32_t pos)
+ensurethat (val_t v, uint8_t why, opnd_t text, uint32_t pos)
 {
     stmt_t *s = put (s_check, pos);
 
     s->a = v.o;
+    s->b = text;
     s->why = why;
     s->check = g->mode == 2 ? x_never : x_open;
 }
@@ -261,7 +262,7 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
     {
         val_t bits = number (b.t, t->bits);
 
-        ensurethat (operate (o_lt, b, bits, ty_bool, pos), y_shift, pos);
+        ensurethat (operate (o_lt, b, bits, ty_bool, pos), y_shift, 0, pos);
 
         if (b.t != a.t)
         {
@@ -275,7 +276,7 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
     }
 
     if (isint && (op == o_div || op == o_rem))
-        ensurethat (operate (o_ne, b, number (b.t, 0), ty_bool, pos), y_zero,
+        ensurethat (operate (o_ne, b, number (b.t, 0), ty_bool, pos), y_zero, 0,
                     pos);
 
     /* Processors have no instruction for this.  The numbers of 64 bits hold

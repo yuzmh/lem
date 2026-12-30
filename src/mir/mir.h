@@ -106,7 +106,7 @@ enum stmtkind
     s_addr,    /* DST = the address of PLACE, as a pointer */
     s_len,     /* DST = the length behind the reference A */
     s_make,    /* DST = the parts in LIST; OP is the variant.  */
-    s_fill,    /* DST = an array of A */
+    s_fill,    /* DST = an array of A, or of anything if OP is 1 */
     s_tag,     /* DST = the number of the variant in PLACE */
     s_call,    /* DST = function INST (LIST).  Without INST it is the one in A,
                   or if OP is 1, number A in the table of the first value.  */
@@ -123,6 +123,7 @@ enum stmtkind
     s_asm,     /* DST = a tuple of what A makes of the values in LIST */
     s_compare, /* DST = less than 0, 0, or more, as the LIST bytes behind A are
                   less than those behind B, the same, or more.  */
+    s_copy,    /* Move LIST values from behind A to behind B.  */
     s_phi      /* DST = one of LIST: pairs of a block and an operand.  */
 };
 
@@ -212,7 +213,9 @@ enum
     tr_isenum,
     tr_count,
     tr_field,
-    tr_type
+    tr_type,
+    tr_istext,
+    tr_said /* The text that a tree is.  */
 };
 
 /* What a program asks of LLVM for a loop.  */
@@ -226,7 +229,7 @@ struct block
     vec (stmt_t) stmts;
     nums_t from; /* The blocks before it, after `flow`.  */
     uint32_t to[2];
-    opnd_t cond;
+    opnd_t cond; /* Of an `if`, or after `ssa` what is returned, or 0.  */
     uint32_t idom, order;
     uint8_t end;
     bool isfirst;   /* Of a `yield`: only that before the body.  */

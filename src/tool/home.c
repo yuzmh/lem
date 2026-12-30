@@ -93,7 +93,7 @@ stdfolder (void)
             const char *path = print ("%s/%s", folder, places[i]);
 
             if (iscask (print ("%s/core", path)))
-                return path;
+                return stdplace = path;
         }
 
         from = LEM_STD;
@@ -108,7 +108,7 @@ stdfolder (void)
     const char *to = print ("%s/%s", own, LEM_VERSION);
 
     if (iscask (print ("%s/core", to)))
-        return to;
+        return stdplace = to;
 
     if (!*from)
         die ("there is no `core` in %s; set LEM_STD to the address of a "
@@ -117,7 +117,7 @@ stdfolder (void)
 
     getstd (from, own, to);
 
-    return to;
+    return stdplace = to;
 }
 
 /* Add the standard cask NAME, which something names.  */

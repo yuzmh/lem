@@ -7,9 +7,12 @@
 #include <math.h>
 
 void
-stopped (const stmt_t *s)
+stopped (const mir_t *m, const stmt_t *s)
 {
-    fail (s->pos, "%s while the program is compiled", reasons[s->why]);
+    bool isown = s->kind == s_check && s->b;
+
+    fail (s->pos, "%s%s", reasonof (m, s),
+          isown ? "" : " while the program is compiled");
 }
 
 bool
@@ -104,7 +107,7 @@ compute (const stmt_t *s, type_t t, uwide_t a, uwide_t b, void *to)
     uwide_t v;
 
     if (!fold (s, t, a, b, &v))
-        stopped (s);
+        stopped (NULL, s);
 
     memcpy (to, &v,
             (s->op >= o_eq && s->op <= o_ge) || s->op == o_cmp

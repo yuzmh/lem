@@ -257,6 +257,14 @@ addsmall (void)
 
     if (issmall && !options.isdebug)
         arg ("-s");
+
+    /* All addresses are known when the program starts, so there is no code that
+       finds them later, and nobody can change them.  */
+    if (issmall && target.format == f_elf && target.haslibc)
+    {
+        arg ("-z");
+        arg ("now");
+    }
 }
 
 /* Add the arguments for ELF.  */

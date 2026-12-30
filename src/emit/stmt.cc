@@ -297,7 +297,8 @@ fill (emitter_t &e, const stmt_t *s)
     Value *at = address (e, s->dst), *v = operand (e, s->a);
     auto *known = dyn_cast<Constant> (v);
 
-    if (!x->size)
+    /* The caller of `unset` sets what it reads.  */
+    if (!x->size || s->op)
         return;
 
     if (isscalar (x->of) && ((known && known->isNullValue ()) || y->size == 1))
@@ -524,6 +525,20 @@ statement (emitter_t &e, const stmt_t *s)
     case s_bound:
         check (e, e.b.CreateICmpULT (operand (e, s->a), operand (e, s->b)), s);
         break;
+
+    case s_copy:
+    {
+        const typeinfo_t *of
+            = layout (types.at[baseof (opndtype (m, s->a))].of);
+        Value *n = operand (e, m->lists.at[s->list + 1]);
+        MaybeAlign align (of->align);
+
+        /* No area has more bytes than a word can count.  */
+        e.b.CreateMemMove (
+            operand (e, s->b), align, operand (e, s->a), align,
+            e.b.CreateMul (n, wordof (e, of->size), "", true, true));
+        break;
+    }
 
     case s_compare:
     {

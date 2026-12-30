@@ -111,6 +111,10 @@ build (const inst_t *roots, uint32_t n, const char *path,
     for (uint32_t i = 0; i < all.n; i++)
         keyof_ (all.at[i]);
 
+    /* Each unit has the function that calls it.  */
+    inst_t halt = roleof (r_panic) && options.run == run_main
+                      ? instof (roleof (r_panic), 0, 0)
+                      : 0;
     bool isobject = options.output < out_asm;
     texts_t marks = textsof (&all);
     char *texts = iswhole () ? NULL : writetexts (&marks);
@@ -125,6 +129,7 @@ build (const inst_t *roots, uint32_t n, const char *path,
         struct job *j = w.jobs.at + i;
 
         j->key = stamp;
+        keynum (&j->key, halt ? F (halt)->effects & ef_panic ? 2 : 1 : 0);
         j->u = (unit_t){ .own = j->own.at,
                          .nown = j->own.n,
                          .seen = j->seen.at,

@@ -32,6 +32,7 @@ typedef struct debug debug_t;
 #define PANIC "_L_x5panic"
 #define INDEX "_L_x5index"
 #define HALT "_L_x4halt"
+#define STOPS "_L_x5stops"
 
 /* A module in work, and the function in it.  */
 struct emitter
@@ -151,7 +152,7 @@ Value *operand (emitter_t &e, opnd_t o);
 void write (emitter_t &e, uint32_t place, Value *v);
 
 /* End the program unless GOOD.  The code for this is behind the function.  */
-void check (emitter_t &e, Value *good, const stmt_t *s);
+void check (emitter_t &e, Value *is, const stmt_t *s, bool isgood = true);
 
 /* Return A op B for two integers of the type T.  */
 Value *integers (emitter_t &e, const stmt_t *s, type_t t, Value *a, Value *b);

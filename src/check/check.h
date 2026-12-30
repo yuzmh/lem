@@ -17,7 +17,9 @@ extern "C"
 void own (inst_t i);
 
 /* What to say when each kind of check fails.  */
-extern const char *const reasons[];
+/* Return the text for the failed check S of M: what the program says of it, or
+   what is wrong.  */
+const char *reasonof (const mir_t *m, const stmt_t *s);
 
 /* Mark the checks that cannot fail.  */
 void prove (inst_t i);

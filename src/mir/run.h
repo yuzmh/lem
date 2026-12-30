@@ -86,7 +86,7 @@ void load_ (const struct frame *f, opnd_t o, void *to);
 char *address (const struct frame *f, uint32_t place, uint32_t less);
 
 /* Fail as the program would.  */
-void stopped (const stmt_t *s);
+void stopped (const mir_t *m, const stmt_t *s);
 
 /* Write A op B, two integers or two floats of the type T, to TO.  */
 void compute (const stmt_t *s, type_t t, uwide_t a, uwide_t b, void *to);

@@ -7,15 +7,21 @@
 
 /* Checks.  */
 
-/* End the program unless GOOD.  The code for this is behind the function.  */
+/* End the program if IS is not ISGOOD.  The code for this is behind the
+   function.  */
 void
-check (emitter_t &e, Value *good, const stmt_t *s)
+check (emitter_t &e, Value *is, const stmt_t *s, bool isgood)
 {
     BasicBlock *next = BasicBlock::Create (e.c, "", e.f);
     BasicBlock *bad = BasicBlock::Create (e.c, "", e.f);
 
-    e.b.CreateCondBr (good, next, bad,
-                      MDBuilder (e.c).createLikelyBranchWeights ());
+    MDBuilder md (e.c);
+
+    if (isgood)
+        e.b.CreateCondBr (is, next, bad, md.createLikelyBranchWeights ());
+    else
+        e.b.CreateCondBr (is, bad, next, md.createUnlikelyBranchWeights ());
+
     e.b.SetInsertPoint (bad);
 
     /* The texts are in an object file of their own; see build/text.c.  */
@@ -48,7 +54,7 @@ check (emitter_t &e, Value *good, const stmt_t *s)
 
     /* While a program is written, the numbers help more than small code.  */
     if (s->kind == s_bound && options.level <= l_dev && target.haslibc
-        && !target.iswindows)
+        && !target.iswindows && (!roleof (r_panic) || options.run != run_main))
     {
         auto tell = e.m.getOrInsertFunction (
             INDEX,
@@ -144,7 +150,7 @@ integers (emitter_t &e, const stmt_t *s, type_t t, Value *a, Value *b)
 
     Value *both = e.b.CreateBinaryIntrinsic (checked, a, b);
 
-    check (e, e.b.CreateNot (e.b.CreateExtractValue (both, 1)), s);
+    check (e, e.b.CreateExtractValue (both, 1), s, false);
 
     return e.b.CreateExtractValue (both, 0);
 }

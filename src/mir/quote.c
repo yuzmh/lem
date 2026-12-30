@@ -77,6 +77,10 @@ treeof (const struct frame *f, const stmt_t *s, void *to)
 
     if (istext || s->op == tr_number || s->op == tr_add)
         ;
+    else if (!n && s->op != tr_istext)
+        fail (running.pos, "there is no tree here");
+    else if (s->op == tr_istext || s->op == tr_said)
+        ;
     else if (!n
              || (N (n)->kind < n_attr && N (n)->kind != n_items
                  && N (n)->kind != n_block))
@@ -90,7 +94,32 @@ treeof (const struct frame *f, const stmt_t *s, void *to)
     case tr_error:
         fail (expansions.at[running.mark].pos, "%.*s", (int)text.n, text.at);
 
+    case tr_istext:
+        *(bool *)to = x && x->kind == n_text;
+        return;
+
+    case tr_said:
+        if (x->kind != n_text)
+            fail (running.pos, "this tree is no text");
+
+        writeaddress (to, textof (x->a));
+        writeword ((char *)to + target.word, lenof (x->a));
+        return;
+
     case tr_text:
+        if (s->b)
+        {
+            /* Two texts become one.  */
+            uint64_t more = word (f, s->b, 1);
+            char *all = take (text.n + more + 1);
+
+            memcpy (all, text.at, text.n);
+            memcpy (all + text.n, (const char *)(uintptr_t)word (f, s->b, 0),
+                    more);
+            text.at = all;
+            text.n += more;
+        }
+
         made = addnode (n_text, 0, running.pos, intern (text.at, text.n), 0, 0,
                         0);
         break;

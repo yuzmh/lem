@@ -307,10 +307,12 @@ element (uint32_t place, node_t n, uint32_t pos)
         high = to ? high : len;
 
         if (from)
-            ensurethat (operate (o_le, low, high, ty_bool, pos), y_bound, pos);
+            ensurethat (operate (o_le, low, high, ty_bool, pos), y_bound, 0,
+                        pos);
 
         if (to)
-            ensurethat (operate (o_le, high, len, ty_bool, pos), y_bound, pos);
+            ensurethat (operate (o_le, high, len, ty_bool, pos), y_bound, 0,
+                        pos);
 
         /* It is one to read, until something needs it to change.  */
         uint32_t block = g->cur, first = M->blocks.at[block].stmts.n;

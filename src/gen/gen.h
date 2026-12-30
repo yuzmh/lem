@@ -65,7 +65,10 @@ struct gen
     bool haswaiting; /* It had one without types.  */
     vec (struct indexed) indexed; /* The calls of `index` so far.  */
     decl_t called;                /* The last function that it called.  */
-    uint8_t odds;                 /* Hints for the next `if` or loop.  */
+    uint32_t tag;                 /* The tag that a `match` has read, or 0,  */
+    uint32_t tagof;               /* and the place that it belongs to.  */
+    uint32_t start; /* The block where the `match` began, or 0.  */
+    uint8_t odds;   /* Hints for the next `if` or loop.  */
     uint8_t unroll, vector;
 };
 
@@ -161,7 +164,7 @@ void invariant (uint32_t place, uint8_t mode, uint32_t pos);
 val_t operate (op_t op, val_t a, val_t b, type_t t, uint32_t pos);
 
 /* End the program unless V holds.  */
-void ensurethat (val_t v, uint8_t why, uint32_t pos);
+void ensurethat (val_t v, uint8_t why, opnd_t text, uint32_t pos);
 
 /* Return OP for what is in PLACE and the tree RIGHT, or a value without a type
    if no function does this.  RIGHT is 0 if OP only has one side.  */

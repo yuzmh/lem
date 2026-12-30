@@ -26,7 +26,7 @@ struct prover v;
 
 /* Checks.  */
 
-const char *const reasons[]
+static const char *const reasons[]
     = { "this overflows",
         "this divides by zero",
         "this shifts by too many bits",
@@ -37,6 +37,14 @@ const char *const reasons[]
         "this breaks the invariant of the struct",
         "this assertion fails",
         "this ends the program" };
+
+const char *
+reasonof (const mir_t *m, const stmt_t *s)
+{
+    return s->kind == s_check && s->b
+               ? textof (m->constants.at[indexof (s->b)].a)
+               : reasons[s->why];
+}
 
 /* Return whether all that S computes with is of this function.  What a call
    returns may be known because the call was replaced by its function.  If it
@@ -98,7 +106,7 @@ fits (const stmt_t *s, bool isasking)
 
     if (combine (op, a, b, &low, &high) && low <= high
         && (low > max || high < min) && isown (s, 0))
-        fail (s->pos, "%s", reasons[s->why]);
+        fail (s->pos, "%s", reasonof (v.m, s));
 
     if (op == o_add && istotal (s, min, max))
         return true;
@@ -159,7 +167,7 @@ trycheck (stmt_t *s)
     if (good)
         proofs.byrange++;
     else if (isbad && isown (s, 0))
-        fail (s->pos, "%s", reasons[s->why]);
+        fail (s->pos, "%s", reasonof (v.m, s));
     else if (isasking && e && asked (e, true))
     {
         proofs.byz3++;
@@ -187,7 +195,7 @@ trycheck (stmt_t *s)
 
         if (at && !(*at)++)
             note (s->pos, "%s, unless this is checked at run time",
-                  reasons[s->why]);
+                  reasonof (v.m, s));
     }
 
     s->check = good ? x_never : x_checked;

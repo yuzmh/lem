@@ -89,9 +89,7 @@ impl Arena {
         {
             let at = self.room::<T>(all.len());
 
-            for i in 0..all.len() {
-                at.at(i).write(all[i]);
-            }
+            ptr::copy(all as *const T, at, all.len());
 
             slice_mut(at, all.len())
         }

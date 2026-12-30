@@ -15,6 +15,77 @@
 
 #include "emit/emit.h"
 
+/* Let the linker keep one of the many copies of F.  */
+static void
+share (GlobalObject &f)
+{
+    f.setLinkage (GlobalValue::LinkOnceODRLinkage);
+    f.setVisibility (GlobalValue::HiddenVisibility);
+}
+
+/* End the program at once.  */
+static void
+makestop (emitter_t &e)
+{
+    if (target.word == 2)
+    {
+        /* These have no instruction that stops them.  */
+        BasicBlock *forever
+            = BasicBlock::Create (e.c, "", e.b.GetInsertBlock ()->getParent ());
+
+        e.b.CreateBr (forever);
+        e.b.SetInsertPoint (forever);
+        e.b.CreateBr (forever);
+
+        return;
+    }
+
+    if (target.haslibc)
+        e.b.CreateCall (e.m.getOrInsertFunction (
+            "abort", FunctionType::get (e.b.getVoidTy (), false)));
+    else
+        e.b.CreateIntrinsic (e.b.getVoidTy (), Intrinsic::trap, {});
+
+    e.b.CreateUnreachable ();
+}
+
+/* Call the function of the program for failed checks with TEXT and its SIZE. If
+   it fails itself, or returns, the program ends.  */
+static void
+makehandler (emitter_t &e, Function *f, Value *text, Value *size)
+{
+    inst_t own = instof (roleof (r_panic), 0, 0);
+    Type *i8 = e.b.getInt8Ty ();
+
+    if (insts.at[own].effects & ef_panic)
+    {
+        auto *is
+            = new GlobalVariable (e.m, i8, false, GlobalValue::ExternalLinkage,
+                                  e.b.getInt8 (0), STOPS);
+        BasicBlock *again = BasicBlock::Create (e.c, "", f);
+        BasicBlock *first = BasicBlock::Create (e.c, "", f);
+
+        share (*is);
+
+        Value *old
+            = e.b.CreateAtomicRMW (AtomicRMWInst::Xchg, is, e.b.getInt8 (1),
+                                   Align (1), AtomicOrdering::Monotonic);
+
+        e.b.CreateCondBr (e.b.CreateICmpEQ (old, e.b.getInt8 (0)), first,
+                          again);
+        e.b.SetInsertPoint (again);
+        makestop (e);
+        e.b.SetInsertPoint (first);
+    }
+
+    e.b.CreateCall (
+        e.m.getOrInsertFunction (
+            HALT, FunctionType::get (e.b.getVoidTy (),
+                                     { e.b.getPtrTy (), e.word }, false)),
+        { text, size });
+    makestop (e);
+}
+
 /* Make the function that ends the program after a failed check: it prints text
    number K behind AT.  */
 static void
@@ -28,7 +99,7 @@ makepanic (emitter_t &e)
             .getCallee ());
     Value *at = f->getArg (0), *k = f->getArg (1);
 
-    f->setVisibility (GlobalValue::HiddenVisibility);
+    share (*f);
     f->addFnAttr (Attribute::Cold);
     f->addFnAttr (Attribute::NoInline);
     f->addFnAttr (Attribute::NoReturn);
@@ -43,24 +114,13 @@ makepanic (emitter_t &e)
     Value *size = e.b.CreateZExtOrTrunc (e.b.CreateSub (to, from), word);
 
     if (roleof (r_panic) && options.run == run_main)
-        e.b.CreateCall (
-            e.m.getOrInsertFunction (
-                HALT, FunctionType::get (none, { ptr, word }, false)),
-            { text, size });
-    else if (target.word == 2)
     {
-        /* These have no instruction that stops them.  */
-        BasicBlock *forever = BasicBlock::Create (e.c, "", f);
-
-        e.b.CreateBr (forever);
-        e.b.SetInsertPoint (forever);
-        e.b.CreateBr (forever);
+        makehandler (e, f, text, size);
 
         return;
     }
-    else if (!target.haslibc)
-        e.b.CreateIntrinsic (e.b.getVoidTy (), Intrinsic::trap, {});
-    else
+
+    if (target.haslibc)
     {
         /* Windows counts bytes with an `int`.  */
         bool iswindows = target.iswindows;
@@ -71,11 +131,9 @@ makepanic (emitter_t &e)
                 iswindows ? "_write" : "write",
                 FunctionType::get (count, { i32, ptr, count }, false)),
             { e.b.getInt32 (2), text, e.b.CreateTrunc (size, count) });
-        e.b.CreateCall (
-            e.m.getOrInsertFunction ("abort", FunctionType::get (none, false)));
     }
 
-    e.b.CreateUnreachable ();
+    makestop (e);
 }
 
 /* Make the function that prints an index and the length that it is not below.
@@ -90,7 +148,7 @@ makeindex (emitter_t &e)
                FunctionType::get (e.b.getVoidTy (), { e.word, e.word }, false))
             .getCallee ());
 
-    f->setVisibility (GlobalValue::HiddenVisibility);
+    share (*f);
     f->addFnAttr (Attribute::Cold);
     e.b.SetInsertPoint (BasicBlock::Create (e.c, "", f));
     e.b.CreateCall (
@@ -525,15 +583,14 @@ lem_emit (const unit_t *u, char **out, size_t *size)
     debugend (e);
     e.b.SetCurrentDebugLocation (DebugLoc ());
 
-    if (u->nroots)
-    {
+    if (m.getFunction (PANIC))
         makepanic (e);
 
-        if (!target.haslibc)
-            makecopies (e);
-        else if (options.level <= l_dev && !target.iswindows)
-            makeindex (e);
-    }
+    if (m.getFunction (INDEX))
+        makeindex (e);
+
+    if (u->nroots && !target.haslibc)
+        makecopies (e);
 
     if (u->hasmain)
         makemain (e);
@@ -543,12 +600,23 @@ lem_emit (const unit_t *u, char **out, size_t *size)
 
     setattributes (m);
 
+    /* Call what is in a library by its address, and not by a jump to it.  */
+    if (options.level > l_dev && target.format == f_elf && target.word == 8
+        && target.haslibc && tm->getRelocationModel () == Reloc::PIC_)
+    {
+        m.setRtLibUseGOT ();
+
+        for (Function &f : m)
+            if (f.isDeclaration () && !f.isIntrinsic ()
+                && f.hasDefaultVisibility ())
+                f.addFnAttr (Attribute::NonLazyBind);
+    }
+
     if (u->texts)
         addtexts (m, u->texts);
 
-    /* ELF keeps one of several weak symbols, and the others need to be told
-       that all copies are the same.  */
-    if (target.format == f_coff || target.format == f_wasm)
+    /* The linker has to be told that all copies are the same.  */
+    if (tm->getTargetTriple ().supportsCOMDAT ())
         for (GlobalObject &g : m.global_objects ())
             if (g.hasLinkOnceLinkage () && !g.hasComdat ())
                 g.setComdat (m.getOrInsertComdat (g.getName ()));

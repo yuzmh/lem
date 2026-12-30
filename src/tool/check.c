@@ -116,9 +116,8 @@ checkall (decl_t root, const char *filter)
 
             if (countof (F (f)->params) != 1
                 || itemof (F (f)->params, 0) != text
-                || F (f)->result != ty_never)
-                fail (N (i->node)->pos,
-                      "`#[panic]` is for a `fn(&str) -> never`");
+                || (F (f)->result != ty_never && F (f)->result != ty_unit))
+                fail (N (i->node)->pos, "`#[panic]` is for a `fn(&str)`");
 
             F (f)->isnamed = true;
             F (f)->name = mangled ('x', "halt");

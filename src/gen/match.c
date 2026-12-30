@@ -189,6 +189,52 @@ only (val_t v, uint32_t no)
     g->cur = yes;
 }
 
+/* Return whether A and B are the same place.  */
+static bool
+issame (uint32_t a, uint32_t b)
+{
+    const place_t *x = M->places.at + a, *y = M->places.at + b;
+
+    if (x->local != y->local || x->n != y->n)
+        return false;
+
+    for (uint32_t i = 0; i < x->n; i++)
+    {
+        const proj_t *p = M->projs.at + x->first + i;
+        const proj_t *q = M->projs.at + y->first + i;
+
+        if (p->kind != q->kind || p->a != q->a)
+            return false;
+    }
+
+    return true;
+}
+
+/* Return a local with the tag of the enum in PLACE.  All arms of a `match` ask
+   for that of its value, which is read once.  */
+static uint32_t
+tagin (uint32_t place, uint32_t pos)
+{
+    if (g->tag && issame (g->tagof, place))
+        return g->tag;
+
+    uint32_t tag = temp (tagof (baseof (placetype (place))), pos);
+    uint32_t dst = placeof (tag), from = again (place);
+    stmt_t *s = put (s_tag, pos);
+
+    s->dst = dst;
+    s->place = from;
+
+    /* What is read here is there in all arms.  */
+    if (g->start == g->cur && !g->tag)
+    {
+        g->tag = tag;
+        g->tagof = from;
+    }
+
+    return tag;
+}
+
 void
 test (node_t n, uint32_t place, uint32_t no)
 {
@@ -206,13 +252,7 @@ test (node_t n, uint32_t place, uint32_t no)
         if (l.variant >= 0)
         {
             const typeinfo_t *y = T (baseof (t));
-            uint32_t tag = temp (tagof (baseof (t)), x->pos);
-            uint32_t dst = placeof (tag), from = again (place);
-            stmt_t *s = put (s_tag, x->pos);
-
-            s->dst = dst;
-            s->place = from;
-
+            uint32_t tag = tagin (place, x->pos);
             type_t of = tagof (baseof (t));
             val_t is = { opnd (v_copy, placeof (tag)), of };
 
@@ -545,6 +585,7 @@ match (node_t n, type_t want)
 
     uint32_t p = place (x->a);
     type_t of = placetype (p);
+    uint32_t tag = 0, tagat = 0, first = g->cur;
 
     each (arm, x->b)
     {
@@ -552,7 +593,13 @@ match (node_t n, type_t want)
         uint32_t next = addblock (m), from = again (p);
 
         enter ();
+        g->tag = tag;
+        g->tagof = tagat;
+        g->start = i_arm ? 0 : first;
         test (y->a, again (p), next);
+        tag = g->tag;
+        tagat = g->tagof;
+        g->tag = g->start = 0;
 
         bool ismoved = ismoving (y->a, of);
 
@@ -576,6 +623,9 @@ match (node_t n, type_t want)
         if (y->b)
         {
             uint32_t yes = addblock (m);
+
+            /* A condition may change the value.  */
+            tag = 0;
 
             cond (y->b, yes, next);
             g->cur = yes;

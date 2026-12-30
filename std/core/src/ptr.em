@@ -13,22 +13,9 @@ pub fn is_null<T>(at: *const T) -> bool {
 }
 
 // Moves `n` values from `from` to `to`. The two areas may overlap. What was at `to` does not end.
-#[unsafe(mem)]
-pub fn copy<T>(from: *const T, to: *mut T, n: usize) {
-    #[unsafe(mem)]
-    if to as usize <= from as usize {
-        for i in 0..n {
-            to.at(i).write(from.at(i).read());
-        }
-    } else {
-        let mut i = n;
-
-        while i > 0 {
-            i -= 1;
-            to.at(i).write(from.at(i).read());
-        }
-    }
-}
+// Needs `unsafe(mem)`.
+#[native]
+pub const fn copy<T>(from: *const T, to: *mut T, n: usize);
 
 // Ends the `n` values that are there.
 #[unsafe(mem)]

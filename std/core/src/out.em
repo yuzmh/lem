@@ -1,5 +1,10 @@
 // The terminal, on a target with a library for C.
 
+#[when(libc)]
+use mem::unset;
+#[when(libc)]
+use ptr;
+
 #[when(libc && os != "windows")]
 extern "C" {
     #[name("write")]
@@ -33,7 +38,7 @@ fn write_some(file: i32, text: &[u8]) -> isize {
 
 // Sends all bytes, or as many as the system takes.
 #[when(libc)]
-fn send(file: i32, text: &[u8]) {
+pub fn send(file: i32, text: &[u8]) {
     let mut at = 0usize;
 
     while at < text.len() {
@@ -43,26 +48,28 @@ fn send(file: i32, text: &[u8]) {
             break;
         }
 
-        at += done as usize;
+        at = at +% done as usize;
     }
 }
 
 // A file of the system, which gets texts in pieces of up to 256 bytes. `flush` sends what is
 // left.
 #[when(libc)]
+#[inv(self.n <= 256)]
 pub struct Output {
-    all: [u8; 256],
-    n: usize,
     file: i32,
+    n: usize,
+    all: [u8; 256],
 }
 
 #[when(libc)]
 impl Output {
-    pub const fn new(file: i32) -> Output {
+    #[inline]
+    pub fn new(file: i32) -> Output {
         Output {
-            all: [0; 256],
-            n: 0,
             file,
+            n: 0,
+            all: #[unsafe(mem)] unset::<[u8; 256]>(),
         }
     }
 
@@ -78,46 +85,66 @@ impl Write for Output {
         if text.len() > 256 - self.n {
             self.flush();
 
-            if text.len() >= 256 {
+            if text.len() > 256 {
                 send(self.file, text);
                 return;
             }
         }
 
-        let from = text as *const u8;
-        let to = (&mut self.all as *mut u8).at(self.n);
-
         #[unsafe(mem)]
-        for i in 0..text.len() {
-            *to.at(i) = *from.at(i);
-        }
-
+        ptr::copy(text as *const u8, (&mut self.all as *mut u8).at(self.n), text.len());
         self.n += text.len();
     }
 }
 
-// Returns the code that writes all of `all` and then `end` to `file`.
+// Returns the code that writes the text `x` to `to`, if there is one.
+#[when(libc)]
+const fn put(x: Expr) -> Expr {
+    if x.text().len() == 0 { quote { () } } else { quote { to.write($x.bytes()) } }
+}
+
+// Returns the code that writes all of `all` and then `end` to `file`. Texts that follow one
+// another become one, and one alone needs no `Output`.
 #[when(libc)]
 const fn written(file: Expr, end: Expr, all: &[Expr]) -> Expr {
     let mut body = quote { () };
+    let mut said = text("");
+    let mut isplain = true;
 
     for i in 0..all.len() {
         let x = all[i];
 
-        body = quote {
-            {
-                $body;
-                $x.debug(&mut to);
-            }
-        };
+        if x.istext() {
+            said = text(said.text(), x.text());
+        } else {
+            let before = put(said);
+
+            isplain = false;
+            body = quote {
+                {
+                    $body;
+                    $before;
+                    $x.debug(&mut to);
+                }
+            };
+            said = text("");
+        }
     }
+
+    said = text(said.text(), end.text());
+
+    if isplain {
+        return quote { send($file, $said.bytes()) };
+    }
+
+    let last = put(said);
 
     quote {
         {
             let mut to = Output::new($file);
 
             $body;
-            $end.debug(&mut to);
+            $last;
             to.flush();
         }
     }

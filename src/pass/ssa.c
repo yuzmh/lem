@@ -295,9 +295,39 @@ joinphis (struct version *v)
     }
 }
 
+/* Let blocks return a value that they name, if the result is one, so that it is
+   renamed as all others.  */
+static void
+nameresult (mir_t *m)
+{
+    type_t t = m->locals.at[0].type;
+
+    if (!t || !isscalar (t) || !layout (t)->size)
+        return;
+
+    local_t l = m->locals.at[0];
+    uint32_t at = m->locals.n;
+
+    push (&m->locals, l);
+
+    for (uint32_t i = 1; i < m->places.n; i++)
+        if (!m->places.at[i].local)
+            m->places.at[i].local = at;
+
+    eachblock (number, m)
+    {
+        block_t *b = m->blocks.at + number;
+
+        if (b->end == e_return)
+            b->cond = opnd (v_copy, addplace (m, at));
+    }
+}
+
 void
 ssa (mir_t *m)
 {
+    nameresult (m);
+
     struct version v = { .m = m, .nold = m->locals.n };
 
     v.ismany = zeros (v.nold, sizeof *v.ismany);

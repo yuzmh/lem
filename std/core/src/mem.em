@@ -34,6 +34,10 @@ pub const fn bits<U>(x: U) -> U;
 #[native]
 pub const fn plain<T>() -> u32;
 
+// An array whose elements are anything until they are set. Needs `unsafe(mem)`.
+#[native]
+pub const fn unset<T>() -> T;
+
 // Compares two areas of `n` bytes: below 0 if the first one is less, and 0 if they are the same.
 // Needs `unsafe(mem)`.
 #[native]

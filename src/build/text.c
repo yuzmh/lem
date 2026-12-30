@@ -44,6 +44,19 @@ fill (bytes_t *b)
         push (b, 0);
 }
 
+const char *stdplace;
+
+/* Return PATH without the folder of the standard casks, which only makes a
+   program larger, and another one on each computer.  */
+static const char *
+shortof (const char *path)
+{
+    size_t n = stdplace ? strlen (stdplace) : 0;
+
+    return n && !strncmp (path, stdplace, n) && path[n] == '/' ? path + n + 1
+                                                               : path;
+}
+
 /* Add the texts of function I to DATA.  Return how many places come first, or 0
    if it has none.  */
 static uint32_t
@@ -65,7 +78,7 @@ texts (bytes_t *data, inst_t i)
                 continue;
 
             char line[1024];
-            const char *text = reasons[s->why];
+            const char *text = reasonof (m, s);
             int n;
 
             if (s->pos)
@@ -73,8 +86,8 @@ texts (bytes_t *data, inst_t i)
                 uint32_t at, column;
                 const file_t *f = fileat (s->pos, &at, &column);
 
-                n = snprintf (line, sizeof line, "%s:%u:%u: %s\n", f->path, at,
-                              column, text);
+                n = snprintf (line, sizeof line, "%s:%u:%u: %s\n",
+                              shortof (f->path), at, column, text);
             }
             else
                 n = snprintf (line, sizeof line, "%s\n", text);

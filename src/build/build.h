@@ -104,6 +104,9 @@ void cacheclean (void);
 
 /* The version of the compiler and the options, for all keys.  */
 extern lemkey_t stamp;
+
+/* The folder of the standard casks, or NULL if the program needs none.  */
+extern const char *stdplace;
 void setstamp (void);
 
 /* Build the functions in ROOTS as the program PATH, with these LIBRARIES.  */

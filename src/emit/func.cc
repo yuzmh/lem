@@ -21,7 +21,8 @@ setlocals (emitter_t &e)
         e.result = &*arg++;
 
     /* A large result is written where the caller wants it.  */
-    e.locals[0] = e.result ? e.result : memory (e, x->result);
+    if (e.result)
+        e.locals[0] = e.result;
 
     each (t, x->params)
     {
@@ -121,6 +122,100 @@ hint (emitter_t &e, Instruction *b, const block_t *x)
     b->setMetadata (LLVMContext::MD_loop, loop);
 }
 
+/* Return the comparison with a constant at the end of block B that decides
+   where it goes, or NULL.  */
+static const stmt_t *
+decider (const mir_t *m, uint32_t b)
+{
+    const block_t *x = m->blocks.at + b;
+
+    if (x->end != e_if || x->odds || x->to[0] == x->to[1] || !x->stmts.n)
+        return nullptr;
+
+    const stmt_t *s = x->stmts.at + x->stmts.n - 1;
+
+    if (s->kind != s_bin || s->op != o_eq || kindof (x->cond) == v_const
+        || kindof (s->a) == v_const || kindof (s->b) != v_const)
+        return nullptr;
+
+    const place_t *a = m->places.at + indexof (s->a);
+    const constant_t *c = m->constants.at + indexof (s->b);
+    uint8_t kind = types.at[baseof (c->type)].kind;
+
+    return !a->n && m->locals.at[a->local].isvalue && c->kind == c_bits
+                   && !c->isfar && kind == t_int
+                   && m->places.at[indexof (x->cond)].local
+                          == m->places.at[s->dst].local
+               ? s
+               : nullptr;
+}
+
+/* Return whether block B has phis, which want each way to it only once.  */
+static bool
+hasphis (const mir_t *m, uint32_t b)
+{
+    const block_t *x = m->blocks.at + b;
+
+    return x->stmts.n && x->stmts.at[0].kind == s_phi;
+}
+
+/* End block B, which compares a value with one constant after the other, with a
+   switch.  Return false if it is none.  */
+static bool
+choose (emitter_t &e, uint32_t b)
+{
+    const mir_t *m = e.mir;
+    const stmt_t *s = decider (m, b);
+    SmallVector<uint32_t> chain, to;
+    SmallVector<ConstantInt *> cases;
+
+    if (!s)
+        return false;
+
+    uint32_t of = m->places.at[indexof (s->a)].local, next = b;
+
+    for (; s; s = decider (m, next))
+    {
+        const block_t *x = m->blocks.at + next;
+
+        if (m->places.at[indexof (s->a)].local != of
+            || (next != b && (x->stmts.n != 1 || x->from.n != 1)))
+            break;
+
+        auto *c = dyn_cast<ConstantInt> (operand (e, s->b));
+
+        if (!c || is_contained (cases, c)
+            || (is_contained (to, x->to[0]) && hasphis (m, x->to[0])))
+            break;
+
+        chain.push_back (next);
+        cases.push_back (c);
+        to.push_back (x->to[0]);
+        next = x->to[1];
+    }
+
+    if (cases.size () < 3 || (is_contained (to, next) && hasphis (m, next)))
+        return false;
+
+    /* What is left of the first comparison is unused.  */
+    SwitchInst *i
+        = e.b.CreateSwitch (e.locals[of], e.blocks[next], cases.size ());
+
+    for (size_t k = 0; k < cases.size (); k++)
+    {
+        i->addCase (cases[k], e.blocks[to[k]]);
+
+        if (chain[k] == b)
+            continue;
+
+        e.ends[chain[k]] = e.ends[b];
+        e.blocks[chain[k]]->eraseFromParent ();
+        e.blocks[chain[k]] = nullptr;
+    }
+
+    return true;
+}
+
 /* Make the function I.  */
 void
 define (emitter_t &e, inst_t i, bool isown)
@@ -144,15 +239,14 @@ define (emitter_t &e, inst_t i, bool isown)
     if (isown && insts.at[i].isweak)
         e.f->setLinkage (GlobalValue::WeakAnyLinkage);
 
-    BasicBlock *entry = BasicBlock::Create (e.c, "", e.f);
-
     e.blocks.assign (m->blocks.n, nullptr);
     e.ends.assign (m->blocks.n, nullptr);
 
     for (uint32_t k = 0; k < m->order.n; k++)
         e.blocks[m->order.at[k]] = BasicBlock::Create (e.c, "", e.f);
 
-    e.b.SetInsertPoint (entry);
+    /* Nothing leads back to the first block.  */
+    e.b.SetInsertPoint (e.blocks[1]);
 
     if (e.d)
         debugfunction (e);
@@ -184,11 +278,13 @@ define (emitter_t &e, inst_t i, bool isown)
                 debugvalue (e, l, e.locals[l]);
         }
 
-    e.b.CreateBr (e.blocks[1]);
-
     eachblock (number, m)
     {
         const block_t *x = m->blocks.at + number;
+
+        /* It is a part of a switch.  */
+        if (e.ends[number])
+            continue;
 
         e.b.SetInsertPoint (e.blocks[number]);
 
@@ -220,6 +316,9 @@ define (emitter_t &e, inst_t i, bool isown)
             break;
 
         case e_if:
+            if (choose (e, number))
+                break;
+
             if (x->to[0] == x->to[1])
                 e.b.CreateBr (e.blocks[x->to[0]]);
             else
@@ -235,8 +334,11 @@ define (emitter_t &e, inst_t i, bool isown)
 
             if (!resultof (e, t))
                 e.b.CreateRetVoid ();
-            else if (isscalar (t))
-                e.b.CreateRet (loadfrom (e, t, e.locals[0]));
+            else if (x->cond)
+                e.b.CreateRet (operand (e, x->cond));
+            else if (isscalar (t) || !e.locals[0])
+                /* Nothing has set it, so nobody comes here.  */
+                e.b.CreateUnreachable ();
             else
                 e.b.CreateRet (gather (e, t, e.locals[0]));
             break;

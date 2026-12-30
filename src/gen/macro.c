@@ -106,8 +106,8 @@ maketree (sym_t name, list_t args, uint32_t pos)
 
     for (int i = 0; i < 4; i++)
     {
-        /* A name can have a number at its end.  */
-        if (strcmp (textof (name), names[i]) || count > (i == tr_ident ? 2 : 1))
+        /* A name can have a number at its end, and a text another one.  */
+        if (strcmp (textof (name), names[i]) || count > (i <= tr_text ? 2 : 1))
             continue;
 
         type_t want = i == tr_number ? ty_usize : typeref (ty_str, false);
@@ -117,7 +117,11 @@ maketree (sym_t name, list_t args, uint32_t pos)
         {
             v = hold (v, pos);
 
-            opnd_t b = count > 1 ? exprto (itemof (args, 1), ty_usize).o : 0;
+            type_t second = i == tr_ident ? ty_usize : want;
+            opnd_t b = 0;
+
+            if (count > 1)
+                b = hold (exprto (itemof (args, 1), second), pos).o;
 
             return treeval (i, v.o, b, ty_tree, pos);
         }
@@ -145,7 +149,8 @@ asktree (uint32_t at, sym_t name, list_t args, uint32_t pos)
     } all[] = {
         { "name", tr_name, 0, 0 },          { "isenum", tr_isenum, 0, ty_bool },
         { "count", tr_count, 0, ty_usize }, { "field", tr_field, 1, ty_tree },
-        { "type", tr_type, 0, ty_tree },
+        { "type", tr_type, 0, ty_tree },    { "istext", tr_istext, 0, ty_bool },
+        { "text", tr_said, 0, 0 },
     };
 
     for (size_t i = 0; i < sizeof all / sizeof *all; i++)
@@ -245,6 +250,22 @@ checkmacro (decl_t d, list_t args, uint32_t pos, int first, int result)
     return listof (all, count);
 }
 
+/* Return the text that is number I of ARGS as an operand, or 0 without one.  It
+   has to be known here, as the check does not carry it along.  */
+static opnd_t
+saying (list_t args, uint32_t i)
+{
+    if (i >= countof (args))
+        return 0;
+
+    const tree_t *x = N (itemof (args, i));
+
+    if (x->kind != n_text)
+        fail (x->pos, "this has to be a text, such as \"it is empty\"");
+
+    return expr (itemof (args, i), 0).o;
+}
+
 /* Return the value of `name!(arguments)`.  */
 val_t
 macro (node_t n, type_t want)
@@ -256,16 +277,19 @@ macro (node_t n, type_t want)
 
     needs (g->env.feats, bit (i_macro), x->pos);
 
-    if (!strcmp (name, "assert") && countof (x->b) == 1)
+    if (!strcmp (name, "assert")
+        && (countof (x->b) == 1 || countof (x->b) == 2))
     {
-        ensurethat (exprto (itemof (x->b, 0), ty_bool), y_assert, x->pos);
+        val_t v = exprto (itemof (x->b, 0), ty_bool);
+
+        ensurethat (v, y_assert, saying (x->b, 1), x->pos);
 
         return (val_t){ 0, ty_unit };
     }
 
-    if (!strcmp (name, "panic") && !countof (x->b))
+    if (!strcmp (name, "panic") && countof (x->b) <= 1)
     {
-        ensurethat (number (ty_bool, 0), y_panic, x->pos);
+        ensurethat (number (ty_bool, 0), y_panic, saying (x->b, 0), x->pos);
         stop (e_stop);
 
         return (val_t){ 0, ty_never };

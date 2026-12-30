@@ -234,12 +234,12 @@ method (sym_t name, uint32_t pos)
 {
     static map_t all;
     static decl_t last;
-    static const char *const natives[] = {
-        "len",    "bytes",  "at",    "read", "write", "next",     "load",
-        "store",  "swap",   "cas",   "add",  "sub",   "and",      "or",
-        "xor",    "min",    "max",   "get",  "name",  "kind",     "text",
-        "number", "isenum", "count", "type", "field", "variants", "generics"
-    };
+    static const char *const natives[]
+        = { "len",  "bytes", "at",       "read",     "write",  "next",
+            "load", "store", "swap",     "cas",      "add",    "sub",
+            "and",  "or",    "xor",      "min",      "max",    "get",
+            "name", "kind",  "text",     "number",   "isenum", "count",
+            "type", "field", "variants", "generics", "istext" };
 
     for (; last < decls.n; last++)
         if (last && D (last)->kind == n_fn && D (last)->impl)

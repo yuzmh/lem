@@ -406,7 +406,7 @@ run (const struct frame *f, const stmt_t *s)
 
             if (s->op == o_neg && s->check == x_checked
                 && (wide_t)a == typemin (t))
-                stopped (s);
+                stopped (m, s);
 
             a = wrap (t, s->op == o_neg ? -a : ~a);
             memcpy (to, &a, layout (t)->size);
@@ -492,6 +492,12 @@ run (const struct frame *f, const stmt_t *s)
         break;
     }
 
+    case s_copy:
+        memmove ((void *)word (f, s->b, 0), (void *)word (f, s->a, 0),
+                 word (f, m->lists.at[s->list + 1], 0)
+                     * layout (T (baseof (opndtype (m, s->a)))->of)->size);
+        break;
+
     case s_compare:
     {
         int32_t v
@@ -534,12 +540,12 @@ run (const struct frame *f, const stmt_t *s)
 
     case s_check:
         if (!integer (f, s->a))
-            stopped (s);
+            stopped (m, s);
         break;
 
     case s_bound:
         if (word (f, s->a, 0) >= word (f, s->b, 0))
-            stopped (s);
+            stopped (m, s);
         break;
 
     case s_drop:
@@ -899,7 +905,7 @@ runbin (const struct code *c, const stmt_t *s, char *const *base)
     case o_div:
     case o_rem:
         if (!b)
-            stopped (s);
+            stopped (NULL, s);
 
         v = c->op == o_div ? a / b : a % b;
         break;
@@ -936,7 +942,7 @@ runbin (const struct code *c, const stmt_t *s, char *const *base)
     move (to, &v, 1u << (c->width & 3));
 
     if (c->check == x_checked && number (to, c->width) != v)
-        stopped (s);
+        stopped (NULL, s);
 }
 
 /* Set all phis of block B, which is R and comes from block FROM, at once.  */
@@ -1042,18 +1048,24 @@ call (inst_t i, void *const *args, void *result)
             case q_bound:
                 if (readword (find (base, &c->a))
                     >= readword (find (base, &c->b)))
-                    stopped (x->stmts.at + k);
+                    stopped (m, x->stmts.at + k);
                 break;
 
             case q_check:
                 if (!*find (base, &c->a))
-                    stopped (x->stmts.at + k);
+                    stopped (m, x->stmts.at + k);
                 break;
 
             case q_ref:
                 writeaddress (find (base, &c->to), find (base, &c->a));
                 break;
             }
+        }
+
+        if (x->end == e_return && x->cond && result)
+        {
+            load_ (&f, x->cond, result);
+            result = NULL;
         }
 
         if (x->end != e_goto && x->end != e_if)
