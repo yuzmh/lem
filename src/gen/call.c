@@ -849,12 +849,15 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
     {
         type_t t = 0;
         const tree_t *before = N (owner);
+        bool isname = before->kind == n_name;
 
-        if (!d && !before->c && iscall && !strcmp (textof (before->a), "atomic")
+        if (!d && isname && !before->c && iscall
+            && !strcmp (textof (before->a), "atomic")
             && !strcmp (textof (rest), "fence"))
             return fence (list, pos);
 
-        if (!d && !before->c && iscall && !strcmp (textof (before->a), "atomic")
+        if (!d && isname && !before->c && iscall
+            && !strcmp (textof (before->a), "atomic")
             && !strcmp (textof (rest), "new"))
             return newatomic (
                 list, countof (before->b) ? resolve (owner, &g->env) : want,
@@ -863,9 +866,9 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
         /* The type before it may leave its arguments out.  */
         if (d && D (d)->kind == n_enum && memberof (d, rest) >= 0)
             return construct (d, memberof (d, rest), list, isnamed,
-                              N (owner)->b, want, pos);
+                              isname ? before->b : 0, want, pos);
 
-        if (!d || !countof (D (d)->generics) || countof (N (owner)->b))
+        if (!d || !countof (D (d)->generics) || !isname || countof (before->b))
             t = resolve (owner, &g->env);
 
         if (t && T (baseof (t))->kind == t_enum

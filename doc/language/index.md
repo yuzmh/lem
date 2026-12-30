@@ -33,7 +33,6 @@ behind `//` and between `/*` and `*/` is a comment.
 **Hardware and systems**
 
 - [Generators and tasks](generators.md): functions that wait in the middle.
-- [Vectors](simd.md): many numbers at once.
 - [Atomics](atomics.md): memory that threads share.
 - [Assembly](assembly.md): single instructions.
 - [C and other languages](ffi.md): calls in both directions.
