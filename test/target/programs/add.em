@@ -1,7 +1,7 @@
-use alloc::{Bump, Vec};
+use alloc::{Heap, Vec};
 
 #[global]
-static MEMORY: Bump<65536> = Bump::new();
+static MEMORY: Heap<65536> = Heap::new();
 
 #[export]
 fn sum(n: i32) -> i32 {
@@ -11,7 +11,7 @@ fn sum(n: i32) -> i32 {
 
     let mut all = 0;
 
-    for x in v.all() { all += *x; }
+    for x in &v { all += *x; }
 
     all
 }

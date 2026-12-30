@@ -10,8 +10,11 @@
 use core::{mem::align_up, ptr};
 use heap::moved;
 
-// The number of sizes: blocks of up to 2^31 bytes.
-const SIZES: usize = 32;
+// The number of sizes, one for each bit of an address.
+const SIZES: usize = 8 * size_of::<usize>();
+
+// The largest block.
+const MOST: usize = usize::max_value() / 4 + 1;
 
 // What blocks are aligned to at most.
 const PAGE: usize = 4096;
@@ -26,7 +29,7 @@ pub struct Heap<N: usize> {
 }
 
 // The size of the block for `size` bytes with `align`, as a power of two.
-#[pre(size <= 0x40000000 && align <= PAGE)]
+#[pre(size <= MOST && align <= PAGE)]
 const fn class(size: usize, align: usize) -> usize {
     let n = size.max(align).max(16);
 
@@ -48,22 +51,22 @@ impl Heap<N> {
         N - self.used
     }
 
-    #[when(arch != "thumbv6m")]
+    #[when(!(arch == "thumb" && !has(v8m) || arch == "avr" || arch == "msp430"))]
     fn lock(&self) {
         while self.lock.cas(0, 1) != 0 {}
     }
 
-    #[when(arch != "thumbv6m")]
+    #[when(!(arch == "thumb" && !has(v8m) || arch == "avr" || arch == "msp430"))]
     fn unlock(&self) {
         self.lock.store(0);
     }
 
     // These processors have no compare and swap, and one core: an interrupt must not ask for
     // memory there.
-    #[when(arch == "thumbv6m")]
+    #[when(arch == "thumb" && !has(v8m) || arch == "avr" || arch == "msp430")]
     fn lock(&self) {}
 
-    #[when(arch == "thumbv6m")]
+    #[when(arch == "thumb" && !has(v8m) || arch == "avr" || arch == "msp430")]
     fn unlock(&self) {}
 
     // Where the list of the size `2^k` begins. The lock is taken.
@@ -138,7 +141,7 @@ impl Heap<N> {
 
 impl Alloc for Heap<N> {
     fn alloc(&self, size: usize, align: usize) -> *mut u8 {
-        if size > N || size > 0x40000000 || align > PAGE {
+        if size > N || size > MOST || align > PAGE {
             return ptr::null_mut::<u8>();
         }
 
@@ -164,7 +167,7 @@ impl Alloc for Heap<N> {
 
     fn resize(&self, at: *mut u8, old: usize, new: usize, align: usize) -> *mut u8 {
         // The block may have room for it already.
-        if new <= N && new <= 0x40000000 && class(new, align) == class(old, align) {
+        if new <= N && new <= MOST && class(new, align) == class(old, align) {
             return at;
         }
 

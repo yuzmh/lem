@@ -85,7 +85,7 @@ impl Index for Grid {
 }
 
 impl IndexMut for Grid {
-    fn indexmut(&mut self, at: (usize, usize)) -> &mut u32 {
+    fn index_mut(&mut self, at: (usize, usize)) -> &mut u32 {
         &mut self.all[at.0 * 3 + at.1]
     }
 }
@@ -101,7 +101,7 @@ impl Index for Two {
 }
 
 impl IndexMut for Two {
-    fn indexmut(&mut self, at: usize) -> &mut Grid {
+    fn index_mut(&mut self, at: usize) -> &mut Grid {
         &mut self.grids[at]
     }
 }

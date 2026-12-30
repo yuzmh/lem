@@ -178,7 +178,7 @@ fn grows() {
     let mut v = list!(1u32, 2);
 
     v.push(3);
-    assert!(format!("sum of ", v.len(), " is ", v[0] + v[1] + v[2]).text() == "sum of 3 is 6");
+    assert!(*format!("sum of ", v.len(), " is ", v[0] + v[1] + v[2]) == *"sum of 3 is 6");
 }
 ```
 

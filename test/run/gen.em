@@ -210,7 +210,7 @@ fn tasks() {
     let mut b = waits(5, to);
     let mut turns = 0;
 
-    while a.next().issome() | b.next().issome() {
+    while a.next().is_some() | b.next().is_some() {
         turns += 1;
     }
 

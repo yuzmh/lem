@@ -19,8 +19,8 @@ struct Entry {
 }
 
 fn count(all: &mut Vec<Entry>, word: &str) {
-    for e in all.allmut() {
-        if e.word.text() == word {
+    for e in &mut *all {
+        if *e.word == *word {
             e.count += 1;
             return;
         }
@@ -52,7 +52,7 @@ fn main() -> i32 {
     let bytes = input();
     let mut all = Vec::<Entry>::new();
 
-    match core::utf8::check(bytes.all()) {
+    match core::utf8::check(&bytes) {
         Some(text) => {
             for w in text.words() {
                 count(&mut all, w);
@@ -64,10 +64,10 @@ fn main() -> i32 {
         },
     }
 
-    core::sort::sortby(all.allmut(), |a, b| a.count > b.count);
+    all.sort_by(|a, b| a.count > b.count);
 
-    for e in all.all() {
-        println!(core::style::right(e.count, 6), " ", e.word.text());
+    for e in &all {
+        println!(e.count, " ", e.word);
     }
 
     0

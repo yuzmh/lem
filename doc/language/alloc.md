@@ -235,7 +235,7 @@ fn counted() {
 ## Without a library for C
 
 In WebAssembly and on a microcontroller, memory comes from a `Heap`, a static region of the program:
-1 MiB in WebAssembly, and 64 KiB elsewhere. It only takes space if the program allocates. A program
+1 MiB in WebAssembly, 64 KiB elsewhere, and 1 KiB with addresses of 16 bits. It only takes space if the program allocates. A program
 chooses another size like any other allocator:
 
 ```text
@@ -246,4 +246,4 @@ static MEMORY: Heap<4096> = Heap::new();
 A `Heap` hands out blocks whose size is a power of two, from 16 bytes on, and keeps a list of the
 free ones for each size. It aligns to at most 4096. Free blocks are not joined again, so a program
 that asks for ever larger ones needs room to spare. `left()` tells how much of the region no block
-has been made of. On `thumbv6m`, which has no compare and swap, do not allocate in an interrupt.
+has been made of. On a Cortex-M0, AVR and MSP430, which have no compare and swap, do not allocate in an interrupt.

@@ -251,11 +251,11 @@ fn heap() {
     let mut v = list!(3u32, 1, 2);
 
     v.push(9);
-    core::sort::sort(v.allmut());
+    v.sort();
 
     let text = format!(v[0], " to ", v[3]);
 
-    assert!(text.text() == "1 to 9");
+    assert!(*text == *"1 to 9");
 }
 ```
 

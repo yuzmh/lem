@@ -9,7 +9,7 @@ pub const E: f64 = 2.71828182845904523536;
 #[when(word == "64")]
 const WIDE: bool = true;
 
-#[when(word == "32")]
+#[when(word != "64")]
 const WIDE: bool = false;
 
 impl int {

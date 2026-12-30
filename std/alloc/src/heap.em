@@ -34,13 +34,17 @@ pub fn moved<A: Alloc>(by: &A, at: *mut u8, old: usize, new: usize, align: usize
 #[global]
 pub static GLOBAL: libc::Libc = libc::Libc {};
 
-// Without a library for C, it is a static of the program: 1 MiB in WebAssembly, and 64 KiB on a
-// microcontroller, where memory is small.
+// Without a library for C, it is a static of the program: 1 MiB in WebAssembly, 64 KiB on a
+// microcontroller, and 1 KiB with addresses of 16 bits.
 #[when(!libc && (arch == "wasm32" || arch == "wasm64"))]
 #[global]
 pub static GLOBAL: free::Heap<1048576> = free::Heap::new();
 
-#[when(!libc && arch != "wasm32" && arch != "wasm64")]
+#[when(!libc && word == "16")]
+#[global]
+pub static GLOBAL: free::Heap<1024> = free::Heap::new();
+
+#[when(!libc && word != "16" && arch != "wasm32" && arch != "wasm64")]
 #[global]
 pub static GLOBAL: free::Heap<65536> = free::Heap::new();
 

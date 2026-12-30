@@ -140,7 +140,7 @@ fn dangling() {
 ```
 
 Two fields of a struct can be borrowed apart. Elements of an array cannot, as an index is only known
-at run time; `core::slice::splitatmut` divides a slice in two.
+at run time; `split_at_mut` divides a slice in two.
 
 ## Functions
 
