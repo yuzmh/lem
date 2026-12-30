@@ -3,13 +3,12 @@
 ## Limits
 
 - **The language may still change** in each version before 1.0, without a way to keep old programs.
-- **Files, threads and the network** come from C. The standard casks are [`core`](lang/core.md)
-  and [`alloc`](lang/alloc.md) so far.
+- **Files, threads and the network** come from C. The standard casks are [`core`](lang/core.md) and
+  [`alloc`](lang/alloc.md) so far.
 - **The compiler runs on Linux.** Its programs run on [many systems](tool/target.md), of which not
   all are tested.
 - **A body is a part of the interface.** What a result may borrow follows from the body of a
-  function, so a change there can break its callers; see
-  [Ownership](lang/own.md#functions).
+  function, so a change there can break its callers; see [Ownership](lang/own.md#functions).
 - **A trait has functions only**: no types, no constants and no parameters in `<>`.
 - **An index of your own type is a `usize`**, and no range.
 - **A macro sees trees, not types**; see [Limits](lang/macro.md#limits).
@@ -26,8 +25,7 @@ does not compile as it is.
 `asm` for assembly. All other rules still hold. See [Effects and unsafe](lang/effect.md).
 
 **Do the checks go away in fast builds?** No. They are what `+` and `a[i]` mean. Use `+%` to wrap
-around, and [`#[no_panic]`](lang/cond.md#no-panics) for a proof that there is no check
-left.
+around, and [`#[no_panic]`](lang/cond.md#no-panics) for a proof that there is no check left.
 
 **How slow are the checks?** Most of them are proven and cost nothing. `lem check -c` lists the
 others. See [Performance](tool/perf.md#checks).

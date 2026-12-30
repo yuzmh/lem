@@ -71,9 +71,8 @@ loops over many numbers, and nothing else. See [Profiles](prof.md#the-processor)
 LLVM makes vectors of simple loops alone. If it does not:
 
 - Look for a check, a call or a `break` in the loop.
-- Try [`#[vectorize]`](../lang/attr.md#speed). Sums of floats keep the order of the loop,
-  as another one gives other last digits. Add up several sums at once in the loop, and join them
-  after it.
+- Try [`#[vectorize]`](../lang/attr.md#speed). Sums of floats keep the order of the loop, as another
+  one gives other last digits. Add up several sums at once in the loop, and join them after it.
 
 ## Faster builds
 
@@ -86,3 +85,37 @@ LLVM makes vectors of simple loops alone. If it does not:
 | keep `.lem/`                                   | it has all that did not change              |
 
 `-t` shows where the time goes.
+
+## Measurements
+
+Measured with `cmake --build build -t bench` on a Ryzen 5 5500, with clang 23.1.7 and rustc 1.101.
+The first table compiles a made-up program of 1000 functions, the same in each language:
+
+| ms                              | lem | clang | rustc |
+| ------------------------------- | --: | ----: | ----: |
+| only look for errors            |  17 |    47 |   299 |
+| debug build                     |  56 |   178 |   485 |
+| optimized build                 | 299 |  1723 |  2490 |
+| optimized, one function changed | 201 |       |       |
+| nothing changed                 |   1 |       |       |
+
+The C program is one file, so clang only uses one thread. `lem` uses all twelve, and so does `rustc`
+where it can: an optimized build is one unit for it here, for the fastest program.
+
+These programs do the same work in each language, optimized with `-O3` and LTO. The size is without
+symbols:
+
+| ms, and KB                 |     lem |    clang |     rustc |
+| -------------------------- | ------: | -------: | --------: |
+| `body`: planets            | 191 / 8 | 168 / 18 | 166 / 283 |
+| `hash`: a table            | 155 / 3 | 151 / 14 | 155 / 279 |
+| `mat`: products            | 215 / 6 | 213 / 14 | 215 / 282 |
+| `parse`: a text of numbers | 327 / 4 | 318 / 14 | 331 / 280 |
+| `sha`: SHA-256             | 244 / 4 | 243 / 14 | 250 / 280 |
+| `sieve`: primes            | 140 / 3 | 137 / 14 | 130 / 279 |
+| `sort`                     | 222 / 4 | 220 / 14 | 222 / 280 |
+| `tree`: many small values  | 144 / 3 | 146 / 14 | 203 / 279 |
+
+All three use LLVM, so the differences are small. LEM is slowest at `body`, where LLVM finds fewer
+vectors. clang with `-ffp-contract=off`, which has the rules of LEM for floats, needs as many
+instructions there.

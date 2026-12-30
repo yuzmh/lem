@@ -57,7 +57,7 @@ What is forbidden stays so in all code that comes from elsewhere:
 - A generic function that is used with a type such as `f64` is an error where floats are forbidden.
 - `enable` of a forbidden feature is an error.
 
-```text
+```lem
 #![forbid(ffi)]
 
 #[enable(ffi)] // error: `ffi` is forbidden by a scope around this

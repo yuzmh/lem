@@ -35,9 +35,8 @@ fn calls() {
 - A function that never returns has the result `never`.
 - There are up to 60 parameters.
 
-What the result of a function borrows follows from its body; see
-[Ownership](own.md#functions). Attributes say more about a function, such as its
-[conditions](cond.md) and [effects](effect.md).
+What the result of a function borrows follows from its body; see [Ownership](own.md#functions).
+Attributes say more about a function, such as its [conditions](cond.md) and [effects](effect.md).
 
 ## Functions as values
 
@@ -280,8 +279,8 @@ fn iterating() {
 }
 ```
 
-The parentheses are needed, as `{` would begin the body of the loop. A [generator](gen.md) is
-often shorter.
+The parentheses are needed, as `{` would begin the body of the loop. A [generator](gen.md) is often
+shorter.
 
 The bound `G: gen<T>` takes all that `for` can go through: ranges, slices, generators and types with
 `Iter`. It also tells what `T` is:

@@ -99,7 +99,7 @@ fn numbers() {
 
 Two enums are always there, from the cask [`core`](core.md):
 
-```text
+```lem
 #[try]
 enum Option<T> { Some(T), None }
 
@@ -108,8 +108,8 @@ enum Result<T, E> { Ok(T), Err(E) }
 ```
 
 `Option<T>` is a value that may be missing, in place of a null. An `Option<&T>` is no larger than a
-`&T`. `Result<T, E>` is one that may have failed. [`?`](fn.md#errors) works with both, and
-with your own enums that have `#[try]`.
+`&T`. `Result<T, E>` is one that may have failed. [`?`](fn.md#errors) works with both, and with your
+own enums that have `#[try]`.
 
 ```rust
 fn find(a: &[u32], x: u32) -> Option<usize> {
@@ -143,7 +143,7 @@ fn options() {
 
 | Derive    | What a type gets                                               |
 | --------- | -------------------------------------------------------------- |
-| `Copy`    | values are [copied](own.md#copies) and not moved         |
+| `Copy`    | values are [copied](own.md#copies) and not moved               |
 | `Clone`   | a copy that has to be asked for                                |
 | `Equal`   | comparison with `==` and `!=`                                  |
 | `Order`   | comparison with `<`, `<=`, `>`, `>=` and `<=>`, field by field |

@@ -16,17 +16,19 @@ This will be version 0.2.0.
 - `atomic<T>` with all orders, and `asm!`, also with registers that the compiler chooses.
 - Macros for items, attributes and derives. `quote` takes `${ ... }`, and a macro can look into an
   item. Patterns can be arguments.
-- The [cask `core`](doc/lang/core.md), which is always there, with texts, numbers, slices,
-  sorting and printing. Attributes tell the compiler what its items are for, so it can be replaced.
+- The [cask `core`](doc/lang/core.md), which is always there, with texts, numbers, slices, sorting
+  and printing. Attributes tell the compiler what its items are for, so it can be replaced.
 - The [cask `alloc`](doc/lang/alloc.md), with `Vec`, `String`, `Box`, `Rc` and `Arena`. It uses
   `malloc`, or a `Heap` without a system, and a program can replace either.
 - Constants that cannot be copied can fill an array: `[ZERO; 4]`.
+- The documentation is made for Read the Docs, with colors for LEM.
+- [Workspaces](doc/tool/cask.md#workspaces): several casks with one cache, one `cask.lock` and
+  common settings. `-k` chooses one of them.
 - [Targets](doc/tool/target.md) for all processors of LLVM, named as `linux/aarch64-musl`, with
   `-x`, `-r`, `-e` and `lem targets`. `-a`, `-i`, `-u` and `-s` say more of the machine, and
   `lem cpus` and `lem features` list what there is.
 - `#[when(...)]` for code that depends on the target, the profile or a value from the command line.
-- Attributes for layout, speed, linking and warnings. [Attributes](doc/lang/attr.md) has
-  all.
+- Attributes for layout, speed, linking and warnings. [Attributes](doc/lang/attr.md) has all.
 - `use a::{self, b, c::{d, e as f}}`, also with `pub`.
 - Parts of slices without an end: `a[..2]`, `a[1..]` and `a[..]`.
 - `Option<&T>` and `Option<fn(T)>` in functions of C, where `None` is null.
@@ -40,7 +42,7 @@ This will be version 0.2.0.
 
 **Changed**
 
-- `cask.lem` replaces `lem.em`. It has lines `key = value`, and no code.
+- `cask.lem` replaces `lem.em`. It has sections with lines `key = value`, and no code.
 - Profiles are `none`, `min`, `size`, `fast` and `max`. `-o:fast` replaces `-r`, and is the default
   of `lem build`, with `O3` in place of `O2`.
 - The path of the result is `-p` in place of `-o`. `-b:llvm` replaces `-l`, and `-m` is a flag of

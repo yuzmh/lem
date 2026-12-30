@@ -1,10 +1,119 @@
-/* The logo fills the height of the header, as a mark next to the name. */
-.md-header__button.md-logo {
-  padding: 0;
-  margin: 0.4rem;
+/* The logo above the search, and the lime green of the project. */
+.wy-side-nav-search {
+  background: #1d2a12;
 }
 
-.md-header__button.md-logo img {
-  width: 1.6rem;
-  height: 1.6rem;
+.wy-side-nav-search > a::before {
+  content: "";
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 8px;
+  background: url("logo.svg") center / contain no-repeat;
+}
+
+.wy-side-nav-search input[type="text"] {
+  border-color: #4d7c0f;
+}
+
+.wy-nav-top {
+  background: #1d2a12;
+}
+
+.wy-menu-vertical header,
+.wy-menu-vertical p.caption {
+  color: #a3e635;
+}
+
+.rst-content a,
+.rst-content a:visited {
+  color: #3f6d0c;
+}
+
+.wy-nav-content {
+  max-width: 900px;
+}
+
+/* Tables wrap their text, in place of a bar to scroll. */
+.wy-table-responsive table td,
+.wy-table-responsive table th {
+  white-space: normal;
+}
+
+.rst-content code {
+  color: #3b4a2a;
+}
+
+/* Code. */
+.rst-content .highlight pre {
+  padding: 12px 16px;
+  overflow-x: auto;
+  border: 0;
+  background: #fafbf6;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.rst-content .highlight code {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #24292f;
+  font-size: inherit;
+}
+
+.highlight .c,
+.highlight .c1,
+.highlight .cm {
+  color: #6b7560;
+  font-style: italic;
+}
+
+.highlight .k,
+.highlight .kc {
+  color: #a3195b;
+}
+
+.highlight .kt,
+.highlight .nc {
+  color: #0b6e7f;
+}
+
+.highlight .nf,
+.highlight .nb {
+  color: #2456b3;
+}
+
+.highlight .fm,
+.highlight .nv {
+  color: #7a3fb0;
+}
+
+.highlight .nd {
+  color: #946200;
+}
+
+.highlight .s,
+.highlight .s1,
+.highlight .s2,
+.highlight .sc,
+.highlight .se {
+  color: #3f6d0c;
+}
+
+.highlight .m,
+.highlight .mi,
+.highlight .mf,
+.highlight .no {
+  color: #b34700;
+}
+
+/* The files of configurations. */
+.highlight .na {
+  color: #0b6e7f;
+}
+
+.highlight .kn,
+.highlight .ow {
+  color: #a3195b;
 }

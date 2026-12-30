@@ -21,9 +21,8 @@ lem build -o:max     # to out/max/
 ## What stays the same
 
 The meaning of a program does not depend on the profile. Checks for overflows, indices and
-[conditions](../lang/cond.md) stay in all of them, and so does `assert!`. What the
-compiler proves is proven in all of them, too: a function with `#[no_panic]` is fine in each profile
-or in none.
+[conditions](../lang/cond.md) stay in all of them, and so does `assert!`. What the compiler proves
+is proven in all of them, too: a function with `#[no_panic]` is fine in each profile or in none.
 
 If you want code that differs, use [`#[when(profile == "fast")]`](../lang/attr.md#when).
 
@@ -40,8 +39,8 @@ x86-64:
 | `-a native`    | this one, and those that have all that it has. Default of `max`. |
 
 `lem cpus` lists all others, such as `znver3` or `cortex-a72`. `-i` adds features and `-u` removes
-some: [Processors and features](target.md#processors-and-features). A program with instructions
-that a processor does not have is stopped by the system.
+some: [Processors and features](target.md#processors-and-features). A program with instructions that
+a processor does not have is stopped by the system.
 
 ## LTO
 
@@ -62,10 +61,11 @@ libraries of C.
 A section in [`cask.lem`](cask.md#profiles) changes a profile for a cask, and a flag changes it for
 one build:
 
-```text
+```ini
+[build]
 profile = none          # of run and test
 
-[fast]
+[profile fast]
 cpu = x86-64-v3
 ```
 

@@ -20,23 +20,23 @@ fn squares() {
 
 ## Conditions and promises
 
-| Attribute               | On               | Meaning                                                   |
-| ----------------------- | ---------------- | --------------------------------------------------------- |
-| `pre(c)`                | functions        | has to hold at each call; see [Conditions](cond.md) |
-| `post(c)`               | functions        | holds for `result` when the function returns              |
-| `inv(c)`                | structs          | always holds for `self`                                   |
-| `pure`                  | functions        | changes no memory of others; see [Effects](effect.md)    |
-| `no_alloc`              | functions        | takes no memory from the heap                             |
-| `no_panic`              | functions        | cannot end the program                                    |
-| `unsafe(mem, ffi, asm)` | expressions      | allows these capabilities                                 |
-| `unsafe(mem, ffi, asm)` | functions        | callers need them                                         |
-| `must_use`              | functions, types | a result that nobody uses is a warning                    |
+| Attribute               | On               | Meaning                                               |
+| ----------------------- | ---------------- | ----------------------------------------------------- |
+| `pre(c)`                | functions        | has to hold at each call; see [Conditions](cond.md)   |
+| `post(c)`               | functions        | holds for `result` when the function returns          |
+| `inv(c)`                | structs          | always holds for `self`                               |
+| `pure`                  | functions        | changes no memory of others; see [Effects](effect.md) |
+| `no_alloc`              | functions        | takes no memory from the heap                         |
+| `no_panic`              | functions        | cannot end the program                                |
+| `unsafe(mem, ffi, asm)` | expressions      | allows these capabilities                             |
+| `unsafe(mem, ffi, asm)` | functions        | callers need them                                     |
+| `must_use`              | functions, types | a result that nobody uses is a warning                |
 
 ## Features
 
 | Attribute         | On        | Meaning                                 |
 | ----------------- | --------- | --------------------------------------- |
-| `enable(f, ...)`  | any scope | turns [features](feat.md) on        |
+| `enable(f, ...)`  | any scope | turns [features](feat.md) on            |
 | `disable(f, ...)` | any scope | turns them off                          |
 | `forbid(f, ...)`  | any scope | turns them off for all inside, for good |
 
@@ -45,21 +45,21 @@ fn squares() {
 | Attribute     | On                | Meaning                                                   |
 | ------------- | ----------------- | --------------------------------------------------------- |
 | `when(c)`     | items, statements | the code is only there if `c` is true; see [below](#when) |
-| `test`        | functions         | a [test](../tool/test.md)                                |
+| `test`        | functions         | a [test](../tool/test.md)                                 |
 | `test(panic)` | functions         | a test that has to end with a panic                       |
-| `bench`       | functions         | a [measurement](../tool/test.md#measurements)            |
+| `bench`       | functions         | a [measurement](../tool/test.md#measurements)             |
 
 ## Types
 
-| Attribute            | On                | Meaning                                                                                  |
-| -------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
+| Attribute            | On                | Meaning                                                                                 |
+| -------------------- | ----------------- | --------------------------------------------------------------------------------------- |
 | `derive(A, B)`       | structs, enums    | writes an `impl` for each; see [Derives](macro.md#derives)                              |
-| `try`                | enums             | `?` works with it; see [Errors](fn.md#errors)                                     |
-| `bare`               | enums             | its variants need no path anywhere                                                       |
+| `try`                | enums             | `?` works with it; see [Errors](fn.md#errors)                                           |
+| `bare`               | enums             | its variants need no path anywhere                                                      |
 | `repr(c)`            | structs, enums    | the [layout](struct.md#layout) of C                                                     |
-| `repr(u8)` and so on | enums             | the type of the number of the variant                                                    |
-| `packed`             | structs           | no padding                                                                               |
-| `align(n)`           | structs, `static` | begins at a multiple of `n`                                                              |
+| `repr(u8)` and so on | enums             | the type of the number of the variant                                                   |
+| `packed`             | structs           | no padding                                                                              |
+| `align(n)`           | structs, `static` | begins at a multiple of `n`                                                             |
 | `open`               | traits            | an `impl` can have other types in its functions, as [operators](struct.md#operators) do |
 
 [Others](core.md#a-core-of-your-own) tell the compiler what the items of `core` are for, and
@@ -154,25 +154,25 @@ fn chosen() {
 }
 ```
 
-| Name            | Value                                                                                             |
-| --------------- | ------------------------------------------------------------------------------------------------- |
+| Name            | Value                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------ |
 | `os`            | the [system](../tool/target.md#names): `"linux"`, `"windows"`, `"none"`, and so on               |
-| `arch`          | the processor, such as `"x86_64"` or `"aarch64"`                                                  |
-| `abi`           | the library for C, such as `"gnu"` or `"musl"`                                                    |
-| `target`        | all three, such as `"linux/x86_64-gnu"`                                                           |
-| `word`          | the bits of an address: `"64"`, `"32"` or `"16"`                                                  |
-| `little`, `big` | whether the lowest byte of a number is first, or last                                             |
-| `unix`, `libc`  | whether the system is like Unix, and has a library for C                                          |
-| `profile`       | the [profile](../tool/prof.md), such as `"fast"`                                              |
-| `debug`         | whether the program has information for debuggers                                                 |
-| `test`, `bench` | whether this is a build for `lem test`, or for `lem bench`                                        |
-| `root`          | whether the processor has an instruction for square roots                                         |
+| `arch`          | the processor, such as `"x86_64"` or `"aarch64"`                                                 |
+| `abi`           | the library for C, such as `"gnu"` or `"musl"`                                                   |
+| `target`        | all three, such as `"linux/x86_64-gnu"`                                                          |
+| `word`          | the bits of an address: `"64"`, `"32"` or `"16"`                                                 |
+| `little`, `big` | whether the lowest byte of a number is first, or last                                            |
+| `unix`, `libc`  | whether the system is like Unix, and has a library for C                                         |
+| `profile`       | the [profile](../tool/prof.md), such as `"fast"`                                                 |
+| `debug`         | whether the program has information for debuggers                                                |
+| `test`, `bench` | whether this is a build for `lem test`, or for `lem bench`                                       |
+| `root`          | whether the processor has an instruction for square roots                                        |
 | `has(f)`        | whether the processor of the build has this [feature](../tool/target.md#processors-and-features) |
-| others          | what the command line gives with `-d:NAME=VALUE`, as a text                                       |
+| others          | what the command line gives with `-d:NAME=VALUE`, as a text                                      |
 
 They are joined with `==`, `!=`, `&&`, `||` and `!`. This program is for a server or a desktop:
 
-```text
+```lem
 #[when(kind == "server")]
 fn threads() -> u32 { 64 }
 ```
@@ -186,7 +186,7 @@ lem build -d:kind=server
 A build is for one processor, which `-a` or [`cpu`](../tool/cask.md#profiles) names. `target` allows
 more for one function:
 
-```text
+```lem
 #[target(avx2)]
 fn fast(a: &[f32]) -> f32 { ... }
 ```

@@ -2,19 +2,19 @@
 
 The compiler knows the type of each value. It is one of these, or one that a program makes:
 
-| Kind                    | Types                                                                     |
-| ----------------------- | ------------------------------------------------------------------------- |
-| Booleans                | `bool`, which is `true` or `false`                                        |
-| integers without a sign | `u8`, `u16`, `u32`, `u64`, `u128`, `usize`                                |
-| integers with a sign    | `i8`, `i16`, `i32`, `i64`, `i128`, `isize`                                |
+| Kind                    | Types                                                                 |
+| ----------------------- | --------------------------------------------------------------------- |
+| Booleans                | `bool`, which is `true` or `false`                                    |
+| integers without a sign | `u8`, `u16`, `u32`, `u64`, `u128`, `usize`                            |
+| integers with a sign    | `i8`, `i16`, `i32`, `i64`, `i128`, `isize`                            |
 | floats                  | `f32`, `f64`, and with their [features](feat.md) `f16`, `f80`, `f128` |
-| several values          | arrays `[T; N]`, tuples `(T, U)`                                          |
-| parts of memory         | slices `[T]` and texts `str`, which are always behind a reference         |
-| references              | `&T`, `&mut T`                                                            |
-| pointers                | `*const T`, `*mut T`                                                      |
-| functions               | `fn(T, U) -> V`                                                           |
-| made by LEM             | `range<T>`, `gen<T>`, `atomic<T>`                                         |
-| nothing                 | `()`, and `never` for what does not return                                |
+| several values          | arrays `[T; N]`, tuples `(T, U)`                                      |
+| parts of memory         | slices `[T]` and texts `str`, which are always behind a reference     |
+| references              | `&T`, `&mut T`                                                        |
+| pointers                | `*const T`, `*mut T`                                                  |
+| functions               | `fn(T, U) -> V`                                                       |
+| made by LEM             | `range<T>`, `gen<T>`, `atomic<T>`                                     |
+| nothing                 | `()`, and `never` for what does not return                            |
 
 Native types have names in lowercase. All others are written like `Point`. `usize` and `isize` are
 as wide as an address.
@@ -100,9 +100,9 @@ fn overflow() {
 ```
 
 Both sides have the same type; nothing is converted for you. Your own types get these operators with
-[traits](struct.md#operators). Comparisons do not follow one another: write `a < b && b < c`.
-Unlike in C, `&`, `^` and `|` bind stronger than comparisons, so `x & 1 == 0` means `(x & 1) == 0`.
-The [reference](ref.md#operators) has the order of all of them.
+[traits](struct.md#operators). Comparisons do not follow one another: write `a < b && b < c`. Unlike
+in C, `&`, `^` and `|` bind stronger than comparisons, so `x & 1 == 0` means `(x & 1) == 0`. The
+[reference](ref.md#operators) has the order of all of them.
 
 The checks for overflow stay in all [profiles](../tool/prof.md), unless the compiler
 [proves](cond.md) that they cannot fail.
@@ -247,7 +247,6 @@ fn flow() {
 
 - `for i in a..b` leaves `b` out, and `a..=b` has it.
 - `for x in &v` goes through an array or a slice and gives references, as `for x in &mut v` does.
-- `for x in g` calls `g.next()` until there is nothing left. This works for
-  [generators](gen.md), and for each type with a function
-  [`next`](fn.md#values-for-loops).
+- `for x in g` calls `g.next()` until there is nothing left. This works for [generators](gen.md),
+  and for each type with a function [`next`](fn.md#values-for-loops).
 - `break x` gives a `loop` its value.

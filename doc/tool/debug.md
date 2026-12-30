@@ -5,19 +5,19 @@ and not later with wrong data.
 
 ## Errors of the compiler
 
-| The error says                                | Change                                                                                        |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `x` has no value here                         | it was moved before. Borrow it with `&` there, or copy it.                                    |
-| `x` cannot change, because it is borrowed     | use the reference for the last time before the change                                         |
-| `x` cannot end here                           | the reference lives longer than the value. Move the value out of the block.                   |
-| a `T` cannot be moved out of what contains it | take it apart with a [pattern](../lang/match.md#taking-apart), or borrow it            |
-| expected `u8`, but this is `u16`              | convert with `as`                                                                             |
+| The error says                                | Change                                                                              |
+| --------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `x` has no value here                         | it was moved before. Borrow it with `&` there, or copy it.                          |
+| `x` cannot change, because it is borrowed     | use the reference for the last time before the change                               |
+| `x` cannot end here                           | the reference lives longer than the value. Move the value out of the block.         |
+| a `T` cannot be moved out of what contains it | take it apart with a [pattern](../lang/match.md#taking-apart), or borrow it         |
+| expected `u8`, but this is `u16`              | convert with `as`                                                                   |
 | nothing proves that ... never happens here    | test it with `if`, or move it into [`pre`](../lang/cond.md#before-and-after-a-call) |
-| this call breaks a condition of the function  | the arguments are never right for its `pre`                                                   |
-| ... needs `#[unsafe(mem)]`                    | say so at the smallest place, and make sure that it is right                                  |
-| this does not cover all values                | add an arm, or `_`                                                                            |
-| nothing tells the type                        | write it, as in `let x: u8` or `f::<u8>()`                                                    |
-| ... is forbidden here                         | a [scope](../lang/feat.md) around it forbids the feature                              |
+| this call breaks a condition of the function  | the arguments are never right for its `pre`                                         |
+| ... needs `#[unsafe(mem)]`                    | say so at the smallest place, and make sure that it is right                        |
+| this does not cover all values                | add an arm, or `_`                                                                  |
+| nothing tells the type                        | write it, as in `let x: u8` or `f::<u8>()`                                          |
+| ... is forbidden here                         | a [scope](../lang/feat.md) around it forbids the feature                            |
 
 There is one error for each function. Correct it, and the next one shows.
 

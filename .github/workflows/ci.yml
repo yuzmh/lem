@@ -82,4 +82,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - run: pipx run --spec "mkdocs-material>=9.8,<10" mkdocs build --strict
+      - run: python3 -m venv "$RUNNER_TEMP/doc"
+      - run: '"$RUNNER_TEMP/doc/bin/pip" install -r doc/req.txt'
+      - run: '"$RUNNER_TEMP/doc/bin/mkdocs" build --strict'

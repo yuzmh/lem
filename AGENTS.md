@@ -5,8 +5,8 @@ own form of a program, MIR, and makes machine code with LLVM. It is only for pro
 vectors of its own.
 
 @CONTRIBUTING.md has the commands, the folders and the rules for every change. [How it
-works](doc/how/stages.md) explains the stages, and [Decisions](doc/how/why.md) why they are
-so; read them before you change a pass. This file only adds what these leave out.
+works](doc/how/stages.md) explains the stages, and [Decisions](doc/how/why.md) why they are so; read
+them before you change a pass. This file only adds what these leave out.
 
 ## Checking a change
 

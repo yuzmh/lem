@@ -27,7 +27,7 @@ fn promises() {
 
 A broken promise is an error at the attribute, and a note shows the call that breaks it:
 
-```text
+```lem
 #[pure] // error: `set` may change memory of others
 fn set(x: &mut u32) { *x = 1; }
 ```
@@ -66,7 +66,7 @@ Some operations cannot be verified. Each needs one of three capabilities:
 | ---------- | -------------------------------------------------------------------------------- |
 | `mem`      | reading and writing through a pointer, and `slice_of`, `slice_mut` and `text_of` |
 | `ffi`      | calling a function of another language                                           |
-| `asm`      | [`asm!`](asm.md)                                                            |
+| `asm`      | [`asm!`](asm.md)                                                                 |
 
 `#[unsafe(...)]` allows it for the expression or the block behind it. The smaller this is, the less
 has to be read with care:
@@ -132,8 +132,8 @@ Making a pointer and moving it is safe, and only using it is not:
 | `p as usize`                         | the address as a number                                            |
 
 `read` and `write` are for memory that a type manages itself. The
-[cookbook](cook.md#a-stack-on-the-heap) has a stack that does this. A `*mut T` becomes a
-`*const T` by itself.
+[cookbook](cook.md#a-stack-on-the-heap) has a stack that does this. A `*mut T` becomes a `*const T`
+by itself.
 
 ## Forbidding it
 

@@ -37,8 +37,8 @@ cmake --build build
 ```
 
 `lem` loads the library `liblemgen.so` when it has to make machine code. It looks for it in its own
-folder first, and in `../lib` after that. The [standard casks](lang/core.md#where-it-is) are in
-the folder `std` of the source, or in `../share/lem/std`. So all of them belong together if you copy
+folder first, and in `../lib` after that. The [standard casks](lang/core.md#where-it-is) are in the
+folder `std` of the source, or in `../share/lem/std`. So all of them belong together if you copy
 them.
 
 To have it in the system:

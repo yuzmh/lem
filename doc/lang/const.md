@@ -73,7 +73,7 @@ It cannot do what has no meaning in the compiler:
 
 What would end the program is an error with the place where it happened:
 
-```text
+```lem
 const OVER: u8 = add(200, 100);
 const fn add(a: u8, b: u8) -> u8 { a + b } // error: this overflows while the program is compiled
 ```

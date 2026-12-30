@@ -59,8 +59,7 @@ fn samples() {
 ```
 
 Write a test for each error that you expect from outside, and leave to the compiler what it can
-prove: a function with [`#[no_panic]`](../lang/cond.md#no-panics) needs no test for its
-indices.
+prove: a function with [`#[no_panic]`](../lang/cond.md#no-panics) needs no test for its indices.
 
 ## Comparing
 

@@ -4,238 +4,215 @@
 
 # LEM
 
+**A systems language that proves what it can, and checks the rest.**
+
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Version 0.2](https://img.shields.io/badge/version-0.2-blue)](CHANGELOG.md)
 [![C17](https://img.shields.io/badge/C-17-blue)](CONTRIBUTING.md)
 [![LLVM 23](https://img.shields.io/badge/LLVM-23-blue)](doc/install.md)
 
-</div>
+[Install](doc/install.md) | [Quick start](doc/start.md) | [Language](doc/lang/index.md) |
+[Casks](doc/tool/cask.md) | [How it works](doc/how/stages.md)
 
-LEM is a systems language that compiles to native code. Programs without `#[unsafe]` cannot read
-freed or missing memory, share memory that changes, or overflow without notice. There is no
-collector and nothing to annotate with lifetimes. What cannot be proven at compile time is checked
-at run time, and `lem check -c` shows where.
+</div>
 
 ```rust
 type Percent = u8 where self <= 100;
 
-#[pre(b != 0)]
-#[post(result <= a)]
-fn div(a: u32, b: u32) -> u32 {
-    a / b
+#[derive(Clone, Debug)]
+enum Offer {
+    Full,
+    Less(Percent),
 }
 
-// Nothing in here can stop the program, and the compiler has proven it.
 #[no_panic]
-fn middle(a: &[u8], low: usize, high: usize) -> u8 {
-    if low < high && high <= a.len() {
-        a[low + (high - low) / 2]
-    } else {
-        0
+fn price(cents: u32, offer: &Offer) -> u32 {
+    match offer {
+        Full => cents,
+        Less(p) => (cents as u64 * (100 - *p) as u64 / 100) as u32,
     }
-}
-
-macro square(x: Expr) -> Expr {
-    quote { { let v = $x; v * v } }
 }
 
 fn main() {
-    let p: Percent = 40;
+    let offers = [Offer::Full, Offer::Less(25)];
 
-    assert!(div(square!(10 + 2), 3) == 48);
-    assert!(middle(&[1, 2, 3], 0, 3) == 2 && p < 50);
+    for o in &offers {
+        println!(o, " costs ", price(1999, o));
+    }
 }
 ```
 
-This is version 0.2. The language is not stable yet, and all of it may change. There are no
-functions for files, threads or the network so far. The [changes](CHANGELOG.md) of each version are
-listed.
+`#[no_panic]` is a proof: nothing in `price` can overflow or stop the program, because a `Percent`
+is never more than 100. Write 200 there, and this does not compile. No lifetimes, no collector, and
+no overflow without notice.
 
-[Installation](#installation) | [Quick start](doc/start.md) | [Language](doc/lang/index.md) |
-[The command](doc/tool/index.md)
+## Borrow without lifetimes
 
-## Ownership without lifetimes
-
-Each value has one owner. The compiler reads the body of a function to find out what its result
-borrows, and tells the callers:
+The compiler reads what a function returns, and tells the callers. There is nothing to annotate:
 
 ```rust
-fn second(a: &u32, b: &u32) -> &u32 {
-    b
-}
-
-#[test]
-fn inferred() {
-    let mut a = 1u32;
-    let b = 2u32;
-    let r = second(&a, &b);
-
-    a = 3; // only `b` can be in the result
-
-    assert!(*r == 2 && a == 3);
-}
-```
-
-## Any type, any size
-
-Types and numbers are parameters alike. A closure is a type as well, and calling it costs nothing:
-
-```rust
-struct Grid<T, W: usize, H: usize> {
-    cells: [[T; W]; H],
-}
-
-impl Grid<T, W, H> {
-    fn each<F: fn(&mut T)>(&mut self, f: F) {
-        for row in &mut self.cells {
-            for x in row {
-                f(x);
-            }
-        }
+fn longest(a: &str, b: &str) -> &str {
+    if a.len() > b.len() {
+        a
+    } else {
+        b
     }
 }
 
 #[test]
-fn scales() {
-    let mut g = Grid::<u32, 3, 2> {
-        cells: [[1, 2, 3], [4, 5, 6]],
-    };
-    let by = 10u32;
-
-    g.each(|x| {
-        *x *= by;
-    });
-
-    assert!(g.cells[1][2] == 60);
+fn borrows() {
+    assert!(longest("lime", "lemon") == "lemon");
 }
 ```
 
-## Macros in the same language
+## Say what must be true
 
-A macro is a function that runs in the compiler. It takes trees and returns trees. `derive` calls
-such macros too, with the type behind it:
+Conditions are proven while you compile. What cannot be proven is checked when it runs, and never
+just believed:
 
 ```rust
-trait Fields {
-    fn fields(&self) -> usize;
-}
+#[pre(low <= high && high <= a.len())]
+#[post(result <= high - low)]
+fn zeros(a: &[u8], low: usize, high: usize) -> usize {
+    let mut n = 0usize;
 
-macro Fields(item: Item) -> Items {
-    let name = ident(item.name());
-    let n = number(item.count());
+    for x in &a[low..high] {
+        if *x == 0 {
+            n += 1;
+        }
+    }
 
-    quote { impl Fields for $name { fn fields(&self) -> usize { $n } } }
-}
-
-#[derive(Fields)]
-struct Point {
-    x: i32,
-    y: i32,
+    n
 }
 
 #[test]
 fn counts() {
-    assert!(Point { x: 1, y: 2 }.fields() == 2);
+    assert!(zeros(&[0, 1, 0, 0], 1, 4) == 2);
 }
 ```
 
-[Macros and derives](doc/lang/macro.md) writes a larger one step by step.
+## Write macros as functions
 
-## Functions that wait
-
-A generator returns one value after another. It is a state machine without memory from the heap, and
-tasks are made of the same:
+A macro takes trees and returns trees. It is hygienic, runs in the compiler, and is written in LEM:
 
 ```rust
-fn count(n: u32) -> gen<u32> {
-    for i in 0..n {
-        yield i;
+macro most(list: [Expr]) -> Expr {
+    let mut all = quote { 0 };
+
+    for x in list {
+        let x = *x;
+
+        all = quote { { let a = $x; let b = $all; if a > b { a } else { b } } };
+    }
+
+    all
+}
+
+#[test]
+fn picks() {
+    assert!(most!(3, 9, 4) == 9);
+}
+```
+
+## Pause a function
+
+A `gen` gives one value after another, and takes no memory from the heap. Tasks are made of the
+same:
+
+```rust
+fn fibonacci() -> gen<u64> {
+    let mut a = 0u64;
+    let mut b = 1u64;
+
+    loop {
+        yield a;
+
+        let next = a + b;
+
+        a = b;
+        b = next;
     }
 }
 
 #[test]
-fn sums() {
-    let mut sum = 0;
+fn stops() {
+    let mut sum = 0u64;
 
-    for x in count(4) {
+    for x in fibonacci() {
+        if x > 50 {
+            break;
+        }
+
         sum += x;
     }
 
-    assert!(sum == 6);
+    assert!(sum == 88);
 }
 ```
 
-## Memory that you control
+## Make the language yours
 
-`core` takes no memory. `alloc` has `Vec`, `String`, `Box`, `Rc` and `Arena`, and a program can
-replace the [allocator](doc/lang/alloc.md#your-own-allocator) of all of them:
+Operators, loops, `?` and the allocator are not hidden in the compiler. An attribute says what a
+declaration is for, so a program can have its own `core`:
 
 ```rust
-use alloc::{format, list};
+#[derive(Copy, Equal, Debug)]
+struct Money {
+    cents: i64,
+}
+
+impl Add for Money {
+    fn add(self, other: Money) -> Money {
+        Money {
+            cents: self.cents + other.cents,
+        }
+    }
+}
+
+impl Order for Money {
+    fn order(&self, other: &Money) -> Ordering {
+        self.cents <=> other.cents
+    }
+}
 
 #[test]
-fn grows() {
-    let mut v = list!(1u32, 2);
+fn adds() {
+    let a = Money { cents: 250 } + Money { cents: 50 };
 
-    v.push(3);
-    assert!(*format!("sum of ", v.len(), " is ", v[0] + v[1] + v[2]) == *"sum of 3 is 6");
+    assert!(a > Money { cents: 299 });
 }
 ```
 
-The compiler knows no name of these casks, so you can [replace
-`core`](doc/lang/core.md#a-core-of-your-own), too. There also are
-[atomics](doc/lang/atomic.md), [assembly](doc/lang/asm.md) and calls [from and to
-C](doc/lang/ffi.md).
+## Build in milliseconds
 
-## Speed
+One command builds, runs, tests and measures. It has a cache, workspaces and LTO, knows all targets
+of LLVM, and needs no other program to build:
 
-Measured with `cmake --build build -t bench` on a Ryzen 5 5500, with clang 23.1.7 and rustc 1.101.
-The first table compiles a made-up program of 1000 functions, the same in each language:
+```ini
+# cask.lem
+[cask]
+name = shop
+version = 0.1.0
 
-| ms                              | lem | clang | rustc |
-| ------------------------------- | --: | ----: | ----: |
-| only look for errors            |  17 |    47 |   299 |
-| debug build                     |  56 |   178 |   485 |
-| optimized build                 | 299 |  1723 |  2490 |
-| optimized, one function changed | 201 |       |       |
-| nothing changed                 |   1 |       |       |
+[dep]
+json = https://example.org/json.git v1.2.0
 
-The C program is one file, so clang only uses one thread. `lem` uses all twelve, and so does `rustc`
-where it can: an optimized build is one unit for it here, for the fastest program.
+[profile fast]
+cpu = x86-64-v3
+```
 
-These programs do the same work in each language, optimized with `-O3` and LTO. The size is without
-symbols:
+| ms for 1000 functions |     lem | clang | rustc |
+| --------------------- | ------: | ----: | ----: |
+| check                 |  **17** |    47 |   299 |
+| debug build           |  **56** |   178 |   485 |
+| optimized build       | **299** |  1723 |  2490 |
 
-| ms, and KB                 |     lem |    clang |     rustc |
-| -------------------------- | ------: | -------: | --------: |
-| `bodies`: planets          | 191 / 8 | 168 / 18 | 166 / 283 |
-| `hash`: a table            | 155 / 3 | 151 / 14 | 155 / 279 |
-| `matrix`: products         | 215 / 6 | 213 / 14 | 215 / 282 |
-| `parse`: a text of numbers | 327 / 4 | 318 / 14 | 331 / 280 |
-| `sha256`                   | 244 / 4 | 243 / 14 | 250 / 280 |
-| `sieve`: primes            | 140 / 3 | 137 / 14 | 130 / 279 |
-| `sort`                     | 222 / 4 | 220 / 14 | 222 / 280 |
-| `trees`: many small values | 144 / 3 | 146 / 14 | 203 / 279 |
+The programs are about as fast as those of clang, within some 5 % in seven of eight
+[benchmarks](doc/tool/perf.md#measurements), and take 3 to 8 KB.
 
-All three use LLVM, so the differences are small. LEM is slowest at `bodies`, where LLVM finds fewer
-vectors. clang with `-ffp-contract=off`, which has the rules of LEM for floats, needs as many
-instructions there.
+## Try it
 
-## Platforms and types
-
-|            |                                                                                                 |
-| ---------- | ----------------------------------------------------------------------------------------------- |
-| Compiler   | Linux                                                                                           |
-| Systems    | all that LLVM knows, and none; see [Targets](doc/tool/target.md) for what is linked and tested |
-| Processors | all of LLVM that are not for graphics                                                           |
-| Integers   | 8 to 128 bits, with and without a sign                                                          |
-| Floats     | `f32` and `f64`; `f16`, `f80` and `f128` when they are enabled                                  |
-| Results    | programs, libraries for C, object files, assembly                                               |
-
-## Installation
-
-LEM is built from its source. This needs Linux, CMake 3.25, Ninja, a C and a C++ compiler, LLVM and
-LLD 23, Z3, re2c, and Python 3 for the tests:
+LEM is built from its source, on Linux. [Install](doc/install.md) lists what it needs.
 
 ```sh
 cmake --workflow --preset release
@@ -243,14 +220,7 @@ build/lem new hello
 cd hello && ../build/lem run
 ```
 
-See [Install](doc/install.md) for the packages. `lem help` lists all commands. A single file needs
-no cask: `lem run file.em`.
-
-## Contributing
-
-See [Contributing](CONTRIBUTING.md) for the tests and the rules, and [How it
-works](doc/how/stages.md) for the stages of the compiler.
-
-## License
+Version 0.2 is young: the language may still change, and has no files, threads or network of its own
+yet. [Contributions](CONTRIBUTING.md) are welcome.
 
 [MIT](LICENSE)

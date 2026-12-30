@@ -166,7 +166,8 @@ fn owned() {
 A program is linked with the library for C, if its [target](../tool/target.md) has one. Name others
 in `cask.lem`:
 
-```text
+```ini
+[build]
 link = z m
 ```
 
@@ -198,5 +199,5 @@ In C, declare it as usual:
 int32_t lem_add (int32_t a, int32_t b);
 ```
 
-A panic in it ends the whole program. Use [`#[no_panic]`](cond.md#no-panics) for a proof that
-it has none.
+A panic in it ends the whole program. Use [`#[no_panic]`](cond.md#no-panics) for a proof that it has
+none.

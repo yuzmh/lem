@@ -73,8 +73,8 @@ fn numbers() {
 }
 ```
 
-`Below<W>` is a [refinement](cond.md#refinements), so `at` needs no check: the caller has
-proven that the index fits.
+`Below<W>` is a [refinement](cond.md#refinements), so `at` needs no check: the caller has proven
+that the index fits.
 
 ## Traits
 
@@ -118,9 +118,8 @@ fn traits() {
 - `A: Area` is a _bound_: `A` can only be a type with this trait. Join several with `+`, as in
   `T: Area + Copy`.
 - `Copy` is a bound as well, for types that are copied.
-- `F: fn(T) -> U` is a bound for [functions and
-  closures](fn.md#functions-that-take-functions), and `G: gen<T>` for [what `for` can go
-  through](fn.md#values-for-loops).
+- `F: fn(T) -> U` is a bound for [functions and closures](fn.md#functions-that-take-functions), and
+  `G: gen<T>` for [what `for` can go through](fn.md#values-for-loops).
 - Native types can have traits, too. An `impl` stands in the cask of the type or of the trait.
 - A trait has functions only, and no parameters of its own.
 

@@ -6,21 +6,21 @@ win over them.
 
 ## Names without a use
 
-| Names                                       | What they are                                                                             |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Names                                       | What they are                                                                            |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `Option Result`                             | a [value that may be missing](struct.md#option-and-result), and one that may have failed |
 | `Copy Clone Default Equal Order Hash Debug` | traits with [derives](struct.md#derives)                                                 |
-| `Drop`                                      | the trait whose `drop` runs at the [end of a value](own.md#the-end-of-a-value)      |
+| `Drop`                                      | the trait whose `drop` runs at the [end of a value](own.md#the-end-of-a-value)           |
 | `Add Sub Mul Div Rem And Or Xor Shl Shr`    | traits for [operators](struct.md#operators), each with one such as `AddAssign` for `+=`  |
-| `Neg Not Index IndexMut Deref DerefMut`     | traits for `-x`, `!x`, `a[i]` and `*x`                                                    |
-| `Iter`                                      | the trait for [`for`](fn.md#values-for-loops)                                      |
-| `Ordering`                                  | what `<=>` returns: `Less`, `Same` or `Greater`                                           |
-| `Parse`, `Write`                            | what a text can become, and where one can go                                              |
-| `print! println! eprint! eprintln!`         | write to the terminal, with a library for C                                               |
-| `write! writeln!`                           | write to a `Write`                                                                        |
+| `Neg Not Index IndexMut Deref DerefMut`     | traits for `-x`, `!x`, `a[i]` and `*x`                                                   |
+| `Iter`                                      | the trait for [`for`](fn.md#values-for-loops)                                            |
+| `Ordering`                                  | what `<=>` returns: `Less`, `Same` or `Greater`                                          |
+| `Parse`, `Write`                            | what a text can become, and where one can go                                             |
+| `print! println! eprint! eprintln!`         | write to the terminal, with a library for C                                              |
+| `write! writeln!`                           | write to a `Write`                                                                       |
 | `same! differ! dbg! todo! matches!`         | [tests](../tool/test.md#comparing), and help while you write                             |
-| `size_of align_of swap replace tag`         | about [memory](ref.md#native-functions)                                             |
-| `slice_of slice_mut text_of`                | a slice or a text from a pointer or bytes                                                 |
+| `size_of align_of swap replace tag`         | about [memory](ref.md#native-functions)                                                  |
+| `slice_of slice_mut text_of`                | a slice or a text from a pointer or bytes                                                |
 
 ## Texts and numbers
 
@@ -58,12 +58,12 @@ fn read() {
 }
 ```
 
-| Of a text     |                                                                               |
-| ------------- | ----------------------------------------------------------------------------- |
-| asks          | `len is_empty is_boundary contains starts_with ends_with find`                |
-| gives a part  | `sub trim trim_start trim_end strip_prefix strip_suffix split_once`           |
+| Of a text     |                                                                        |
+| ------------- | ---------------------------------------------------------------------- |
+| asks          | `len is_empty is_boundary contains starts_with ends_with find`         |
+| gives a part  | `sub trim trim_start trim_end strip_prefix strip_suffix split_once`    |
 | gives many    | `chars char_indices split lines words`, which are [generators](gen.md) |
-| gives a value | `parse bytes`                                                                 |
+| gives a value | `parse bytes`                                                          |
 
 | Of a byte |                                                                                   |
 | --------- | --------------------------------------------------------------------------------- |
@@ -124,13 +124,13 @@ fn together() {
 
 ## Modules
 
-| Module       | What is in it                                                                       |
-| ------------ | ----------------------------------------------------------------------------------- |
-| `core::cmp`  | `min max`                                                                           |
-| `core::iter` | `map filter fold sum count any all`                                                 |
-| `core::mem`  | `take keep align_up`                                                                |
+| Module       | What is in it                                                                      |
+| ------------ | ---------------------------------------------------------------------------------- |
+| `core::cmp`  | `min max`                                                                          |
+| `core::iter` | `map filter fold sum count any all`                                                |
+| `core::mem`  | `take keep align_up`                                                               |
 | `core::ptr`  | `null is_null copy drop_all`, for code with [`#[unsafe(mem)]`](effect.md#pointers) |
-| `core::utf8` | `check decode encode`                                                               |
+| `core::utf8` | `check decode encode`                                                              |
 
 What `iter` returns is a generator, so nothing is computed before somebody asks for it, and no
 memory is taken.
@@ -148,7 +148,7 @@ cask can take its place:
 | `drop`            | a trait with one function | the end of a value                                                   |
 | `copy`            | a trait without functions | values that are copied                                               |
 | `gen`             | an enum like `Option`     | what the `next` of a generator returns                               |
-| `try`             | an enum with two variants | [`?`](fn.md#errors)                                           |
+| `try`             | an enum with two variants | [`?`](fn.md#errors)                                                  |
 | `bare`            | an enum                   | its variants need no path                                            |
 | `tuple`           | a function                | what writes an `impl` for tuples                                     |
 | `native`          | a function without a body | what the compiler does itself                                        |
@@ -158,7 +158,7 @@ cask can take its place:
 
 This is the whole trait for `+`:
 
-```text
+```lem
 #[op(add)]
 #[open]
 pub trait Add {
@@ -168,8 +168,8 @@ pub trait Add {
 
 To change `core`, copy the folder `std/core` of LEM and name yours in `cask.lem`:
 
-```text
-[depend]
+```ini
+[dep]
 core = ../mine
 ```
 

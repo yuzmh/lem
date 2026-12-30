@@ -41,5 +41,5 @@ behind `//` and between `/*` and `*/` is a comment.
 - [Assembly](asm.md): single instructions.
 - [C and other languages](ffi.md): calls in both directions.
 
-The [cookbook](cook.md) has complete programs to copy, and the [reference](ref.md) lists
-every word, type, operator and function.
+The [cookbook](cook.md) has complete programs to copy, and the [reference](ref.md) lists every word,
+type, operator and function.

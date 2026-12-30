@@ -97,8 +97,8 @@ fn values() {
 }
 ```
 
-A `match` covers all variants, or is an error. More in [Values and types](lang/value.md),
-[Structs and enums](lang/struct.md) and [Patterns](lang/match.md).
+A `match` covers all variants, or is an error. More in [Values and types](lang/value.md), [Structs
+and enums](lang/struct.md) and [Patterns](lang/match.md).
 
 ## Ownership
 

@@ -121,7 +121,8 @@ lem test -x linux/riscv64 -r /usr/riscv64-linux-gnu -e qemu-riscv64
 A section saves the flags of a target. It has `root`, `run`, and all settings of the machine.
 `target` is the one to build for without `-x`:
 
-```text
+```ini
+[build]
 target = linux/aarch64
 
 [target linux/aarch64]
@@ -133,8 +134,8 @@ run = qemu-aarch64
 
 ## In the source
 
-[`#[when(...)]`](../lang/attr.md#when) chooses code by `os`, `arch`, `abi`, `word`,
-`unix`, `libc`, `little`, `big` and `has(feature)`:
+[`#[when(...)]`](../lang/attr.md#when) chooses code by `os`, `arch`, `abi`, `word`, `unix`, `libc`,
+`little`, `big` and `has(feature)`:
 
 ```rust
 #[when(word == "64")]

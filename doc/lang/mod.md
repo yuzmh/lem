@@ -51,7 +51,7 @@ own functions decide what is in it. The variants of an enum are as visible as th
 
 `use` gives a name of another module to this one:
 
-```text
+```lem
 use math::area;
 use math::area::{self, square, circle as disk};
 use maths::one;             // from the cask `maths`

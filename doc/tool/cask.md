@@ -12,57 +12,66 @@ app/
 ```
 
 `lem init` does the same in the folder where you are. `-l` makes a library, with `src/lib.em` in
-place of `src/main.em`.
+place of `src/main.em`. All commands work in the folders inside a cask, too.
 
 `lem` writes `out/PROFILE/app`, the [cache](cache.md) `.lem/`, and `cask.lock` once there is a
 dependency from Git. Put `cask.lock` into Git, and leave out the other two.
 
 ## cask.lem
 
-```text
+```ini
 # What this cask is.
+[cask]
 name = app
 version = 0.1.0
+
+[build]
 link = z m
 
-[depend]
+[dep]
 maths = ../maths
 json = https://example.org/json.git v1.2.0
 
-[fast]
+[profile fast]
 cpu = x86-64-v3
 ```
 
 There are three kinds of lines:
 
+- `[section]`, which goes on up to the next one.
 - `key = value`. The value is the rest of the line, without quotes or escapes. A list has spaces
   between its words.
-- `[section]`, which goes on up to the next one.
 - `# comment`, also behind a value.
 
-An unknown key is an error.
+Only `[cask]` with a `name` has to be there. An unknown section or key is an error.
 
-## Keys
+| Section          | What it says                                            |
+| ---------------- | ------------------------------------------------------- |
+| `[cask]`         | the name and the version                                |
+| `[build]`        | what is built, and how                                  |
+| `[dep]`          | the [casks](#dependencies) that this one needs          |
+| `[feat]`         | the [features](../lang/feat.md) that the source can use |
+| `[profile NAME]` | changes a [profile](#profiles-and-targets)              |
+| `[target NAME]`  | changes a [target](#profiles-and-targets)               |
+| `[work]`         | the casks of a [workspace](#workspaces)                 |
 
-These stand before the first section:
+| Section   | Key                           | Meaning                                      | Without it            |
+| --------- | ----------------------------- | -------------------------------------------- | --------------------- |
+| `[cask]`  | `name`                        | small letters, digits and `_`                | an error              |
+|           | `version`                     | the version of the cask                      | `0.0.0`               |
+| `[build]` | `profile`                     | the [profile](prof.md) of `run` and `test`   | `min`                 |
+|           | `target`                      | the [target](target.md) to build for         | this computer         |
+|           | `link`                        | [libraries](#libraries) of C                 | only that of C itself |
+| `[feat]`  | `enable`, `disable`, `forbid` | names of features, for all files of the cask |                       |
 
-| Key                           | Meaning                                               | Without it            |
-| ----------------------------- | ----------------------------------------------------- | --------------------- |
-| `name`                        | small letters, digits and `_`                         | an error              |
-| `version`                     | the version of the cask                               | `0.0.0`               |
-| `profile`                     | the [profile](prof.md) of `run` and `test`        | `min`                 |
-| `target`                      | the [target](target.md) to build for                 | this computer         |
-| `link`                        | [libraries](#libraries) of C                          | only that of C itself |
-| `enable`, `disable`, `forbid` | [features](../lang/feat.md) of the whole cask |                       |
+### Profiles and targets
 
-## Profiles
+`[profile fast]` changes the profile `fast` for this cask:
 
-A section with the name of a [profile](prof.md) changes it for this cask:
-
-| Key     | Meaning                                                                                         |
-| ------- | ----------------------------------------------------------------------------------------------- |
-| `lto`   | `none`, `thin` or `full`, as `-l:`                                                              |
-| `debug` | `yes` or `no`: information for debuggers, as `-g`                                               |
+| Key     | Meaning                                                                                        |
+| ------- | ---------------------------------------------------------------------------------------------- |
+| `lto`   | `none`, `thin` or `full`, as `-l:`                                                             |
+| `debug` | `yes` or `no`: information for debuggers, as `-g`                                              |
 | others  | [settings of the machine](target.md#settings-of-the-machine), such as `cpu`, `with` and `tune` |
 
 `[target NAME]` does the same for a [target](target.md#settings), with `root`, `run` and the same
@@ -70,20 +79,24 @@ settings.
 
 ## Dependencies
 
-Each line of `[depend]` is a name and a place:
+Each line of `[dep]` is a name and a place:
 
-```text
-[depend]
+```ini
+[dep]
 maths = ../maths
 json = https://example.org/json.git v1.2.0
+words = work
 ```
 
 - A path is the folder of a cask, seen from this `cask.lem`.
 - An address is a Git repository. The tag, branch or commit stands behind it.
+- `work` is the cask of this name in the [workspace](#workspaces).
+
+If the folder or the repository is a workspace, the cask with this name is taken from it.
 
 The name is the one that the source uses:
 
-```text
+```lem
 use json::parse;
 
 fn main() {
@@ -95,8 +108,68 @@ Only what is `pub` can be used. Dependencies have dependencies, too, and `lem tr
 them. One name stands for one cask in the whole program, and casks cannot need each other in a
 circle. Each keeps its own features, and gets your profile.
 
-The [standard casks](../lang/core.md) need no line. `core = ../mine` puts another one in the
-place of `core`, and `core = none` leaves it out.
+The [standard casks](../lang/core.md) need no line. `core = ../mine` puts another one in the place
+of `core`, and `core = none` leaves it out.
+
+## Workspaces
+
+A _workspace_ has several casks that belong together. `lem new -w shop` makes one, and `lem new` in
+its folder adds casks to it:
+
+```text
+shop/
+  cask.lem         the workspace
+  cask.lock        the commits for all casks
+  front/           a cask, with its cask.lem
+  lib/prices/      another one
+  out/  .lem/      programs and the cache of all casks
+```
+
+The `cask.lem` of the workspace has the section `[work]`:
+
+```ini
+[work]
+casks = front lib/*
+version = 1.2.0
+
+[feat]
+forbid = asm
+
+[dep]
+json = https://example.org/json.git v1.2.0
+
+[profile fast]
+cpu = x86-64-v3
+```
+
+`casks` lists folders. A pattern such as `lib/*` takes each folder that has a `cask.lem`. The file
+can have a `[cask]` as well, and is a cask of the workspace then.
+
+What stands in `[build]`, `[feat]`, `[profile ...]` and `[target ...]` holds for all casks, except
+for `link`. A cask can change it for itself, but cannot enable what the workspace forbids. The
+version and the places of dependencies are only for those who ask:
+
+```ini
+[cask]
+name = front
+version = work
+
+[dep]
+prices = work
+json = work
+```
+
+`prices` is another cask here, and `json` comes from the `[dep]` of the workspace. So all casks use
+the same version of it.
+
+| Command                  | In the folder of the workspace                | In that of a cask |
+| ------------------------ | --------------------------------------------- | ----------------- |
+| `check build test bench` | all casks, one after the other                | this cask         |
+| `run`                    | the cask with a program, if there is only one | this cask         |
+| `tree`                   | all casks                                     | this cask         |
+| `update clean`           | the whole workspace                           | the same          |
+
+`-k NAME` chooses one cask from everywhere: `lem run -k front`.
 
 ## cask.lock
 
@@ -111,5 +184,5 @@ writes it again. Later builds need no network, as the sources are in the [cache]
 
 ## Libraries
 
-`link = z m` links with `libz` and `libm`. The library for C is always linked where a system has
-one. [C and other languages](../lang/ffi.md) shows how to call them.
+`link = z m` under `[build]` links with `libz` and `libm`. The library for C is always linked where
+a system has one. [C and other languages](../lang/ffi.md) shows how to call them.

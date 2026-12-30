@@ -40,8 +40,8 @@ Escapes: `\n \t \r \0 \\ \" \'`, `\x41`, `\u{e9}`. Comments: `// ...` and `/* ..
 | `*const T`, `*mut T`               | a pointer                         | of a `usize`     |
 | `fn(T, U) -> V`                    | a function                        | of a `usize`     |
 | `range<T>`                         | `a..b` as a value                 | of two `T`       |
-| `gen<T>`                           | a [generator](gen.md)      | of its variables |
-| `atomic<T>`                        | an [atomic](atomic.md)           | of a `T`         |
+| `gen<T>`                           | a [generator](gen.md)             | of its variables |
+| `atomic<T>`                        | an [atomic](atomic.md)            | of a `T`         |
 
 More in [Values and types](value.md).
 
@@ -58,8 +58,8 @@ More in [Values and types](value.md).
 | `impl S { }`, `impl Trait for S { }`            | functions of a type                                  |
 | `trait T { fn f(&self); fn g() { } }`           | a trait                                              |
 | `type T<N: usize> = U where self < N;`          | another name for a type, with a condition or without |
-| `const N: T = x;`, `static N: T = x;`           | [constants](const.md)                            |
-| `macro m(x: Expr) -> Expr { }`                  | a [macro](macro.md)                                 |
+| `const N: T = x;`, `static N: T = x;`           | [constants](const.md)                                |
+| `macro m(x: Expr) -> Expr { }`                  | a [macro](macro.md)                                  |
 | `mod m { }`                                     | a module                                             |
 | `use a::b;`, `use a::{b, c as d};`              | names of other modules                               |
 | `extern "C" { fn f(x: i32); }`                  | functions of C                                       |
@@ -70,7 +70,7 @@ More in [Values and types](value.md).
 
 | Written as                                          | Meaning                                                          |
 | --------------------------------------------------- | ---------------------------------------------------------------- |
-| `let p = x;`, `let p: T = x;`, `let a;`             | variables; `p` is a [pattern](match.md)                       |
+| `let p = x;`, `let p: T = x;`, `let a;`             | variables; `p` is a [pattern](match.md)                          |
 | `x = y;`, `x += y;`                                 | assigns. Also `-= *= /= %= &= \|= ^= <<= >>=` and `+%= -%= *%=`. |
 | `{ ...; x }`                                        | a block, with the value `x`                                      |
 | `if c { } else if d { } else { }`                   | `c` can be `let p = x`                                           |
@@ -82,10 +82,10 @@ More in [Values and types](value.md).
 | `f(x)`, `a.f(x)`, `S::f(x)`, `f::<T>(x)`            | calls                                                            |
 | `a.x`, `a.0`, `a[i]`, `a[i..j]`, `a[i..]`, `a[..j]` | parts                                                            |
 | `S { a: x, b }`, `S(x)`, `E::C(x)`                  | makes a value                                                    |
-| `\|x\| y`, `\|x: T\| -> U { }`                      | a [closure](fn.md#closures)                               |
+| `\|x\| y`, `\|x: T\| -> U { }`                      | a [closure](fn.md#closures)                                      |
 | `m!(x)`                                             | a macro                                                          |
-| `x?`                                                | the value, or [leaves](fn.md#errors)                      |
-| `x as T`                                            | [converts](value.md#conversions)                                |
+| `x?`                                                | the value, or [leaves](fn.md#errors)                             |
+| `x as T`                                            | [converts](value.md#conversions)                                 |
 | `&x`, `&mut x`, `*x`                                | borrows, and what is behind it                                   |
 
 ## Operators
@@ -123,10 +123,10 @@ Those at the top bind the strongest. Operators of one row go from left to right.
 | `p.at(i)`                           | the pointer `i` elements further                                      |
 | `p.read()`, `p.write(x)`            | moves out of memory, or into it. Needs `mem`.                         |
 | `g.next()`                          | the next value of a generator, an `Option`                            |
-| `atomic::fence(order)`              | orders memory; see [Atomics](atomic.md)                              |
+| `atomic::fence(order)`              | orders memory; see [Atomics](atomic.md)                               |
 | `assert!(c)`                        | ends the program if `c` is false                                      |
 | `panic!()`                          | ends the program                                                      |
-| `asm!("...", ...)`                  | [instructions](asm.md). Needs `asm`.                             |
+| `asm!("...", ...)`                  | [instructions](asm.md). Needs `asm`.                                  |
 
 | Of `atomic<T>`  |                                         |
 | --------------- | --------------------------------------- |
@@ -137,15 +137,15 @@ Those at the top bind the strongest. Operators of one row go from left to right.
 
 ## In macros
 
-| Name                                                   | Meaning                                             |
-| ------------------------------------------------------ | --------------------------------------------------- |
+| Name                                                   | Meaning                                            |
+| ------------------------------------------------------ | -------------------------------------------------- |
 | `Expr Type Item Items [Expr]`                          | the types of [trees](macro.md#the-kinds-of-macros) |
-| `quote { }`, `$x`, `${ x }`                            | a tree, and others in it                            |
-| `a + b`                                                | joins `Items`                                       |
-| `item.name() item.isenum() item.count() item.field(i)` | what an item has                                    |
-| `f.name() f.type() f.count() f.field(i)`               | what a field or a variant has                       |
-| `text(s) number(n) ident(s)`                           | trees from values                                   |
-| `error(s)`                                             | an error at the call                                |
+| `quote { }`, `$x`, `${ x }`                            | a tree, and others in it                           |
+| `a + b`                                                | joins `Items`                                      |
+| `item.name() item.isenum() item.count() item.field(i)` | what an item has                                   |
+| `f.name() f.type() f.count() f.field(i)`               | what a field or a variant has                      |
+| `text(s) number(n) ident(s)`                           | trees from values                                  |
+| `error(s)`                                             | an error at the call                               |
 
 ## Attributes
 

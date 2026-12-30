@@ -234,7 +234,7 @@ In WebAssembly and on a microcontroller, memory comes from a `Heap`, a static re
 1 MiB in WebAssembly, 64 KiB elsewhere, and 1 KiB with addresses of 16 bits. It only takes space if
 the program allocates. A program chooses another size like any other allocator:
 
-```text
+```lem
 #[global]
 static MEMORY: Heap<4096> = Heap::new();
 ```

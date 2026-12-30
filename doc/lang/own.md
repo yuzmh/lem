@@ -8,7 +8,7 @@ end.
 
 Giving a value to somebody else _moves_ it. The old owner has nothing then:
 
-```text
+```lem
 fn eat(b: Buffer) {}
 
 fn again(b: Buffer) {
@@ -125,7 +125,7 @@ fn borrows() {
 
 What breaks the rules is an error, with the place where it was borrowed:
 
-```text
+```lem
 fn dangling() {
     let r;
 

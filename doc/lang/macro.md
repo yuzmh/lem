@@ -249,8 +249,7 @@ fn fields() {
 ```
 
 Such an attribute has no arguments. The macro sees the attributes that stand behind it as a part of
-the item, so the first one runs first. The names of the [attributes of LEM](attr.md) are
-taken.
+the item, so the first one runs first. The names of the [attributes of LEM](attr.md) are taken.
 
 ## Derives
 
@@ -262,7 +261,7 @@ there at once, since a macro is only ever called.
 
 This derive writes a value as bytes. First comes the trait, with an `impl` for some native types:
 
-```text
+```lem
 trait Encode {
     // Writes self to `to` from position `at` on, and returns the position behind it.
     fn encode(&self, to: &mut [u8], at: usize) -> usize;
@@ -276,7 +275,7 @@ impl Encode for u8 {
 **1. Write one by hand.** Do this for a small type before any macro. It shows what the macro has to
 make:
 
-```text
+```lem
 struct Pixel { x: u8, y: u16 }
 
 impl Encode for Pixel {
@@ -294,7 +293,7 @@ position that the one before it returns. So the body can be built from the insid
 
 **3. Write the frame.** `ident` makes a name of the text that `name()` returns:
 
-```text
+```lem
 macro Encode(item: Item) -> Items {
     let name = ident(item.name());
     let body = quote { at };
@@ -309,7 +308,7 @@ macro Encode(item: Item) -> Items {
 
 **4. Go through the fields.** Each turn puts the body so far into a new one:
 
-```text
+```lem
     let mut body = quote { at };
 
     for i in 0..item.count() {
@@ -326,7 +325,7 @@ blocks are in each other, so the two `n` do not meet. The optimizer leaves nothi
 writes the number of the variant first, and then its value. It takes variants with one value or
 none, and says so if there are more:
 
-```text
+```lem
         let variant = ident(item.field(i).name());
         let tag = number(i);
 
@@ -461,7 +460,7 @@ There are two variables `v`, and each part of the tree knows which one it means:
 
 So a macro cannot see a variable of the caller that it did not get, and does not hide one:
 
-```text
+```lem
 macro hidden() -> Expr { quote { secret } } // error: there is no `secret` here
 
 fn caller() { let secret = 1; hidden!(); }
@@ -494,20 +493,20 @@ prints the code after all macros.
   same tree, and the [cache](../tool/cache.md) can rely on it.
 - **An end.** A run has 50 million steps and 64 MB, as [constants](const.md#limits) have. Macros
   call each other up to 64 levels deep.
-- **Features stay.** Code of a macro has to follow the [features](feat.md) of the scope where it
-  is called. What is forbidden there is an error.
+- **Features stay.** Code of a macro has to follow the [features](feat.md) of the scope where it is
+  called. What is forbidden there is an error.
 - **Order.** An attribute or a derive that needs what another macro declares works, as only names
   are looked up later. But no macro can look into an item that another one made.
 
 ## Which one to take
 
-| You want to                                  | Take                              |
-| -------------------------------------------- | --------------------------------- |
-| compute a value                              | a [`const fn`](const.md)      |
+| You want to                                  | Take                             |
+| -------------------------------------------- | -------------------------------- |
+| compute a value                              | a [`const fn`](const.md)         |
 | work with several types                      | a [generic function](generic.md) |
-| not compute an argument, or repeat code      | a macro for expressions           |
-| declare many similar things                  | a macro for items                 |
-| write an `impl` that follows from the fields | a derive                          |
-| add something to a type or a function        | an attribute                      |
+| not compute an argument, or repeat code      | a macro for expressions          |
+| declare many similar things                  | a macro for items                |
+| write an `impl` that follows from the fields | a derive                         |
+| add something to a type or a function        | an attribute                     |
 
 The first two give better errors, so begin there.
