@@ -49,7 +49,7 @@ program. `lem run` and `lem test` do not. Later builds take what did not change 
 loads when they are needed. `lem run` and `lem test` start the program that they have built, or the
 emulator that you name.
 
-**Can C call LEM?** Yes, functions with `#[export]`. See [C and other
+**Can C call LEM?** Yes, functions with `#[expose]`. See [C and other
 languages](lang/ffi.md#from-c).
 
 **Is there a formatter?** Not yet.

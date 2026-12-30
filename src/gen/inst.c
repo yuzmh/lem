@@ -129,7 +129,7 @@ instof (decl_t d, type_t self, list_t args)
 
     const char *own = attrtext (D (d)->attrs, "name");
 
-    f->isnamed = f->isextern || own || attrof (D (d)->attrs, "export");
+    f->isnamed = f->isextern || own || attrof (D (d)->attrs, "expose");
     f->isweak = attrof (D (d)->attrs, "weak") != 0;
 
     if (f->isnamed)

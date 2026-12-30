@@ -153,7 +153,7 @@ fn words() {
 }
 ```
 
-`#[repr(c)]`, `extern "C"` and `#[export]` follow the rules for C of each target.
+`#[repr(c)]`, `extern "C"` and `#[expose]` follow the rules for C of each target.
 
 ## What is tested
 

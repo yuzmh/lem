@@ -3,7 +3,7 @@ use alloc::{Heap, Vec};
 #[global]
 static MEMORY: Heap<65536> = Heap::new();
 
-#[export]
+#[expose]
 fn sum(n: i32) -> i32 {
     let mut v = Vec::<i32>::new();
 

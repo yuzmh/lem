@@ -44,7 +44,7 @@ checkused (decl_t d)
             [n_enum] = "the enum",      [n_type] = "the type",
             [n_const] = "the constant", [n_static] = "the static" };
     static const char *const uses[]
-        = { "test", "bench", "export", "name", "weak" };
+        = { "test", "bench", "expose", "name", "weak" };
     const declinfo_t *i = D (d);
 
     if (i->isnamed || i->ispub || i->isextern || i->from || !i->node
@@ -125,8 +125,8 @@ checkall (decl_t root, const char *filter)
             push (&roots, f);
         }
 
-        /* Others may call an exported function.  */
-        if (!istest && i->kind == n_fn && attrof (i->attrs, "export")
+        /* Others may call an exposed function.  */
+        if (!istest && i->kind == n_fn && attrof (i->attrs, "expose")
             && !countof (i->generics))
             push (&roots, instof (d, 0, 0));
 

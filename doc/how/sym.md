@@ -10,7 +10,7 @@ have only letters, digits and `_`:
 | `drop alloc::vec::Vec<u8>`               | `_LJ5alloc3vec3VecIhE`             |
 
 Each name has one symbol, and each symbol one name. There is no hash and no number of a build in it,
-so the same source always gives the same symbols. `main` and functions with `#[export]` or
+so the same source always gives the same symbols. `main` and functions with `#[expose]` or
 `#[name("...")]` keep their name.
 
 ## Read them

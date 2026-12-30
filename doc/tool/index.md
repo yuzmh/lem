@@ -81,7 +81,7 @@ A flag wins over `cask.lem`, and `cask.lem` over what a profile says.
 | `-b:mir`  | the code of LEM between the source and LLVM, as text |
 
 The last three are for [looking inside](debug.md#look-at-the-code). Libraries have the functions
-with [`#[export]`](../lang/ffi.md#from-c).
+with [`#[expose]`](../lang/ffi.md#from-c).
 
 ## Errors
 

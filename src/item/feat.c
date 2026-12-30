@@ -143,7 +143,7 @@ static const struct
     { "disable", w_scope, 1, 99 },
     { "drop", w_other, 0, 0 },
     { "enable", w_scope, 1, 99 },
-    { "export", w_fn | w_static, 0, 0 },
+    { "expose", w_fn | w_static, 0, 0 },
     { "forbid", w_scope, 1, 99 },
     { "gen", w_enum, 0, 0 },
     { "global", w_static, 0, 0 },

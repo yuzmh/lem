@@ -175,16 +175,16 @@ This is `-lz -lm` for the linker.
 
 ## From C
 
-`#[export]` keeps the name of a function, so that others can call it. It has no parameters in `<>`:
+`#[expose]` keeps the name of a function, so that others can call it. It has no parameters in `<>`:
 
 ```rust
-#[export]
+#[expose]
 fn lem_add(a: i32, b: i32) -> i32 {
     a +% b
 }
 
 #[test]
-fn exported() {
+fn exposed() {
     assert!(lem_add(2, 3) == 5);
 }
 ```

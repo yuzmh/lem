@@ -1,16 +1,16 @@
 #[when(has(sse4_2))]
-#[export]
+#[expose]
 fn which() -> u32 {
     42
 }
 
 #[when(!has(sse4_2))]
-#[export]
+#[expose]
 fn which() -> u32 {
     24
 }
 
-#[export]
+#[expose]
 fn thrice(x: f64) -> f64 {
     x * 3.0
 }

@@ -370,7 +370,7 @@ compile (void *data)
             return NULL;
 
         if (options.output != out_exe && !roots.n)
-            die ("%s exports nothing; write #[export] before a function", main);
+            die ("%s exposes nothing; write #[expose] before a function", main);
 
         if (!build (roots.at, roots.n, path, cask ? &cask->libraries : &none))
             p.status = 1;

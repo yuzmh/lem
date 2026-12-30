@@ -160,7 +160,7 @@ Those at the top bind the strongest. Operators of one row go from left to right.
 | choice         | `when test bench`                                                                |
 | types          | `derive try bare repr packed align open`                                         |
 | speed          | `inline noinline hot cold likely unlikely vectorize unroll target`               |
-| linking        | `export name section weak`                                                       |
+| linking        | `expose name section weak`                                                       |
 | messages       | `deprecated allow deny`                                                          |
 | standard casks | [`op drop copy gen tuple native panic alloc global`](core.md#a-core-of-your-own) |
 

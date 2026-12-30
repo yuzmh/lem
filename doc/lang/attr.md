@@ -107,7 +107,7 @@ fn hints() {
 
 | Attribute      | On                  | Meaning                                                     |
 | -------------- | ------------------- | ----------------------------------------------------------- |
-| `export`       | functions, `static` | others can call it, by its own name; see [C](ffi.md#from-c) |
+| `expose`       | functions, `static` | others can call it, by its own name; see [C](ffi.md#from-c) |
 | `name("x")`    | functions, `static` | its name for the linker                                     |
 | `section("x")` | functions, `static` | the section of the program it is in                         |
 | `weak`         | functions, `static` | another one with the same name replaces it                  |

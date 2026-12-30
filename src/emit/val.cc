@@ -185,7 +185,7 @@ staticof (emitter_t &e, decl_t d)
 {
     list_t attrs = decls.at[d].attrs;
     const char *own = attrtext (attrs, "name");
-    bool isnamed = own || attrof (attrs, "export");
+    bool isnamed = own || attrof (attrs, "expose");
     const char *name = own       ? own
                        : isnamed ? textof (decls.at[d].name)
                                  : mangled ('s', declpath (d));
