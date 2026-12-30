@@ -43,8 +43,10 @@ owneffects (inst_t i)
 
             if (s->fn)
                 all |= F (s->fn)->effects;
-            else if (s->kind == s_call)
+            else if (s->kind == s_call || s->kind == s_asm)
                 all |= ef_all;
+            else if (s->kind == s_atomic)
+                all |= ef_write | ef_other;
         }
     }
 

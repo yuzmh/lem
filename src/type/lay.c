@@ -23,6 +23,7 @@ include (typeinfo_t *t, const typeinfo_t *x)
     t->isdrop |= x->isdrop;
     t->hasref |= x->hasref;
     t->haslink |= x->haslink;
+    t->hasatomic |= x->hasatomic;
     t->feats |= x->feats;
 
     if (x->align > t->align)
@@ -306,8 +307,15 @@ layout (type_t number)
         t->haslink = true;
         break;
 
+    case t_atomic:
+        t->size = t->align = layout (t->of)->size;
+        t->iscopy = false;
+        t->hasatomic = true;
+        break;
+
     case t_dyn:
         t->iscopy = false;
+        t->hasatomic = true;
         break;
 
     case t_array:

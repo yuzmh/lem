@@ -39,8 +39,24 @@ readvalues (uint8_t end, const char *want)
         }
         else
         {
+            bool isasm = p.isasm;
+            uint32_t pos = p.now.pos;
+
+            /* `in` is a word, and only a name here.  */
+            if (isasm && p.now.kind == k_in)
+            {
+                p.now.kind = k_name;
+                p.now.value = symof ("in");
+            }
+
+            p.isasm = false;
+
             node_t n = readexpr ();
 
+            if (isasm && p.now.kind != k_comma && p.now.kind != end)
+                n = addnode (n_reg, 0, pos, n, readexpr (), 0, 0);
+
+            p.isasm = isasm;
             push (&p.stack, n);
         }
 
@@ -350,7 +366,13 @@ primary (void)
             nexttoken ();
             nexttoken ();
 
+            bool wasasm = p.isasm;
+
+            p.isasm = !N (n)->c && !strcmp (textof (N (n)->a), "asm");
+
             list_t args = readvalues (k_close, "`)`");
+
+            p.isasm = wasasm;
 
             /* The same as #[when(...)], as a value.  */
             if (!N (n)->c && !strcmp (textof (N (n)->a), "when"))

@@ -37,7 +37,8 @@ infer (node_t n, type_t t, decl_t d, uint32_t *args)
 
         if (countof (x->b) && countof (x->b) == countof (y->args))
             each (a, x->b) infer (a, itemof (y->args, i_a), d, args);
-        else if (countof (x->b) == 1 && y->kind == t_range)
+        else if (countof (x->b) == 1
+                 && (y->kind == t_range || y->kind == t_atomic))
             infer (itemof (x->b, 0), y->of, d, args);
 
         break;
@@ -584,6 +585,9 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
         return number (ty_usize, *text == 's' ? t->size : t->align);
     }
 
+    if (!strcmp (text, "fence"))
+        return fence (args, pos);
+
     if (!strcmp (text, "zero") && isone && !countof (args))
     {
         /* A number, a bool or a pointer whose bytes are zeros.  */
@@ -758,6 +762,13 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
     if (rest)
     {
         type_t t = 0;
+        const tree_t *before = N (owner);
+
+        if (!d && !before->c && iscall && !strcmp (textof (before->a), "atomic")
+            && !strcmp (textof (rest), "new"))
+            return newatomic (
+                list, countof (before->b) ? resolve (owner, &g->env) : want,
+                pos);
 
         /* The type before it may leave its arguments out.  */
         if (d && D (d)->kind == n_enum && memberof (d, rest) >= 0)
@@ -845,6 +856,11 @@ callmethod (node_t n, type_t want)
         if (y->kind == t_dyn)
             return callobject (p, x->b, x->c, x->pos);
 
+        val_t v;
+
+        if (y->kind == t_atomic && callatomic (p, x->b, x->c, x->pos, &v))
+            return v;
+
         /* What native types can do.  */
         if ((y->kind == t_slice || y->kind == t_array || y->kind == t_str)
             && !strcmp (text, "len") && !countof (x->c))
@@ -854,7 +870,8 @@ callmethod (node_t n, type_t want)
         {
             /* A text is a slice of bytes, and only its type changes.  */
             type_t to = typeref (typeslice (ty_u8), false);
-            val_t v = refto (p, false, x->pos);
+            v = refto (p, false, x->pos);
+
             uint32_t l = temp (to, x->pos), dst = placeof (l);
             stmt_t *s = put (s_cast, x->pos);
 

@@ -130,6 +130,13 @@ make (emitter_t &e, const stmt_t *s)
 
     Value *at = address (e, s->dst);
 
+    if (x->kind == t_atomic)
+    {
+        storeto (e, x->of, operand (e, list[1]), at);
+
+        return;
+    }
+
     if (x->kind == t_enum)
     {
         type_t tag = tagof (t);
@@ -393,6 +400,14 @@ statement (emitter_t &e, const stmt_t *s)
 
     case s_bound:
         check (e, e.b.CreateICmpULT (operand (e, s->a), operand (e, s->b)), s);
+        break;
+
+    case s_atomic:
+        atomic (e, s);
+        break;
+
+    case s_asm:
+        assembly (e, s);
         break;
 
     case s_drop:

@@ -75,7 +75,8 @@ enum
     c_static, /* The address of a static.  */
     c_fn,     /* The function A.  */
     c_table,  /* The address of the table A.  */
-    c_at      /* The address of the bytes A.  */
+    c_at,     /* The address of the bytes A.  */
+    c_asm     /* The instructions A.  */
 };
 
 struct local
@@ -114,7 +115,35 @@ enum stmtkind
     s_drop,   /* Drop the value in PLACE, unless the flag A is 0.  */
     s_dead,   /* The end of the local in PLACE.  */
     s_quote,  /* DST = a copy of the tree LIST[0] with these parts.  */
+    s_atomic, /* DST = what was in PLACE before OP with A and B, and WHY is its
+                 order.  */
+    s_asm,    /* DST = a tuple of what A makes of the values in LIST */
     s_phi     /* DST = one of LIST: pairs of a block and an operand.  */
+};
+
+enum atom
+{
+    at_load,
+    at_store,
+    at_swap,
+    at_add,
+    at_sub,
+    at_and,
+    at_or,
+    at_xor,
+    at_min,
+    at_max,
+    at_cas,
+    at_fence
+};
+
+enum order
+{
+    or_relaxed,
+    or_acquire,
+    or_release,
+    or_acqrel,
+    or_seqcst
 };
 
 enum why
@@ -259,6 +288,18 @@ typedef struct blob blob_t;
 
 extern table (blob_t) blobs;
 
+/* Instructions of the processor, and their registers.  */
+struct assembly
+{
+    sym_t text;
+    nums_t in, out;
+    list_t clobbers;
+};
+
+typedef struct assembly asm_t;
+
+extern table (asm_t) asms;
+
 /* The functions of a type for a trait, for objects.  */
 struct table
 {
@@ -304,6 +345,9 @@ void ensure (inst_t i, uint8_t state);
 
 /* Make the MIR of I.  */
 void generate (inst_t i);
+
+/* Return a blob with the value of N, a T in the environment E.  */
+uint32_t blobof (node_t n, type_t t, const env_t *e);
 
 /* Return the value of the constant or static D in a blob.  */
 uint32_t valueof (decl_t d);

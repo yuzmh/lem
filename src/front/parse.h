@@ -16,6 +16,7 @@ struct parser
     tok_t now, next;
     uint32_t last;  /* The end of the token before.  */
     bool nonew;     /* A `{` does not begin the fields of a struct here.  */
+    bool isasm;     /* These are the arguments of asm!.  */
     bool isoff;     /* The last attributes had a `when` that does not hold.  */
     uint32_t depth; /* How deep trees are nested.  */
     nums_t stack;   /* The parts of lists that are not complete.  */

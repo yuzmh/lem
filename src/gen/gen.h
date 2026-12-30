@@ -179,6 +179,17 @@ val_t make (type_t t, uint32_t variant, const val_t *v, uint32_t count,
 void makein (uint32_t l, uint32_t variant, const val_t *v, uint32_t count,
              uint32_t pos);
 
+/* Atomics and assembly, in cpu.c.  */
+
+val_t fence (list_t args, uint32_t pos);
+val_t newatomic (list_t args, type_t want, uint32_t pos);
+
+/* Call the function NAME of the atomic in PLACE and set V to its result, or
+   return false if it has none.  */
+bool callatomic (uint32_t p, sym_t name, list_t args, uint32_t pos, val_t *v);
+
+val_t assembly (list_t args, uint32_t pos);
+
 /* Functions as values, in fun.c.  */
 
 /* Return the types of the parameters of T and that of its result, or 0 if it

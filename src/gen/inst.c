@@ -189,9 +189,8 @@ ensure (inst_t i, uint8_t state)
     untrap (&t);
 }
 
-/* Return a blob with the value of N, a T in the environment E.  */
-static uint32_t
-compute (node_t n, type_t t, const env_t *e)
+uint32_t
+blobof (node_t n, type_t t, const env_t *e)
 {
     inst_t i = insts.n++;
 
@@ -224,7 +223,7 @@ numberof (node_t n, type_t t, const env_t *e)
         return ints.at[x->a];
 
     const blob_t *b = blobs.at + 0;
-    uint32_t i = compute (n, t, e);
+    uint32_t i = blobof (n, t, e);
 
     b = blobs.at + i;
     memcpy (&v, b->at, b->size);
@@ -266,7 +265,7 @@ valueof (decl_t d)
     if (t->isdrop || b->kind == t_ptr || b->kind == t_tree)
         fail (x->pos, "a `%s` cannot be a constant", typetext (i->type));
 
-    i->blob = compute (x->c, i->type, &e);
+    i->blob = blobof (x->c, i->type, &e);
     i->state = 2;
     untrap (&trap);
 

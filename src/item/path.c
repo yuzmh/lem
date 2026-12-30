@@ -77,8 +77,8 @@ pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
         d = mapget (&roots, before->a);
 
         /* Names in <>, Self and native types are for the caller.  */
-        bool isname
-            = typeby (before->a) || !strcmp (textof (before->a), "Self");
+        bool isname = typeby (before->a) || !strcmp (textof (before->a), "Self")
+                      || !strcmp (textof (before->a), "atomic");
 
         each (g, e->names) isname |= N (g)->a == before->a;
 
@@ -191,6 +191,14 @@ resolvepath (node_t n, const env_t *e)
 
         if (!strcmp (text, "Self") && e->self)
             return e->self;
+
+        if (!strcmp (text, "atomic"))
+        {
+            if (countof (x->b) != 1)
+                fail (x->pos, "`atomic` needs a type in <>");
+
+            return typeatomic (resolve (itemof (x->b, 0), e), x->pos);
+        }
 
         if (!strcmp (text, "range"))
         {

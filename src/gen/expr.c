@@ -236,6 +236,82 @@ several (node_t n, type_t want)
     return make (t, 0, v, count, x->pos);
 }
 
+/* Return whether the value of N does not depend on anything that runs.  */
+static bool
+isfixed (node_t n)
+{
+    const tree_t *x = N (n);
+    list_t parts = 0;
+
+    switch (x->kind)
+    {
+    case n_int:
+    case n_float:
+    case n_text:
+    case n_bool:
+        return true;
+
+    case n_un:
+        return x->op == o_neg && isfixed (x->a);
+
+    case n_init:
+        return isfixed (x->b);
+
+    case n_ref:
+        return !x->op && isfixed (x->a);
+
+    case n_name:
+    {
+        sym_t rest;
+        decl_t d = findname (n) ? 0 : pathof (n, &g->env, &rest, NULL);
+
+        return d && !rest && D (d)->kind == n_const;
+    }
+
+    case n_new:
+        parts = x->b;
+        break;
+
+    case n_tuple:
+    case n_array:
+        parts = x->a;
+        break;
+
+    default:
+        return false;
+    }
+
+    each (y, parts) if (!isfixed (y)) return false;
+
+    return true;
+}
+
+/* Return a reference to the value N, which is a T, or 0 for no value.  If it is
+   known, it lives as long as the program.  */
+static val_t
+fixedref (node_t n, type_t t)
+{
+    uint8_t kind = N (n)->kind;
+
+    if (!t || g->mode || (kind != n_array && kind != n_new && kind != n_tuple)
+        || !isfixed (n))
+        return (val_t){ 0, 0 };
+
+    if (T (t)->kind == t_slice && kind == n_array && countof (N (n)->a))
+        t = typearray (T (t)->of, countof (N (n)->a));
+
+    if (isunsized (T (t)->kind) || !layout (t)->size || layout (t)->isdrop
+        || layout (t)->hasatomic)
+        return (val_t){ 0, 0 };
+
+    type_t to = typeref (t, false);
+    constant_t c = { .type = to, .kind = c_at, .a = blobof (n, t, &g->env) };
+
+    M->haslinks |= layout (t)->haslink;
+
+    return (val_t){ addconst (M, c), to };
+}
+
 val_t
 value (node_t n, type_t want)
 {
@@ -312,6 +388,14 @@ value (node_t n, type_t want)
 
         if (of && T (of)->kind == t_dyn)
             of = 0;
+
+        if (!x->op)
+        {
+            val_t v = fixedref (x->a, of);
+
+            if (v.t)
+                return v;
+        }
 
         uint8_t kind = N (x->a)->kind;
         bool isnew = kind == n_array || kind == n_repeat || kind == n_int

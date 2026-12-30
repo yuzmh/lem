@@ -119,6 +119,10 @@ Value *floats (emitter_t &e, uint8_t op, Value *a, Value *b);
 /* Return the value of the cast S.  */
 Value *convert (emitter_t &e, const stmt_t *s);
 
+/* Do what S does to an atomic, or its instructions.  */
+void atomic (emitter_t &e, const stmt_t *s);
+void assembly (emitter_t &e, const stmt_t *s);
+
 void statement (emitter_t &e, const stmt_t *s);
 
 /* Make the function I.  */

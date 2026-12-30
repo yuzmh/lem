@@ -133,6 +133,22 @@ keyopnd (mir_t *m, opnd_t *o, void *data)
             keyhead (x->k, c->a);
             break;
 
+        case c_asm:
+        {
+            const asm_t *a = asms.at + c->a;
+
+            keyadd (x->k, textof (a->text), lenof (a->text));
+
+            for (uint32_t i = 0; i < a->in.n; i++)
+                keyadd (x->k, textof (a->in.at[i]), lenof (a->in.at[i]) + 1);
+
+            for (uint32_t i = 0; i < a->out.n; i++)
+                keyadd (x->k, textof (a->out.at[i]), lenof (a->out.at[i]) + 1);
+
+            each (y, a->clobbers) keyadd (x->k, textof (y), lenof (y) + 1);
+            break;
+        }
+
         case c_table:
             keytable (x->k, c->a);
             break;
@@ -203,7 +219,8 @@ keyof_ (inst_t i)
         {
             stmt_t *s = b->stmts.at + j;
 
-            keynum (k, s->kind | s->op << 8 | s->check << 16);
+            keynum (k, s->kind | s->op << 8 | s->check << 16
+                           | (s->kind == s_atomic ? s->why << 24 : 0));
 
             /* The place in the source is not in the unit of a check, but that
                of anything is in what debuggers read.  */

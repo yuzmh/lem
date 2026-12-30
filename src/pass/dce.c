@@ -191,7 +191,8 @@ sweep (mir_t *m)
             {
                 stmt_t *s = b->stmts.at + k;
 
-                if (s->kind == s_none || s->kind == s_call || !s->dst
+                if (s->kind == s_none || s->kind == s_call
+                    || s->kind == s_atomic || s->kind == s_asm || !s->dst
                     || s->check > x_never || m->places.at[s->dst].n)
                     continue;
 

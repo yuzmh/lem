@@ -91,6 +91,9 @@ macro (node_t n, type_t want)
         return (val_t){ 0, ty_never };
     }
 
+    if (!strcmp (name, "asm"))
+        return assembly (x->b, x->pos);
+
     decl_t d = pathof (x->a, &g->env, &rest, NULL);
 
     if (!d || rest || D (d)->kind != n_fn || !N (D (d)->node)->ismacro)

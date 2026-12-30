@@ -168,7 +168,12 @@ declare (emitter_t &e, inst_t i)
            nobody changes that.  */
         const typeinfo_t *to = layout (types.at[baseof (t)].of);
 
-        f->addParamAttr (at, Attribute::NoAlias);
+        /* An atomic changes behind any reference.  */
+        bool isfree = isshared && to->hasatomic;
+
+        if (!isfree)
+            f->addParamAttr (at, Attribute::NoAlias);
+
         f->addParamAttr (at, Attribute::NonNull);
         f->addParamAttr (at,
                          Attribute::getWithAlignment (e.c, Align (to->align)));
@@ -176,7 +181,7 @@ declare (emitter_t &e, inst_t i)
         if (to->size && !isfat (t))
             f->addDereferenceableParamAttr (at, to->size);
 
-        if (isshared)
+        if (isshared && !isfree)
             f->addParamAttr (at, Attribute::ReadOnly);
     };
 

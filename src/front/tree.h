@@ -202,6 +202,7 @@ typedef enum op op_t;
     x (return, "n")                                                            \
     x (closure, "lnn")  /* list of let, type or 0, body */                     \
     x (macro, "nl")     /* name!(arguments) */                                 \
+    x (reg, "nn")       /* in("eax") x, only in asm! */                        \
     x (quote, "n")                                                             \
     x (splice, "_")     /* $name */                                            \
     x (with, "ln")      /* attributes, tree */                                 \

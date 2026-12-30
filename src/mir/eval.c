@@ -452,9 +452,10 @@ fill (const struct frame *f, const stmt_t *s, char *to)
     for (uint32_t i = 0; i < list[0]; i++)
         load_ (f, list[i + 1],
                to
-                   + (x->kind == t_ref     ? 8 * i
-                      : x->kind == t_array ? i * layout (x->of)->size
-                                           : itemof (x->places, i)));
+                   + (x->kind == t_ref      ? 8 * i
+                      : x->kind == t_atomic ? 0
+                      : x->kind == t_array  ? i * layout (x->of)->size
+                                            : itemof (x->places, i)));
 }
 
 /* The values for the names of a quotation.  */
@@ -474,6 +475,61 @@ insert (sym_t name, void *data)
             return integer (x->f, x->list[i + 1]);
 
     return 0;
+}
+
+/* Run S, an atomic.  Only one thread is here.  */
+static void
+swap (const struct frame *f, const stmt_t *s, void *to)
+{
+    type_t t = T (baseof (f->m->places.at[s->place].type))->of;
+    size_t size = layout (t)->size;
+    char *at = address (f, s->place, 0);
+    uwide_t old = 0, a = s->a ? integer (f, s->a) : 0, v = a;
+    type_t as = T (t)->kind == t_int ? t : ty_u64;
+
+    /* What a static has is only known when the program runs.  */
+    if (at < e.stack || at >= e.stack + mostbytes)
+        fail (e.pos, "a static cannot be used while the program is compiled");
+
+    memcpy (&old, at, size);
+    old = wrap (as, old);
+
+    if (to)
+        memcpy (to, &old, size);
+
+    bool isless = T (as)->issigned ? (wide_t)old < (wide_t)a : old < a;
+
+    switch (s->op)
+    {
+    case at_load:
+        return;
+    case at_add:
+        v = old + a;
+        break;
+    case at_sub:
+        v = old - a;
+        break;
+    case at_and:
+        v = old & a;
+        break;
+    case at_or:
+        v = old | a;
+        break;
+    case at_xor:
+        v = old ^ a;
+        break;
+    case at_min:
+        v = isless ? old : a;
+        break;
+    case at_max:
+        v = isless ? a : old;
+        break;
+    case at_cas:
+        v = old == a ? integer (f, s->b) : old;
+        break;
+    }
+
+    memcpy (at, &v, size);
 }
 
 /* Run S.  */
@@ -611,6 +667,14 @@ run (const struct frame *f, const stmt_t *s)
         e.used = used;
         break;
     }
+
+    case s_atomic:
+        if (s->op != at_fence)
+            swap (f, s, to);
+        break;
+
+    case s_asm:
+        fail (e.pos, "assembly does not run while the program is compiled");
 
     case s_offset:
     {

@@ -99,6 +99,7 @@ startall (void)
     reserve (&decls);
     reserve (&insts);
     reserve (&tables);
+    reserve (&asms);
     reserve (&blobs);
     reserve (&expansions);
     lists.at[0] = 0;
@@ -211,6 +212,20 @@ typetuple (list_t parts)
         itemof (parts, i) = fixed (itemof (parts, i));
 
     return add ((typeinfo_t){ .kind = t_tuple, .args = parts });
+}
+
+type_t
+typeatomic (type_t of, uint32_t pos)
+{
+    const typeinfo_t *t = T (of);
+
+    if ((t->kind != t_int || t->bits > 64) && t->kind != t_bool
+        && (t->kind != t_ptr || isfat (of)))
+        fail (pos, "an atomic is an integer of up to 64 bits, a bool or a "
+                   "pointer");
+
+    return add (
+        (typeinfo_t){ .kind = t_atomic, .of = of, .feats = bit (i_atomic) });
 }
 
 type_t
@@ -368,6 +383,8 @@ typetext (type_t number)
                    : print ("fn(%s) -> %s", text,
                             typetext (itemof (t->args, n)));
     }
+    case t_atomic:
+        return print ("atomic<%s>", typetext (t->of));
     case t_dyn:
         return print ("dyn %s", declpath (t->decl));
     case t_closure:

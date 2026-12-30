@@ -17,7 +17,7 @@ extern "C"
 
 #define featurelist(x)                                                         \
     x (f16) x (f80) x (f128) x (range) x (macro) x (float) x (generic) x (mem) \
-        x (ffi) x (asm) x (simd) x (atomic)
+        x (ffi) x (asm) x (atomic)
 
 enum feature
 {
@@ -57,6 +57,7 @@ enum kind
     t_str,
     t_dyn, /* Any type with the trait DECL.  */
     t_tuple,
+    t_atomic,  /* An OF that several threads change.  */
     t_closure, /* ARGS has its parts, VALUE its number and OF its name.  */
     t_range,
     t_struct,
@@ -79,6 +80,7 @@ struct type
     uint16_t bits;
     bool iscopy, isdrop; /* From here on, the layout.  */
     bool hasref;         /* It has a reference somewhere in it.  */
+    bool hasatomic;      /* It has an atomic somewhere in it.  */
     bool haslink;        /* It has a reference or a function in it.  */
     bool isown;          /* It has a function `drop` of its own.  */
     uint8_t borrows;     /* Of `borrowing`: 0 unknown, 1 no, 2 yes.  */
@@ -151,6 +153,7 @@ type_t typeslice (type_t of);
 type_t typerange (type_t of);
 type_t typetuple (list_t parts);
 type_t typevalue (uint64_t value, type_t of);
+type_t typeatomic (type_t of, uint32_t pos);
 type_t typefn (list_t sign);
 type_t typedyn (decl_t trait);
 type_t typenamed (uint8_t kind, decl_t d, list_t args);

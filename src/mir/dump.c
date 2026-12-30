@@ -60,9 +60,10 @@ void
 dump (inst_t i)
 {
     static const char *const kinds[]
-        = { "none",  "use",    "bin",  "un",   "cast",  "ref",    "addr",
-            "len",   "make",   "fill", "tag",  "call",  "offset", "check",
-            "bound", "assume", "drop", "dead", "quote", "phi" };
+        = { "none",   "use",    "bin",   "un",     "cast", "ref",
+            "addr",   "len",    "make",  "fill",   "tag",  "call",
+            "offset", "check",  "bound", "assume", "drop", "dead",
+            "quote",  "atomic", "asm",   "phi" };
     static const char *const ops[]
         = { "+",  "-",  "*",  "/",   "%",  "&",  "|", "^",
             "<<", ">>", "==", "!=",  "<",  "<=", ">", ">=",

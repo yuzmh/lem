@@ -191,3 +191,15 @@ fn checked() {
 
     assert!(f(6, 3) == 2);
 }
+
+fn primes() -> &[u32] { &[2, 3, 5, 7] }
+
+struct Names { all: &[&str], sum: u32 }
+
+const LIST: &[Names] = &[Names { all: &["a", "b"], sum: 3 }, Names { all: &[], sum: 4 }];
+
+#[test]
+fn constants() {
+    assert!(primes()[opaque(3)] == 7);
+    assert!(LIST[opaque(0)].all[opaque(1)] == "b" && LIST[1].all.len() == 0 && LIST[1].sum == 4);
+}

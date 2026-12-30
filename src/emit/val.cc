@@ -193,11 +193,15 @@ staticof (emitter_t &e, decl_t d)
         data = ConstantAggregateZero::get (data->getType ());
 
     /* Each unit has a copy, and the linker keeps one.  */
-    auto *g = new GlobalVariable (e.m, data->getType (), !period,
+    bool isfree = layout (decls.at[d].type)->hasatomic;
+    auto *g = new GlobalVariable (e.m, data->getType (), !period && !isfree,
                                   GlobalValue::LinkOnceODRLinkage, data, name);
 
     g->setVisibility (GlobalValue::HiddenVisibility);
-    g->setUnnamedAddr (GlobalValue::UnnamedAddr::Global);
+
+    if (!isfree)
+        g->setUnnamedAddr (GlobalValue::UnnamedAddr::Global);
+
     g->setAlignment (Align (std::max (x->align, 1u)));
 
     if (period && !isempty_ (x))
