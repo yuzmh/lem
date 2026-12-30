@@ -525,6 +525,19 @@ statement (emitter_t &e, const stmt_t *s)
         check (e, e.b.CreateICmpULT (operand (e, s->a), operand (e, s->b)), s);
         break;
 
+    case s_compare:
+    {
+        Type *ptr = e.b.getPtrTy ();
+        auto f = e.m.getOrInsertFunction (
+            "memcmp",
+            FunctionType::get (e.b.getInt32Ty (), { ptr, ptr, e.word }, false));
+
+        write (e, s->dst,
+               e.b.CreateCall (f, { operand (e, s->a), operand (e, s->b),
+                                    operand (e, m->lists.at[s->list + 1]) }));
+        break;
+    }
+
     case s_atomic:
         atomic (e, s);
         break;

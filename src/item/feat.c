@@ -164,6 +164,7 @@ static const struct
     { "post", w_fn, 1, 99 },
     { "pre", w_fn, 1, 99 },
     { "pure", w_fn, 0, 0 },
+    { "rem", w_fn, 0, 0 },
     { "repr", w_type, 1, 1 },
     { "section", w_fn | w_static, 1, 1 },
     { "target", w_fn, 1, 99 },

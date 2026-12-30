@@ -492,7 +492,21 @@ run (const struct frame *f, const stmt_t *s)
         break;
     }
 
+    case s_compare:
+    {
+        int32_t v
+            = memcmp ((void *)word (f, s->a, 0), (void *)word (f, s->b, 0),
+                      word (f, m->lists.at[s->list + 1], 0));
+
+        memcpy (to, &v, sizeof v);
+        break;
+    }
+
     case s_atomic:
+        if (s->op >= at_peek)
+            fail (running.pos,
+                  "there are no devices while the program is compiled");
+
         if (s->op != at_fence)
             swap (f, s, to);
         break;

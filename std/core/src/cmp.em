@@ -1,7 +1,7 @@
 // How two values compare.
 
 use derive::names;
-use mem::tag;
+use mem::{self, tag};
 
 // The result of `<=>`. The first variant is for less, and the last for greater.
 #[bare]
@@ -55,10 +55,30 @@ impl Order for scalar {
     }
 }
 
+// What `mem::plain` tells of the elements.
+const fn plain<T>(all: &[T]) -> u32 {
+    mem::plain::<T>()
+}
+
+// How the bytes of the first `n` elements differ.
+#[inline]
+const fn differ<T>(a: &[T], b: &[T], n: usize) -> i32 {
+    #[unsafe(mem)]
+    mem::compare(
+        a as *const T as *const u8,
+        b as *const T as *const u8,
+        n *% mem::size_of::<T>(),
+    )
+}
+
 impl Equal for list {
     const fn equal(&self, other: &Self) -> bool {
         if self.len() != other.len() {
             return false;
+        }
+
+        if plain(self) > 0 {
+            return differ(self, other, self.len()) == 0;
         }
 
         for i in 0..self.len() {
@@ -74,6 +94,12 @@ impl Equal for list {
 impl Order for list {
     const fn order(&self, other: &Self) -> Ordering {
         let n = min(self.len(), other.len());
+
+        if plain(self) == 2 {
+            let one = differ(self, other, n);
+
+            return if one == 0 { self.len() <=> other.len() } else { one <=> 0 };
+        }
 
         for i in 0..n {
             let one = self[i].order(&other[i]);

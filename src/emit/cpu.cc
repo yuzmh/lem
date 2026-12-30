@@ -31,7 +31,22 @@ atomic (emitter_t &e, const stmt_t *s)
         return;
     }
 
-    type_t t = types.at[baseof (m->places.at[s->place].type)].of;
+    type_t t = baseof (m->places.at[s->place].type);
+
+    if (s->op >= at_peek)
+    {
+        Value *to = address (e, s->place);
+
+        if (s->op == at_poke)
+            storeto (e, t, operand (e, s->a), to, true);
+        else
+            write (e, s->dst, loadfrom (e, t, to, true));
+
+        return;
+    }
+
+    t = types.at[t].of;
+
     const typeinfo_t *x = layout (t);
     bool isbool = x->kind == t_bool;
     Type *type = isbool ? e.b.getInt8Ty () : typeof_ (e, t);

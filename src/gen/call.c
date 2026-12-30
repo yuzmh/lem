@@ -553,10 +553,12 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
     return l ? loadfrom (placeof (l), pos) : (val_t){ 0, F (i)->result };
 }
 
-/* Return V as a T of the same kind, which has room for it.  */
-static val_t
+val_t
 castto (val_t v, type_t t, uint32_t pos)
 {
+    if (v.t == t)
+        return v;
+
     uint32_t l = temp (t, pos), dst = placeof (l);
     stmt_t *s = put (s_cast, pos);
 
@@ -683,6 +685,22 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
     return callinst (instof (d, self, list), v, count, pos);
 }
 
+/* Return 1 if two T are the same when their bytes are, and 2 if the first byte
+   that differs also tells which one is less.  Return 0 for all others.  */
+static uint32_t
+plainness (type_t t)
+{
+    const typeinfo_t *x = layout (t);
+
+    if (x->kind == t_refine || x->kind == t_array)
+        return plainness (x->of);
+
+    if (x->kind == t_bool || (x->kind == t_int && x->bits == 8 && !x->issigned))
+        return 2;
+
+    return x->kind == t_int || (x->kind == t_ptr && !isfat (t));
+}
+
 /* Return the value of the native function NAME, whose call has the path PATH.
    These are what no function could do.  */
 static val_t
@@ -719,6 +737,35 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
         s->a = v.o;
 
         return (val_t){ opnd (v_copy, dst), v.t };
+    }
+
+    if (!strcmp (text, "plain") && isone && !countof (args))
+        return number (ty_u32,
+                       plainness (resolve (itemof (types_, 0), &g->env)));
+
+    if (!strcmp (text, "compare") && countof (args) == 3)
+    {
+        /* Which of two areas comes first, as `memcmp` tells.  */
+        type_t bytes = typeptr (ty_u8, false);
+        val_t a = hold (exprto (itemof (args, 0), bytes), pos);
+        val_t b = hold (exprto (itemof (args, 1), bytes), pos);
+        val_t n = exprto (itemof (args, 2), ty_usize);
+
+        needscap (bit (i_mem), "comparing memory", pos);
+
+        uint32_t dst = placeof (temp (ty_i32, pos)), list = M->lists.n;
+
+        push (&M->lists, 1);
+        push (&M->lists, n.o);
+
+        stmt_t *s = put (s_compare, pos);
+
+        s->dst = dst;
+        s->a = a.o;
+        s->b = b.o;
+        s->list = list;
+
+        return (val_t){ opnd (v_copy, dst), ty_i32 };
     }
 
     if (!strcmp (text, "bits") && countof (args) == 1)
@@ -1107,6 +1154,38 @@ callmethod (node_t n, type_t want)
                 s->b = i.o;
 
                 return (val_t){ opnd (v_copy, placeof (l)), t };
+            }
+
+            /* The same for registers of a device, where each access counts.  */
+            bool ispeek = !strcmp (text, "peek") && !count;
+
+            if (ispeek || (!strcmp (text, "poke") && count == 1 && y->ismut))
+            {
+                needscap (bit (i_mem), "using the memory of a device", x->pos);
+
+                if (!isscalar (y->of) || isfat (y->of)
+                    || T (baseof (y->of))->kind == t_ref)
+                    fail (x->pos, "`%s` is for numbers and pointers", text);
+
+                val_t a = hold (loadfrom (p, x->pos), x->pos);
+                val_t new = { 0 };
+                uint32_t dst = 0;
+
+                if (ispeek)
+                    dst = placeof (temp (y->of, x->pos));
+                else
+                    new = exprto (itemof (x->c, 0), y->of);
+
+                uint32_t at = deref (placeof (keep (a, x->pos)));
+                stmt_t *s = put (s_atomic, x->pos);
+
+                s->op = ispeek ? at_peek : at_poke;
+                s->dst = dst;
+                s->place = at;
+                s->a = new.o;
+
+                return ispeek ? (val_t){ opnd (v_copy, dst), y->of }
+                              : (val_t){ 0, ty_unit };
             }
 
             if (!strcmp (text, "read") && !count)

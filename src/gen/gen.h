@@ -259,6 +259,9 @@ void bindparams (decl_t d, const uint32_t *locals);
 /* Call function I with the values V.  */
 val_t callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos);
 
+/* Return V as a T of the same kind, which has room for it.  */
+val_t castto (val_t v, type_t t, uint32_t pos);
+
 /* Call D with the trees ARGS.  OBJECT is the place before the dot, or 0.  */
 val_t call (decl_t d, type_t self, list_t explicit_, uint32_t object,
             list_t args, type_t want, uint32_t pos);

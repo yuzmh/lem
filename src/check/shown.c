@@ -222,7 +222,7 @@ lenof_ (opnd_t o)
     type_t t = baseof (opndtype (v.m, o));
     uint64_t size
         = T (T (t)->of)->kind == t_slice ? layout (T (T (t)->of)->of)->size : 1;
-    wide_t high = size ? mostsize / size : mostsize;
+    wide_t high = size ? mostmemory / size : mostsize;
 
     if (kindof (o) == v_const)
     {

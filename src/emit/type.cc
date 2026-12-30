@@ -119,8 +119,8 @@ sizeofpart (const part_t &x)
 }
 
 /* Make one number of all in ALL, the sorted parts of a T, that begin in the
-   same word as part I.  */
-static void
+   same word as part I.  Return false if one of them goes on in the next.  */
+static bool
 combine (emitter_t &e, type_t t, parts_t &all, size_t i)
 {
     uint64_t word = target.word, at = all[i].at / word * word;
@@ -133,6 +133,10 @@ combine (emitter_t &e, type_t t, parts_t &all, size_t i)
     while (end < all.size () && all[end].at < at + word)
         end++;
 
+    for (size_t k = i; k < end; k++)
+        if (all[k].at + sizeofpart (all[k]) > at + word)
+            return false;
+
     size = size < word ? size : word;
 
     /* What an address is made from must not get lost in a number.  */
@@ -142,6 +146,8 @@ combine (emitter_t &e, type_t t, parts_t &all, size_t i)
                    : e.b.getIntNTy (size * 8),
                0 };
     all.erase (all.begin () + i + 1, all.begin () + end);
+
+    return true;
 }
 
 /* Return whether so many registers are there for ALL.  */
@@ -187,13 +193,10 @@ partsof_ (emitter_t &e, type_t t, bool isresult)
 
         if (a.at == b.at && a.type == b.type)
             all.erase (all.begin () + i--);
-        else if (sizeofpart (a) > word || sizeofpart (b) > word)
+        else if (a.at / word != b.at / word || !combine (e, t, all, i))
             return {};
         else
-        {
-            combine (e, t, all, i);
             i = 0;
-        }
     }
 
     if (isfitting (all, isresult))
@@ -201,8 +204,8 @@ partsof_ (emitter_t &e, type_t t, bool isresult)
 
     /* Small numbers share a register if there are not enough.  */
     for (size_t i = 0; i < all.size (); i++)
-        if (sizeofpart (all[i]) < word)
-            combine (e, t, all, i);
+        if (sizeofpart (all[i]) < word && !combine (e, t, all, i))
+            return {};
 
     return isfitting (all, isresult) ? all : parts_t ();
 }
@@ -251,7 +254,7 @@ mostlength (type_t t)
     const typeinfo_t *of = types.at + types.at[baseof (t)].of;
     uint64_t size = of->kind == t_slice ? layout (of->of)->size : 1;
 
-    return mostsize / (size ? size : 1);
+    return size ? mostmemory / size : mostsize;
 }
 
 ConstantRange
@@ -307,14 +310,15 @@ alignof_ (emitter_t &e, type_t t, Value *at)
 
 /* Return a T that lies at AT.  */
 Value *
-loadfrom (emitter_t &e, type_t t, Value *at)
+loadfrom (emitter_t &e, type_t t, Value *at, bool isexact)
 {
     Align align = alignof_ (e, t, at);
 
     if (baseof (t) == ty_bool)
     {
         LoadInst *v = known (
-            e, ty_u8, e.b.CreateAlignedLoad (e.b.getInt8Ty (), at, align));
+            e, ty_u8,
+            e.b.CreateAlignedLoad (e.b.getInt8Ty (), at, align, isexact));
 
         v->setMetadata (LLVMContext::MD_range, MDBuilder (e.c).createRange (
                                                    APInt (8, 0), APInt (8, 2)));
@@ -342,7 +346,8 @@ loadfrom (emitter_t &e, type_t t, Value *at)
         return both (e, v, n);
     }
 
-    return known (e, t, e.b.CreateAlignedLoad (typeof_ (e, t), at, align));
+    return known (e, t,
+                  e.b.CreateAlignedLoad (typeof_ (e, t), at, align, isexact));
 }
 
 Value *
@@ -369,7 +374,7 @@ half (emitter_t &e, Value *v, unsigned i)
 
 /* Write the T V to AT.  */
 void
-storeto (emitter_t &e, type_t t, Value *v, Value *at)
+storeto (emitter_t &e, type_t t, Value *v, Value *at, bool isexact)
 {
     Align align = alignof_ (e, t, at);
 
@@ -385,7 +390,7 @@ storeto (emitter_t &e, type_t t, Value *v, Value *at)
     if (baseof (t) == ty_bool)
         v = e.b.CreateZExt (v, e.b.getInt8Ty ());
 
-    e.b.CreateAlignedStore (v, at, align);
+    e.b.CreateAlignedStore (v, at, align, isexact);
 }
 
 Value *

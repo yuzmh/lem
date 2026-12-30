@@ -54,6 +54,7 @@ static const struct
     [r_panic] = { "panic", NULL, "a failed check", n_fn, 0 },
     [r_alloc] = { "alloc", NULL, "an allocator", n_trait, anycount },
     [r_global] = { "global", NULL, "all memory", n_static, 0 },
+    [r_rem] = { "rem", NULL, "`%` of floats", n_fn, 0 },
 };
 
 static decl_t roles[r_count];

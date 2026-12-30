@@ -100,6 +100,11 @@ fits (const stmt_t *s, bool isasking)
         && (low > max || high < min) && isown (s, 0))
         fail (s->pos, "%s", reasons[s->why]);
 
+    if (op == o_add && istotal (s, min, max))
+        return true;
+
+    v.steps = mosttries;
+
     if (T (t)->issigned || op == o_mul)
         return false;
 

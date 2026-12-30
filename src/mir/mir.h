@@ -98,30 +98,32 @@ typedef struct local local_t;
 enum stmtkind
 {
     s_none,
-    s_use,    /* DST = A */
-    s_bin,    /* DST = A op B */
-    s_un,     /* DST = op A */
-    s_cast,   /* DST = A as its type */
-    s_ref,    /* DST = &PLACE, or &mut if OP is 1 */
-    s_addr,   /* DST = the address of PLACE, as a pointer */
-    s_len,    /* DST = the length behind the reference A */
-    s_make,   /* DST = the parts in LIST; OP is the variant.  */
-    s_fill,   /* DST = an array of A */
-    s_tag,    /* DST = the number of the variant in PLACE */
-    s_call,   /* DST = function INST (LIST).  Without INST it is the one in A,
-                 or if OP is 1, number A in the table of the first value.  */
-    s_offset, /* DST = the pointer A plus B elements */
-    s_check,  /* End the program unless A holds.  */
-    s_bound,  /* End the program unless A < B.  */
-    s_assume, /* A is known to hold.  */
-    s_drop,   /* Drop the value in PLACE, unless the flag A is 0.  */
-    s_dead,   /* The end of the local in PLACE.  */
-    s_tree,   /* DST = what OP makes of the trees or texts A and B.  */
-    s_quote,  /* DST = a copy of the tree LIST[0] with these parts.  */
-    s_atomic, /* DST = what was in PLACE before OP with A and B, and WHY is its
-                 order.  */
-    s_asm,    /* DST = a tuple of what A makes of the values in LIST */
-    s_phi     /* DST = one of LIST: pairs of a block and an operand.  */
+    s_use,     /* DST = A */
+    s_bin,     /* DST = A op B */
+    s_un,      /* DST = op A */
+    s_cast,    /* DST = A as its type */
+    s_ref,     /* DST = &PLACE, or &mut if OP is 1 */
+    s_addr,    /* DST = the address of PLACE, as a pointer */
+    s_len,     /* DST = the length behind the reference A */
+    s_make,    /* DST = the parts in LIST; OP is the variant.  */
+    s_fill,    /* DST = an array of A */
+    s_tag,     /* DST = the number of the variant in PLACE */
+    s_call,    /* DST = function INST (LIST).  Without INST it is the one in A,
+                  or if OP is 1, number A in the table of the first value.  */
+    s_offset,  /* DST = the pointer A plus B elements */
+    s_check,   /* End the program unless A holds.  */
+    s_bound,   /* End the program unless A < B.  */
+    s_assume,  /* A is known to hold.  */
+    s_drop,    /* Drop the value in PLACE, unless the flag A is 0.  */
+    s_dead,    /* The end of the local in PLACE.  */
+    s_tree,    /* DST = what OP makes of the trees or texts A and B.  */
+    s_quote,   /* DST = a copy of the tree LIST[0] with these parts.  */
+    s_atomic,  /* DST = what was in PLACE before OP with A and B, and WHY is its
+                  order.  */
+    s_asm,     /* DST = a tuple of what A makes of the values in LIST */
+    s_compare, /* DST = less than 0, 0, or more, as the LIST bytes behind A are
+                  less than those behind B, the same, or more.  */
+    s_phi      /* DST = one of LIST: pairs of a block and an operand.  */
 };
 
 enum atom
@@ -137,7 +139,9 @@ enum atom
     at_min,
     at_max,
     at_cas,
-    at_fence
+    at_fence,
+    at_peek, /* These two are for the memory of a device, and not atomic.  */
+    at_poke
 };
 
 enum order

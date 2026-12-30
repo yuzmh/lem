@@ -486,6 +486,94 @@ const fn root<T>(x: T) -> T;
 floats!(f32, u32, 23, 127);
 floats!(f64, u64, 52, 1023);
 
+// The parts of an `f64`: the first bit of its fraction, and the bits of infinity.
+const ONE: u64 = 1 << 52;
+const ENDLESS: u64 = 0x7ff << 52;
+
+// The remainder of `a / b` towards zero, for `%` of all floats up to 64 bits. It is exact, as each
+// step is one of integers.
+#[rem]
+const fn rem(a: f64, b: f64) -> f64 {
+    let sign = bits::<u64>(a) & 1 << 63;
+    let mut x = bits::<u64>(a) ^ sign;
+    let mut y = bits::<u64>(b) & !(1 << 63);
+
+    if x < y && y <= ENDLESS {
+        return a;
+    }
+
+    if y == 0 || x >= ENDLESS || y > ENDLESS {
+        return f64::nan();
+    }
+
+    // Both are integers times a power of two, and only the larger power has to go.
+    let mut power = (y >> 52) as u32;
+    let mut more = (x >> 52) as u32 -% power;
+
+    x = x & (ONE - 1);
+    y = y & (ONE - 1);
+
+    if power > 0 {
+        x = x | ONE;
+        y = y | ONE;
+    } else {
+        // Without the first bit, the power is that of 1.
+        power = 1;
+
+        if more > 0 {
+            x = x | ONE;
+            more -%= 1;
+        }
+    }
+
+    if more <= 11 {
+        x = (x << (more & 63)) % y;
+    } else {
+        x = many(x, y, more);
+    }
+
+    if x == 0 {
+        return bits::<f64>(sign);
+    }
+
+    // Back to 53 bits, if the power allows it.
+    let up = x.leading_zeros() -% 11;
+
+    if up < power {
+        x = (x << (up & 63)) -% ONE | ((power -% up) as u64) << 52;
+    } else {
+        x = x << ((power -% 1) & 63);
+    }
+
+    bits::<f64>(x | sign)
+}
+
+// The remainder of `x * 2^more / y`, for numbers of up to 53 bits.
+#[noinline]
+const fn many(from: u64, by: u64, all: u32) -> u64 {
+    // The bits at the end of `by` that are 0 leave room for larger steps.
+    let low = by.trailing_zeros().min(52).min(all);
+    let step = 11 + low;
+    let y = by >> low;
+    let part = !0u64 / y;
+    let mut x = from % y;
+    let mut more = all -% low;
+
+    // `part` is `2^64 / y`, so a product is most of the quotient, which saves a division.
+    while more > step {
+        let times = x *% part >> 64 - step;
+
+        x = (x << step) -% times *% y;
+        more -%= step;
+
+        while x >= y {
+            x -%= y;
+        }
+    }
+
+    (x << (more & 63)) % y << low
+}
+
 // The square root by integers, for processors without an instruction: the closest number to
 // the true root. It is exact for an `f32`, too.
 pub const fn soft_root(x: f64) -> f64 {

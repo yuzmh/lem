@@ -102,6 +102,10 @@ void printtargets (void);
 /* The most bytes that something in memory can have.  */
 #define mostsize ((uint64_t)INT64_MAX >> (64 - 8 * target.word))
 
+/* The same behind a reference.  No processor of 64 bits gives a program more
+   than 56 bits of them.  */
+#define mostmemory (target.word == 8 ? (uint64_t)1 << 56 : mostsize)
+
 #ifdef __cplusplus
 }
 #endif

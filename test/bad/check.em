@@ -130,3 +130,14 @@ const fn add(a: u8, b: u8) -> u8 {
 
 const FIRST: u32 = SECOND; //! needs itself
 const SECOND: u32 = FIRST;
+
+#[no_panic]
+fn total_from(a: &[u8], from: u64) -> u64 {
+    let mut n = from;
+
+    for c in a {
+        n += *c as u64; //! nothing proves that an overflow
+    }
+
+    n
+}

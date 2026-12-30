@@ -278,6 +278,16 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
         ensurethat (operate (o_ne, b, number (b.t, 0), ty_bool, pos), y_zero,
                     pos);
 
+    /* Processors have no instruction for this.  The numbers of 64 bits hold
+       every remainder of smaller ones.  */
+    if (isfloat && op == o_rem && t->bits <= 64)
+    {
+        val_t sides[] = { castto (a, ty_f64, pos), castto (b, ty_f64, pos) };
+        inst_t f = instof (needrole (r_rem, pos), 0, 0);
+
+        return castto (callinst (f, sides, 2, pos), a.t, pos);
+    }
+
     val_t v = operate (op, a, b, iscompare ? ty_bool : a.t, pos);
     stmt_t *s
         = M->blocks.at[g->cur].stmts.at + M->blocks.at[g->cur].stmts.n - 1;

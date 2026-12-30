@@ -90,8 +90,8 @@ Type *resultof (emitter_t &e, type_t t);
 /* Return what the address AT of a T is a multiple of.  */
 Align alignof_ (emitter_t &e, type_t t, Value *at);
 
-/* Return a T that lies at AT.  */
-Value *loadfrom (emitter_t &e, type_t t, Value *at);
+/* Return a T that lies at AT.  With ISEXACT, it is read exactly once.  */
+Value *loadfrom (emitter_t &e, type_t t, Value *at, bool isexact = false);
 
 /* Return a fat reference, and part I of one: its address, or its length.  */
 Value *both (emitter_t &e, Value *at, Value *n);
@@ -102,7 +102,8 @@ std::optional<ConstantRange> rangeof (type_t t);
 ConstantRange lengths (type_t t);
 
 /* Write the T V to AT.  */
-void storeto (emitter_t &e, type_t t, Value *v, Value *at);
+void storeto (emitter_t &e, type_t t, Value *v, Value *at,
+              bool isexact = false);
 
 /* Return the part P of the T at AT, or write V to it.  */
 Value *loadpart (emitter_t &e, type_t t, const part_t &p, Value *at);

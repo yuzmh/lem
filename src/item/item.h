@@ -86,6 +86,7 @@ enum role
     r_panic, /* The function that ends the program.  */
     r_alloc, /* What an allocator can do, and the one of the program.  */
     r_global,
+    r_rem, /* The function for `%` of two floats.  */
     r_count
 };
 

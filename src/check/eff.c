@@ -63,7 +63,8 @@ owneffects (inst_t i, edges_t *calls)
             if (!isreading)
                 eachopnd (m, s, seeread, &isreading);
 
-            isreading |= s->place && isoutside (m, s->place);
+            isreading |= (s->place && isoutside (m, s->place))
+                         || s->kind == s_compare;
 
             if (s->fn && s->fn != last)
                 push (calls, (struct edge){ i, last = s->fn });
