@@ -114,7 +114,8 @@ choice (void)
     return addnode (n_if, 0, pos, cond, yes, no, 0);
 }
 
-node_t
+/* Return an arm of a match, or 0 if its `when` does not hold.  */
+static node_t
 readarm (void)
 {
     onlywhen (readattrs (false));
@@ -382,7 +383,8 @@ quoted (void)
     return kind;
 }
 
-node_t
+/* Return the trees of a quotation, and pass its braces.  */
+static node_t
 readquote (void)
 {
     uint32_t pos = p.now.pos, start = p.stack.n;

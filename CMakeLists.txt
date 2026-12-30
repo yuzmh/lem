@@ -4,12 +4,8 @@
 # SPDX-License-Identifier: MIT
 #
 #   cmake --workflow --preset release    configure, build and test
-#
-#   cmake --preset release            also: debug, with checks of memory
-#   cmake --build --preset release    the compiler
-#   ctest --preset release            all tests
-#   cmake --build build -t bench      measurements
-#   cmake --build build -t format     the style of the code; also: check-format
+#   cmake --build build -t format        the layout of the C code
+#   cmake --build build -t bench         measurements
 
 cmake_minimum_required(VERSION 3.25)
 project(Lem VERSION 0.2.0 LANGUAGES C CXX

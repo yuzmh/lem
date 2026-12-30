@@ -4,7 +4,6 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "lem.h"
-#include <stdlib.h>
 
 /* What nobody needs.  */
 

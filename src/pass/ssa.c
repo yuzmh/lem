@@ -8,7 +8,6 @@
    about them, and LLVM needs no pass to find them again.  */
 
 #include "lem.h"
-#include <stdlib.h>
 
 /* SSA.  */
 

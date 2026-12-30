@@ -9,14 +9,11 @@ indent_style = space
 insert_final_newline = true
 trim_trailing_whitespace = true
 
-[*.{c,cc,h,td}]
-indent_size = 4
+[*.{c,cc,h,re}]
 max_line_length = 80
 
-[*.{py,pyi}]
-indent_size = 4
-max_line_length = 92
-
-[*.md]
+[*.{em,md,py}]
 max_line_length = 100
-trim_trailing_whitespace = false
+
+[{CMakeLists.txt,*.cmake,*.json,*.yml}]
+indent_size = 2

@@ -2,15 +2,24 @@
 /build/
 /CMakeUserPresets.json
 
+# What `lem` writes, in every cask
+.lem/
+out/
+
 # Python
 __pycache__/
+/.venv/
 
-# Editors
-/.cache/
-/.idea/
-/.vscode/
-/.lem/
-/out/
+# Editors and tools
+.cache/
+.claude/
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
 
-# Worktrees and settings of tools
-/.claude/
+# What crashes and measurements leave behind
+core.[0-9]*
+*.core
+perf.data*

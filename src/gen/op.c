@@ -4,7 +4,6 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "gen/gen.h"
-#include <string.h>
 
 /* Changes of types.  */
 
@@ -117,8 +116,9 @@ coerce (val_t v, type_t want, uint32_t pos)
         return v;
 
     if (from->kind == t_gen && to->kind == t_gen)
-        fail (pos, "each generator has a type of its own; write `<G: %s>` and "
-                   "use `G` for the parameter",
+        fail (pos,
+              "each generator has a type of its own; write `<G: %s>` and "
+              "use `G` for the parameter",
               typetext (want));
 
     fail (pos, "expected `%s`, but this is `%s`", typetext (want),

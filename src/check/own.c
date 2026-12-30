@@ -18,7 +18,6 @@
    from its body, and is all that a caller has to know.  */
 
 #include "check/own.h"
-#include <stdlib.h>
 #include <string.h>
 
 /* Return a name for the local L in an error.  */

@@ -4,7 +4,6 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "gen/gen.h"
-#include <stdlib.h>
 
 /* Functions.  */
 

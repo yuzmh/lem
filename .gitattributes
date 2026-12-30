@@ -1,8 +1,5 @@
 * text=auto eol=lf
+*.em linguist-language=Rust
 *.h linguist-language=C
-*.td linguist-language=TableGen
+*.re linguist-language=C
 *.svg text
-*.png binary
-
-# What an archive of the sources does not need
-/.github export-ignore

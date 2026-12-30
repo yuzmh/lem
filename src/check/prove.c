@@ -19,7 +19,6 @@
    gives the same answer.  */
 
 #include "check/prove.h"
-#include <stdlib.h>
 #include <string.h>
 
 struct proofs proofs;

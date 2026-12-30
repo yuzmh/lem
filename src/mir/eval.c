@@ -8,23 +8,12 @@
    nothing may go through a pointer.  There are no inputs but the arguments, so
    the result always is the same.  */
 
-#include "lem.h"
-#include <math.h>
-#include <string.h>
+#include "mir/run.h"
 
 /* What one run may take.  */
 #define moststeps 50000000u
 #define mostbytes ((size_t)64 << 20)
 #define mostcalls 1000
-
-static struct
-{
-    char *stack;
-    size_t used;
-    uint32_t steps, calls;
-    uint32_t pos;  /* The statement that runs.  */
-    uint32_t mark; /* The expansion that quotations are for.  */
-} e;
 
 /* What `prepare` makes of a function.  */
 struct program
@@ -34,46 +23,9 @@ struct program
     struct ready *blocks;
 };
 
-/* A function that runs.  */
-struct frame
-{
-    const mir_t *m;
-    char *at;
-    bool isglue;
-};
+struct running running;
 
 static void call (inst_t i, void *const *args, void *result);
-
-/* Return the address or `usize` at AT, and write one there.  They have the size
-   that they have in the program, so for one of 32 bits, all that a reference
-   can lead to is below 4 GB: see `room`.  */
-static inline uint64_t
-readword (const void *at)
-{
-    uint64_t n = 0;
-
-    if (target.word == 8)
-        memcpy (&n, at, 8);
-    else
-        memcpy (&n, at, 4);
-
-    return n;
-}
-
-static inline void
-writeword (void *to, uint64_t n)
-{
-    if (target.word == 8)
-        memcpy (to, &n, 8);
-    else if (n >> 32)
-        fail (e.pos, "this takes too much memory while the program is "
-                     "compiled");
-    else
-        memcpy (to, &n, 4);
-}
-
-#define addressat(at) ((char *)(uintptr_t)readword (at))
-#define writeaddress(to, at) writeword (to, (uintptr_t)(at))
 
 /* Return where the local L is.  */
 static char *
@@ -82,8 +34,7 @@ local (const struct frame *f, uint32_t l)
     return f->at + f->m->program->slots[l];
 }
 
-/* Return the address of PLACE without its last LESS steps.  */
-static char *
+char *
 address (const struct frame *f, uint32_t place, uint32_t less)
 {
     const place_t *p = f->m->places.at + place;
@@ -99,8 +50,9 @@ address (const struct frame *f, uint32_t place, uint32_t less)
         {
         case p_deref:
             if (y->kind == t_ptr && !f->isglue)
-                fail (e.pos, "nothing goes through a pointer while the program "
-                             "is compiled");
+                fail (running.pos,
+                      "nothing goes through a pointer while the program "
+                      "is compiled");
 
             at = addressat (at);
             t = y->of;
@@ -124,8 +76,7 @@ address (const struct frame *f, uint32_t place, uint32_t less)
     return at;
 }
 
-/* Write the value of O to TO.  */
-static void
+void
 load_ (const struct frame *f, opnd_t o, void *to)
 {
     if (!o)
@@ -161,8 +112,7 @@ load_ (const struct frame *f, opnd_t o, void *to)
     }
 }
 
-/* Return the integer or the bool O.  */
-static uwide_t
+uwide_t
 integer (const struct frame *f, opnd_t o)
 {
     type_t t = baseof (opndtype (f->m, o));
@@ -173,8 +123,7 @@ integer (const struct frame *f, opnd_t o)
     return T (t)->kind == t_int ? wrap (t, v) : v;
 }
 
-/* Return word I of O, an address or a length.  */
-static uint64_t
+uint64_t
 word (const struct frame *f, opnd_t o, int i)
 {
     char v[16] = { 0 };
@@ -182,191 +131,6 @@ word (const struct frame *f, opnd_t o, int i)
     load_ (f, o, v);
 
     return readword (v + i * target.word);
-}
-
-/* Fail as the program would.  */
-static void
-stopped (const stmt_t *s)
-{
-    fail (s->pos, "%s while the program is compiled", reasons[s->why]);
-}
-
-bool
-fold (const stmt_t *s, type_t t, uwide_t a, uwide_t b, uwide_t *to)
-{
-    a = wrap (t, a);
-    b = wrap (t, b);
-
-    bool issigned = T (t)->issigned, isover = false;
-    wide_t x = a, y = b;
-    uwide_t v = 0;
-    int order = issigned ? (x > y) - (x < y) : (a > b) - (a < b);
-    op_t op = (op_t)s->op;
-
-    switch (op)
-    {
-    case o_add:
-    case o_addw:
-        isover = issigned ? __builtin_add_overflow (x, y, &x)
-                          : __builtin_add_overflow (a, b, &v);
-        v = a + b;
-        break;
-    case o_sub:
-    case o_subw:
-        isover = issigned ? __builtin_sub_overflow (x, y, &x)
-                          : __builtin_sub_overflow (a, b, &v);
-        v = a - b;
-        break;
-    case o_mul:
-    case o_mulw:
-        isover = issigned ? __builtin_mul_overflow (x, y, &x)
-                          : __builtin_mul_overflow (a, b, &v);
-        v = a * b;
-        break;
-    case o_div:
-    case o_rem:
-        if (!b)
-            return false;
-
-        if (issigned && y == -1)
-        {
-            isover = x == typemin (t);
-            v = op == o_div ? -a : 0;
-        }
-        else
-            v = issigned      ? (uwide_t)(op == o_div ? x / y : x % y)
-                : op == o_div ? a / b
-                              : a % b;
-        break;
-    case o_and:
-        v = a & b;
-        break;
-    case o_or:
-        v = a | b;
-        break;
-    case o_xor:
-        v = a ^ b;
-        break;
-    case o_shl:
-    case o_shr:
-        if (b >= T (t)->bits)
-            return false;
-
-        v = op == o_shl ? a << (unsigned)b
-            : issigned  ? (uwide_t)(x >> (unsigned)b)
-                        : a >> (unsigned)b;
-        break;
-    case o_cmp:
-        *to = order + 1;
-
-        return true;
-    default:
-        v = op == o_eq   ? order == 0
-            : op == o_ne ? order != 0
-            : op == o_lt ? order < 0
-            : op == o_le ? order <= 0
-            : op == o_gt ? order > 0
-                         : order >= 0;
-        *to = v;
-
-        return true;
-    }
-
-    *to = wrap (t, v);
-
-    return !s->check || (!isover && *to == v);
-}
-
-/* Write A op B, two integers of the type T, to TO.  */
-static void
-compute (const stmt_t *s, type_t t, uwide_t a, uwide_t b, void *to)
-{
-    uwide_t v;
-
-    if (!fold (s, t, a, b, &v))
-        stopped (s);
-
-    memcpy (to, &v,
-            (s->op >= o_eq && s->op <= o_ge) || s->op == o_cmp
-                ? 1
-                : layout (t)->size);
-}
-
-/* Run what follows for the type N of a float called REAL.  */
-#define eachfloat(t, ...)                                                      \
-    switch (t)                                                                 \
-    {                                                                          \
-    case ty_f16:                                                               \
-    {                                                                          \
-        typedef _Float16 real;                                                 \
-        __VA_ARGS__;                                                           \
-        break;                                                                 \
-    }                                                                          \
-    case ty_f32:                                                               \
-    {                                                                          \
-        typedef float real;                                                    \
-        __VA_ARGS__;                                                           \
-        break;                                                                 \
-    }                                                                          \
-    case ty_f64:                                                               \
-    {                                                                          \
-        typedef double real;                                                   \
-        __VA_ARGS__;                                                           \
-        break;                                                                 \
-    }                                                                          \
-    case ty_f80:                                                               \
-    {                                                                          \
-        typedef long double real;                                              \
-        __VA_ARGS__;                                                           \
-        break;                                                                 \
-    }                                                                          \
-    case ty_f128:                                                              \
-    {                                                                          \
-        typedef _Float128 real;                                                \
-        __VA_ARGS__;                                                           \
-        break;                                                                 \
-    }                                                                          \
-    }
-
-/* Return the rest of X / Y, with the sign of X.  */
-static _Float128
-rest (_Float128 x, _Float128 y)
-{
-    return fmodf128 (x, y);
-}
-
-/* Write A op B, two floats of the type T, to TO.  */
-static void
-computefloat (op_t op, type_t t, const void *a, const void *b, void *to)
-{
-    bool is = false;
-
-    eachfloat (
-        t, real x; real y; memcpy (&x, a, sizeof x); memcpy (&y, b, sizeof y);
-
-        if (op <= o_rem) {
-            real v = op == o_add   ? x + y
-                     : op == o_sub ? x - y
-                     : op == o_mul ? x * y
-                     : op == o_div ? x / y
-                                   : (real)rest (x, y);
-
-            memcpy (to, &v, T (t)->bits / 8);
-            return;
-        }
-
-        if (op == o_cmp) {
-            *(char *)to = x < y ? 0 : x == y ? 1 : 2;
-            return;
-        }
-
-        is = op == o_eq   ? x == y
-             : op == o_ne ? x != y
-             : op == o_lt ? x < y
-             : op == o_le ? x <= y
-             : op == o_gt ? x > y
-                          : x >= y);
-    memcpy (to, &is, 1);
 }
 
 /* Write the value of S, a cast, to TO.  */
@@ -493,177 +257,6 @@ fill (const struct frame *f, const stmt_t *s, char *to)
         writetag (t, s->op, all);
 }
 
-/* The values for the names of a quotation.  */
-struct inserted
-{
-    const uint32_t *list;
-    const struct frame *f;
-};
-
-static node_t
-insert (node_t name, void *data)
-{
-    const struct inserted *x = data;
-
-    for (uint32_t i = 2; i < x->list[0]; i += 2)
-        if (x->list[i] == name)
-            return integer (x->f, x->list[i + 1]);
-
-    return 0;
-}
-
-/* The parts of the tree N that a macro can ask for: its fields or variants, or
-   the values of a variant.  */
-static list_t
-fieldsof (node_t n)
-{
-    switch (N (n)->kind)
-    {
-    case n_struct:
-    case n_enum:
-    case n_fn:
-        return N (n)->c;
-    case n_variant:
-        return N (n)->b;
-    case n_items:
-    case n_block:
-        return partsoftree (n);
-    }
-
-    return 0;
-}
-
-/* Run S, which asks for a part of a tree, or makes a new one.  */
-static void
-treeof (const struct frame *f, const stmt_t *s, void *to)
-{
-    struct
-    {
-        const char *at;
-        uint64_t n;
-    } text = { 0 };
-
-    node_t n = 0;
-    bool istext = s->op == tr_ident || s->op == tr_text || s->op == tr_error;
-
-    if (istext)
-    {
-        text.at = (const char *)(uintptr_t)word (f, s->a, 0);
-        text.n = word (f, s->a, 1);
-    }
-    else if (s->op != tr_number)
-        n = integer (f, s->a);
-
-    if (istext || s->op == tr_number || s->op == tr_add)
-        ;
-    else if (!n
-             || (N (n)->kind < n_attr && N (n)->kind != n_items
-                 && N (n)->kind != n_block))
-        fail (e.pos, "this tree is no item, and no part of one");
-
-    const tree_t *x = n ? N (n) : NULL;
-    node_t made = 0;
-
-    switch (s->op)
-    {
-    case tr_error:
-        fail (expansions.at[e.mark].pos, "%.*s", (int)text.n, text.at);
-
-    case tr_text:
-        made = addnode (n_text, 0, e.pos, intern (text.at, text.n), 0, 0, 0);
-        break;
-
-    case tr_ident:
-        if (s->b)
-        {
-            text.at = print ("%.*s%lu", (int)text.n, text.at,
-                             (unsigned long)integer (f, s->b));
-            text.n = strlen (text.at);
-        }
-
-        if (!text.n)
-            fail (e.pos, "a name has at least one letter");
-
-        for (uint64_t i = 0; i < text.n; i++)
-            if (text.at[i] != '_' && !(text.at[i] >= '0' && text.at[i] <= '9')
-                && !((text.at[i] | 32) >= 'a' && (text.at[i] | 32) <= 'z'))
-                fail (e.pos, "`%.*s` is not a name", (int)text.n, text.at);
-
-        /* It means what it does where the macro is called.  */
-        made = addnode (n_name, 0, e.pos, intern (text.at, text.n), 0, 0,
-                        expansions.at[e.mark].mark);
-        break;
-
-    case tr_number:
-        ints.at[ints.n] = integer (f, s->a);
-        made = addnode (n_int, 0, e.pos, ints.n++, 0, 0, 0);
-        break;
-
-    case tr_add:
-    {
-        nums_t all = { 0 };
-        node_t both[] = { n, integer (f, s->b) };
-
-        for (int i = 0; i < 2; i++)
-            each (y, partsoftree (both[i]))
-                push (&all, y);
-
-        made = addnode (n_items, 0, x->pos, listof (all.at, all.n), 0, 0, 0);
-        vecdrop (&all);
-        break;
-    }
-
-    case tr_name:
-        if (x->kind < n_attr || x->kind == n_impl || x->kind == n_extern)
-            fail (e.pos, "this item has no name");
-
-        writeaddress (to, textof (x->a));
-        writeword ((char *)to + target.word, lenof (x->a));
-        return;
-
-    case tr_isenum:
-        *(bool *)to = x->kind == n_enum;
-        return;
-
-    case tr_count:
-        writeword (to, countof (fieldsof (n)));
-        return;
-
-    case tr_field:
-    {
-        uint64_t i = integer (f, s->b);
-        list_t l = fieldsof (n);
-
-        if (i >= countof (l))
-            fail (e.pos, "there is no field %lu", (unsigned long)i);
-
-        made = itemof (l, i);
-        break;
-    }
-
-    case tr_type:
-        if (x->kind == n_member || x->kind == n_param)
-            made = x->b;
-        else if (x->kind == n_struct || x->kind == n_enum)
-        {
-            /* The item with the names that it has in <>.  */
-            nums_t all = { 0 };
-
-            each (g, x->b)
-                push (&all, addnode (n_name, 0, x->pos, N (g)->a, 0, 0, 0));
-
-            made = addnode (n_name, 0, x->pos, x->a, listof (all.at, all.n), 0,
-                            expansions.at[e.mark].mark);
-            vecdrop (&all);
-        }
-        else
-            fail (e.pos, "this has no type");
-        break;
-    }
-
-    memcpy (to, &made, sizeof made);
-}
-
 /* Run S, an atomic.  Only one thread is here.  */
 static void
 swap (const struct frame *f, const stmt_t *s, void *to)
@@ -675,8 +268,9 @@ swap (const struct frame *f, const stmt_t *s, void *to)
     type_t as = T (t)->kind == t_int ? t : ty_u64;
 
     /* What a static has is only known when the program runs.  */
-    if (at < e.stack || at >= e.stack + mostbytes)
-        fail (e.pos, "a static cannot be used while the program is compiled");
+    if (at < running.stack || at >= running.stack + mostbytes)
+        fail (running.pos,
+              "a static cannot be used while the program is compiled");
 
     memcpy (&old, at, size);
     old = wrap (as, old);
@@ -727,7 +321,7 @@ run (const struct frame *f, const stmt_t *s)
     char *to = s->dst ? address (f, s->dst, 0) : NULL;
     type_t t = s->dst ? baseof (m->places.at[s->dst].type) : 0;
 
-    e.pos = s->pos ? s->pos : e.pos;
+    running.pos = s->pos ? s->pos : running.pos;
 
     switch (s->kind)
     {
@@ -828,7 +422,7 @@ run (const struct frame *f, const stmt_t *s)
     {
         const uint32_t *list = m->lists.at + s->list;
         void *args[list[0] + 1];
-        size_t used = e.used;
+        size_t used = running.used;
         inst_t fn = s->fn;
 
         if (!fn && s->op)
@@ -841,18 +435,19 @@ run (const struct frame *f, const stmt_t *s)
         {
             size_t size = layout (opndtype (m, list[i + 1]))->size;
 
-            args[i] = e.stack + e.used;
-            e.used += (size + 15) & ~(size_t)15;
+            args[i] = running.stack + running.used;
+            running.used += (size + 15) & ~(size_t)15;
 
-            if (e.used > mostbytes)
-                fail (e.pos, "this takes too much memory while the program is "
-                             "compiled");
+            if (running.used > mostbytes)
+                fail (running.pos,
+                      "this takes too much memory while the program is "
+                      "compiled");
 
             load_ (f, list[i + 1], args[i]);
         }
 
         call (fn, args, to);
-        e.used = used;
+        running.used = used;
         break;
     }
 
@@ -862,7 +457,8 @@ run (const struct frame *f, const stmt_t *s)
         break;
 
     case s_asm:
-        fail (e.pos, "assembly does not run while the program is compiled");
+        fail (running.pos,
+              "assembly does not run while the program is compiled");
 
     case s_offset:
     {
@@ -906,14 +502,8 @@ run (const struct frame *f, const stmt_t *s)
         break;
 
     case s_quote:
-    {
-        const uint32_t *list = m->lists.at + s->list;
-        struct inserted x = { list, f };
-        node_t n = copytree (list[1], e.mark, insert, &x);
-
-        memcpy (to, &n, sizeof n);
+        quoteof (f, s, to);
         break;
-    }
     }
 }
 
@@ -1118,8 +708,9 @@ prepare (inst_t i)
         size += t->size;
 
         if (size > mostbytes)
-            fail (e.pos, "a function has too much memory to run while the "
-                         "program is compiled");
+            fail (running.pos,
+                  "a function has too much memory to run while the "
+                  "program is compiled");
     }
 
     p->frame = (size + 63) & ~63u;
@@ -1158,7 +749,7 @@ prepare (inst_t i)
             }
 
         if (b->end == e_if && !findopnd (m, b->cond, isglue, &r->cond))
-            fail (e.pos, "this cannot run while the program is compiled");
+            fail (running.pos, "this cannot run while the program is compiled");
     }
 }
 
@@ -1327,7 +918,7 @@ static void
 call (inst_t i, void *const *args, void *result)
 {
     if (F (i)->isextern)
-        fail (e.pos, "`%s` cannot run while the program is compiled",
+        fail (running.pos, "`%s` cannot run while the program is compiled",
               F (i)->name);
 
     if (F (i)->state != st_done)
@@ -1336,22 +927,23 @@ call (inst_t i, void *const *args, void *result)
     mir_t *m = F (i)->mir;
 
     if (F (i)->state != st_done)
-        fail (e.pos, "a constant needs itself");
+        fail (running.pos, "a constant needs itself");
 
     if (!m->program)
         prepare (i);
 
     const struct program *p = m->program;
-    size_t used = e.used;
-    struct frame f
-        = { m, e.stack + ((e.used + 63) & ~(size_t)63), F (i)->glue != 0 };
+    size_t used = running.used;
+    struct frame f = { m, running.stack + ((running.used + 63) & ~(size_t)63),
+                       F (i)->glue != 0 };
     char *const base[2] = { f.at, p->constants };
 
-    e.used = f.at - e.stack + p->frame;
+    running.used = f.at - running.stack + p->frame;
 
-    if (e.used > mostbytes || ++e.calls > mostcalls)
-        fail (e.pos, "too many functions call one another while the program is "
-                     "compiled");
+    if (running.used > mostbytes || ++running.calls > mostcalls)
+        fail (running.pos,
+              "too many functions call one another while the program is "
+              "compiled");
 
     memset (f.at, 0, p->frame);
 
@@ -1367,10 +959,11 @@ call (inst_t i, void *const *args, void *result)
         if (r->first)
             arrive (&f, x, r, from, base);
 
-        e.steps += r->n + 1;
+        running.steps += r->n + 1;
 
-        if (e.steps > moststeps)
-            fail (x->stmts.n && x->stmts.at[0].pos ? x->stmts.at[0].pos : e.pos,
+        if (running.steps > moststeps)
+            fail (x->stmts.n && x->stmts.at[0].pos ? x->stmts.at[0].pos
+                                                   : running.pos,
                   "this takes too many steps while the program is compiled");
 
         for (uint32_t k = r->first; k < r->n; k++)
@@ -1418,105 +1011,41 @@ call (inst_t i, void *const *args, void *result)
     if (result)
         memcpy (result, f.at + p->slots[0], T (F (i)->result)->size);
 
-    e.used = used;
-    e.calls--;
+    running.used = used;
+    running.calls--;
 }
 
 void
 evaluate (inst_t i, void *const *args, void *result, uint32_t pos)
 {
     /* The last function may begin just before the end of what is allowed.  */
-    if (!e.stack)
-        e.stack = room (2 * mostbytes + 4096);
+    if (!running.stack)
+        running.stack = room (2 * mostbytes + 4096);
 
     /* An error leaves these behind, so each run has its own.  */
-    size_t used = e.used;
-    uint32_t steps = e.steps, calls = e.calls, before = e.pos;
+    size_t used = running.used;
+    uint32_t steps = running.steps, calls = running.calls, before = running.pos;
     trap_t t;
 
-    e.pos = pos;
+    running.pos = pos;
 
     if (!used)
-        e.steps = 0;
+        running.steps = 0;
 
     if (!trapped (&t))
     {
         untrap (&t);
-        e.used = used;
-        e.steps = steps;
-        e.calls = calls;
-        e.pos = before;
+        running.used = used;
+        running.steps = steps;
+        running.calls = calls;
+        running.pos = before;
         leave ();
     }
 
     call (i, args, result);
     untrap (&t);
-    e.pos = before;
+    running.pos = before;
 
     if (!used)
-        e.steps = steps;
-}
-
-__typeof__ (expansions) expansions;
-
-node_t
-expand (inst_t i, list_t args, uint32_t pos, uint32_t mark, bool isitem)
-{
-    const instinfo_t *f = F (i);
-    const tree_t *x = N (D (f->decl)->node);
-    uint32_t n = countof (x->c), count = countof (args);
-    void *at[n + 1];
-    node_t *trees = take ((count + 1) * sizeof *trees), result = 0;
-    char rest[16];
-
-    if (f->result != ty_tree)
-        fail (x->pos, "a macro returns an Expr or Items");
-
-    each (a, args)
-        trees[i_a] = a;
-
-    each (p, x->c)
-    {
-        type_t t = itemof (f->params, i_p);
-
-        /* The last one can take all that are left.  */
-        if (t != ty_tree && T (t)->kind == t_ref)
-        {
-            writeaddress (rest, trees + i_p);
-            writeword (rest + target.word, count - i_p);
-            at[i_p] = rest;
-        }
-        else if (t != ty_tree)
-            fail (N (p)->pos, "a macro has parameters of the types Expr, Type "
-                              "and Item, and [Expr] at the end");
-        else
-            at[i_p] = trees + i_p;
-    }
-
-    if (expansions.n > 1000000)
-        fail (pos, "there are too many calls of macros");
-
-    uint32_t before = e.mark;
-
-    expansions.at[expansions.n]
-        = (struct expansion){ f->decl, pos, mark, before, 0, isitem };
-    e.mark = expansions.n++;
-
-    trap_t t;
-
-    if (!trapped (&t))
-    {
-        untrap (&t);
-        e.mark = before;
-        leave ();
-    }
-
-    evaluate (i, at, &result, pos);
-    untrap (&t);
-    e.mark = before;
-
-    if (!result)
-        fail (pos, "this macro returns nothing");
-
-    return result;
+        running.steps = steps;
 }

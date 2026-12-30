@@ -87,12 +87,6 @@ node_t readliteral (void);
 
 node_t readpattern (void);
 
-/* Return an arm of a match, or 0 if its `when` does not hold.  */
-node_t readarm (void);
-
-/* Return the trees of a quotation, and pass its braces.  */
-node_t readquote (void);
-
 /* Return an item, or 0 if its `when` does not hold.  With ISINNER, there only
    are functions.  */
 node_t readitem (bool isinner);

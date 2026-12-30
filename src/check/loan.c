@@ -4,7 +4,6 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "check/own.h"
-#include <stdlib.h>
 #include <string.h>
 
 /* Loans.

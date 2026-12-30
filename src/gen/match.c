@@ -9,7 +9,6 @@
    names are references then.  */
 
 #include "gen/gen.h"
-#include <stdlib.h>
 #include <string.h>
 
 enum shape
