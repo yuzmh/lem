@@ -14,7 +14,6 @@
 
 struct gen *g;
 
-__typeof__ (insts) insts;
 __typeof__ (blobs) blobs;
 
 /* Statements and places.  */
@@ -143,7 +142,7 @@ loadfrom (uint32_t place, uint32_t pos)
     if (isempty (t))
         return (val_t){ 0, t };
 
-    if (T (base)->kind == t_slice || T (base)->kind == t_str)
+    if (isunsized (T (base)->kind))
         fail (pos, "a value of `%s` has no known size; use a reference",
               typetext (t));
 

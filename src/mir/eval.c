@@ -113,14 +113,16 @@ load_ (const struct frame *f, opnd_t o, void *to)
 
     const constant_t *c = f->m->constants.at + indexof (o);
 
-    if (c->kind == c_bits)
+    if (c->kind == c_bits || c->kind == c_fn || c->kind == c_table)
         memcpy (to, &c->bits, layout (c->type)->size);
     else if (c->kind == c_blob)
         memcpy (to, blobs.at[c->a].at, blobs.at[c->a].size);
     else
     {
-        const void *at = c->kind == c_text ? (const void *)textof (c->a)
-                                           : blobs.at[valueof (c->a)].at;
+        const void *at
+            = c->kind == c_text
+                  ? (const void *)textof (c->a)
+                  : blobs.at[c->kind == c_at ? c->a : valueof (c->a)].at;
         uint64_t n = lenof (c->kind == c_text ? c->a : 0);
 
         memcpy (to, &at, sizeof at);
@@ -415,7 +417,7 @@ refer (const struct frame *f, uint32_t place, void *to)
 {
     uint8_t kind = T (f->m->places.at[place].type)->kind;
 
-    if (kind == t_slice || kind == t_str)
+    if (isunsized (kind))
     {
         /* It already is behind such a reference.  */
         memmove (to, address (f, place, 1), 16);
@@ -583,10 +585,17 @@ run (const struct frame *f, const stmt_t *s)
         const uint32_t *list = m->lists.at + s->list;
         void *args[list[0] + 1];
         size_t used = e.used;
+        inst_t fn = s->fn;
+
+        if (!fn && s->op)
+            fn = itemof (tables.at[word (f, list[1], 1)].all,
+                         integer (f, s->a));
+        else if (!fn)
+            fn = word (f, s->a, 0);
 
         for (uint32_t i = 0; i < list[0]; i++)
         {
-            size_t size = layout (itemof (F (s->fn)->params, i))->size;
+            size_t size = layout (opndtype (m, list[i + 1]))->size;
 
             args[i] = e.stack + e.used;
             e.used += (size + 15) & ~(size_t)15;
@@ -598,7 +607,7 @@ run (const struct frame *f, const stmt_t *s)
             load_ (f, list[i + 1], args[i]);
         }
 
-        call (s->fn, args, to);
+        call (fn, args, to);
         e.used = used;
         break;
     }
@@ -820,8 +829,7 @@ decode (const mir_t *m, const stmt_t *s, bool isglue)
     {
         uint8_t kind = T (m->places.at[s->place].type)->kind;
 
-        if (kind != t_slice && kind != t_str
-            && findplace (m, s->place, isglue, &c.a)
+        if (!isunsized (kind) && findplace (m, s->place, isglue, &c.a)
             && findplace (m, s->dst, isglue, &c.to))
             c.kind = q_ref;
         break;

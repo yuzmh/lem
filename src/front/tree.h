@@ -200,6 +200,7 @@ typedef enum op op_t;
     x (break, "n")                                                             \
     x (continue, "")                                                           \
     x (return, "n")                                                            \
+    x (closure, "lnn")  /* list of let, type or 0, body */                     \
     x (macro, "nl")     /* name!(arguments) */                                 \
     x (quote, "n")                                                             \
     x (splice, "_")     /* $name */                                            \
@@ -213,6 +214,8 @@ typedef enum op op_t;
     x (alt, "l")        /* a pattern: a | b */                                 \
     x (ptr, "n")        /* the type *const T, or *mut T if op is 1 */          \
     x (slice, "n")      /* the type [T] */                                     \
+    x (sign, "l")       /* the type fn(A) -> B, with B at the end */           \
+    x (dyn, "n")        /* the type dyn Trait */                               \
     x (attr, "_l")      /* name, arguments */                                  \
     x (param, "_n")     /* name, type; op is 1 for mut */                      \
     x (generic, "_ln")  /* name, bounds, type of a value */                    \

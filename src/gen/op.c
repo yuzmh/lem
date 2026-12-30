@@ -87,7 +87,13 @@ coerce (val_t v, type_t want, uint32_t pos)
 
             return (val_t){ opnd (v_move, placeof (l)), want };
         }
+
+        if (toobject (&v, want, pos))
+            return v;
     }
+
+    if (to->kind == t_fn && tofn (&v, want, pos))
+        return v;
 
     fail (pos, "expected `%s`, but this is `%s`", typetext (want),
           typetext (v.t));

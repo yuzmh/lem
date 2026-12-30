@@ -8,6 +8,8 @@
 
 /* Instances.  */
 
+__typeof__ (insts) insts;
+
 /* The loans of all parameters are in one number.  */
 #define mostparams 60
 
@@ -43,7 +45,7 @@ instof (decl_t d, type_t self, list_t args)
 
         uint8_t kind = T (params[k])->kind;
 
-        if (kind == t_slice || kind == t_str || kind == t_value)
+        if (isunsized (kind) || kind == t_value)
             fail (pos_ (itemof (x->c, k)), "a parameter needs a known size");
 
         layout (params[k]);
@@ -164,7 +166,10 @@ ensure (inst_t i, uint8_t state)
 
     if (from == st_new)
     {
-        generate (i);
+        /* That of a closure came with it.  */
+        if (!f->mir)
+            generate (i);
+
         flow (f->mir);
         own (i);
         inlines (i);
@@ -258,8 +263,7 @@ valueof (decl_t d)
 
     const typeinfo_t *t = layout (i->type), *b = T (baseof (i->type));
 
-    if ((t->hasref && (b->kind != t_ref || T (b->of)->kind != t_str))
-        || t->isdrop || b->kind == t_ptr || b->kind == t_tree)
+    if (t->isdrop || b->kind == t_ptr || b->kind == t_tree)
         fail (x->pos, "a `%s` cannot be a constant", typetext (i->type));
 
     i->blob = compute (x->c, i->type, &e);

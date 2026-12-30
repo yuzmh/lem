@@ -53,7 +53,8 @@ leavescopes (uint32_t depth, uint32_t pos)
     {
         uint32_t l = g->owned.at[i];
         const local_t *x = M->locals.at + l;
-        bool isdrop = x->type && layout (x->type)->isdrop && !x->isapart;
+        bool isdrop = x->type && !x->isapart
+                      && (T (x->type)->state == 3 || layout (x->type)->isdrop);
         bool isborrowed = x->isborrowed;
 
         if (isdrop)
@@ -120,5 +121,5 @@ findname (node_t n)
         if (g->vars.at[i].name == x->a && g->vars.at[i].mark == x->mark)
             return g->vars.at[i].local;
 
-    return 0;
+    return outername (n);
 }

@@ -35,17 +35,6 @@ rowof (const struct owner *o, const uint64_t *set, uint32_t place)
     return h ? heldby (set, o, h - 1) : NULL;
 }
 
-/* Return the type that the step X from a T leads to.  */
-static type_t
-stepped (type_t t, proj_t x)
-{
-    const typeinfo_t *y = T (baseof (t));
-
-    return x.kind == p_deref || x.kind == p_index ? y->of
-           : y->kind == t_tuple ? itemof (y->args, x.a)
-                                : itemof (layout (baseof (t))->fields, x.a);
-}
-
 /* Return whether PLACE is behind a pointer, and with ISREF whether it is behind
    a reference.  */
 static bool
@@ -63,7 +52,7 @@ isbehind (const mir_t *m, uint32_t place, uint32_t from, bool isref)
             && y->kind == (isref ? t_ref : t_ptr))
             return true;
 
-        t = stepped (t, x);
+        t = steptype (t, x);
     }
 
     return false;
@@ -117,7 +106,7 @@ loansof (const struct owner *o, const uint64_t *set, uint32_t place,
         const typeinfo_t *y = T (baseof (t));
 
         steps += x.kind == p_deref && y->kind == t_ref;
-        t = stepped (t, x);
+        t = steptype (t, x);
     }
 
     if (isbehind (m, place, 0, false))
@@ -308,10 +297,6 @@ followcall (const struct owner *o, uint64_t *set, const stmt_t *s,
     }
 
     passed (o, set, s, f ? f->lends : all, new);
-
-    /* A pointer from a function may lead anywhere.  */
-    if (s->a)
-        new[0] |= 1;
 }
 
 /* Follow the statement S, whose loan is number LOAN if it makes one.  */
@@ -347,7 +332,8 @@ followloans (const struct owner *o, uint64_t *set, stmt_t *s, uint32_t loan)
     }
 
     /* A slice made of a pointer.  */
-    if (s->kind == s_make && T (m->places.at[s->dst].type)->kind == t_ref)
+    if (s->kind == s_make && T (m->places.at[s->dst].type)->kind == t_ref
+        && T (T (m->places.at[s->dst].type)->of)->kind != t_dyn)
         put1 (new, 0);
 
     const place_t *p = m->places.at + s->dst;

@@ -48,8 +48,11 @@ struct gen
     uint8_t why;
     vec (struct var) vars;
     vec (struct loop) loops;
-    nums_t owned;  /* The locals of all scopes.  */
-    nums_t scopes; /* Pairs: where the locals and the names begin.  */
+    nums_t owned;    /* The locals of all scopes.  */
+    nums_t scopes;   /* Pairs: where the locals and the names begin.  */
+    struct fun *fun; /* The closure that this is, or NULL.  */
+    uint32_t nfuns;  /* The closures in it so far.  */
+    bool haswaiting; /* It had one without types.  */
 };
 
 extern struct gen *g;
@@ -65,13 +68,32 @@ struct outside
     uint8_t mode, why;
 };
 
+/* How many names there can be in <>.  */
+#define mostnames 64
+
 /* Values for parameters, or for the parts of a struct or a variant.  */
 struct fit
 {
     decl_t d; /* Whose names in <> are looked for.  */
     type_t self;
-    uint32_t args[32];
+    uint32_t args[mostnames];
 };
+
+/* Begin the function I, whose result is a T.  */
+struct gen *begin (inst_t i, env_t e, type_t t);
+
+/* Give all numbers without a type an end, now that all their uses are known. */
+void closetypes (void);
+
+/* Set the arguments of F that its type SELF and the list in <> tell.  */
+void beginfit (struct fit *f, list_t explicit_, uint32_t pos);
+
+/* Set the names in <> of D that the type T for the tree N tells.  ARGS has
+   those that are known.  */
+void infer (node_t n, type_t t, decl_t d, uint32_t *args);
+
+/* Return the list of the arguments in <>, or fail if one is unknown.  */
+list_t allknown (struct fit *f, uint32_t pos);
 
 /* Return whether T has no bytes that a statement would have to move.  */
 bool isempty (type_t t);
@@ -152,6 +174,45 @@ void needscap (uint32_t set, const char *what, uint32_t pos);
 /* Return a new T of the parts V.  VARIANT is that of an enum.  */
 val_t make (type_t t, uint32_t variant, const val_t *v, uint32_t count,
             uint32_t pos);
+
+/* The same for the local L.  */
+void makein (uint32_t l, uint32_t variant, const val_t *v, uint32_t count,
+             uint32_t pos);
+
+/* Functions as values, in fun.c.  */
+
+/* Return the types of the parameters of T and that of its result, or 0 if it
+   cannot be called.  */
+list_t signof (type_t t);
+
+/* Return the value of the function D, where a WANT is best.  */
+val_t funvalue (decl_t d, type_t self, list_t explicit_, type_t want,
+                uint32_t pos);
+
+/* Return the value of the closure N.  WANT has the types of its parameters and
+   of its result as far as they are known, or is 0.  */
+val_t closure (node_t n, list_t want, uint32_t pos);
+
+/* Return whether N is a function whose types may follow from where it goes, and
+   its value.  With ISITEM, a function with a name has a type of its own.  */
+bool isfunction (node_t n);
+val_t function (node_t n, list_t want, bool isitem);
+
+/* Make the closure V a WANT, a type fn(...), if this is possible.  */
+bool tofn (val_t *v, type_t want, uint32_t pos);
+
+/* Make the reference V a WANT, a reference to an object, if it is one.  */
+bool toobject (val_t *v, type_t want, uint32_t pos);
+
+/* Return the local for the name N outside of this closure, or 0.  */
+uint32_t outername (node_t n);
+
+/* Call the value in PLACE, or the function NAME of the object in it.  */
+val_t callvalue (uint32_t p, list_t args, uint32_t pos);
+val_t callobject (uint32_t p, sym_t name, list_t args, uint32_t pos);
+
+/* End the function: all closures have their types.  */
+void closefuns (void);
 
 /* Bind the parameters of D to LOCALS.  */
 void bindparams (decl_t d, const uint32_t *locals);

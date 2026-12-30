@@ -24,6 +24,73 @@ haspointer (type_t t)
     return false;
 }
 
+FunctionType *
+shapeof (emitter_t &e, list_t list, uint32_t n, type_t of, bool isobject)
+{
+    SmallVector<Type *> params;
+    Type *result = passed (e, of);
+
+    if (!result && layout (of)->size)
+        params.push_back (e.b.getPtrTy ());
+
+    for (uint32_t i = 0; i < n; i++)
+    {
+        type_t t = itemof (list, i);
+        Type *p = passed (e, t);
+
+        if (isfat (t))
+        {
+            params.push_back (e.b.getPtrTy ());
+
+            if (i || !isobject)
+                params.push_back (e.b.getInt64Ty ());
+        }
+        else if (p || layout (t)->size)
+            params.push_back (p ? p : e.b.getPtrTy ());
+    }
+
+    return FunctionType::get (result ? result : e.b.getVoidTy (), params,
+                              false);
+}
+
+/* Return how a T is made 32 bits wide in a call as in C, if it is.  */
+static Attribute::AttrKind
+extension (type_t t)
+{
+    const typeinfo_t *x = types.at + baseof (t);
+
+    return (x->kind != t_int && x->kind != t_bool)
+                   || (x->kind == t_int && x->bits >= 32)
+               ? Attribute::None
+           : x->issigned ? Attribute::SExt
+                         : Attribute::ZExt;
+}
+
+AttributeList
+extended (emitter_t &e, list_t list, uint32_t n, type_t of, bool isobject)
+{
+    AttributeList all;
+    unsigned at = !passed (e, of) && layout (of)->size;
+
+    if (auto kind = extension (of))
+        all = all.addRetAttribute (e.c, kind);
+
+    for (uint32_t i = 0; i < n; i++)
+    {
+        type_t t = itemof (list, i);
+
+        if (!layout (t)->size)
+            continue;
+
+        if (auto kind = extension (t))
+            all = all.addParamAttribute (e.c, at, kind);
+
+        at += 1 + (isfat (t) && (i || !isobject));
+    }
+
+    return all;
+}
+
 /* Return the function I, which is declared if it is new.  */
 Function *
 declare (emitter_t &e, inst_t i)
@@ -36,28 +103,10 @@ declare (emitter_t &e, inst_t i)
     if (Function *known = e.m.getFunction (name))
         return known;
 
-    SmallVector<Type *> params;
     Type *result = passed (e, x->result);
     bool ismemory = !result && layout (x->result)->size;
-
-    if (ismemory)
-        params.push_back (e.b.getPtrTy ());
-
-    each (t, x->params)
-    {
-        Type *p = passed (e, t);
-
-        if (isfat (t))
-        {
-            params.push_back (e.b.getPtrTy ());
-            params.push_back (e.b.getInt64Ty ());
-        }
-        else if (p || layout (t)->size)
-            params.push_back (p ? p : e.b.getPtrTy ());
-    }
-
-    auto *type
-        = FunctionType::get (result ? result : e.b.getVoidTy (), params, false);
+    FunctionType *type
+        = shapeof (e, x->params, countof (x->params), x->result, false);
     auto *f = Function::Create (type, Function::ExternalLinkage, name, e.m);
 
     list_t attrs = x->decl ? decls.at[x->decl].attrs : 0;
@@ -69,9 +118,11 @@ declare (emitter_t &e, inst_t i)
     if (!isown)
     {
         /* Only code of LEM calls it, so it need not do as C does.  What is cold
-           leaves the registers of its caller alone.  */
+           leaves the registers of its caller alone.  Who has the address of a
+           function calls it as in C.  */
         f->setVisibility (GlobalValue::HiddenVisibility);
-        f->setCallingConv (attrof (attrs, "cold") && !ismemory
+        f->setCallingConv (x->istaken ? CallingConv::C
+                           : attrof (attrs, "cold") && !ismemory
                                    && x->result != ty_never
                                ? CallingConv::PreserveMost
                                : CallingConv::Fast);
@@ -170,6 +221,11 @@ declare (emitter_t &e, inst_t i)
         }
     }
 
+    bool isc = isown || x->istaken;
+
+    if (auto kind = isc ? extension (x->result) : Attribute::None)
+        f->addRetAttr (kind);
+
     each (t, x->params)
     {
         const typeinfo_t *y = types.at + baseof (t);
@@ -190,16 +246,14 @@ declare (emitter_t &e, inst_t i)
                 f->addParamAttr (
                     at, Attribute::get (e.c, Attribute::Range, *range));
 
-            if (x->isextern && (y->kind == t_int || y->kind == t_bool)
-                && y->bits < 32)
-                f->addParamAttr (at, y->issigned ? Attribute::SExt
-                                                 : Attribute::ZExt);
+            if (auto kind = isc ? extension (t) : Attribute::None)
+                f->addParamAttr (at, kind);
 
             if (isfat (t))
             {
                 f->addParamAttr (++at, Attribute::NoUndef);
 
-                if (y->kind == t_ref)
+                if (y->kind == t_ref && types.at[y->of].kind != t_dyn)
                     f->addParamAttr (at, Attribute::get (e.c, Attribute::Range,
                                                          lengths (t)));
             }

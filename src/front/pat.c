@@ -84,7 +84,39 @@ readtype (void)
         break;
     }
 
+    case k_fn:
+    {
+        uint32_t start = p.stack.n;
+
+        nexttoken ();
+        expect (k_open, "`(`");
+
+        while (p.now.kind != k_close)
+        {
+            node_t part = readtype ();
+
+            push (&p.stack, part);
+
+            if (!accept (k_comma))
+                break;
+        }
+
+        expect (k_close, "`)`");
+        n = accept (k_arrow) ? readtype ()
+                             : addnode (n_tuple, 0, pos, 0, 0, 0, 0);
+        push (&p.stack, n);
+        n = addnode (n_sign, 0, pos, since (start), 0, 0, 0);
+        break;
+    }
+
     case k_name:
+        if (isword ("dyn") && p.next.kind == k_name)
+        {
+            nexttoken ();
+            n = addnode (n_dyn, 0, pos, readpath (true), 0, 0, 0);
+            break;
+        }
+
         n = readpath (true);
         break;
 
@@ -170,7 +202,7 @@ readliteral (void)
 }
 
 /* Return a pattern without `|`.  */
-static node_t
+node_t
 onepattern (void)
 {
     uint32_t pos = p.now.pos, start = p.stack.n;

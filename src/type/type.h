@@ -51,10 +51,13 @@ enum kind
     t_tree, /* Expr, which only exists while the compiler runs.  */
     t_ref,
     t_ptr,
+    t_fn, /* A function: ARGS has its parameters and its result.  */
     t_array,
     t_slice,
     t_str,
+    t_dyn, /* Any type with the trait DECL.  */
     t_tuple,
+    t_closure, /* ARGS has its parts, VALUE its number and OF its name.  */
     t_range,
     t_struct,
     t_enum,
@@ -62,16 +65,21 @@ enum kind
     t_value /* A number as an argument in <>.  */
 };
 
+/* Values of these have no known size, so they are behind a reference.  */
+#define isunsized(kind) ((kind) >= t_slice && (kind) <= t_dyn)
+
 struct type
 {
     uint8_t kind;
     bool ismut;    /* For references and pointers.  */
     bool isopen;   /* It stands for the integer type OF.  */
     bool issigned; /* For integers, and for values.  */
-    uint8_t state; /* Of the layout: 0 unknown, 1 in work, 2 known.  */
+    uint8_t state; /* Of the layout: 0 unknown, 1 in work, 2 known, 3 for
+                      a closure whose parts are not known yet.  */
     uint16_t bits;
     bool iscopy, isdrop; /* From here on, the layout.  */
     bool hasref;         /* It has a reference somewhere in it.  */
+    bool haslink;        /* It has a reference or a function in it.  */
     bool isown;          /* It has a function `drop` of its own.  */
     uint8_t borrows;     /* Of `borrowing`: 0 unknown, 1 no, 2 yes.  */
     uint32_t align;
@@ -143,7 +151,14 @@ type_t typeslice (type_t of);
 type_t typerange (type_t of);
 type_t typetuple (list_t parts);
 type_t typevalue (uint64_t value, type_t of);
+type_t typefn (list_t sign);
+type_t typedyn (decl_t trait);
 type_t typenamed (uint8_t kind, decl_t d, list_t args);
+
+/* Return a new type for closure number I.  With ISKNOWN, NAME says all of it.
+   CLOSETYPE tells what is in it.  */
+type_t typefun (sym_t name, uint32_t i, bool isknown);
+void closetype (type_t t, list_t parts);
 
 /* Return the native type called NAME, or 0.  */
 type_t typeby (sym_t name);

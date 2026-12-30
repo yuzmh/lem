@@ -14,6 +14,86 @@ struct keying
     const mir_t *m;
 };
 
+/* Add what a caller of I sees to K.  */
+void
+keyhead (lemkey_t *k, inst_t i)
+{
+    const instinfo_t *f = F (i);
+
+    keyadd (k, f->name, strlen (f->name));
+    keynum (k, T (f->result)->hash);
+    keynum (k, f->effects | f->isextern << 8 | f->isinline << 9
+                   | f->istaken << 10);
+
+    if (f->decl)
+        keynum (k, (attrof (D (f->decl)->attrs, "cold") != 0)
+                       | (attrof (D (f->decl)->attrs, "export") != 0) << 1);
+
+    each (t, f->params)
+    {
+        /* The layout of a type can change without its name.  */
+        keynum (k, T (t)->hash);
+        keynum (k, layout (t)->size);
+        keynum (k, layout (t)->align);
+
+        if (T (t)->kind == t_ref && !isfat (t))
+        {
+            keynum (k, layout (T (t)->of)->size);
+            keynum (k, layout (T (t)->of)->align);
+        }
+    }
+
+    keynum (k, layout (f->result)->size);
+}
+
+/* Add the table number I to K.  */
+static void
+keytable (lemkey_t *k, uint32_t i)
+{
+    keynum (k, T (tables.at[i].type)->hash);
+
+    each (f, tables.at[i].all)
+    {
+        if (f)
+            keyhead (k, f);
+    }
+}
+
+/* Add the T at AT to K, with all that it leads to.  */
+static void
+keybytes (lemkey_t *k, type_t t, const char *at)
+{
+    addrs_t addrs = { 0 };
+    uint64_t done = 0;
+
+    findaddrs (t, at, 0, &addrs);
+
+    for (uint32_t i = 0; i < addrs.n; i++)
+    {
+        const addr_t *l = addrs.at + i;
+
+        /* An address is not the same in each run.  */
+        keyadd (k, at + done, l->at - done);
+        done = l->at + 8;
+
+        if (l->fn)
+            keyhead (k, l->fn);
+        else
+        {
+            keybytes (k, l->type, l->to);
+
+            if (l->table)
+            {
+                keytable (k, l->table);
+                done += 8;
+            }
+        }
+    }
+
+    keyadd (k, at + done, layout (t)->size - done);
+    vecdrop (&addrs);
+}
+
 /* Add PLACE to a key.  */
 static void
 keyplace (struct keying *x, uint32_t place)
@@ -40,66 +120,44 @@ keyopnd (mir_t *m, opnd_t *o, void *data)
     else if (kindof (*o) == v_const)
     {
         const constant_t *c = m->constants.at + indexof (*o);
-        uint32_t b = c->kind == c_blob     ? c->a
-                     : c->kind == c_static ? valueof (c->a)
-                                           : 0;
-
         keynum (x->k, c->kind);
         keynum (x->k, T (c->type)->hash);
-        keyadd (x->k, &c->bits, sizeof c->bits);
 
-        if (c->kind == c_text)
-            keyadd (x->k, textof (c->a), lenof (c->a));
-
-        /* A text in a static is an address, so its bytes count.  */
-        if (c->kind == c_static && T (baseof (D (c->a)->type))->kind == t_ref)
+        switch (c->kind)
         {
-            uint64_t text[2];
+        case c_text:
+            keyadd (x->k, textof (c->a), lenof (c->a));
+            break;
 
-            memcpy (text, blobs.at[b].at, sizeof text);
-            keyadd (x->k, (const char *)(uintptr_t)text[0], text[1]);
-        }
-        else if (b)
-            keyadd (x->k, blobs.at[b].at, blobs.at[b].size);
+        case c_fn:
+            keyhead (x->k, c->a);
+            break;
 
-        if (c->kind == c_static)
+        case c_table:
+            keytable (x->k, c->a);
+            break;
+
+        case c_blob:
+            keybytes (x->k, c->type, blobs.at[c->a].at);
+            break;
+
+        case c_at:
+            keybytes (x->k, T (c->type)->of, blobs.at[c->a].at);
+            break;
+
+        case c_static:
         {
             const char *name = declpath (c->a);
 
             keyadd (x->k, name, strlen (name));
+            keybytes (x->k, T (c->type)->of, blobs.at[valueof (c->a)].at);
+            break;
+        }
+
+        default:
+            keyadd (x->k, &c->bits, sizeof c->bits);
         }
     }
-}
-
-/* Add what a caller of I sees to K.  */
-void
-keyhead (lemkey_t *k, inst_t i)
-{
-    const instinfo_t *f = F (i);
-
-    keyadd (k, f->name, strlen (f->name));
-    keynum (k, T (f->result)->hash);
-    keynum (k, f->effects | f->isextern << 8 | f->isinline << 9);
-
-    if (f->decl)
-        keynum (k, (attrof (D (f->decl)->attrs, "cold") != 0)
-                       | (attrof (D (f->decl)->attrs, "export") != 0) << 1);
-
-    each (t, f->params)
-    {
-        /* The layout of a type can change without its name.  */
-        keynum (k, T (t)->hash);
-        keynum (k, layout (t)->size);
-        keynum (k, layout (t)->align);
-
-        if (T (t)->kind == t_ref && !isfat (t))
-        {
-            keynum (k, layout (T (t)->of)->size);
-            keynum (k, layout (T (t)->of)->align);
-        }
-    }
-
-    keynum (k, layout (f->result)->size);
 }
 
 /* Add the layout of T to K, as the code uses it.  */

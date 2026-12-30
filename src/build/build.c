@@ -20,35 +20,35 @@
 static void
 reach (nums_t *all)
 {
+    nums_t list = { 0 };
+
     for (uint32_t i = 0; i < all->n; i++)
     {
-        const mir_t *m = F (all->at[i])->mir;
+        list.n = 0;
+        callees (F (all->at[i])->mir, &list);
 
-        for (uint32_t k = 0; k < m->order.n; k++)
+        for (uint32_t k = 0; k < list.n; k++)
         {
-            const block_t *b = m->blocks.at + m->order.at[k];
+            inst_t f = list.at[k];
 
-            for (uint32_t j = 0; j < b->stmts.n; j++)
-            {
-                inst_t f = b->stmts.at[j].fn;
+            if (F (f)->isused)
+                continue;
 
-                if (!f || F (f)->isused)
-                    continue;
+            F (f)->isused = true;
 
-                F (f)->isused = true;
+            trap_t t;
 
-                trap_t t;
+            if (trapped (&t))
+                ensure (f, st_done);
 
-                if (trapped (&t))
-                    ensure (f, st_done);
+            untrap (&t);
 
-                untrap (&t);
-
-                if (!F (f)->isextern && F (f)->state == st_done)
-                    push (all, f);
-            }
+            if (!F (f)->isextern && F (f)->state == st_done)
+                push (all, f);
         }
     }
+
+    vecdrop (&list);
 }
 
 bool

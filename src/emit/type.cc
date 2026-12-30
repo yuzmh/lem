@@ -24,6 +24,7 @@ typeof_ (emitter_t &e, type_t t)
         return e.b.getIntNTy (types.at[t].bits);
     case t_ref:
     case t_ptr:
+    case t_fn:
         return e.b.getPtrTy ();
     }
 
@@ -142,7 +143,7 @@ typed (emitter_t &e, type_t t, I *i)
         return i;
 
     /* Signed and not is the same.  */
-    std::string name = x->kind == t_ref || x->kind == t_ptr
+    std::string name = x->kind == t_ref || x->kind == t_ptr || x->kind == t_fn
                            ? "pointer"
                            : (x->kind == t_int ? "i" : "f") + utostr (x->bits);
     MDBuilder b (e.c);
@@ -183,7 +184,8 @@ loadfrom (emitter_t &e, type_t t, Value *at)
         typed (e, t, v);
         typed (e, ty_usize, n);
 
-        if (types.at[baseof (t)].kind == t_ref)
+        if (types.at[baseof (t)].kind == t_ref
+            && types.at[types.at[baseof (t)].of].kind != t_dyn)
             n->setMetadata (
                 LLVMContext::MD_range,
                 MDBuilder (e.c).createRange (lengths (t).getLower (),

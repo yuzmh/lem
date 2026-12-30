@@ -93,7 +93,9 @@ dump (inst_t i)
                 printf (" `%s`", ops[s->op]);
 
             if (s->kind == s_call)
-                printf (" %s", F (s->fn)->name);
+                printf (" %s", s->fn   ? F (s->fn)->name
+                               : s->op ? "object"
+                                       : "value");
             else if (s->place)
                 printf (" %s%s", s->op ? "mut " : "", placetext (m, s->place));
 

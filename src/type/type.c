@@ -39,6 +39,12 @@ add (typeinfo_t n)
         n.feats |= T (x)->feats;
     }
 
+    /* Threads that only look for known types must not change the map.  */
+    uint32_t known = mapget (&typeby_hash, n.hash | 1);
+
+    if (known)
+        return known;
+
     uint32_t *at = mapat (&typeby_hash, n.hash | 1);
 
     if (!*at)
@@ -92,6 +98,7 @@ startall (void)
     reserve (&types);
     reserve (&decls);
     reserve (&insts);
+    reserve (&tables);
     reserve (&blobs);
     reserve (&expansions);
     lists.at[0] = 0;
@@ -207,6 +214,44 @@ typetuple (list_t parts)
 }
 
 type_t
+typefn (list_t sign)
+{
+    for (uint32_t i = 0; i < countof (sign); i++)
+        itemof (sign, i) = fixed (itemof (sign, i));
+
+    return add ((typeinfo_t){ .kind = t_fn, .args = sign });
+}
+
+type_t
+typedyn (decl_t trait)
+{
+    return add ((typeinfo_t){ .kind = t_dyn, .decl = trait });
+}
+
+type_t
+typefun (sym_t name, uint32_t i, bool isknown)
+{
+    uint64_t hash = hashof (textof (name), lenof (name), t_closure);
+
+    types.at[types.n] = (typeinfo_t){ .kind = t_closure,
+                                      .state = isknown ? 0 : 3,
+                                      .value = i,
+                                      .of = name,
+                                      .hash = hash };
+
+    return types.n++;
+}
+
+void
+closetype (type_t t, list_t parts)
+{
+    T (t)->args = parts;
+    T (t)->state = 0;
+
+    each (x, parts) T (t)->hash = hashof (&T (x)->hash, 8, T (t)->hash);
+}
+
+type_t
 typevalue (uint64_t value, type_t of)
 {
     return add ((typeinfo_t){ .kind = t_value,
@@ -309,6 +354,24 @@ typetext (type_t number)
         return print ("[%s]", typetext (t->of));
     case t_range:
         return print ("range<%s>", typetext (t->of));
+    case t_fn:
+    {
+        uint32_t n = countof (t->args) - 1;
+        const char *text = "";
+
+        for (uint32_t i = 0; i < n; i++)
+            text = print ("%s%s%s", text, i ? ", " : "",
+                          typetext (itemof (t->args, i)));
+
+        return itemof (t->args, n) == ty_unit
+                   ? print ("fn(%s)", text)
+                   : print ("fn(%s) -> %s", text,
+                            typetext (itemof (t->args, n)));
+    }
+    case t_dyn:
+        return print ("dyn %s", declpath (t->decl));
+    case t_closure:
+        return textof (t->of);
     case t_tuple:
         return print (countof (t->args) == 1 ? "(%s,)" : "(%s)",
                       listtext (t->args));

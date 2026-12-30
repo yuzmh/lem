@@ -117,6 +117,9 @@ bool sees (decl_t from, decl_t mod);
 /* Fail at POS unless ARGS fit the names in <> of D.  */
 void checkargs (decl_t d, list_t args, uint32_t pos);
 
+/* Return whether T is a function that can stand for AS, a type fn(...).  */
+bool iscallable (type_t t, type_t as);
+
 /* Return whether T has an impl of TRAIT.  */
 bool implements (type_t t, decl_t trait);
 

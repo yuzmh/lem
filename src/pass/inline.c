@@ -25,7 +25,8 @@ issmall (inst_t i)
     const mir_t *m = f->mir;
     uint32_t most = f->isinline ? largesize : smallsize, count = 0;
 
-    if (f->isextern || f->glue || !f->decl || m->order.n > most / 3 + 1)
+    if (f->isextern || f->glue || (!f->decl && !f->isfun)
+        || m->order.n > most / 3 + 1)
         return false;
 
     if (attrof (D (f->decl)->attrs, "noinline")
@@ -76,6 +77,7 @@ copyall (mir_t *to, const mir_t *from)
     all (lists);
     all (order);
     all (blocks);
+    to->haslinks = from->haslinks;
 
     for (uint32_t k = 0; k < to->blocks.n; k++)
     {
@@ -113,6 +115,9 @@ insert (mir_t *m, uint32_t b, uint32_t k, const mir_t *from, inst_t f)
     struct base x = { m->locals.n,    m->places.n, m->projs.n,
                       m->constants.n, m->lists.n,  m->blocks.n };
     stmt_t call = m->blocks.at[b].stmts.at[k];
+
+    m->haslinks |= from->haslinks;
+
     uint32_t end = m->blocks.n + from->blocks.n;
 
     for (uint32_t i = 0; i < from->locals.n; i++)

@@ -5,24 +5,61 @@
 
 #include "emit/emit.h"
 
-/* Call function I with the operands in LIST, and return its result.  A large
-   one goes to the address TO.  */
+/* Call the function of S and return its result.  A large one goes to its place.
+ */
 static Value *
 call (emitter_t &e, const stmt_t *s)
 {
     const mir_t *m = e.mir;
     const instinfo_t *x = insts.at + s->fn;
-    Function *f = declare (e, s->fn);
-    SmallVector<Value *> args;
-    Value *to = nullptr;
-    Type *result = passed (e, x->result);
+    list_t params = x->params;
+    type_t of = x->result;
+    uint32_t count = countof (params);
+    Function *f = nullptr;
+    Value *to = nullptr, *what;
+    FunctionType *shape;
 
-    if (!result && layout (x->result)->size)
+    if (s->fn)
+    {
+        what = f = declare (e, s->fn);
+        shape = f->getFunctionType ();
+    }
+    else
+    {
+        params = types.at[baseof (opndtype (m, s->a))].args;
+        count = countof (params) - 1;
+        of = itemof (params, count);
+        shape = shapeof (e, params, count, of, s->op);
+
+        if (s->op)
+        {
+            /* The table is a list of functions.  */
+            uint64_t i = m->constants.at[indexof (s->a)].bits;
+            Value *table = e.b.CreateIntToPtr (
+                half (e, operand (e, m->lists.at[s->list + 1]), 1),
+                e.b.getPtrTy ());
+            auto *v = e.b.CreateAlignedLoad (
+                e.b.getPtrTy (), offset (e, table, i * 8), Align (8));
+
+            v->setMetadata (LLVMContext::MD_invariant_load,
+                            MDNode::get (e.c, {}));
+            v->setMetadata (LLVMContext::MD_nonnull, MDNode::get (e.c, {}));
+            what = v;
+        }
+        else
+            what = operand (e, s->a);
+    }
+
+    SmallVector<Value *> args;
+    Type *result = passed (e, of);
+
+    if (!result && layout (of)->size)
         args.push_back (to = address (e, s->dst));
 
-    each (t, x->params)
+    for (uint32_t i = 0; i < count; i++)
     {
-        opnd_t o = m->lists.at[s->list + 1 + i_t];
+        type_t t = itemof (params, i);
+        opnd_t o = m->lists.at[s->list + 1 + i];
 
         if (!layout (t)->size)
             continue;
@@ -46,25 +83,32 @@ call (emitter_t &e, const stmt_t *s)
         if (isfat (t))
         {
             args.push_back (half (e, v, 0));
-            args.push_back (half (e, v, 1));
+
+            /* The function of an object knows its type.  */
+            if (i || !s->op)
+                args.push_back (half (e, v, 1));
         }
         else
             args.push_back (v);
     }
 
-    CallInst *c = e.b.CreateCall (f, args);
+    CallInst *c = e.b.CreateCall (shape, what, args);
 
-    c->setAttributes (f->getAttributes ());
-    c->setCallingConv (f->getCallingConv ());
+    if (f)
+    {
+        c->setAttributes (f->getAttributes ());
+        c->setCallingConv (f->getCallingConv ());
+    }
+    else
+        c->setAttributes (extended (e, params, count, of, s->op));
 
     if (!s->dst || to || !result)
         return nullptr;
 
-    if (isscalar (x->result))
+    if (isscalar (of))
         return c;
 
-    e.b.CreateAlignedStore (c, address (e, s->dst),
-                            Align (layout (x->result)->align));
+    e.b.CreateAlignedStore (c, address (e, s->dst), Align (layout (of)->align));
 
     return nullptr;
 }
@@ -282,7 +326,7 @@ statement (emitter_t &e, const stmt_t *s)
         uint8_t kind = types.at[m->places.at[s->place].type].kind;
         const place_t *p = m->places.at + s->place;
 
-        if (kind != t_slice && kind != t_str)
+        if (!isunsized (kind))
             write (e, s->dst, address (e, s->place));
         else if (p->n == 1 && m->locals.at[p->local].isvalue)
             write (e, s->dst, e.locals[p->local]);

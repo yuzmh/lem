@@ -136,6 +136,39 @@ arms (uint32_t pos, node_t n)
     return addnode (n_match, 0, pos, n, since (start), 0, 0);
 }
 
+/* Return a closure, whose parameters are patterns.  */
+static node_t
+readclosure (void)
+{
+    uint32_t pos = p.now.pos, start = p.stack.n;
+
+    if (!accept (k_either))
+    {
+        nexttoken ();
+
+        while (p.now.kind != k_or)
+        {
+            uint32_t at = p.now.pos;
+            node_t x = onepattern ();
+            node_t t = accept (k_colon) ? readtype () : 0;
+
+            push (&p.stack, addnode (n_let, 0, at, x, t, 0, 0));
+
+            if (!accept (k_comma))
+                break;
+        }
+
+        expect (k_or, "`|`");
+    }
+
+    list_t params = since (start);
+    node_t t = accept (k_arrow) ? readtype () : 0;
+
+    /* With a type, the result needs braces, as the type has no end.  */
+    return addnode (n_closure, 0, pos, params, t,
+                    t ? readblock () : readexpr (), 0);
+}
+
 /* Return an expression that is not made of others by operators.  */
 static node_t
 primary (void)
@@ -282,6 +315,10 @@ primary (void)
 
         return addnode (kind, 0, pos, isbare ? 0 : readexpr (), 0, 0, 0);
     }
+
+    case k_or:
+    case k_either:
+        return readclosure ();
 
     case k_continue:
         nexttoken ();

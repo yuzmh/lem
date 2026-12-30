@@ -39,7 +39,7 @@ findmany (const map_t *map, uint32_t other, type_t t, bool isfirst)
         : kind == t_bool || kind == t_int || kind == t_float || kind == t_ptr
             ? many_scalar
             : 0,
-        kind != t_ref && kind != t_slice && kind != t_str && kind != t_never
+        kind != t_ref && !isunsized (kind) && kind != t_never
                 && layout (t)->iscopy
             ? many_copy
             : 0,
@@ -238,6 +238,9 @@ bool
 implements (type_t t, decl_t trait)
 {
     uint32_t key = typekey (t, 0);
+
+    if (T (t)->kind == t_dyn)
+        return T (t)->decl == trait;
 
     return (key && mapget (&impls, both (trait, key)))
            || findmany (&impls, trait, t, true);

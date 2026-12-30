@@ -72,7 +72,16 @@ homeof (inst_t i)
                : T (F (i)->glue)->decl ? T (F (i)->glue)->decl
                                        : 0;
 
-    return d ? D (d)->mod : 1;
+    return d ? D (d)->mod : F (i)->env.mod ? F (i)->env.mod : 1;
+}
+
+/* Return where function I is in the sources.  */
+static uint32_t
+whereis (const instinfo_t *i)
+{
+    return i->decl   ? N (D (i->decl)->node)->pos
+           : i->expr ? N (i->expr)->pos
+                     : 0;
 }
 
 /* Compare the places of two functions in the sources, and then their names.  */
@@ -80,8 +89,7 @@ static int
 compare (const void *a, const void *b)
 {
     const instinfo_t *x = F (*(const inst_t *)a), *y = F (*(const inst_t *)b);
-    uint32_t from = x->decl ? N (D (x->decl)->node)->pos : 0;
-    uint32_t to = y->decl ? N (D (y->decl)->node)->pos : 0;
+    uint32_t from = whereis (x), to = whereis (y);
 
     return from != to ? (from > to) - (from < to) : strcmp (x->name, y->name);
 }
@@ -90,23 +98,16 @@ compare (const void *a, const void *b)
 static void
 sharecalls (const nums_t *list, uint32_t unit)
 {
+    nums_t all = { 0 };
+
     for (uint32_t i = 0; i < list->n; i++)
-    {
-        const mir_t *m = F (list->at[i])->mir;
+        callees (F (list->at[i])->mir, &all);
 
-        for (uint32_t k = 0; k < m->order.n; k++)
-        {
-            const block_t *b = m->blocks.at + m->order.at[k];
+    for (uint32_t i = 0; i < all.n; i++)
+        if (F (all.at[i])->unit != unit)
+            F (all.at[i])->isshared = true;
 
-            for (uint32_t j = 0; j < b->stmts.n; j++)
-            {
-                inst_t to = b->stmts.at[j].fn;
-
-                if (to && F (to)->unit != unit)
-                    F (to)->isshared = true;
-            }
-        }
-    }
+    vecdrop (&all);
 }
 
 /* Return whether function I is so small that other units get a copy.  */

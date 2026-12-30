@@ -10,7 +10,7 @@
 
 /* Set the names in <> of D that the type T for the tree N tells.  ARGS has
    those that are known.  */
-static void
+void
 infer (node_t n, type_t t, decl_t d, uint32_t *args)
 {
     const tree_t *x = N (n);
@@ -63,6 +63,15 @@ infer (node_t n, type_t t, decl_t d, uint32_t *args)
         }
         break;
 
+    case n_sign:
+    {
+        list_t sign = signof (t);
+
+        if (countof (sign) == countof (x->a))
+            each (a, x->a) infer (a, itemof (sign, i_a), d, args);
+        break;
+    }
+
     case n_tuple:
         if (y->kind == t_tuple && countof (y->args) == countof (x->a))
             each (a, x->a) infer (a, itemof (y->args, i_a), d, args);
@@ -98,6 +107,7 @@ isunknown (node_t n, decl_t d, const uint32_t *args)
         return isunknown (x->a, d, args);
 
     case n_tuple:
+    case n_sign:
         each (a, x->a) if (isunknown (a, d, args)) return true;
     }
 
@@ -158,7 +168,7 @@ explicit (struct fit *f, list_t from, uint32_t first, uint32_t pos)
 }
 
 /* Return the list of the arguments in <>, or fail if one is unknown.  */
-static list_t
+list_t
 allknown (struct fit *f, uint32_t pos)
 {
     uint32_t count = countof (D (f->d)->generics);
@@ -177,6 +187,64 @@ allknown (struct fit *f, uint32_t pos)
     return l;
 }
 
+void
+beginfit (struct fit *f, list_t explicit_, uint32_t pos)
+{
+    decl_t d = f->d;
+
+    if (countof (D (d)->generics) > mostnames)
+        fail (pos, "there are more than %d parameters in <>", mostnames);
+
+    for (uint32_t i = 0; f->self && i < D (d)->nimpl; i++)
+        f->args[i] = itemof (T (f->self)->args, i);
+
+    explicit (f, explicit_,
+              countof (explicit_) == countof (D (d)->generics) ? 0
+                                                               : D (d)->nimpl,
+              pos);
+}
+
+/* Return the tree fn(...) that a value for the parameter N has to be like, or
+   0.  ISITEM tells whether it can be a closure.  */
+static node_t
+signfor (node_t n, const struct fit *f, bool *isitem)
+{
+    const tree_t *x = N (n);
+
+    *isitem = false;
+
+    if (x->kind == n_sign)
+        return n;
+
+    if (x->kind == n_name && !x->c)
+        each (g, D (f->d)->generics) if (N (g)->a == x->a)
+            each (b, N (g)->b) if (N (b)->kind == n_sign)
+        {
+            *isitem = true;
+
+            return b;
+        }
+
+    return 0;
+}
+
+/* Return the function N for a parameter like the tree SIGN.  */
+static val_t
+fitfunction (struct fit *f, node_t n, node_t sign, bool isitem)
+{
+    list_t parts = N (sign)->a;
+    uint32_t types_[countof (parts)];
+
+    each (p, parts) types_[i_p] = typeof_ (p, f);
+
+    val_t v = function (n, listof (types_, countof (parts)), isitem);
+
+    /* It may tell more about the others, such as what it returns.  */
+    infer (sign, v.t, f->d, f->args);
+
+    return v;
+}
+
 /* Compute COUNT values for the trees of types TYPES, and write them to TO.
    Numbers without a type wait for the others.  */
 static void
@@ -188,10 +256,15 @@ fitall (struct fit *f, const node_t *types_, const node_t *values,
         {
             type_t t = late && to[i].t ? 0 : typeof_ (types_[i], f);
 
-            if (late ? to[i].t != 0 : !t && isopen (values[i]))
+            bool isitem;
+            node_t sign = signfor (types_[i], f, &isitem);
+            bool isfun = sign && isfunction (values[i]);
+
+            if (late ? to[i].t != 0 : !t && (isfun || isopen (values[i])))
                 continue;
 
-            to[i] = expr (values[i], t);
+            to[i] = isfun ? fitfunction (f, values[i], sign, isitem)
+                          : expr (values[i], t);
 
             if (!t)
                 infer (types_[i], to[i].t, f->d, f->args);
@@ -216,7 +289,21 @@ fitall (struct fit *f, const node_t *types_, const node_t *values,
 val_t
 make (type_t t, uint32_t variant, const val_t *v, uint32_t count, uint32_t pos)
 {
-    uint32_t l = temp (t, pos), dst = placeof (l), list = M->lists.n;
+    uint32_t l = temp (t, pos);
+
+    makein (l, variant, v, count, pos);
+
+    if (hasinv (t))
+        invariant (placeof (l), 1, pos);
+
+    return loadfrom (placeof (l), pos);
+}
+
+void
+makein (uint32_t l, uint32_t variant, const val_t *v, uint32_t count,
+        uint32_t pos)
+{
+    uint32_t dst = placeof (l), list = M->lists.n;
 
     push (&M->lists, count);
 
@@ -228,11 +315,6 @@ make (type_t t, uint32_t variant, const val_t *v, uint32_t count, uint32_t pos)
     s->op = variant;
     s->dst = dst;
     s->list = list;
-
-    if (hasinv (t))
-        invariant (placeof (l), 1, pos);
-
-    return loadfrom (placeof (l), pos);
 }
 
 /* Return variant I of the enum D, or the struct D, with the values in LIST.
@@ -432,9 +514,6 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
 
     memset (v, 0, sizeof v);
 
-    if (countof (D (d)->generics) > 32)
-        fail (pos, "there are more than 32 parameters in <>");
-
     if (countof (args) + first != count)
         fail (pos, "`%s` has %u parameters, and not %u", textof (D (d)->name),
               count - first, countof (args));
@@ -442,15 +521,8 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
     if (!D (d)->ispub && !sees (g->env.mod, D (d)->mod))
         fail (pos, "`%s` is private", declpath (d));
 
-    for (uint32_t i = 0; self && i < D (d)->nimpl; i++)
-        f.args[i] = itemof (T (self)->args, i);
-
     f.self = self;
-
-    if (countof (explicit_) == countof (D (d)->generics))
-        explicit (&f, explicit_, 0, pos);
-    else
-        explicit (&f, explicit_, D (d)->nimpl, pos);
+    beginfit (&f, explicit_, pos);
 
     if (itemof (x->d, 0))
         infer (itemof (x->d, 0), want, d, f.args);
@@ -633,8 +705,11 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
     sym_t rest = 0;
     node_t owner = 0;
 
+    if (iscall && !isnamed && (x->kind != n_name || findname (path)))
+        return callvalue (place (path), list, pos);
+
     if (x->kind != n_name)
-        fail (pos, "only functions can be called");
+        fail (pos, "this is not a struct");
 
     if (!x->c && !strcmp (textof (x->a), "Self") && g->env.self)
     {
@@ -700,12 +775,15 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
 
         decl_t f = methodof (t ? t : typenamed (0, d, 0), rest);
 
-        if (!f || !iscall || isnamed)
+        if (!f || isnamed)
             fail (x->pos, "`%s` has no function `%s`",
                   t ? typetext (t) : declpath (d), textof (rest));
 
         if (dropof (t ? t : typenamed (0, d, 0)) == f)
             fail (pos, "values are dropped at the end of their scope");
+
+        if (!iscall)
+            return funvalue (f, t, x->b, want, pos);
 
         return call (f, t, x->b, 0, list, want, pos);
     }
@@ -713,7 +791,14 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
     if (D (d)->kind == n_struct && (iscall || !countof (N (D (d)->node)->c)))
         return construct (d, -1, list, isnamed, x->b, want, pos);
 
-    if (D (d)->kind != n_fn || !iscall || isnamed)
+    if (iscall && !isnamed
+        && (D (d)->kind == n_const || D (d)->kind == n_static))
+        return callvalue (placeof (keep (expr (path, 0), pos)), list, pos);
+
+    if (D (d)->kind == n_fn && !iscall)
+        return funvalue (d, 0, x->b, want, pos);
+
+    if (D (d)->kind != n_fn || isnamed)
         fail (x->pos, "`%s` is not a value", declpath (d));
 
     if (N (D (d)->node)->ismacro)
@@ -756,6 +841,9 @@ callmethod (node_t n, type_t want)
         }
 
         const typeinfo_t *y = T (t);
+
+        if (y->kind == t_dyn)
+            return callobject (p, x->b, x->c, x->pos);
 
         /* What native types can do.  */
         if ((y->kind == t_slice || y->kind == t_array || y->kind == t_str)

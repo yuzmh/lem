@@ -9,7 +9,7 @@
 /* Functions.  */
 
 /* Begin the function I, whose result is a T.  */
-static struct gen *
+struct gen *
 begin (inst_t i, env_t e, type_t t)
 {
     struct gen *new = lend (sizeof *new);
@@ -34,9 +34,11 @@ begin (inst_t i, env_t e, type_t t)
 }
 
 /* Give all numbers without a type an end, now that all their uses are known. */
-static void
+void
 closetypes (void)
 {
+    closefuns ();
+
     for (uint32_t i = 0; i < M->locals.n; i++)
         M->locals.at[i].type
             = M->locals.at[i].type ? fixed (M->locals.at[i].type) : ty_unit;
@@ -100,7 +102,7 @@ makeglue (inst_t i)
         callinst (instof (dropof (t), t, x->args), &v, 1, 0);
     }
 
-    if (x->kind == t_struct || x->kind == t_tuple)
+    if (x->kind == t_struct || x->kind == t_tuple || x->kind == t_closure)
         each (f, x->fields) if (layout (f)->isdrop)
         {
             uint32_t at = stepto (target (), p_field, i_f, f);
@@ -183,6 +185,29 @@ generate (inst_t i)
     if (f->glue)
     {
         makeglue (i);
+        return;
+    }
+
+    if (f->calls)
+    {
+        /* The call checks what its function asks for.  */
+        uint32_t n = countof (f->params);
+        val_t v[n + 1];
+
+        begin (i, f->env, f->result);
+        g->granted = f_unsafe;
+
+        each (p, f->params) M->locals.at[addlocal (M, p, 0, 0)].isparam = true;
+
+        for (uint32_t k = 0; k < n; k++)
+        {
+            M->locals.at[k + 1].name = symof (print ("%u", k));
+            v[k] = loadfrom (placeof (k + 1), 0);
+        }
+
+        leavewith (callinst (f->calls, v, n, 0), 0);
+        closetypes ();
+        finish ();
         return;
     }
 

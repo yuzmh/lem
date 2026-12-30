@@ -9,18 +9,100 @@
 
 /* Constants.  */
 
-/* Return the address of these bytes.  */
-Constant *
-bytes (emitter_t &e, StringRef text, uint32_t align)
+/* Return the address of DATA.  */
+static Constant *
+global (emitter_t &e, Constant *data, uint32_t align)
 {
-    auto *data = ConstantDataArray::getString (e.c, text, false);
     auto *g = new GlobalVariable (e.m, data->getType (), true,
                                   GlobalValue::PrivateLinkage, data);
 
     g->setUnnamedAddr (GlobalValue::UnnamedAddr::Global);
-    g->setAlignment (Align (align));
+    g->setAlignment (Align (std::max (align, 1u)));
 
     return g;
+}
+
+/* Return the address of these bytes.  */
+Constant *
+bytes (emitter_t &e, StringRef text, uint32_t align)
+{
+    return global (e, ConstantDataArray::getString (e.c, text, false), align);
+}
+
+/* Return the address of a table of functions.  */
+static Constant *
+tableof (emitter_t &e, uint32_t i)
+{
+    const table_t *t = tables.at + i;
+    std::string name = std::string ("lem.table.") + typetext (t->type) + " as "
+                       + declpath (t->trait);
+
+    if (GlobalVariable *known = e.m.getGlobalVariable (name, true))
+        return known;
+
+    SmallVector<Constant *> all;
+
+    each (f, t->all)
+        all.push_back (f ? cast<Constant> (declare (e, f))
+                         : ConstantPointerNull::get (e.b.getPtrTy ()));
+
+    auto *type = ArrayType::get (e.b.getPtrTy (), all.size ());
+    auto *g = new GlobalVariable (e.m, type, true, GlobalValue::PrivateLinkage,
+                                  ConstantArray::get (type, all), name);
+
+    g->setUnnamedAddr (GlobalValue::UnnamedAddr::Global);
+
+    return g;
+}
+
+/* Return the T at AT with all that it leads to.  */
+static Constant *
+dataof (emitter_t &e, type_t t, const char *at)
+{
+    addrs_t addrs = {};
+    uint64_t size = layout (t)->size, done = 0;
+    SmallVector<Constant *> parts;
+    auto plain = [&] (uint64_t to)
+    {
+        if (to > done)
+            parts.push_back (ConstantDataArray::getString (
+                e.c, StringRef (at + done, to - done), false));
+    };
+
+    findaddrs (t, at, 0, &addrs);
+
+    if (!addrs.n)
+        return ConstantDataArray::getString (e.c, StringRef (at, size), false);
+
+    for (uint32_t i = 0; i < addrs.n; i++)
+    {
+        const addr_t *a = addrs.at + i;
+
+        plain (a->at);
+        done = a->at + 8;
+
+        if (a->fn)
+        {
+            parts.push_back (declare (e, a->fn));
+            continue;
+        }
+
+        parts.push_back (global (e, dataof (e, a->type, (const char *)a->to),
+                                 layout (a->type)->align));
+
+        if (a->table)
+        {
+            parts.push_back (ConstantExpr::getPtrToInt (tableof (e, a->table),
+                                                        e.b.getInt64Ty ()));
+            done += 8;
+        }
+    }
+
+    plain (size);
+    vecdrop (&addrs);
+
+    /* All parts are where they were, without gaps.  */
+    return ConstantStruct::getAnon (parts, true);
 }
 
 /* Statics of this size that repeat themselves are made when a program starts.
@@ -98,29 +180,14 @@ staticof (emitter_t &e, decl_t d)
     if (GlobalVariable *known = e.m.getGlobalVariable (name))
         return known;
 
-    type_t t = baseof (decls.at[d].type);
-    Constant *data;
-
-    if (types.at[t].kind == t_ref)
-    {
-        struct
-        {
-            const char *at;
-            uint64_t n;
-        } text;
-
-        memcpy (&text, x->at, sizeof text);
-        data = ConstantStruct::getAnon (
-            { bytes (e, StringRef (text.at, text.n), 1),
-              e.b.getInt64 (text.n) });
-    }
-    else
-        data = ConstantDataArray::getString (
-            e.c, StringRef ((const char *)x->at, x->size), false);
+    Constant *data
+        = dataof (e, decls.at[d].type, static_cast<const char *> (x->at));
 
     /* A large one that repeats a few bytes would be most of the program, so it
        gets them when this starts.  */
-    uint64_t period = x->size >= longest ? periodof (x) : 0;
+    uint64_t period = x->size >= longest && !layout (decls.at[d].type)->haslink
+                          ? periodof (x)
+                          : 0;
 
     if (period)
         data = ConstantAggregateZero::get (data->getType ());
@@ -154,9 +221,21 @@ constant (emitter_t &e, uint32_t i)
               e.b.getInt64 (lenof (x->a)) });
 
     case c_blob:
-        return bytes (
-            e, StringRef ((const char *)blobs.at[x->a].at, blobs.at[x->a].size),
+        return global (
+            e, dataof (e, t, static_cast<const char *> (blobs.at[x->a].at)),
             blobs.at[x->a].align);
+
+    case c_at:
+        return global (e,
+                       dataof (e, types.at[t].of,
+                               static_cast<const char *> (blobs.at[x->a].at)),
+                       blobs.at[x->a].align);
+
+    case c_fn:
+        return declare (e, x->a);
+
+    case c_table:
+        return ConstantExpr::getPtrToInt (tableof (e, x->a), e.b.getInt64Ty ());
 
     case c_static:
         return staticof (e, x->a);

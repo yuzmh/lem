@@ -19,9 +19,12 @@ constant (uint32_t b, type_t t)
     if (isempty (t))
         return (val_t){ 0, t };
 
-    if (T (baseof (t))->kind == t_ref)
+    const typeinfo_t *x = T (baseof (t));
+
+    M->haslinks |= layout (t)->haslink;
+
+    if (x->kind == t_ref && T (x->of)->kind == t_str)
     {
-        /* Only a text can be in a constant.  */
         struct
         {
             const char *at;
@@ -32,8 +35,16 @@ constant (uint32_t b, type_t t)
         c.kind = c_text;
         c.a = intern (text.at, text.n);
     }
-    else if (isscalar (t))
+    else if (isscalar (t) && x->kind != t_ref)
+    {
         memcpy (&c.bits, at, layout (t)->size);
+
+        if (x->kind == t_fn)
+        {
+            c.kind = c_fn;
+            c.a = c.bits;
+        }
+    }
     else
     {
         c.kind = c_blob;
@@ -86,6 +97,9 @@ named (node_t n, type_t want)
         type_t t = typeref (D (d)->type, false);
 
         constant_t c = { .type = t, .kind = c_static, .a = d };
+
+        M->haslinks |= layout (D (d)->type)->haslink;
+
         val_t v = { addconst (M, c), t };
 
         /* As a value it is read, and as a place it is this reference.  */
@@ -271,6 +285,13 @@ value (node_t n, type_t want)
     case n_method:
         return callmethod (n, want);
 
+    case n_closure:
+    {
+        type_t t = baseof (want);
+
+        return closure (n, T (t)->kind == t_fn ? T (t)->args : 0, pos);
+    }
+
     case n_macro:
         return macro (n, want);
 
@@ -288,6 +309,10 @@ value (node_t n, type_t want)
     case n_ref:
     {
         type_t of = want && T (want)->kind == t_ref ? T (want)->of : 0;
+
+        if (of && T (of)->kind == t_dyn)
+            of = 0;
+
         uint8_t kind = N (x->a)->kind;
         bool isnew = kind == n_array || kind == n_repeat || kind == n_int
                      || kind == n_float || kind == n_tuple || kind == n_new;

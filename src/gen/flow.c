@@ -539,6 +539,10 @@ leavewith (val_t v, uint32_t pos)
 {
     type_t t = M->locals.at[0].type;
 
+    /* The first result of a closure tells the type of all.  */
+    if (!t && v.t != ty_never)
+        t = M->locals.at[0].type = fixed (v.t);
+
     v = coerce (v, t, pos);
 
     decl_t d = F (g->inst)->decl;

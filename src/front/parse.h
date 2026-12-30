@@ -79,6 +79,9 @@ node_t readliteral (void);
 
 node_t readpattern (void);
 
+/* The same without `|`.  */
+node_t onepattern (void);
+
 /* Return values with commas between them, up to the token END.  */
 list_t readvalues (uint8_t end, const char *want);
 

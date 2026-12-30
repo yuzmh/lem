@@ -22,6 +22,7 @@ include (typeinfo_t *t, const typeinfo_t *x)
     t->iscopy &= x->iscopy;
     t->isdrop |= x->isdrop;
     t->hasref |= x->hasref;
+    t->haslink |= x->haslink;
     t->feats |= x->feats;
 
     if (x->align > t->align)
@@ -147,8 +148,8 @@ search (type_t t, nums_t *seen)
 {
     const typeinfo_t *x = layout (t);
 
-    if (x->hasref || x->borrows)
-        return x->hasref || x->borrows == 2;
+    if (x->hasref || x->borrows || x->kind == t_dyn)
+        return x->hasref || x->borrows != 1;
 
     for (uint32_t i = 0; i < seen->n; i++)
         if (seen->at[i] == t)
@@ -267,6 +268,9 @@ layout (type_t number)
     if (t->state == 2)
         return t;
 
+    if (t->state == 3)
+        fail (0, "nothing tells the types of the parameters of this closure");
+
     if (t->state == 1)
         fail (N (D (t->decl)->node)->pos, "`%s` contains itself; use a pointer",
               typetext (number));
@@ -294,6 +298,16 @@ layout (type_t number)
         t->align = 8;
         t->iscopy = t->kind == t_ptr || !t->ismut;
         t->hasref = t->kind == t_ref;
+        t->haslink = t->hasref;
+        break;
+
+    case t_fn:
+        t->size = t->align = 8;
+        t->haslink = true;
+        break;
+
+    case t_dyn:
+        t->iscopy = false;
         break;
 
     case t_array:
@@ -314,6 +328,7 @@ layout (type_t number)
         break;
 
     case t_tuple:
+    case t_closure:
         arrange (t, t->args, false);
         break;
 
@@ -388,7 +403,7 @@ isfat (type_t t)
 
     uint8_t kind = T (T (t)->of)->kind;
 
-    return kind == t_slice || kind == t_str;
+    return isunsized (kind);
 }
 
 bool
@@ -396,5 +411,5 @@ isscalar (type_t t)
 {
     uint8_t kind = T (baseof (t))->kind;
 
-    return kind >= t_bool && kind <= t_ptr;
+    return kind >= t_bool && kind <= t_fn;
 }

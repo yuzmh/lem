@@ -4,6 +4,7 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "lem.h"
+#include <string.h>
 
 uint32_t
 addlocal (mir_t *m, type_t t, sym_t name, uint32_t pos)
@@ -99,6 +100,174 @@ eachopnd (mir_t *m, stmt_t *s, void (*see) (mir_t *, opnd_t *, void *),
 
         see (m, &o, data);
         m->lists.at[s->list + i] = o;
+    }
+}
+
+type_t
+steptype (type_t t, proj_t x)
+{
+    const typeinfo_t *y = T (baseof (t));
+
+    return x.kind == p_deref || x.kind == p_index ? y->of
+           : y->kind == t_tuple ? itemof (y->args, x.a)
+                                : itemof (layout (baseof (t))->fields, x.a);
+}
+
+/* What constants lead to.  */
+
+void
+findaddrs (type_t t, const void *at, uint64_t base, addrs_t *addrs)
+{
+    const typeinfo_t *x = layout (t);
+    const char *from = at;
+
+    if (!x->haslink)
+        return;
+
+    switch (x->kind)
+    {
+    case t_ref:
+    {
+        const typeinfo_t *of = T (x->of);
+        addr_t l = { .at = base, .type = x->of };
+        uint64_t n = 0;
+
+        memcpy (&l.to, from, 8);
+
+        if (isfat (t))
+            memcpy (&n, from + 8, 8);
+
+        /* What is behind it has a size here.  */
+        if (of->kind == t_slice)
+            l.type = typearray (of->of, n);
+        else if (of->kind == t_str)
+            l.type = typearray (ty_u8, n);
+        else if (of->kind == t_dyn)
+        {
+            l.type = tables.at[n].type;
+            l.table = n;
+        }
+
+        layout (l.type);
+        push (addrs, l);
+        return;
+    }
+
+    case t_fn:
+    {
+        uint64_t i;
+
+        memcpy (&i, from, sizeof i);
+        push (addrs, (addr_t){ .at = base, .fn = i });
+        return;
+    }
+
+    case t_array:
+    {
+        uint64_t size = layout (x->of)->size;
+
+        for (uint64_t i = 0; i < x->value; i++)
+            findaddrs (x->of, from + i * size, base + i * size, addrs);
+        return;
+    }
+
+    case t_refine:
+        findaddrs (x->of, from, base, addrs);
+        return;
+
+    case t_enum:
+    {
+        uint32_t tag = 0;
+
+        memcpy (&tag, from, layout (tagof (t))->size);
+
+        each (n, x->numbers) if (n == tag)
+        {
+            uint32_t to = itemof (x->places, i_n);
+
+            findaddrs (itemof (x->fields, i_n), from + to, base + to, addrs);
+        }
+        return;
+    }
+    }
+
+    each (f, x->fields) findaddrs (f, from + itemof (x->places, i_f),
+                                   base + itemof (x->places, i_f), addrs);
+}
+
+/* Add the functions in the table number I to LIST.  */
+static void
+tablecallees (uint32_t i, nums_t *list)
+{
+    each (f, tables.at[i].all)
+    {
+        if (f)
+            push (list, f);
+    }
+}
+
+/* Add the functions in the T at AT to LIST.  */
+static void
+calleesin (type_t t, const void *at, nums_t *list)
+{
+    addrs_t addrs = { 0 };
+
+    findaddrs (t, at, 0, &addrs);
+
+    for (uint32_t i = 0; i < addrs.n; i++)
+    {
+        const addr_t *l = addrs.at + i;
+
+        if (l->fn)
+            push (list, l->fn);
+        else
+            calleesin (l->type, l->to, list);
+
+        if (l->table)
+            tablecallees (l->table, list);
+    }
+
+    vecdrop (&addrs);
+}
+
+static void
+calleesof (mir_t *m, opnd_t *o, void *data)
+{
+    nums_t *list = data;
+
+    if (kindof (*o) != v_const)
+        return;
+
+    const constant_t *c = m->constants.at + indexof (*o);
+
+    if (c->kind == c_fn)
+        push (list, c->a);
+    else if (c->kind == c_table)
+        tablecallees (c->a, list);
+    else if (c->kind == c_blob)
+        calleesin (c->type, blobs.at[c->a].at, list);
+    else if (c->kind == c_static || c->kind == c_at)
+        calleesin (T (c->type)->of,
+                   blobs.at[c->kind == c_at ? c->a : valueof (c->a)].at, list);
+}
+
+void
+callees (mir_t *m, nums_t *list)
+{
+    for (uint32_t k = 0; k < m->order.n; k++)
+    {
+        const block_t *b = m->blocks.at + m->order.at[k];
+
+        for (uint32_t j = 0; j < b->stmts.n; j++)
+        {
+            stmt_t *s = b->stmts.at + j;
+
+            if (s->fn)
+                push (list, s->fn);
+
+            if (m->haslinks)
+                eachopnd (m, s, calleesof, list);
+        }
     }
 }
 

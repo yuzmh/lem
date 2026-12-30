@@ -43,6 +43,8 @@ owneffects (inst_t i)
 
             if (s->fn)
                 all |= F (s->fn)->effects;
+            else if (s->kind == s_call)
+                all |= ef_all;
         }
     }
 
@@ -81,13 +83,22 @@ promises (inst_t i)
             const block_t *x = m->blocks.at + m->order.at[b];
 
             for (uint32_t j = 0; j < x->stmts.n; j++)
-                if (x->stmts.at[j].fn
-                    && F (x->stmts.at[j].fn)->effects & all[k].set)
+            {
+                const stmt_t *s = x->stmts.at + j;
+
+                if (!s->fn && s->kind == s_call)
                 {
-                    note (x->stmts.at[j].pos, "through this call of `%s`",
-                          F (x->stmts.at[j].fn)->name);
+                    note (s->pos, "through this call, whose function is only "
+                                  "known at run time");
                     return;
                 }
+
+                if (s->fn && F (s->fn)->effects & all[k].set)
+                {
+                    note (s->pos, "through this call of `%s`", F (s->fn)->name);
+                    return;
+                }
+            }
         }
 
         return;

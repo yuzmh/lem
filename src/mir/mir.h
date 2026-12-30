@@ -72,7 +72,10 @@ enum
     c_bits,
     c_text, /* A &str.  */
     c_blob,
-    c_static /* The address of a static.  */
+    c_static, /* The address of a static.  */
+    c_fn,     /* The function A.  */
+    c_table,  /* The address of the table A.  */
+    c_at      /* The address of the bytes A.  */
 };
 
 struct local
@@ -102,7 +105,8 @@ enum stmtkind
     s_make,   /* DST = the parts in LIST; OP is the variant.  */
     s_fill,   /* DST = an array of A */
     s_tag,    /* DST = the number of the variant in PLACE */
-    s_call,   /* DST = function INST (LIST) */
+    s_call,   /* DST = function INST (LIST).  Without INST it is the one in A,
+                 or if OP is 1, number A in the table of the first value.  */
     s_offset, /* DST = the pointer A plus B elements */
     s_check,  /* End the program unless A holds.  */
     s_bound,  /* End the program unless A < B.  */
@@ -170,6 +174,8 @@ struct block
 
 typedef struct block block_t;
 
+typedef vec (stmt_t) stmts_t;
+
 struct mir
 {
     vec (local_t) locals; /* 0 is the result, then the parameters.  */
@@ -180,6 +186,7 @@ struct mir
     nums_t lists;
     nums_t order; /* Reachable blocks, each after what dominates it.  */
     struct program *program; /* What eval.c runs.  */
+    bool haslinks;           /* Constants may have functions in them.  */
 };
 
 typedef struct mir mir_t;
@@ -190,7 +197,8 @@ enum effect
     ef_panic = 1,
     ef_alloc = 2,
     ef_write = 4, /* Change memory that is not its own.  */
-    ef_other = 8  /* Anything else, in a function of another language.  */
+    ef_other = 8, /* Anything else, in a function of another language.  */
+    ef_all = 15
 };
 
 enum
@@ -225,7 +233,10 @@ struct inst
     uint32_t unit;
     uint8_t state;
     uint8_t effects;
+    inst_t calls; /* It only checks what this function asks for.  */
     bool isextern, isinline;
+    bool isfun;    /* It is that of a closure.  */
+    bool istaken;  /* Something has its address.  */
     bool isused;   /* It runs in the program, and not only in lem.  */
     bool isshared; /* Other units call it.  */
 };
@@ -247,6 +258,40 @@ struct blob
 typedef struct blob blob_t;
 
 extern table (blob_t) blobs;
+
+/* The functions of a type for a trait, for objects.  */
+struct table
+{
+    type_t type;
+    decl_t trait;
+    list_t all; /* Functions, or 0 for those that no object has.  */
+};
+
+typedef struct table table_t;
+
+extern table (table_t) tables;
+
+/* An address in the bytes of a T, that of a value or of a function.  */
+struct addr
+{
+    uint64_t at;
+    type_t type; /* Of what is there, or 0 for a function.  */
+    const void *to;
+    uint32_t table; /* Of an object.  */
+    inst_t fn;
+};
+
+typedef struct addr addr_t;
+typedef vec (addr_t) addrs_t;
+
+/* Add all addresses in the T at AT, which begins at BASE, to LINKS.  */
+void findaddrs (type_t t, const void *at, uint64_t base, addrs_t *addrs);
+
+/* Add all functions that M calls or takes to LIST.  */
+void callees (mir_t *m, nums_t *list);
+
+/* Return the type that the step X from a T leads to.  */
+type_t steptype (type_t t, proj_t x);
 
 /* Return the function D for these types, with known parameters.  */
 inst_t instof (decl_t d, type_t self, list_t args);

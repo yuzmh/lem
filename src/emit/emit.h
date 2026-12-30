@@ -83,6 +83,15 @@ Value *memory (emitter_t &e, type_t t);
 /* Return the address N bytes behind AT.  */
 Value *offset (emitter_t &e, Value *at, uint64_t n);
 
+/* Return the type of a function with the first N types in LIST as parameters
+   and the result OF.  With ISOBJECT, the first is an object of known type.  */
+FunctionType *shapeof (emitter_t &e, list_t list, uint32_t n, type_t of,
+                       bool isobject);
+
+/* Return the attributes of its call that make small numbers wider.  */
+AttributeList extended (emitter_t &e, list_t list, uint32_t n, type_t of,
+                        bool isobject);
+
 /* Return the function I, which is declared if it is new.  */
 Function *declare (emitter_t &e, inst_t i);
 

@@ -141,6 +141,18 @@ checkargs (decl_t d, list_t args, uint32_t pos)
     {
         type_t t = itemof (args, i_g);
         sym_t rest;
+
+        /* A function of this kind.  */
+        if (N (b)->kind == n_sign)
+        {
+            type_t as = resolve (b, &e);
+
+            if (!iscallable (t, as))
+                fail (pos, "`%s` is no `%s`", typetext (t), typetext (as));
+
+            continue;
+        }
+
         decl_t trait = pathof (b, &e, &rest, NULL);
 
         if (!strcmp (textof (N (b)->a), "Copy") && !trait)
@@ -301,6 +313,29 @@ resolve (node_t n, const env_t *e)
         break;
     }
 
+    case n_sign:
+    {
+        uint32_t count = countof (x->a), parts[count];
+
+        for (uint32_t i = 0; i < count; i++)
+            parts[i] = resolve (itemof (x->a, i), e);
+
+        t = typefn (listof (parts, count));
+        break;
+    }
+
+    case n_dyn:
+    {
+        sym_t rest;
+        decl_t d = pathof (x->a, e, &rest, NULL);
+
+        if (!d || rest || D (d)->kind != n_trait)
+            fail (x->pos, "this is not a trait");
+
+        t = typedyn (d);
+        break;
+    }
+
     default:
         fail (x->pos, "a type is expected");
     }
@@ -337,7 +372,7 @@ partsof (type_t t)
     }
 
     for (uint32_t i = 0; i < n; i++)
-        if (T (parts[i])->kind == t_slice || T (parts[i])->kind == t_str)
+        if (isunsized (T (parts[i])->kind))
             fail (N (itemof (x->c, i))->pos, "a field needs a known size");
 
     return listof (parts, n);
