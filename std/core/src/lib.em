@@ -3,7 +3,7 @@
 // The compiler knows none of these names. Attributes tell it what they are for, so another cask
 // can take the place of this one: write `core = ../mine` under `[depend]`.
 
-pub use check::todo;
+pub use check::{matches, todo};
 pub use clone::{Clone, Copy, Default};
 pub use fmt::{write, writeln, Debug, Write};
 pub use hash::{mix, Hash};

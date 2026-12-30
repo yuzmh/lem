@@ -78,6 +78,36 @@ ismutable (uint32_t place)
     return ismut;
 }
 
+/* Give all places without steps the types of their locals.  */
+static void
+retype (void)
+{
+    for (uint32_t i = 1; i < M->places.n; i++)
+        if (!M->places.at[i].n)
+            M->places.at[i].type = M->locals.at[M->places.at[i].local].type;
+}
+
+/* Make X, a part of a slice, one that can change.  */
+static void
+slicemut (const struct indexed *x, uint32_t pos)
+{
+    needsmut (x->object, pos);
+    guard (x->object, true, pos);
+
+    for (uint32_t i = x->first; i < x->last; i++)
+    {
+        stmt_t *s = M->blocks.at[x->block].stmts.at + i;
+        local_t *l = M->locals.at + M->places.at[s->dst].local;
+
+        if (s->kind == s_ref)
+            s->op = 1;
+
+        l->type = typeref (T (l->type)->of, true);
+    }
+
+    retype ();
+}
+
 /* Make PLACE, which a call of `index` led to, one of `indexmut`, as it has to
    change.  Nothing has used it yet.  */
 static void
@@ -89,6 +119,14 @@ changeable (uint32_t place, uint32_t pos)
 
         if (x.local != M->places.at[place].local)
             continue;
+
+        g->indexed.at[k].local = 0;
+
+        if (!x.fn)
+        {
+            slicemut (&x, pos);
+            return;
+        }
 
         type_t self = F (x.fn)->self;
         decl_t d = methodfor (self, r_change);
@@ -142,12 +180,7 @@ changeable (uint32_t place, uint32_t pos)
         }
 
         M->locals.at[x.local].type = F (fn)->result;
-
-        for (uint32_t i = 1; i < M->places.n; i++)
-            if (!M->places.at[i].n)
-                M->places.at[i].type = M->locals.at[M->places.at[i].local].type;
-
-        g->indexed.at[k].local = 0;
+        retype ();
         return;
     }
 }
@@ -196,7 +229,7 @@ indexed (uint32_t place, type_t t, node_t n, uint32_t pos)
     inst_t fn = s ? s->fn : 0;
     uint32_t l = keep (v, pos);
 
-    push (&g->indexed, (struct indexed){ l, block, first, place, fn });
+    push (&g->indexed, (struct indexed){ l, block, first, place, fn, 0 });
 
     return deref (placeof (l));
 }
@@ -245,13 +278,14 @@ element (uint32_t place, node_t n, uint32_t pos)
 
         val_t high = hold (exprto (N (n)->b, ty_usize), pos);
         val_t len = lengthof (place, pos);
-        bool ismut = ismutable (place);
 
         ensurethat (operate (o_le, low, high, ty_bool, pos), y_bound, pos);
         ensurethat (operate (o_le, high, len, ty_bool, pos), y_bound, pos);
 
-        val_t all = coerce (refto (place, ismut, pos),
-                            typeref (typeslice (of), ismut), pos);
+        /* It is one to read, until something needs it to change.  */
+        uint32_t block = g->cur, first = M->blocks.at[block].stmts.n;
+        val_t all = coerce (refto (place, false, pos),
+                            typeref (typeslice (of), false), pos);
         uint32_t l = temp (all.t, pos), dst = placeof (l);
         uint32_t list = M->lists.n;
 
@@ -264,6 +298,8 @@ element (uint32_t place, node_t n, uint32_t pos)
         s->a = all.o;
         s->b = low.o;
         s->list = list;
+        push (&g->indexed, (struct indexed){ l, block, first, place, 0,
+                                             M->blocks.at[block].stmts.n });
 
         return deref (placeof (l));
     }

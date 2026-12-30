@@ -1,4 +1,4 @@
-use alloc::{list, vec, Vec};
+use alloc::{list, Vec};
 use counted::Counted;
 
 #[test]
@@ -37,7 +37,7 @@ fn puts_and_takes_in_the_middle() {
 
 #[test]
 fn keeps_what_fits() {
-    let mut v = Vec::<i32>::from(0..10);
+    let mut v = Vec::from(0..10);
 
     v.retain(|x| *x % 3 == 0);
     same!(v, list!(0, 3, 6, 9));
@@ -91,7 +91,7 @@ fn moves_values_out() {
     }
 
     same!(n, 5);
-    same!(core::iter::sum::<vec::Each<i32>, i32>(list!(1, 2, 3).each()), 6);
+    same!(core::iter::sum(list!(1, 2, 3).each()), 6);
 }
 
 #[test]

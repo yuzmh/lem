@@ -367,8 +367,18 @@ hasself (node_t n)
     return false;
 }
 
-/* Return whether all functions of TRAIT take `&self`, and have no other Self.
- */
+/* Return whether N is `&Self`.  */
+static bool
+isselfref (node_t n)
+{
+    const tree_t *x = N (n);
+
+    return x->kind == n_ref && !x->op && N (x->a)->kind == n_name
+           && !N (x->a)->c && !strcmp (textof (N (x->a)->a), "Self");
+}
+
+/* Return whether all functions of TRAIT take `&self`, and other values only as
+   `&Self`.  */
 static bool
 onlyreads (decl_t trait)
 {
@@ -384,7 +394,7 @@ onlyreads (decl_t trait)
             return false;
 
         each (p, params)
-            if (i_p && hasself (N (p)->b))
+            if (i_p && hasself (N (p)->b) && !isselfref (N (p)->b))
                 return false;
     }
 
@@ -409,4 +419,27 @@ implements (type_t t, decl_t trait)
 
     return (key && mapget (&impls, both (trait, key)))
            || findmany (&impls, trait, t, true);
+}
+
+type_t
+givenby (type_t t)
+{
+    const typeinfo_t *x = T (t);
+
+    if (x->kind == t_gen || x->kind == t_range)
+        return x->of;
+
+    if (x->kind == t_ref
+        && (T (x->of)->kind == t_slice || T (x->of)->kind == t_array))
+        return typeref (T (x->of)->of, x->ismut);
+
+    decl_t d = methodfor (t, r_next);
+
+    if (!d)
+        return 0;
+
+    /* It returns an enum whose first type is that of the value.  */
+    type_t given = F (instof (d, t, T (baseof (t))->args))->result;
+
+    return itemof (T (given)->args, 0);
 }

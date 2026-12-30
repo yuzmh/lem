@@ -197,6 +197,12 @@ bool iscallable (type_t t, type_t as);
 /* Return whether T has an impl of TRAIT.  */
 bool implements (type_t t, decl_t trait);
 
+/* Return what a loop over a T gives, or 0 if there is none.  */
+type_t givenby (type_t t);
+
+/* Return whether B is the bound `gen<X>`.  */
+bool isgenbound (node_t b);
+
 /* Fail if there is an attribute in ATTRS that has no meaning for the tree N, or
    for a file if this is 0.  */
 void checkattrs (list_t attrs, node_t n);

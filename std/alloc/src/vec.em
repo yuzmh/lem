@@ -39,7 +39,7 @@ impl Vec<T> {
     }
 
     // All values of a generator, or of what else `for` can go through.
-    pub fn from<G>(all: G) -> Self {
+    pub fn from<G: gen<T>>(all: G) -> Self {
         let mut v = Self::new();
 
         for x in all {

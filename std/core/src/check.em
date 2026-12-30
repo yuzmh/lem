@@ -56,3 +56,13 @@ pub macro dbg(x: Expr) -> Expr {
 pub macro todo() -> Expr {
     quote { panic!() }
 }
+
+// Whether a value fits a pattern: `matches!(x, Some(1) | None)`.
+pub macro matches(x: Expr, pattern: Expr) -> Expr {
+    quote {
+        match $x {
+            $pattern => true,
+            _ => false,
+        }
+    }
+}

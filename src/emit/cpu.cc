@@ -117,7 +117,9 @@ assembly (emitter_t &e, const stmt_t *s)
             text += *c == '$' ? "$$" : std::string (1, *c);
 
     auto add = [&] (const std::string &what)
-    { how += (how.empty () ? "" : ",") + what; };
+    {
+        how += (how.empty () ? "" : ",") + what;
+    };
 
     /* Return the register NAME for a T, or the letter for any of them.  */
     auto reg = [&] (sym_t name, Type *t) -> std::string
@@ -127,10 +129,10 @@ assembly (emitter_t &e, const stmt_t *s)
         if (strcmp (textof (name), "any"))
             return "{" + std::string (textof (name)) + "}";
 
-        return !t->isFloatingPointTy ()          ? "r"
-               : to.isX86 ()                     ? "x"
-               : to.isAArch64 () || to.isARM ()  ? "w"
-                                                 : "f";
+        return !t->isFloatingPointTy ()         ? "r"
+               : to.isX86 ()                    ? "x"
+               : to.isAArch64 () || to.isARM () ? "w"
+                                                : "f";
     };
 
     for (uint32_t i = 0; i < x->out.n; i++)

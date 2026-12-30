@@ -116,6 +116,11 @@ coerce (val_t v, type_t want, uint32_t pos)
     if (to->kind == t_fn && tofn (&v, want, pos))
         return v;
 
+    if (from->kind == t_gen && to->kind == t_gen)
+        fail (pos, "each generator has a type of its own; write `<G: %s>` and "
+                   "use `G` for the parameter",
+              typetext (want));
+
     fail (pos, "expected `%s`, but this is `%s`", typetext (want),
           typetext (v.t));
 }
@@ -171,6 +176,18 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
 
     a = coerce (a, baseof (a.t), pos);
     b = coerce (b, baseof (b.t), pos);
+
+    /* What is behind two references is compared, and not where they lead to. */
+    while ((iscompare || op == o_cmp) && T (a.t)->kind == t_ref
+           && T (b.t)->kind == t_ref && !isunsized (T (T (a.t)->of)->kind)
+           && !isunsized (T (T (b.t)->of)->kind) && layout (T (a.t)->of)->iscopy
+           && layout (T (b.t)->of)->iscopy)
+    {
+        a = loadfrom (deref (placeof (keep (a, pos))), pos);
+        b = loadfrom (deref (placeof (keep (b, pos))), pos);
+        a = coerce (a, baseof (a.t), pos);
+        b = coerce (b, baseof (b.t), pos);
+    }
 
     if (op == o_shl || op == o_shr)
         a.t = fixed (a.t);

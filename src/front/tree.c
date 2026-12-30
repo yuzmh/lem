@@ -88,6 +88,31 @@ struct copier
     void *data;
 };
 
+static node_t aspattern (node_t n);
+
+/* Return the trees in L as patterns.  */
+static list_t
+patterns (list_t l)
+{
+    nums_t all = { 0 };
+
+    each (y, l)
+        push (&all, aspattern (y));
+
+    l = listof (all.at, all.n);
+    vecdrop (&all);
+
+    return l;
+}
+
+bool
+iswild (node_t n)
+{
+    const tree_t *x = N (n);
+
+    return n && x->kind == n_name && !x->c && !strcmp (textof (x->a), "_");
+}
+
 /* Return N, which stands where a pattern is, as one.  */
 static node_t
 aspattern (node_t n)
@@ -97,6 +122,9 @@ aspattern (node_t n)
     if (!n)
         return 0;
 
+    if (iswild (n))
+        return addnode (n_any, 0, x->pos, 0, 0, 0, 0);
+
     if (x->kind == n_name)
     {
         if (x->c || x->b)
@@ -105,15 +133,28 @@ aspattern (node_t n)
         return addnode (n_bind, 0, x->pos, x->a, 0, 0, x->mark);
     }
 
+    if (x->kind == n_call)
+        return addnode (n_part, 0, x->pos, x->a, patterns (x->b), 0, 0);
+
+    if (x->kind == n_tuple)
+        return addnode (n_tuple, 0, x->pos, patterns (x->a), 0, 0, 0);
+
     if (x->kind == n_items)
+        return addnode (n_items, 0, x->pos, patterns (x->a), 0, 0, 0);
+
+    if (x->kind == n_bin && x->op == o_or)
     {
-        nums_t all = { 0 };
+        node_t both[] = { aspattern (x->a), aspattern (x->b) };
 
-        each (y, x->a)
-            push (&all, aspattern (y));
+        return addnode (n_alt, 0, x->pos, listof (both, 2), 0, 0, 0);
+    }
 
-        n = addnode (n_items, 0, x->pos, listof (all.at, all.n), 0, 0, 0);
-        vecdrop (&all);
+    if (x->kind == n_new)
+    {
+        each (y, x->b)
+            N (y)->b = aspattern (N (y)->b);
+
+        return addnode (n_fields, 0, x->pos, x->a, x->b, 0, 0);
     }
 
     return n;

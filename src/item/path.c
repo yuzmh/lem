@@ -185,6 +185,15 @@ argument (node_t n, node_t g, const env_t *e)
     return typevalue (numberof (n, of, e), of);
 }
 
+bool
+isgenbound (node_t b)
+{
+    const tree_t *x = N (b);
+
+    return x->kind == n_name && !x->c && !strcmp (textof (x->a), "gen")
+           && countof (x->b) == 1;
+}
+
 void
 checkargs (decl_t d, list_t args, uint32_t pos)
 {
@@ -207,14 +216,12 @@ checkargs (decl_t d, list_t args, uint32_t pos)
                 continue;
             }
 
-            /* A generator that gives this.  */
-            if (N (b)->kind == n_name && !N (b)->c
-                && !strcmp (textof (N (b)->a), "gen")
-                && countof (N (b)->b) == 1)
+            /* A loop over it gives this.  */
+            if (isgenbound (b))
             {
                 type_t as = resolve (b, &e);
 
-                if (T (t)->kind != t_gen || T (t)->of != T (as)->of)
+                if (givenby (t) != T (as)->of)
                     fail (pos, "`%s` is no `%s`", typetext (t), typetext (as));
 
                 continue;

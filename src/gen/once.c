@@ -280,7 +280,8 @@ path (node_t n, int count)
     node_t owner = 0;
 
     each (a, x->b)
-        type (a);
+        if (!iswild (a))
+            type (a);
 
     if (variable (n) || (!x->c && isgiven (x->a, o.d)))
         return;

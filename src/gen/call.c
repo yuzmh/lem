@@ -8,6 +8,16 @@
 
 /* Calls.  */
 
+/* Set the names in <> of D that the type T tells, which fits the bounds BOUNDS:
+   `G: gen<T>` tells what T is.  */
+static void
+inferbounds (list_t bounds, type_t t, decl_t d, uint32_t *args)
+{
+    each (b, bounds)
+        if (isgenbound (b))
+            infer (itemof (N (b)->b, 0), givenby (t), d, args);
+}
+
 /* Set the names in <> of D that the type T for the tree N tells.  ARGS has
    those that are known.  */
 void
@@ -31,7 +41,10 @@ infer (node_t n, type_t t, decl_t d, uint32_t *args)
                 if (N (p)->a == x->a)
                 {
                     if (!args[i_p])
+                    {
                         args[i_p] = fixed (t);
+                        inferbounds (N (p)->b, args[i_p], d, args);
+                    }
 
                     return;
                 }
@@ -154,6 +167,10 @@ explicit (struct fit *f, list_t from, uint32_t first, uint32_t pos)
     each (a, from)
     {
         node_t p = itemof (D (f->d)->generics, first + i_a);
+
+        /* The arguments have to tell this one.  */
+        if (iswild (a))
+            continue;
 
         if (N (p)->c)
         {

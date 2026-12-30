@@ -40,7 +40,8 @@ struct indexed
     uint32_t local;        /* It has the result.  */
     uint32_t block, first; /* The first statement of the call.  */
     uint32_t object;
-    inst_t fn;
+    inst_t fn;     /* Or 0 for a part of a slice.  */
+    uint32_t last; /* Of a slice: behind its last statement.  */
 };
 
 struct gen

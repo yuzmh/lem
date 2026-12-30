@@ -309,6 +309,9 @@ node_t copytree (node_t n, uint32_t mark, node_t (*splice) (node_t, void *),
 /* Return the trees that N is made of, if it is not one, or only N.  */
 list_t partsoftree (node_t n);
 
+/* Return whether N is `_`.  */
+bool iswild (node_t n);
+
 #ifdef __cplusplus
 }
 #endif

@@ -7,9 +7,9 @@ fn upto(n: u32) -> gen<u32> {
 #[test]
 fn mapping_and_filtering() {
     let tens = iter::map(upto(6), |x: u32| x * 10);
-    let large = iter::filter(tens, |x: u32| x > 20);
+    let large = iter::filter(tens, |x: &u32| *x > 20);
 
-    same!(120u32, iter::sum(large));
+    same!(iter::sum(large), 120);
 }
 
 #[test]
@@ -45,4 +45,13 @@ fn collecting_stops_when_full() {
     let mut none: [u32; 0] = [];
 
     same!(iter::collect(upto(2), &mut none), 0);
+}
+
+#[test]
+fn numbers_and_parts() {
+    let mut all = [(0usize, 0u32); 3];
+
+    same!(iter::collect(iter::number(iter::skip(upto(9), 6)), &mut all), 3);
+    same!(all, [(0, 6), (1, 7), (2, 8)]);
+    same!(iter::sum(iter::chain(iter::take(upto(9), 3), 10..12u32)), 24);
 }
