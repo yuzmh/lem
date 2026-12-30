@@ -106,7 +106,7 @@ extern "C" {
     fn process() -> i32;
 }
 
-#[when(has(sse2))]
+#[when(arch == "x86_64")]
 #[target(avx2, fma)]
 fn fast(a: u32) -> u32 {
     a + 1
@@ -121,7 +121,7 @@ fn names() {
                 > 0
     );
 
-    #[when(has(avx2))]
+    #[when(arch == "x86_64" && has(avx2))]
     assert!(
         #[unsafe(asm)]
         fast(1)

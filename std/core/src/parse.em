@@ -287,10 +287,12 @@ fn exact(digits: u64, power: i32, mantissa: u32) -> Option<u64> {
             ten = ten * 10.0;
         }
 
+        // By halves, as processors of 32 bits convert no number of 64.
+        let whole = (digits >> 32) as u32 as f64 * 4294967296.0 + digits as u32 as f64;
         let x = if power < 0 {
-            digits as f64 / ten
+            whole / ten
         } else {
-            digits as f64 * ten
+            whole * ten
         };
 
         return Some(bits::<u64>(x));
@@ -303,9 +305,9 @@ fn exact(digits: u64, power: i32, mantissa: u32) -> Option<u64> {
     }
 
     let x = if power < 0 {
-        digits as f32 / ten
+        digits as u32 as f32 / ten
     } else {
-        digits as f32 * ten
+        digits as u32 as f32 * ten
     };
 
     Some(bits::<u32>(x) as u64)

@@ -138,19 +138,19 @@ fn lines() -> u32 {
     13
 }
 
-#[when(test && !has(avx512f))]
-fn small() -> bool {
+#[when(arch == "x86_64" && has(avx512f))]
+fn wide() -> bool {
     true
 }
 
-#[when(!test || has(avx512f))]
-fn small() -> bool {
+#[when(!(arch == "x86_64" && has(avx512f)))]
+fn wide() -> bool {
     false
 }
 
 #[test]
 fn chosen() {
-    assert!(lines() == 10 && (small() || true));
+    assert!(lines() == 10 && (wide() || true));
 }
 ```
 
