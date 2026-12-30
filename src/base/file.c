@@ -87,7 +87,8 @@ writeall (const char *path, const void *bytes, size_t size)
     return good;
 }
 
-uint32_t
+/* Return the number of a new file with this text.  */
+static uint32_t
 filetext (const char *path, const char *text, size_t size)
 {
     file_t *last = files.at + files.n - 1;

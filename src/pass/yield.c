@@ -107,9 +107,9 @@ saved (mir_t *m)
         }
     }
 
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (n, m)
     {
-        const block_t *b = m->blocks.at + m->order.at[k];
+        const block_t *b = m->blocks.at + n;
 
         if (b->end == e_yield && !b->isfirst)
             for (int e = 0; e < 2; e++)
@@ -147,9 +147,9 @@ layoutgen (uint32_t i, list_t *fields)
     x->nlocals = m->locals.n;
     x->fields = zeros (m->locals.n, sizeof *x->fields);
 
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (number, m)
     {
-        block_t *b = m->blocks.at + m->order.at[k];
+        block_t *b = m->blocks.at + number;
 
         if (b->end == e_yield && !b->isfirst)
             b->state = ++count;

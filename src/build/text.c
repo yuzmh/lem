@@ -55,14 +55,12 @@ texts (bytes_t *data, inst_t i)
 
     push (&ends, 0);
 
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (number, m)
     {
-        const block_t *b = m->blocks.at + m->order.at[k];
+        const block_t *b = m->blocks.at + number;
 
-        for (uint32_t j = 0; j < b->stmts.n; j++)
+        eachstmt (s, b)
         {
-            const stmt_t *s = b->stmts.at + j;
-
             if (s->check != x_checked)
                 continue;
 

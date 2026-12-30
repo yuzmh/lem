@@ -73,8 +73,9 @@ isasked (const typeinfo_t *t, const char *name, const char *arg)
     node_t a = attrof (D (t->decl)->attrs, name);
 
     if (a)
-        each (x, N (a)->b) if (N (x)->kind == n_name
-                               && !strcmp (textof (N (x)->a), arg)) return true;
+        each (x, N (a)->b)
+            if (N (x)->kind == n_name && !strcmp (textof (N (x)->a), arg))
+                return true;
 
     return false;
 }
@@ -154,7 +155,9 @@ sparein (type_t t, uint64_t need, niche_t *s, uint64_t *at)
 
         uint32_t most = 0;
 
-        each (n, x->numbers) if (n > most) most = n;
+        each (n, x->numbers)
+            if (n > most)
+                most = n;
 
         type_t tag = tagof (t);
 
@@ -169,12 +172,13 @@ sparein (type_t t, uint64_t need, niche_t *s, uint64_t *at)
     case t_tuple:
     case t_closure:
     case t_range:
-        each (f, x->fields) if (sparein (f, need, s, at))
-        {
-            *at += itemof (x->places, i_f);
+        each (f, x->fields)
+            if (sparein (f, need, s, at))
+            {
+                *at += itemof (x->places, i_f);
 
-            return true;
-        }
+                return true;
+            }
     }
 
     return false;
@@ -208,11 +212,14 @@ arrangeniche (typeinfo_t *t, list_t parts, uint64_t size)
     niche_t s;
     uint64_t at;
 
-    each (p, parts) if (reach (T (p)) > reach (T (itemof (parts, big)))) big
-        = i_p;
+    each (p, parts)
+        if (reach (T (p)) > reach (T (itemof (parts, big))))
+            big = i_p;
 
     /* Other numbers than 0, 1, 2 would need a table.  */
-    each (x, t->numbers) if (n > 2 && x != i_x) return false;
+    each (x, t->numbers)
+        if (n > 2 && x != i_x)
+            return false;
 
     const typeinfo_t *most = T (itemof (parts, big));
 
@@ -450,7 +457,9 @@ search (type_t t, nums_t *seen)
         || x->kind == t_refine)
         return search (x->of, seen);
 
-    each (f, x->fields) if (search (f, seen)) return true;
+    each (f, x->fields)
+        if (search (f, seen))
+            return true;
 
     return false;
 }
@@ -730,7 +739,9 @@ tagof (type_t t)
         return ty_u32;
     }
 
-    each (x, T (t)->numbers) if (x > most) most = x;
+    each (x, T (t)->numbers)
+        if (x > most)
+            most = x;
 
     return most < 256 ? ty_u8 : most < 65536 ? ty_u16 : ty_u32;
 }

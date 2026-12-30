@@ -81,15 +81,16 @@ named (node_t n, type_t want)
         return loadfrom (placeof (l), x->pos);
 
     if (!x->c)
-        each (y, g->env.names) if (N (y)->a == x->a && g->env.args)
-        {
-            const typeinfo_t *t = T (itemof (g->env.args, i_y));
+        each (y, g->env.names)
+            if (N (y)->a == x->a && g->env.args)
+            {
+                const typeinfo_t *t = T (itemof (g->env.args, i_y));
 
-            if (t->kind != t_value)
-                fail (x->pos, "`%s` is a type", textof (x->a));
+                if (t->kind != t_value)
+                    fail (x->pos, "`%s` is a type", textof (x->a));
 
-            return number (t->of, t->value);
-        }
+                return number (t->of, t->value);
+            }
 
     sym_t rest = 0;
     decl_t d = pathof (n, &g->env, &rest, NULL);
@@ -281,7 +282,9 @@ isfixed (node_t n)
         return false;
     }
 
-    each (y, parts) if (!isfixed (y)) return false;
+    each (y, parts)
+        if (!isfixed (y))
+            return false;
 
     return true;
 }
@@ -475,11 +478,12 @@ value (node_t n, type_t want)
         bool isknown = false;
 
         if (y->kind == n_name && !y->c)
-            each (p, g->env.names) if (N (p)->a == y->a && g->env.args)
-            {
-                n_ = T (itemof (g->env.args, i_p))->value;
-                isknown = true;
-            }
+            each (p, g->env.names)
+                if (N (p)->a == y->a && g->env.args)
+                {
+                    n_ = T (itemof (g->env.args, i_p))->value;
+                    isknown = true;
+                }
 
         if (!isknown)
             n_ = numberof (x->b, ty_usize, &g->env);

@@ -317,9 +317,9 @@ ssa (mir_t *m)
         v.since[i] = l->isparam;
     }
 
-    for (uint32_t i = 0; i < m->order.n; i++)
+    eachblock (number, m)
     {
-        const block_t *b = m->blocks.at + m->order.at[i];
+        const block_t *b = m->blocks.at + number;
 
         for (uint32_t k = 0; k < b->stmts.n; k++)
         {
@@ -338,9 +338,9 @@ ssa (mir_t *m)
 
     /* First each statement sets a new value, and then all find the values that
        they read.  */
-    for (uint32_t i = 0; i < m->order.n; i++)
+    eachblock (number, m)
     {
-        block_t *b = m->blocks.at + m->order.at[i];
+        block_t *b = m->blocks.at + number;
 
         for (uint32_t k = 0; k < b->stmts.n; k++)
         {
@@ -353,21 +353,18 @@ ssa (mir_t *m)
             uint32_t x = newvalue (&v, l);
 
             b->stmts.at[k].dst = addplace (m, x);
-            *mapat (&v.last, pair (m->order.at[i], l)) = x;
+            *mapat (&v.last, pair (number, l)) = x;
         }
     }
 
-    for (uint32_t i = 0; i < m->order.n; i++)
+    eachblock (number, m)
     {
-        uint32_t number = m->order.at[i];
         block_t *b = m->blocks.at + number;
 
         v.block = number;
 
-        for (uint32_t k = 0; k < b->stmts.n; k++)
+        eachstmt (s, b)
         {
-            stmt_t *s = b->stmts.at + k;
-
             eachopnd (m, s, renameopnd, &v);
 
             if (s->place)
@@ -393,14 +390,12 @@ ssa (mir_t *m)
     joinphis (&v);
 
     /* Copies need no statement.  */
-    for (uint32_t i = 0; i < m->order.n; i++)
+    eachblock (number, m)
     {
-        block_t *b = m->blocks.at + m->order.at[i];
+        block_t *b = m->blocks.at + number;
 
-        for (uint32_t k = 0; k < b->stmts.n; k++)
+        eachstmt (s, b)
         {
-            stmt_t *s = b->stmts.at + k;
-
             if (s->kind != s_use || m->places.at[s->dst].n)
                 continue;
 
@@ -432,9 +427,8 @@ ssa (mir_t *m)
             first[v.phis.at[k].block] = k + 1;
         }
 
-    for (uint32_t i = 0; i < m->order.n; i++)
+    eachblock (number, m)
     {
-        uint32_t number = m->order.at[i];
         block_t *b = m->blocks.at + number;
         uint32_t n = 0;
 

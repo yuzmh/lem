@@ -23,9 +23,6 @@ decl_t rootof (decl_t mod);
 /* Return whether NAME is an attribute of LEM.  */
 bool isattr (sym_t name);
 
-/* The names of macros end with this, so that a trait can have the same.  */
-sym_t macroname (sym_t name);
-
 /* Add the functions of the impl N in MOD.  */
 void addimpl (decl_t mod, node_t n);
 

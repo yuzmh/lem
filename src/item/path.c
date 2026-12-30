@@ -108,7 +108,8 @@ pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
         bool isname = typeby (before->a) || !strcmp (textof (before->a), "Self")
                       || !strcmp (textof (before->a), "atomic");
 
-        each (g, e->names) isname |= N (g)->a == before->a;
+        each (g, e->names)
+            isname |= N (g)->a == before->a;
 
         if (!d && !isname)
             d = member (rootof (mod), before->a, mod, before->pos);
@@ -163,15 +164,16 @@ argument (node_t n, node_t g, const env_t *e)
 
     /* A name may be that of a parameter around this.  */
     if (x->kind == n_name && !x->c)
-        each (y, e->names) if (N (y)->a == x->a)
-        {
-            type_t t = itemof (e->args, i_y);
+        each (y, e->names)
+            if (N (y)->a == x->a)
+            {
+                type_t t = itemof (e->args, i_y);
 
-            if (T (t)->kind != t_value)
-                fail (x->pos, "a number is expected");
+                if (T (t)->kind != t_value)
+                    fail (x->pos, "a number is expected");
 
-            return t;
-        }
+                return t;
+            }
 
     type_t of = resolve (N (g)->c, e);
 
@@ -183,51 +185,54 @@ checkargs (decl_t d, list_t args, uint32_t pos)
 {
     env_t e = envof (d, 0, args);
 
-    each (g, D (d)->generics) each (b, N (g)->b)
-    {
-        type_t t = itemof (args, i_g);
-        sym_t rest;
-
-        /* A function of this kind.  */
-        if (N (b)->kind == n_sign)
+    each (g, D (d)->generics)
+        each (b, N (g)->b)
         {
-            type_t as = resolve (b, &e);
+            type_t t = itemof (args, i_g);
+            sym_t rest;
 
-            if (!iscallable (t, as))
-                fail (pos, "`%s` is no `%s`", typetext (t), typetext (as));
+            /* A function of this kind.  */
+            if (N (b)->kind == n_sign)
+            {
+                type_t as = resolve (b, &e);
 
-            continue;
+                if (!iscallable (t, as))
+                    fail (pos, "`%s` is no `%s`", typetext (t), typetext (as));
+
+                continue;
+            }
+
+            /* A generator that gives this.  */
+            if (N (b)->kind == n_name && !N (b)->c
+                && !strcmp (textof (N (b)->a), "gen")
+                && countof (N (b)->b) == 1)
+            {
+                type_t as = resolve (b, &e);
+
+                if (T (t)->kind != t_gen || T (t)->of != T (as)->of)
+                    fail (pos, "`%s` is no `%s`", typetext (t), typetext (as));
+
+                continue;
+            }
+
+            decl_t trait = pathof (b, &e, &rest, NULL);
+
+            if (trait && !rest && trait == roleof (r_copy))
+            {
+                if (!layout (t)->iscopy)
+                    fail (pos, "`%s` is not %s", typetext (t),
+                          declpath (trait));
+
+                continue;
+            }
+
+            if (!trait || rest || D (trait)->kind != n_trait)
+                fail (N (b)->pos, "this is not a trait");
+
+            if (!implements (t, trait))
+                fail (pos, "`%s` has no impl of the trait `%s`", typetext (t),
+                      declpath (trait));
         }
-
-        /* A generator that gives this.  */
-        if (N (b)->kind == n_name && !N (b)->c
-            && !strcmp (textof (N (b)->a), "gen") && countof (N (b)->b) == 1)
-        {
-            type_t as = resolve (b, &e);
-
-            if (T (t)->kind != t_gen || T (t)->of != T (as)->of)
-                fail (pos, "`%s` is no `%s`", typetext (t), typetext (as));
-
-            continue;
-        }
-
-        decl_t trait = pathof (b, &e, &rest, NULL);
-
-        if (trait && !rest && trait == roleof (r_copy))
-        {
-            if (!layout (t)->iscopy)
-                fail (pos, "`%s` is not %s", typetext (t), declpath (trait));
-
-            continue;
-        }
-
-        if (!trait || rest || D (trait)->kind != n_trait)
-            fail (N (b)->pos, "this is not a trait");
-
-        if (!implements (t, trait))
-            fail (pos, "`%s` has no impl of the trait `%s`", typetext (t),
-                  declpath (trait));
-    }
 }
 
 /* Return the type of the path N.  */
@@ -241,8 +246,9 @@ resolvepath (node_t n, const env_t *e)
     {
         type_t native = typeby (x->a);
 
-        each (g, e->names) if (N (g)->a == x->a
-                               && e->args) return itemof (e->args, i_g);
+        each (g, e->names)
+            if (N (g)->a == x->a && e->args)
+                return itemof (e->args, i_g);
 
         if (native)
             return native;
@@ -364,12 +370,9 @@ resolve (node_t n, const env_t *e)
 
         /* A name in <> already is a number.  */
         if (y->kind == n_name && !y->c)
-            each (g, e->names) if (N (g)->a == y->a
-                                   && e->args) return typearray (t,
-                                                                 T (itemof (
-                                                                        e->args,
-                                                                        i_g))
-                                                                     ->value);
+            each (g, e->names)
+                if (N (g)->a == y->a && e->args)
+                    return typearray (t, T (itemof (e->args, i_g))->value);
 
         t = typearray (t, numberof (x->b, ty_usize, e));
         break;

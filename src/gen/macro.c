@@ -32,7 +32,8 @@ ismacro (void)
 
     bool is = f->result == ty_tree;
 
-    each (p, f->params) is |= p == ty_tree;
+    each (p, f->params)
+        is |= p == ty_tree;
 
     return is || N (D (f->decl)->node)->ismacro;
 }
@@ -188,7 +189,8 @@ astype (node_t n)
     {
         uint32_t all[countof (x->a) + 1];
 
-        each (y, x->a) all[i_y] = astype (y);
+        each (y, x->a)
+            all[i_y] = astype (y);
 
         return addnode (n_tuple, 0, x->pos, listof (all, countof (x->a)), 0, 0,
                         0);

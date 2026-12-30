@@ -36,14 +36,12 @@ owneffects (inst_t i, edges_t *calls)
     uint8_t all = 0;
     inst_t last = 0;
 
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (n, m)
     {
-        const block_t *b = m->blocks.at + m->order.at[k];
+        const block_t *b = m->blocks.at + n;
 
-        for (uint32_t j = 0; j < b->stmts.n; j++)
+        eachstmt (s, b)
         {
-            const stmt_t *s = b->stmts.at + j;
-
             if (s->check == x_checked)
                 all |= ef_panic;
 
@@ -92,14 +90,12 @@ promises (inst_t i)
 
         const mir_t *m = F (i)->mir;
 
-        for (uint32_t b = 0; b < m->order.n; b++)
+        eachblock (n, m)
         {
-            const block_t *x = m->blocks.at + m->order.at[b];
+            const block_t *x = m->blocks.at + n;
 
-            for (uint32_t j = 0; j < x->stmts.n; j++)
+            eachstmt (s, x)
             {
-                const stmt_t *s = x->stmts.at + j;
-
                 if (!s->fn && s->kind == s_call)
                 {
                     note (s->pos, "through this call, whose function is only "

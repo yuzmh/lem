@@ -111,9 +111,9 @@ isneeded (const mir_t *m, const block_t *b, uint32_t k, opnd_t o,
 static void
 assumptions (mir_t *m, struct counting *c)
 {
-    for (uint32_t i = 0; i < m->order.n; i++)
+    eachblock (number, m)
     {
-        block_t *b = m->blocks.at + m->order.at[i];
+        block_t *b = m->blocks.at + number;
         uint32_t made = 0; /* The last comparison that is kept, plus 1.  */
 
         for (uint32_t k = 0; k < b->stmts.n; k++)
@@ -149,14 +149,12 @@ sweep (mir_t *m)
 {
     struct counting c = { zeros (m->locals.n, sizeof *c.uses), 1 };
 
-    for (uint32_t i = 0; i < m->order.n; i++)
+    eachblock (n, m)
     {
-        block_t *b = m->blocks.at + m->order.at[i];
+        block_t *b = m->blocks.at + n;
 
-        for (uint32_t k = 0; k < b->stmts.n; k++)
+        eachstmt (s, b)
         {
-            stmt_t *s = b->stmts.at + k;
-
             /* What a contract told or proved is news for LLVM, too.  */
             if (options.level >= l_fast && s->kind == s_check
                 && s->check == x_never && s->why >= y_refine
@@ -214,9 +212,9 @@ sweep (mir_t *m)
 
     assumptions (m, &c);
 
-    for (uint32_t i = 0; i < m->order.n; i++)
+    eachblock (number, m)
     {
-        block_t *b = m->blocks.at + m->order.at[i];
+        block_t *b = m->blocks.at + number;
         uint32_t n = 0;
 
         for (uint32_t k = 0; k < b->stmts.n; k++)

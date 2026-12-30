@@ -126,7 +126,8 @@ assembly (emitter_t &e, const stmt_t *s)
         params.push_back (args.back ()->getType ());
     }
 
-    each (c, x->clobbers) add ("~", textof (c));
+    each (c, x->clobbers)
+        add ("~", textof (c));
 
     bool isx86 = e.m.getTargetTriple ().isX86 ();
 

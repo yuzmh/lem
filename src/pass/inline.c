@@ -34,15 +34,16 @@ issmall (inst_t i)
         || attrof (D (f->decl)->attrs, "target"))
         return false;
 
-    each (t,
-          f->params) if (!isscalar (t) && layout (t)->size > 16) return false;
+    each (t, f->params)
+        if (!isscalar (t) && layout (t)->size > 16)
+            return false;
 
     if (!isscalar (f->result) && layout (f->result)->size > 32)
         return false;
 
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (number, m)
     {
-        const block_t *b = m->blocks.at + m->order.at[k];
+        const block_t *b = m->blocks.at + number;
 
         count++;
 

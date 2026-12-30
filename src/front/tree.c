@@ -109,7 +109,8 @@ aspattern (node_t n)
     {
         nums_t all = { 0 };
 
-        each (y, x->a) push (&all, aspattern (y));
+        each (y, x->a)
+            push (&all, aspattern (y));
 
         n = addnode (n_items, 0, x->pos, listof (all.at, all.n), 0, 0, 0);
         vecdrop (&all);
@@ -134,7 +135,8 @@ copylist (list_t l, uint8_t kind, const struct copier *c)
         if (!n || N (n)->kind != n_items)
             push (&all, n);
         else
-            each (z, N (n)->a) push (&all, z);
+            each (z, N (n)->a)
+                push (&all, z);
     }
 
     if (kind == n_new || kind == n_fields)
@@ -214,8 +216,9 @@ copy (node_t n, const struct copier *c)
 
     /* The value of a field is a pattern here.  */
     if (old->kind == n_fields)
-        each (y, fields[1]) if (N (y)->kind == n_init) N (y)->b
-            = aspattern (N (y)->b);
+        each (y, fields[1])
+            if (N (y)->kind == n_init)
+                N (y)->b = aspattern (N (y)->b);
 
     node_t to = newnode (old->kind);
     tree_t *new = N (to);

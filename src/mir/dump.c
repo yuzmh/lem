@@ -72,16 +72,14 @@ dump (inst_t i)
 
     printf ("fn %s -> %s\n", F (i)->name, typetext (F (i)->result));
 
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (number, m)
     {
-        const block_t *b = m->blocks.at + m->order.at[k];
+        const block_t *b = m->blocks.at + number;
 
-        printf ("  %u:\n", m->order.at[k]);
+        printf ("  %u:\n", number);
 
-        for (uint32_t j = 0; j < b->stmts.n; j++)
+        eachstmt (s, b)
         {
-            const stmt_t *s = b->stmts.at + j;
-
             printf ("    ");
 
             if (s->dst)

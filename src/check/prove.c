@@ -226,10 +226,8 @@ walk (uint32_t b, const uint32_t *child, const uint32_t *next)
             learn (exprof (from->cond), from->to[0] == b);
     }
 
-    for (uint32_t i = 0; i < x->stmts.n; i++)
+    eachstmt (s, x)
     {
-        stmt_t *s = x->stmts.at + i;
-
         if (s->check == x_open || s->check == x_far)
             trycheck (s);
 

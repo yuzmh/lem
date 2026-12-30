@@ -720,7 +720,8 @@ leavewith (val_t v, uint32_t pos)
         struct outside o = inside (g->env, 1, y_post, pos);
         uint32_t i = 1;
 
-        each (p, N (D (d)->node)->c) bindname (N (p)->a, N (p)->mark, i++);
+        each (p, N (D (d)->node)->c)
+            bindname (N (p)->a, N (p)->mark, i++);
 
         uint32_t l = keep (v, pos);
 

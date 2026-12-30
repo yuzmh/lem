@@ -305,15 +305,12 @@ findvalues (mir_t *m)
                         .same = zeros (m->locals.n, sizeof *x.same),
                         .chain = zeros (count, sizeof *x.chain) };
 
-    for (uint32_t i = 0; i < m->order.n; i++)
+    eachblock (n, m)
     {
-        uint32_t n = m->order.at[i];
         block_t *b = m->blocks.at + n;
 
-        for (uint32_t k = 0; k < b->stmts.n; k++)
+        eachstmt (s, b)
         {
-            stmt_t *s = b->stmts.at + k;
-
             eachopnd (m, s, followopnd, &x);
             look (&x, s, n);
         }
@@ -332,15 +329,13 @@ findvalues (mir_t *m)
     }
 
     /* A phi may read what is only found behind it.  */
-    for (uint32_t i = 0; i < m->order.n; i++)
+    eachblock (number, m)
     {
-        block_t *b = m->blocks.at + m->order.at[i];
+        block_t *b = m->blocks.at + number;
         uint32_t n = 0;
 
-        for (uint32_t k = 0; k < b->stmts.n; k++)
+        eachstmt (s, b)
         {
-            stmt_t *s = b->stmts.at + k;
-
             if (s->kind == s_none)
                 continue;
 

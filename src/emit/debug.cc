@@ -176,9 +176,10 @@ variants (debug_t &d, DICompositeType *to, type_t t)
         const typeinfo_t *y = layout (v);
         SmallVector<Metadata *> parts;
 
-        each (f, y->fields) parts.push_back (
-            memberof_ (d, one, partname (t, i_v, i_f), f,
-                       itemof (x->places, i_v) + itemof (y->places, i_f)));
+        each (f, y->fields)
+            parts.push_back (
+                memberof_ (d, one, partname (t, i_v, i_f), f,
+                           itemof (x->places, i_v) + itemof (y->places, i_f)));
 
         d.b.replaceArrays (one, d.b.getOrCreateArray (parts));
         all.push_back (d.b.createVariantMemberType (
@@ -249,15 +250,17 @@ newtype (debug_t &d, type_t t)
     {
         bool isplain = true;
 
-        each (v, x->fields) isplain &= !countof (types.at[v].args);
+        each (v, x->fields)
+            isplain &= !countof (types.at[v].args);
 
         if (isplain && x->size)
         {
             SmallVector<Metadata *> all;
 
-            each (n, x->numbers) all.push_back (d.b.createEnumerator (
-                partname (t, -1, i_n),
-                APSInt (APInt ((unsigned)x->size * 8, n), true)));
+            each (n, x->numbers)
+                all.push_back (d.b.createEnumerator (
+                    partname (t, -1, i_n),
+                    APSInt (APInt ((unsigned)x->size * 8, n), true)));
 
             return d.b.createEnumerationType (
                 scope, name, file, line, x->size * 8, x->align * 8,
@@ -292,8 +295,9 @@ newtype (debug_t &d, type_t t)
         return to;
     }
     else
-        each (f, x->fields) all.push_back (memberof_ (
-            d, to, partname (t, -1, i_f), f, itemof (x->places, i_f)));
+        each (f, x->fields)
+            all.push_back (memberof_ (d, to, partname (t, -1, i_f), f,
+                                      itemof (x->places, i_f)));
 
     d.b.replaceArrays (to, d.b.getOrCreateArray (all));
 
@@ -335,7 +339,8 @@ debugfunction (emitter_t &e)
 
     sign.push_back (isunit ? nullptr : describe (d, x->result));
 
-    each (t, x->params) sign.push_back (describe (d, t));
+    each (t, x->params)
+        sign.push_back (describe (d, t));
 
     auto flags = DISubprogram::SPFlagDefinition;
 

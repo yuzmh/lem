@@ -104,12 +104,13 @@ makeglue (inst_t i)
     }
 
     if (x->kind == t_struct || x->kind == t_tuple || x->kind == t_closure)
-        each (f, x->fields) if (layout (f)->isdrop)
-        {
-            uint32_t at = stepto (target (), p_field, i_f, f);
+        each (f, x->fields)
+            if (layout (f)->isdrop)
+            {
+                uint32_t at = stepto (target (), p_field, i_f, f);
 
-            put (s_drop, 0)->place = at;
-        }
+                put (s_drop, 0)->place = at;
+            }
 
     if (x->kind == t_enum)
     {
@@ -133,13 +134,14 @@ makeglue (inst_t i)
                     yes, no);
             g->cur = yes;
 
-            each (f, T (v)->args) if (layout (f)->isdrop)
-            {
-                uint32_t at = stepto (stepto (target (), p_variant, i_v, v),
-                                      p_field, i_f, f);
+            each (f, T (v)->args)
+                if (layout (f)->isdrop)
+                {
+                    uint32_t at = stepto (stepto (target (), p_variant, i_v, v),
+                                          p_field, i_f, f);
 
-                put (s_drop, 0)->place = at;
-            }
+                    put (s_drop, 0)->place = at;
+                }
 
             jump (no);
             g->cur = no;
@@ -205,13 +207,14 @@ start (inst_t i)
     storeto (stepto (placeof (0), p_field, 0, itemof (types_, 0)),
              number (itemof (types_, 0), 0), x->pos);
 
-    each (p, x->c) if (fields[i_p + 1])
-    {
-        uint32_t k = fields[i_p + 1];
+    each (p, x->c)
+        if (fields[i_p + 1])
+        {
+            uint32_t k = fields[i_p + 1];
 
-        storeto (stepto (placeof (0), p_field, k, itemof (types_, k)),
-                 loadfrom (placeof (i_p + 1), pos_ (p)), pos_ (p));
-    }
+            storeto (stepto (placeof (0), p_field, k, itemof (types_, k)),
+                     loadfrom (placeof (i_p + 1), pos_ (p)), pos_ (p));
+        }
 
     stop (e_return);
     closetypes ();
@@ -250,7 +253,8 @@ generate (inst_t i)
         begin (i, f->env, f->result);
         g->granted = f_unsafe;
 
-        each (p, f->params) M->locals.at[addlocal (M, p, 0, 0)].isparam = true;
+        each (p, f->params)
+            M->locals.at[addlocal (M, p, 0, 0)].isparam = true;
 
         for (uint32_t k = 0; k < n; k++)
         {
@@ -301,7 +305,8 @@ generate (inst_t i)
     {
         uint32_t locals[countof (x->c) + 1];
 
-        each (p, x->c) locals[i_p] = i_p + 1;
+        each (p, x->c)
+            locals[i_p] = i_p + 1;
 
         struct outside o = inside (e, 2, y_pre, x->pos);
 

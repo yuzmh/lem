@@ -647,9 +647,8 @@ borrows (struct owner *o)
     for (uint32_t i = 0; i < firstloan (o); i++)
         push (&o->loans, (stmt_t){ 0 });
 
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (n, m)
     {
-        uint32_t n = m->order.at[k];
         const block_t *b = m->blocks.at + n;
 
         for (uint32_t j = 0; j < b->stmts.n; j++)
@@ -689,9 +688,8 @@ borrows (struct owner *o)
     {
         isnew = false;
 
-        for (uint32_t k = 0; k < m->order.n; k++)
+        eachblock (n, m)
         {
-            uint32_t n = m->order.at[k];
             block_t *b = m->blocks.at + n;
 
             if (isknown[n])
@@ -767,9 +765,8 @@ borrows (struct owner *o)
     uint64_t lends[2] = { 0, 0 };
     nums_t stores = { 0 };
 
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (n, m)
     {
-        uint32_t n = m->order.at[k];
         block_t *b = m->blocks.at + n;
         uint64_t *after = zeros ((size_t)b->stmts.n * hw, sizeof *after);
         struct living l = { o, live };

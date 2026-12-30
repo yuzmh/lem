@@ -218,14 +218,16 @@ addimpl (decl_t mod, node_t n)
     /* What the impl leaves out comes from the trait.  */
     nums_t all = { 0 };
 
-    each (x, N (n)->c) push (&all, x);
+    each (x, N (n)->c)
+        push (&all, x);
 
     if (trait)
         each (x, N (D (trait)->node)->c)
         {
             bool has = false;
 
-            each (y, N (n)->c) has |= N (y)->a == N (x)->a;
+            each (y, N (n)->c)
+                has |= N (y)->a == N (x)->a;
 
             if (!has && !itemof (N (x)->d, 1))
                 fail (pos, "the function `%s` of the trait is missing",
@@ -258,9 +260,11 @@ addimpl (decl_t mod, node_t n)
         info->feats = scoped (D (info->mod)->feats, info->attrs);
         info->nimpl = countof (generics);
 
-        each (g, generics) push (&names, g);
+        each (g, generics)
+            push (&names, g);
 
-        each (g, N (x)->b) push (&names, g);
+        each (g, N (x)->b)
+            push (&names, g);
 
         info->generics = listof (names.at, names.n);
         vecdrop (&names);
@@ -341,13 +345,15 @@ hasself (node_t n)
     switch (x->kind)
     {
     case n_name:
-        each (y, x->b) has |= hasself (y);
+        each (y, x->b)
+            has |= hasself (y);
 
         return has || hasself (x->c) || !strcmp (textof (x->a), "Self");
 
     case n_tuple:
     case n_sign:
-        each (y, x->a) has |= hasself (y);
+        each (y, x->a)
+            has |= hasself (y);
 
         return has;
 
@@ -377,7 +383,9 @@ onlyreads (decl_t trait)
             || hasself (itemof (N (f)->d, 0)))
             return false;
 
-        each (p, params) if (i_p && hasself (N (p)->b)) return false;
+        each (p, params)
+            if (i_p && hasself (N (p)->b))
+                return false;
     }
 
     return true;

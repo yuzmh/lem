@@ -19,7 +19,9 @@ haspointer (type_t t)
     if (x->kind == t_array || x->kind == t_refine || x->kind == t_range)
         return haspointer (x->of);
 
-    each (f, x->fields) if (haspointer (f)) return true;
+    each (f, x->fields)
+        if (haspointer (f))
+            return true;
 
     return false;
 }
@@ -174,8 +176,8 @@ declare (emitter_t &e, inst_t i)
         bool isclosed = !(x->effects & (ef_alloc | ef_other));
         bool hasmemory = false;
 
-        each (t, x->params) hasmemory
-            |= layout (t)->hasref || haspointer (t) || !passed (e, t);
+        each (t, x->params)
+            hasmemory |= layout (t)->hasref || haspointer (t) || !passed (e, t);
 
         if (isclosed)
         {

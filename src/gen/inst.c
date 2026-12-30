@@ -59,7 +59,8 @@ instof (decl_t d, type_t self, list_t args)
     static map_t known;
     uint64_t key = hashof (&d, sizeof d, self);
 
-    each (a, args) key = hashof (&a, sizeof a, key);
+    each (a, args)
+        key = hashof (&a, sizeof a, key);
 
     uint32_t *at = mapat (&known, key | 1);
 
@@ -360,7 +361,9 @@ checkimpl (decl_t d)
 
     node_t want = 0;
 
-    each (x, N (D (trait)->node)->c) if (N (x)->a == D (d)->name) want = x;
+    each (x, N (D (trait)->node)->c)
+        if (N (x)->a == D (d)->name)
+            want = x;
 
     if (!want)
         fail (pos_ (D (d)->node), "the trait `%s` has no function `%s`",
@@ -381,8 +384,9 @@ checkimpl (decl_t d)
                 && !itemof (a->d, 0) == !itemof (b->d, 0);
 
     if (good)
-        each (x, a->c) good &= resolve (N (x)->b, &mine)
-                               == resolve (N (itemof (b->c, i_x))->b, &other);
+        each (x, a->c)
+            good &= resolve (N (x)->b, &mine)
+                    == resolve (N (itemof (b->c, i_x))->b, &other);
 
     if (good && itemof (a->d, 0))
         good = resolve (itemof (a->d, 0), &mine)

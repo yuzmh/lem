@@ -297,7 +297,8 @@ rootof (decl_t mod)
     return mod;
 }
 
-sym_t
+/* Return the name of the macro NAME: a trait can have the same one.  */
+static sym_t
 macroname (sym_t name)
 {
     static map_t known;
@@ -674,7 +675,8 @@ collect (decl_t mod, list_t items)
         {
             nums_t all = { 0 };
 
-            each (s, x->a) push (&all, N (s)->kind == n_do ? N (s)->a : s);
+            each (s, x->a)
+                push (&all, N (s)->kind == n_do ? N (s)->a : s);
 
             collect (mod, listof (all.at, all.n));
             vecdrop (&all);
@@ -695,13 +697,17 @@ collect (decl_t mod, list_t items)
         /* The first attribute that is a macro gets the item without it.  */
         node_t own = 0;
 
-        each (a, x->attrs) if (!own && !isattr (N (a)->a)) own = a;
+        each (a, x->attrs)
+            if (!own && !isattr (N (a)->a))
+                own = a;
 
         if (own)
         {
             nums_t all = { 0 };
 
-            each (a, x->attrs) if (a != own) push (&all, a);
+            each (a, x->attrs)
+                if (a != own)
+                    push (&all, a);
 
             x->attrs = listof (all.at, all.n);
             vecdrop (&all);
@@ -771,8 +777,10 @@ collect (decl_t mod, list_t items)
             addroles (d);
 
             if (x->kind == n_struct || x->kind == n_enum)
-                each (a, x->attrs) if (!strcmp (textof (N (a)->a), "derive"))
-                    each (y, N (a)->b) later (mod, n, y, true);
+                each (a, x->attrs)
+                    if (!strcmp (textof (N (a)->a), "derive"))
+                        each (y, N (a)->b)
+                            later (mod, n, y, true);
 
             if (x->kind == n_struct || x->kind == n_enum)
                 each (m, x->c)

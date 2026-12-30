@@ -9,12 +9,11 @@
      base    memory, hashes, names, sources and errors
      front   tokens and trees
      type    types and their layout
-     item    modules, declarations, features and attributes
+     item    modules, declarations, attributes, and what `core` is for
      gen     checks the types of a function and makes its MIR, in one walk
-     mir     blocks, dominators, and what prints MIR
+     mir     blocks, dominators, and what prints or runs MIR
      pass    what makes MIR better
      check   moves, borrows, drops, proofs and effects
-     eval    runs MIR in the compiler, for constants and macros
      build   units, the cache and the linker
      tool    the commands
 

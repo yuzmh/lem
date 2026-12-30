@@ -179,7 +179,8 @@ gettag (emitter_t &e, type_t t, Value *at)
     {
         uint32_t most = 0;
 
-        each (k, x->numbers) most = std::max (most, k);
+        each (k, x->numbers)
+            most = std::max (most, k);
 
         auto *load = cast<LoadInst> (is);
 

@@ -156,7 +156,8 @@ look (node_t n, type_t t)
             fail (x->pos, "there are %u values here, and not %u", l.n,
                   countof (from));
 
-        each (f, from) l.inner[i_f] = f;
+        each (f, from)
+            l.inner[i_f] = f;
     }
 
     return l;
@@ -292,7 +293,9 @@ hasnames (node_t n, type_t t)
                 return true;
 
     if (l.shape == a_some)
-        each (x, N (n)->a) if (hasnames (x, t)) return true;
+        each (x, N (n)->a)
+            if (hasnames (x, t))
+                return true;
 
     return false;
 }

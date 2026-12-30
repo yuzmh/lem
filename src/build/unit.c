@@ -150,9 +150,9 @@ lookaround (struct job *j)
         inst_t f = i < j->own.n ? j->own.at[i] : j->seen.at[i - j->own.n];
         const mir_t *m = F (f)->mir;
 
-        for (uint32_t k = 0; k < m->order.n; k++)
+        eachblock (number, m)
         {
-            const block_t *b = m->blocks.at + m->order.at[k];
+            const block_t *b = m->blocks.at + number;
 
             for (uint32_t s = 0; s < b->stmts.n; s++)
             {

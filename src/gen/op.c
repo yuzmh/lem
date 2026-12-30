@@ -179,7 +179,8 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
     bool isenum = t->kind == t_enum && (op == o_eq || op == o_ne);
 
     if (isenum)
-        each (x, layout (a.t)->fields) isenum &= !countof (T (x)->args);
+        each (x, layout (a.t)->fields)
+            isenum &= !countof (T (x)->args);
 
     bool isorder = op == o_cmp;
     bool good = isorder     ? isint || isfloat || t->kind == t_bool
@@ -576,8 +577,10 @@ cast (node_t n)
 
         if (a->kind == t_enum && b->kind == t_int)
         {
-            each (y, layout (v.t)->fields) if (countof (T (y)->args))
-                fail (x->pos, "a variant of `%s` has values", typetext (v.t));
+            each (y, layout (v.t)->fields)
+                if (countof (T (y)->args))
+                    fail (x->pos, "a variant of `%s` has values",
+                          typetext (v.t));
 
             uint32_t from = placeof (keep (v, x->pos));
             uint32_t l = temp (tagof (v.t), x->pos), dst = placeof (l);

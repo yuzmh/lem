@@ -255,6 +255,18 @@ struct mir
 
 typedef struct mir mir_t;
 
+/* Run what follows for the number X of each block of M that is reached, where a
+   block comes before those that it leads to, but for loops.  */
+#define eachblock(x, m)                                                        \
+    for (uint32_t i_##x = 0, x;                                                \
+         i_##x < (m)->order.n && (x = (m)->order.at[i_##x], true); i_##x++)
+
+/* Run what follows for each statement S of the block B, which gets no more of
+   them meanwhile.  */
+#define eachstmt(s, b)                                                         \
+    for (stmt_t *s = (b)->stmts.at, *end_##s = s + (b)->stmts.n; s < end_##s;  \
+         s++)
+
 /* What a function may do.  */
 enum effect
 {

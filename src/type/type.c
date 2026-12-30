@@ -280,7 +280,8 @@ closetype (type_t t, list_t parts)
     T (t)->args = parts;
     T (t)->state = 0;
 
-    each (x, parts) T (t)->hash = hashof (&T (x)->hash, 8, T (t)->hash);
+    each (x, parts)
+        T (t)->hash = hashof (&T (x)->hash, 8, T (t)->hash);
 }
 
 type_t
@@ -348,8 +349,8 @@ listtext (list_t list)
 {
     const char *text = "";
 
-    each (x, list) text
-        = print ("%s%s%s", text, *text ? ", " : "", typetext (x));
+    each (x, list)
+        text = print ("%s%s%s", text, *text ? ", " : "", typetext (x));
 
     return text;
 }

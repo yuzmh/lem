@@ -146,14 +146,12 @@ define (emitter_t &e, inst_t i, bool isown)
 
     setlocals (e);
 
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (n, m)
     {
-        const block_t *x = m->blocks.at + m->order.at[k];
+        const block_t *x = m->blocks.at + n;
 
-        for (uint32_t j = 0; j < x->stmts.n; j++)
+        eachstmt (s, x)
         {
-            stmt_t *s = x->stmts.at + j;
-
             if (s->dst)
                 needlocal (e, s->dst);
 
@@ -175,17 +173,14 @@ define (emitter_t &e, inst_t i, bool isown)
 
     e.b.CreateBr (e.blocks[1]);
 
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (number, m)
     {
-        uint32_t number = m->order.at[k];
         const block_t *x = m->blocks.at + number;
 
         e.b.SetInsertPoint (e.blocks[number]);
 
-        for (uint32_t j = 0; j < x->stmts.n; j++)
+        eachstmt (s, x)
         {
-            const stmt_t *s = x->stmts.at + j;
-
             debugat (e, s->pos);
 
             if (s->kind != s_phi)
@@ -242,9 +237,9 @@ define (emitter_t &e, inst_t i, bool isown)
     }
 
     /* Now all values that come around loops are known.  */
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (number, m)
     {
-        const block_t *x = m->blocks.at + m->order.at[k];
+        const block_t *x = m->blocks.at + number;
 
         for (uint32_t j = 0; j < x->stmts.n && x->stmts.at[j].kind == s_phi;
              j++)

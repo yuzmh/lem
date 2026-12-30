@@ -317,10 +317,8 @@ findtaken (struct fun *f, mir_t *m)
     {
         block_t *x = m->blocks.at + b;
 
-        for (uint32_t j = 0; j < x->stmts.n; j++)
+        eachstmt (s, x)
         {
-            stmt_t *s = x->stmts.at + j;
-
             eachopnd (m, s, usesopnd, f);
 
             if (s->dst)
@@ -820,8 +818,8 @@ callvalue (uint32_t p, list_t args, uint32_t pos)
             fail (pos, "this closure has %u parameters, and not %u",
                   countof (params), n);
 
-        each (x, params) types_[i_x]
-            = N (x)->b ? resolve (N (x)->b, &f->maker->env) : 0;
+        each (x, params)
+            types_[i_x] = N (x)->b ? resolve (N (x)->b, &f->maker->env) : 0;
 
         passall (args, types_, v);
 
@@ -888,7 +886,9 @@ hasself (node_t n)
         if (!x->c && !strcmp (textof (x->a), "Self"))
             return true;
 
-        each (a, x->b) if (hasself (a)) return true;
+        each (a, x->b)
+            if (hasself (a))
+                return true;
 
         return false;
 
@@ -900,7 +900,9 @@ hasself (node_t n)
 
     case n_tuple:
     case n_sign:
-        each (a, x->a) if (hasself (a)) return true;
+        each (a, x->a)
+            if (hasself (a))
+                return true;
     }
 
     return false;
@@ -1047,7 +1049,8 @@ callobject (uint32_t p, sym_t name, list_t args, uint32_t pos)
 
         struct outside o = inside (e, 1, y_pre, pos);
 
-        each (q, x->c) bindname (N (q)->a, 0, locals[i_q]);
+        each (q, x->c)
+            bindname (N (q)->a, 0, locals[i_q]);
         requireall (attrs, "pre");
         back (o);
     }

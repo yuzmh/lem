@@ -99,8 +99,10 @@ back (struct outside o)
 void
 requireall (list_t attrs, const char *name)
 {
-    each (a, attrs) if (!strcmp (textof (N (a)->a), name)) each (x, N (a)->b)
-        require (x);
+    each (a, attrs)
+        if (!strcmp (textof (N (a)->a), name))
+            each (x, N (a)->b)
+                require (x);
 }
 
 /* Check or assume that LOCAL fits the refinement T.  */
@@ -189,8 +191,10 @@ guard (uint32_t place, bool isborrow, uint32_t pos)
             sym_t name = N (itemof (N (D (d)->node)->c, x.a))->a;
             bool isread = false;
 
-            each (a, D (d)->attrs) if (!strcmp (textof (N (a)->a), "inv"))
-                each (y, N (a)->b) isread |= mentions (y, name);
+            each (a, D (d)->attrs)
+                if (!strcmp (textof (N (a)->a), "inv"))
+                    each (y, N (a)->b)
+                        isread |= mentions (y, name);
 
             if (isread && isborrow)
                 fail (pos,

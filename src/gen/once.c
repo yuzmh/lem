@@ -63,10 +63,14 @@ variable (node_t n)
 static bool
 isgiven (sym_t name, decl_t d)
 {
-    each (g, D (d)->generics) if (N (g)->a == name) return true;
+    each (g, D (d)->generics)
+        if (N (g)->a == name)
+            return true;
 
     if (d == o.d)
-        each (g, o.env.names) if (N (g)->a == name) return true;
+        each (g, o.env.names)
+            if (N (g)->a == name)
+                return true;
 
     return !strcmp (textof (name), "Self");
 }
@@ -87,7 +91,9 @@ isopentype (node_t n, decl_t d)
         if (x->c ? isopentype (x->c, d) : isgiven (x->a, d))
             return true;
 
-        each (a, x->b) if (isopentype (a, d)) return true;
+        each (a, x->b)
+            if (isopentype (a, d))
+                return true;
 
         return false;
 
@@ -98,7 +104,9 @@ isopentype (node_t n, decl_t d)
 
     case n_tuple:
     case n_sign:
-        each (a, x->a) if (isopentype (a, d)) return true;
+        each (a, x->a)
+            if (isopentype (a, d))
+                return true;
 
         return false;
     }
@@ -145,7 +153,8 @@ type (node_t n)
 
     case n_tuple:
     case n_sign:
-        each (a, x->a) type (a);
+        each (a, x->a)
+            type (a);
         break;
     }
 }
@@ -211,8 +220,9 @@ seenof (node_t n)
         decl_t d = structof (seenof (x->a));
 
         if (d)
-            each (m, N (D (d)->node)->c) if (N (m)->a == x->b) return (
-                struct seen){ N (m)->b, d };
+            each (m, N (D (d)->node)->c)
+                if (N (m)->a == x->b)
+                    return (struct seen){ N (m)->b, d };
     }
 
     return (struct seen){ 0, 0 };
@@ -235,7 +245,8 @@ method (sym_t name, uint32_t pos)
         if (last && D (last)->kind == n_fn && D (last)->impl)
             *mapat (&all, D (last)->name) = 1;
         else if (last && D (last)->kind == n_trait)
-            each (f, N (D (last)->node)->c) * mapat (&all, N (f)->a) = 1;
+            each (f, N (D (last)->node)->c)
+                *mapat (&all, N (f)->a) = 1;
 
     if (mapget (&all, name))
         return;
@@ -268,7 +279,8 @@ path (node_t n, int count)
     sym_t rest;
     node_t owner = 0;
 
-    each (a, x->b) type (a);
+    each (a, x->b)
+        type (a);
 
     if (variable (n) || (!x->c && isgiven (x->a, o.d)))
         return;
@@ -339,7 +351,8 @@ pattern (node_t n, struct seen as)
 
     case n_part:
         path (x->a, (int)countof (x->b));
-        each (p, x->b) pattern (p, (struct seen){ 0, 0 });
+        each (p, x->b)
+            pattern (p, (struct seen){ 0, 0 });
         break;
 
     case n_fields:
@@ -363,7 +376,8 @@ pattern (node_t n, struct seen as)
     case n_tuple:
     case n_array:
     case n_alt:
-        each (p, x->a) pattern (p, (struct seen){ 0, 0 });
+        each (p, x->a)
+            pattern (p, (struct seen){ 0, 0 });
         break;
 
     case n_ref:
@@ -400,7 +414,8 @@ macrocall (const tree_t *x)
     for (int i = 0; i < 2; i++)
         if (!name->c && !strcmp (textof (name->a), natives[i]))
         {
-            each (a, x->b) visit (a);
+            each (a, x->b)
+                visit (a);
 
             return;
         }
@@ -414,8 +429,11 @@ macrocall (const tree_t *x)
         fail (x->pos, "there is no macro `%s`", textof (name->a));
 
     /* Those of core take values.  What others take is their matter.  */
-    each (a, x->b) if (iscore (d)) visit (a);
-    else maybe (a);
+    each (a, x->b)
+        if (iscore (d))
+            visit (a);
+        else
+            maybe (a);
 }
 
 /* Check the object with the parts LIST: a struct, or a variant of an enum.  */
@@ -500,14 +518,16 @@ visit (node_t n)
         if (f->kind == n_name && f->c && !strcmp (textof (f->a), "fence"))
             break;
 
-        each (a, x->b) visit (a);
+        each (a, x->b)
+            visit (a);
         break;
     }
 
     case n_method:
         visit (x->a);
         method (x->b, x->pos);
-        each (t, x->d) type (t);
+        each (t, x->d)
+            type (t);
 
         each (a, x->c)
         {
@@ -541,11 +561,13 @@ visit (node_t n)
 
     case n_tuple:
     case n_array:
-        each (a, x->a) visit (a);
+        each (a, x->a)
+            visit (a);
         break;
 
     case n_block:
-        each (s, x->a) visit (s);
+        each (s, x->a)
+            visit (s);
         visit (x->b);
         o.vars.n = outer;
         break;
@@ -662,5 +684,6 @@ checkonce (decl_t d)
     if (D (d)->kind == n_fn)
         onefn (d, D (d)->node);
     else
-        each (f, N (D (d)->node)->c) onefn (d, f);
+        each (f, N (D (d)->node)->c)
+            onefn (d, f);
 }

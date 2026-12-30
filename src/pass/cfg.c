@@ -61,9 +61,8 @@ join (mir_t *m, bool istrimmed)
         for (uint32_t i = 0; i < m->order.n; i++)
             trim (m, m->blocks.at + m->order.at[i]);
 
-    for (uint32_t i = 0; i < m->order.n; i++)
+    eachblock (n, m)
     {
-        uint32_t n = m->order.at[i];
         block_t *b = m->blocks.at + n;
 
         while (b->end == e_goto)

@@ -27,16 +27,18 @@ infer (node_t n, type_t t, decl_t d, uint32_t *args)
             infer (N (D (d)->impl)->a, t, d, args);
 
         if (!x->c)
-            each (p, D (d)->generics) if (N (p)->a == x->a)
-            {
-                if (!args[i_p])
-                    args[i_p] = fixed (t);
+            each (p, D (d)->generics)
+                if (N (p)->a == x->a)
+                {
+                    if (!args[i_p])
+                        args[i_p] = fixed (t);
 
-                return;
-            }
+                    return;
+                }
 
         if (countof (x->b) && countof (x->b) == countof (y->args))
-            each (a, x->b) infer (a, itemof (y->args, i_a), d, args);
+            each (a, x->b)
+                infer (a, itemof (y->args, i_a), d, args);
         else if (countof (x->b) == 1
                  && (y->kind == t_range || y->kind == t_atomic))
             infer (itemof (x->b, 0), y->of, d, args);
@@ -69,13 +71,15 @@ infer (node_t n, type_t t, decl_t d, uint32_t *args)
         list_t sign = signof (t);
 
         if (countof (sign) == countof (x->a))
-            each (a, x->a) infer (a, itemof (sign, i_a), d, args);
+            each (a, x->a)
+                infer (a, itemof (sign, i_a), d, args);
         break;
     }
 
     case n_tuple:
         if (y->kind == t_tuple && countof (y->args) == countof (x->a))
-            each (a, x->a) infer (a, itemof (y->args, i_a), d, args);
+            each (a, x->a)
+                infer (a, itemof (y->args, i_a), d, args);
         break;
     }
 }
@@ -93,9 +97,13 @@ isunknown (node_t n, decl_t d, const uint32_t *args)
     {
     case n_name:
         if (!x->c)
-            each (p, D (d)->generics) if (N (p)->a == x->a) return !args[i_p];
+            each (p, D (d)->generics)
+                if (N (p)->a == x->a)
+                    return !args[i_p];
 
-        each (a, x->b) if (isunknown (a, d, args)) return true;
+        each (a, x->b)
+            if (isunknown (a, d, args))
+                return true;
 
         return false;
 
@@ -109,7 +117,9 @@ isunknown (node_t n, decl_t d, const uint32_t *args)
 
     case n_tuple:
     case n_sign:
-        each (a, x->a) if (isunknown (a, d, args)) return true;
+        each (a, x->a)
+            if (isunknown (a, d, args))
+                return true;
     }
 
     return false;
@@ -226,13 +236,15 @@ signfor (node_t n, const struct fit *f, bool *isitem)
         return n;
 
     if (x->kind == n_name && !x->c)
-        each (g, D (f->d)->generics) if (N (g)->a == x->a)
-            each (b, N (g)->b) if (N (b)->kind == n_sign)
-        {
-            *isitem = true;
+        each (g, D (f->d)->generics)
+            if (N (g)->a == x->a)
+                each (b, N (g)->b)
+                    if (N (b)->kind == n_sign)
+                    {
+                        *isitem = true;
 
-            return b;
-        }
+                        return b;
+                    }
 
     return 0;
 }
@@ -244,7 +256,8 @@ fitfunction (struct fit *f, node_t n, node_t sign, bool isitem)
     list_t parts = N (sign)->a;
     uint32_t types_[countof (parts)];
 
-    each (p, parts) types_[i_p] = typeof_ (p, f);
+    each (p, parts)
+        types_[i_p] = typeof_ (p, f);
 
     val_t v = function (n, listof (types_, countof (parts)), isitem);
 
@@ -413,7 +426,8 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
 void
 bindparams (decl_t d, const uint32_t *locals)
 {
-    each (p, N (D (d)->node)->c) bindname (N (p)->a, N (p)->mark, locals[i_p]);
+    each (p, N (D (d)->node)->c)
+        bindname (N (p)->a, N (p)->mark, locals[i_p]);
 }
 
 /* Call function I with the values V.  */
@@ -494,22 +508,25 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
     {
         struct outside o = inside (e, 2, y_post, pos);
 
-        each (p, N (D (d)->node)->c) if (layout (v[i_p].t)->iscopy)
-            bindname (N (p)->a, N (p)->mark, locals[i_p]);
+        each (p, N (D (d)->node)->c)
+            if (layout (v[i_p].t)->iscopy)
+                bindname (N (p)->a, N (p)->mark, locals[i_p]);
 
         bindname (symof ("result"), 0, l);
 
         /* What needs a value that the call took is not known.  */
-        each (a, attrs) if (!strcmp (textof (N (a)->a), "post"))
-            each (x, N (a)->b)
-        {
-            bool isknown = true;
+        each (a, attrs)
+            if (!strcmp (textof (N (a)->a), "post"))
+                each (x, N (a)->b)
+                {
+                    bool isknown = true;
 
-            each (p, N (D (d)->node)->c) isknown &= layout (v[i_p].t)->iscopy;
+                    each (p, N (D (d)->node)->c)
+                        isknown &= layout (v[i_p].t)->iscopy;
 
-            if (isknown)
-                require (x);
-        }
+                    if (isknown)
+                        require (x);
+                }
 
         back (o);
     }

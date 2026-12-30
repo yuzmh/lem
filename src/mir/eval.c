@@ -571,7 +571,8 @@ treeof (const struct frame *f, const stmt_t *s, void *to)
         node_t both[] = { n, integer (f, s->b) };
 
         for (int i = 0; i < 2; i++)
-            each (y, partsoftree (both[i])) push (&all, y);
+            each (y, partsoftree (both[i]))
+                push (&all, y);
 
         made = addnode (n_items, 0, x->pos, listof (all.at, all.n), 0, 0, 0);
         vecdrop (&all);
@@ -1097,10 +1098,10 @@ prepare (inst_t i)
 
     p->frame = (size + 63) & ~63u;
 
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (number, m)
     {
-        const block_t *b = m->blocks.at + m->order.at[k];
-        struct ready *r = p->blocks + m->order.at[k];
+        const block_t *b = m->blocks.at + number;
+        struct ready *r = p->blocks + number;
 
         r->n = b->stmts.n;
         r->codes = take (r->n * sizeof *r->codes);
@@ -1462,7 +1463,8 @@ expand (inst_t i, list_t args, uint32_t pos, uint32_t mark, bool isitem)
     if (f->result != ty_tree)
         fail (x->pos, "a macro returns an Expr or Items");
 
-    each (a, args) trees[i_a] = a;
+    each (a, args)
+        trees[i_a] = a;
 
     each (p, x->c)
     {

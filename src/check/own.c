@@ -241,9 +241,8 @@ values (struct owner *o)
     {
         isnew = false;
 
-        for (uint32_t k = 0; k < m->order.n; k++)
+        eachblock (n, m)
         {
-            uint32_t n = m->order.at[k];
             block_t *b = m->blocks.at + n;
             struct step s = { o, may, mayno, 0, false };
 
@@ -286,19 +285,16 @@ values (struct owner *o)
 
     bool hasflags = false;
 
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (n, m)
     {
-        uint32_t n = m->order.at[k];
         block_t *b = m->blocks.at + n;
         struct step s = { o, may, mayno, 0, true };
 
         memcpy (may, o->may + (size_t)n * w, bytes);
         memcpy (mayno, o->mayno + (size_t)n * w, bytes);
 
-        for (uint32_t j = 0; j < b->stmts.n; j++)
+        eachstmt (x, b)
         {
-            stmt_t *x = b->stmts.at + j;
-
             if (x->kind == s_drop && !m->places.at[x->place].n)
             {
                 uint32_t i = o->number[m->places.at[x->place].local];
@@ -347,14 +343,12 @@ own (inst_t i)
     borrows (&o);
     values (&o);
 
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (n, m)
     {
-        block_t *b = m->blocks.at + m->order.at[k];
+        block_t *b = m->blocks.at + n;
 
-        for (uint32_t j = 0; j < b->stmts.n; j++)
+        eachstmt (s, b)
         {
-            stmt_t *s = b->stmts.at + j;
-
             if (s->kind != s_drop)
                 continue;
 

@@ -100,7 +100,9 @@ needs (feats_t f, uint32_t want, uint32_t pos)
 node_t
 attrof (list_t attrs, const char *name)
 {
-    each (a, attrs) if (!strcmp (textof (N (a)->a), name)) return a;
+    each (a, attrs)
+        if (!strcmp (textof (N (a)->a), name))
+            return a;
 
     return 0;
 }
@@ -253,13 +255,16 @@ checkattrs (list_t attrs, node_t n)
         /* These are texts.  */
         if (!strcmp (name, "name") || !strcmp (name, "section")
             || !strcmp (name, "deprecated") || !strcmp (name, "op"))
-            each (y, x->b) if (N (y)->kind != n_text)
-                fail (N (y)->pos, "a text is expected");
+            each (y, x->b)
+                if (N (y)->kind != n_text)
+                    fail (N (y)->pos, "a text is expected");
 
         if (!strcmp (name, "allow") || !strcmp (name, "deny"))
-            each (y, x->b) if (N (y)->kind != n_name
-                               || strcmp (textof (N (y)->a), "unused"))
-                fail (N (y)->pos, "the only warning with a name is `unused`");
+            each (y, x->b)
+                if (N (y)->kind != n_name
+                    || strcmp (textof (N (y)->a), "unused"))
+                    fail (N (y)->pos,
+                          "the only warning with a name is `unused`");
     }
 }
 

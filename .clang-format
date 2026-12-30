@@ -41,6 +41,7 @@ SeparateDefinitionBlocks: Always
 InsertNewlineAtEOF: true
 
 PointerAlignment: Right
+ForEachMacros: [each, eachblock, eachstmt]
 
 # Generated files come last, since they need the others.
 SortIncludes: CaseSensitive

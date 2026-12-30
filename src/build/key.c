@@ -162,7 +162,8 @@ keyopnd (mir_t *m, opnd_t *o, void *data)
             for (uint32_t i = 0; i < a->out.n; i++)
                 keyadd (x->k, textof (a->out.at[i]), lenof (a->out.at[i]) + 1);
 
-            each (y, a->clobbers) keyadd (x->k, textof (y), lenof (y) + 1);
+            each (y, a->clobbers)
+                keyadd (x->k, textof (y), lenof (y) + 1);
             break;
         }
 
@@ -216,9 +217,11 @@ keylayout (lemkey_t *k, type_t t)
     keynum (k, x->size);
     keynum (k, x->align);
 
-    each (p, x->places) keynum (k, p);
+    each (p, x->places)
+        keynum (k, p);
 
-    each (p, x->numbers) keynum (k, p);
+    each (p, x->numbers)
+        keynum (k, p);
 
     keynum (k, x->tagat);
 
@@ -297,16 +300,14 @@ keyof_ (inst_t i)
         }
     }
 
-    for (uint32_t n = 0; n < m->order.n; n++)
+    eachblock (number, m)
     {
-        const block_t *b = m->blocks.at + m->order.at[n];
+        const block_t *b = m->blocks.at + number;
 
-        keynum (k, m->order.at[n]);
+        keynum (k, number);
 
-        for (uint32_t j = 0; j < b->stmts.n; j++)
+        eachstmt (s, b)
         {
-            stmt_t *s = b->stmts.at + j;
-
             keynum (k, s->kind | s->op << 8 | s->check << 16
                            | (s->kind == s_atomic ? s->why << 24 : 0));
 

@@ -20,7 +20,10 @@ struct decl
     uint8_t kind;  /* That of the tree.  */
     uint8_t state; /* Of a constant: 0 unknown, 1 in work, 2 known.  */
     bool ispub, isextern;
-    bool isnamed; /* Something uses it.  */
+    bool isnamed;  /* Something uses it.  */
+    bool ismany;   /* Of a function: its impl is for many types.  */
+    bool isnative; /* The compiler has the body of this function.  */
+    bool iscopy;   /* Of a type: it is copied, and not moved.  */
     sym_t name;
     node_t node;
     decl_t mod;  /* The module, or 0 for a root.  */
@@ -36,9 +39,6 @@ struct decl
     uint32_t from;      /* The call of a macro that made it, or 0.  */
     map_t numbers;      /* The members of a struct or enum, plus 1.  */
     decl_t trait;       /* Of a function: the trait that its impl is for.  */
-    bool ismany;        /* Of a function: its impl is for many types.  */
-    bool isnative;      /* The compiler has the body of this function.  */
-    bool iscopy;        /* Of a type: it is copied, and not moved.  */
 };
 
 typedef struct decl declinfo_t;

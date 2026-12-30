@@ -179,18 +179,21 @@ findaddrs (type_t t, const void *at, uint64_t base, addrs_t *addrs)
     {
         uint32_t tag = readtag (t, from);
 
-        each (n, x->numbers) if (n == tag)
-        {
-            uint32_t to = itemof (x->places, i_n);
+        each (n, x->numbers)
+            if (n == tag)
+            {
+                uint32_t to = itemof (x->places, i_n);
 
-            findaddrs (itemof (x->fields, i_n), from + to, base + to, addrs);
-        }
+                findaddrs (itemof (x->fields, i_n), from + to, base + to,
+                           addrs);
+            }
         return;
     }
     }
 
-    each (f, x->fields) findaddrs (f, from + itemof (x->places, i_f),
-                                   base + itemof (x->places, i_f), addrs);
+    each (f, x->fields)
+        findaddrs (f, from + itemof (x->places, i_f),
+                   base + itemof (x->places, i_f), addrs);
 }
 
 /* Add the functions in the table number I to LIST.  */
@@ -252,14 +255,12 @@ calleesof (mir_t *m, opnd_t *o, void *data)
 void
 callees (mir_t *m, nums_t *list)
 {
-    for (uint32_t k = 0; k < m->order.n; k++)
+    eachblock (n, m)
     {
-        const block_t *b = m->blocks.at + m->order.at[k];
+        const block_t *b = m->blocks.at + n;
 
-        for (uint32_t j = 0; j < b->stmts.n; j++)
+        eachstmt (s, b)
         {
-            stmt_t *s = b->stmts.at + j;
-
             if (s->fn)
                 push (list, s->fn);
 
