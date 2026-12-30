@@ -47,6 +47,17 @@ makepanic (emitter_t &e)
             e.m.getOrInsertFunction (
                 "lem.halt", FunctionType::get (none, { ptr, word }, false)),
             { text, size });
+    else if (target.word == 2)
+    {
+        /* These have no instruction that stops them.  */
+        BasicBlock *forever = BasicBlock::Create (e.c, "", f);
+
+        e.b.CreateBr (forever);
+        e.b.SetInsertPoint (forever);
+        e.b.CreateBr (forever);
+
+        return;
+    }
     else if (!target.haslibc)
         e.b.CreateIntrinsic (e.b.getVoidTy (), Intrinsic::trap, {});
     else
@@ -88,6 +99,61 @@ makeindex (emitter_t &e)
         { e.b.getInt32 (2),
           e.b.CreateGlobalString ("the index is %lu, and the length %lu\n"),
           f->getArg (0), f->getArg (1) });
+    e.b.CreateRetVoid ();
+}
+
+/* Make the function that multiplies numbers of 128 bits.  WebAssembly has no
+   instruction for it, and LLVM calls this for each product that may need it.
+   It gets both numbers in halves.  */
+static void
+makeproduct (emitter_t &e)
+{
+    Type *i64 = e.b.getInt64Ty ();
+    auto *f = Function::Create (
+        FunctionType::get (e.b.getVoidTy (),
+                           { e.b.getPtrTy (), i64, i64, i64, i64 }, false),
+        GlobalValue::WeakAnyLinkage, "__multi3", e.m);
+
+    f->setVisibility (GlobalValue::HiddenVisibility);
+    f->setDoesNotThrow ();
+    f->addParamAttr (0,
+                     Attribute::getWithStructRetType (e.c, e.b.getInt128Ty ()));
+
+    /* A pass would find the product in this, and call the function itself.  */
+    f->addFnAttr (Attribute::OptimizeNone);
+    f->addFnAttr (Attribute::NoInline);
+    e.b.SetInsertPoint (BasicBlock::Create (e.c, "", f));
+
+    Value *a = f->getArg (1), *b = f->getArg (3);
+    auto low = [&] (Value *x)
+    {
+        return e.b.CreateAnd (x, 0xffffffff);
+    };
+    auto high = [&] (Value *x)
+    {
+        return e.b.CreateLShr (x, 32);
+    };
+    auto add = [&] (Value *x, Value *y)
+    {
+        return e.b.CreateAdd (x, y);
+    };
+    auto by = [&] (Value *x, Value *y)
+    {
+        return e.b.CreateMul (x, y);
+    };
+
+    Value *least = by (low (a), low (b));
+    Value *middle = add (by (high (a), low (b)), high (least));
+    Value *other = add (by (low (a), high (b)), low (middle));
+    Value *top
+        = add (add (by (high (a), high (b)), high (middle)), high (other));
+
+    top = add (top, add (by (a, f->getArg (4)), by (f->getArg (2), b)));
+    e.b.CreateAlignedStore (
+        e.b.CreateOr (low (least), e.b.CreateShl (other, 32)), f->getArg (0),
+        Align (8));
+    e.b.CreateAlignedStore (
+        top, e.b.CreateConstInBoundsGEP1_32 (i64, f->getArg (0), 1), Align (8));
     e.b.CreateRetVoid ();
 }
 
@@ -171,6 +237,9 @@ makecopies (emitter_t &e)
         loop (f, false, move);
         e.b.CreateRet (to);
     }
+
+    if (target.format == f_wasm)
+        makeproduct (e);
 
     Function *f = begin ("memset", ptr, i32);
     Value *byte = e.b.CreateTrunc (f->getArg (1), i8);

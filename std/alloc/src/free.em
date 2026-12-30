@@ -20,7 +20,7 @@ const MOST: usize = usize::max_value() / 4 + 1;
 const PAGE: usize = 4096;
 
 pub struct Heap<N: usize> {
-    lock: atomic<u32>,
+    lock: atomic<u8>,
     // How many bytes of the region blocks have been made of.
     used: usize,
     // The first free block of each size, or 0. A free block begins with the next one.

@@ -702,19 +702,6 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
         return number (ty_usize, *text == 's' ? t->size : t->align);
     }
 
-    if (!strcmp (text, "zero") && isone && !countof (args))
-    {
-        /* A number, a bool or a pointer whose bytes are zeros.  */
-        type_t t = resolve (itemof (types_, 0), &g->env);
-
-        needscap (bit (i_mem), "a value of zeros", pos);
-
-        if (!isscalar (t) || T (baseof (t))->kind == t_ref || isfat (t))
-            fail (pos, "only a number or a pointer can be `zero`");
-
-        return (val_t){ addbits (M, t, 0), t };
-    }
-
     if (!strcmp (text, "root") && countof (args) == 1)
     {
         val_t v = expr (itemof (args, 0), 0);

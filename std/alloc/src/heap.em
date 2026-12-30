@@ -9,8 +9,10 @@ pub trait Alloc {
     fn alloc(&self, size: usize, align: usize) -> *mut u8;
 
     // Gives the area at `at` the size `new`, in place or somewhere else. The old one stays if
-    // there is no memory left.
-    fn resize(&self, at: *mut u8, old: usize, new: usize, align: usize) -> *mut u8;
+    // there is no memory left. An allocator that can do better than a new area has its own.
+    fn resize(&self, at: *mut u8, old: usize, new: usize, align: usize) -> *mut u8 {
+        moved(self, at, old, new, align)
+    }
 
     // Takes back what `alloc` or `resize` gave.
     fn free(&self, at: *mut u8, size: usize, align: usize);

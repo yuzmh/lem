@@ -1,6 +1,6 @@
 // These tests have an allocator of their own, as a program can.
 
-use alloc::{heap, list, Alloc, Box, Libc, String, Vec};
+use alloc::{list, Alloc, Box, Libc, String, Vec};
 
 struct Counting {
     inner: Libc,
@@ -11,11 +11,6 @@ impl Alloc for Counting {
     fn alloc(&self, size: usize, align: usize) -> *mut u8 {
         self.now.add(size);
         self.inner.alloc(size, align)
-    }
-
-    // By a new area and a copy, which moves all that grows.
-    fn resize(&self, at: *mut u8, old: usize, new: usize, align: usize) -> *mut u8 {
-        heap::moved(self, at, old, new, align)
     }
 
     fn free(&self, at: *mut u8, size: usize, align: usize) {

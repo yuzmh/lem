@@ -23,13 +23,18 @@ envof (decl_t d, type_t self, list_t args)
         /* Without arguments, the names stand for themselves in errors.  */
         const tree_t *head = N (N (i->impl)->a);
         type_t native = head->kind != n_name || head->c ? 0 : typeby (head->a);
-        env_t outer = { .mod = i->mod, .feats = i->feats };
+        env_t outer = { .mod = i->home, .feats = i->feats };
+        env_t inner = e;
         sym_t rest;
+
+        inner.mod = i->home;
 
         if (head->kind == n_repeat)
             e.self = args ? typearray (itemof (args, 0),
                                        T (itemof (args, 1))->value)
                           : 0;
+        else if (head->kind == n_slice)
+            e.self = args ? typeslice (itemof (args, 0)) : 0;
         else if (head->kind == n_tuple)
             e.self
                 = args ? typetuple (listof (&itemof (args, 0), i->nimpl)) : 0;
@@ -41,7 +46,7 @@ envof (decl_t d, type_t self, list_t args)
             list_t own = args ? listof (&itemof (args, 0), i->nimpl) : 0;
 
             e.self = D (to)->kind == n_type && args
-                         ? resolve (N (i->impl)->a, &e)
+                         ? resolve (N (i->impl)->a, &inner)
                          : typenamed (D (to)->kind == n_struct ? t_struct
                                       : D (to)->kind == n_enum ? t_enum
                                                                : t_refine,

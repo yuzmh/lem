@@ -7,7 +7,7 @@ foreach(name one two)
   lem(${name} 0 test)
   expect("0 failed")
   lem(${name} 0 bench)
-  expect("ns")
+  expect("bench/all::" "%")
 endforeach()
 
 lem(one 0 run)

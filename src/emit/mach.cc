@@ -169,7 +169,8 @@ setattributes (Module &m)
             f.addFnAttr ("target-features",
                          cpu.features + (own.empty () ? "" : ",") + own);
 
-        if (options.level == l_size)
+        if (options.level == l_size
+            && !f.hasFnAttribute (Attribute::OptimizeNone))
         {
             f.addFnAttr (Attribute::OptimizeForSize);
             f.addFnAttr (Attribute::MinSize);

@@ -271,6 +271,7 @@ addimpl (decl_t mod, node_t n)
 
         *at = f;
         info->impl = n;
+        info->home = mod;
         info->trait = trait;
         info->ismany = many != 0;
         info->ispub |= trait != 0;

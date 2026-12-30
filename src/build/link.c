@@ -288,6 +288,10 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
         arg ("nosectionheader");
     }
 
+    /* No system maps such a program by pages, unless a script says so.  */
+    if (!strcmp (target.os, "none") && isexe && !machine.script)
+        arg ("-n");
+
     if (machine.script)
     {
         arg ("-T");
@@ -499,6 +503,15 @@ addlto (void)
 
     if (target.format != f_coff)
         arg ("--thinlto-cache-policy=prune_after=336h");
+
+    /* Each function says what it is for, but not the file around them.  */
+    if (target.format == f_elf && !target.ishost)
+    {
+        arg ("--plugin-opt=mcpu=%s", machine.cpu ? machine.cpu : target.cpu);
+
+        if (*target.features)
+            arg ("--plugin-opt=-mattr=%s", target.features);
+    }
 }
 
 bool

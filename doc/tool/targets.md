@@ -100,11 +100,15 @@ for C of the target is not: `-r` names the folder that has it, as in `/usr/aarch
 | `windows/*-gnu`     | the libraries of MinGW-w64                                                               |
 | `windows/*-msvc`    | the libraries of Visual Studio, which LEM does not link with: build `-b:obj` or `-b:lib` |
 | the ones of Apple   | the SDK                                                                                  |
-| `none`              | nothing                                                                                  |
+| `none`              | nothing, but see below for small processors                                              |
 
 `-b:obj` and `-b:lib` never need a folder. They are what other systems need for now: LEM makes
 object files for all of them, but only knows how to link programs for Linux, Windows with MinGW,
 Apple, BSD, WASI and `none`. `none/xcore` only has `-b:asm`.
+
+Some small processors cannot divide, or multiply numbers of 64 bits. LLVM calls functions for that,
+which are in `libclang_rt.builtins.a` or `libgcc.a` of their toolchain. LEM finds the first one in
+the folder of `-r`, and `link` in `cask.lem` can name either.
 
 `lem run` and `lem test` start programs of another target with what `-e` names:
 

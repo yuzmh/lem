@@ -234,7 +234,8 @@ typeatomic (type_t of, uint32_t pos)
                    "pointer");
 
     if (layout (of)->size > target.atomic)
-        fail (pos, "%s has no atomics of 64 bits", target.name);
+        fail (pos, "%s has no atomics of %u bits", target.name,
+              (unsigned)layout (of)->size * 8);
 
     return add (
         (typeinfo_t){ .kind = t_atomic, .of = of, .feats = bit (i_atomic) });

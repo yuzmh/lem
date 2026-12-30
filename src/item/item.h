@@ -27,7 +27,9 @@ struct decl
     sym_t name;
     node_t node;
     decl_t mod;  /* The module, or 0 for a root.  */
-    node_t impl; /* The impl or trait around a function, or 0.  */
+    node_t impl; /* The impl around a function, or 0, and its module.  A
+                    function that comes from the trait has another MOD.  */
+    decl_t home;
     list_t attrs;
     list_t generics; /* Trees of what is in <>, first that of the impl.  */
     uint32_t nimpl;  /* How many of these belong to the impl.  */

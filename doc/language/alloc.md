@@ -188,7 +188,7 @@ All memory of these types comes from one `static` with `#[global]`. With a libra
 in the casks that it uses:
 
 ```rust
-use alloc::{heap, list, Alloc, Libc};
+use alloc::{list, Alloc, Libc};
 
 struct Counting {
     inner: Libc,
@@ -199,10 +199,6 @@ impl Alloc for Counting {
     fn alloc(&self, size: usize, align: usize) -> *mut u8 {
         self.now.add(size);
         self.inner.alloc(size, align)
-    }
-
-    fn resize(&self, at: *mut u8, old: usize, new: usize, align: usize) -> *mut u8 {
-        heap::moved(self, at, old, new, align)
     }
 
     fn free(&self, at: *mut u8, size: usize, align: usize) {
@@ -228,15 +224,15 @@ fn counted() {
 - `alloc` returns null if there is no memory left. `size` is never 0, and `align` is a power of two.
 - `resize` and `free` get the size and the alignment from before, so an allocator need not store
   them.
-- `heap::moved(self, at, old, new, align)` is a `resize` for an allocator without a better one.
+- `resize` takes a new area and copies, if the allocator has no better one of its own.
 - Only the program chooses the allocator. A library that has its own `#[global]` would decide for
   all, so this is an error.
 
 ## Without a library for C
 
 In WebAssembly and on a microcontroller, memory comes from a `Heap`, a static region of the program:
-1 MiB in WebAssembly, 64 KiB elsewhere, and 1 KiB with addresses of 16 bits. It only takes space if the program allocates. A program
-chooses another size like any other allocator:
+1 MiB in WebAssembly, 64 KiB elsewhere, and 1 KiB with addresses of 16 bits. It only takes space if
+the program allocates. A program chooses another size like any other allocator:
 
 ```text
 #[global]
@@ -246,4 +242,5 @@ static MEMORY: Heap<4096> = Heap::new();
 A `Heap` hands out blocks whose size is a power of two, from 16 bytes on, and keeps a list of the
 free ones for each size. It aligns to at most 4096. Free blocks are not joined again, so a program
 that asks for ever larger ones needs room to spare. `left()` tells how much of the region no block
-has been made of. On a Cortex-M0, AVR and MSP430, which have no compare and swap, do not allocate in an interrupt.
+has been made of. On a Cortex-M0, AVR and MSP430, which have no compare and swap, do not allocate in
+an interrupt.
