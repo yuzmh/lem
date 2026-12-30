@@ -4,6 +4,7 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "llvm/Bitcode/BitcodeWriterPass.h"
+#include "llvm/IR/InstIterator.h"
 #include "llvm/IR/LegacyPassManager.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/MC/MCSubtargetInfo.h"
@@ -15,6 +16,7 @@
 #include "llvm/Transforms/IPO/ThinLTOBitcodeWriter.h"
 #include "llvm/Transforms/Scalar/EarlyCSE.h"
 #include "llvm/Transforms/Scalar/SROA.h"
+#include "llvm/Transforms/Utils/IntegerDivision.h"
 #include <pthread.h>
 
 #include "emit/emit.h"
@@ -467,6 +469,27 @@ setattributes (Module &m)
     }
 }
 
+/* Divide numbers of 128 bits with instructions.  LLVM calls a function for them,
+   which only the systems of 64 bits have.  */
+static void
+expanddivisions (Module &m)
+{
+    SmallVector<BinaryOperator *> all;
+
+    for (Function &f : m)
+        for (Instruction &i : instructions (f))
+            if (auto *x = dyn_cast<BinaryOperator> (&i);
+                x && x->isIntDivRem () && x->getType ()->isIntegerTy (128))
+                all.push_back (x);
+
+    for (BinaryOperator *x : all)
+        if (x->getOpcode () == Instruction::UDiv
+            || x->getOpcode () == Instruction::SDiv)
+            expandDivision (x);
+        else
+            expandRemainder (x);
+}
+
 /* Write M as an object file, or as assembly, to OUT.  */
 static void
 finish (Module &m, TargetMachine &tm, raw_pwrite_stream &out, bool istext)
@@ -603,6 +626,9 @@ lem_emit (const unit_t *u, char **out, size_t *size)
 
     if (u->hasmain)
         makemain (e);
+
+    if (target.word < 8 || !target.haslibc)
+        expanddivisions (m);
 
     setattributes (m);
 

@@ -139,8 +139,11 @@ fn made() {
 
     assert!(t.first() == 2 && t.second() == 3);
     assert!(TABLE[2] == 3 && total() == 6 && again(1) == 3);
-    assert!(kind!([u16; 4]) == 8 && kind!(&[u8]) == 16 && kind!(*mut u8) == 8);
-    assert!(kind!(Option<u32>) == 8 && kind!((u8, Pair<u8>)) == 3 && kind!(fn(u8) -> u8) == 8);
+    let word = size_of::<usize>();
+
+    assert!(kind!([u16; 4]) == 8 && kind!(&[u8]) == 2 * word && kind!(*mut u8) == word);
+    assert!(kind!(Option<u32>) == 8 && kind!((u8, Pair<u8>)) == 3);
+    assert!(kind!(fn(u8) -> u8) == word);
     assert!(choose!(3, 1, 10, 3, 30) == 30 && choose!(4, 1, 10) == 0);
 }
 
