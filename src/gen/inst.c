@@ -53,6 +53,26 @@ generator (inst_t i)
     };
 }
 
+/* Return whether a T is a reference or a function, or nothing: `Option<&U>`.
+   That is a pointer which can be null.  */
+static bool
+ismaybe (type_t t)
+{
+    if (T (t)->kind != t_enum || layout (t)->size != target.word
+        || countof (T (t)->fields) != 2)
+        return false;
+
+    list_t a = T (itemof (T (t)->fields, 0))->args;
+    list_t b = T (itemof (T (t)->fields, 1))->args;
+
+    if (countof (a) + countof (b) != 1)
+        return false;
+
+    uint8_t kind = T (itemof (countof (a) ? a : b, 0))->kind;
+
+    return kind == t_ref || kind == t_fn;
+}
+
 inst_t
 instof (decl_t d, type_t self, list_t args)
 {
@@ -136,9 +156,10 @@ instof (decl_t d, type_t self, list_t args)
         {
             type_t t = k < n ? params[k] : f->result;
 
-            if (!isempty (t) && (!isscalar (t) || isfat (t)))
+            if (!isempty (t) && (!isscalar (t) || isfat (t)) && !ismaybe (t))
                 fail (x->pos, "a function of another language only takes and "
-                              "returns numbers and pointers");
+                              "returns numbers and pointers, also in an "
+                              "`Option`");
         }
 
         f->effects = ef_panic | ef_alloc | ef_write | ef_other;

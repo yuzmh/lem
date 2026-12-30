@@ -703,6 +703,23 @@ primary (void)
     return 0;
 }
 
+static node_t readbinary (int level);
+
+/* Return what is in `[]`: also a range that has no first or last number.  */
+static node_t
+readindex (void)
+{
+    uint32_t pos = p.now.pos;
+    node_t low = p.now.kind == k_to ? 0 : readexpr ();
+
+    if (!accept (k_to))
+        return low;
+
+    node_t high = p.now.kind == k_right ? 0 : readbinary (0);
+
+    return addnode (n_range, 0, pos, low, high, 0, 0);
+}
+
 /* Return N with the calls, fields and indices behind it.  */
 static node_t
 postfix (node_t n)
@@ -724,7 +741,7 @@ postfix (node_t n)
 
             nexttoken ();
             p.nonew = false;
-            n = addnode (n_index, 0, pos, n, readexpr (), 0, 0);
+            n = addnode (n_index, 0, pos, n, readindex (), 0, 0);
             p.nonew = nonew;
             expect (k_right, "`]`");
             break;
@@ -889,7 +906,8 @@ readexpr (void)
     node_t n = readbinary (0);
     uint32_t pos = p.now.pos;
 
-    if (p.now.kind == k_to || p.now.kind == k_upto)
+    /* `a[1..]` ends here, which `readindex` knows.  */
+    if ((p.now.kind == k_to && p.next.kind != k_right) || p.now.kind == k_upto)
     {
         bool isupto = p.now.kind == k_upto;
 

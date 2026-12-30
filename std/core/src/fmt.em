@@ -69,7 +69,7 @@ impl Buffer<N> {
     }
 
     pub const fn bytes(&self) -> &[u8] {
-        &self.all[0..self.n]
+        &self.all[..self.n]
     }
 
     // The text up to the last whole character.
@@ -77,7 +77,7 @@ impl Buffer<N> {
         let mut end = self.n;
 
         loop {
-            match utf8::check(&self.all[0..end]) {
+            match utf8::check(&self.all[..end]) {
                 Some(t) => return t,
                 None => end -= 1,
             }
@@ -162,7 +162,7 @@ impl Debug for f32 {
             &mut text,
         );
 
-        to.write(&text[0..n]);
+        to.write(&text[..n]);
     }
 }
 
@@ -173,7 +173,7 @@ impl Debug for f64 {
         let exponent = (x >> 52) as u32 & 0x7ff;
         let n = shortest::text(x & 0xfffffffffffff, exponent, x >> 63 != 0, 52, &mut text);
 
-        to.write(&text[0..n]);
+        to.write(&text[..n]);
     }
 }
 
@@ -198,7 +198,7 @@ impl Debug for scalar {
             n = n >> 4;
         }
 
-        to.write(&text[0..digits]);
+        to.write(&text[..digits]);
     }
 }
 
@@ -282,7 +282,7 @@ fn wide<W: Write>(to: &mut W, n: u128) {
     let mut text = [0u8; 20];
     let at = decimal((n % group) as u64, &mut text);
 
-    to.write(&"0000000000000000000".bytes()[0..at - 1]);
+    to.write(&"0000000000000000000".bytes()[..at - 1]);
     to.write(&text[at..20]);
 }
 

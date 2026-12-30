@@ -102,7 +102,7 @@ fn read(text: &str, precision: u32, lowest: i32, bias: i32) -> Option<(bool, u64
     }
 
     let infinity = (bias as u64 * 2 + 1) << (precision - 1);
-    let rest = &all[at..all.len()];
+    let rest = &all[at..];
 
     if isword(rest, "inf") || isword(rest, "infinity") {
         return Some((minus, infinity));
@@ -194,7 +194,7 @@ fn decimal(text: &[u8]) -> Option<Decimal> {
             return None;
         }
 
-        let written = &text[at + 1..text.len()];
+        let written = &text[at + 1..];
 
         number.power = number.power.saturatingadd(exponent(written)?);
     }

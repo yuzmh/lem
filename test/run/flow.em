@@ -156,3 +156,24 @@ fn stop() {
 fn some(n: u8) -> u8 {
     n
 }
+
+#[test]
+fn parts_of_slices() {
+    let mut a = [1, 2, 3, 4, 5];
+
+    assert!(a[..2] == [1, 2] && a[3..] == [4, 5] && a[..].len() == 5);
+    assert!(a[1..][..2] == [2, 3] && a[5..].len() == 0);
+
+    let last = &mut a[4..];
+
+    last[0] = 9;
+    assert!(a[4] == 9);
+}
+
+#[test(panic)]
+fn a_part_behind_the_end() {
+    let a = [1, 2, 3];
+    let n = some(4) as usize;
+
+    &a[n..];
+}

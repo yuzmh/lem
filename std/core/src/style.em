@@ -284,7 +284,7 @@ impl Write for Signed<W> {
             repeat(self.to, "0", self.zeros);
         }
 
-        self.to.write(&text[from..text.len()]);
+        self.to.write(&text[from..]);
     }
 }
 

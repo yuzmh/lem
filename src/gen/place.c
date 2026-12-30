@@ -272,15 +272,19 @@ element (uint32_t place, node_t n, uint32_t pos)
         if (N (n)->op)
             fail (N (n)->pos, "a slice ends before its last index; use `..`");
 
-        val_t low = exprto (N (n)->a, ty_usize);
-
-        low = hold (low, pos);
-
-        val_t high = hold (exprto (N (n)->b, ty_usize), pos);
+        node_t from = N (n)->a, to = N (n)->b;
+        val_t low
+            = from ? hold (exprto (from, ty_usize), pos) : number (ty_usize, 0);
+        val_t high = to ? hold (exprto (to, ty_usize), pos) : (val_t){ 0, 0 };
         val_t len = lengthof (place, pos);
 
-        ensurethat (operate (o_le, low, high, ty_bool, pos), y_bound, pos);
-        ensurethat (operate (o_le, high, len, ty_bool, pos), y_bound, pos);
+        high = to ? high : len;
+
+        if (from)
+            ensurethat (operate (o_le, low, high, ty_bool, pos), y_bound, pos);
+
+        if (to)
+            ensurethat (operate (o_le, high, len, ty_bool, pos), y_bound, pos);
 
         /* It is one to read, until something needs it to change.  */
         uint32_t block = g->cur, first = M->blocks.at[block].stmts.n;

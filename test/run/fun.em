@@ -250,3 +250,31 @@ fn links() {
     assert!(read(FIVE) == 5 && *FIVE == 5 && length(NONE) == 0);
     assert!(PAIR.0 == 7 && PAIR.1.len() == 2 && PAIR.1[1] == 2);
 }
+
+extern "C" {
+    fn strlen(text: Option<&u8>) -> usize;
+    fn bsearch(
+        key: &u32,
+        all: *const u32,
+        n: usize,
+        size: usize,
+        by: Option<fn(&u32, &u32) -> i32>,
+    ) -> Option<&u32>;
+}
+
+fn compare(a: &u32, b: &u32) -> i32 {
+    *a as i32 - *b as i32
+}
+
+#[test]
+fn pointers_that_may_be_null() {
+    let all = [2u32, 3, 5, 7];
+    let at = &all as *const u32;
+
+    #[unsafe(ffi)]
+    {
+        assert!(strlen(Some(&"abc\0".bytes()[0])) == 3);
+        assert!(bsearch(&5, at, 4, 4, Some(compare)) == Some(&all[2]));
+        assert!(bsearch(&4, at, 4, 4, Some(compare)) == None);
+    }
+}

@@ -25,7 +25,7 @@ impl Output {
     }
 
     pub fn flush(&mut self) {
-        send(self.file, &self.all[0..self.n]);
+        send(self.file, &self.all[..self.n]);
         self.n = 0;
     }
 }
@@ -60,7 +60,7 @@ fn send(file: i32, text: &[u8]) {
     let mut at = 0usize;
 
     while at < text.len() {
-        let rest = &text[at..text.len()];
+        let rest = &text[at..];
         let done = #[unsafe(ffi)]
         systemwrite(file, rest as *const u8, rest.len());
 

@@ -35,7 +35,7 @@ pub const fn getmut<T>(a: &mut [T], at: usize) -> Option<&mut T> {
 // The part before `at`, and the part from it on.
 #[pre(at <= a.len())]
 pub const fn splitat<T>(a: &[T], at: usize) -> (&[T], &[T]) {
-    (&a[0..at], &a[at..a.len()])
+    (&a[..at], &a[at..])
 }
 
 #[pre(at <= a.len())]
@@ -135,11 +135,11 @@ pub fn count<T, F: fn(&T) -> bool>(a: &[T], fits: F) -> usize {
 }
 
 pub fn startswith<T>(a: &[T], with: &[T]) -> bool {
-    with.len() <= a.len() && a[0..with.len()] == *with
+    with.len() <= a.len() && a[..with.len()] == *with
 }
 
 pub fn endswith<T>(a: &[T], with: &[T]) -> bool {
-    with.len() <= a.len() && a[a.len() - with.len()..a.len()] == *with
+    with.len() <= a.len() && a[a.len() - with.len()..] == *with
 }
 
 // The smallest element, the first one if several are.
@@ -208,7 +208,7 @@ pub fn reverse<T>(a: &mut [T]) {
 pub fn rotate<T>(a: &mut [T], by: usize) {
     let n = a.len();
 
-    reverse(&mut a[0..by]);
+    reverse(&mut a[..by]);
     reverse(&mut a[by..n]);
     reverse(a);
 }

@@ -88,7 +88,7 @@ pub fn encode(c: u32, to: &mut [u8; 4]) -> &str {
     }
 
     #[unsafe(mem)]
-    text_of(&to[0..size])
+    text_of(&to[..size])
 }
 
 impl str {
