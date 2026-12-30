@@ -191,6 +191,31 @@ drop (emitter_t &e, const stmt_t *s)
     }
 }
 
+/* Return the number of the Ordering of A and B, which are a T.  */
+static Value *
+order (emitter_t &e, type_t t, Value *a, Value *b)
+{
+    Type *byte = e.b.getInt8Ty ();
+
+    if (types.at[t].kind == t_float)
+        return e.b.CreateSelect (e.b.CreateFCmpOLT (a, b), e.b.getInt8 (0),
+                                 e.b.CreateSelect (e.b.CreateFCmpOEQ (a, b),
+                                                   e.b.getInt8 (1),
+                                                   e.b.getInt8 (2)));
+
+    if (a->getType ()->isPointerTy ())
+    {
+        a = e.b.CreatePtrToInt (a, e.b.getInt64Ty ());
+        b = e.b.CreatePtrToInt (b, e.b.getInt64Ty ());
+    }
+
+    Value *v = e.b.CreateIntrinsic (types.at[t].issigned ? Intrinsic::scmp
+                                                         : Intrinsic::ucmp,
+                                    { byte, a->getType () }, { a, b });
+
+    return e.b.CreateAdd (v, e.b.getInt8 (1));
+}
+
 /* Statements.  */
 
 void
@@ -213,6 +238,13 @@ statement (emitter_t &e, const stmt_t *s)
     {
         type_t of = baseof (opndtype (m, s->a));
         Value *a = operand (e, s->a), *b = operand (e, s->b);
+
+        if (s->op == o_cmp)
+        {
+            /* An Ordering is an enum, and lies in memory.  */
+            storeto (e, ty_u8, order (e, of, a, b), address (e, s->dst));
+            break;
+        }
 
         write (e, s->dst,
                types.at[of].kind == t_float ? floats (e, s->op, a, b)

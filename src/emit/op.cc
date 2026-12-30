@@ -174,6 +174,10 @@ convert (emitter_t &e, const stmt_t *s)
     Value *v = operand (e, s->a);
     Type *to = typeof_ (e, t);
 
+    /* The same bytes as another number.  */
+    if (s->op)
+        return e.b.CreateBitCast (v, to);
+
     if (b->kind == t_float)
         return a->kind == t_float ? e.b.CreateFPCast (v, to)
                : a->issigned      ? e.b.CreateSIToFP (v, to)
@@ -190,6 +194,9 @@ convert (emitter_t &e, const stmt_t *s)
 
     if (b->kind == t_int)
         return e.b.CreatePtrToInt (v, to);
+
+    if (isfat (t) && isfat (from))
+        return v;
 
     if (isfat (t))
     {

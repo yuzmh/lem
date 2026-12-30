@@ -8,6 +8,56 @@
 
 /* Impls.  */
 
+/* Keys for many types at once, which only the impls of core have.  */
+enum
+{
+    many_copy = 1u << 30 | 1,
+    many_scalar,
+    many_list
+};
+
+/* Return the key for the name NAME of core, or 0.  */
+static uint32_t
+manyof (const char *name)
+{
+    return !strcmp (name, "copy")     ? many_copy
+           : !strcmp (name, "scalar") ? many_scalar
+           : !strcmp (name, "list")   ? many_list
+                                      : 0;
+}
+
+/* Return the value of the first of the keys of T that MAP has with OTHER.
+   OTHER is the first half of a key if ISFIRST.  */
+static uint32_t
+findmany (const map_t *map, uint32_t other, type_t t, bool isfirst)
+{
+    t = baseof (t);
+
+    uint8_t kind = T (t)->kind;
+    uint32_t keys[] = {
+        kind == t_array || kind == t_slice ? many_list
+        : kind == t_bool || kind == t_int || kind == t_float || kind == t_ptr
+            ? many_scalar
+            : 0,
+        kind != t_ref && kind != t_slice && kind != t_str && kind != t_never
+                && layout (t)->iscopy
+            ? many_copy
+            : 0,
+    };
+
+    for (int i = 0; i < 2; i++)
+    {
+        uint32_t x = keys[i] ? mapget (map, isfirst ? both (other, keys[i])
+                                                    : both (keys[i], other))
+                             : 0;
+
+        if (x)
+            return x;
+    }
+
+    return 0;
+}
+
 /* Return the number that stands for all types like T, or for D.  */
 static uint32_t
 typekey (type_t t, decl_t d)
@@ -30,8 +80,11 @@ addimpl (decl_t mod, node_t n)
     sym_t rest = 0;
     type_t native = 0;
     bool isdrop = false;
+    uint32_t many = mod == coremod && N (head)->kind == n_name
+                        ? manyof (textof (N (head)->a))
+                        : 0;
 
-    if (N (head)->kind == n_name)
+    if (N (head)->kind == n_name && !many)
     {
         native = N (head)->c ? 0 : typeby (N (head)->a);
 
@@ -40,7 +93,7 @@ addimpl (decl_t mod, node_t n)
     }
 
     if (rest
-        || (!native
+        || (!native && !many
             && (!d
                 || (D (d)->kind != n_struct && D (d)->kind != n_enum
                     && D (d)->kind != n_type))))
@@ -83,7 +136,8 @@ addimpl (decl_t mod, node_t n)
             if (!trait || rest || D (trait)->kind != n_trait)
                 fail (N (N (n)->b)->pos, "this is not a trait");
 
-            uint32_t *at = mapat (&impls, both (trait, typekey (native, d)));
+            uint32_t *at = mapat (
+                &impls, both (trait, many ? many : typekey (native, d)));
 
             if (*at)
                 fail (pos, "the type already has an impl of this trait");
@@ -95,8 +149,12 @@ addimpl (decl_t mod, node_t n)
         }
     }
 
-    if (!trait && (d ? D (d)->mod != mod : D (rootof (mod))->isextern))
+    if (!trait
+        && (d ? D (d)->mod != mod
+              : D (rootof (mod))->isextern && mod != coremod))
         fail (pos, "this impl belongs into the module of the type");
+
+    uint32_t key = many ? many : typekey (native, d);
 
     /* What the impl leaves out comes from the trait.  */
     nums_t all = { 0 };
@@ -124,7 +182,7 @@ addimpl (decl_t mod, node_t n)
         bool isown = i < countof (N (n)->c);
         decl_t f = adddecl (isown ? mod : D (trait)->mod, x, N (x)->a);
         declinfo_t *info = D (f);
-        uint32_t *at = mapat (&methods, both (typekey (native, d), N (x)->a));
+        uint32_t *at = mapat (&methods, both (key, N (x)->a));
         nums_t names = { 0 };
 
         checkattrs (info->attrs);
@@ -160,14 +218,17 @@ decl_t
 methodof (type_t t, sym_t name)
 {
     uint32_t key = typekey (t, 0);
+    decl_t d = key ? mapget (&methods, both (key, name)) : 0;
 
-    return key ? mapget (&methods, both (key, name)) : 0;
+    return d ? d : findmany (&methods, name, t, false);
 }
 
 decl_t
 dropof (type_t t)
 {
-    decl_t d = methodof (t, symof ("drop"));
+    /* The layout of T asks this, so it must not need a layout.  */
+    uint32_t key = typekey (t, 0);
+    decl_t d = key ? mapget (&methods, both (key, symof ("drop"))) : 0;
     node_t trait = d ? N (D (d)->impl)->b : 0;
 
     return trait && !strcmp (textof (N (trait)->a), "Drop") ? d : 0;
@@ -178,5 +239,6 @@ implements (type_t t, decl_t trait)
 {
     uint32_t key = typekey (t, 0);
 
-    return key && mapget (&impls, both (trait, key));
+    return (key && mapget (&impls, both (trait, key)))
+           || findmany (&impls, trait, t, true);
 }

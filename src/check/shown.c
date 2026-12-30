@@ -356,7 +356,7 @@ computed (const stmt_t *s, uint32_t l)
     {
         type_t from = baseof (opndtype (v.m, s->a)), to = baseof (t);
 
-        if (T (from)->kind != t_int || T (to)->kind != t_int)
+        if (s->op || T (from)->kind != t_int || T (to)->kind != t_int)
             return anyof (t);
 
         uint32_t e = exprof (s->a);

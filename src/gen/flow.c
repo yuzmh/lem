@@ -687,7 +687,20 @@ set (node_t n)
     {
         to = place (x->a);
 
-        val_t now = loadfrom (again (to), x->pos);
+        val_t now = overloaded ((op_t)(x->op - 1), again (to), x->b, 0, x->pos);
+
+        /* The function took the old value if it cannot be copied.  */
+        if (now.t)
+        {
+            now = coerce (now, placetype (to), x->pos);
+            needsmut (to, x->pos);
+            storeto (again (to), now, x->pos);
+            guard (to, false, x->pos);
+
+            return (val_t){ 0, ty_unit };
+        }
+
+        now = loadfrom (again (to), x->pos);
 
         if (!isquiet (x->b))
             now = hold (now, x->pos);

@@ -47,6 +47,11 @@ extern table (declinfo_t) decls;
 decl_t load (const char *path, const char *name, feats_t feats);
 void rootadd (const char *name, const char *folder, feats_t feats);
 
+/* The module `core`, and its item called NAME.  */
+extern decl_t coremod;
+decl_t coreof (const char *name);
+void corestart (void);
+
 /* Let paths begin with NAME for the first module D.  */
 void rootname (const char *name, decl_t d);
 

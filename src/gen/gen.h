@@ -127,6 +127,10 @@ val_t operate (op_t op, val_t a, val_t b, type_t t, uint32_t pos);
 /* End the program unless V holds.  */
 void ensurethat (val_t v, uint8_t why, uint32_t pos);
 
+/* Return OP for what is in PLACE and the tree RIGHT, or a value without a type
+   if no function does this.  RIGHT is 0 if OP only has one side.  */
+val_t overloaded (op_t op, uint32_t p, node_t right, type_t want, uint32_t pos);
+
 /* Return the value of the operator N.  */
 val_t operator(node_t n, type_t want);
 

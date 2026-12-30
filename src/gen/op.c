@@ -4,6 +4,7 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "gen/gen.h"
+#include <string.h>
 
 /* Changes of types.  */
 
@@ -163,9 +164,12 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
     if (isenum)
         each (x, layout (a.t)->fields) isenum &= !countof (T (x)->args);
 
-    bool good = iscompare ? isint || isfloat || isenum
-                                || ((t->kind == t_bool || t->kind == t_ptr)
-                                    && (op == o_eq || op == o_ne))
+    bool isorder = op == o_cmp;
+    bool good = isorder     ? isint || isfloat || t->kind == t_bool
+                                  || (t->kind == t_ptr && !isfat (a.t))
+                : iscompare ? isint || isfloat || isenum
+                                  || ((t->kind == t_bool || t->kind == t_ptr)
+                                      && (op == o_eq || op == o_ne))
                 : op >= o_and && op <= o_xor ? isint || t->kind == t_bool
                 : op <= o_rem                ? isint || isfloat
                                              : isint;
@@ -190,6 +194,10 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
 
         return operate (op, sides[0], sides[1], ty_bool, pos);
     }
+
+    if (isorder)
+        return operate (op, a, b, typenamed (t_enum, coreof ("Ordering"), 0),
+                        pos);
 
     if (isshift)
     {
@@ -287,6 +295,101 @@ cond (node_t n, uint32_t yes, uint32_t no)
         branch (exprto (n, ty_bool), yes, no);
 }
 
+/* Return the function that the operator OP calls for a T, or 0.  */
+static decl_t
+operatorof (op_t op, type_t t)
+{
+    static const char *const names[]
+        = { "add", "sub", "mul",   "div",   "rem",   "and",   "or",    "xor",
+            "shl", "shr", "equal", "equal", "order", "order", "order", "order",
+            "",    "",    "",      "order", "",      "",      "not",   "neg" };
+    uint8_t kind = T (t)->kind;
+
+    /* Numbers do this themselves.  */
+    if (kind <= t_ref || kind == t_ptr || !*names[op])
+        return 0;
+
+    decl_t d = methodof (t, symof (names[op]));
+
+    /* Without a function for `==`, that for the order will do.  */
+    if (!d && (op == o_eq || op == o_ne))
+        d = methodof (t, symof ("order"));
+
+    return d;
+}
+
+/* Return OP for the T in PLACE and the tree RIGHT, or a value without a type if
+   no function does this.  */
+val_t
+overloaded (op_t op, uint32_t p, node_t right, type_t want, uint32_t pos)
+{
+    type_t t = baseof (placetype (p));
+    bool isref = T (t)->kind == t_ref;
+
+    if (isref)
+        t = baseof (T (t)->of);
+
+    decl_t d = operatorof (op, t);
+
+    if (!d)
+        return (val_t){ 0, 0 };
+
+    if (isref)
+        p = deref (p);
+
+    list_t params = N (D (d)->node)->c;
+    bool isorder = !strcmp (textof (D (d)->name), "order");
+    bool iscompare = isorder || !strcmp (textof (D (d)->name), "equal");
+
+    if (countof (params) != (right ? 2 : 1))
+        fail (pos, "`%s` has the wrong number of parameters for an operator",
+              declpath (d));
+
+    /* Comparisons only borrow what they get.  */
+    if (iscompare && !isref && N (N (itemof (params, 1))->b)->kind == n_ref)
+        right = addnode (n_ref, 0, pos, right, 0, 0, 0);
+
+    val_t v = call (d, t, 0, p, right ? listof (&right, 1) : 0,
+                    iscompare ? 0 : want, pos);
+
+    if (!iscompare || op == o_cmp || op == o_eq)
+        if (!isorder || op == o_cmp)
+            return v;
+
+    if (isorder)
+    {
+        /* The numbers of Less, Same and Greater are 0, 1 and 2.  */
+        uint32_t from = placeof (keep (v, pos)), l = temp (ty_u8, pos);
+        uint32_t dst = placeof (l);
+        stmt_t *s = put (s_tag, pos);
+
+        s->dst = dst;
+        s->place = from;
+
+        return operate (op, (val_t){ opnd (v_copy, placeof (l)), ty_u8 },
+                        number (ty_u8, 1), ty_bool, pos);
+    }
+
+    uint32_t l = temp (ty_bool, pos), dst = placeof (l);
+    stmt_t *s = put (s_un, pos);
+
+    s->op = o_not;
+    s->dst = dst;
+    s->a = v.o;
+
+    return (val_t){ opnd (v_copy, placeof (l)), ty_bool };
+}
+
+/* Return whether N names a place, which an operator need not move.  */
+static bool
+isplace (node_t n)
+{
+    uint8_t kind = N (n)->kind;
+
+    return kind == n_field || kind == n_index || kind == n_deref
+           || (kind == n_name && findname (n));
+}
+
 /* Return the value of the operator N.  */
 val_t
 operator (node_t n, type_t want)
@@ -310,8 +413,30 @@ operator (node_t n, type_t want)
     else
     {
         bool isshift = x->op == o_shl || x->op == o_shr;
+        uint32_t p = 0;
 
-        a = expr (x->a, want);
+        if (isplace (x->a))
+            p = place (x->a);
+        else
+        {
+            a = expr (x->a, want);
+
+            uint8_t kind = T (baseof (a.t))->kind;
+
+            if (kind > t_float && kind != t_ptr && !isempty (a.t))
+                p = placeof (keep (a, x->pos));
+        }
+
+        if (p && placetype (p))
+        {
+            val_t v = overloaded ((op_t)x->op, p, x->b, want, x->pos);
+
+            if (v.t)
+                return v;
+        }
+
+        if (p)
+            a = loadfrom (p, x->pos);
 
         if (!isquiet (x->b))
             a = hold (a, x->pos);
@@ -353,6 +478,15 @@ negate (node_t n, type_t want)
 
     if (a.t == ty_never)
         return a;
+
+    if (T (baseof (a.t))->kind > t_float)
+    {
+        val_t v = overloaded ((op_t)x->op, placeof (keep (a, x->pos)), 0, want,
+                              x->pos);
+
+        if (v.t)
+            return v;
+    }
 
     a = coerce (a, baseof (a.t), x->pos);
 

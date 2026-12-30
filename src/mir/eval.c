@@ -225,6 +225,10 @@ fold (const stmt_t *s, type_t t, uwide_t a, uwide_t b, uwide_t *to)
             : issigned  ? (uwide_t)(x >> (unsigned)b)
                         : a >> (unsigned)b;
         break;
+    case o_cmp:
+        *to = order + 1;
+
+        return true;
     default:
         v = op == o_eq   ? order == 0
             : op == o_ne ? order != 0
@@ -251,7 +255,10 @@ compute (const stmt_t *s, type_t t, uwide_t a, uwide_t b, void *to)
     if (!fold (s, t, a, b, &v))
         stopped (s);
 
-    memcpy (to, &v, s->op >= o_eq && s->op <= o_ge ? 1 : layout (t)->size);
+    memcpy (to, &v,
+            (s->op >= o_eq && s->op <= o_ge) || s->op == o_cmp
+                ? 1
+                : layout (t)->size);
 }
 
 /* Run what follows for the type N of a float called REAL.  */
@@ -317,6 +324,11 @@ computefloat (op_t op, type_t t, const void *a, const void *b, void *to)
             return;
         }
 
+        if (op == o_cmp) {
+            *(char *)to = x < y ? 0 : x == y ? 1 : 2;
+            return;
+        }
+
         is = op == o_eq   ? x == y
              : op == o_ne ? x != y
              : op == o_lt ? x < y
@@ -334,6 +346,12 @@ convert (const struct frame *f, const stmt_t *s, void *to)
     type_t t = baseof (f->m->places.at[s->dst].type);
     const typeinfo_t *a = T (from), *b = T (t);
     _Float128 v = 0;
+
+    if (s->op)
+    {
+        load_ (f, s->a, to);
+        return;
+    }
 
     if (a->kind == t_float)
     {
@@ -386,7 +404,7 @@ convert (const struct frame *f, const stmt_t *s, void *to)
     uint64_t x[2] = { word (f, s->a, 0), 0 };
 
     if (isfat (t))
-        x[1] = T (a->of)->value;
+        x[1] = isfat (from) ? word (f, s->a, 1) : T (a->of)->value;
 
     memcpy (to, x, layout (t)->size);
 }
@@ -993,6 +1011,10 @@ runbin (const struct code *c, const stmt_t *s, char *const *base)
     case o_shr:
         v = a >> ((unsigned)b & 63);
         break;
+    case o_cmp:
+        *to = a < b ? 0 : a == b ? 1 : 2;
+
+        return;
     default:
         *to = c->op == o_eq   ? a == b
               : c->op == o_ne ? a != b

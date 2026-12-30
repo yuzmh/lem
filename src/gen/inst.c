@@ -289,7 +289,11 @@ checkimpl (decl_t d)
         fail (pos_ (D (d)->node), "the trait `%s` has no function `%s`",
               declpath (trait), textof (D (d)->name));
 
-    if (countof (D (d)->generics))
+    if (countof (N (D (d)->node)->c) != countof (N (want)->c))
+        fail (pos_ (D (d)->node), "`%s` has %u parameters in the trait `%s`",
+              textof (D (d)->name), countof (N (want)->c), declpath (trait));
+
+    if (countof (D (d)->generics) || attrof (D (trait)->attrs, "open"))
         return;
 
     env_t mine = envof (d, 0, 0);

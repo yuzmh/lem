@@ -512,6 +512,66 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
         return number (ty_usize, *text == 's' ? t->size : t->align);
     }
 
+    if (!strcmp (text, "zero") && isone && !countof (args))
+    {
+        /* A number, a bool or a pointer whose bytes are zeros.  */
+        type_t t = resolve (itemof (types_, 0), &g->env);
+
+        needscap (bit (i_mem), "a value of zeros", pos);
+
+        if (!isscalar (t) || T (baseof (t))->kind == t_ref || isfat (t))
+            fail (pos, "only a number or a pointer can be `zero`");
+
+        return (val_t){ addbits (M, t, 0), t };
+    }
+
+    if (!strcmp (text, "bits") && countof (args) == 1)
+    {
+        /* The bytes of a number, as another number of the same size.  */
+        val_t v = expr (itemof (args, 0), 0);
+        type_t t = baseof (v.t);
+        type_t to = isone ? resolve (itemof (types_, 0), &g->env) : ty_u64;
+
+        v = coerce (v, t = fixed (t), pos);
+
+        const typeinfo_t *a = T (t), *b = T (to);
+
+        if (a->kind > t_float || a->kind < t_bool || b->kind > t_float
+            || b->kind < t_int || (isone && a->bits != b->bits))
+            fail (pos, "`bits` is for two numbers of the same size");
+
+        if (t == to)
+            return v;
+
+        if (a->kind == t_float && b->kind == t_int && !isone)
+        {
+            /* A hash needs 64 bits of any number.  */
+            to = a->bits == 16   ? ty_u16
+                 : a->bits == 32 ? ty_u32
+                 : a->bits == 64 ? ty_u64
+                                 : ty_u128;
+        }
+
+        uint32_t l = temp (to, pos), dst = placeof (l);
+        stmt_t *s = put (s_cast, pos);
+
+        s->op = a->kind == t_float || b->kind == t_float;
+        s->dst = dst;
+        s->a = v.o;
+        v = (val_t){ opnd (v_copy, placeof (l)), to };
+
+        if (isone || to == ty_u64)
+            return v;
+
+        l = temp (ty_u64, pos);
+        dst = placeof (l);
+        s = put (s_cast, pos);
+        s->dst = dst;
+        s->a = v.o;
+
+        return (val_t){ opnd (v_copy, placeof (l)), ty_u64 };
+    }
+
     if ((!strcmp (text, "slice_of") || !strcmp (text, "slice_mut"))
         && countof (args) == 2)
     {
@@ -604,6 +664,19 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
             return construct (T (baseof (want))->decl, i, list, isnamed, 0,
                               want, pos);
 
+        /* Those of core need none at all.  */
+        static const char *const known[] = { "Option", "Result", "Ordering" };
+
+        for (int k = 0; k < 3; k++)
+        {
+            decl_t of = coreof (known[k]);
+
+            i = memberof (of, x->a);
+
+            if (i >= 0)
+                return construct (of, i, list, isnamed, x->b, 0, pos);
+        }
+
         fail (x->pos, "there is no `%s` here", textof (x->a));
     }
 
@@ -688,6 +761,20 @@ callmethod (node_t n, type_t want)
         if ((y->kind == t_slice || y->kind == t_array || y->kind == t_str)
             && !strcmp (text, "len") && !countof (x->c))
             return lengthof (p, x->pos);
+
+        if (y->kind == t_str && !strcmp (text, "bytes") && !countof (x->c))
+        {
+            /* A text is a slice of bytes, and only its type changes.  */
+            type_t to = typeref (typeslice (ty_u8), false);
+            val_t v = refto (p, false, x->pos);
+            uint32_t l = temp (to, x->pos), dst = placeof (l);
+            stmt_t *s = put (s_cast, x->pos);
+
+            s->dst = dst;
+            s->a = v.o;
+
+            return (val_t){ opnd (v_move, placeof (l)), to };
+        }
 
         if (y->kind == t_ptr && !isfat (t))
         {

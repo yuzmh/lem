@@ -58,7 +58,11 @@ pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
     {
         decl_t d = lookup (mod, x->a);
 
-        return d ? d : lookup (rootof (mod), x->a);
+        if (!d)
+            d = lookup (rootof (mod), x->a);
+
+        /* The names of core need no `use`, and all others come first.  */
+        return d ? d : lookup (coremod, x->a);
     }
 
     sym_t inner;

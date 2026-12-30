@@ -51,6 +51,12 @@ checkall (decl_t root, const char *filter)
             continue;
         }
 
+        if (D (d)->mod == coremod || d == coremod)
+        {
+            untrap (&t);
+            continue;
+        }
+
         checkdecl (d);
 
         declinfo_t *i = D (d);

@@ -107,6 +107,8 @@ startall (void)
                            .value = issize,
                            .feats = fixed[i].feats });
     }
+
+    corestart ();
 }
 
 type_t

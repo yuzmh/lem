@@ -101,6 +101,31 @@ findmodule (decl_t mod, sym_t name)
     return d;
 }
 
+decl_t coremod;
+
+void
+corestart (void)
+{
+    static const char text[] = {
+#embed "core.em"
+        , 0
+    };
+
+    decl_t d = coremod = adddecl (0, 0, symof ("core"));
+    list_t attrs;
+
+    D (d)->isextern = true;
+    D (d)->feats = (feats_t){ ~0u, 0 };
+    *mapat (&roots, symof ("core")) = d;
+    collect (d, parse (filetext ("core.em", text, sizeof text - 1), &attrs));
+}
+
+decl_t
+coreof (const char *name)
+{
+    return mapget (&symbols, both (coremod, symof (name)));
+}
+
 void
 rootadd (const char *name, const char *folder, feats_t feats)
 {
