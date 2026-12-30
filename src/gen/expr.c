@@ -485,8 +485,10 @@ value (node_t n, type_t want)
         if (!isknown)
             n_ = numberof (x->b, ty_usize, &g->env);
 
-        if (!layout (v.t)->iscopy)
-            fail (pos, "`%s` cannot be copied into all elements",
+        /* A constant is a new value each time that somebody names it.  */
+        if (!layout (v.t)->iscopy && kindof (v.o) != v_const)
+            fail (pos,
+                  "`%s` cannot be copied into all elements, but a `const` can",
                   typetext (v.t));
 
         type_t t = typearray (v.t, n_);
