@@ -1,0 +1,11 @@
+# What CMake writes, and the settings of one person for it
+/build/
+/CMakeUserPresets.json
+
+# Python
+__pycache__/
+
+# Editors
+/.cache/
+/.idea/
+/.vscode/

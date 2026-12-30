@@ -1,0 +1,78 @@
+# CMakeLists.txt - Build, test and install LEM.
+#
+# Part of the LEM project, under the MIT License.
+# SPDX-License-Identifier: MIT
+#
+#   cmake --workflow --preset release    configure, build and test
+#
+#   cmake --preset release            also: debug, with checks of memory
+#   cmake --build --preset release    the compiler
+#   ctest --preset release            all tests
+#   cmake --build build -t bench      measurements
+#   cmake --build build -t format     the style of the code; also: check-format
+
+cmake_minimum_required(VERSION 3.25)
+project(Lem VERSION 0.1.0 LANGUAGES C CXX
+        DESCRIPTION "The compiler of the language LEM")
+
+set(LEM_LLVM_VERSION 23)
+set(CMAKE_C_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+option(LEM_SANITIZE "Check the memory of the compiler" OFF)
+
+include(GNUInstallDirs)
+
+find_package(LLVM REQUIRED CONFIG HINTS /usr/lib/llvm-${LEM_LLVM_VERSION} /usr)
+
+if(NOT LLVM_VERSION_MAJOR EQUAL LEM_LLVM_VERSION)
+  message(FATAL_ERROR "LEM needs LLVM ${LEM_LLVM_VERSION}, and ${LLVM_DIR} has "
+                      "${LLVM_PACKAGE_VERSION}; set LLVM_DIR")
+endif()
+
+find_library(LEM_LIBLLVM NAMES LLVM LLVM-${LEM_LLVM_VERSION}
+             PATHS ${LLVM_LIBRARY_DIRS} NO_DEFAULT_PATH REQUIRED)
+find_library(LEM_LLD_ELF lldELF PATHS ${LLVM_LIBRARY_DIRS} REQUIRED)
+find_library(LEM_LLD_COMMON lldCommon PATHS ${LLVM_LIBRARY_DIRS} REQUIRED)
+find_path(LEM_Z3_INCLUDE z3.h REQUIRED)
+find_program(LEM_RE2C re2c REQUIRED)
+file(REAL_PATH "${LEM_LIBLLVM}" LEM_LLVM_FILE)
+message(STATUS "Using LLVM ${LLVM_PACKAGE_VERSION}")
+
+add_compile_options(-Wall -Wextra)
+
+if(LEM_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
+add_custom_command(
+  OUTPUT lex.c
+  COMMAND ${LEM_RE2C} -W -b "${PROJECT_SOURCE_DIR}/src/lex.re"
+          -o "${CMAKE_CURRENT_BINARY_DIR}/lex.c"
+  DEPENDS src/lex.re VERBATIM)
+
+# The compiler.  LLVM and Z3 are only loaded when they are needed.
+add_executable(lem src/base.c "${CMAKE_CURRENT_BINARY_DIR}/lex.c" src/parse.c
+  src/type.c src/item.c src/gen.c src/match.c src/mir.c src/own.c src/prove.c
+  src/eval.c src/build.c src/main.c)
+target_include_directories(lem PRIVATE src ${LEM_Z3_INCLUDE})
+target_compile_definitions(lem PRIVATE LEM_LLVM="${LEM_LLVM_FILE}")
+target_link_libraries(lem PRIVATE m ${CMAKE_DL_LIBS})
+set_target_properties(lem PROPERTIES ENABLE_EXPORTS ON)
+
+# What makes machine code.  It uses functions of the compiler.
+add_library(lemgen MODULE src/emit.cc)
+target_include_directories(lemgen PRIVATE src)
+target_include_directories(lemgen SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
+target_compile_options(lemgen PRIVATE -fno-rtti -fno-exceptions
+                       -Wno-unused-parameter)
+target_link_libraries(lemgen PRIVATE lem ${LEM_LLD_ELF} ${LEM_LLD_COMMON}
+                      ${LEM_LIBLLVM})
+
+install(TARGETS lem RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS lemgen LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+
+enable_testing()
+add_subdirectory(test)
+include(cmake/tools.cmake)
