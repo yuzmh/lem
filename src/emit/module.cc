@@ -13,6 +13,8 @@
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/TargetParser/Host.h"
 #include "llvm/Transforms/IPO/ThinLTOBitcodeWriter.h"
+#include "llvm/Transforms/Scalar/EarlyCSE.h"
+#include "llvm/Transforms/Scalar/SROA.h"
 #include <pthread.h>
 
 #include "emit/emit.h"
@@ -149,6 +151,14 @@ start ()
                         + x.first ().str ();
 }
 
+/* Return whether LLVM only runs the few passes that pay most for their time.
+   Debuggers find more of a program without them.  */
+static bool
+islight ()
+{
+    return options.level == l_minimal && !options.isdebug;
+}
+
 /* Return a new target machine for programs, or end.  */
 static std::unique_ptr<TargetMachine>
 newmachine ()
@@ -165,6 +175,7 @@ newmachine ()
         cpu.triple, cpu.name, cpu.features, how, Reloc::PIC_, std::nullopt,
         options.level >= l_speed  ? CodeGenOptLevel::Aggressive
         : options.level == l_size ? CodeGenOptLevel::Default
+        : islight ()              ? CodeGenOptLevel::Less
                                   : CodeGenOptLevel::None));
 
     if (!tm->getMCSubtargetInfo ().isCPUStringValid (cpu.name))
@@ -198,7 +209,15 @@ optimize (Module &m, TargetMachine &tm, raw_ostream &out)
     builder.registerLoopAnalyses (loops);
     builder.crossRegisterProxies (loops, functions, calls, modules);
 
-    if (options.lto == lto_thin)
+    if (islight ())
+    {
+        FunctionPassManager few;
+
+        few.addPass (SROAPass (SROAOptions::ModifyCFG));
+        few.addPass (EarlyCSEPass ());
+        passes.addPass (createModuleToFunctionPassAdaptor (std::move (few)));
+    }
+    else if (options.lto == lto_thin)
     {
         passes = builder.buildThinLTOPreLinkDefaultPipeline (level);
         passes.addPass (ThinLTOBitcodeWriterPass (out, nullptr));
@@ -280,7 +299,7 @@ lem_emit (const unit_t *u, char **out, size_t *size)
     raw_svector_ostream stream (buffer);
     bool islate = options.lto && !istext;
 
-    if (options.level > l_minimal)
+    if (options.level > l_minimal || islight ())
         optimize (m, *tm, stream);
 
     if (options.output == out_llvm)
