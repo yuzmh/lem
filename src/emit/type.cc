@@ -53,6 +53,12 @@ passed (emitter_t &e, type_t t)
     if (isscalar (t))
         return typeof_ (e, t);
 
+    /* Two parts go through two registers, and LLVM follows each one better than
+       both as one number.  */
+    if (size > 8 && size <= small)
+        return StructType::get (e.b.getInt64Ty (),
+                                e.b.getIntNTy ((size - 8) * 8));
+
     return size && size <= small ? e.b.getIntNTy (size * 8) : nullptr;
 }
 
