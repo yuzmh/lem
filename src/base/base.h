@@ -17,7 +17,7 @@ extern "C"
 {
 #endif
 
-#define LEM_VERSION "0.1.0"
+#define LEM_VERSION "0.2.0"
 
 typedef __int128 wide_t;
 typedef unsigned __int128 uwide_t;
@@ -143,13 +143,17 @@ const file_t *fileat (uint32_t pos, uint32_t *line, uint32_t *column);
 
 /* Errors.  */
 
-extern uint32_t errors;
+extern uint32_t errors, warnings;
 
 /* What is looked at, for errors that do not know their position.  */
 extern uint32_t here;
 
 /* Print an error at POS.  */
 void report (uint32_t pos, const char *format, ...)
+    __attribute__ ((format (printf, 2, 3)));
+
+/* Print a warning at POS.  */
+void warn (uint32_t pos, const char *format, ...)
     __attribute__ ((format (printf, 2, 3)));
 
 /* Print more about the last error.  */

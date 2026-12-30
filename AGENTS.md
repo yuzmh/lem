@@ -1,14 +1,43 @@
 # Working on LEM
 
-@CONTRIBUTING.md has the commands, the folders and the rules for every change.
-[How it works](doc/how.md) explains the stages, and [Decisions](doc/decisions.md) why they are so.
-[Missing](doc/language.md#missing) is the list of what to do next.
+LEM is a systems language, and this is its compiler. It checks owners, borrows and conditions on its
+own form of a program, MIR, and makes machine code with LLVM. It only is for processors.
 
-- `lem check -m FILE` prints the MIR, `-l` with `build` prints LLVM IR, `-t` shows times, and `-c`
-  shows the checks that stay.
-- After a change in `own.c` or `prove.c`, run both fuzzers for longer than the tests do. Mistakes
-  there make wrong programs, and not crashes.
-- LEM only is for processors. It uses the latest LLVM and supports no older one.
-- There is no standard library, and tests must not need one.
-- Code, comments and documentation are in plain English, with at most 100 characters in a line of
-  Markdown or Python, and 80 in C.
+@CONTRIBUTING.md has the commands, the folders and the rules for every change.
+[How it works](doc/how/pipeline.md) explains the stages, and [Decisions](doc/how/decisions.md) why
+they are so; read them before you change a pass. This file only adds what these leave out.
+
+## Checking a change
+
+- Run one test with `ctest --preset release -R borrow`.
+- After a change in `src/check` or `src/pass`, run both fuzzers for longer than the tests do.
+  Mistakes there make wrong programs, and not crashes.
+- After a change of the language, run the examples of `doc/` too.
+- Before a commit, run `cmake --build build -t check-format` and build without warnings.
+- Run `cmake --preset release` after you add a file to `test/`. CMake reads these names only when it
+  configures.
+
+## Looking into a program
+
+- `lem check -b:mir FILE` prints the MIR, and `lem build -b:llvm` the code for LLVM.
+- `lem check -c` shows the checks that stay, and `-t` the time of each step.
+
+## Decisions
+
+- An optimization stays only while a measurement shows that it pays. Delete one that does not.
+- Use what LLVM already has before you write a pass.
+- LEM uses the latest LLVM and supports no older one.
+- LEM starts no other program to build one. What it needs is a library, and is loaded when it is
+  used.
+- `core` stays small. There is no standard library, and tests must not need one.
+- The language is not stable before 1.0. Rename or remove things directly: change the tests and
+  `doc/`, and leave no old way behind.
+- Fix the cause of a problem where it arises, not its symptom in a later stage.
+
+## Writing
+
+- Names are lowercase, short and clear. File names have no underscores or dashes.
+- Separate the steps inside a function with blank lines.
+- Code, comments and documentation are in plain English. Lines of Markdown and Python have at most
+  100 characters, and those of C 80.
+- Changes that users notice go to `CHANGELOG.md`, under "Not released" at the top.

@@ -37,7 +37,8 @@ struct emitter
     Function *f;
     SmallVector<Value *> locals; /* A value, or the address of its memory.  */
     SmallVector<BasicBlock *> blocks, ends;
-    Value *result; /* Where a large result goes.  */
+    Value *result;      /* Where a large result goes.  */
+    uint32_t check = 0; /* The number of the check in work.  */
 
     emitter (const unit_t *u, LLVMContext &c, Module &m)
         : u (u), c (c), m (m), b (c)

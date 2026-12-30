@@ -3,7 +3,7 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-A function begins with locals that may change.  After `ssa`, each number and
+   A function begins with locals that may change.  After `ssa`, each number and
    pointer that has no address is set in one place only, so prove.c can reason
    about them, and LLVM needs no pass to find them again.  */
 

@@ -13,14 +13,53 @@ extern "C"
 {
 #endif
 
-/* The program.  */
+/* How much is done for a fast program.  */
+enum level
+{
+    l_none,
+    l_minimal,
+    l_size,
+    l_speed,
+    l_aggressive
+};
+
+/* What the linker optimizes over all units.  */
+enum lto
+{
+    lto_none,
+    lto_thin,
+    lto_full
+};
+
+/* What a build makes.  */
+enum output
+{
+    out_exe,
+    out_dyn,
+    out_lib,
+    out_obj,
+    out_asm,
+    out_llvm,
+    out_mir
+};
+
+/* What the program does with its functions.  */
+enum run
+{
+    run_main,
+    run_test,
+    run_bench
+};
 
 struct options
 {
-    bool isrelease, isquiet, istimed, isdumped, isllvm, ischecks;
-    bool istest;
+    uint8_t level, lto, output, run;
+    bool isdebug; /* With information for debuggers.  */
+    bool istimed, ischecks, isquiet, istold;
+    bool isstrict; /* Warnings are errors.  */
     unsigned jobs;
-    const char *output;
+    const char *cpu;
+    nums_t defines; /* Pairs of a name and a value, for `when`.  */
 };
 
 extern struct options options;
@@ -34,38 +73,64 @@ char *readall (const char *path, size_t *size);
 /* Write a file at once, so that nobody sees half of it.  */
 bool writeall (const char *path, const void *bytes, size_t size);
 
-/* The cache of the program: the folder, and one file in it.  */
-extern const char *cachedir;
+/* Make the folder PATH and all before it.  */
+void makefolder (const char *path);
+
+/* Remove the folder PATH with all that is in it.  */
+bool removefolder (const char *path);
+
+/* The cache: a folder for each KIND of file, named by its key.  All of it can
+   be made again.  CACHEOPEN sets the folder.  */
+void cacheopen (const char *folder);
+
+/* The folder for what lem knows of earlier builds.  */
+extern const char *statedir;
+
+char *cachepath (lemkey_t key, const char *kind);
 char *cacheload (lemkey_t key, const char *kind, size_t *size);
 void cachesave (lemkey_t key, const char *kind, const void *bytes, size_t size);
+
+/* Return whether the cache has the file at PATH, and remember that somebody
+   needed it.  */
+bool cachehas (const char *path);
+
+/* Remove what nobody has needed for long.  */
+void cacheclean (void);
 
 /* The version of the compiler and the options, for all keys.  */
 extern lemkey_t stamp;
 void setstamp (void);
 
-/* Build the functions in ROOTS as the program OUTPUT, with these LIBRARIES.  */
-bool build (const inst_t *roots, uint32_t n, const char *output,
+/* Build the functions in ROOTS as the program PATH, with these LIBRARIES.  */
+bool build (const inst_t *roots, uint32_t n, const char *path,
             const nums_t *libraries);
 
-/* What emit.cc offers.  */
+/* What emit offers.  */
 
 struct unit
 {
     const inst_t *own, *seen; /* Functions of the unit, and small ones of others
                                  that may be copied into it.  */
     uint32_t nown, nseen;
-    const inst_t *tests; /* The functions that `main` runs, or its only one.  */
-    uint32_t ntests;
-    bool hasmain, istest, isrelease, isprinted;
+    const inst_t *roots; /* The functions that `main` runs, or its only one.  */
+    uint32_t nroots;
+    bool hasmain;
 };
 
 typedef struct unit unit_t;
 
-/* Make an object file, whose bytes the caller frees.  */
+/* Compile a unit, to bytes that the caller frees.  What they are depends on the
+   options.  */
 typedef void (*emit_t) (const unit_t *u, char **bytes, size_t *size);
 
 /* Run the linker with these arguments.  */
 typedef bool (*link_t) (const char *const *args, size_t n);
+
+/* Write the object files at PATHS as the archive PATH.  */
+typedef bool (*pack_t) (const char *path, const char *const *paths, size_t n);
+
+/* Return the name of this processor and its features, for keys.  */
+typedef const char *(*cpu_t) (void);
 
 #ifdef __cplusplus
 }

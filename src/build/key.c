@@ -62,9 +62,12 @@ keyopnd (mir_t *m, opnd_t *o, void *data)
         else if (b)
             keyadd (x->k, blobs.at[b].at, blobs.at[b].size);
 
-        /* Its name has the number of the blob.  */
         if (c->kind == c_static)
-            keynum (x->k, b);
+        {
+            const char *name = declpath (c->a);
+
+            keyadd (x->k, name, strlen (name));
+        }
     }
 }
 
@@ -141,10 +144,11 @@ keyof_ (inst_t i)
         {
             stmt_t *s = b->stmts.at + j;
 
-            keynum (k, s->kind | s->op << 8 | s->check << 16 | s->why << 24);
+            keynum (k, s->kind | s->op << 8 | s->check << 16);
 
-            /* The place in the source only is in the text of a check.  */
-            if (s->check == x_checked && s->pos)
+            /* The place in the source is not in the unit of a check, but that
+               of anything is in what debuggers read.  */
+            if (options.isdebug && s->pos)
             {
                 uint32_t line, column;
                 const file_t *file = fileat (s->pos, &line, &column);

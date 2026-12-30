@@ -11,7 +11,7 @@
 
 /* Errors.  */
 
-uint32_t errors, here;
+uint32_t errors, warnings, here;
 trap_t *traps;
 
 /* More errors than this are only counted.  */
@@ -56,6 +56,17 @@ report (uint32_t pos, const char *format, ...)
     errors++;
     va_start (args, format);
     tell (pos, "error", format, args);
+    va_end (args);
+}
+
+void
+warn (uint32_t pos, const char *format, ...)
+{
+    va_list args;
+
+    warnings++;
+    va_start (args, format);
+    tell (pos, "warning", format, args);
     va_end (args);
 }
 

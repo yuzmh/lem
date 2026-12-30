@@ -25,8 +25,17 @@ foreach(file ${BAD})
   lem_test(bad.${name} ${CHECK} bad "${file}")
 endforeach()
 
-lem_test(doc.language ${CHECK} doc "${PROJECT_SOURCE_DIR}/doc/language.md")
-lem_test(doc.readme ${CHECK} doc "${PROJECT_SOURCE_DIR}/README.md")
+file(GLOB_RECURSE PAGES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/doc/*.md")
+
+foreach(file "${PROJECT_SOURCE_DIR}/README.md" ${PAGES})
+  file(READ "${file}" text)
+
+  if(text MATCHES "```rust")
+    file(RELATIVE_PATH name "${PROJECT_SOURCE_DIR}" "${file}")
+    lem_test(${name} ${CHECK} doc "${file}")
+  endif()
+endforeach()
+
 lem_test(project "${CMAKE_CURRENT_SOURCE_DIR}/project.py" $<TARGET_FILE:lem>)
 
 # A few programs made at random; fuzz.py says how to run more.

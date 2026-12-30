@@ -3,7 +3,7 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-Types flow down as what is wanted, and up as what is there.  The type of each
+   Types flow down as what is wanted, and up as what is there.  The type of each
    name is known where it is declared, so there is nothing to solve later.
    Functions with <> are checked for each set of types that they are used with.
 

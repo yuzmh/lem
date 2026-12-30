@@ -4,7 +4,7 @@ Part of the LEM project, under the MIT License.
 SPDX-License-Identifier: MIT
 
     check.py LEM run FILE    compile FILE, and run its functions with #[test]
-    check.py LEM fast FILE   the same, with -r
+    check.py LEM fast FILE   the same, with -o:speed
     check.py LEM bad FILE    check that the errors of FILE are where they belong
 
     check.py LEM doc FILE    compile the examples of a page, and run their tests
@@ -20,10 +20,10 @@ import sys
 import tempfile
 
 
-def run(lem, file, *flags):
+def run(lem, file, *flags, how="test"):
     with tempfile.TemporaryDirectory() as folder:
         done = subprocess.run(
-            [lem, "test", file, *flags],
+            [lem, how, file, *flags],
             cwd=folder, capture_output=True, text=True, timeout=100,
         )
 
@@ -75,7 +75,14 @@ def doc(lem, file):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, f"example{i + 1}.em")
             open(path, "w", encoding="utf-8").write(part.split("```")[0])
-            status |= run(lem, path)
+            text = open(path, encoding="utf-8").read()
+
+            if "#[test" in text:
+                status |= run(lem, path)
+            elif "#[bench" in text:
+                status |= run(lem, path, how="bench")
+            else:
+                status |= run(lem, path, how="run")
 
     return status
 
@@ -88,4 +95,4 @@ if how == "bad":
 elif how == "doc":
     sys.exit(doc(lem, file))
 else:
-    sys.exit(run(lem, file, *["-r"] * (how == "fast")))
+    sys.exit(run(lem, file, *["-o:speed"] * (how == "fast")))

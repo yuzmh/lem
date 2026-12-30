@@ -3,7 +3,7 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-Overflow, bounds, refinements, contracts and assertions all are conditions at
+   Overflow, bounds, refinements, contracts and assertions all are conditions at
    a place of the program.  This walks the blocks so that each comes after those
    that dominate it, and keeps the facts that hold there: conditions of branches
    that led here, and checks that did not fail.

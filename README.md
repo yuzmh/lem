@@ -1,4 +1,15 @@
+<div align="center">
+
+<img src="doc/assets/logo.svg" alt="The logo of LEM, a lunar module" width="144">
+
 # LEM
+
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Version 0.2](https://img.shields.io/badge/version-0.2-blue)](CHANGELOG.md)
+[![C17](https://img.shields.io/badge/C-17-blue)](CONTRIBUTING.md)
+[![LLVM 23](https://img.shields.io/badge/LLVM-23-blue)](doc/install.md)
+
+</div>
 
 LEM is a systems language that compiles to native code. Programs without `#[unsafe]` cannot read
 freed or missing memory, share memory that changes, or overflow without notice. There is no
@@ -32,14 +43,148 @@ fn main() {
 }
 ```
 
-This is version 0.1, a first working part of the language. [What is
-missing](doc/language.md#missing) is a long list, there is no standard library, and all of it may
-change.
+This is version 0.2. The language is not stable yet, there is no standard library, and all of it may
+change. The [changes](CHANGELOG.md) of each version are listed.
 
-## Start
+[Installation](#installation) | [Quick start](doc/start.md) | [Language](doc/language/index.md) |
+[The command](doc/tool/index.md)
 
-This needs Linux, CMake 3.25, Ninja, a C and a C++ compiler, LLVM and LLD 23, Z3, re2c and Python 3
-for the tests.
+## Ownership without lifetimes
+
+Each value has one owner. The compiler reads the body of a function to find out what its result
+borrows, and tells the callers:
+
+```rust
+fn second(a: &u32, b: &u32) -> &u32 { b }
+
+#[test]
+fn inferred() {
+    let mut a = 1u32;
+    let b = 2u32;
+    let r = second(&a, &b);
+
+    a = 3; // only `b` can be in the result
+
+    assert!(*r == 2 && a == 3);
+}
+```
+
+## Any type, any size
+
+Types and numbers are parameters alike. A closure is a type as well, and calling it costs nothing:
+
+```rust
+struct Grid<T, W: usize, H: usize> { cells: [[T; W]; H] }
+
+impl Grid<T, W, H> {
+    fn each<F: fn(&mut T)>(&mut self, f: F) {
+        for row in &mut self.cells {
+            for x in row { f(x); }
+        }
+    }
+}
+
+#[test]
+fn scales() {
+    let mut g = Grid::<u32, 3, 2> { cells: [[1, 2, 3], [4, 5, 6]] };
+    let by = 10u32;
+
+    g.each(|x| { *x *= by; });
+
+    assert!(g.cells[1][2] == 60);
+}
+```
+
+## Macros in the same language
+
+A macro is a function that runs in the compiler. It takes trees and returns trees. `derive` calls
+such macros too, with the type behind it:
+
+```rust
+trait Fields { fn fields(&self) -> usize; }
+
+macro Fields(item: Item) -> Items {
+    let name = ident(item.name());
+    let n = number(item.count());
+
+    quote { impl Fields for $name { fn fields(&self) -> usize { $n } } }
+}
+
+#[derive(Fields)]
+struct Point { x: i32, y: i32 }
+
+#[test]
+fn counts() {
+    assert!(Point { x: 1, y: 2 }.fields() == 2);
+}
+```
+
+[Macros and derives](doc/language/macros.md) writes a larger one step by step.
+
+## Functions that wait
+
+A generator returns one value after another. It is a state machine without memory from the heap, and
+tasks are made of the same:
+
+```rust
+fn count(n: u32) -> gen<u32> {
+    for i in 0..n { yield i; }
+}
+
+#[test]
+fn sums() {
+    let mut sum = 0;
+
+    for x in count(4) { sum += x; }
+
+    assert!(sum == 6);
+}
+```
+
+There also are [vectors](doc/language/simd.md), [atomics](doc/language/atomics.md),
+[assembly](doc/language/assembly.md) and calls [from and to C](doc/language/ffi.md).
+
+## Speed
+
+Measured with version 0.1 by `cmake --build build -t bench`, on a Ryzen 5 5500 with clang 23.1.7 and
+rustc 1.101. The optimized builds of that version used `-O2`. The first table compiles a made-up
+program of 2000 functions and 44 000 lines, the same in each language.
+
+| ms                              |  lem |  clang | rustc |
+| ------------------------------- | ---: | -----: | ----: |
+| only look for errors            |   54 |    115 |   662 |
+| debug build                     |  121 |    408 |  1085 |
+| optimized build                 | 1040 | 13 241 |  1336 |
+| debug, one function changed     |   87 |        |       |
+| optimized, one function changed |  322 |        |       |
+| nothing changed                 |    2 |        |       |
+
+The C program is one file, so clang only uses one thread; `lem` and `rustc` use all twelve. These
+programs do the same work, all of them at the level 2 of LLVM:
+
+| ms                            | lem | clang | rustc |
+| ----------------------------- | --: | ----: | ----: |
+| primes below 40 million       | 276 |   275 |   275 |
+| product of matrices of f64    | 442 |   572 |   505 |
+| five planets, 5 million steps | 285 |   268 |   287 |
+
+All three use LLVM, so the differences are small, and one benchmark each does not make a language
+faster than another.
+
+## Platforms and types
+
+|            |                                                                |
+| ---------- | -------------------------------------------------------------- |
+| Systems    | Linux                                                          |
+| Processors | x86-64, and ARM64                                              |
+| Integers   | 8 to 128 bits, with and without a sign                         |
+| Floats     | `f32` and `f64`; `f16`, `f80` and `f128` when they are enabled |
+| Results    | programs, libraries for C, object files, assembly              |
+
+## Installation
+
+LEM is built from its source. This needs Linux, CMake 3.25, Ninja, a C and a C++ compiler, LLVM and
+LLD 23, Z3, re2c, and Python 3 for the tests:
 
 ```sh
 cmake --workflow --preset release
@@ -47,40 +192,14 @@ build/lem new hello
 cd hello && ../build/lem run
 ```
 
-`lem -h` lists all commands. A single file needs no package: `lem run file.em`.
+See [Install](doc/install.md) for the packages. `lem help` lists all commands. A single file needs
+no package: `lem run file.em`.
 
-## Speed
+## Contributing
 
-Measured by `cmake --build build -t bench` on a Ryzen 5 5500 with clang 23.1.7 and rustc 1.101. The
-first table compiles a made-up program of 2000 functions and 44 000 lines, the same in each
-language.
+See [Contributing](CONTRIBUTING.md) for the tests and the rules, and [How it
+works](doc/how/pipeline.md) for the stages of the compiler.
 
-| ms                             |   lem |  clang | rustc |
-| ------------------------------ | ----: | -----: | ----: |
-| only look for errors           |    54 |    115 |   662 |
-| debug build                    |   121 |    408 |  1085 |
-| optimized build                |  1040 | 13 241 |  1336 |
-| debug, one function changed    |    87 |        |       |
-| optimized, one function changed |  322 |        |       |
-| nothing changed                |     2 |        |       |
+## License
 
-The C program is one file, so clang only uses one thread; `lem` and `rustc` use all twelve. These
-programs do the same work at `-r`, `-O2` and `opt-level=2`:
-
-| ms                          |  lem | clang | rustc |
-| --------------------------- | ---: | ----: | ----: |
-| primes below 40 million     |  276 |   275 |   275 |
-| product of matrices of f64  |  442 |   572 |   505 |
-| five planets, 5 million steps | 285 |  268 |   287 |
-
-All three use LLVM, so the differences are small, and one benchmark each does not make a language
-faster than another.
-
-## More
-
-- [The language](doc/language.md)
-- [How the compiler works](doc/how.md)
-- [Decisions, and the measurements behind them](doc/decisions.md)
-- [Contributing](CONTRIBUTING.md)
-
-LEM has the [MIT License](LICENSE).
+[MIT](LICENSE)

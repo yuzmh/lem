@@ -3,7 +3,7 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-A pattern is a name, a value, or one way to make its type, with patterns for
+   A pattern is a name, a value, or one way to make its type, with patterns for
    the parts.  All questions about patterns begin with `look`, which tells which
    of these it is.  A pattern for a value also fits a reference to it, and its
    names are references then.  */

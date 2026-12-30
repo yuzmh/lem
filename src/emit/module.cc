@@ -1,126 +1,242 @@
-/* module.cc - Modules, the passes of LLVM, and the linker.
+/* module.cc - Whole units, from MIR to an object file.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#include "lld/Common/Driver.h"
+#include "llvm/Bitcode/BitcodeWriterPass.h"
 #include "llvm/IR/LegacyPassManager.h"
 #include "llvm/IR/Verifier.h"
+#include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/Transforms/IPO/ThinLTOBitcodeWriter.h"
 #include <pthread.h>
 
 #include "emit/emit.h"
 
-LLD_HAS_DRIVER (elf)
+/* The processor that programs are for.  */
+static struct
+{
+    std::string name, features;
+    const Target *target;
+    Triple triple;
+} cpu;
 
-/* Make `main`, and what prints the text of a failed check.  */
+/* Make the function that ends the program after a failed check: it prints text
+   number K behind AT.  */
 static void
-begin (emitter_t &e)
+makepanic (emitter_t &e)
 {
     Type *i32 = e.b.getInt32Ty (), *i64 = e.b.getInt64Ty ();
     Type *ptr = e.b.getPtrTy (), *none = e.b.getVoidTy ();
-    Function *stop = e.m.getFunction ("lem.panic");
+    auto *f = cast<Function> (
+        e.m.getOrInsertFunction ("lem.panic",
+                                 FunctionType::get (none, { ptr, i32 }, false))
+            .getCallee ());
+    Value *at = f->getArg (0), *k = f->getArg (1);
 
-    if (!stop)
-        stop = Function::Create (FunctionType::get (none, { ptr, i64 }, false),
-                                 Function::ExternalLinkage, "lem.panic", e.m);
+    f->setVisibility (GlobalValue::HiddenVisibility);
+    f->addFnAttr (Attribute::Cold);
+    f->addFnAttr (Attribute::NoInline);
+    f->addFnAttr (Attribute::NoReturn);
+    e.b.SetInsertPoint (BasicBlock::Create (e.c, "", f));
 
-    stop->setVisibility (GlobalValue::HiddenVisibility);
-    e.b.SetInsertPoint (BasicBlock::Create (e.c, "", stop));
+    Value *place = e.b.CreateGEP (i32, at, e.b.CreateZExt (k, i64));
+    Value *from = e.b.CreateLoad (i32, place);
+    Value *to = e.b.CreateLoad (i32, e.b.CreateConstGEP1_64 (i32, place, 1));
+
     e.b.CreateCall (
         e.m.getOrInsertFunction (
             "write", FunctionType::get (i64, { i32, ptr, i64 }, false)),
-        { e.b.getInt32 (2), stop->getArg (0), stop->getArg (1) });
+        { e.b.getInt32 (2),
+          e.b.CreateGEP (e.b.getInt8Ty (), at, e.b.CreateZExt (from, i64)),
+          e.b.CreateZExt (e.b.CreateSub (to, from), i64) });
     e.b.CreateCall (
         e.m.getOrInsertFunction ("abort", FunctionType::get (none, false)));
     e.b.CreateUnreachable ();
+}
 
+/* Make `main`.  In a program of tests or benches, its arguments are the number
+   of the function to run, and how often.  */
+static void
+makemain (emitter_t &e)
+{
+    Type *i32 = e.b.getInt32Ty (), *i64 = e.b.getInt64Ty ();
+    Type *ptr = e.b.getPtrTy ();
     auto *f = Function::Create (FunctionType::get (i32, { i32, ptr }, false),
                                 Function::ExternalLinkage, "main", e.m);
-    BasicBlock *entry = BasicBlock::Create (e.c, "", f);
 
-    e.b.SetInsertPoint (entry);
+    e.b.SetInsertPoint (BasicBlock::Create (e.c, "", f));
 
-    if (!e.u->istest)
+    if (options.run == run_main)
     {
-        Value *v = e.b.CreateCall (declare (e, e.u->tests[0]));
+        Value *v = e.b.CreateCall (declare (e, e.u->roots[0]));
 
         e.b.CreateRet (v->getType () == i32 ? v : e.b.getInt32 (0));
 
         return;
     }
 
-    /* The first argument is the number of the test.  */
-    Value *at = e.b.CreateConstInBoundsGEP1_64 (ptr, f->getArg (1), 1);
-    Value *n
-        = e.b.CreateCall (e.m.getOrInsertFunction (
-                              "atoi", FunctionType::get (i32, { ptr }, false)),
-                          { e.b.CreateLoad (ptr, at) });
+    auto number = e.m.getOrInsertFunction (
+        "atoll", FunctionType::get (i64, { ptr }, false));
+    Value *args[2];
+
+    for (int i = 0; i < 2; i++)
+        args[i] = e.b.CreateCall (
+            number, { e.b.CreateLoad (ptr, e.b.CreateConstInBoundsGEP1_64 (
+                                               ptr, f->getArg (1), i + 1)) });
+
     BasicBlock *other = BasicBlock::Create (e.c, "", f);
-    SwitchInst *which = e.b.CreateSwitch (n, other, e.u->ntests);
+    SwitchInst *which = e.b.CreateSwitch (args[0], other, e.u->nroots);
 
     e.b.SetInsertPoint (other);
     e.b.CreateRet (e.b.getInt32 (2));
 
-    for (uint32_t i = 0; i < e.u->ntests; i++)
+    for (uint32_t i = 0; i < e.u->nroots; i++)
     {
-        BasicBlock *one = BasicBlock::Create (e.c, "", f);
+        BasicBlock *before = which->getParent ();
+        BasicBlock *body = BasicBlock::Create (e.c, "", f);
+        BasicBlock *end = BasicBlock::Create (e.c, "", f);
 
-        which->addCase (e.b.getInt32 (i), one);
-        e.b.SetInsertPoint (one);
-        e.b.CreateCall (declare (e, e.u->tests[i]));
+        which->addCase (e.b.getInt64 (i), body);
+        e.b.SetInsertPoint (body);
+
+        PHINode *n = e.b.CreatePHI (i64, 2);
+        CallInst *c = e.b.CreateCall (declare (e, e.u->roots[i]));
+
+        /* What a bench computes must not look useless.  */
+        c->addFnAttr (Attribute::NoInline);
+
+        Value *left = e.b.CreateSub (n, e.b.getInt64 (1));
+
+        n->addIncoming (args[1], before);
+        n->addIncoming (left, body);
+        e.b.CreateCondBr (e.b.CreateICmpNE (left, e.b.getInt64 (0)), body, end);
+        e.b.SetInsertPoint (end);
         e.b.CreateRet (e.b.getInt32 (0));
     }
 }
 
+/* Find the processor.  */
 static void
 start ()
 {
+    std::string error;
+
     InitializeNativeTarget ();
     InitializeNativeTargetAsmPrinter ();
+    InitializeNativeTargetAsmParser ();
+
+    cpu.triple = Triple (sys::getDefaultTargetTriple ());
+    cpu.target = TargetRegistry::lookupTarget (cpu.triple, error);
+
+    if (!cpu.target)
+        die ("%s", error.c_str ());
+
+    cpu.name = options.cpu;
+
+    if (cpu.name != "native")
+        return;
+
+    cpu.name = sys::getHostCPUName ().str ();
+
+    for (auto &x : sys::getHostCPUFeatures ())
+        cpu.features += (cpu.features.empty () ? "" : ",")
+                        + std::string (x.second ? "+" : "-")
+                        + x.first ().str ();
 }
 
 /* Return a new target machine for programs, or end.  */
 static std::unique_ptr<TargetMachine>
-newmachine (bool isrelease)
+newmachine ()
 {
     static pthread_once_t once = PTHREAD_ONCE_INIT;
+    TargetOptions how;
 
     pthread_once (&once, start);
 
-    Triple triple (sys::getDefaultTargetTriple ());
-    std::string error;
-    const Target *target = TargetRegistry::lookupTarget (triple, error);
+    /* So the linker can leave out what nobody calls.  */
+    how.FunctionSections = how.DataSections = options.level > l_minimal;
 
-    if (!target)
-        die ("%s", error.c_str ());
+    std::unique_ptr<TargetMachine> tm (cpu.target->createTargetMachine (
+        cpu.triple, cpu.name, cpu.features, how, Reloc::PIC_, std::nullopt,
+        options.level >= l_speed  ? CodeGenOptLevel::Aggressive
+        : options.level == l_size ? CodeGenOptLevel::Default
+                                  : CodeGenOptLevel::None));
 
-    return std::unique_ptr<TargetMachine> (target->createTargetMachine (
-        triple, "", "", TargetOptions (), Reloc::PIC_, std::nullopt,
-        isrelease ? CodeGenOptLevel::Default : CodeGenOptLevel::None));
+    if (!tm->getMCSubtargetInfo ().isCPUStringValid (cpu.name))
+        die ("LLVM knows no processor `%s`", options.cpu);
+
+    return tm;
 }
 
-/* Run the passes of LLVM.  A build for development runs none.  */
+/* Run the passes of LLVM, and write what the linker optimizes to OUT.  */
 static void
-optimize (Module &m, TargetMachine &tm)
+optimize (Module &m, TargetMachine &tm, raw_ostream &out)
 {
-    PassBuilder builder (&tm);
+    PipelineTuningOptions how;
+    bool isfast = options.level >= l_speed;
+
+    how.LoopVectorization = how.SLPVectorization = how.LoopInterleaving
+        = how.LoopUnrolling = isfast;
+    how.MergeFunctions = !isfast;
+
+    PassBuilder builder (&tm, how);
     LoopAnalysisManager loops;
     FunctionAnalysisManager functions;
     CGSCCAnalysisManager calls;
     ModuleAnalysisManager modules;
+    ModulePassManager passes;
+    auto level = isfast ? OptimizationLevel::O3 : OptimizationLevel::O2;
 
     builder.registerModuleAnalyses (modules);
     builder.registerCGSCCAnalyses (calls);
     builder.registerFunctionAnalyses (functions);
     builder.registerLoopAnalyses (loops);
     builder.crossRegisterProxies (loops, functions, calls, modules);
-    builder.buildPerModuleDefaultPipeline (OptimizationLevel::O2)
-        .run (m, modules);
+
+    if (options.lto == lto_thin)
+    {
+        passes = builder.buildThinLTOPreLinkDefaultPipeline (level);
+        passes.addPass (ThinLTOBitcodeWriterPass (out, nullptr));
+    }
+    else if (options.lto == lto_full)
+    {
+        passes = builder.buildLTOPreLinkDefaultPipeline (level);
+        passes.addPass (BitcodeWriterPass (out));
+    }
+    else
+        passes = builder.buildPerModuleDefaultPipeline (level);
+
+    passes.run (m, modules);
+}
+
+/* Give each function what the passes have to know of the processor.  */
+static void
+setattributes (Module &m)
+{
+    for (Function &f : m)
+    {
+        if (f.isDeclaration ())
+            continue;
+
+        f.addFnAttr ("target-cpu", cpu.name);
+
+        if (!cpu.features.empty ())
+            f.addFnAttr ("target-features", cpu.features);
+
+        if (options.level == l_size)
+        {
+            f.addFnAttr (Attribute::OptimizeForSize);
+            f.addFnAttr (Attribute::MinSize);
+        }
+
+        if (options.isdebug)
+            f.addFnAttr ("frame-pointer", "all");
+    }
 }
 
 extern "C" void
@@ -128,13 +244,16 @@ lem_emit (const unit_t *u, char **out, size_t *size)
 {
     LLVMContext c;
     Module m ("lem", c);
-    auto tm = newmachine (u->isrelease);
+    auto tm = newmachine ();
+    bool istext = options.output == out_asm || options.output == out_llvm;
 
-    c.setDiscardValueNames (!u->isprinted);
+    c.setDiscardValueNames (!istext);
     m.setTargetTriple (tm->getTargetTriple ());
     m.setDataLayout (tm->createDataLayout ());
     m.setPICLevel (PICLevel::BigPIC);
-    m.setPIELevel (PIELevel::Large);
+
+    if (options.output != out_dyn)
+        m.setPIELevel (PIELevel::Large);
 
     emitter_t e (u, c, m);
 
@@ -144,29 +263,44 @@ lem_emit (const unit_t *u, char **out, size_t *size)
     for (uint32_t i = 0; i < u->nseen; i++)
         define (e, u->seen[i], false);
 
+    if (u->nroots)
+        makepanic (e);
+
     if (u->hasmain)
-        begin (e);
+        makemain (e);
+
+    setattributes (m);
 
 #ifndef NDEBUG
     if (verifyModule (m, &errs ()))
         die ("the compiler made wrong code for LLVM");
 #endif
 
-    if (u->isrelease)
-        optimize (m, *tm);
-
-    if (u->isprinted)
-        m.print (outs (), nullptr);
-
     SmallString<0> buffer;
     raw_svector_ostream stream (buffer);
-    legacy::PassManager passes;
+    bool islate = options.lto && !istext;
 
-    if (tm->addPassesToEmitFile (passes, stream, nullptr,
-                                 CodeGenFileType::ObjectFile, true))
-        die ("LLVM cannot make object files for this processor");
+    if (options.level > l_minimal)
+        optimize (m, *tm, stream);
 
-    passes.run (m);
+    if (options.output == out_llvm)
+    {
+        buffer.clear ();
+        m.print (stream, nullptr);
+    }
+    else if (!islate)
+    {
+        legacy::PassManager passes;
+
+        if (tm->addPassesToEmitFile (passes, stream, nullptr,
+                                     istext ? CodeGenFileType::AssemblyFile
+                                            : CodeGenFileType::ObjectFile,
+                                     true))
+            die ("LLVM cannot make object files for this processor");
+
+        passes.run (m);
+    }
+
     *size = buffer.size ();
     *out = static_cast<char *> (malloc (buffer.size () + 1));
 
@@ -174,13 +308,4 @@ lem_emit (const unit_t *u, char **out, size_t *size)
         die ("there is no memory");
 
     memcpy (*out, buffer.data (), buffer.size ());
-}
-
-extern "C" bool
-lem_link (const char *const *args, size_t n)
-{
-    lld::Result r = lld::lldMain (ArrayRef<const char *> (args, n), outs (),
-                                  errs (), { { lld::Gnu, &lld::elf::link } });
-
-    return !r.retCode;
 }

@@ -1,0 +1,234 @@
+/* fetch.c - Packages from Git repositories, and the file package.lock.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT
+
+   A line of package.lock is `name address version commit`.  A commit is a hash
+   of all files, so it says exactly what is built.  libgit2 is only loaded when
+   a package is not there yet.  */
+
+#include "tool/tool.h"
+#include <dlfcn.h>
+#include <git2.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#define lockpath "package.lock"
+
+struct lock
+{
+    const char *name, *from, *want, *commit;
+    bool isused;
+};
+
+static vec (struct lock) locks;
+static bool ischanged;
+
+#define functions(x)                                                           \
+    x (libgit2_init) x (clone) x (clone_options_init) x (error_last)           \
+        x (revparse_single) x (object_peel) x (object_id) x (oid_tostr)        \
+            x (checkout_tree) x (checkout_options_init) x (object_free)        \
+                x (repository_free)
+
+static struct
+{
+    void *library;
+#define x(name) __typeof__ (git_##name) *name;
+    functions (x)
+#undef x
+} git;
+
+void
+openlock (void)
+{
+    size_t size;
+    char *text = readall (lockpath, &size);
+
+    push (&probes, lockpath);
+
+    for (char *line = text ? strtok (text, "\n") : NULL; line;
+         line = strtok (NULL, "\n"))
+    {
+        char *part[4], *rest = line;
+        int n = 0;
+
+        if (*line == '#')
+            continue;
+
+        while (n < 4 && (part[n] = strsep (&rest, " ")))
+            n++;
+
+        if (n < 4 || rest || strlen (part[3]) != 40
+            || strspn (part[3], "0123456789abcdef") != 40)
+            die (lockpath " is damaged; `lem update` writes it again");
+
+        push (&locks,
+              (struct lock){ part[0], part[1], part[2], part[3], false });
+    }
+}
+
+/* Compare two locks by their names.  */
+static int
+compare (const void *a, const void *b)
+{
+    return strcmp (((const struct lock *)a)->name,
+                   ((const struct lock *)b)->name);
+}
+
+void
+closelock (void)
+{
+    char *text = "# lem writes this file.\n";
+    uint32_t n = 0;
+
+    for (uint32_t i = 0; i < locks.n; i++)
+        ischanged |= !locks.at[i].isused;
+
+    if (!ischanged)
+        return;
+
+    qsort (locks.at, locks.n, sizeof *locks.at, compare);
+
+    for (uint32_t i = 0; i < locks.n; i++)
+    {
+        const struct lock *l = locks.at + i;
+
+        if (!l->isused)
+            continue;
+
+        text = print ("%s%s %s %s %s\n", text, l->name, l->from, l->want,
+                      l->commit);
+        n++;
+    }
+
+    if (!n)
+        unlink (lockpath);
+    else if (!writeall (lockpath, text, strlen (text)))
+        die ("cannot write " lockpath);
+}
+
+/* Load libgit2.  */
+static void
+start (void)
+{
+    if (git.library)
+        return;
+
+    git.library = dlopen ("libgit2.so", RTLD_NOW | RTLD_LOCAL);
+
+    for (int i = 9; !git.library && i > 5; i--)
+        git.library = dlopen (print ("libgit2.so.1.%d", i), RTLD_NOW);
+
+    if (!git.library)
+        die ("packages from Git need libgit2, which is not there");
+
+#define x(name)                                                                \
+    git.name = (__typeof__ (git.name))dlsym (git.library, "git_" #name);       \
+    if (!git.name)                                                             \
+        die ("libgit2 has no function git_" #name);
+    functions (x)
+#undef x
+
+        git.libgit2_init ();
+}
+
+/* Fail with the error of libgit2.  */
+static void
+failed (const struct depend *d, const char *folder)
+{
+    const git_error *e = git.error_last ();
+
+    removefolder (folder);
+    fail (d->pos, "cannot get `%s`: %s", d->name,
+          e ? e->message : "Git does not say why");
+}
+
+/* Copy the files of D at version WANT to a new folder, and return the commit.
+ */
+static const char *
+download (const struct depend *d, const char *want, const char *folder)
+{
+    git_repository *r = NULL;
+    git_object *o = NULL, *commit = NULL;
+    git_checkout_options how;
+    char id[41];
+
+    start ();
+    git.checkout_options_init (&how, GIT_CHECKOUT_OPTIONS_VERSION);
+    how.checkout_strategy = GIT_CHECKOUT_FORCE;
+
+    if (!options.isquiet)
+        fprintf (stderr, "getting %s %s from %s\n", d->name, d->want, d->from);
+
+    if (git.clone (&r, d->from, folder, NULL))
+        failed (d, folder);
+
+    /* A branch of the other side is not one here.  */
+    if (git.revparse_single (&o, r, print ("refs/remotes/origin/%s", want))
+        && git.revparse_single (&o, r, want))
+        failed (d, folder);
+
+    if (git.object_peel (&commit, o, GIT_OBJECT_COMMIT)
+        || git.checkout_tree (r, commit, &how))
+        failed (d, folder);
+
+    git.oid_tostr (id, sizeof id, git.object_id (commit));
+    git.object_free (o);
+    git.object_free (commit);
+    git.repository_free (r);
+    removefolder (print ("%s/.git", folder));
+
+    return print ("%s", id);
+}
+
+const char *
+fetch (const struct depend *d, bool isnew)
+{
+    struct lock *l = NULL;
+
+    for (uint32_t i = 0; i < locks.n && !l; i++)
+        if (!strcmp (locks.at[i].name, d->name)
+            && !strcmp (locks.at[i].from, d->from)
+            && !strcmp (locks.at[i].want, d->want))
+            l = locks.at + i;
+
+    if (l && (!isnew || l->isused))
+    {
+        const char *folder
+            = print (hidden "/package/%s-%.16s", d->name, l->commit);
+
+        l->isused = true;
+
+        if (!access (folder, F_OK))
+            return folder;
+    }
+
+    const char *new = print (hidden "/package/%s.%d", d->name, getpid ());
+
+    makefolder (hidden "/package");
+    removefolder (new);
+
+    bool isknown = l && !isnew;
+    const char *commit = download (d, isknown ? l->commit : d->want, new);
+    const char *folder = print (hidden "/package/%s-%.16s", d->name, commit);
+
+    if (isknown && strcmp (commit, l->commit))
+        fail (d->pos, "`%s` is not what " lockpath " says", d->name);
+
+    if (rename (new, folder))
+        removefolder (new);
+
+    if (l)
+        l->commit = commit;
+    else
+        push (&locks,
+              (struct lock){ d->name, d->from, d->want, commit, false });
+
+    l = l ? l : locks.at + locks.n - 1;
+    l->isused = true;
+    ischanged |= !isknown;
+
+    return folder;
+}

@@ -18,23 +18,22 @@ check (emitter_t &e, Value *good, const stmt_t *s)
                       MDBuilder (e.c).createLikelyBranchWeights ());
     e.b.SetInsertPoint (bad);
 
-    std::string text;
+    /* The texts are in an object file of their own; see build/text.c.  */
+    std::string name = std::string ("lem.at.") + insts.at[e.inst].name;
+    auto *texts = e.m.getGlobalVariable (name);
 
-    if (s->pos)
+    if (!texts)
     {
-        uint32_t line, column;
-        const file_t *f = fileat (s->pos, &line, &column);
-
-        text = std::string (f->path) + ":" + utostr (line) + ":"
-               + utostr (column) + ": ";
+        texts
+            = new GlobalVariable (e.m, e.b.getInt32Ty (), true,
+                                  GlobalValue::ExternalLinkage, nullptr, name);
+        texts->setVisibility (GlobalValue::HiddenVisibility);
     }
-
-    text += std::string (reasons[s->why]) + "\n";
 
     auto stop = e.m.getOrInsertFunction (
         "lem.panic",
         FunctionType::get (e.b.getVoidTy (),
-                           { e.b.getPtrTy (), e.b.getInt64Ty () }, false));
+                           { e.b.getPtrTy (), e.b.getInt32Ty () }, false));
 
     if (auto *f = dyn_cast<Function> (stop.getCallee ()); f && f->empty ())
     {
@@ -45,7 +44,7 @@ check (emitter_t &e, Value *good, const stmt_t *s)
         f->addFnAttr (Attribute::NoInline);
     }
 
-    e.b.CreateCall (stop, { bytes (e, text, 1), e.b.getInt64 (text.size ()) });
+    e.b.CreateCall (stop, { texts, e.b.getInt32 (e.check) });
     e.b.CreateUnreachable ();
     e.b.SetInsertPoint (next);
 }

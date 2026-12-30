@@ -1,0 +1,152 @@
+# From source to a program
+
+A program passes through these stages. The _front end_ is all before LLVM. It runs as a whole each
+time, since it takes about 1 ms for 1000 lines.
+
+```text
+file.em
+  -> tokens
+  -> tree          the structure of the source
+  -> MIR           simple statements in a graph of blocks, with types
+  -> checked MIR   drops are placed, borrows are right, conditions proven
+  -> smaller MIR   the passes of LEM
+  -> units         groups of functions, each with a key
+  -> LLVM          machine code, or a file from the cache
+  -> LLD           a program
+```
+
+This page follows one function through all of them:
+
+```rust
+#[pre(n <= a.len())]
+fn total(a: &[u32], n: usize) -> u64 {
+    let mut sum = 0u64;
+
+    for i in 0..n { sum += a[i] as u64; }
+
+    sum
+}
+
+#[test]
+fn works() {
+    assert!(total(&[1, 2, 3], 2) == 3);
+}
+```
+
+`lem check -b:mir FILE` prints the MIR, and [Debugging](../tool/debug.md#look-at-the-code) has the
+commands for the other stages.
+
+## 1. Tokens and trees
+
+The lexer is made by re2c, and the parser is written by hand. It never looks at more than two
+tokens, and stops at the first error of a file, so that nothing is guessed. The bodies of generic
+functions and macros are only parsed at first.
+
+## 2. Names, types and MIR
+
+One walk over the tree checks the types of a function and writes its MIR. There is no typed tree
+between them. In MIR, all is simple:
+
+- A statement does one thing: an operation, a call, a borrow, a check, a drop.
+- `for`, `match`, `?` and `&&` are blocks and jumps.
+- `sum += a[i]` has two checks as statements of their own, for the index and for the overflow.
+
+Attributes with `when` are looked at before that, so what they leave out never gets here. A generic
+function goes through this once for its definition, as far as its types are known, and again for
+each set of types.
+
+Constants and macros need functions to run now. A machine for MIR does this, in the compiler. It has
+all checks of the program, no pointers and no input. So it is safe, and gives the same result each
+time. The tree that a macro returns goes back to the start of this stage.
+
+## 3. Owners and borrows
+
+Two questions are asked at each statement:
+
+- **Which variables have a value?** The analysis follows all ways forward. A drop becomes nothing, a
+  call, or a call with a flag, if it depends on the way that the program took.
+- **What is borrowed?** Each `&` makes a _loan_ of a place. The set of loans of each reference is
+  followed, and an access is an error if one of them forbids it and its reference is still read
+  later.
+
+The loans of parameters that reach the result, or something behind a `&mut`, are the summary for the
+callers. A function that calls itself gets a summary with all of them.
+
+Generators are changed to state machines here, when it is known which variables live across a
+`yield`.
+
+## 4. Conditions
+
+MIR gets into SSA form: each value is set once. Then the prover walks the graph so that each block
+comes after those that dominate it. It keeps the facts that hold there: branches, checks that did
+not fail, and conditions of parameters. For `total`, these are
+
+```text
+n <= a.len()     from pre
+i < n            from the loop
+```
+
+so `i < a.len()` follows, and the check of the index goes away. The check of the sum stays.
+
+A condition is tried with ranges, then with chains of facts, and then with Z3. Z3 only gets
+conditions that somebody wrote, and those in `#[no_panic]`. Its limit is in its own steps, so that
+the answer does not depend on the computer. Answers are kept in the cache.
+
+The effects of functions, such as `pure`, are found in the same way for all: from the statements,
+and then through the calls until nothing changes.
+
+## 5. Passes
+
+The passes on MIR make it smaller before LLVM sees it. They run in each profile but `none`, and pay
+twice: less code for LLVM, and better programs without LLVM. They only remove, join and move what is
+there, and never what a program can notice.
+
+## 6. Units and keys
+
+The functions of a module are divided into units of about 64, by a hash of their names. So a
+function stays in its unit when others come and go. A unit gets copies of small functions of other
+units, at most three calls deep.
+
+The key of a unit is a hash of its MIR, of the flags, and of `lem` and LLVM themselves. If [the
+cache](../tool/cache.md) has a file with this name, the unit is done.
+
+## 7. Machine code
+
+The rest is LLVM, with one thread for each unit. LEM tells it what references promise: that nothing
+else reaches the memory behind a `&mut`, and that nobody writes behind a `&`. The
+[profile](../tool/profiles.md) chooses the passes, and whether units are optimized together.
+
+LLD links the units with the library for C. It is a library as well, so no other program is started.
+
+## Data
+
+One process compiles one program, so its tables are global. They are reserved once and never move,
+and memory is only taken where they are used. A tree, a type or a function is a number in a table,
+and 0 is none. This is half as large as pointers, and can be written to a file as it is.
+
+All that lives as long as the process is never freed. What lives shorter is in arenas.
+
+## Errors
+
+An error leaves the function in work, and the next one goes on. So there is at most one error for
+each function, and none follows from another.
+
+## Source
+
+| Folder      | What it does                                          |
+| ----------- | ----------------------------------------------------- |
+| `src/base`  | memory, tables, hashes, names, files and errors       |
+| `src/front` | tokens and trees                                      |
+| `src/type`  | types and their layout                                |
+| `src/item`  | modules, `impl`, features and attributes              |
+| `src/gen`   | types of functions, patterns, and the way to MIR      |
+| `src/mir`   | blocks, dominators, and MIR as text                   |
+| `src/check` | owners and borrows, conditions, and effects           |
+| `src/pass`  | passes that make MIR smaller and faster               |
+| `src/eval`  | runs MIR, for constants and macros                    |
+| `src/build` | units, keys, the cache and threads                    |
+| `src/emit`  | LLVM and LLD. The only C++, and a library of its own. |
+| `src/tool`  | the commands, packages and tests                      |
+
+Each folder only knows those above it, and what they share is in `src/lem.h`. LLVM, Z3 and libgit2
+are loaded when something needs them.

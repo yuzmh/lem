@@ -45,7 +45,7 @@ extern table (declinfo_t) decls;
 /* Read the program whose first file is PATH.  Folders of dependencies are
    added with `rootadd` before.  Return the first module.  */
 decl_t load (const char *path, feats_t feats);
-void rootadd (const char *name, const char *folder);
+void rootadd (const char *name, const char *folder, feats_t feats);
 
 /* Read all files in the folder of the module D, for commands that need every
    function.  */

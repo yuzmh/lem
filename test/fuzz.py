@@ -298,7 +298,7 @@ def compare(lem, count, seed):
             for i in {owner[n - 1] for n in wrong}:
                 del text[i]
 
-        for flags in [], ["-r"]:
+        for flags in [], ["-o:speed"]:
             done = subprocess.run(
                 [lem, "test", path, *flags], cwd=folder, capture_output=True, text=True
             )

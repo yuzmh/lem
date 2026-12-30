@@ -77,6 +77,7 @@ define (emitter_t &e, inst_t i, bool isown)
 
     e.inst = i;
     e.mir = m;
+    e.check = 0;
     e.f = declare (e, i);
 
     if (!isown)
@@ -130,6 +131,9 @@ define (emitter_t &e, inst_t i, bool isown)
                                       x->from.n));
             else
                 statement (e, s);
+
+            /* The same numbers as in build/text.c.  */
+            e.check += s->check == x_checked;
         }
 
         e.ends[number] = e.b.GetInsertBlock ();

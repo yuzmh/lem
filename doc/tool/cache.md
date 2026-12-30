@@ -1,0 +1,46 @@
+# Cache
+
+`lem` keeps what took long to make, in the hidden folder `.lem/` of the package:
+
+| What                    | Why                                             |
+| ----------------------- | ----------------------------------------------- |
+| object files            | LLVM takes most of the time of a build          |
+| answers of proofs       | Z3 is only asked once about a condition         |
+| sources of dependencies | those from Git, at the commit of `package.lock` |
+
+The folder can be deleted at any time. The next build is slower then, and makes the same program.
+`lem clean` removes it together with `out/`.
+
+## When it is used
+
+The compiler reads and checks the whole program each time, which takes about 1 ms for 1000 lines.
+Then it divides the functions into units. The key of a unit is a hash of all that its machine code
+depends on:
+
+- the functions in it, and those that it copies from other units;
+- the profile, the processor and the other flags;
+- `lem` itself, and the version of LLVM.
+
+A unit whose key is there already is not compiled. So nothing has to be tracked, and a file that is
+too old cannot be used by mistake. A change that does not matter, such as a comment, compiles
+nothing.
+
+If no file has changed at all, not even one that was looked for and missing, `lem` does nothing.
+
+## Look at it
+
+`-t` shows how many units came from the cache, and what took long:
+
+```sh
+lem build -t
+```
+
+Each profile and each set of flags has keys of its own. Changing between two of them compiles
+nothing again.
+
+## In CI
+
+Keep `.lem/` between two runs to save time. Keys do not depend on the path or the time, so it can be
+copied to another computer with the same `lem`.
+
+If you suspect the cache, compare: a build after `lem clean` has the same bytes as one before.

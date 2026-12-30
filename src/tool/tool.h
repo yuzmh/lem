@@ -1,0 +1,86 @@
+/* tool.h - What the files of this folder share.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#ifndef LEM_TOOL_H
+#define LEM_TOOL_H
+
+#include "lem.h"
+
+/* A package that this one needs.  */
+struct depend
+{
+    const char *name, *from; /* A folder, or the address of a repository.  */
+    const char *want; /* A tag, a branch or a commit, for a repository. */
+    uint32_t pos;
+};
+
+/* What a profile changes.  */
+struct profile
+{
+    uint8_t lto;
+    bool isdebug;
+    const char *cpu;
+};
+
+/* What a file package.lem says.  */
+struct package
+{
+    const char *folder;
+    const char *name, *version;
+    int level; /* Of `run` and `test`, or -1.  */
+    nums_t libraries;
+    feats_t feats;
+    vec (struct depend) depends;
+    struct profile profiles[l_aggressive + 1];
+};
+
+typedef struct package package_t;
+
+/* The folder for all that can be made again, and the one for programs.  */
+#define hidden ".lem"
+#define outside "out"
+
+/* The names of the profiles, in the order of `enum level`.  */
+extern const char *const levels[l_aggressive + 1];
+
+/* Return the number of TEXT in the N texts at NAMES, or -1.  */
+int oneof (const char *text, const char *const *names, int n);
+
+/* Return the file package.lem in FOLDER.  */
+package_t readpackage (const char *folder);
+
+/* Add all packages that P needs, and those that these need.  With ISNEW, the
+   newest commits are taken, and not those of package.lock.  */
+void adddepends (const package_t *p, bool isnew);
+
+/* Return the folder with the repository of D, which is read from the net if it
+   is not there.  */
+const char *fetch (const struct depend *d, bool isnew);
+
+/* Read and write package.lock.  */
+void openlock (void);
+void closelock (void);
+
+/* Print the packages that P needs, each behind the one that needs it.  */
+void printtree (const package_t *p, int depth);
+
+/* Make a package called NAME in FOLDER.  */
+void newpackage (const char *folder, const char *name, bool islibrary);
+
+/* Return whether the build at PATH is there, and nothing that it was made of
+   has changed.  SAVESTATE remembers the files of this build.  */
+bool isfresh (const char *path);
+void savestate (const char *path);
+
+/* Run all TESTS or benches in the program at PATH, and return whether one of
+   them failed.  */
+bool runtests (const char *path, const nums_t *tests);
+bool runbenches (const char *path, const nums_t *benches);
+
+/* Check all declarations that are there, and return the functions that the
+   program begins with.  */
+nums_t checkall (decl_t root, const char *filter);
+
+#endif /* LEM_TOOL_H */

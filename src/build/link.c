@@ -1,19 +1,31 @@
 /* link.c - Makes the arguments of the linker.
 
    Part of the LEM project, under the MIT License.
-   SPDX-License-Identifier: MIT.  */
+   SPDX-License-Identifier: MIT
+
+   A program needs the library for C, and the few instructions with which this
+   starts a program.  Nothing of a compiler for C belongs to it: only a program
+   that divides numbers of 128 bits, or has floats that the processor does not
+   know, gets the functions for these from compiler-rt.  */
 
 #include "build/unit.h"
 #include <errno.h>
 #include <glob.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
-/* Return the first file that PATTERN fits, or fail.  */
+#ifdef __aarch64__
+#define processor "aarch64"
+#define loader "/lib/ld-linux-aarch64.so.1"
+#else
+#define processor "x86_64"
+#define loader "/lib64/ld-linux-x86-64.so.2"
+#endif
+
+/* Return the last file that one of the PATTERNS fits, or NULL.  */
 static const char *
-findfile (const char *const *patterns, const char *what)
+findfile (const char *const *patterns)
 {
     for (; *patterns; patterns++)
     {
@@ -29,61 +41,141 @@ findfile (const char *const *patterns, const char *what)
             return path;
     }
 
-    die ("cannot find %s, which programs need", what);
+    return NULL;
 }
 
-/* Link all object files as OUTPUT.  */
 bool
-linkall (const char *output, const nums_t *libraries)
+needshelp (const nums_t *all)
+{
+    for (uint32_t i = 0; i < all->n; i++)
+    {
+        const mir_t *m = F (all->at[i])->mir;
+
+        for (uint32_t p = 1; p < m->places.n; p++)
+        {
+            const typeinfo_t *t = T (baseof (m->places.at[p].type));
+
+            if ((t->kind == t_int || t->kind == t_float) && t->bits != 8
+                && (t->bits > 64 || (t->kind == t_float && t->bits < 32)))
+                return true;
+        }
+    }
+
+    return false;
+}
+
+bool
+linkall (const char *path, const nums_t *libraries, const char *texts,
+         bool ishelped)
 {
     static const char *const starts[]
-        = { "/usr/lib/Scrt1.o", "/usr/lib64/Scrt1.o", "/usr/lib/*/Scrt1.o",
-            NULL };
-    static const char *const gccs[]
-        = { "/usr/lib/gcc/*linux*/*/libgcc.a",
-            "/usr/lib64/gcc/*linux*/*/libgcc.a", NULL };
-    static const char *const loaders[]
-        = { "/lib64/ld-linux-x86-64.so.2", "/lib/ld-linux-aarch64.so.1", NULL };
-    const char *start = findfile (starts, "Scrt1.o of the library for C");
-    const char *folder
-        = print ("%.*s", (int)(strrchr (start, '/') - start), start);
+        = { "/usr/lib/Scrt1.o", "/usr/lib64/Scrt1.o",
+            "/usr/lib/" processor "-linux-gnu/Scrt1.o", NULL };
+    static const char *const helpers[]
+        = { "/usr/lib/clang/*/lib/" processor "*linux*/libclang_rt.builtins.a",
+            "/usr/lib/clang/*/lib/linux/libclang_rt.builtins-" processor ".a",
+            "/usr/lib/llvm-*/lib/clang/*/lib/linux/"
+            "libclang_rt.builtins-" processor ".a",
+            "/usr/lib/gcc/" processor "*linux*/*/libgcc.a", NULL };
     vec (const char *) args = { 0 };
-    char *new = print ("%s.new", output);
+    char *new = print ("%s.new", path);
+    bool good;
 
-    push (&args, "ld.lld");
-    push (&args, "-pie");
-    push (&args, "--as-needed");
-    push (&args, "-dynamic-linker");
-    push (&args, findfile (loaders, "the loader of programs"));
-    push (&args, "-o");
-    push (&args, new);
+    if (options.output == out_lib)
+    {
+        for (uint32_t i = 0; i < w.jobs.n; i++)
+            push (&args, w.jobs.at[i].path);
 
-    if (options.isrelease)
-        push (&args, "-s");
+        push (&args, texts);
+        good = w.pack (new, args.at, args.n);
+    }
+    else
+    {
+        push (&args, "ld.lld");
+        push (&args, "-o");
+        push (&args, new);
 
-    push (&args, start);
-    push (&args, print ("%s/crti.o", folder));
+        for (uint32_t i = 0; i < w.jobs.n; i++)
+            push (&args, w.jobs.at[i].path);
 
-    for (uint32_t i = 0; i < w.jobs.n; i++)
-        push (&args, w.jobs.at[i].path);
+        push (&args, texts);
 
-    push (&args, print ("-L%s", folder));
+        if (options.output == out_obj)
+            push (&args, "-r");
+        else
+        {
+            const char *start = findfile (starts);
 
-    for (uint32_t i = 0; i < libraries->n; i++)
-        push (&args, print ("-l%s", textof (libraries->at[i])));
+            if (!start)
+                die ("cannot find Scrt1.o of the library for C");
 
-    push (&args, "-lm");
-    push (&args, "-lc");
-    push (&args, findfile (gccs, "libgcc.a"));
-    push (&args, print ("%s/crtn.o", folder));
+            push (&args, options.output == out_dyn ? "-shared" : "-pie");
+            push (&args, "--as-needed");
+            push (&args, "--gc-sections");
+            push (&args, "--hash-style=gnu");
+            push (&args,
+                  print ("-L%.*s", (int)(strrchr (start, '/') - start), start));
 
-    bool good = w.link (args.at, args.n);
+            if (options.output == out_exe)
+            {
+                push (&args, "-dynamic-linker");
+                push (&args, loader);
+                push (&args, start);
+            }
 
-    free (args.at);
+            /* Folding equal functions and constants takes a moment.  */
+            if (options.level > l_minimal)
+            {
+                push (&args, "--icf=all");
+                push (&args, "-O2");
+            }
+            else
+                push (&args, "-O0");
+
+            if (options.level > l_minimal && !options.isdebug)
+                push (&args, "-s");
+
+            for (uint32_t i = 0; i < libraries->n; i++)
+            {
+                const char *name = textof (libraries->at[i]);
+
+                push (&args, strchr (name, '/') ? name : print ("-l%s", name));
+            }
+
+            push (&args, "-lm");
+            push (&args, "-lc");
+
+            if (ishelped)
+            {
+                const char *helper = findfile (helpers);
+
+                if (!helper)
+                    die ("cannot find libclang_rt.builtins.a, which this "
+                         "program needs for its numbers");
+
+                push (&args, helper);
+            }
+        }
+
+        if (options.lto)
+        {
+            push (&args, options.level == l_size ? "--lto-O2" : "--lto-O3");
+            push (&args, options.level == l_size ? "--lto-CGO2" : "--lto-CGO3");
+            push (&args, print ("--thinlto-jobs=%u", options.jobs));
+            push (&args, print ("--thinlto-cache-dir=%s/../lto", statedir));
+            push (&args, "--thinlto-cache-policy=prune_after=336h");
+        }
+
+        push (&args,
+              print ("--threads=%u", options.jobs > 8 ? 8 : options.jobs));
+        good = w.link (args.at, args.n);
+    }
+
+    __builtin_free (args.at);
 
     /* A program that runs keeps its old file.  */
-    if (good && rename (new, output))
-        die ("cannot write %s: %s", output, strerror (errno));
+    if (good && rename (new, path))
+        die ("cannot write %s: %s", path, strerror (errno));
 
     if (!good)
         unlink (new);

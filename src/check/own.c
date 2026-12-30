@@ -3,7 +3,7 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-Two questions are asked at each statement:
+   Two questions are asked at each statement:
 
    - Which locals have a value?  One that lost it cannot be read, and is not
      dropped.  If this depends on the way that the program took, a flag tells.

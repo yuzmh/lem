@@ -12,7 +12,7 @@
 #   cmake --build build -t format     the style of the code; also: check-format
 
 cmake_minimum_required(VERSION 3.25)
-project(Lem VERSION 0.1.0 LANGUAGES C CXX
+project(Lem VERSION 0.2.0 LANGUAGES C CXX
         DESCRIPTION "The compiler of the language LEM")
 
 set(LEM_LLVM_VERSION 23)

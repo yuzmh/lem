@@ -22,13 +22,11 @@ struct works
     vec (struct job) jobs;
     emit_t emit;
     link_t link;
+    pack_t pack;
     uint32_t next;
 };
 
 extern struct works w;
-
-/* Return the path of the file for KEY.  */
-char *pathof_ (lemkey_t key, const char *kind);
 
 /* Return the path of the file NAME that belongs to the compiler.  */
 const char *ownfile (const char *name);
@@ -51,7 +49,17 @@ void divide (const nums_t *all);
 /* Find the small functions of other units that J calls.  */
 void lookaround (struct job *j);
 
-/* Link all object files as OUTPUT.  */
-bool linkall (const char *output, const nums_t *libraries);
+/* Make an object file with the texts of all checks in ALL, and return its
+   path.  */
+char *writetexts (const nums_t *all);
+
+/* Return whether a function in ALL needs help for its numbers, which no
+   instruction of the processor can do.  */
+bool needshelp (const nums_t *all);
+
+/* Link all object files as PATH.  TEXTS is that of the texts, and with ISHELPED
+   there are the functions for numbers.  */
+bool linkall (const char *path, const nums_t *libraries, const char *texts,
+              bool ishelped);
 
 #endif /* LEM_UNIT_H */

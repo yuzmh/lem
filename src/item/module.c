@@ -3,7 +3,7 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-The folders of a program are its modules: `math::vec` is in math/vec.em next
+   The folders of a program are its modules: `math::vec` is in math/vec.em next
    to the first file.  A module is read when a path goes through it, so what
    nobody names costs nothing.  */
 
@@ -102,12 +102,12 @@ findmodule (decl_t mod, sym_t name)
 }
 
 void
-rootadd (const char *name, const char *folder)
+rootadd (const char *name, const char *folder, feats_t feats)
 {
     decl_t d = adddecl (0, 0, symof (name));
 
     D (d)->folder = folder;
-    D (d)->feats = (feats_t){ f_default, 0 };
+    D (d)->feats = feats;
     *mapat (&roots, symof (name)) = d;
     readmodule (d, print ("%s/lib.em", folder));
 }

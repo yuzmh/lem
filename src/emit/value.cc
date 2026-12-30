@@ -25,7 +25,7 @@ bytes (emitter_t &e, StringRef text, uint32_t align)
 static Constant *
 staticof (emitter_t &e, decl_t d)
 {
-    std::string name = "lem.static." + utostr (decls.at[d].blob);
+    std::string name = std::string ("lem.static.") + declpath (d);
     const blob_t *x = blobs.at + decls.at[d].blob;
 
     if (GlobalVariable *known = e.m.getGlobalVariable (name))

@@ -18,6 +18,7 @@ import time
 
 here = os.path.dirname(os.path.abspath(__file__))
 lem = os.path.abspath(sys.argv[1])
+fast = os.environ.get("LEM_PROFILE", "speed")
 what = sys.argv[2:] or ["run", "build"]
 folder = tempfile.TemporaryDirectory()
 os.chdir(folder.name)
@@ -38,24 +39,24 @@ def measure(args):
 
 
 def fresh(args):
-    shutil.rmtree("build", ignore_errors=True)
+    shutil.rmtree(".lem", ignore_errors=True)
 
     return measure(args)
 
 
 def commands(name, isfast):
-    level = ["-r"] if isfast else []
+    level = [f"-o:{fast}"] if isfast else ["-o:minimal"]
 
     return {
-        "lem": [lem, "build", *level, "-o", "x.lem", f"{name}.em"],
-        "clang": ["clang", "-O2" if isfast else "-O0", "-o", "x.clang", f"{name}.c", "-lm"],
-        "rustc": ["rustc", "-Copt-level=2" if isfast else "-Copt-level=0",
+        "lem": [lem, "build", *level, "-p", "x.lem", f"{name}.em"],
+        "clang": ["clang", "-O3" if isfast else "-O0", "-o", "x.clang", f"{name}.c", "-lm"],
+        "rustc": ["rustc", "-Copt-level=3" if isfast else "-Copt-level=0",
                   "-Ccodegen-units=16", "-Awarnings", "-o", "x.rustc", f"{name}.rs"],
     }
 
 
 def run():
-    print("ms of the program with -r, -O2 and opt-level=2, and its KB without symbols\n")
+    print("ms of the program with -o:speed, -O3 and opt-level=3, and its KB without symbols\n")
     print(f"{'':8}" + "".join(f"{x:>18}" for x in ("lem", "clang", "rustc")))
 
     for name in "sieve", "matrix", "bodies":

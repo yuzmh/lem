@@ -3,7 +3,7 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-Up to its MIR, a program is checked as a whole each time, which takes less
+   Up to its MIR, a program is checked as a whole each time, which takes less
    than to find out what could be left out.  What takes long is LLVM.  So the
    functions are divided into units, and the object file of a unit is kept under
    a key: a hash of all that LLVM gets to see.  If the key is the same, so is
@@ -52,7 +52,7 @@ reach (nums_t *all)
 }
 
 bool
-build (const inst_t *roots, uint32_t n, const char *output,
+build (const inst_t *roots, uint32_t n, const char *path,
        const nums_t *libraries)
 {
     nums_t all = { 0 };
@@ -83,32 +83,40 @@ build (const inst_t *roots, uint32_t n, const char *output,
     if (errors)
         return false;
 
-    if (options.isdumped)
+    if (options.output == out_mir)
+    {
         for (uint32_t i = 0; i < all.n; i++)
             dump (all.at[i]);
+
+        return true;
+    }
 
     for (uint32_t i = 0; i < all.n; i++)
         keyof_ (all.at[i]);
 
     divide (&all);
 
+    bool isobject = options.output < out_asm;
+    char *texts = isobject ? writetexts (&all) : NULL;
     lemkey_t whole = stamp;
     uint32_t left = 0;
+
+    if (texts)
+        keyadd (&whole, texts, strlen (texts));
 
     for (uint32_t i = 0; i < w.jobs.n; i++)
     {
         struct job *j = w.jobs.at + i;
 
-        if (options.isrelease)
+        /* The linker does this better if it optimizes all units.  */
+        if (options.level > l_minimal && !options.lto)
             lookaround (j);
 
         j->key = stamp;
         j->u = (unit_t){ .own = j->own.at,
                          .nown = j->own.n,
                          .seen = j->seen.at,
-                         .nseen = j->seen.n,
-                         .isrelease = options.isrelease,
-                         .isprinted = options.isllvm };
+                         .nseen = j->seen.n };
 
         for (uint32_t k = 0; k < j->own.n; k++)
             keyadd (&j->key, &F (j->own.at[k])->key, sizeof (lemkey_t));
@@ -120,18 +128,16 @@ build (const inst_t *roots, uint32_t n, const char *output,
 
         if (!i)
         {
-            j->u.hasmain = true;
-            j->u.istest = options.istest;
-            j->u.tests = roots;
-            j->u.ntests = n;
-            keynum (&j->key, options.istest);
+            j->u.hasmain = options.output == out_exe || !isobject;
+            j->u.roots = roots;
+            j->u.nroots = n;
 
             for (uint32_t k = 0; k < n; k++)
                 keyhead (&j->key, roots[k]);
         }
 
-        j->path = pathof_ (j->key, "o");
-        j->isdone = !options.isllvm && !access (j->path, R_OK);
+        j->path = isobject ? cachepath (j->key, "object") : (char *)path;
+        j->isdone = isobject && cachehas (j->path);
         left += !j->isdone;
         keyadd (&whole, &j->key, sizeof j->key);
     }
@@ -161,23 +167,29 @@ build (const inst_t *roots, uint32_t n, const char *output,
         made = now ();
     }
 
-    /* A program from the same parts is the same.  */
-    char *known = print ("%s.key", output);
-    size_t size;
-    char *old = readall (known, &size);
-    bool good = old && size == sizeof whole && !memcmp (old, &whole, size)
-                && !access (output, X_OK);
+    bool good = true;
 
-    free (old);
-
-    if (!good)
+    if (isobject)
     {
-        startllvm ();
-        unlink (known);
-        good = linkall (output, libraries);
+        /* A program from the same parts is the same.  */
+        char *known = print ("%s/%016" PRIx64, statedir,
+                             hashof (path, strlen (path), 0));
+        size_t size;
+        char *old = readall (known, &size);
 
-        if (good)
-            writeall (known, &whole, sizeof whole);
+        good = old && size == sizeof whole && !memcmp (old, &whole, size)
+               && !access (path, R_OK);
+        free (old);
+
+        if (!good)
+        {
+            startllvm ();
+            unlink (known);
+            good = linkall (path, libraries, texts, needshelp (&all));
+
+            if (good)
+                writeall (known, &whole, sizeof whole);
+        }
     }
 
     if (options.istimed)

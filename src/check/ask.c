@@ -244,7 +244,7 @@ static void
 loadanswers (void)
 {
     size_t size;
-    char *text = cacheload ((lemkey_t){ 0, 0 }, "proofs", &size);
+    char *text = cacheload ((lemkey_t){ 0, 0 }, "proof", &size);
 
     isloaded = true;
 
@@ -283,7 +283,7 @@ proveclose (void)
             all[n++] = answers.values[i];
         }
 
-    cachesave ((lemkey_t){ 0, 0 }, "proofs", all, (size_t)n * 8);
+    cachesave ((lemkey_t){ 0, 0 }, "proof", all, (size_t)n * 8);
     free (all);
 }
 

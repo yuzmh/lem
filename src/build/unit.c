@@ -24,8 +24,9 @@ startllvm (void)
 
     w.emit = (emit_t)dlsym (library, "lem_emit");
     w.link = (link_t)dlsym (library, "lem_link");
+    w.pack = (pack_t)dlsym (library, "lem_pack");
 
-    if (!w.emit || !w.link)
+    if (!w.emit || !w.link || !w.pack)
         die ("liblemgen.so is damaged");
 }
 
@@ -74,12 +75,23 @@ homeof (inst_t i)
     return d ? D (d)->mod : 1;
 }
 
+/* Compare the names of two functions.  */
+static int
+comparenames (const void *a, const void *b)
+{
+    return strcmp (F (*(const inst_t *)a)->name, F (*(const inst_t *)b)->name);
+}
+
 /* Divide the functions in ALL into units.  */
 void
 divide (const nums_t *all)
 {
     map_t counts = { 0 }, units = { 0 };
-    uint32_t many = options.isrelease ? manyfunctions : fewfunctions;
+    uint32_t many = options.level > l_minimal ? manyfunctions : fewfunctions;
+
+    /* These are one text for people.  */
+    if (options.output == out_asm || options.output == out_llvm)
+        many = UINT32_MAX;
 
     for (uint32_t i = 0; i < all->n; i++)
         ++*mapat (&counts, homeof (all->at[i]) + 1);
@@ -87,7 +99,8 @@ divide (const nums_t *all)
     for (uint32_t i = 0; i < all->n; i++)
     {
         inst_t f = all->at[i];
-        uint32_t home = homeof (f), n = mapget (&counts, home + 1), parts = 1;
+        uint32_t home = many == UINT32_MAX ? 0 : homeof (f),
+                 n = mapget (&counts, home + 1), parts = 1;
 
         /* A function stays in its part when others come and go.  */
         while (n / parts > many)
@@ -105,6 +118,11 @@ divide (const nums_t *all)
         F (f)->unit = *at;
         push (&w.jobs.at[*at - 1].own, f);
     }
+
+    /* The order must not depend on who is called first.  */
+    for (uint32_t i = 0; i < w.jobs.n; i++)
+        qsort (w.jobs.at[i].own.at, w.jobs.at[i].own.n, sizeof (inst_t),
+               comparenames);
 
     free (counts.keys);
     free (counts.values);

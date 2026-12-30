@@ -3,7 +3,7 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-The parser never needs more than two tokens.  The first error ends the file,
+   The parser never needs more than two tokens.  The first error ends the file,
    so that nothing is guessed.  */
 
 #include "front/parse.h"

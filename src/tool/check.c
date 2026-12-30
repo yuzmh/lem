@@ -1,0 +1,82 @@
+/* check.c - Checks all declarations.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT.  */
+
+#include "tool/tool.h"
+#include <string.h>
+
+nums_t
+checkall (decl_t root, const char *filter)
+{
+    nums_t roots = { 0 };
+    bool istest = options.run != run_main;
+    const char *name = options.run == run_test ? "test" : "bench";
+
+    for (decl_t d = 1; d < decls.n; d++)
+    {
+        trap_t t;
+
+        if (!trapped (&t))
+        {
+            untrap (&t);
+            continue;
+        }
+
+        checkdecl (d);
+
+        declinfo_t *i = D (d);
+        bool ismain = !istest && i->kind == n_fn && i->mod == root
+                      && !strcmp (textof (i->name), "main") && !i->impl;
+        node_t test = istest && i->kind == n_fn ? attrof (i->attrs, name) : 0;
+
+        if (ismain || test)
+        {
+            const tree_t *x = N (i->node);
+            uint32_t pos = x->pos;
+
+            if (countof (i->generics) || countof (x->c))
+                fail (pos, "this function has no parameters");
+
+            inst_t f = instof (d, 0, 0);
+            type_t r = F (f)->result;
+
+            if (r != ty_unit && r != ty_never && (r != ty_i32 || test))
+                fail (pos, "this function returns nothing%s",
+                      test ? "" : ", or an i32");
+
+            if (!test || !filter || strstr (F (f)->name, filter))
+                push (&roots, f);
+        }
+
+        /* Others may call an exported function.  */
+        if (!istest && i->kind == n_fn && attrof (i->attrs, "export")
+            && !countof (i->generics))
+            push (&roots, instof (d, 0, 0));
+
+        untrap (&t);
+    }
+
+    /* The functions that these need with their types, and what those need.  */
+    for (inst_t i = 1; i < insts.n; i++)
+    {
+        trap_t t;
+
+        if (trapped (&t) && !F (i)->isextern)
+            ensure (i, st_done);
+
+        untrap (&t);
+    }
+
+    /* The program comes first.  */
+    for (uint32_t i = 0; i < roots.n; i++)
+        if (!strcmp (textof (D (F (roots.at[i])->decl)->name), "main"))
+        {
+            uint32_t first = roots.at[0];
+
+            roots.at[0] = roots.at[i];
+            roots.at[i] = first;
+        }
+
+    return roots;
+}
