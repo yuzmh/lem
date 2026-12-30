@@ -60,7 +60,9 @@ struct options
     bool isstrict; /* Warnings are errors.  */
     unsigned jobs;
     const char *cpu;
-    nums_t defines; /* Pairs of a name and a value, for `when`.  */
+    const char *root;   /* The folder with the system of the target.  */
+    const char *runner; /* What runs programs of the target, or NULL.  */
+    nums_t defines;     /* Pairs of a name and a value, for `when`.  */
 };
 
 extern struct options options;
@@ -108,6 +110,25 @@ bool build (const inst_t *roots, uint32_t n, const char *path,
 
 /* What emit offers.  */
 
+/* The texts of one function among those of all: SIZE bytes from AT on, of which
+   the first are N places, each a number of 32 bits.  */
+struct mark
+{
+    const char *name;
+    uint32_t at, size, n;
+};
+
+typedef struct mark mark_t;
+
+/* All texts of failed checks.  */
+struct texts
+{
+    vec (mark_t) marks;
+    vec (char) data;
+};
+
+typedef struct texts texts_t;
+
 struct unit
 {
     const inst_t *own, *seen; /* Functions of the unit, and small ones of others
@@ -116,6 +137,7 @@ struct unit
     const inst_t *roots; /* The functions that `main` runs, or its only one.  */
     uint32_t nroots;
     bool hasmain;
+    const texts_t *texts; /* Those for this file, if it is the only one.  */
 };
 
 typedef struct unit unit_t;
@@ -124,14 +146,14 @@ typedef struct unit unit_t;
    options.  */
 typedef void (*emit_t) (const unit_t *u, char **bytes, size_t *size);
 
+/* Make an object file with only TEXTS, as `emit_t` does.  */
+typedef void (*write_t) (const texts_t *texts, char **bytes, size_t *size);
+
 /* Run the linker with these arguments.  */
 typedef bool (*link_t) (const char *const *args, size_t n);
 
 /* Write the object files at PATHS as the archive PATH.  */
 typedef bool (*pack_t) (const char *path, const char *const *paths, size_t n);
-
-/* Return the name of this processor and its features, for keys.  */
-typedef const char *(*cpu_t) (void);
 
 #ifdef __cplusplus
 }

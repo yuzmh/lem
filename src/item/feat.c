@@ -56,10 +56,8 @@ scoped (feats_t f, list_t attrs)
         {
             uint32_t set = featset (a);
 
-#ifndef __x86_64__
-            if (set & bit (i_f80))
-                fail (N (a)->pos, "this processor has no f80");
-#endif
+            if (set & bit (i_f80) && !target.isx86)
+                fail (N (a)->pos, "%s has no f80", target.name);
 
             if (set & f.locked)
                 fail (N (a)->pos, "`%s` is forbidden by a scope around this",

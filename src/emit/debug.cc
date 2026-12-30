@@ -200,6 +200,7 @@ newtype (debug_t &d, type_t t)
     uint32_t line = 0, column;
     DIFile *file = d.unit->getFile ();
     DIScope *scope = d.unit;
+    unsigned bits = target.word * 8;
 
     if (x->decl && x->kind != t_dyn)
     {
@@ -223,8 +224,8 @@ newtype (debug_t &d, type_t t)
 
     case t_fn:
         return d.b.createPointerType (
-            d.b.createSubroutineType (d.b.getOrCreateTypeArray ({})), 64, 64,
-            std::nullopt, name);
+            d.b.createSubroutineType (d.b.getOrCreateTypeArray ({})), bits,
+            bits, std::nullopt, name);
 
     case t_refine:
         return d.b.createTypedef (describe (d, x->of), name, file, line, scope);
@@ -242,8 +243,8 @@ newtype (debug_t &d, type_t t)
     if ((x->kind == t_ref || x->kind == t_ptr) && !isfat (t))
     {
         /* What it points to may have such a pointer itself.  */
-        return d.b.createPointerType (describe (d, x->of), 64, 64, std::nullopt,
-                                      name);
+        return d.b.createPointerType (describe (d, x->of), bits, bits,
+                                      std::nullopt, name);
     }
 
     if (x->kind == t_enum)
@@ -280,13 +281,13 @@ newtype (debug_t &d, type_t t)
         const typeinfo_t *of = types.at + x->of;
         bool isobject = of->kind == t_dyn;
         type_t element = of->kind == t_slice ? of->of : type_t (ty_u8);
-        DIType *at = d.b.createPointerType (describe (d, element), 64, 64);
+        DIType *at = d.b.createPointerType (describe (d, element), bits, bits);
 
         all.push_back (d.b.createMemberType (
-            to, isobject ? "pointer" : "data_ptr", file, 0, 64, 64, (uint64_t)0,
-            DINode::FlagPublic, at));
-        all.push_back (
-            memberof_ (d, to, isobject ? "vtable" : "length", ty_usize, 8));
+            to, isobject ? "pointer" : "data_ptr", file, 0, bits, bits,
+            (uint64_t)0, DINode::FlagPublic, at));
+        all.push_back (memberof_ (d, to, isobject ? "vtable" : "length",
+                                  ty_usize, target.word));
     }
     else if (x->kind == t_enum && x->size)
     {
@@ -501,7 +502,7 @@ debugvalue (emitter_t &e, uint32_t l, Value *v)
             isfat (e.mir->locals.at[l].type) ? half (e, v, 0) : v, x->first,
             isfat (e.mir->locals.at[l].type)
                 ? e.d->b.createExpression (
-                      { dwarf::DW_OP_LLVM_fragment, 0, 64 })
+                      { dwarf::DW_OP_LLVM_fragment, 0, target.word * 8u })
                 : e.d->b.createExpression (),
             e.b.getCurrentDebugLocation (), e.b.GetInsertBlock ());
 }

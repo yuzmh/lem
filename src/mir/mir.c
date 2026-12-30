@@ -130,12 +130,13 @@ findaddrs (type_t t, const void *at, uint64_t base, addrs_t *addrs)
     {
         const typeinfo_t *of = T (x->of);
         addr_t l = { .at = base, .type = x->of };
-        uint64_t n = 0;
+        uint64_t to = 0, n = 0;
 
-        memcpy (&l.to, from, 8);
+        memcpy (&to, from, target.word);
+        l.to = (const void *)(uintptr_t)to;
 
         if (isfat (t))
-            memcpy (&n, from + 8, 8);
+            memcpy (&n, from + target.word, target.word);
 
         /* What is behind it has a size here.  */
         if (of->kind == t_slice)
@@ -155,9 +156,9 @@ findaddrs (type_t t, const void *at, uint64_t base, addrs_t *addrs)
 
     case t_fn:
     {
-        uint64_t i;
+        uint64_t i = 0;
 
-        memcpy (&i, from, sizeof i);
+        memcpy (&i, from, target.word);
         push (addrs, (addr_t){ .at = base, .fn = i });
         return;
     }

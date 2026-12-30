@@ -147,6 +147,9 @@ enum
 /* Make all tables, and the native types.  This comes before all else.  */
 void startall (void);
 
+/* Give `usize` and `isize` the size of an address of the target.  */
+void sizewords (void);
+
 /* Return a list of the types of the parts of T, a struct or an enum, whose
    declaration has them.  For an enum these are tuples.  */
 list_t partsof (type_t t);
@@ -179,6 +182,10 @@ void writetag (type_t t, uint32_t v, char *to);
 
 /* Return whether the eight bytes at AT in a T are a pointer.  */
 bool haspointerat (type_t t, uint64_t at);
+
+/* Turn the bytes of each number in the T at AT around, for a target where the
+   largest comes first.  Addresses stay as they are.  */
+void turn (type_t t, char *at);
 
 /* Return the type with these parts.  */
 type_t typeref (type_t to, bool ismut);

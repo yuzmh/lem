@@ -21,6 +21,7 @@ struct works
 {
     vec (struct job) jobs;
     emit_t emit;
+    write_t texts;
     link_t link;
     pack_t pack;
     uint32_t next;
@@ -46,9 +47,15 @@ void *work (void *data);
 /* Divide the functions in ALL into units.  */
 void divide (nums_t *all, const inst_t *roots, uint32_t n);
 
-/* Make an object file with the texts of all checks in ALL, and return its
-   path.  */
-char *writetexts (const nums_t *all);
+/* Return whether the result is one file from LLVM, and nothing is linked.  Text
+   is for people, and only the linker for ELF puts object files into one.  */
+bool iswhole (void);
+
+/* Collect the texts of all checks in ALL.  */
+texts_t textsof (const nums_t *all);
+
+/* Make an object file with TEXTS, and return its path.  */
+char *writetexts (const texts_t *texts);
 
 /* Return whether a function in ALL needs help for its numbers, which no
    instruction of the processor can do.  */

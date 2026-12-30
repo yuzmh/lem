@@ -73,9 +73,10 @@ isyes (const char *value, uint32_t pos)
 static void
 setkey (cask_t *p, const char *key, char *value, uint32_t pos)
 {
-    static const char *const keys[] = { "name",   "version", "profile", "link",
-                                        "enable", "disable", "forbid" };
-    int which = oneof (key, keys, 7);
+    static const char *const keys[]
+        = { "name",   "version", "profile", "link",
+            "enable", "disable", "forbid",  "target" };
+    int which = oneof (key, keys, 8);
 
     switch (which)
     {
@@ -129,10 +130,14 @@ setkey (cask_t *p, const char *key, char *value, uint32_t pos)
             fail (pos, "a feature is enabled and forbidden");
         break;
 
+    case 7:
+        p->target = value;
+        break;
+
     default:
         fail (pos,
-              "there is no key `%s`; use name, version, profile, link, "
-              "enable, disable or forbid",
+              "there is no key `%s`; use name, version, profile, target, "
+              "link, enable, disable or forbid",
               key);
     }
 }
@@ -168,6 +173,26 @@ setprofile (struct profile *x, const char *key, char *value, uint32_t pos)
     }
 }
 
+/* Set what KEY means for a target.  */
+static void
+setgoal (struct goal *x, const char *key, const char *value, uint32_t pos)
+{
+    switch (oneof (key, (const char *const[]){ "cpu", "root", "run" }, 3))
+    {
+    case 0:
+        x->cpu = value;
+        break;
+    case 1:
+        x->root = value;
+        break;
+    case 2:
+        x->run = value;
+        break;
+    default:
+        fail (pos, "a target has no key `%s`; use cpu, root or run", key);
+    }
+}
+
 cask_t
 readcask (const char *folder)
 {
@@ -190,7 +215,7 @@ readcask (const char *folder)
 
     const char *at = files.at[f].text, *start = at;
     struct profile *profile = NULL;
-    bool isdepend = false;
+    bool isdepend = false, isgoal = false;
 
     while (*at)
     {
@@ -216,12 +241,16 @@ readcask (const char *folder)
             int level = oneof (name, levels, l_max + 1);
 
             isdepend = !strcmp (name, "depend");
+            isgoal = !strncmp (name, "target ", 7);
             profile = level < 0 ? NULL : p.profiles + level;
 
-            if (!isdepend && !profile)
+            if (isgoal)
+                push (&p.goals,
+                      (struct goal){ .name = trimmed (name + 7, close) });
+            else if (!isdepend && !profile)
                 fail (pos,
-                      "there is no section `%s`; use depend or the name "
-                      "of a profile",
+                      "there is no section `%s`; use depend, `target NAME` "
+                      "or the name of a profile",
                       name);
 
             continue;
@@ -238,6 +267,8 @@ readcask (const char *folder)
 
         if (profile)
             setprofile (profile, key, value, pos);
+        else if (isgoal)
+            setgoal (&p.goals.at[p.goals.n - 1], key, value, pos);
         else if (isdepend)
         {
             char *from = word (&value), *want = word (&value);

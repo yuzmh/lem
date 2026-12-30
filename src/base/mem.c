@@ -36,6 +36,42 @@ pages (size_t size)
     return at;
 }
 
+/* Return SIZE new bytes of zeros from the system, below 4 GB if there is room.
+   Constants of a program for 32 bits have the addresses of this memory while
+   they are computed, and only half of one fits there.  */
+static void *
+below (size_t size, int flags)
+{
+    static uintptr_t next = 0x10000000;
+
+    size = (size + 0xffff) & ~(size_t)0xffff;
+
+    uintptr_t want = __atomic_fetch_add (&next, size, __ATOMIC_RELAXED);
+    void *at = MAP_FAILED;
+
+    flags |= MAP_PRIVATE | MAP_ANONYMOUS;
+
+    if (want + size <= 0x70000000)
+        at = mmap ((void *)want, size, PROT_READ | PROT_WRITE,
+                   flags | MAP_FIXED_NOREPLACE, -1, 0);
+    else
+        __atomic_fetch_sub (&next, size, __ATOMIC_RELAXED);
+
+    if (at == MAP_FAILED)
+        at = mmap (NULL, size, PROT_READ | PROT_WRITE, flags, -1, 0);
+
+    if (at == MAP_FAILED)
+        die ("there is no memory");
+
+    return at;
+}
+
+void *
+room (size_t size)
+{
+    return below (size, MAP_NORESERVE);
+}
+
 /* What each thread takes memory from.  Blocks of a list or a map have a power
    of two of bytes, and wait in SPARE for the next one of this size.  So a pass
    has its memory at once, and nothing is lost when an error leaves it.  */
@@ -49,21 +85,6 @@ static _Thread_local struct
 /* The bytes that an arena grows by.  */
 #define chunk ((size_t)1 << 20)
 
-/* Return SIZE new bytes of zeros from the system, whose pages are there at once
-   if ISREADY.  */
-static void *
-fresh (size_t size, bool isready)
-{
-    void *at = mmap (NULL, size, PROT_READ | PROT_WRITE,
-                     MAP_PRIVATE | MAP_ANONYMOUS | (isready ? MAP_POPULATE : 0),
-                     -1, 0);
-
-    if (at == MAP_FAILED)
-        die ("there is no memory");
-
-    return at;
-}
-
 void *
 take (size_t size)
 {
@@ -75,11 +96,11 @@ take (size_t size)
         bool isalone = size > chunk / 4;
 
         if (isalone)
-            return fresh (size, false);
+            return below (size, 0);
 
         /* All of a chunk is used soon, so its pages come at once.  The first
            one is for small programs, which would wait for them.  */
-        char *at = fresh (chunk, arena.next != NULL);
+        char *at = below (chunk, arena.next ? MAP_POPULATE : 0);
 
         arena.next = at;
         arena.left = chunk;

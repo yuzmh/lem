@@ -118,9 +118,9 @@ sparein (type_t t, uint64_t need, niche_t *s, uint64_t *at)
             return false;
 
         /* No length is above half of all numbers.  */
-        *at = 8;
+        *at = target.word;
 
-        return spare (s, ty_usize, UINT64_C (1) << 63, INT64_MAX, need);
+        return spare (s, ty_usize, mostsize + 1, mostsize, need);
 
     case t_fn:
         return spare (s, t, 0, 1, need);
@@ -230,7 +230,7 @@ arrangeniche (typeinfo_t *t, list_t parts, uint64_t size)
     uint64_t end = at + layout (s.as)->size;
 
     if (T (s.as)->kind == t_ref)
-        end = at + 8;
+        end = at + target.word;
 
     each (p, parts)
     {
@@ -264,7 +264,7 @@ tagsize (type_t t)
     return !x->niche ? T (tagof (t))->bits / 8
            : T (niches.at[x->niche].as)->kind == t_int
                ? T (niches.at[x->niche].as)->bits / 8
-               : 8;
+               : target.word;
 }
 
 uint32_t
@@ -310,6 +310,76 @@ writetag (type_t t, uint32_t v, char *to)
     memcpy (to + x->tagat, &is, tagsize (t));
 }
 
+void
+turn (type_t t, char *at)
+{
+    const typeinfo_t *x = layout (t);
+    uint32_t size = 0;
+
+    switch (x->kind)
+    {
+    case t_bool:
+    case t_int:
+    case t_float:
+        size = x->size;
+        break;
+
+    case t_ref:
+    case t_ptr:
+        /* An address gets its bytes from the linker.  */
+        if (isfat (t))
+            turn (ty_usize, at + target.word);
+
+        if (x->kind == t_ptr)
+            turn (ty_usize, at);
+        return;
+
+    case t_fn:
+        return;
+
+    case t_refine:
+    case t_atomic:
+        turn (x->of, at);
+        return;
+
+    case t_array:
+        for (uint64_t i = 0; i < x->value; i++)
+            turn (x->of, at + i * layout (x->of)->size);
+        return;
+
+    case t_enum:
+    {
+        uint32_t tag = readtag (t, at), v = 0;
+
+        while (v + 1 < countof (x->numbers) && itemof (x->numbers, v) != tag)
+            v++;
+
+        turn (itemof (x->fields, v), at + itemof (x->places, v));
+
+        /* The largest variant has its own field there.  */
+        if (x->niche && v == niches.at[x->niche].big)
+            return;
+
+        at += x->tagat;
+        size = tagsize (t);
+        break;
+    }
+
+    default:
+        each (f, x->fields)
+            turn (f, at + itemof (x->places, i_f));
+        return;
+    }
+
+    for (uint32_t i = 0; i < size / 2; i++)
+    {
+        char one = at[i];
+
+        at[i] = at[size - 1 - i];
+        at[size - 1 - i] = one;
+    }
+}
+
 bool
 haspointerat (type_t t, uint64_t at)
 {
@@ -322,7 +392,7 @@ haspointerat (type_t t, uint64_t at)
     {
     case t_ref:
     case t_ptr:
-        return !at || (at == 8 && T (x->of)->kind == t_dyn);
+        return !at || (at == target.word && T (x->of)->kind == t_dyn);
 
     case t_fn:
         return true;
@@ -596,15 +666,15 @@ layout (type_t number)
 
     case t_ref:
     case t_ptr:
-        t->size = isfat (number) ? 16 : 8;
-        t->align = 8;
+        t->size = target.word * (1 + isfat (number));
+        t->align = target.word;
         t->iscopy = t->kind == t_ptr || !t->ismut;
         t->hasref = t->kind == t_ref;
         t->haslink = t->hasref;
         break;
 
     case t_fn:
-        t->size = t->align = 8;
+        t->size = t->align = target.word;
         t->haslink = true;
         break;
 

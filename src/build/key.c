@@ -29,7 +29,7 @@ keyhead (lemkey_t *k, inst_t i)
     {
         list_t attrs = D (f->decl)->attrs;
         const char *section = attrtext (attrs, "section");
-        node_t target = attrof (attrs, "target");
+        node_t own = attrof (attrs, "target");
 
         keynum (k, (attrof (attrs, "cold") != 0)
                        | (attrof (attrs, "hot") != 0) << 1
@@ -37,8 +37,8 @@ keyhead (lemkey_t *k, inst_t i)
                        | f->isnamed << 3 | f->isweak << 4);
         keyadd (k, section, section ? strlen (section) : 0);
 
-        if (target)
-            each (x, N (target)->b)
+        if (own)
+            each (x, N (own)->b)
             {
                 const char *name = textof (N (x)->a);
 
@@ -91,7 +91,7 @@ keybytes (lemkey_t *k, type_t t, const char *at)
 
         /* An address is not the same in each run.  */
         keyadd (k, at + done, l->at - done);
-        done = l->at + 8;
+        done = l->at + target.word;
 
         if (l->fn)
             keyhead (k, l->fn);
@@ -102,7 +102,7 @@ keybytes (lemkey_t *k, type_t t, const char *at)
             if (l->table)
             {
                 keytable (k, l->table);
-                done += 8;
+                done += target.word;
             }
         }
     }

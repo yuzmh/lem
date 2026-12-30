@@ -9,12 +9,19 @@
 #include "emit/emit.h"
 
 LLD_HAS_DRIVER (elf)
+LLD_HAS_DRIVER (mingw)
+LLD_HAS_DRIVER (macho)
+LLD_HAS_DRIVER (wasm)
 
 extern "C" bool
 lem_link (const char *const *args, size_t n)
 {
-    lld::Result r = lld::lldMain (ArrayRef<const char *> (args, n), outs (),
-                                  errs (), { { lld::Gnu, &lld::elf::link } });
+    lld::Result r
+        = lld::lldMain (ArrayRef<const char *> (args, n), outs (), errs (),
+                        { { lld::Gnu, &lld::elf::link },
+                          { lld::MinGW, &lld::mingw::link },
+                          { lld::Darwin, &lld::macho::link },
+                          { lld::Wasm, &lld::wasm::link } });
 
     return !r.retCode;
 }
@@ -37,7 +44,9 @@ lem_pack (const char *path, const char *const *paths, size_t n)
     }
 
     Error e = writeArchive (path, members, SymtabWritingMode::NormalSymtab,
-                            object::Archive::K_GNU, true, false);
+                            target.format == f_macho ? object::Archive::K_DARWIN
+                                                     : object::Archive::K_GNU,
+                            true, false);
 
     if (!e)
         return true;

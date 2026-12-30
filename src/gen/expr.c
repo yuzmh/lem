@@ -25,15 +25,12 @@ constant (uint32_t b, type_t t)
 
     if (x->kind == t_ref && T (x->of)->kind == t_str)
     {
-        struct
-        {
-            const char *at;
-            uint64_t n;
-        } text;
+        addrs_t addrs = { 0 };
 
-        memcpy (&text, at, sizeof text);
+        findaddrs (t, at, 0, &addrs);
         c.kind = c_text;
-        c.a = intern (text.at, text.n);
+        c.a = intern (addrs.at[0].to, T (addrs.at[0].type)->value);
+        vecdrop (&addrs);
     }
     else if (isscalar (t) && x->kind != t_ref)
     {

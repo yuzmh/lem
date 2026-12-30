@@ -38,8 +38,9 @@ call (emitter_t &e, const stmt_t *s)
             Value *table = e.b.CreateIntToPtr (
                 half (e, operand (e, m->lists.at[s->list + 1]), 1),
                 e.b.getPtrTy ());
-            auto *v = e.b.CreateAlignedLoad (
-                e.b.getPtrTy (), offset (e, table, i * 8), Align (8));
+            auto *v = e.b.CreateAlignedLoad (e.b.getPtrTy (),
+                                             offset (e, table, i * target.word),
+                                             Align (target.word));
 
             v->setMetadata (LLVMContext::MD_invariant_load,
                             MDNode::get (e.c, {}));
@@ -126,7 +127,7 @@ rawtag (emitter_t &e, type_t t, Value *at, uint64_t v, bool isset)
     const typeinfo_t *x = layout (t);
     type_t as = x->niche ? niches.at[x->niche].as : tagof (t);
     bool ispointer = types.at[as].kind != t_int;
-    unsigned bits = ispointer ? 64 : types.at[as].bits;
+    unsigned bits = ispointer ? target.word * 8 : types.at[as].bits;
     Type *type = ispointer ? static_cast<Type *> (e.b.getPtrTy ())
                            : e.b.getIntNTy (bits);
     Align align (std::min (x->align, bits / 8));
@@ -313,7 +314,7 @@ fill (emitter_t &e, const stmt_t *s)
     e.b.CreateBr (body);
     e.b.SetInsertPoint (body);
 
-    PHINode *i = e.b.CreatePHI (e.b.getInt64Ty (), 2);
+    PHINode *i = e.b.CreatePHI (e.word, 2);
     Value *to = e.b.CreateInBoundsGEP (
         ArrayType::get (e.b.getInt8Ty (), y->size), at, i);
 
@@ -322,12 +323,11 @@ fill (emitter_t &e, const stmt_t *s)
     else
         copy (e, x->of, v, to);
 
-    Value *next = e.b.CreateNUWAdd (i, e.b.getInt64 (1));
+    Value *next = e.b.CreateNUWAdd (i, wordof (e, 1));
 
-    i->addIncoming (e.b.getInt64 (0), from);
+    i->addIncoming (wordof (e, 0), from);
     i->addIncoming (next, body);
-    e.b.CreateCondBr (e.b.CreateICmpEQ (next, e.b.getInt64 (x->value)), end,
-                      body);
+    e.b.CreateCondBr (e.b.CreateICmpEQ (next, wordof (e, x->value)), end, body);
     e.b.SetInsertPoint (end);
 }
 
@@ -372,8 +372,8 @@ order (emitter_t &e, type_t t, Value *a, Value *b)
 
     if (a->getType ()->isPointerTy ())
     {
-        a = e.b.CreatePtrToInt (a, e.b.getInt64Ty ());
-        b = e.b.CreatePtrToInt (b, e.b.getInt64Ty ());
+        a = e.b.CreatePtrToInt (a, e.word);
+        b = e.b.CreatePtrToInt (b, e.word);
     }
 
     Value *v = e.b.CreateIntrinsic (types.at[t].issigned ? Intrinsic::scmp

@@ -34,6 +34,7 @@ struct emitter
     LLVMContext &c;
     Module &m;
     IRBuilder<> b;
+    IntegerType *word; /* A `usize`.  */
 
     inst_t inst;
     const mir_t *mir;
@@ -47,15 +48,12 @@ struct emitter
     bool israw = false; /* The address in work comes from a raw pointer.  */
 
     emitter (const unit_t *u, LLVMContext &c, Module &m)
-        : u (u), c (c), m (m), b (c)
+        : u (u), c (c), m (m), b (c), word (b.getIntNTy (target.word * 8))
     {
     }
 };
 
 typedef struct emitter emitter_t;
-
-/* Values of this size or less are passed as an integer.  */
-constexpr uint64_t small = 16;
 
 /* Return the type of a T that is a value.  */
 Type *typeof_ (emitter_t &e, type_t t);
@@ -86,6 +84,9 @@ void copy (emitter_t &e, type_t t, Value *from, Value *to);
 
 /* Return new memory for a T.  */
 Value *memory (emitter_t &e, type_t t);
+
+/* Return N as a `usize`.  */
+ConstantInt *wordof (emitter_t &e, uint64_t n);
 
 /* Return the address N bytes behind AT.  */
 Value *offset (emitter_t &e, Value *at, uint64_t n);

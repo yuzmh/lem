@@ -14,7 +14,7 @@ typeof_ (emitter_t &e, type_t t)
     t = baseof (t);
 
     if (isfat (t))
-        return StructType::get (e.b.getPtrTy (), e.b.getInt64Ty ());
+        return StructType::get (e.b.getPtrTy (), e.word);
 
     switch (types.at[t].kind)
     {
@@ -48,7 +48,7 @@ typeof_ (emitter_t &e, type_t t)
 Type *
 passed (emitter_t &e, type_t t)
 {
-    uint64_t size = layout (t)->size;
+    uint64_t size = layout (t)->size, one = target.word;
 
     if (isscalar (t))
         return typeof_ (e, t);
@@ -58,16 +58,16 @@ passed (emitter_t &e, type_t t)
     auto word = [&] (uint64_t at, uint64_t bytes) -> Type *
     {
         /* What an address is made from must not get lost in a number.  */
-        if (bytes == 8 && haspointerat (t, at))
+        if (bytes == one && haspointerat (t, at))
             return e.b.getPtrTy ();
 
         return e.b.getIntNTy (bytes * 8);
     };
 
-    if (size > 8 && size <= small)
-        return StructType::get (word (0, 8), word (8, size - 8));
+    if (size > one && size <= 2 * one)
+        return StructType::get (word (0, one), word (one, size - one));
 
-    return size && size <= small ? word (0, size) : nullptr;
+    return size && size <= one ? word (0, size) : nullptr;
 }
 
 /* Return what LLVM can know of each T: a range, or null if all is possible.  */
@@ -97,13 +97,15 @@ mostlength (type_t t)
     const typeinfo_t *of = types.at + types.at[baseof (t)].of;
     uint64_t size = of->kind == t_slice ? layout (of->of)->size : 1;
 
-    return INT64_MAX / (size ? size : 1);
+    return mostsize / (size ? size : 1);
 }
 
 ConstantRange
 lengths (type_t t)
 {
-    return ConstantRange (APInt (64, 0), APInt (64, mostlength (t) + 1));
+    unsigned bits = target.word * 8;
+
+    return ConstantRange (APInt (bits, 0), APInt (bits, mostlength (t) + 1));
 }
 
 /* Tell LLVM what V, a scalar T that was loaded, is.  A raw pointer to it may
@@ -198,9 +200,9 @@ loadfrom (emitter_t &e, type_t t, Value *at)
         /* Two loads tell more than one of both.  */
         LoadInst *v
             = known (e, t, e.b.CreateAlignedLoad (e.b.getPtrTy (), at, align));
-        LoadInst *n = known (e, ty_usize,
-                             e.b.CreateAlignedLoad (e.b.getInt64Ty (),
-                                                    offset (e, at, 8), align));
+        LoadInst *n = known (
+            e, ty_usize,
+            e.b.CreateAlignedLoad (e.word, offset (e, at, target.word), align));
 
         typed (e, t, v);
         typed (e, ty_usize, n);
@@ -223,8 +225,7 @@ loadfrom (emitter_t &e, type_t t, Value *at)
 Value *
 both (emitter_t &e, Value *at, Value *n)
 {
-    Value *v = PoisonValue::get (
-        StructType::get (e.b.getPtrTy (), e.b.getInt64Ty ()));
+    Value *v = PoisonValue::get (StructType::get (e.b.getPtrTy (), e.word));
 
     return e.b.CreateInsertValue (e.b.CreateInsertValue (v, at, 0), n, 1);
 }
@@ -251,9 +252,9 @@ storeto (emitter_t &e, type_t t, Value *v, Value *at)
     if (isfat (t))
     {
         typed (e, t, e.b.CreateAlignedStore (half (e, v, 0), at, align));
-        typed (
-            e, ty_usize,
-            e.b.CreateAlignedStore (half (e, v, 1), offset (e, at, 8), align));
+        typed (e, ty_usize,
+               e.b.CreateAlignedStore (half (e, v, 1),
+                                       offset (e, at, target.word), align));
 
         return;
     }
@@ -287,6 +288,13 @@ memory (emitter_t &e, type_t t)
     at->setAlignment (Align (x->align));
 
     return at;
+}
+
+/* Return N as a `usize`.  */
+ConstantInt *
+wordof (emitter_t &e, uint64_t n)
+{
+    return ConstantInt::get (e.word, n);
 }
 
 /* Return the address N bytes behind AT.  */

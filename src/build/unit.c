@@ -23,10 +23,11 @@ startllvm (void)
         die ("cannot load LLVM: %s", dlerror ());
 
     w.emit = (emit_t)dlsym (library, "lem_emit");
+    w.texts = (write_t)dlsym (library, "lem_texts");
     w.link = (link_t)dlsym (library, "lem_link");
     w.pack = (pack_t)dlsym (library, "lem_pack");
 
-    if (!w.emit || !w.link || !w.pack)
+    if (!w.emit || !w.texts || !w.link || !w.pack)
         die ("liblemgen.so is damaged");
 }
 
@@ -172,6 +173,14 @@ lookaround (struct job *j)
     mapdrop (&known);
 }
 
+bool
+iswhole (void)
+{
+    return options.output == out_asm || options.output == out_llvm
+           || (options.output == out_obj
+               && (target.format == f_coff || target.format == f_macho));
+}
+
 /* Divide the functions in ALL into units.  Neighbors call one another most, so
    they stay together.  A unit ends where the hash of a name says so, and not
    after a number of functions: then one more function only changes its own
@@ -182,8 +191,7 @@ divide (nums_t *all, const inst_t *roots, uint32_t n)
     uint32_t many = options.level > l_min ? manyfunctions : fewfunctions;
     decl_t home = 0;
 
-    /* These are one text for people.  */
-    if (options.output == out_asm || options.output == out_llvm)
+    if (iswhole ())
         many = 0;
 
     qsort (all->at, all->n, sizeof *all->at, compare);

@@ -33,8 +33,13 @@ endif()
 
 find_library(LEM_LIBLLVM NAMES LLVM LLVM-${LEM_LLVM_VERSION}
              PATHS ${LLVM_LIBRARY_DIRS} NO_DEFAULT_PATH REQUIRED)
-find_library(LEM_LLD_ELF lldELF PATHS ${LLVM_LIBRARY_DIRS} REQUIRED)
-find_library(LEM_LLD_COMMON lldCommon PATHS ${LLVM_LIBRARY_DIRS} REQUIRED)
+
+# LLD has a library for each format of object files.
+foreach(part ELF MinGW COFF MachO Wasm Common)
+  find_library(LEM_LLD_${part} lld${part} PATHS ${LLVM_LIBRARY_DIRS} REQUIRED)
+  list(APPEND LEM_LLD ${LEM_LLD_${part}})
+endforeach()
+
 find_path(LEM_Z3_INCLUDE z3.h REQUIRED)
 find_program(LEM_RE2C re2c REQUIRED)
 file(REAL_PATH "${LEM_LIBLLVM}" LEM_LLVM_FILE)
@@ -73,8 +78,7 @@ target_include_directories(lemgen PRIVATE src)
 target_include_directories(lemgen SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
 target_compile_options(lemgen PRIVATE -fno-rtti -fno-exceptions
                        -Wno-unused-parameter)
-target_link_libraries(lemgen PRIVATE lem ${LEM_LLD_ELF} ${LEM_LLD_COMMON}
-                      ${LEM_LIBLLVM})
+target_link_libraries(lemgen PRIVATE lem ${LEM_LLD} ${LEM_LIBLLVM})
 
 install(TARGETS lem RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY std DESTINATION ${CMAKE_INSTALL_DATADIR}/lem)
