@@ -159,13 +159,14 @@ fn options() {
 
 An operator calls the function of a trait, so an `impl` gives it to your type:
 
-| Trait              | Operator                   | Trait               | Operator                      |
-| ------------------ | -------------------------- | ------------------- | ----------------------------- |
-| `Add`              | `a + b`, `a += b`          | `Shl`, `Shr`        | `a << b`, `a >> b`            |
-| `Sub`              | `a - b`                    | `Neg`, `Not`        | `-a`, `!a`                    |
-| `Mul`              | `a * b`                    | `Equal`             | `a == b`, `a != b`            |
-| `Div`, `Rem`       | `a / b`, `a % b`           | `Order`             | `a <=> b`, `a < b`, and so on |
-| `And`, `Or`, `Xor` | `a & b`, `a \| b`, `a ^ b` | `Index`, `IndexMut` | `a[i]`, and a change of it    |
+| Trait                  | Operator                   | Trait               | Operator                      |
+| ---------------------- | -------------------------- | ------------------- | ----------------------------- |
+| `Add`                  | `a + b`                    | `Shl`, `Shr`        | `a << b`, `a >> b`            |
+| `Sub`                  | `a - b`                    | `Neg`, `Not`        | `-a`, `!a`                    |
+| `Mul`                  | `a * b`                    | `Equal`             | `a == b`, `a != b`            |
+| `Div`, `Rem`           | `a / b`, `a % b`           | `Order`             | `a <=> b`, `a < b`, and so on |
+| `And`, `Or`, `Xor`     | `a & b`, `a \| b`, `a ^ b` | `Index`, `IndexMut` | `a[i]`, and a change of it    |
+| `AddAssign`, and so on | `a += b`                   | `Deref`, `DerefMut` | `*a`, and a change of it      |
 
 ```rust
 #[derive(Copy, Equal, Debug)]
@@ -209,7 +210,9 @@ fn operators() {
 }
 ```
 
-The other side and the result can have any type, as in `Mul`. An index is always a `usize`.
+The other side and the result can have any type, as in `Mul`, and so can an index. Without an
+`AddAssign`, `a += b` is `a = a + b`. What `Deref` returns is also there for fields, functions and
+loops, so a type can stand for what is in it, as [`Box`](alloc.md#one-value) does.
 
 ## Layout
 

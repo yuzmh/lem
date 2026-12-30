@@ -11,14 +11,16 @@ This will be version 0.2.0.
 - References in containers, such as `Vec<&T>`: a function may store what it gets.
 - Generators, with `gen<T>`, `yield` and `yield each`. Tasks are made of them. The bound `G: gen<T>`
   takes all that `for` can go through.
-- Traits for all operators, and the operator `<=>`.
+- Traits for all operators, also for `+=`, `a[i]` and `*a`, and the operator `<=>`. `+%=`, `-%=` and
+  `*%=` wrap.
 - `atomic<T>` with all orders, and `asm!`, also with registers that the compiler chooses.
 - Macros for items, attributes and derives. `quote` takes `${ ... }`, and a macro can look into an
   item. Patterns can be arguments.
 - The [cask `core`](doc/language/core.md), which is always there, with texts, numbers, slices,
   sorting and printing. Attributes tell the compiler what its items are for, so it can be replaced.
-- The [cask `alloc`](doc/language/alloc.md), with `Vec`, `String`, `Box`, `Rc`, `Arena`, and an
-  allocator that a program can replace.
+- The [cask `alloc`](doc/language/alloc.md), with `Vec`, `String`, `Box`, `Rc` and `Arena`. It uses
+  `malloc`, or a `Heap` without a system, and a program can replace either.
+- Constants that cannot be copied can fill an array: `[ZERO; 4]`.
 - [Targets](doc/tool/targets.md) for all processors of LLVM, named as `linux/aarch64-musl`, with
   `-x`, `-r`, `-e` and `lem targets`. `-a`, `-i`, `-u` and `-s` say more of the machine, and
   `lem cpus` and `lem features` list what there is.
@@ -44,6 +46,7 @@ This will be version 0.2.0.
 - The path of the result is `-p` in place of `-o`. `-b:llvm` replaces `-l`, and `-m` is a flag of
   `lem check`.
 - Programs are in `out/`, and the cache is in the hidden folder `.lem/`. Both were in `build/`.
+- `run` and `test` use no passes of LLVM.
 - The fields of a struct are in the order with the least padding, unless it has `#[repr(c)]`.
 - A result that nobody uses ends with its statement, and not with the block.
 

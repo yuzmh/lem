@@ -189,41 +189,48 @@ C](doc/language/ffi.md).
 
 ## Speed
 
-Measured with version 0.1 by `cmake --build build -t bench`, on a Ryzen 5 5500 with clang 23.1.7 and
-rustc 1.101. The optimized builds of that version used `-O2`. The first table compiles a made-up
-program of 2000 functions and 44 000 lines, the same in each language.
+Measured with `cmake --build build -t bench` on a Ryzen 5 5500, with clang 23.1.7 and rustc 1.101.
+The first table compiles a made-up program of 1000 functions, the same in each language:
 
-| ms                              |  lem |  clang | rustc |
-| ------------------------------- | ---: | -----: | ----: |
-| only look for errors            |   54 |    115 |   662 |
-| debug build                     |  121 |    408 |  1085 |
-| optimized build                 | 1040 | 13 241 |  1336 |
-| debug, one function changed     |   87 |        |       |
-| optimized, one function changed |  322 |        |       |
-| nothing changed                 |    2 |        |       |
+| ms                              | lem | clang | rustc |
+| ------------------------------- | --: | ----: | ----: |
+| only look for errors            |  17 |    47 |   299 |
+| debug build                     |  56 |   178 |   485 |
+| optimized build                 | 299 |  1723 |  2490 |
+| optimized, one function changed | 201 |       |       |
+| nothing changed                 |   1 |       |       |
 
-The C program is one file, so clang only uses one thread; `lem` and `rustc` use all twelve. These
-programs do the same work, all of them at the level 2 of LLVM:
+The C program is one file, so clang only uses one thread. `lem` uses all twelve, and so does `rustc`
+where it can: an optimized build is one unit for it here, for the fastest program.
 
-| ms                            | lem | clang | rustc |
-| ----------------------------- | --: | ----: | ----: |
-| primes below 40 million       | 276 |   275 |   275 |
-| product of matrices of f64    | 442 |   572 |   505 |
-| five planets, 5 million steps | 285 |   268 |   287 |
+These programs do the same work in each language, optimized with `-O3` and LTO. The size is without
+symbols:
 
-All three use LLVM, so the differences are small, and one benchmark each does not make a language
-faster than another.
+| ms, and KB                 |     lem |    clang |     rustc |
+| -------------------------- | ------: | -------: | --------: |
+| `bodies`: planets          | 191 / 8 | 168 / 18 | 166 / 283 |
+| `hash`: a table            | 155 / 3 | 151 / 14 | 155 / 279 |
+| `matrix`: products         | 215 / 6 | 213 / 14 | 215 / 282 |
+| `parse`: a text of numbers | 327 / 4 | 318 / 14 | 331 / 280 |
+| `sha256`                   | 244 / 4 | 243 / 14 | 250 / 280 |
+| `sieve`: primes            | 140 / 3 | 137 / 14 | 130 / 279 |
+| `sort`                     | 222 / 4 | 220 / 14 | 222 / 280 |
+| `trees`: many small values | 144 / 3 | 146 / 14 | 203 / 279 |
+
+All three use LLVM, so the differences are small. LEM is slowest at `bodies`, where LLVM finds fewer
+vectors. clang with `-ffp-contract=off`, which has the rules of LEM for floats, needs as many
+instructions there.
 
 ## Platforms and types
 
-|            |                                                                                                   |
-| ---------- | ------------------------------------------------------------------------------------------------- |
-| Compiler   | Linux                                                                                             |
-| Systems    | Linux, Windows, macOS, BSD, WASI, and none; see [Targets](doc/tool/targets.md) for what is tested |
-| Processors | x86, ARM, RISC-V, LoongArch, PowerPC, MIPS, s390x, SPARC and WebAssembly                          |
-| Integers   | 8 to 128 bits, with and without a sign                                                            |
-| Floats     | `f32` and `f64`; `f16`, `f80` and `f128` when they are enabled                                    |
-| Results    | programs, libraries for C, object files, assembly                                                 |
+|            |                                                                                                 |
+| ---------- | ----------------------------------------------------------------------------------------------- |
+| Compiler   | Linux                                                                                           |
+| Systems    | all that LLVM knows, and none; see [Targets](doc/tool/targets.md) for what is linked and tested |
+| Processors | all of LLVM that are not for graphics                                                           |
+| Integers   | 8 to 128 bits, with and without a sign                                                          |
+| Floats     | `f32` and `f64`; `f16`, `f80` and `f128` when they are enabled                                  |
+| Results    | programs, libraries for C, object files, assembly                                               |
 
 ## Installation
 

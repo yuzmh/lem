@@ -160,6 +160,6 @@ fn soft_roots_are_exact() {
         let x = core::mem::bits::<f64>(i);
 
         same!(core::num::soft_root(x), x.sqrt());
-        same!(core::num::soft_root(i as f64), (i as f64).sqrt());
+        same!(core::num::soft_root(i as u32 as f64), (i as u32 as f64).sqrt());
     }
 }

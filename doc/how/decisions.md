@@ -1,7 +1,7 @@
 # Decisions
 
 Why LEM is as it is, with the measurements behind it. All numbers are from a Ryzen 5 5500 with 12
-threads, Linux, and LLVM 23.1.7. They were taken with version 0.1.
+threads, Linux, and LLVM 23.1.7.
 
 ## The language
 
@@ -20,12 +20,19 @@ become known. A derive writes calls, and the types are checked in what it made.
 **Generators, and nothing more for tasks.** A task is a generator without values. An executor is a
 matter of a library, and `async` would only be another word.
 
-**`core` is a cask, and the compiler knows no name of it.** Attributes such as `#[op("+")]` say what
+**`core` is a cask, and the compiler knows no name of it.** Attributes such as `#[op(add)]` say what
 a declaration is for. So others can replace `core`, or write programs without it, and nothing about
 operators, drops or loops is hidden in the compiler.
 
 **`core` takes no memory, and `alloc` has an allocator that only the program replaces.** A path that
 names `alloc` is enough to have it, and a missing allocator is one clear error.
+
+**Products and sums of floats are not joined.** C may compute `a * b + c` with one rounding, which
+gives other results on other processors. In LEM a program gives the same ones everywhere.
+
+**The library for C is linked, and little of it is used.** `alloc` takes `malloc`, and `core` prints
+with `write`. All else is written in LEM, also the texts of floats and square roots, so results do
+not depend on the system. `none` has no such library, and gets an allocator over a static.
 
 **No vectors of their own.** LLVM makes them from loops. A type for them was in LEM once, and was
 more to maintain than it was worth.
@@ -48,22 +55,14 @@ each computer. LLD, LLVM and libgit2 are libraries.
 
 ## Builds
 
-**No passes of LLVM for `run` and `test`, and `O3` for `build`.** For 400 functions, in ms
-(`cmake --build build -t benchllvm`):
+**No passes of LLVM for `run` and `test`, and `O3` for `build`.** A program of 2000 functions and 44
+000 lines is built in 106 ms with `-o:min`. Two cheap passes of LLVM and the level 1 of its code
+generator made that 325 ms. The programs are slower for it, by 11 to 135 % in three of the
+benchmarks, but they are run once and changed again. `O3` takes 16 % longer than `O2`, and
+`lem build` is for programs that are used more often than they are built.
 
-| Passes | Code generator |  IR | Passes | Code |
-| ------ | -------------- | --: | -----: | ---: |
-| none   | level 0        | 1.6 |      0 |   19 |
-| none   | level 1        | 1.5 |      0 |  184 |
-| `O1`   | level 1        |     |    726 |  948 |
-| `O2`   | level 2        |     |   1299 | 1769 |
-| `O3`   | level 3        |     |   1492 | 2079 |
-
-Version 0.1 used `O2` for fast programs. `O3` takes 16 % longer here, and `lem build` is for
-programs that are used more often than they are built. `-o:min` is there for all other builds.
-
-**64 functions in a unit.** For 2000 functions, optimized with `O2`: 512 take 1.54 s, 256 take 1.14
-s, 128 take 1.14 s and 64 take 0.99 s, which also needs the least memory.
+**64 functions in a unit.** For 2000 functions with `O2`: 512 take 1.54 s, 256 take 1.14 s, 128 take
+1.14 s and 64 take 0.99 s, which also needs the least memory.
 
 **Copies of small functions end after three calls.** Without an end, a chain of 2000 calls was
 copied to all units, and an optimized build took 4.2 s instead of 1.5 s.
@@ -83,9 +82,15 @@ read and write.
 
 ## Targets
 
-**Names have two or three parts.** The vendor in the names of LLVM says nothing, and the system
-decides most of the rest. One table in `src/base/target.c` has all facts about processors, and
+**A name is `os/arch-abi`.** The system decides most of the rest, so it comes first. The vendor in
+the names of LLVM says nothing. One table in `src/base/target.c` has all facts about processors, and
 another one those about systems.
+
+**Features are not a part of the name.** They belong to one processor, and there are hundreds. LLVM
+has the lists of them, so `lem cpus`, `lem features` and `has(...)` ask it, and LEM keeps none.
+
+**A target can be there before LEM can link for it.** An object file is of use already, and other
+tools can link it.
 
 **The machine for constants uses the memory layout of the target.** So a constant for a processor
 with 32 bits is the same as at run time. Its memory lies below 4 GB then, where addresses fit.

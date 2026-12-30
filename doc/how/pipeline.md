@@ -156,10 +156,9 @@ each function, and none follows from another.
 | `src/mir`   | blocks, dominators, MIR as text, and the machine that runs it for constants and macros |
 | `src/check` | owners and borrows, conditions, and effects                                            |
 | `src/pass`  | passes that make MIR smaller and faster                                                |
-
-| `src/build` | units, keys, the cache and threads |
-| ----------- | ---------------------------------- |
-| `src/tool`  | the commands, casks and tests      |
+| `src/build` | units, keys, the cache and threads                                                     |
+| `src/emit`  | from MIR to LLVM, the processor, and LLD                                               |
+| `src/tool`  | the commands, casks and tests                                                          |
 
 What the folders share is in `src/lem.h`. The [standard casks](../language/core.md) are in `std/`.
 LLVM, Z3 and libgit2 are loaded when something needs them.
