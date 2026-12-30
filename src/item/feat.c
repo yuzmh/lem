@@ -254,10 +254,13 @@ checkattrs (list_t attrs, node_t n)
 
         /* These are texts.  */
         if (!strcmp (name, "name") || !strcmp (name, "section")
-            || !strcmp (name, "deprecated") || !strcmp (name, "op"))
+            || !strcmp (name, "deprecated"))
             each (y, x->b)
                 if (N (y)->kind != n_text)
                     fail (N (y)->pos, "a text is expected");
+
+        if (!strcmp (name, "op") && N (itemof (x->b, 0))->kind != n_name)
+            fail (x->pos, "write the name of an operator, such as `add`");
 
         /* An enum also has numbers, which `tagof` checks.  */
         node_t first = itemof (x->b, 0);

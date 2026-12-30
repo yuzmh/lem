@@ -579,6 +579,21 @@ forloop (node_t n)
 
     uint8_t kind = T (t)->kind == t_ref ? T (T (t)->of)->kind : 0;
 
+    /* A type can stand for the slice in it.  */
+    while (kind && kind != t_slice && kind != t_array && !methodfor (t, r_next)
+           && methodfor (baseof (T (t)->of), r_deref))
+    {
+        bool ismut = T (t)->ismut;
+        uint32_t inner = through (deref (p), pos);
+
+        if (ismut)
+            needsmut (inner, pos);
+
+        p = placeof (keep (refto (inner, ismut, pos), pos));
+        t = baseof (placetype (p));
+        kind = T (t)->kind == t_ref ? T (T (t)->of)->kind : 0;
+    }
+
     if (kind == t_slice || kind == t_array)
     {
         bool ismut = T (t)->ismut;
@@ -881,7 +896,13 @@ looksat (node_t n, bool *has)
         return 0;
 
     if (x->kind == n_deref)
-        return T (baseof (t))->of;
+    {
+        uint8_t kind = T (baseof (t))->kind;
+
+        *has |= kind != t_ref && kind != t_ptr;
+
+        return *has ? 0 : T (baseof (t))->of;
+    }
 
     while (T (baseof (t))->kind == t_ref)
         t = T (baseof (t))->of;
@@ -902,11 +923,13 @@ looksat (node_t n, bool *has)
 
     int i = y->kind == t_struct ? memberof (y->decl, x->b) : -1;
 
+    *has |= i < 0 && methodfor (baseof (t), r_deref);
+
     return i < 0 ? 0 : itemof (layout (baseof (t))->fields, i);
 }
 
-/* Return the type of the place N if a function `index` is called on the way to
-   it, or 0.  Nothing of this runs.  */
+/* Return the type of the place N if a function `index` or `deref` is called on
+   the way to it, or 0.  Nothing of this runs.  */
 static type_t
 callsindex (node_t n)
 {
@@ -921,7 +944,7 @@ callsindex (node_t n)
         {
             uint8_t kind = N (x)->kind;
 
-            has = kind == n_index;
+            has = kind == n_index || kind == n_deref;
             x = kind == n_field || kind == n_deref ? N (x)->a : 0;
         }
 
@@ -978,6 +1001,17 @@ set (node_t n)
 
         if (of)
             needsmut (to, x->pos);
+
+        type_t self = placetype (to);
+        decl_t d = methodfor (self, r_assign + x->op - 1);
+
+        if (d)
+        {
+            needsmut (to, x->pos);
+            call (d, self, 0, to, listof (&x->b, 1), 0, x->pos);
+
+            return (val_t){ 0, ty_unit };
+        }
 
         val_t now = overloaded ((op_t)(x->op - 1), again (to), x->b, 0, x->pos);
 

@@ -71,8 +71,11 @@ bool iscore (decl_t d);
    `enum op`: `!=` uses `==`, and those for an order use `<=>`.  */
 enum role
 {
-    r_index = o_neg + 1, /* a[i], and one that changes.  */
+    r_assign = o_root + 1,          /* `a += b`, and then up to `a >>= b`.  */
+    r_index = r_assign + o_shr + 1, /* a[i], and one that changes.  */
     r_change,
+    r_deref, /* *x, and one that changes.  */
+    r_deref_mut,
     r_next, /* The values of a loop.  */
     r_drop,
     r_copy,

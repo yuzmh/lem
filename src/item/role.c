@@ -4,7 +4,7 @@
    SPDX-License-Identifier: MIT
 
    The compiler knows no name of `core`.  An attribute there says what a
-   declaration is for: `#[op("+")]` stands before the trait that `a + b` calls,
+   declaration is for: `#[op(add)]` stands before the trait that `a + b` calls,
    and `#[drop]` before the one for the end of a value.  So `core` is a cask as
    any other, and somebody can write a new one, or a program without it.  */
 
@@ -18,23 +18,35 @@ static const struct
     uint8_t kind, count;     /* Of a trait: how many functions it has.  */
 #define anycount 255
 } known[r_count] = {
-    [o_add] = { "op", "+", "`+`", n_trait, 1 },
-    [o_sub] = { "op", "-", "`-`", n_trait, 1 },
-    [o_mul] = { "op", "*", "`*`", n_trait, 1 },
-    [o_div] = { "op", "/", "`/`", n_trait, 1 },
-    [o_rem] = { "op", "%", "`%`", n_trait, 1 },
-    [o_and] = { "op", "&", "`&`", n_trait, 1 },
-    [o_or] = { "op", "|", "`|`", n_trait, 1 },
-    [o_xor] = { "op", "^", "`^`", n_trait, 1 },
-    [o_shl] = { "op", "<<", "`<<`", n_trait, 1 },
-    [o_shr] = { "op", ">>", "`>>`", n_trait, 1 },
-    [o_eq] = { "op", "==", "`==`", n_trait, 1 },
-    [o_cmp] = { "op", "<=>", "`<=>`", n_trait, 1 },
-    [o_not] = { "op", "!x", "`!`", n_trait, 1 },
-    [o_neg] = { "op", "-x", "`-`", n_trait, 1 },
-    [r_index] = { "op", "a[i]", "`a[i]`", n_trait, 1 },
-    [r_change] = { "op", "a[i] =", "a change of `a[i]`", n_trait, 1 },
-    [r_next] = { "op", "for", "`for`", n_trait, 1 },
+    [o_add] = { "op", "add", "`+`", n_trait, 1 },
+    [o_sub] = { "op", "sub", "`-`", n_trait, 1 },
+    [o_mul] = { "op", "mul", "`*`", n_trait, 1 },
+    [o_div] = { "op", "div", "`/`", n_trait, 1 },
+    [o_rem] = { "op", "rem", "`%`", n_trait, 1 },
+    [o_and] = { "op", "and", "`&`", n_trait, 1 },
+    [o_or] = { "op", "or", "`|`", n_trait, 1 },
+    [o_xor] = { "op", "xor", "`^`", n_trait, 1 },
+    [o_shl] = { "op", "shl", "`<<`", n_trait, 1 },
+    [o_shr] = { "op", "shr", "`>>`", n_trait, 1 },
+    [o_eq] = { "op", "eq", "`==`", n_trait, 1 },
+    [o_cmp] = { "op", "cmp", "`<=>`", n_trait, 1 },
+    [o_not] = { "op", "not", "`!`", n_trait, 1 },
+    [o_neg] = { "op", "neg", "`-`", n_trait, 1 },
+    [r_deref] = { "op", "deref", "`*`", n_trait, 1 },
+    [r_deref_mut] = { "op", "deref_mut", "a change of `*x`", n_trait, 1 },
+    [r_assign + o_add] = { "op", "add_assign", "`+=`", n_trait, 1 },
+    [r_assign + o_sub] = { "op", "sub_assign", "`-=`", n_trait, 1 },
+    [r_assign + o_mul] = { "op", "mul_assign", "`*=`", n_trait, 1 },
+    [r_assign + o_div] = { "op", "div_assign", "`/=`", n_trait, 1 },
+    [r_assign + o_rem] = { "op", "rem_assign", "`%=`", n_trait, 1 },
+    [r_assign + o_and] = { "op", "and_assign", "`&=`", n_trait, 1 },
+    [r_assign + o_or] = { "op", "or_assign", "`|=`", n_trait, 1 },
+    [r_assign + o_xor] = { "op", "xor_assign", "`^=`", n_trait, 1 },
+    [r_assign + o_shl] = { "op", "shl_assign", "`<<=`", n_trait, 1 },
+    [r_assign + o_shr] = { "op", "shr_assign", "`>>=`", n_trait, 1 },
+    [r_index] = { "op", "index", "`a[i]`", n_trait, 1 },
+    [r_change] = { "op", "index_mut", "a change of `a[i]`", n_trait, 1 },
+    [r_next] = { "op", "next", "`for`", n_trait, 1 },
     [r_drop] = { "drop", NULL, "the end of a value", n_trait, 1 },
     [r_copy] = { "copy", NULL, "a copy", n_trait, 0 },
     [r_gen] = { "gen", NULL, "a generator", n_enum, 0 },
@@ -156,8 +168,8 @@ needrole (uint8_t r, uint32_t pos)
 {
     if (!roles[r])
         fail (pos, "nothing is there for %s; `core` has it with `#[%s%s%s%s]`",
-              known[r].what, known[r].attr, known[r].text ? "(\"" : "",
-              known[r].text ? known[r].text : "", known[r].text ? "\")" : "");
+              known[r].what, known[r].attr, known[r].text ? "(" : "",
+              known[r].text ? known[r].text : "", known[r].text ? ")" : "");
 
     return roles[r];
 }

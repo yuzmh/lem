@@ -90,6 +90,17 @@ coerce (val_t v, type_t want, uint32_t pos)
         if (toobject (&v, want, pos))
             return v;
 
+        /* What is behind `*x` can stand for it.  */
+        if (x->kind != t_ref && methodfor (baseof (from->of), r_deref))
+        {
+            uint32_t p = through (deref (placeof (keep (v, pos))), pos);
+
+            if (to->ismut)
+                needsmut (p, pos);
+
+            return coerce (refto (p, to->ismut, pos), want, pos);
+        }
+
         /* A reference to a reference can be read through both.  */
         if (x->kind == t_ref && !to->ismut)
         {

@@ -129,17 +129,20 @@ changeable (uint32_t place, uint32_t pos)
         }
 
         type_t self = F (x.fn)->self;
-        decl_t d = methodfor (self, r_change);
+        bool isderef = D (F (x.fn)->decl)->trait == roleof (r_deref);
+        uint8_t role = isderef ? r_deref_mut : r_change;
+        decl_t d = methodfor (self, role);
 
         if (!d)
-            fail (pos, "this cannot change, because `%s` has no `indexmut`",
-                  typetext (self));
+            fail (pos, "this cannot change, because `%s` has no impl for %s",
+                  typetext (self),
+                  isderef ? "a change of `*x`" : "a change of `a[i]`");
 
         const char *const bad[] = { "pre", "post", "unsafe", "target" };
 
         for (int i = 0; i < 4; i++)
             if (attrof (D (d)->attrs, bad[i]))
-                fail (pos, "`indexmut` cannot have `%s`", bad[i]);
+                fail (pos, "`%s` cannot have `%s`", declpath (d), bad[i]);
 
         if (!D (d)->ispub && !sees (g->env.mod, D (d)->mod))
             fail (pos, "`%s` is private", declpath (d));
@@ -147,10 +150,11 @@ changeable (uint32_t place, uint32_t pos)
         inst_t fn = instof (d, self, F (x.fn)->args);
         list_t a = F (fn)->params, b = F (x.fn)->params;
 
-        if (countof (a) != 2 || itemof (a, 0) != typeref (self, true)
-            || itemof (a, 1) != itemof (b, 1)
+        if (countof (a) != countof (b) || itemof (a, 0) != typeref (self, true)
+            || (countof (a) > 1 && itemof (a, 1) != itemof (b, 1))
             || F (fn)->result != typeref (T (F (x.fn)->result)->of, true))
-            fail (pos, "`indexmut` has other types than `index`");
+            fail (pos, "`%s` has other types than `%s`", declpath (d),
+                  declpath (F (x.fn)->decl));
 
         /* All that led to it can change, too.  */
         needsmut (x.object, pos);
@@ -185,6 +189,40 @@ changeable (uint32_t place, uint32_t pos)
     }
 }
 
+/* Call D, `index` or `deref` of the T in PLACE, with ARGS, and return the place
+   that it gives.  */
+static uint32_t
+behind (decl_t d, type_t t, uint32_t place, list_t args, uint32_t pos)
+{
+    uint32_t block = g->cur, first = M->blocks.at[block].stmts.n;
+    val_t v = call (d, t, 0, place, args, 0, pos);
+
+    if (T (v.t)->kind != t_ref)
+        fail (pos, "`%s` returns a reference", declpath (d));
+
+    stmt_t *s = NULL;
+
+    for (uint32_t i = first; i < M->blocks.at[block].stmts.n; i++)
+        if (M->blocks.at[block].stmts.at[i].kind == s_call)
+            s = M->blocks.at[block].stmts.at + i;
+
+    inst_t fn = s ? s->fn : 0;
+    uint32_t l = keep (v, pos);
+
+    push (&g->indexed, (struct indexed){ l, block, first, place, fn, 0 });
+
+    return deref (placeof (l));
+}
+
+uint32_t
+through (uint32_t place, uint32_t pos)
+{
+    type_t t = baseof (placetype (place));
+    decl_t d = t && T (t)->kind != t_ref ? methodfor (t, r_deref) : 0;
+
+    return d ? behind (d, t, place, 0, pos) : 0;
+}
+
 /* Return the place that the function `index` of the T in PLACE gives for N.  */
 static uint32_t
 indexed (uint32_t place, type_t t, node_t n, uint32_t pos)
@@ -214,24 +252,7 @@ indexed (uint32_t place, type_t t, node_t n, uint32_t pos)
         n = addnode (n_name, 0, pos, name, 0, 0, 0);
     }
 
-    uint32_t block = g->cur, first = M->blocks.at[block].stmts.n;
-    val_t v = call (d, t, 0, place, listof (&n, 1), 0, pos);
-
-    if (T (v.t)->kind != t_ref)
-        fail (pos, "`index` returns a reference");
-
-    stmt_t *s = NULL;
-
-    for (uint32_t i = first; i < M->blocks.at[block].stmts.n; i++)
-        if (M->blocks.at[block].stmts.at[i].kind == s_call)
-            s = M->blocks.at[block].stmts.at + i;
-
-    inst_t fn = s ? s->fn : 0;
-    uint32_t l = keep (v, pos);
-
-    push (&g->indexed, (struct indexed){ l, block, first, place, fn, 0 });
-
-    return deref (placeof (l));
+    return behind (d, t, place, listof (&n, 1), pos);
 }
 
 /* Fail unless PLACE can change.  */
@@ -260,7 +281,12 @@ element (uint32_t place, node_t n, uint32_t pos)
     const typeinfo_t *t = T (baseof (placetype (place)));
 
     if (t->kind != t_array && t->kind != t_slice)
-        return indexed (place, baseof (placetype (place)), n, pos);
+    {
+        type_t self = baseof (placetype (place));
+        uint32_t inner = methodfor (self, r_index) ? 0 : through (place, pos);
+
+        return inner ? element (inner, n, pos) : indexed (place, self, n, pos);
+    }
 
     type_t of = t->of;
 
@@ -366,6 +392,11 @@ fieldof (uint32_t place, sym_t name, uint32_t pos)
             return stepto (place, p_field, i, x->of);
     }
 
+    uint32_t inner = through (place, pos);
+
+    if (inner)
+        return fieldof (inner, name, pos);
+
     fail (pos, "`%s` has no field `%s`", typetext (t), textof (name));
 }
 
@@ -425,7 +456,15 @@ place (node_t n)
         if (kind == t_ptr)
             needscap (bit (i_mem), "reading through a pointer", x->pos);
         else if (kind != t_ref)
-            fail (x->pos, "`%s` is not a reference", typetext (placetype (p)));
+        {
+            uint32_t inner = through (p, x->pos);
+
+            if (!inner)
+                fail (x->pos, "`%s` is not a reference",
+                      typetext (placetype (p)));
+
+            return inner;
+        }
 
         return deref (p);
     }

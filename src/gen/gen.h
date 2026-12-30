@@ -185,6 +185,10 @@ val_t staticof (decl_t d);
 /* Return PLACE behind all its references.  */
 uint32_t derefall (uint32_t place);
 
+/* Return the place that the `deref` of the type in PLACE gives, or 0 if it has
+   none.  */
+uint32_t through (uint32_t place, uint32_t pos);
+
 /* Return the element of PLACE at the index N.  */
 uint32_t element (uint32_t place, node_t n, uint32_t pos);
 

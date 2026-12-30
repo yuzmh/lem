@@ -30,13 +30,13 @@ impl Ordering {
     }
 }
 
-#[op("==")]
+#[op(eq)]
 pub trait Equal {
     fn equal(&self, other: &Self) -> bool;
 }
 
 // All of `<`, `<=`, `>`, `>=` and `<=>`, and `==` for types without `Equal`.
-#[op("<=>")]
+#[op(cmp)]
 pub trait Order {
     fn order(&self, other: &Self) -> Ordering;
 }

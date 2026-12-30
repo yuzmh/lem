@@ -225,10 +225,12 @@ beginfit (struct fit *f, list_t explicit_, uint32_t pos)
 
     const typeinfo_t *self = T (f->self);
 
-    if (self->kind == t_array && D (d)->nimpl)
+    if ((self->kind == t_array || self->kind == t_slice) && D (d)->nimpl)
     {
         f->args[0] = self->of;
-        f->args[1] = typevalue (self->value, ty_usize);
+
+        if (self->kind == t_array)
+            f->args[1] = typevalue (self->value, ty_usize);
     }
     else
         for (uint32_t i = 0; f->self && i < D (d)->nimpl; i++)
@@ -1034,6 +1036,15 @@ callmethod (node_t n, type_t want)
             d = methodof (t, x->b);
         }
 
+        /* An array can do what its slice can.  */
+        if (!d && T (t)->kind == t_array)
+        {
+            type_t slice = typeslice (T (t)->of);
+
+            d = methodof (slice, x->b);
+            t = d ? slice : t;
+        }
+
         /* A reference can be copied when nothing is known of its value.  */
         if (!d && last && T (t)->kind != t_ref && isunsized (T (t)->kind)
             && copymethod (placetype (last), x->b))
@@ -1133,8 +1144,17 @@ callmethod (node_t n, type_t want)
         }
 
         if (y->kind != t_ref)
-            fail (x->pos, "`%s` has no function `%s`", typetext (placetype (p)),
-                  text);
+        {
+            uint32_t inner = through (p, x->pos);
+
+            if (!inner)
+                fail (x->pos, "`%s` has no function `%s`",
+                      typetext (placetype (p)), text);
+
+            p = inner;
+            last = 0;
+            continue;
+        }
 
         last = p;
         p = deref (p);

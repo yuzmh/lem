@@ -17,6 +17,7 @@ enum
     many_float,
     many_list,
     many_array,
+    many_slice,
     many_tuple = 1u << 29 /* And the number of its parts.  */
 };
 
@@ -44,7 +45,9 @@ findmany (const map_t *map, uint32_t other, type_t t, bool isfirst)
         kind == t_int     ? many_int
         : kind == t_float ? many_float
                           : 0,
-        kind == t_array ? many_array : 0,
+        kind == t_array   ? many_array
+        : kind == t_slice ? many_slice
+                          : 0,
         kind == t_array || kind == t_slice ? many_list
         : kind == t_bool || kind == t_int || kind == t_float || kind == t_ptr
             ? many_scalar
@@ -144,6 +147,20 @@ addimpl (decl_t mod, node_t n)
 
         many = many_array;
         generics = listof (names, 2);
+    }
+
+    if (N (head)->kind == n_slice)
+    {
+        /* `impl [T]`, for the slices of all types T.  */
+        node_t of = N (head)->a;
+
+        if (N (of)->kind != n_name || N (of)->b || N (of)->c)
+            fail (N (of)->pos, "a new name for the elements is expected");
+
+        node_t x = addnode (n_generic, 0, pos, N (of)->a, 0, 0, 0);
+
+        many = many_slice;
+        generics = listof (&x, 1);
     }
 
     if (rest

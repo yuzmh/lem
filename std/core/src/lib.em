@@ -8,7 +8,7 @@ pub use clone::{Clone, Copy, Default};
 pub use fmt::{write, writeln, Debug, Write};
 pub use hash::{mix, Hash};
 pub use mem::{align_of, bits, replace, size_of, slice_mut, slice_of, swap, tag, text_of, zero, Drop};
-pub use op::{Add, And, Div, Index, IndexMut, Iter, Mul, Neg, Not, Or, Rem, Shl, Shr, Sub, Xor};
+pub use op::{Add, AddAssign, And, AndAssign, Deref, DerefMut, Div, DivAssign, Index, IndexMut, Iter, Mul, MulAssign, Neg, Not, Or, OrAssign, Rem, RemAssign, Shl, ShlAssign, Shr, ShrAssign, Sub, SubAssign, Xor, XorAssign};
 pub use option::Option;
 pub use order::{Equal, Order, Ordering};
 pub use parse::Parse;

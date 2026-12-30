@@ -214,7 +214,7 @@ def alone():
     write("cask.lem", "name = alone\n[depend]\ncore = none\n")
     write(
         "src/main.em",
-        """#[op("+")]
+        """#[op(add)]
 #[open]
 trait Plus { fn plus(self, other: Self) -> Self; }
 
