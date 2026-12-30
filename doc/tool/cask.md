@@ -32,7 +32,7 @@ link = z m
 maths = ../maths
 json = https://example.org/json.git v1.2.0
 
-[profile fast]
+[profile max]
 cpu = x86-64-v3
 ```
 
@@ -59,14 +59,14 @@ Only `[cask]` with a `name` has to be there. An unknown section or key is an err
 | --------- | ----------------------------- | -------------------------------------------- | --------------------- |
 | `[cask]`  | `name`                        | small letters, digits and `_`                | an error              |
 |           | `version`                     | the version of the cask                      | `0.0.0`               |
-| `[build]` | `profile`                     | the [profile](prof.md) of `run` and `test`   | `min`                 |
+| `[build]` | `profile`                     | the [profile](prof.md) of `run` and `test`   | `dev`                 |
 |           | `target`                      | the [target](target.md) to build for         | this computer         |
 |           | `link`                        | [libraries](#libraries) of C                 | only that of C itself |
 | `[feat]`  | `enable`, `disable`, `forbid` | names of features, for all files of the cask |                       |
 
 ### Profiles and targets
 
-`[profile fast]` changes the profile `fast` for this cask:
+`[profile max]` changes the profile `max` for this cask:
 
 | Key     | Meaning                                                                                        |
 | ------- | ---------------------------------------------------------------------------------------------- |
@@ -74,7 +74,7 @@ Only `[cask]` with a `name` has to be there. An unknown section or key is an err
 | `debug` | `yes` or `no`: information for debuggers, as `-g`                                              |
 | others  | [settings of the machine](target.md#settings-of-the-machine), such as `cpu`, `with` and `tune` |
 
-`[target NAME]` does the same for a [target](target.md#settings), with `root`, `run` and the same
+`[target NAME]` does the same for a [target](target.md#in-casklem), with `root`, `run` and the same
 settings.
 
 ## Dependencies
@@ -138,7 +138,7 @@ forbid = asm
 [dep]
 json = https://example.org/json.git v1.2.0
 
-[profile fast]
+[profile max]
 cpu = x86-64-v3
 ```
 

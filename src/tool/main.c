@@ -48,7 +48,7 @@ static const struct flag
     const char *usage, *what;
 } flags[] = {
     { 'k', "-k NAME", "only this cask of the workspace" },
-    { 'o', "-o:PROFILE", "none, min, size, fast or max" },
+    { 'o', "-o:PROFILE", "raw, dev, min or max" },
     { 'p', "-p PATH", "where the result goes" },
     { 'l', "-l:LTO", "none, thin or full: what the linker optimizes" },
     { 'a', "-a CPU", "the processor, such as native or x86-64-v3" },
@@ -175,13 +175,9 @@ setoptions (const cask_t *x)
 {
     findtarget (x);
 
-    int usual = is ("build") || is ("bench") ? l_fast
+    int usual = is ("build") || is ("bench") ? l_max
                 : x && x->level >= 0         ? x->level
-                                             : l_min;
-    static const struct profile plain[l_max + 1]
-        = { [l_size] = { .lto = lto_thin },
-            [l_fast] = { .lto = lto_thin },
-            [l_max] = { .lto = lto_full, .machine = { .cpu = "native" } } };
+                                             : l_dev;
 
     options.level = p.level >= 0 ? p.level : usual;
 
@@ -201,7 +197,7 @@ setoptions (const cask_t *x)
             die ("`native` is the processor of this computer, and not of %s",
                  target.name);
 
-        /* The profile `max` only means it where it can.  */
+        /* A profile only means it for this computer.  */
         machine.cpu = NULL;
     }
 
@@ -214,7 +210,7 @@ setoptions (const cask_t *x)
 
     /* Without passes there is nothing for the linker to finish, and others
        cannot read what is not finished.  */
-    if (options.level <= l_min || options.output > out_dyn)
+    if (options.level <= l_dev || options.output > out_dyn)
         options.lto = lto_none;
 
     if (options.output != out_exe && !is ("build"))

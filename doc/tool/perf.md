@@ -6,7 +6,7 @@ in the order that usually pays most.
 ## Measure
 
 Use [`lem bench`](test.md#measurements), or `perf` with a build with `-g`. Never measure `lem run`
-without `-o:fast`: it is made for fast builds.
+without `-o:max`: it is made for fast builds.
 
 ## Checks
 
@@ -79,7 +79,7 @@ LLVM makes vectors of simple loops alone. If it does not:
 | Do                                             | Because                                     |
 | ---------------------------------------------- | ------------------------------------------- |
 | use `lem check` while you write                | it needs no machine code                    |
-| use `-o:min` or `-o:none` for tests            | LLVM takes most of the time of a build      |
+| use `-o:dev` or `-o:raw` for tests             | LLVM takes most of the time of a build      |
 | divide large files into modules                | functions of a module are compiled together |
 | use `&dyn` for large functions with many types | each set of types is compiled               |
 | keep `.lem/`                                   | it has all that did not change              |

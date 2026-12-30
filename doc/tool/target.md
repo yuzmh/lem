@@ -8,7 +8,7 @@ lem build -x windows/x86_64
 lem build -x none/thumb -a cortex-m4 -b:lib
 ```
 
-The result is in `out/PROFILE/TARGET/`, such as `out/fast/linux-aarch64-gnu/`.
+The result is in `out/PROFILE/TARGET/`, such as `out/max/linux-aarch64-gnu/`.
 
 ## Names
 

@@ -27,7 +27,7 @@ broken condition.
 lem test              # all of the cask
 lem test file.em      # those of one file and its modules
 lem test -f half      # only those with `half` in their name
-lem test -o:fast      # optimized, as a build is
+lem test -o:max       # optimized, as a build is
 ```
 
 ```text

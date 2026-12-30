@@ -163,7 +163,7 @@ fn chosen() {
 | `word`          | the bits of an address: `"64"`, `"32"` or `"16"`                                                 |
 | `little`, `big` | whether the lowest byte of a number is first, or last                                            |
 | `unix`, `libc`  | whether the system is like Unix, and has a library for C                                         |
-| `profile`       | the [profile](../tool/prof.md), such as `"fast"`                                                 |
+| `profile`       | the [profile](../tool/prof.md), such as `"max"`                                                  |
 | `debug`         | whether the program has information for debuggers                                                |
 | `test`, `bench` | whether this is a build for `lem test`, or for `lem bench`                                       |
 | `root`          | whether the processor has an instruction for square roots                                        |
@@ -183,8 +183,8 @@ lem build -d:kind=server
 
 ## Target
 
-A build is for one processor, which `-a` or [`cpu`](../tool/cask.md#profiles) names. `target` allows
-more for one function:
+A build is for one processor, which `-a` or [`cpu`](../tool/cask.md#profiles-and-targets) names.
+`target` allows more for one function:
 
 ```lem
 #[target(avx2)]

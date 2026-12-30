@@ -75,7 +75,7 @@ debugstart (emitter_t &e)
     e.d->unit = e.d->b.createCompileUnit (
         DISourceLanguageName (dwarf::DW_LANG_Rust),
         fileof (*e.d, posof (first), &line, &column), "lem",
-        options.level > l_min, "", 0, "", DICompileUnit::FullDebug, 0, true,
+        options.level > l_dev, "", 0, "", DICompileUnit::FullDebug, 0, true,
         false, DICompileUnit::DebugNameTableKind::None);
 }
 
@@ -345,7 +345,7 @@ debugfunction (emitter_t &e)
 
     auto flags = DISubprogram::SPFlagDefinition;
 
-    if (options.level > l_min)
+    if (options.level > l_dev)
         flags |= DISubprogram::SPFlagOptimized;
 
     if (e.f->hasLocalLinkage ())
@@ -457,7 +457,7 @@ debuglocal (emitter_t &e, uint32_t l)
 
     /* A large parameter is an address in a register, which something else soon
        needs.  So keep that address in memory.  */
-    if (isa<Argument> (at) && options.level <= l_min)
+    if (isa<Argument> (at) && options.level <= l_dev)
     {
         auto *kept = e.b.CreateAlloca (at->getType ());
 
@@ -478,7 +478,7 @@ debugvalue (emitter_t &e, uint32_t l, Value *v)
         return;
 
     /* Without the optimizer, a copy in memory can be read at any time.  */
-    bool isstored = options.level <= l_min;
+    bool isstored = options.level <= l_dev;
 
     if (isa<PHINode> (v)
         && e.b.GetInsertPoint () == e.b.GetInsertBlock ()->end ()
@@ -519,9 +519,9 @@ debuglate (emitter_t &e)
 
     for (auto &x : all)
     {
-        auto *v = variable (e, x.first, options.level <= l_min);
+        auto *v = variable (e, x.first, options.level <= l_dev);
 
-        if (v && options.level <= l_min)
+        if (v && options.level <= l_dev)
             storeto (e, e.mir->locals.at[x.first].type, x.second, v->second);
         else if (v && !v->second && !isfat (e.mir->locals.at[x.first].type))
             e.d->b.insertDbgValueIntrinsic (

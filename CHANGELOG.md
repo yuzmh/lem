@@ -43,8 +43,8 @@ This will be version 0.2.0.
 **Changed**
 
 - `cask.lem` replaces `lem.em`. It has sections with lines `key = value`, and no code.
-- Profiles are `none`, `min`, `size`, `fast` and `max`. `-o:fast` replaces `-r`, and is the default
-  of `lem build`, with `O3` in place of `O2`.
+- Profiles are `raw`, `dev`, `min` and `max`. `-o:max` replaces `-r`, and is the default of
+  `lem build`, with `O3` in place of `O2`.
 - The path of the result is `-p` in place of `-o`. `-b:llvm` replaces `-l`, and `-m` is a flag of
   `lem check`.
 - Programs are in `out/`, and the cache is in the hidden folder `.lem/`. Both were in `build/`.

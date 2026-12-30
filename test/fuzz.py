@@ -22,7 +22,7 @@ import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FAST = "-o:fast"
+MAX = "-o:max"
 TOKEN = re.compile(r"\w+|\s+|//.*|\"[^\"]*\"|[^\w\s]")
 ODD = ["0", "-1", "&", "&mut ", "*", "{", "}", "(", ")", "<", ">", "::", "self", "Self", "#",
        "return ", "match ", "..", "\0", "é", str(2**128 - 1)]
@@ -272,7 +272,7 @@ def compare(lem, count, seed):
             owners = [i for i, part in enumerate(parts) for _ in part]
             parts = [p for i, p in enumerate(parts) if i not in {owners[n - 1] for n in wrong}]
 
-        for flags in [], [FAST]:
+        for flags in [], [MAX]:
             done = run(folder, "test", path, *flags)
             out = done.stdout + done.stderr
             print(f"{len(parts)} expressions {flags}: {out.strip().splitlines()[-1]}")

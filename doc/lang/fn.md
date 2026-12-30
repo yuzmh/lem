@@ -308,4 +308,4 @@ fn totals() {
 }
 ```
 
-[`core::iter`](core.md#slices-order-and-loops) has many such functions.
+[`core::iter`](core.md#modules) has many such functions.

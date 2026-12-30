@@ -58,8 +58,8 @@ struct cask
 #define hidden ".lem"
 #define outside "out"
 
-/* The names of the profiles, in the order of `enum level`.  */
-extern const char *const levels[l_max + 1];
+/* What the profiles are if nothing changes them.  */
+extern const struct profile plain[l_max + 1];
 
 /* Return the number of TEXT in the N texts at NAMES, or -1.  */
 int oneof (const char *text, const char *const *names, int n);

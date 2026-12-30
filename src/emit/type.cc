@@ -154,7 +154,7 @@ typed (emitter_t &e, type_t t, I *i)
 {
     const typeinfo_t *x = types.at + baseof (t);
 
-    if (e.israw || (options.level <= l_min) || x->kind == t_bool
+    if (e.israw || (options.level <= l_dev) || x->kind == t_bool
         || (x->kind == t_int && x->bits == 8))
         return i;
 

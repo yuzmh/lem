@@ -47,7 +47,7 @@ fn features() {
 
 `#![...]` with a `!` is for what is around it: a file, a module or a block. `#[...]` is for the item
 or the expression behind it. For the whole cask, `cask.lem` has the keys [`enable`, `disable` and
-`forbid`](../tool/cask.md#keys). `f80` only exists on x86.
+`forbid`](../tool/cask.md#casklem). `f80` only exists on x86.
 
 ## Forbidden is forbidden
 

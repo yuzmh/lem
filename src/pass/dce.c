@@ -58,7 +58,7 @@ isassumed (const mir_t *m, const block_t *b, uint32_t k)
 {
     const stmt_t *s = b->stmts.at + k;
 
-    if (options.level < l_fast || s->kind != s_bin || s->op < o_eq
+    if (options.level < l_max || s->kind != s_bin || s->op < o_eq
         || s->op > o_ge)
         return false;
 
@@ -155,7 +155,7 @@ sweep (mir_t *m)
         eachstmt (s, b)
         {
             /* What a contract told or proved is news for LLVM, too.  */
-            if (options.level >= l_fast && s->kind == s_check
+            if (options.level >= l_max && s->kind == s_check
                 && s->check == x_never && s->why >= y_refine
                 && s->why <= y_assert)
                 s->kind = s_assume;

@@ -10,7 +10,7 @@ if(NODE)
   set(script "WebAssembly.instantiate(require('fs').readFileSync('add.wasm'), {})\
 .then(m => console.log(m.instance.exports.sum(1000)))")
 
-  foreach(level none fast)
+  foreach(level raw max)
     lem(. 0 build -b:dyn -o:${level} -x ${WASM} -p add.wasm add.em)
     execute_process(COMMAND "${NODE}" -e "${script}" WORKING_DIRECTORY "${WORK}"
                     OUTPUT_VARIABLE out TIMEOUT 60)

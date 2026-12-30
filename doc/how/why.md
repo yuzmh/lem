@@ -56,7 +56,7 @@ each computer. LLD, LLVM and libgit2 are libraries.
 ## Builds
 
 **No passes of LLVM for `run` and `test`, and `O3` for `build`.** A program of 2000 functions and 44
-000 lines is built in 106 ms with `-o:min`. Two cheap passes of LLVM and the level 1 of its code
+000 lines is built in 106 ms with `-o:dev`. Two cheap passes of LLVM and the level 1 of its code
 generator made that 325 ms. The programs are slower for it, by 11 to 135 % in three of the
 benchmarks, but they are run once and changed again. `O3` takes 16 % longer than `O2`, and
 `lem build` is for programs that are used more often than they are built.
@@ -78,7 +78,8 @@ read and write.
 
 **One line for each cask in `cask.lock`.** Changes of it are easy to read and to merge.
 
-**Short names for profiles.** They say what a build is for, and not only which level LLVM gets.
+**Four profiles.** Each says what a build is for: `raw`, `dev`, `min` or `max`. There was one more,
+for this processor and with full LTO. That is a choice of its own, which `-a` and `-l` make.
 
 ## Targets
 

@@ -247,7 +247,7 @@ addobjects (const char *texts)
 static void
 addsmall (void)
 {
-    bool issmall = options.level > l_min;
+    bool issmall = options.level > l_dev;
 
     arg ("--gc-sections");
     arg (issmall ? "-O2" : "-O0");
@@ -282,7 +282,7 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
         arg ("--hash-style=gnu");
 
     /* Only tools read the table of sections.  */
-    if (options.level == l_size && !options.isdebug && isexe && !isfree)
+    if (options.level == l_min && !options.isdebug && isexe && !isfree)
     {
         arg ("-z");
         arg ("nosectionheader");
@@ -420,14 +420,14 @@ macho (const char *texts, const nums_t *libraries)
     if (options.output == out_dyn)
         arg ("-dylib");
 
-    if (options.level > l_min)
+    if (options.level > l_dev)
     {
         arg ("-dead_strip");
         arg ("--icf=safe");
         arg ("-O2");
     }
 
-    if (options.level > l_min && !options.isdebug)
+    if (options.level > l_dev && !options.isdebug)
         arg ("-x");
 
     addobjects (texts);
@@ -485,7 +485,7 @@ wasm (const char *texts, const nums_t *libraries, bool ishelped)
 static void
 addlto (void)
 {
-    int level = options.level == l_size ? 2 : 3;
+    int level = options.level == l_min ? 2 : 3;
 
     arg ("--lto-O%d", level);
     arg ("--lto-CGO%d", level);

@@ -109,7 +109,7 @@ newmachine ()
     pthread_once (&once, start);
 
     /* So the linker can leave out what nobody calls.  */
-    how.FunctionSections = how.DataSections = options.level > l_min;
+    how.FunctionSections = how.DataSections = options.level > l_dev;
 
     how.MCOptions.ABIName = target.calls;
 
@@ -139,9 +139,9 @@ newmachine ()
     std::unique_ptr<TargetMachine> tm (cpu.target->createTargetMachine (
         cpu.triple, cpu.name, cpu.features, how,
         isfixed ? Reloc::Static : Reloc::PIC_, model,
-        options.level >= l_fast   ? CodeGenOptLevel::Aggressive
-        : options.level == l_size ? CodeGenOptLevel::Default
-                                  : CodeGenOptLevel::None));
+        options.level >= l_max   ? CodeGenOptLevel::Aggressive
+        : options.level == l_min ? CodeGenOptLevel::Default
+                                 : CodeGenOptLevel::None));
 
     return tm;
 }
@@ -169,7 +169,7 @@ setattributes (Module &m)
             f.addFnAttr ("target-features",
                          cpu.features + (own.empty () ? "" : ",") + own);
 
-        if (options.level == l_size
+        if (options.level == l_min
             && !f.hasFnAttribute (Attribute::OptimizeNone))
         {
             f.addFnAttr (Attribute::OptimizeForSize);

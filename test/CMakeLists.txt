@@ -19,7 +19,7 @@ file(GLOB BAD CONFIGURE_DEPENDS bad/*.em)
 foreach(file ${RUN})
   cmake_path(GET file STEM name)
   lem_test(run.${name} run "${file}")
-  lem_test(fast.${name} fast "${file}")
+  lem_test(max.${name} max "${file}")
 endforeach()
 
 foreach(file ${BAD})

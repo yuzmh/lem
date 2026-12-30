@@ -7,7 +7,7 @@
 #
 # KIND is one of:
 #   run    compile FILE, and run its functions with #[test]
-#   fast   the same, optimized
+#   max    the same, optimized
 #   bad    check that the errors of FILE are where they belong
 #   doc    compile the examples of a page, and run their tests
 #   std    check a copy of a cask, and run its tests, optimized and not
@@ -18,7 +18,7 @@ cmake_minimum_required(VERSION 3.25)
 get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}" DIRECTORY)
 
 # What `lem` calls its flags and the folders that it writes.
-set(FAST -o:fast)
+set(MAX -o:max)
 set(OUT out)
 set(HIDDEN .lem)
 
@@ -157,8 +157,8 @@ endfunction()
 
 if(KIND STREQUAL "run")
   lem(. 0 test "${FILE}")
-elseif(KIND STREQUAL "fast")
-  lem(. 0 test "${FILE}" ${FAST})
+elseif(KIND STREQUAL "max")
+  lem(. 0 test "${FILE}" ${MAX})
 elseif(KIND STREQUAL "bad")
   bad()
 elseif(KIND STREQUAL "doc")
@@ -167,7 +167,7 @@ elseif(KIND STREQUAL "std")
   copy()
   lem(. 0 check -w)
   lem(. 0 test)
-  lem(. 0 test ${FAST})
+  lem(. 0 test ${MAX})
 elseif(KIND STREQUAL "cask")
   copy()
   include("${WORK}/test.cmake")

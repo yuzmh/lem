@@ -2,7 +2,7 @@
 
 # Compiles main.em to text, which has to have WANT.
 function(text want)
-  lem(. 0 build -b:asm ${FAST} -p main.s ${ARGN} main.em)
+  lem(. 0 build -b:asm ${MAX} -p main.s ${ARGN} main.em)
   file(READ "${WORK}/main.s" out)
   expect("${want}")
 endfunction()
@@ -24,9 +24,9 @@ if(NOT head MATCHES "[0-9a-f][0-9a-f]00200000000000$")
 endif()
 
 # Results of other targets have a folder of their own.
-lem(. 0 build -b:obj ${FAST} -x none/x86_64 main.em)
+lem(. 0 build -b:obj ${MAX} -x none/x86_64 main.em)
 
-if(NOT EXISTS "${WORK}/${OUT}/fast/none-x86_64/main.o")
+if(NOT EXISTS "${WORK}/${OUT}/max/none-x86_64/main.o")
   message(FATAL_ERROR "there is no object file")
 endif()
 

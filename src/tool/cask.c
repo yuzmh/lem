@@ -13,7 +13,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-const char *const levels[] = { "none", "min", "size", "fast", "max" };
+const struct profile plain[]
+    = { [l_min] = { .lto = lto_thin }, [l_max] = { .lto = lto_thin } };
 
 int
 oneof (const char *text, const char *const *names, int n)
@@ -220,7 +221,7 @@ setbuild (cask_t *p, int level, const char *key, char *value, uint32_t pos)
     else if (strcmp (key, "profile"))
         nokey ("build", key, "profile, target or link", pos);
     else if ((p->level = oneof (value, levels, l_max + 1)) < 0)
-        fail (pos, "there is no profile `%s`", value);
+        fail (pos, "there is no profile `%s`; use raw, dev, min or max", value);
 }
 
 static void
@@ -362,7 +363,7 @@ opensection (cask_t *p, char *line, int *level, uint32_t pos)
     }
 
     if (s->set == setprofile && (*level = oneof (own, levels, l_max + 1)) < 0)
-        fail (pos, "there is no profile `%s`", own);
+        fail (pos, "there is no profile `%s`; use raw, dev, min or max", own);
 
     if (s->set == setgoal)
         push (&p->goals, (struct goal){ .name = own });
@@ -374,18 +375,13 @@ opensection (cask_t *p, char *line, int *level, uint32_t pos)
 static cask_t *
 begin (const char *folder, const cask_t *w)
 {
-    static const cask_t plain
-        = { .level = -1,
-            .feats = { f_default, 0 },
-            .profiles = { [l_size] = { .lto = lto_thin },
-                          [l_fast] = { .lto = lto_thin },
-                          [l_max] = { .lto = lto_full,
-                                      .machine = { .cpu = "native" } } } };
     cask_t *p = take (sizeof *p);
 
-    *p = plain;
-    p->folder = folder;
-    p->version = "0.0.0";
+    *p = (cask_t){ .folder = folder,
+                   .version = "0.0.0",
+                   .level = -1,
+                   .feats = { f_default, 0 } };
+    memcpy (p->profiles, plain, sizeof p->profiles);
 
     if (!w)
         return p;

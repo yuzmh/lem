@@ -344,7 +344,7 @@ static void
 optimize (Module &m, TargetMachine &tm, raw_ostream &out)
 {
     PipelineTuningOptions how;
-    bool isfast = options.level >= l_fast;
+    bool isfast = options.level >= l_max;
 
     how.LoopVectorization = how.SLPVectorization = how.LoopInterleaving
         = how.LoopUnrolling = isfast;
@@ -531,7 +531,7 @@ lem_emit (const unit_t *u, char **out, size_t *size)
 
         if (!target.haslibc)
             makecopies (e);
-        else if (options.level <= l_min && !target.iswindows)
+        else if (options.level <= l_dev && !target.iswindows)
             makeindex (e);
     }
 
@@ -562,7 +562,7 @@ lem_emit (const unit_t *u, char **out, size_t *size)
     raw_svector_ostream stream (buffer);
     bool islate = options.lto && !istext;
 
-    if (options.level > l_min)
+    if (options.level > l_dev)
         optimize (m, *tm, stream);
 
     if (options.output == out_llvm)

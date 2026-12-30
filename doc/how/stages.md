@@ -99,7 +99,7 @@ and then through the calls until nothing changes.
 
 ## 5. Passes
 
-The passes on MIR make it smaller before LLVM sees it. They run in each profile but `none`, and pay
+The passes on MIR make it smaller before LLVM sees it. They run in each profile but `raw`, and pay
 twice: less code for LLVM, and better programs without LLVM. They only remove, join and move what is
 there, and never what a program can notice:
 
@@ -123,10 +123,10 @@ cache](../tool/cache.md) has a file with this name, the unit is done.
 
 ## 7. Machine code
 
-The rest is LLVM, with one thread for each unit. In fast profiles, units become bitcode first, and
-are optimized together when they are linked. LEM tells it what references promise: that nothing else
-reaches the memory behind a `&mut`, and that nobody writes behind a `&`. The
-[profile](../tool/prof.md) chooses the passes, and whether units are optimized together.
+The rest is LLVM, with one thread for each unit. In the profiles `min` and `max`, units become
+bitcode first, and are optimized together when they are linked. LEM tells it what references
+promise: that nothing else reaches the memory behind a `&mut`, and that nobody writes behind a `&`.
+The [profile](../tool/prof.md) chooses the passes, and whether units are optimized together.
 
 LLD links the units, with the library for C if the target has one. It is a library as well, so no
 other program is started.

@@ -30,15 +30,15 @@ the index is 5, and the length 2
 src/main.em:7:16: this index is out of bounds
 ```
 
-The profiles `none` and `min` tell the index and the length, too.
+The profiles `raw` and `dev` tell the index and the length, too.
 
 ## Debuggers
 
 `-g` adds information in the format DWARF. GDB and LLDB read it:
 
 ```sh
-lem build -o:none -g
-gdb out/none/app
+lem build -o:raw -g
+gdb out/raw/app
 ```
 
 They show lines, functions, variables and types: an enum with the values of its variant, a slice
@@ -56,20 +56,20 @@ all = &[u32] [7, 8]
 Expressions are written as in LEM, such as `print *p` or `print all.length`. To the debugger the
 language is Rust, since none knows LEM.
 
-- With `none` and `min`, each variable can be read at any time in its scope.
+- With `raw` and `dev`, each variable can be read at any time in its scope.
 - With the other profiles, a variable that the optimizer removed is `<optimized out>`, and the order
   of lines changes. This is still enough for a stack, and for `perf`:
 
 ```sh
 lem build -g
-perf record out/fast/app
+perf record out/max/app
 perf report
 ```
 
 A build with `-g` takes about a third longer. The information is in the program file, and never
-changes the code of the profiles above `min`.
+changes the code of the profiles above `dev`.
 
-`debug = yes` in a [profile](cask.md#profiles) turns it on for good.
+`debug = yes` in a [profile](cask.md#profiles-and-targets) turns it on for good.
 
 ## Looking at values
 

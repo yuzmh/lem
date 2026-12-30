@@ -4,6 +4,10 @@ docs_dir: doc
 site_dir: build/doc
 strict: true
 
+# A link to a heading that is not there is an error, too.
+validation:
+  anchors: warn
+
 exclude_docs: |
   /lem.py
   /req.txt

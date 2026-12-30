@@ -27,7 +27,7 @@ RUSTC = ["rustc", "--edition=2021", "-Awarnings"]
 def command(who, source, out, fast=True):
     """Return how the compiler WHO makes OUT from SOURCE, without the ending."""
     if who == "lem":
-        level = "-o:fast" if fast else "-o:none"
+        level = "-o:max" if fast else "-o:raw"
         return [LEM, "build", level, *["-a", "native"] * NATIVE, "-p", out, f"{source}.em"]
 
     if who == "clang":

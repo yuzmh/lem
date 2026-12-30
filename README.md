@@ -197,7 +197,7 @@ version = 0.1.0
 [dep]
 json = https://example.org/json.git v1.2.0
 
-[profile fast]
+[profile max]
 cpu = x86-64-v3
 ```
 

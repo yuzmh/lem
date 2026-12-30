@@ -33,8 +33,7 @@ fn main() {
 
 - `fn main` is where the program begins.
 - `println!` writes all its arguments, one behind the other: `println!("n = ", 5)`.
-- `lem run` compiles and starts it. `lem build` makes `out/fast/hello`, which is optimized for
-  speed.
+- `lem run` compiles and starts it. `lem build` makes `out/max/hello`, which is optimized for speed.
 
 More in [The command](tool/index.md) and [Casks](tool/cask.md).
 

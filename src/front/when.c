@@ -9,13 +9,12 @@
 #include "front/parse.h"
 #include <string.h>
 
+const char *const levels[] = { "raw", "dev", "min", "max" };
+
 /* Return the text that NAME has, or NULL if nothing sets it.  */
 static const char *
 settingof (const char *name)
 {
-    static const char *const levels[]
-        = { "none", "min", "size", "fast", "max" };
-
     /* The last -d of a name counts.  */
     for (uint32_t i = options.defines.n; i > 0; i -= 2)
         if (!strcmp (textof (options.defines.at[i - 2]), name))

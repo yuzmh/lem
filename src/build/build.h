@@ -16,12 +16,14 @@ extern "C"
 /* How much is done for a fast program.  */
 enum level
 {
-    l_none,
-    l_min,
-    l_size,
-    l_fast,
-    l_max
+    l_raw, /* Nothing at all.  */
+    l_dev, /* The passes on MIR, but none of LLVM.  */
+    l_min, /* All, for a small program.  */
+    l_max  /* All, for a fast one.  */
 };
+
+/* Their names.  */
+extern const char *const levels[l_max + 1];
 
 /* What the linker optimizes over all units.  */
 enum lto
