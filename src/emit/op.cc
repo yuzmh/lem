@@ -46,7 +46,7 @@ check (emitter_t &e, Value *good, const stmt_t *s)
 
     /* While a program is written, the numbers help more than small code.  */
     if (s->kind == s_bound && options.level <= l_min && target.haslibc
-        && target.system != os_windows)
+        && !target.iswindows)
     {
         auto tell = e.m.getOrInsertFunction (
             "lem.index",

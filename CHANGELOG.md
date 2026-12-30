@@ -19,7 +19,9 @@ This will be version 0.2.0.
   sorting and printing. Attributes tell the compiler what its items are for, so it can be replaced.
 - The [cask `alloc`](doc/language/alloc.md), with `Vec`, `String`, `Box`, `Rc`, `Arena`, and an
   allocator that a program can replace.
-- [96 targets](doc/tool/targets.md) for 23 processors, with `-x`, `-r`, `-e` and `lem targets`.
+- [Targets](doc/tool/targets.md) for all processors of LLVM, named as `linux/aarch64-musl`, with
+  `-x`, `-r`, `-e` and `lem targets`. `-a`, `-i`, `-u` and `-s` say more of the machine, and
+  `lem cpus` and `lem features` list what there is.
 - `#[when(...)]` for code that depends on the target, the profile or a value from the command line.
 - Attributes for layout, speed, linking and warnings. [Attributes](doc/language/attributes.md) has
   all.

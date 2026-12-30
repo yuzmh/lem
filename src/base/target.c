@@ -3,255 +3,528 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   A name goes from what matters most to what matters least: the processor, the
-   system, and how functions call one another there.  The last one only is
-   there where a system has several.  LLVM has a name with a vendor between
-   them, which says nothing, so `settarget` puts that together.
+   A name is the system, the processor, and how functions call one another
+   where a system has several ways: `linux/x86_64-gnu`, `none/thumb`.  It says
+   nothing of what one processor can do more than others, which `machine` has.
+   LLVM has another order, and a vendor between them that says nothing.
 
    All that depends on a target is in the tables of this file, or asks for the
    members of `target`.  */
 
 #include "lem.h"
 #include <elf.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
+/* The C library does not name all of LLVM's.  */
+#ifndef EM_LANAI
+#define EM_LANAI 244
+#endif
+#ifndef EM_VE
+#define EM_VE 251
+#endif
+
 target_t target;
+struct machine machine;
 
-#define set(os) (1u << (os))
-#define bsds (set (os_freebsd) | set (os_netbsd) | set (os_openbsd))
-#define usual (set (os_linux) | set (os_none))
-
-static const struct arch
+/* What a processor has.  */
+enum
 {
-    const char *name, *llvm, *cpu, *features;
-    const char *calls;
-    uint16_t systems; /* Those that run on it.  */
-    uint16_t object;
-    uint8_t word, atomic;
-    bool isbig;
-} archs[] = {
-    { "x86_64", "x86_64", "x86-64", "", "",
-      usual | bsds | set (os_windows) | set (os_macos), EM_X86_64, 8, 8, 0 },
-    { "x86", "i686", "i686", "+sse2", "", usual | bsds | set (os_windows),
-      EM_386, 4, 8, 0 },
-    { "aarch64", "aarch64", "generic", "+neon", "",
-      usual | bsds | set (os_windows) | set (os_macos) | set (os_ios),
-      EM_AARCH64, 8, 8, 0 },
-    { "aarch64_be", "aarch64_be", "generic", "+neon", "", usual, EM_AARCH64, 8,
-      8, 1 },
-    { "arm", "armv7", "generic", "+vfp3,+neon", "aapcs", usual | bsds, EM_ARM,
-      4, 8, 0 },
-    { "thumbv6m", "thumbv6m", "cortex-m0", "", "aapcs", set (os_none), EM_ARM,
-      4, 4, 0 },
-    { "thumbv7m", "thumbv7m", "cortex-m3", "", "aapcs", set (os_none), EM_ARM,
-      4, 4, 0 },
-    { "thumbv7em", "thumbv7em", "cortex-m4", "", "aapcs", set (os_none), EM_ARM,
-      4, 4, 0 },
-    { "thumbv8m", "thumbv8m.main", "cortex-m33", "", "aapcs", set (os_none),
-      EM_ARM, 4, 4, 0 },
-    { "riscv64", "riscv64", "generic-rv64", "+m,+a,+f,+d,+c", "lp64d",
-      usual | set (os_freebsd) | set (os_openbsd), EM_RISCV, 8, 8, 0 },
-    { "riscv32", "riscv32", "generic-rv32", "+m,+a,+f,+d,+c", "ilp32d", usual,
-      EM_RISCV, 4, 4, 0 },
-    { "loongarch64", "loongarch64", "generic-la64", "+f,+d", "lp64d", usual,
-      EM_LOONGARCH, 8, 8, 0 },
-    { "powerpc64le", "powerpc64le", "ppc64le", "+altivec,+vsx", "elfv2",
-      usual | set (os_freebsd), EM_PPC64, 8, 8, 0 },
-    { "powerpc64", "powerpc64", "ppc64", "", "elfv2",
-      usual | set (os_freebsd) | set (os_openbsd), EM_PPC64, 8, 8, 1 },
-    { "powerpc", "powerpc", "ppc", "", "", usual | set (os_netbsd), EM_PPC, 4,
-      4, 1 },
-    { "mips64el", "mips64el", "mips64r2", "", "n64", usual | set (os_openbsd),
-      EM_MIPS, 8, 8, 0 },
-    { "mips64", "mips64", "mips64r2", "", "n64", usual | set (os_openbsd),
-      EM_MIPS, 8, 8, 1 },
-    { "mipsel", "mipsel", "mips32r2", "+fpxx,+nooddspreg", "o32", usual,
-      EM_MIPS, 4, 4, 0 },
-    { "mips", "mips", "mips32r2", "+fpxx,+nooddspreg", "o32",
-      usual | set (os_netbsd), EM_MIPS, 4, 4, 1 },
-    { "s390x", "s390x", "z10", "", "", usual, EM_S390, 8, 8, 1 },
-    { "sparc64", "sparc64", "v9", "", "", usual | bsds, EM_SPARCV9, 8, 8, 1 },
-    { "wasm32", "wasm32", "generic", "", "", set (os_none) | set (os_wasi), 0,
-      4, 8, 0 },
-    { "wasm64", "wasm64", "generic", "", "", set (os_none), 0, 8, 8, 0 },
+    a_big = 1,  /* The first byte of a number is its largest.  */
+    a_root = 2, /* An instruction for square roots.  */
 };
 
-/* The systems, in the order of `enum system`.  The first ABI is the usual one,
-   and "" the only one.  */
-static const struct
+/* The names of LEM and of LLVM, the usual processor with its features, its ABI
+   for LLVM, its number in ELF, the bytes of an address, those of an atomic, and
+   what else it has.  */
+static const struct arch
 {
-    const char *name, *llvm; /* LLVM puts the vendor before the system.  */
-    const char *abis[4];
+    const char *name, *llvm, *cpu, *features, *calls;
+    uint16_t object;
+    uint8_t word, atomic, has;
+} archs[] = {
+    { "x86_64", "x86_64", "x86-64", "", "", EM_X86_64, 8, 8, a_root },
+    { "x86", "i686", "i686", "+sse2", "", EM_386, 4, 8, a_root },
+
+    { "aarch64", "aarch64", "generic", "+neon", "", EM_AARCH64, 8, 8, a_root },
+    { "aarch64_be", "aarch64_be", "generic", "+neon", "", EM_AARCH64, 8, 8,
+      a_big | a_root },
+    { "aarch64_32", "arm64_32", "generic", "+neon", "", EM_AARCH64, 4, 8,
+      a_root },
+    { "arm", "armv7", "generic", "+vfp3,+neon", "aapcs", EM_ARM, 4, 8, a_root },
+    { "armeb", "armebv7", "generic", "+vfp3,+neon", "aapcs", EM_ARM, 4, 8,
+      a_big | a_root },
+    { "thumb", "thumb", "cortex-m3", "", "aapcs", EM_ARM, 4, 4, 0 },
+    { "thumbeb", "thumbeb", "cortex-m3", "", "aapcs", EM_ARM, 4, 4, a_big },
+
+    { "riscv64", "riscv64", "generic-rv64", "+m,+a,+f,+d,+c", "lp64d", EM_RISCV,
+      8, 8, a_root },
+    { "riscv32", "riscv32", "generic-rv32", "+m,+a,+f,+d,+c", "ilp32d",
+      EM_RISCV, 4, 4, a_root },
+    { "riscv64be", "riscv64be", "generic-rv64", "+m,+a,+f,+d,+c", "lp64d",
+      EM_RISCV, 8, 8, a_big | a_root },
+    { "riscv32be", "riscv32be", "generic-rv32", "+m,+a,+f,+d,+c", "ilp32d",
+      EM_RISCV, 4, 4, a_big | a_root },
+
+    { "loongarch64", "loongarch64", "generic-la64", "+f,+d", "lp64d",
+      EM_LOONGARCH, 8, 8, a_root },
+    { "loongarch32", "loongarch32", "generic-la32", "+f,+d", "ilp32d",
+      EM_LOONGARCH, 4, 4, a_root },
+
+    { "powerpc64le", "powerpc64le", "ppc64le", "", "elfv2", EM_PPC64, 8, 8,
+      a_root },
+    { "powerpc64", "powerpc64", "ppc64", "", "elfv2", EM_PPC64, 8, 8, a_big },
+    { "powerpcle", "powerpcle", "ppc", "", "", EM_PPC, 4, 4, 0 },
+    { "powerpc", "powerpc", "ppc", "", "", EM_PPC, 4, 4, a_big },
+
+    { "mips64el", "mips64el", "mips64r2", "", "n64", EM_MIPS, 8, 8, a_root },
+    { "mips64", "mips64", "mips64r2", "", "n64", EM_MIPS, 8, 8,
+      a_big | a_root },
+    { "mipsel", "mipsel", "mips32r2", "+fpxx,+nooddspreg", "o32", EM_MIPS, 4, 4,
+      a_root },
+    { "mips", "mips", "mips32r2", "+fpxx,+nooddspreg", "o32", EM_MIPS, 4, 4,
+      a_big | a_root },
+
+    { "s390x", "s390x", "z10", "", "", EM_S390, 8, 8, a_big | a_root },
+    { "sparc64", "sparc64", "v9", "", "", EM_SPARCV9, 8, 8, a_big | a_root },
+    { "sparc", "sparc", "v8", "", "", EM_SPARC, 4, 4, a_big | a_root },
+    { "sparcel", "sparcel", "v8", "", "", EM_SPARC, 4, 4, a_root },
+    { "m68k", "m68k", "M68020", "", "", EM_68K, 4, 4, a_big },
+    { "hexagon", "hexagon", "hexagonv68", "", "", EM_QDSP6, 4, 8, 0 },
+    { "csky", "csky", "ck860", "", "", EM_CSKY, 4, 4, 0 },
+    { "arc", "arc", "generic", "", "", EM_ARC_COMPACT, 4, 4, 0 },
+    { "xtensa", "xtensa", "generic", "", "", EM_XTENSA, 4, 4, 0 },
+    { "ve", "ve", "generic", "", "", EM_VE, 8, 8, 0 },
+
+    { "avr", "avr", "atmega328p", "", "", EM_AVR, 2, 1, 0 },
+    { "msp430", "msp430", "msp430x", "", "", EM_MSP430, 2, 2, 0 },
+    { "bpf", "bpfel", "v3", "", "", EM_BPF, 8, 8, 0 },
+    { "bpfeb", "bpfeb", "v3", "", "", EM_BPF, 8, 8, a_big },
+    { "lanai", "lanai", "generic", "", "", EM_LANAI, 4, 4, a_big },
+    { "xcore", "xcore", "generic", "", "", EM_XCORE, 4, 4, 0 },
+
+    { "wasm32", "wasm32", "generic", "", "", 0, 4, 8, a_root },
+    { "wasm64", "wasm64", "generic", "", "", 0, 8, 8, a_root },
+};
+
+/* What a system has.  */
+enum
+{
+    s_libc = 1,
+    s_unix = 2,
+    s_windows = 4,
+    s_apple = 8
+};
+
+/* The systems: their names, the processors that they run on, and their ABIs,
+   the usual one first.  UEFI has the files and calls of Windows, and LLVM only
+   knows it by itself for one processor.  */
+static const struct os
+{
+    const char *name, *llvm, *archs, *abis;
+    uint8_t has, format;
 } systems[] = {
-    [os_linux] = { "linux", "unknown-linux", { "gnu", "musl", "android" } },
-    [os_windows] = { "windows", "pc-windows", { "gnu", "msvc" } },
-    [os_macos] = { "macos", "apple-macosx11.0.0", { "" } },
-    [os_ios] = { "ios", "apple-ios14.0.0", { "" } },
-    [os_freebsd] = { "freebsd", "unknown-freebsd14", { "" } },
-    [os_netbsd] = { "netbsd", "unknown-netbsd10", { "" } },
-    [os_openbsd] = { "openbsd", "unknown-openbsd", { "" } },
-    [os_wasi] = { "wasi", "unknown-wasip1", { "" } },
-    [os_none] = { "none", "unknown-none", { "" } },
+    { "linux", "unknown-linux",
+      "x86_64 x86 aarch64 aarch64_be arm armeb thumb thumbeb riscv64 riscv32 "
+      "riscv64be riscv32be loongarch64 loongarch32 powerpc64le powerpc64 "
+      "powerpcle powerpc mips64el mips64 mipsel mips s390x sparc64 sparc m68k "
+      "hexagon csky arc xtensa ve",
+      "gnu musl android ohos gnusf muslsf gnux32 muslx32 gnun32 musln32 "
+      "gnuilp32",
+      s_libc | s_unix, f_elf },
+    { "windows", "pc-windows", "x86_64 x86 aarch64 thumb", "gnu msvc cygwin",
+      s_libc | s_windows, f_coff },
+    { "uefi", "unknown-windows", "x86_64 x86 aarch64 thumb", "", 0, f_coff },
+
+    { "macos", "apple-macosx", "x86_64 aarch64", "", s_libc | s_unix | s_apple,
+      f_macho },
+    { "ios", "apple-ios", "aarch64 x86_64", " sim macabi",
+      s_libc | s_unix | s_apple, f_macho },
+    { "tvos", "apple-tvos", "aarch64 x86_64", " sim", s_libc | s_unix | s_apple,
+      f_macho },
+    { "watchos", "apple-watchos", "aarch64 aarch64_32 x86_64", " sim",
+      s_libc | s_unix | s_apple, f_macho },
+    { "visionos", "apple-xros", "aarch64", " sim", s_libc | s_unix | s_apple,
+      f_macho },
+    { "driverkit", "apple-driverkit", "aarch64 x86_64", "",
+      s_libc | s_unix | s_apple, f_macho },
+
+    { "freebsd", "unknown-freebsd",
+      "x86_64 x86 aarch64 arm riscv64 powerpc64le powerpc64 powerpc sparc64",
+      "", s_libc | s_unix, f_elf },
+    { "netbsd", "unknown-netbsd",
+      "x86_64 x86 aarch64 aarch64_be arm armeb riscv64 riscv32 powerpc "
+      "mips64el "
+      "mips64 mipsel mips sparc64 sparc m68k",
+      "", s_libc | s_unix, f_elf },
+    { "openbsd", "unknown-openbsd",
+      "x86_64 x86 aarch64 arm riscv64 powerpc64 powerpc mips64el mips64 "
+      "sparc64",
+      "", s_libc | s_unix, f_elf },
+    { "dragonfly", "unknown-dragonfly", "x86_64", "", s_libc | s_unix, f_elf },
+    { "solaris", "pc-solaris", "x86_64 x86 sparc64 sparc", "", s_libc | s_unix,
+      f_elf },
+    { "aix", "ibm-aix", "powerpc64 powerpc", "", s_libc | s_unix, f_xcoff },
+    { "zos", "ibm-zos", "s390x", "", s_libc | s_unix, f_goff },
+
+    { "hurd", "unknown-hurd", "x86_64 x86 aarch64", "gnu", s_libc | s_unix,
+      f_elf },
+    { "haiku", "unknown-haiku",
+      "x86_64 x86 aarch64 arm riscv64 powerpc sparc64 m68k", "",
+      s_libc | s_unix, f_elf },
+    { "fuchsia", "unknown-fuchsia", "x86_64 aarch64 riscv64", "",
+      s_libc | s_unix, f_elf },
+    { "serenity", "pc-serenity", "x86_64 aarch64 riscv64", "", s_libc | s_unix,
+      f_elf },
+    { "managarm", "pc-managarm", "x86_64 aarch64 riscv64", "mlibc",
+      s_libc | s_unix, f_elf },
+    { "hermit", "unknown-hermit", "x86_64 aarch64 riscv64", "", s_libc, f_elf },
+    { "rtems", "unknown-rtems",
+      "x86 aarch64 arm thumb riscv64 riscv32 powerpc sparc64 sparc mips m68k",
+      "", s_libc | s_unix, f_elf },
+    { "liteos", "unknown-liteos", "arm thumb aarch64", "ohos", s_libc, f_elf },
+    { "cheriot", "unknown-cheriotrtos", "riscv32", "", 0, f_elf },
+    { "qurt", "unknown-qurt", "hexagon", "", s_libc, f_elf },
+    { "ps4", "scei-ps4", "x86_64", "", s_libc | s_unix, f_elf },
+    { "ps5", "sie-ps5", "x86_64", "", s_libc | s_unix, f_elf },
+
+    { "wasi", "unknown-wasi", "wasm32 wasm64", "", s_libc, f_wasm },
+    { "emscripten", "unknown-emscripten", "wasm32 wasm64", "", s_libc | s_unix,
+      f_wasm },
+    { "none", "unknown-none", NULL, "", 0, f_elf },
 };
 
 #define countin(x) (sizeof (x) / sizeof *(x))
 
-/* Return whether the system OS has ABI on the processor X.  */
-static bool
-hasabi (const struct arch *x, int os, const char *abi)
-{
-    /* Google only has these.  */
-    if (!strcmp (abi, "android"))
-        return !strcmp (x->name, "x86_64") || !strcmp (x->name, "x86")
-               || !strcmp (x->name, "aarch64") || !strcmp (x->name, "arm")
-               || !strcmp (x->name, "riscv64");
+/* The settings.  */
 
-    (void)os;
+#define at(x) offsetof (struct machine, x)
+
+const struct setting settings[] = {
+    { "cpu", NULL, "the processor; `lem cpus` lists them", at (cpu) },
+    { "tune", NULL, "the one that the order of instructions is for",
+      at (tune) },
+    { "with", NULL, "features to use too, such as avx2,bmi2; `lem features`",
+      at (with) },
+    { "without", NULL, "features not to use", at (without) },
+    { "abi", NULL, "how functions call one another, such as lp64d", at (abi) },
+    { "float", "hard soft", "whether floats are in registers of their own",
+      at (floats) },
+    { "code", "tiny small kernel medium large", "how far addresses can be",
+      at (code) },
+    { "reloc", "static pic", "whether the program can lie anywhere",
+      at (reloc) },
+    { "system", NULL, "the oldest version of the system, such as 14.0",
+      at (system) },
+    { "stack", NULL, "the bytes of the stack", at (stack) },
+    { "script", NULL, "a script for the linker", at (script) },
+    { "entry", NULL, "the function that the system starts", at (entry) },
+    { "loader", NULL, "what loads the program and its libraries", at (loader) },
+    { 0 },
+};
+
+#undef at
+
+const struct setting *
+settingfor (const char *key)
+{
+    for (const struct setting *s = settings; s->key; s++)
+        if (!strcmp (s->key, key))
+            return s;
+
+    return NULL;
+}
+
+/* Return whether LIST, with spaces between its words, has the N bytes at
+   WORD.  */
+static bool
+haswordof (const char *list, const char *word, size_t n)
+{
+    for (;;)
+    {
+        size_t size = strcspn (list, " ");
+
+        if (size == n && !memcmp (list, word, n))
+            return true;
+
+        if (!list[size])
+            return false;
+
+        list += size + 1;
+    }
+}
+
+#define hasword(list, word) haswordof (list, word, strlen (word))
+
+bool
+isgood (const struct setting *s, const char *value)
+{
+    return s->choices ? *value && hasword (s->choices, value) : *value;
+}
+
+/* Names.  */
+
+/* Return whether the system X runs on A with the N bytes ABI.  */
+static bool
+fits (const struct os *x, const struct arch *a, const char *abi, size_t n)
+{
+    static const struct
+    {
+        const char *abi, *archs;
+    } only[] = {
+        { "android", "x86_64 x86 aarch64 arm riscv64" },
+        { "ohos", "x86_64 aarch64 arm riscv64 loongarch64" },
+        { "gnusf", "arm mips mipsel loongarch64" },
+        { "muslsf", "arm mips mipsel loongarch64" },
+        { "gnux32", "x86_64" },
+        { "muslx32", "x86_64" },
+        { "gnun32", "mips64 mips64el" },
+        { "musln32", "mips64 mips64el" },
+        { "gnuilp32", "aarch64" },
+        { "macabi", "x86_64 aarch64" },
+        { "cygwin", "x86_64 x86" },
+    };
+
+    if (x->archs && !hasword (x->archs, a->name))
+        return false;
+
+    if (!haswordof (x->abis, abi, n))
+        return false;
+
+    /* Of the systems of Apple, only a simulator runs on other processors.  */
+    if ((x->has & s_apple) && !n && a->object == EM_X86_64 && x->abis[0] == ' ')
+        return false;
+
+    for (size_t i = 0; i < countin (only); i++)
+        if (strlen (only[i].abi) == n && !memcmp (only[i].abi, abi, n))
+            return hasword (only[i].archs, a->name);
 
     return true;
 }
 
-/* Return what LLVM calls the ABI of the processor X there.  */
-static const char *
-environment (const struct arch *x, int os, const char *abi)
+/* Return whether the name ABI is for floats in software.  */
+static bool
+endssoft (const char *abi)
 {
-    bool isarm = x->object == EM_ARM;
+    size_t n = strlen (abi);
 
-    if (os == os_none)
-        return isarm            ? !strcmp (x->name, "arm") ? "-eabihf" : "-eabi"
-               : x->object == 0 ? ""
-                                : "-elf";
+    return n > 2 && !strcmp (abi + n - 2, "sf");
+}
 
-    if (os == os_netbsd && isarm)
-        return "-eabihf";
+/* Return the features that programs for A use without a word of anybody.  */
+static const char *
+featuresof (const struct arch *a, bool issoft)
+{
+    bool isrisc = a->object == EM_RISCV;
 
-    if (!*abi)
-        return isarm ? "-gnueabihf" : "";
+    /* Here a processor has all by its name, and others have less.  */
+    if (machine.cpu
+        && (isrisc || a->object == EM_ARM || a->object == EM_LOONGARCH))
+        return "";
+
+    return !issoft                     ? a->features
+           : isrisc                    ? "+m,+a,+c"
+           : a->object == EM_LOONGARCH ? "-lasx,-lsx,-d,-f"
+                                       : "";
+}
+
+/* Return the name of the usual ABI of A.  With ISSHORT, addresses have 32 bits
+   on a processor of 64.  */
+static const char *
+callsof (const struct arch *a, bool isshort, bool issoft)
+{
+    if (isshort)
+        return a->object == EM_MIPS      ? "n32"
+               : a->object == EM_AARCH64 ? "ilp32"
+                                         : "";
+
+    if (issoft && a->object == EM_RISCV)
+        return a->word == 8 ? "lp64" : "ilp32";
+
+    if (issoft && a->object == EM_LOONGARCH)
+        return a->word == 8 ? "lp64s" : "ilp32s";
+
+    return a->calls;
+}
+
+/* Return what LLVM calls ABI on the processor A with the system X.  */
+static const char *
+environment (const struct arch *a, const struct os *x, const char *abi)
+{
+    bool isarm = a->object == EM_ARM;
+    bool issoft = endssoft (abi);
+    const char *base = !strncmp (abi, "musl", 4) ? "musl" : "gnu";
+
+    if (x->format != f_elf || !strcmp (abi, "ohos") || !strcmp (abi, "mlibc"))
+        return !strcmp (abi, "sim")      ? "-simulator"
+               : !strcmp (abi, "cygwin") ? "-cygnus"
+               : *abi                    ? print ("-%s", abi)
+                                         : "";
+
+    if (!a->object)
+        return "";
+
+    if (!x->archs)
+        return isarm ? strncmp (a->name, "arm", 3) ? "-eabi" : "-eabihf"
+                     : "-elf";
 
     if (!strcmp (abi, "android"))
-        return isarm ? "-androideabi24" : "-android24";
+        return isarm ? "-androideabi" : "-android";
 
     if (isarm)
-        return print ("-%seabihf", abi);
+        return *abi && x->has & s_libc
+                   ? print ("-%seabi%s", base, issoft ? "" : "hf")
+                   : "-eabihf";
 
-    if (x->object == EM_MIPS && x->word == 8)
-        return print ("-%sabi64", abi);
+    if (!strcmp (abi, "gnuilp32"))
+        return "-gnu_ilp32";
 
-    return print ("-%s", abi);
+    if (a->object == EM_MIPS && a->word == 8 && *abi)
+        return print ("-%sabi%s", base, strstr (abi, "n32") ? "n32" : "64");
+
+    return *abi ? print ("-%s", abi) : "";
+}
+
+/* The oldest version of a system that programs run on.  */
+static const char *
+oldest (const char *os, const char *abi)
+{
+    static const char *const all[][2]
+        = { { "macos", "11.0" },   { "ios", "14.0" },
+            { "tvos", "14.0" },    { "watchos", "7.0" },
+            { "visionos", "1.0" }, { "driverkit", "20.0" },
+            { "freebsd", "14" },   { "netbsd", "10" },
+            { "solaris", "2.11" }, { "aix", "7.2" } };
+
+    if (!strcmp (abi, "android"))
+        return "24";
+
+    for (size_t i = 0; i < countin (all); i++)
+        if (!strcmp (all[i][0], os))
+            return all[i][1];
+
+    return "";
 }
 
 /* End, as nothing is built for NAME.  */
 static void __attribute__ ((noreturn))
 unknown (const char *name)
 {
-    die ("there is no target `%s`; `lem targets` lists them, such as "
-         "aarch64-linux-gnu",
+    die ("there is no target `%s`; its name is os/arch or os/arch-abi, such as "
+         "linux/aarch64-musl, and `lem targets` lists them",
          name);
 }
 
 void
 settarget (const char *name)
 {
-    char text[64], *part[3] = { text, "", "" };
-    const struct arch *x = NULL;
-    int os = -1, abi = -1;
+    const char *slash = strchr (name, '/');
+    const struct os *x = NULL;
+    const struct arch *a = NULL;
 
-    if (strlen (name) >= sizeof text)
+    if (!slash)
         unknown (name);
 
-    strcpy (text, name);
-
-    for (int i = 1; i < 3; i++)
-    {
-        char *at = strchr (part[i - 1], '-');
-
-        if (!at)
-            break;
-
-        *at = 0;
-        part[i] = at + 1;
-    }
-
-    for (size_t i = 0; i < countin (archs); i++)
-        if (!strcmp (archs[i].name, part[0]))
-            x = archs + i;
+    size_t n = strcspn (slash + 1, "-");
+    const char *abi = slash[1 + n] ? slash + n + 2 : "";
 
     for (size_t i = 0; i < countin (systems); i++)
-        if (!strcmp (systems[i].name, part[1]))
-            os = (int)i;
+        if (strlen (systems[i].name) == (size_t)(slash - name)
+            && !memcmp (systems[i].name, name, slash - name))
+            x = systems + i;
 
-    if (!x || os < 0 || !(x->systems & set (os)))
+    for (size_t i = 0; i < countin (archs); i++)
+        if (strlen (archs[i].name) == n
+            && !memcmp (archs[i].name, slash + 1, n))
+            a = archs + i;
+
+    if (!x || !a)
         unknown (name);
 
-    for (int i = 0; i < 4 && systems[os].abis[i]; i++)
-        if (abi < 0 && (!*part[2] || !strcmp (systems[os].abis[i], part[2]))
-            && hasabi (x, os, systems[os].abis[i]))
-            abi = i;
+    if (!*abi)
+        abi = print ("%.*s", (int)strcspn (x->abis, " "), x->abis);
 
-    if (abi < 0)
+    if (!fits (x, a, abi, strlen (abi)))
         unknown (name);
 
-    const char *calls = systems[os].abis[abi];
-    bool isapple = os == os_macos || os == os_ios;
+    bool isapple = x->has & s_apple;
+    bool isshort = strstr (abi, "32"); /* 64 bits with short addresses.  */
+    bool issoft = machine.floats ? *machine.floats == 's' : endssoft (abi);
+    const char *version
+        = machine.system ? machine.system : oldest (x->name, abi);
+    bool isenv = !strcmp (abi, "android");
+    const char *cpu = isapple && a->object == EM_AARCH64 && a->word == 8
+                          ? "apple-a14"
+                          : a->cpu;
+    const char *llvm = isapple && !strcmp (a->name, "aarch64")     ? "arm64"
+                       : a->object == EM_ARM && x->has & s_windows ? "thumbv7"
+                                                                   : a->llvm;
+
+    /* A processor that somebody names has its own version of ARM.  */
+    if (!strcmp (llvm, "armv7") && machine.cpu)
+        llvm = "arm";
 
     target = (target_t){
-        .name = print ("%s-%s%s%s", x->name, systems[os].name,
-                       *calls ? "-" : "", calls),
-        .triple = print ("%s-%s%s",
-                         isapple && x->object == EM_AARCH64 ? "arm64" : x->llvm,
-                         systems[os].llvm, environment (x, os, calls)),
-        .arch = x->name,
-        .os = systems[os].name,
-        .abi = calls,
-        .cpu = isapple && x->object == EM_AARCH64 ? "apple-a14" : x->cpu,
-        .features = x->features,
-        .calls = x->calls,
-        .system = (uint8_t)os,
-        .format = os == os_windows ? f_coff
-                  : isapple        ? f_macho
-                  : !x->object     ? f_wasm
-                                   : f_elf,
-        .word = x->word,
-        .atomic = x->atomic,
-        .object = x->object,
-        .isbig = x->isbig,
-        .isx86 = x->object == EM_X86_64 || x->object == EM_386,
-
-        /* The first PowerPCs had none, and neither has a small ARM.  */
-        .hasroot = strncmp (x->name, "thumb", 5) && x->object != EM_PPC
-                   && strcmp (x->name, "powerpc64"),
-
-        .haslibc = os != os_none,
-        .isunix = os != os_windows && os != os_none && os != os_wasi,
+        .name = print ("%s/%s%s%s", x->name, a->name, *abi ? "-" : "", abi),
+        .triple = print ("%s-%s%s%s%s", llvm,
+                         a->object   ? x->llvm
+                         : !x->archs ? "unknown-unknown"
+                                     : x->llvm,
+                         isenv ? "" : version, environment (a, x, abi),
+                         isenv ? version : ""),
+        .os = x->name,
+        .arch = a->name,
+        .abi = abi,
+        .cpu = cpu,
+        .features = featuresof (a, issoft),
+        .calls = machine.abi          ? machine.abi
+                 : x->format != f_elf ? ""
+                                      : callsof (a, isshort, issoft),
+        .format = a->object ? x->format : f_wasm,
+        .word = isshort ? 4 : a->word,
+        .atomic = a->atomic,
+        .object = a->object,
+        .isbig = a->has & a_big,
+        .isx86 = a->object == EM_X86_64 || a->object == EM_386,
+        .hasroot = a->has & a_root && !issoft,
+        .haslibc = x->has & s_libc,
+        .isunix = x->has & s_unix,
+        .iswindows = x->has & s_windows,
+        .isapple = isapple,
     };
 
     /* The library for C of glibc on this one is older than the new ABI.  */
-    if (!strcmp (x->name, "powerpc64") && os == os_linux
-        && !strcmp (calls, "gnu"))
+    if (!strcmp (a->name, "powerpc64") && !strcmp (x->name, "linux")
+        && !strncmp (abi, "gnu", 3) && !machine.abi)
         target.calls = "elfv1";
 
     target.ishost = !strcmp (target.name, LEM_HOST);
 }
 
 void
-printtargets (void)
+printtargets (const char *text)
 {
-    for (size_t i = 0; i < countin (archs); i++)
-        for (size_t os = 0; os < countin (systems); os++)
-            for (int k = 0; k < 4 && systems[os].abis[k]; k++)
+    for (size_t i = 0; i < countin (systems); i++)
+        for (size_t k = 0; k < countin (archs); k++)
+        {
+            const struct os *x = systems + i;
+            const struct arch *a = archs + k;
+
+            for (const char *abi = x->abis;; abi++)
             {
-                const char *abi = systems[os].abis[k];
+                size_t n = strcspn (abi, " ");
+                const char *name = print ("%s/%s%s%.*s", x->name, a->name,
+                                          n ? "-" : "", (int)n, abi);
 
-                if (!(archs[i].systems & set (os))
-                    || !hasabi (archs + i, (int)os, abi))
-                    continue;
+                if (fits (x, a, abi, n) && (!text || strstr (name, text)))
+                    printf ("%s%s\n", name,
+                            strcmp (name, LEM_HOST) ? "" : "  (this computer)");
 
-                const char *name
-                    = print ("%s-%s%s%s", archs[i].name, systems[os].name,
-                             *abi ? "-" : "", abi);
+                abi += n;
 
-                printf ("%s%s\n", name,
-                        strcmp (name, LEM_HOST) ? "" : "  (this computer)");
+                if (!*abi)
+                    break;
             }
+        }
 }

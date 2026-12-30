@@ -86,3 +86,14 @@ fn constant() {
 
     assert!(THIRD == 1.0 / x);
 }
+
+#[test]
+fn wraps() {
+    let mut a = 250u8;
+    a +%= 10;
+    assert!(a == 4);
+    a -%= 5;
+    assert!(a == 255);
+    a *%= 2;
+    assert!(a == 254);
+}

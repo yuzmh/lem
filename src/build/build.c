@@ -155,7 +155,7 @@ build (const inst_t *roots, uint32_t n, const char *path,
                 keyhead (&j->key, roots[k]);
         }
 
-        j->path = isobject ? cachepath (j->key, "object") : (char *)path;
+        j->path = isobject ? cachepath (j->key, "obj") : (char *)path;
         j->isdone = isobject && cachehas (j->path);
         left += !j->isdone;
         keyadd (&whole, &j->key, sizeof j->key);

@@ -51,9 +51,8 @@ addrunner (char **args)
 static bool
 isabort (int status)
 {
-    return WIFSIGNALED (status)
-               ? WTERMSIG (status) == SIGABRT
-               : target.system == os_windows && WEXITSTATUS (status) == 3;
+    return WIFSIGNALED (status) ? WTERMSIG (status) == SIGABRT
+                                : target.iswindows && WEXITSTATUS (status) == 3;
 }
 
 /* Start function number I of the program at PATH, which runs N times.  What it
@@ -193,12 +192,22 @@ runbenches (const char *path, const nums_t *benches)
     for (uint32_t i = 0; i < benches->n; i++)
     {
         const char *name = F (benches->at[i])->name;
-        double nothing = timeof (path, i, 1), took = nothing;
+        double once = timeof (path, i, 1);
+
+        /* One start alone can be slow, as others use the computer too.  */
+        for (int k = 1; k < rounds && once >= 0; k++)
+        {
+            double again = timeof (path, i, 1);
+
+            once = again < once ? again : once;
+        }
+
+        double base = once < shortest ? once : 0, took = once;
         uint64_t n = 1;
 
-        while (took >= 0 && took < shortest && n < UINT64_C (1) << 40)
+        while (took >= 0 && took - base < shortest && n < UINT64_C (1) << 40)
         {
-            n *= took - nothing > 1 ? 2 : 10;
+            n *= took - base > 1 ? 2 : 10;
             took = timeof (path, i, n);
         }
 
@@ -219,7 +228,7 @@ runbenches (const char *path, const nums_t *benches)
         }
 
         /* The start of the process does not belong to it.  */
-        double base = n > 1 ? nothing : 0, each = (least - base) * 1e6 / n;
+        double each = (least - base) * 1e6 / (n > 1 ? n - 1 : 1);
         const char *unit = each < 1e3   ? "ns"
                            : each < 1e6 ? "us"
                            : each < 1e9 ? "ms"

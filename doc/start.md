@@ -289,7 +289,7 @@ More in [C and other languages](language/ffi.md).
 lem check -c        # which checks are left for run time
 lem build -t        # how long each step takes
 lem build -b:asm    # the machine code
-lem build -x aarch64-linux-gnu -r FOLDER    # for another computer
+lem build -x linux/aarch64 -r FOLDER        # for another computer
 ```
 
 More in [Debugging](tool/debug.md) and [Performance](tool/performance.md).

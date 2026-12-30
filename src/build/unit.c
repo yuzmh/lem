@@ -26,9 +26,26 @@ startllvm (void)
     w.texts = (write_t)dlsym (library, "lem_texts");
     w.link = (link_t)dlsym (library, "lem_link");
     w.pack = (pack_t)dlsym (library, "lem_pack");
+    w.has = (has_t)dlsym (library, "lem_has");
+    w.show = (show_t)dlsym (library, "lem_list");
 
-    if (!w.emit || !w.texts || !w.link || !w.pack)
+    if (!w.emit || !w.texts || !w.link || !w.pack || !w.has || !w.show)
         die ("liblemgen.so is damaged");
+}
+
+int
+cpuhas (const char *name)
+{
+    startllvm ();
+
+    return w.has (name);
+}
+
+void
+cpulist (bool iscpus)
+{
+    startllvm ();
+    w.show (iscpus);
 }
 
 /* Make object files until there are no more to make.  */
@@ -176,9 +193,7 @@ lookaround (struct job *j)
 bool
 iswhole (void)
 {
-    return options.output == out_asm || options.output == out_llvm
-           || (options.output == out_obj
-               && (target.format == f_coff || target.format == f_macho));
+    return options.output >= out_obj;
 }
 
 /* Divide the functions in ALL into units.  Neighbors call one another most, so

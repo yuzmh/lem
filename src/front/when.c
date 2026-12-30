@@ -7,7 +7,6 @@
    it.  A condition is made of names, `name == "text"`, `&&`, `||` and `!`.  */
 
 #include "front/parse.h"
-#include <elf.h>
 #include <string.h>
 
 /* Return the text that NAME has, or NULL if nothing sets it.  */
@@ -35,10 +34,10 @@ settingof (const char *name)
         return target.abi;
 
     if (!strcmp (name, "word"))
-        return target.word == 8 ? "64" : "32";
+        return target.word == 8 ? "64" : target.word == 4 ? "32" : "16";
 
     if (!strcmp (name, "cpu"))
-        return options.cpu;
+        return machine.cpu ? machine.cpu : target.cpu;
 
     if (!strcmp (name, "profile"))
         return levels[options.level];
@@ -66,125 +65,19 @@ onename (node_t n)
     return textof (x->a);
 }
 
-#ifdef __x86_64__
-/* Return whether this processor has the instructions NAME.  */
-static bool
-hascpu (const char *name)
-{
-    /* The compiler only takes a constant here.  */
-#define try_(text, builtin)                                                    \
-    if (!strcmp (name, text))                                                  \
-    return __builtin_cpu_supports (builtin)
-
-    try_ ("sse", "sse");
-    try_ ("sse2", "sse2");
-    try_ ("sse3", "sse3");
-    try_ ("ssse3", "ssse3");
-    try_ ("sse4_1", "sse4.1");
-    try_ ("sse4_2", "sse4.2");
-    try_ ("popcnt", "popcnt");
-    try_ ("avx", "avx");
-    try_ ("avx2", "avx2");
-    try_ ("bmi", "bmi");
-    try_ ("bmi2", "bmi2");
-    try_ ("fma", "fma");
-    try_ ("f16c", "f16c");
-    try_ ("lzcnt", "lzcnt");
-    try_ ("movbe", "movbe");
-    try_ ("avx512f", "avx512f");
-    try_ ("avx512bw", "avx512bw");
-    try_ ("avx512cd", "avx512cd");
-    try_ ("avx512dq", "avx512dq");
-    try_ ("avx512vl", "avx512vl");
-    try_ ("aes", "aes");
-    try_ ("pclmul", "pclmul");
-    try_ ("sha", "sha");
-    try_ ("adx", "adx");
-    try_ ("avx512vnni", "avx512vnni");
-#undef try_
-
-    return false;
-}
-#endif
-
-/* Return what the list LIST, such as `+one,-two`, says of NAME: 1 if it has it,
-   0 if not, and -1 if it is not there.  */
-static int
-listed (const char *list, const char *name)
-{
-    int found = -1;
-    size_t n = strlen (name);
-
-    while ((list = strpbrk (list, "+-")))
-    {
-        bool is = *list++ == '+';
-
-        if (strcspn (list, "+-,") == n && !memcmp (list, name, n))
-            found = is;
-    }
-
-    return found;
-}
-
-/* Return whether the processor of the build has the instructions NAME.  */
+/* Return whether the processor of the build has the feature NAME.  */
 static bool
 hasset (const char *name, uint32_t pos)
 {
-    const char *cpu = options.cpu, *more = strchr (cpu, '+');
-    int own = listed (more ? more : "", name);
+    int has = cpuhas (name);
 
-    if (own < 0)
-        own = listed (target.features, name);
+    if (has < 0)
+        fail (pos,
+              "a processor of the kind %s has no feature `%s`; `lem features` "
+              "lists them",
+              target.arch, name);
 
-    if (own >= 0)
-        return own;
-
-    /* Only LLVM knows what each processor has, and it is not loaded yet.  */
-    if (target.object != EM_X86_64)
-        return false;
-
-    /* The levels are those of the processors with these names.  */
-    static const struct
-    {
-        const char *name;
-        int level; /* The first one that has it, or 5.  */
-    } all[] = {
-        { "sse", 1 },        { "sse2", 1 },     { "sse3", 2 },
-        { "ssse3", 2 },      { "sse4_1", 2 },   { "sse4_2", 2 },
-        { "popcnt", 2 },     { "avx", 3 },      { "avx2", 3 },
-        { "bmi", 3 },        { "bmi2", 3 },     { "fma", 3 },
-        { "f16c", 3 },       { "lzcnt", 3 },    { "movbe", 3 },
-        { "avx512f", 4 },    { "avx512bw", 4 }, { "avx512cd", 4 },
-        { "avx512dq", 4 },   { "avx512vl", 4 }, { "aes", 5 },
-        { "pclmul", 5 },     { "sha", 5 },      { "adx", 5 },
-        { "avx512vnni", 5 },
-    };
-
-    size_t size = more ? (size_t)(more - cpu) : strlen (cpu);
-    int level = !strcmp (cpu, "x86-64")         ? 1
-                : !strncmp (cpu, "x86-64-v", 8) ? cpu[8] - '0'
-                                                : 0;
-
-    for (size_t i = 0; i < sizeof all / sizeof *all; i++)
-    {
-        if (strcmp (all[i].name, name))
-            continue;
-
-        if (level)
-            return all[i].level <= level;
-
-        if (strncmp (cpu, "native", size))
-            fail (pos,
-                  "`has` knows x86-64, x86-64-v2 to x86-64-v4 and native, "
-                  "but not `%s`",
-                  cpu);
-
-#ifdef __x86_64__
-        return hascpu (name);
-#endif
-    }
-
-    fail (pos, "there are no instructions `%s`", name);
+    return has;
 }
 
 bool
@@ -210,11 +103,13 @@ isgiven (node_t n)
         return text && strcmp (text, "false") && *text;
     }
 
+    /* A feature is only known to some processors, so what stands before it can
+       ask for these.  */
     if (x->op == o_both)
-        return isgiven (x->a) & isgiven (x->b);
+        return isgiven (x->a) && isgiven (x->b);
 
     if (x->op == o_either)
-        return isgiven (x->a) | isgiven (x->b);
+        return isgiven (x->a) || isgiven (x->b);
 
     if ((x->op != o_eq && x->op != o_ne) || N (x->b)->kind != n_text)
         fail (x->pos, "a `when` knows names, `name == \"text\"`, `&&`, `||` "

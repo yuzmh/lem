@@ -59,14 +59,14 @@ These stand before the first section:
 
 A section with the name of a [profile](profiles.md) changes it for this cask:
 
-| Key     | Meaning                                                  |
-| ------- | -------------------------------------------------------- |
-| `cpu`   | the processor, as `-a`: `native`, `x86-64-v3`, and so on |
-| `lto`   | `none`, `thin` or `full`, as `-l:`                       |
-| `debug` | `yes` or `no`: information for debuggers, as `-g`        |
+| Key     | Meaning                                                                                         |
+| ------- | ----------------------------------------------------------------------------------------------- |
+| `lto`   | `none`, `thin` or `full`, as `-l:`                                                              |
+| `debug` | `yes` or `no`: information for debuggers, as `-g`                                               |
+| others  | [settings of the machine](targets.md#settings-of-the-machine), such as `cpu`, `with` and `tune` |
 
-`[target NAME]` does the same for a [target](targets.md#settings), with the keys `cpu`, `root` and
-`run`.
+`[target NAME]` does the same for a [target](targets.md#settings), with `root`, `run` and the same
+settings.
 
 ## Dependencies
 

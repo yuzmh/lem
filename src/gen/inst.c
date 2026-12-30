@@ -225,6 +225,11 @@ ensure (inst_t i, uint8_t state)
     if (f->state == st_bad)
         leave ();
 
+    /* The steps of a generator are made from its body, and nothing calls that.
+       So it stays as it is before the passes, whoever comes first.  */
+    if (f->maker && f->part == g_body && state > st_owned)
+        state = st_owned;
+
     if (f->state >= state || f->state == st_work)
         return;
 

@@ -13,7 +13,7 @@
 #include <sys/resource.h>
 #include <unistd.h>
 
-struct options options = { .cpu = NULL };
+struct options options;
 
 /* The commands, with the flags that each knows.  */
 static const struct command
@@ -22,16 +22,21 @@ static const struct command
 } commands[] = {
     { "new", "NAME", "make a cask", "lq" },
     { "init", "", "make a cask in this folder", "lq" },
-    { "build", "[FILE]", "build a cask, or one file", "oplabdgjctvqwnxr" },
-    { "run", "[FILE] [-- ARGUMENTS]", "build and run it", "oplabdgjctvqwnxre" },
-    { "check", "[FILE]", "only look for errors", "adjctvqwmnx" },
-    { "test", "[FILE]", "run the functions with #[test]", "olabdgjctvqwfnxre" },
+    { "build", "[FILE]", "build a cask, or one file", "oplaiusbdgjctvqwnxr" },
+    { "run", "[FILE] [-- ARGUMENTS]", "build and run it",
+      "oplaiusbdgjctvqwnxre" },
+    { "check", "[FILE]", "only look for errors", "aiusdjctvqwmnx" },
+    { "test", "[FILE]", "run the functions with #[test]",
+      "olaiusbdgjctvqwfnxre" },
     { "bench", "[FILE]", "measure the functions with #[bench]",
-      "oladgjctvqwfnxre" },
+      "olaiusdgjctvqwfnxre" },
     { "clean", "", "remove " outside " and " hidden, "q" },
     { "update", "", "take the newest versions of casks from Git", "q" },
     { "tree", "", "show the casks that this one needs", "q" },
-    { "targets", "", "list what programs can be built for", "" },
+    { "targets", "[TEXT]", "list what programs can be built for", "" },
+    { "cpus", "[TARGET]", "list the processors of a target", "" },
+    { "features", "[TARGET]", "list what they can have, and mark what is used",
+      "aius" },
     { "version", "", "print the version", "" },
     { "help", "[COMMAND]", "explain a command", "" },
 };
@@ -45,7 +50,10 @@ static const struct flag
     { 'p', "-p PATH", "where the result goes" },
     { 'l', "-l:LTO", "none, thin or full: what the linker optimizes" },
     { 'a', "-a CPU", "the processor, such as native or x86-64-v3" },
-    { 'x', "-x TARGET", "build for it, such as aarch64-linux-gnu" },
+    { 'i', "-i FEATURES", "use these too, such as avx2,bmi2" },
+    { 'u', "-u FEATURES", "do not use these" },
+    { 's', "-s:KEY=VALUE", "a setting of the machine; see below" },
+    { 'x', "-x TARGET", "build for it, such as linux/aarch64-gnu" },
     { 'r', "-r FOLDER", "where the system of the target is" },
     { 'e', "-e PROGRAM", "what runs programs of the target" },
     { 'b', "-b:KIND", "exe, dyn, lib, obj, asm, llvm or mir" },
@@ -69,6 +77,7 @@ static struct
 {
     const struct command *command;
     const char *file, *filter, *path, *target;
+    struct machine machine;
     char **rest; /* The arguments for the program.  */
     int level, lto, output;
     bool islibrary, ismir;
@@ -109,6 +118,15 @@ runprogram (const char *path)
          target.ishost ? "" : "; -e names what runs it");
 }
 
+/* Take what X says of the machine, where nothing did before.  */
+static void
+takemachine (const struct machine *x)
+{
+    for (const struct setting *s = settings; s->key; s++)
+        if (!*valueat (s))
+            *valueat (s) = *(const char *const *)((const char *)x + s->at);
+}
+
 /* Set the target that the command line or the cask X asks for.  */
 static void
 findtarget (const cask_t *x)
@@ -117,8 +135,8 @@ findtarget (const cask_t *x)
                        : x && x->target ? x->target
                                         : LEM_HOST;
 
+    machine = p.machine;
     settarget (name);
-    sizewords ();
 
     for (uint32_t i = 0; x && i < x->goals.n; i++)
     {
@@ -127,10 +145,20 @@ findtarget (const cask_t *x)
         if (strcmp (y->name, target.name))
             continue;
 
-        options.cpu = options.cpu ? options.cpu : y->cpu;
+        takemachine (&y->machine);
         options.root = options.root ? options.root : y->root;
         options.runner = options.runner ? options.runner : y->run;
     }
+}
+
+/* Print the processors or the features of the target that is asked for.  */
+static void
+listcpus (void)
+{
+    p.target = p.file;
+    findtarget (NULL);
+    settarget (target.name);
+    cpulist (is ("cpus"));
 }
 
 /* Take what the cask X and the command line say of the options.  */
@@ -145,7 +173,7 @@ setoptions (const cask_t *x)
     static const struct profile plain[l_max + 1]
         = { [l_size] = { .lto = lto_thin },
             [l_fast] = { .lto = lto_thin },
-            [l_max] = { .lto = lto_full, .cpu = "native" } };
+            [l_max] = { .lto = lto_full, .machine = { .cpu = "native" } } };
 
     options.level = p.level >= 0 ? p.level : usual;
 
@@ -155,16 +183,23 @@ setoptions (const cask_t *x)
     options.isdebug |= y->isdebug;
     options.output = p.output >= 0 ? p.output : p.islibrary ? out_lib : out_exe;
 
-    /* The profile `max` is for this processor, if it is that of the target.  */
-    if (!options.cpu && y->cpu && (target.ishost || strcmp (y->cpu, "native")))
-        options.cpu = y->cpu;
+    bool isset = machine.cpu;
 
-    if (!options.cpu)
-        options.cpu = target.cpu;
+    takemachine (&y->machine);
 
-    if (!strncmp (options.cpu, "native", 6) && !target.ishost)
-        die ("`native` is the processor of this computer, and not of %s",
-             target.name);
+    if (machine.cpu && !strcmp (machine.cpu, "native") && !target.ishost)
+    {
+        if (isset)
+            die ("`native` is the processor of this computer, and not of %s",
+                 target.name);
+
+        /* The profile `max` only means it where it can.  */
+        machine.cpu = NULL;
+    }
+
+    /* Some settings change what the target is.  */
+    settarget (target.name);
+    sizewords ();
 
     if (options.run != run_main && !target.haslibc && !is ("check"))
         die ("%s has nothing to run tests with", target.name);
@@ -186,9 +221,14 @@ outputpath (const char *name)
         = { "%s", "lib%s.so", "lib%s.a", "%s.o", "%s.s", "%s.ll", "%s.mir" };
     const char *form = forms[options.output];
     bool isexe = options.output == out_exe, isdyn = options.output == out_dyn;
-    const char *folder
-        = print (outside "/%s%s%s", target.ishost ? "" : target.name,
-                 target.ishost ? "" : "/", levels[options.level]);
+    char *folder = print (outside "/%s/%s", levels[options.level],
+                          target.ishost ? "" : target.name);
+
+    /* One folder for each target, as `linux-aarch64-gnu`.  */
+    if (!target.ishost)
+        *strrchr (folder, '/') = '-';
+    else
+        folder[strlen (folder) - 1] = 0;
 
     if (target.format == f_coff && (isexe || isdyn))
         form = isexe ? "%s.exe" : "%s.dll";
@@ -450,6 +490,15 @@ help (const struct command *c)
             printf ("  %-16s%s\n", islib ? "-l" : flags[i].usage,
                     islib ? "make a library" : flags[i].what);
         }
+
+    if (!strchr (c->flags, 's'))
+        return;
+
+    printf ("\nThe settings of -s, which `cask.lem` knows too:\n\n");
+
+    for (const struct setting *s = settings; s->key; s++)
+        printf ("  %-16s%s%s%s\n", s->key, s->choices ? s->choices : "",
+                s->choices ? ": " : "", s->what);
 }
 
 /* Return the command that TEXT begins, or fail.  */
@@ -579,8 +628,26 @@ readflags (int argc, char **argv)
             options.runner = value;
             break;
         case 'a':
-            options.cpu = value;
+            p.machine.cpu = value;
             break;
+        case 'i':
+            p.machine.with = value;
+            break;
+        case 'u':
+            p.machine.without = value;
+            break;
+        case 's':
+        {
+            char *sign = strchr (value, '=');
+
+            if (sign)
+                *sign = 0;
+
+            if (!sign || !setmachine (&p.machine, value, sign + 1, 0))
+                die ("-s needs a setting, such as -s:code=small; `lem help "
+                     "build` lists them");
+            break;
+        }
         case 'b':
             p.output = choice (x, value, outputs, 7);
             break;
@@ -648,7 +715,10 @@ main (int argc, char **argv)
         return help (p.file ? findcommand (p.file) : NULL), 0;
 
     if (is ("targets"))
-        return printtargets (), 0;
+        return printtargets (p.file), 0;
+
+    if (is ("cpus") || is ("features"))
+        return listcpus (), 0;
 
     if (is ("version"))
         return puts ("lem " LEM_VERSION), 0;

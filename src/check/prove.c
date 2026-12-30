@@ -174,7 +174,13 @@ trycheck (stmt_t *s)
     {
         proofs.left++;
 
-        if (options.ischecks && s->pos)
+        /* Copies of a function have the same ones.  */
+        static map_t told;
+        uint32_t *at = options.ischecks && s->pos
+                           ? mapat (&told, (uint64_t)s->pos << 8 | s->why)
+                           : NULL;
+
+        if (at && !(*at)++)
             note (s->pos, "%s, unless this is checked at run time",
                   reasons[s->why]);
     }

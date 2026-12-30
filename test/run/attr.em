@@ -62,7 +62,7 @@ fn sum(a: &[u32]) -> u32 {
 
     #[vectorize(8)]
     for x in a {
-        n = n +% *x;
+        n +%= *x;
     }
 
     #[unlikely]

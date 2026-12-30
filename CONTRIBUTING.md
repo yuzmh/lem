@@ -23,14 +23,15 @@ cmake --workflow --preset release
 
 ## Where things are
 
-| Folder      | What it has                                                                    |
-| ----------- | ------------------------------------------------------------------------------ |
-| `src/`      | the compiler; [How it works](doc/how/pipeline.md#source) describes its folders |
-| `std/`      | the casks `core` and `alloc`, written in LEM, each with its tests              |
-| `test/run/` | programs whose functions with `#[test]` have to pass, optimized and not        |
-| `test/bad/` | programs with errors; `//! text` stands behind each line that has one          |
-| `bench/`    | the measurements                                                               |
-| `doc/`      | the documentation, whose examples run as tests                                 |
+| Folder                       | What it has                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------ |
+| `src/`                       | the compiler; [How it works](doc/how/pipeline.md#source) describes its folders |
+| `std/`                       | the casks `core` and `alloc`, written in LEM, each with its tests              |
+| `test/run/`                  | programs whose functions with `#[test]` have to pass, optimized and not        |
+| `test/bad/`                  | programs with errors; `//! text` stands behind each line that has one          |
+| `test/cask/`, `test/target/` | whole casks and other targets, each with a `test.cmake` that says what to do   |
+| `bench/`                     | the measurements                                                               |
+| `doc/`                       | the documentation, whose examples run as tests                                 |
 
 ## Rules
 

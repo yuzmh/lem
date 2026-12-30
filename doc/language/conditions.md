@@ -161,7 +161,7 @@ fn sum(a: &[u32]) -> u64 {
     let mut n = 0u64;
 
     for x in a {
-        n = n +% (*x as u64);
+        n +%= *x as u64;
     }
 
     n

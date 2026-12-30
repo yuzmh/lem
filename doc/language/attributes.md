@@ -86,7 +86,7 @@ fn sum(a: &[u32]) -> u32 {
 
     #[vectorize(8)]
     for x in a {
-        n = n +% *x;
+        n +%= *x;
     }
 
     #[unlikely]
@@ -154,21 +154,21 @@ fn chosen() {
 }
 ```
 
-| Name            | Value                                                                               |
-| --------------- | ----------------------------------------------------------------------------------- |
-| `os`            | the [system](../tool/targets.md#names): `"linux"`, `"windows"`, `"none"`, and so on |
-| `arch`          | the processor, such as `"x86_64"` or `"aarch64"`                                    |
-| `abi`           | the library for C, such as `"gnu"` or `"musl"`                                      |
-| `target`        | all three, such as `"x86_64-linux-gnu"`                                             |
-| `word`          | the bits of an address: `"64"` or `"32"`                                            |
-| `little`, `big` | whether the lowest byte of a number is first, or last                               |
-| `unix`, `libc`  | whether the system is like Unix, and has a library for C                            |
-| `profile`       | the [profile](../tool/profiles.md), such as `"fast"`                                |
-| `debug`         | whether the program has information for debuggers                                   |
-| `test`, `bench` | whether this is a build for `lem test`, or for `lem bench`                          |
-| `root`          | whether the processor has an instruction for square roots                           |
-| `has(f)`        | whether the processor of the build has these instructions                           |
-| others          | what the command line gives with `-d:NAME=VALUE`, as a text                         |
+| Name            | Value                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------- |
+| `os`            | the [system](../tool/targets.md#names): `"linux"`, `"windows"`, `"none"`, and so on               |
+| `arch`          | the processor, such as `"x86_64"` or `"aarch64"`                                                  |
+| `abi`           | the library for C, such as `"gnu"` or `"musl"`                                                    |
+| `target`        | all three, such as `"linux/x86_64-gnu"`                                                           |
+| `word`          | the bits of an address: `"64"`, `"32"` or `"16"`                                                  |
+| `little`, `big` | whether the lowest byte of a number is first, or last                                             |
+| `unix`, `libc`  | whether the system is like Unix, and has a library for C                                          |
+| `profile`       | the [profile](../tool/profiles.md), such as `"fast"`                                              |
+| `debug`         | whether the program has information for debuggers                                                 |
+| `test`, `bench` | whether this is a build for `lem test`, or for `lem bench`                                        |
+| `root`          | whether the processor has an instruction for square roots                                         |
+| `has(f)`        | whether the processor of the build has this [feature](../tool/targets.md#processors-and-features) |
+| others          | what the command line gives with `-d:NAME=VALUE`, as a text                                       |
 
 They are joined with `==`, `!=`, `&&`, `||` and `!`. This program is for a server or a desktop:
 

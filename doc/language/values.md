@@ -73,7 +73,7 @@ fn numbers() {
 | Operator          | Meaning                                                                                               |
 | ----------------- | ----------------------------------------------------------------------------------------------------- |
 | `+ - * /` `%`     | the usual ones. An integer result that does not fit ends the program, and so does a division by zero. |
-| `+% -% *%`        | the same for integers, but wrapping around                                                            |
+| `+% -% *%`        | the same for integers, but wrapping around. `a +%= b` assigns, too.                                   |
 | `& \| ^ !`        | bits of integers, and logic on `bool`                                                                 |
 | `<< >>`           | shifts. `>>` fills with the sign if there is one. Too many bits end the program.                      |
 | `== != < <= > >=` | comparisons, with a `bool` as the result                                                              |
