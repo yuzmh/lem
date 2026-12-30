@@ -95,20 +95,19 @@ impl Debug for Fixed {
         let mut text = [48u8; 448];
         let mut end = 340usize;
         let places = self.places as usize;
-        let mut whole = Big::new(mantissa);
-        let mut part = Big::new(0);
-        let mut below = 0u32;
-
-        if power >= 0 {
-            whole.shiftleft(power as u32);
+        // The bits below the point.
+        let below = if power < 0 { (0 - power) as u32 } else { 0 };
+        let high = if below < 64 { mantissa >> below } else { 0 };
+        let low = if below < 64 {
+            mantissa & (1u64 << below) - 1
         } else {
-            below = (0 - power) as u32;
-            part = Big::new(mantissa);
-            whole = Big::new(if below < 64 { mantissa >> below } else { 0 });
+            mantissa
+        };
+        let mut whole = Big::new(high);
+        let mut part = Big::new(low);
 
-            if below < 64 {
-                part = Big::new(mantissa & (1u64 << below) - 1);
-            }
+        if power > 0 {
+            whole.shiftleft(power as u32);
         }
 
         let mut start = end;
@@ -147,7 +146,7 @@ impl Debug for Fixed {
 
             one.shiftleft(below);
 
-            let up = part.atleast(&one) && (!same(&part, &one) || text[(end - 1)] & 1 == 1);
+            let up = part.atleast(&one) && (!equal(&part, &one) || text[(end - 1)] & 1 == 1);
 
             if up {
                 let mut i = end - 1;
@@ -180,7 +179,7 @@ impl Debug for Fixed {
     }
 }
 
-fn same(a: &Big, b: &Big) -> bool {
+fn equal(a: &Big, b: &Big) -> bool {
     a.atleast(b) && b.atleast(a)
 }
 
