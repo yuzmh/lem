@@ -369,19 +369,14 @@ readflags (char *x, char *next)
 
         const struct flag *f = findflag (*at);
 
-        if (!f)
-            wrong (c, print ("there is no flag `%s`",
-                             at[1] || at > x + 1 ? x : print ("-%c", *at)));
+        if (!f || (f->value && at[1]))
+            wrong (c, print ("there is no flag `%s`", x));
 
         if (!f->value)
         {
             use (f, NULL);
             continue;
         }
-
-        if (at[1])
-            wrong (c, print ("write `-%c %s`, and not `%s`", *at,
-                             at + 1 + strspn (at + 1, ":="), x));
 
         if (!next)
             wrong (c, print ("-%c needs a value: %s", *at, f->value));
