@@ -224,6 +224,34 @@ staticof (emitter_t &e, decl_t d)
     return g;
 }
 
+/* Return the T at AT, which is a reference to what lives forever.  */
+static Value *
+linkof (emitter_t &e, type_t t, const void *at)
+{
+    addrs_t addrs = {};
+
+    findaddrs (t, at, 0, &addrs);
+
+    addr_t a = addrs.at[0];
+    uint64_t n = 0;
+
+    vecdrop (&addrs);
+
+    Constant *to
+        = global (e, dataof (e, a.type, static_cast<const char *> (a.to)),
+                  layout (a.type)->align);
+
+    if (!isfat (t))
+        return to;
+
+    memcpy (&n, static_cast<const char *> (at) + 8, 8);
+
+    return ConstantStruct::getAnon (
+        { to, a.table ? ConstantExpr::getPtrToInt (tableof (e, a.table),
+                                                   e.b.getInt64Ty ())
+                      : static_cast<Constant *> (e.b.getInt64 (n)) });
+}
+
 /* Return the constant number I.  Large ones are an address.  */
 static Value *
 constant (emitter_t &e, uint32_t i)
@@ -239,6 +267,9 @@ constant (emitter_t &e, uint32_t i)
               e.b.getInt64 (lenof (x->a)) });
 
     case c_blob:
+        if (types.at[t].kind == t_ref)
+            return linkof (e, t, blobs.at[x->a].at);
+
         return global (
             e, dataof (e, t, static_cast<const char *> (blobs.at[x->a].at)),
             blobs.at[x->a].align);

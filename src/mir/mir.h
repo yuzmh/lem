@@ -63,6 +63,7 @@ struct constant
     type_t type;
     uint32_t a; /* The text or the bytes.  */
     uint8_t kind;
+    bool isfar; /* It came from another function.  */
 };
 
 typedef struct constant constant_t;
@@ -166,6 +167,7 @@ enum check
 {
     x_never,
     x_open, /* Nobody has looked.  */
+    x_far,  /* The same, but it came from another function.  */
     x_checked
 };
 

@@ -113,8 +113,9 @@ dump (inst_t i)
                     printf (" (%s)", opndtext (m, m->lists.at[s->list + x]));
 
             printf ("%s\n", s->check == x_checked ? "  [checked]"
-                            : s->check == x_open  ? "  [open]"
-                                                  : "");
+                            : s->check == x_open || s->check == x_far
+                                ? "  [open]"
+                                : "");
         }
 
         if (b->end == e_if)

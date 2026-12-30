@@ -152,9 +152,18 @@ folded (mir_t *m, const stmt_t *s)
         return 0;
 
     if (a && b)
-        return fold (s, of, a->bits, b->bits, &v)
-                   ? addbits (m, m->places.at[s->dst].type, v)
-                   : 0;
+    {
+        bool isfar = a->isfar || b->isfar;
+
+        if (!fold (s, of, a->bits, b->bits, &v))
+            return 0;
+
+        opnd_t o = addbits (m, m->places.at[s->dst].type, v);
+
+        m->constants.at[indexof (o)].isfar = isfar;
+
+        return o;
+    }
 
     if (!b || T (of)->kind != t_int)
         return 0;

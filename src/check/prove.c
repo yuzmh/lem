@@ -39,6 +39,38 @@ const char *const reasons[]
         "this assertion fails",
         "this ends the program" };
 
+/* Return whether all that S computes with is of this function.  What a call
+   returns may be known because the call was replaced by its function.  If it
+   then always fails, this only is an error once it happens.  */
+static bool
+isown (const stmt_t *s, int depth)
+{
+    const opnd_t both[] = { s->a, s->b };
+
+    if (s->check == x_far)
+        return false;
+
+    for (int i = 0; i < 2 && depth < 20; i++)
+    {
+        opnd_t o = both[i];
+
+        if (kindof (o) == v_const)
+        {
+            if (v.m->constants.at[indexof (o)].isfar)
+                return false;
+        }
+        else if (o)
+        {
+            const stmt_t *from = setof (v.m->places.at[indexof (o)].local);
+
+            if (from && !isown (from, depth + 1))
+                return false;
+        }
+    }
+
+    return true;
+}
+
 /* Return whether the result of S always fits its type.  */
 static bool
 fits (const stmt_t *s, bool isasking)
@@ -66,7 +98,7 @@ fits (const stmt_t *s, bool isasking)
         return true;
 
     if (combine (op, a, b, &low, &high) && low <= high
-        && (low > max || high < min))
+        && (low > max || high < min) && isown (s, 0))
         fail (s->pos, "%s", reasons[s->why]);
 
     if (T (t)->issigned || op == o_mul)
@@ -84,8 +116,8 @@ fits (const stmt_t *s, bool isasking)
 static void
 trycheck (stmt_t *s)
 {
-    bool isown = s->why >= y_refine && s->why <= y_assert;
-    bool isasking = v.isstrict || isown, good, isbad = false;
+    bool ishere = s->why >= y_refine && s->why <= y_assert;
+    bool isasking = v.isstrict || ishere, good, isbad = false;
     uint32_t e = 0;
 
     proofs.all++;
@@ -122,7 +154,7 @@ trycheck (stmt_t *s)
 
     if (good)
         proofs.byrange++;
-    else if (isbad)
+    else if (isbad && isown (s, 0))
         fail (s->pos, "%s", reasons[s->why]);
     else if (isasking && e && asked (e, true))
     {
@@ -198,7 +230,7 @@ walk (uint32_t b, const uint32_t *child, const uint32_t *next)
     {
         stmt_t *s = x->stmts.at + i;
 
-        if (s->check == x_open)
+        if (s->check == x_open || s->check == x_far)
             trycheck (s);
 
         /* What is known of a division is kept, so it may only depend on what
@@ -265,7 +297,7 @@ prove (inst_t i)
         {
             stmt_t *s = x->stmts.at + j;
 
-            isneeded |= s->check == x_open;
+            isneeded |= s->check == x_open || s->check == x_far;
 
             if (s->dst && !m->places.at[s->dst].n)
             {

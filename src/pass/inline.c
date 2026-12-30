@@ -146,7 +146,12 @@ insert (mir_t *m, uint32_t b, uint32_t k, const mir_t *from, inst_t f)
     }
 
     for (uint32_t i = 0; i < from->constants.n; i++)
-        push (&m->constants, from->constants.at[i]);
+    {
+        constant_t c = from->constants.at[i];
+
+        c.isfar = true;
+        push (&m->constants, c);
+    }
 
     for (uint32_t i = 0; i < from->lists.n; i++)
         push (&m->lists, from->lists.at[i]);
@@ -172,6 +177,9 @@ insert (mir_t *m, uint32_t b, uint32_t k, const mir_t *from, inst_t f)
         for (uint32_t j = 0; j < from->blocks.at[i].stmts.n; j++)
         {
             stmt_t s = from->blocks.at[i].stmts.at[j];
+
+            if (s.check == x_open)
+                s.check = x_far;
 
             s.dst += s.dst ? x.places : 0;
             s.place += s.place ? x.places : 0;

@@ -293,15 +293,13 @@ fixedref (node_t n, type_t t)
 {
     uint8_t kind = N (n)->kind;
 
-    if (!t || g->mode || (kind != n_array && kind != n_new && kind != n_tuple)
-        || !isfixed (n))
+    if (!t || g->mode || !isfixed (n))
         return (val_t){ 0, 0 };
 
-    if (T (t)->kind == t_slice && kind == n_array && countof (N (n)->a))
+    if (T (t)->kind == t_slice && kind == n_array)
         t = typearray (T (t)->of, countof (N (n)->a));
 
-    if (isunsized (T (t)->kind) || !layout (t)->size || layout (t)->isdrop
-        || layout (t)->hasatomic)
+    if (isunsized (T (t)->kind) || layout (t)->isdrop || layout (t)->hasatomic)
         return (val_t){ 0, 0 };
 
     type_t to = typeref (t, false);

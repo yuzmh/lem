@@ -203,3 +203,16 @@ fn constants() {
     assert!(primes()[opaque(3)] == 7);
     assert!(LIST[opaque(0)].all[opaque(1)] == "b" && LIST[1].all.len() == 0 && LIST[1].sum == 4);
 }
+
+const FIVE: &u32 = &5;
+const NONE: &[u32] = &[];
+const PAIR: &(u32, &[u8]) = &(7, &[1, 2]);
+
+fn read(a: &u32) -> u32 { *a }
+fn length(a: &[u32]) -> usize { a.len() }
+
+#[test]
+fn links() {
+    assert!(read(FIVE) == 5 && *FIVE == 5 && length(NONE) == 0);
+    assert!(PAIR.0 == 7 && PAIR.1.len() == 2 && PAIR.1[1] == 2);
+}
