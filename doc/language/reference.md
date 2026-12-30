@@ -68,25 +68,25 @@ More in [Values and types](values.md).
 
 ## Statements and expressions
 
-| Written as                                          | Meaning                                        |
-| --------------------------------------------------- | ---------------------------------------------- |
-| `let p = x;`, `let p: T = x;`, `let a;`             | variables; `p` is a [pattern](patterns.md)     |
-| `x = y;`, `x += y;`                                 | assigns. Also `-= *= /= %= &= \|= ^= <<= >>=`. |
-| `{ ...; x }`                                        | a block, with the value `x`                    |
-| `if c { } else if d { } else { }`                   | `c` can be `let p = x`                         |
-| `match x { p => y, q if c => { } }`                 | the first arm that fits                        |
-| `while c { }`, `loop { }`, `for p in x { }`         | loops                                          |
-| `break;`, `break x;`, `continue;`                   | the end of a loop, or of a turn                |
-| `return;`, `return x;`                              | the end of a function                          |
-| `yield x;`, `yield each g;`                         | in a generator                                 |
-| `f(x)`, `a.f(x)`, `S::f(x)`, `f::<T>(x)`            | calls                                          |
-| `a.x`, `a.0`, `a[i]`, `a[i..j]`, `a[i..]`, `a[..j]` | parts                                          |
-| `S { a: x, b }`, `S(x)`, `E::C(x)`                  | makes a value                                  |
-| `\|x\| y`, `\|x: T\| -> U { }`                      | a [closure](functions.md#closures)             |
-| `m!(x)`                                             | a macro                                        |
-| `x?`                                                | the value, or [leaves](functions.md#errors)    |
-| `x as T`                                            | [converts](values.md#conversions)              |
-| `&x`, `&mut x`, `*x`                                | borrows, and what is behind it                 |
+| Written as                                          | Meaning                                                          |
+| --------------------------------------------------- | ---------------------------------------------------------------- |
+| `let p = x;`, `let p: T = x;`, `let a;`             | variables; `p` is a [pattern](patterns.md)                       |
+| `x = y;`, `x += y;`                                 | assigns. Also `-= *= /= %= &= \|= ^= <<= >>=` and `+%= -%= *%=`. |
+| `{ ...; x }`                                        | a block, with the value `x`                                      |
+| `if c { } else if d { } else { }`                   | `c` can be `let p = x`                                           |
+| `match x { p => y, q if c => { } }`                 | the first arm that fits                                          |
+| `while c { }`, `loop { }`, `for p in x { }`         | loops                                                            |
+| `break;`, `break x;`, `continue;`                   | the end of a loop, or of a turn                                  |
+| `return;`, `return x;`                              | the end of a function                                            |
+| `yield x;`, `yield each g;`                         | in a generator                                                   |
+| `f(x)`, `a.f(x)`, `S::f(x)`, `f::<T>(x)`            | calls                                                            |
+| `a.x`, `a.0`, `a[i]`, `a[i..j]`, `a[i..]`, `a[..j]` | parts                                                            |
+| `S { a: x, b }`, `S(x)`, `E::C(x)`                  | makes a value                                                    |
+| `\|x\| y`, `\|x: T\| -> U { }`                      | a [closure](functions.md#closures)                               |
+| `m!(x)`                                             | a macro                                                          |
+| `x?`                                                | the value, or [leaves](functions.md#errors)                      |
+| `x as T`                                            | [converts](values.md#conversions)                                |
+| `&x`, `&mut x`, `*x`                                | borrows, and what is behind it                                   |
 
 ## Operators
 

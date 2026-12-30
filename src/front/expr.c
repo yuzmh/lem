@@ -916,9 +916,11 @@ readexpr (void)
     }
     else if (accept (k_set))
         n = addnode (n_set, 0, pos, n, readexpr (), 0, 0);
-    else if (p.now.kind >= k_setadd && p.now.kind <= k_setshr)
+    else if (p.now.kind >= k_setadd && p.now.kind <= k_setmulw)
     {
-        uint8_t op = p.now.kind - k_setadd + 1;
+        uint8_t op = p.now.kind <= k_setshr
+                         ? p.now.kind - k_setadd + 1
+                         : p.now.kind - k_setaddw + o_addw + 1;
 
         nexttoken ();
         n = addnode (n_set, op, pos, n, readexpr (), 0, 0);

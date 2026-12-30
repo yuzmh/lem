@@ -114,7 +114,10 @@ enum token
     k_setor,
     k_setxor,
     k_setshl,
-    k_setshr
+    k_setshr,
+    k_setaddw,
+    k_setsubw,
+    k_setmulw
 };
 
 struct tok

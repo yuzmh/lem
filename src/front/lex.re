@@ -348,6 +348,9 @@ again:
     "^="  { end (give (k_setxor)); }
     "<<=" { end (give (k_setshl)); }
     ">>=" { end (give (k_setshr)); }
+    "+%=" { end (give (k_setaddw)); }
+    "-%=" { end (give (k_setsubw)); }
+    "*%=" { end (give (k_setmulw)); }
 
     *     { end (give (k_bad)); }
     */

@@ -1003,7 +1003,8 @@ set (node_t n)
             needsmut (to, x->pos);
 
         type_t self = placetype (to);
-        decl_t d = methodfor (self, r_assign + x->op - 1);
+        decl_t d
+            = x->op > o_shr + 1 ? 0 : methodfor (self, r_assign + x->op - 1);
 
         if (d)
         {
