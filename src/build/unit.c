@@ -59,8 +59,8 @@ work (void *data)
     }
 }
 
-/* Units have about this many functions in a build for development, and in one
-   for release.  */
+/* Units have about this many functions if LLVM runs no passes, and if it
+   does.  */
 #define fewfunctions 48
 #define manyfunctions 64
 
@@ -75,59 +75,38 @@ homeof (inst_t i)
     return d ? D (d)->mod : 1;
 }
 
-/* Compare the names of two functions.  */
+/* Compare the places of two functions in the sources, and then their names.  */
 static int
-comparenames (const void *a, const void *b)
+compare (const void *a, const void *b)
 {
-    return strcmp (F (*(const inst_t *)a)->name, F (*(const inst_t *)b)->name);
+    const instinfo_t *x = F (*(const inst_t *)a), *y = F (*(const inst_t *)b);
+    uint32_t from = x->decl ? N (D (x->decl)->node)->pos : 0;
+    uint32_t to = y->decl ? N (D (y->decl)->node)->pos : 0;
+
+    return from != to ? (from > to) - (from < to) : strcmp (x->name, y->name);
 }
 
-/* Divide the functions in ALL into units.  */
-void
-divide (const nums_t *all)
+/* Mark what the functions in LIST call outside of UNIT.  */
+static void
+sharecalls (const nums_t *list, uint32_t unit)
 {
-    map_t counts = { 0 }, units = { 0 };
-    uint32_t many = options.level > l_minimal ? manyfunctions : fewfunctions;
-
-    /* These are one text for people.  */
-    if (options.output == out_asm || options.output == out_llvm)
-        many = UINT32_MAX;
-
-    for (uint32_t i = 0; i < all->n; i++)
-        ++*mapat (&counts, homeof (all->at[i]) + 1);
-
-    for (uint32_t i = 0; i < all->n; i++)
+    for (uint32_t i = 0; i < list->n; i++)
     {
-        inst_t f = all->at[i];
-        uint32_t home = many == UINT32_MAX ? 0 : homeof (f),
-                 n = mapget (&counts, home + 1), parts = 1;
+        const mir_t *m = F (list->at[i])->mir;
 
-        /* A function stays in its part when others come and go.  */
-        while (n / parts > many)
-            parts *= 2;
-
-        uint64_t part = hashof (F (f)->name, strlen (F (f)->name), 7) % parts;
-        uint32_t *at = mapat (&units, (uint64_t)(home + 1) << 32 | part);
-
-        if (!*at)
+        for (uint32_t k = 0; k < m->order.n; k++)
         {
-            push (&w.jobs, (struct job){ 0 });
-            *at = w.jobs.n;
+            const block_t *b = m->blocks.at + m->order.at[k];
+
+            for (uint32_t j = 0; j < b->stmts.n; j++)
+            {
+                inst_t to = b->stmts.at[j].fn;
+
+                if (to && F (to)->unit != unit)
+                    F (to)->isshared = true;
+            }
         }
-
-        F (f)->unit = *at;
-        push (&w.jobs.at[*at - 1].own, f);
     }
-
-    /* The order must not depend on who is called first.  */
-    for (uint32_t i = 0; i < w.jobs.n; i++)
-        qsort (w.jobs.at[i].own.at, w.jobs.at[i].own.n, sizeof (inst_t),
-               comparenames);
-
-    free (counts.keys);
-    free (counts.values);
-    free (units.keys);
-    free (units.values);
 }
 
 /* Return whether function I is so small that other units get a copy.  */
@@ -151,7 +130,7 @@ issmall (inst_t i)
 #define mostcalls 3
 
 /* Find the small functions of other units that J calls.  */
-void
+static void
 lookaround (struct job *j)
 {
     map_t known = { 0 };
@@ -191,4 +170,57 @@ lookaround (struct job *j)
 
     free (known.keys);
     free (known.values);
+}
+
+/* Divide the functions in ALL into units.  Neighbors call one another most, so
+   they stay together.  A unit ends where the hash of a name says so, and not
+   after a number of functions: then one more function only changes its own unit,
+   and not all behind it.  */
+void
+divide (nums_t *all, const inst_t *roots, uint32_t n)
+{
+    uint32_t many = options.level > l_minimal ? manyfunctions : fewfunctions;
+    decl_t home = 0;
+
+    /* These are one text for people.  */
+    if (options.output == out_asm || options.output == out_llvm)
+        many = 0;
+
+    qsort (all->at, all->n, sizeof *all->at, compare);
+
+    for (uint32_t i = 0; i < all->n; i++)
+    {
+        inst_t f = all->at[i];
+        struct job *j = w.jobs.n ? w.jobs.at + w.jobs.n - 1 : NULL;
+        decl_t mod = homeof (f);
+        uint64_t hash = hashof (F (f)->name, strlen (F (f)->name), 7);
+
+        if (!j
+            || (many
+                && (mod != home || j->own.n >= many * 4
+                    || (j->own.n >= many / 4 && hash % many == 0))))
+        {
+            push (&w.jobs, (struct job){ 0 });
+            j = w.jobs.at + w.jobs.n - 1;
+        }
+
+        home = mod;
+        F (f)->unit = w.jobs.n;
+        push (&j->own, f);
+    }
+
+    for (uint32_t i = 0; i < n; i++)
+        F (roots[i])->isshared = true;
+
+    for (uint32_t i = 0; i < w.jobs.n; i++)
+    {
+        struct job *j = w.jobs.at + i;
+
+        /* The linker does this better if it optimizes all units.  */
+        if (options.level > l_minimal && !options.lto && w.jobs.n > 1)
+            lookaround (j);
+
+        sharecalls (&j->own, i + 1);
+        sharecalls (&j->seen, i + 1);
+    }
 }

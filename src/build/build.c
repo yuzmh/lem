@@ -91,10 +91,10 @@ build (const inst_t *roots, uint32_t n, const char *path,
         return true;
     }
 
+    divide (&all, roots, n);
+
     for (uint32_t i = 0; i < all.n; i++)
         keyof_ (all.at[i]);
-
-    divide (&all);
 
     bool isobject = options.output < out_asm;
     char *texts = isobject ? writetexts (&all) : NULL;
@@ -107,10 +107,6 @@ build (const inst_t *roots, uint32_t n, const char *path,
     for (uint32_t i = 0; i < w.jobs.n; i++)
     {
         struct job *j = w.jobs.at + i;
-
-        /* The linker does this better if it optimizes all units.  */
-        if (options.level > l_minimal && !options.lto)
-            lookaround (j);
 
         j->key = stamp;
         j->u = (unit_t){ .own = j->own.at,

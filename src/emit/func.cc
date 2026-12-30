@@ -82,6 +82,11 @@ define (emitter_t &e, inst_t i, bool isown)
 
     if (!isown)
         e.f->setLinkage (GlobalValue::AvailableExternallyLinkage);
+    else if (!insts.at[i].isshared)
+    {
+        e.f->setLinkage (GlobalValue::InternalLinkage);
+        e.f->setVisibility (GlobalValue::DefaultVisibility);
+    }
 
     BasicBlock *entry = BasicBlock::Create (e.c, "", e.f);
 

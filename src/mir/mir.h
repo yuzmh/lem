@@ -218,6 +218,7 @@ struct inst
     uint8_t effects;
     bool isextern, isinline;
     bool isused;    /* It runs in the program, and not only in lem.  */
+    bool isshared;  /* Other units call it.  */
     uint64_t lends; /* The parameters that the result may point into.  */
     uint32_t unit;
     lemkey_t key;

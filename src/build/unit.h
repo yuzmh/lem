@@ -44,10 +44,7 @@ void startllvm (void);
 void *work (void *data);
 
 /* Divide the functions in ALL into units.  */
-void divide (const nums_t *all);
-
-/* Find the small functions of other units that J calls.  */
-void lookaround (struct job *j);
+void divide (nums_t *all, const inst_t *roots, uint32_t n);
 
 /* Make an object file with the texts of all checks in ALL, and return its
    path.  */

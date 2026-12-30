@@ -127,6 +127,7 @@ keyof_ (inst_t i)
     struct keying x = { k, m };
 
     keyhead (k, i);
+    keynum (k, f->isshared);
 
     for (uint32_t l = 0; l < m->locals.n; l++)
     {
