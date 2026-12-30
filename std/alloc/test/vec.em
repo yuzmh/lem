@@ -1,122 +1,173 @@
 use alloc::{list, Vec};
-use counted::Counted;
+use drops::{counted, Counted};
+use core::iter;
 
 #[test]
-fn a_new_one_has_no_memory() {
-    let v = Vec::<u32>::new();
+fn grows_and_shrinks() {
+    let mut v = Vec::<u32>::new();
 
-    assert!(v.isempty() && v.capacity() == 0);
-}
+    assert!(v.is_empty() && v.capacity() == 0);
 
-#[test]
-fn grows_and_keeps_all() {
-    let mut v = Vec::<u64>::new();
-
-    for i in 0u64..1000 {
-        v.push(i * i);
+    for i in 0..1000 {
+        v.push(i);
     }
 
     same!(v.len(), 1000);
-    same!(v[999], 998001);
-    same!(v.pop(), Some(998001));
+    assert!(v.capacity() >= 1000 && v[999] == 999);
+
+    for i in 0..995 {
+        v.pop();
+    }
+
     v.shrink();
-    same!(v.capacity(), 999);
+    same!(v.capacity(), 5);
+    assert!(*v == [0, 1, 2, 3, 4]);
+    v.clear();
+    v.shrink();
+    assert!(v.pop() == None && v.capacity() == 0);
 }
 
 #[test]
-fn puts_and_takes_in_the_middle() {
-    let mut v = list!(1, 2, 4);
+fn made_from_values() {
+    let squares = Vec::from(iter::map(0..4, |x| x * x));
+    let mut room = Vec::<u8>::with(100);
 
-    v.insert(2, 3);
+    assert!(*squares == [0, 1, 4, 9] && room.capacity() == 100 && room.is_empty());
+    room.reserve(200);
+    assert!(room.capacity() >= 200);
+    assert!(*list!(7) == [7]);
+}
+
+#[test]
+fn inside() {
+    let mut v = list!(1, 3, 4);
+
+    v.insert(1, 2);
+    v.insert(4, 5);
     v.insert(0, 0);
-    same!(v, list!(0, 1, 2, 3, 4));
-    same!(v.remove(1), 1);
-    same!(v.swapremove(0), 0);
-    same!(v, list!(4, 2, 3));
+    assert!(*v == [0, 1, 2, 3, 4, 5]);
+    same!(v.remove(0), 0);
+    same!(v.remove(4), 5);
+    same!(v.swap_remove(0), 1);
+    assert!(*v == [4, 2, 3]);
+    same!(v.swap_remove(2), 3);
+    v.retain(|x| *x % 2 == 0);
+    assert!(*v == [4, 2]);
+    v.extend(&[8, 6]);
+    assert!(*v == [4, 2, 8, 6]);
 }
 
 #[test]
-fn keeps_what_fits() {
-    let mut v = Vec::from(0..10);
-
-    v.retain(|x| *x % 3 == 0);
-    same!(v, list!(0, 3, 6, 9));
-}
-
-#[test]
-fn changes_in_place() {
+fn all_that_slices_can_do() {
     let mut v = list!(3, 1, 2);
+    let mut sum = 0;
 
-    v[0] += 4;
-    core::sort::sort(v.allmut());
-    same!(v, list!(1, 2, 7));
-    v.extend(&[8, 9]);
-    same!(v.len(), 5);
+    v.sort();
+
+    for x in &v {
+        sum += *x;
+    }
+
+    for x in &mut v {
+        *x *= 10;
+    }
+
+    v[0] = 11;
+    assert!(sum == 6 && *v == [11, 20, 30] && v.contains(&20) && v.search(&30) == Ok(2));
+    same!(v.first(), Some(&11));
+    assert!(v[1..] == [20, 30]);
 }
 
 #[test]
-fn every_value_ends_once() {
-    let mut n = 0;
+fn compared_and_copied() {
+    let a = list!(1, 2);
+    let b = a.clone();
+
+    assert!(a == b && a < list!(2) && a > list!(1));
+    same!(a.hash(0), b.hash(0));
+    same!(Vec::<u8>::default().len(), 0);
+}
+
+#[test]
+fn values_end_once() {
+    let mut n = 0u32;
+    let count = &mut n as *mut u32;
 
     {
         let mut v = Vec::<Counted>::new();
 
-        for _ in 0..10 {
-            v.push(Counted::new(&mut n));
+        for i in 0..10 {
+            v.push(counted(count, i));
         }
 
-        v.remove(3);
-        same!(n, 1);
-        v.truncate(7);
-        same!(n, 3);
+        v.truncate(8);
+        same!(n, 2);
+        let gone = v.remove(0);
+        v.retain(|x| x.id < 5);
+        same!(n, 5);
+        same!(v.len(), 4);
     }
 
     same!(n, 10);
 }
 
 #[test]
-fn moves_values_out() {
-    let mut n = 0;
+fn values_move_out() {
+    let mut n = 0u32;
+    let count = &mut n as *mut u32;
 
     {
-        let mut v = Vec::<Counted>::new();
+        let v = list!(counted(count, 1), counted(count, 2), counted(count, 3));
+        let mut all = v.each();
+        let first = all.next().get();
 
-        for _ in 0..5 {
-            v.push(Counted::new(&mut n));
-        }
-
-        for _ in v.each() {
-            break;
-        }
+        same!(first.id, 1);
     }
 
-    same!(n, 5);
-    same!(core::iter::sum(list!(1, 2, 3).each()), 6);
+    same!(n, 3);
 }
 
 #[test]
-fn values_without_a_size() {
+fn values_without_size() {
     let mut v = Vec::<()>::new();
 
-    for _ in 0..100 {
+    for i in 0..100 {
         v.push(());
     }
 
     same!(v.len(), 100);
+    assert!(v.pop().is_some());
+    v.clear();
+    assert!(v.is_empty());
+}
+
+#[align(64)]
+struct Line {
+    x: u8,
 }
 
 #[test]
-fn a_list_of_lists() {
-    let v = list!(list!(1, 2), Vec::new(), list!(3));
-    let w = v.clone();
+fn large_alignments() {
+    let mut v = list!(Line { x: 0 });
 
-    same!(v, w);
-    assert!(v > list!(list!(1, 2)));
+    for i in 1..50 {
+        v.push(Line { x: i });
+        same!(&v[0] as *const Line as usize % 64, 0);
+    }
+
+    for i in 0..50 {
+        same!(v[i].x, i as u8);
+    }
 }
 
 #[test(panic)]
-fn an_index_behind_the_end() {
-    let v = list!(1, 2);
+fn past_the_end() {
+    let v = list!(1);
 
-    v[2];
+    v[1];
+}
+
+#[test(panic)]
+fn too_large() {
+    Vec::<u64>::with(!0usize / 2);
 }

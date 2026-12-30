@@ -26,10 +26,21 @@ impl Default for [T; N] {
     }
 }
 
-impl Default for scalar {
+impl Default for int {
     const fn default() -> Self {
-        #[unsafe(mem)]
-        zero::<Self>()
+        0
+    }
+}
+
+impl Default for float {
+    const fn default() -> Self {
+        0.0
+    }
+}
+
+impl Default for bool {
+    const fn default() -> Self {
+        false
     }
 }
 

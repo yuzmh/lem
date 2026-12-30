@@ -10,9 +10,12 @@ cask](core.md) and needs no line in `cask.lem`: a program has it as soon as it n
 | `Box<T>`  | one value on the heap                                      |
 | `Rc<T>`   | a value with several owners                                |
 | `Arena`   | many values that end together                              |
-| `Bump<N>` | an allocator from `N` bytes, for programs without a system |
+| `Heap<N>` | an allocator over `N` bytes, for programs without a system |
 
 Each gives its memory back when it ends. If there is no memory left, the program ends.
+
+`Box`, `Rc`, `Vec` and `String` stand for what is in them: fields and functions of the value are
+there, and a `&Vec<T>` is a `&[T]` where one is wanted.
 
 ## Lists
 
@@ -21,19 +24,20 @@ use alloc::{list, Vec};
 
 #[test]
 fn lists() {
-    let mut v = list!(1u32, 2, 3);
+    let mut v = list!(3u32, 1, 2);
 
     v.push(4);
     v.extend(&[5, 6]);
+    v.sort();
     v[0] = 10;
     v.retain(|x| *x % 2 == 0);
 
-    assert!(*v.all() == [10, 2, 4, 6]);
+    assert!(*v == [10, 2, 4, 6] && v.contains(&4));
     same!(v.pop(), Some(6));
 
     let mut sum = 0;
 
-    for x in v.all() {
+    for x in &v {
         sum += *x;
     }
 
@@ -46,7 +50,7 @@ fn made() {
     let squares = Vec::from(core::iter::map(0..4, |x| x * x));
 
     empty.reserve(100);
-    assert!(empty.isempty() && *squares.all() == [0, 1, 4, 9]);
+    assert!(empty.is_empty() && *squares == [0, 1, 4, 9]);
 }
 ```
 
@@ -54,14 +58,12 @@ fn made() {
 | ------------- | ----------------------------------------------------------------------------------------------------- |
 | makes one     | `Vec::<T>::new()`, `Vec::with(n)` with room for `n`, `Vec::of([a, b])`, `Vec::from(g)`, `list!(a, b)` |
 | adds          | `push insert extend`                                                                                  |
-| removes       | `pop remove swapremove truncate clear retain`                                                         |
-| asks          | `len isempty capacity`                                                                                |
-| elements      | `v[i]`, `all()` as a `&[T]`, `allmut()` as a `&mut [T]`, `each()` which gives them away               |
-| memory        | `reserve shrink`                                                                                      |
+| removes       | `pop remove swap_remove truncate clear retain`                                                        |
+| gives away    | `each()`, a generator of the elements                                                                 |
+| memory        | `capacity reserve shrink`                                                                             |
 
-All that works for slices works for `v.all()`, such as `core::sort::sort(v.allmut())`. A list of
-references needs nothing special: `v` borrows [what it
-holds](ownership.md#references-in-containers).
+All that [slices](core.md#slices) can do, a list can do. A list of references needs nothing special:
+`v` borrows [what it holds](ownership.md#references-in-containers).
 
 ## Texts
 
@@ -72,18 +74,19 @@ use alloc::{format, String};
 fn texts() {
     let mut s = String::from("a");
 
-    s.add(" text");
+    s += " text";
     s.push('!');
     writeln!(&mut s, 1 + 1);
-    same!(s.text(), "a text!2\n");
+    assert!(*s == *"a text!2\n" && s.trim().ends_with("2"));
 
     let t = format!("n = ", 5, ", ", true);
 
-    assert!(t.text() == "n = 5, true" && t.len() == 11);
+    assert!(*t == *"n = 5, true" && t.len() == 11);
 }
 ```
 
-`text()` is the `&str` in it, with all [functions of texts](core.md#texts-and-numbers).
+`*s` is the `str` in it, and all [functions of texts](core.md#texts-and-numbers) work on `s`. There
+are also `push`, which adds one character, `truncate` and `clear`.
 
 ## One value
 
@@ -101,7 +104,7 @@ impl Tree {
     fn sum(&self) -> u32 {
         match self {
             Leaf(n) => *n,
-            Node(a, b) => a.get().sum() + b.get().sum(),
+            Node(a, b) => a.sum() + b.sum(),
         }
     }
 }
@@ -114,7 +117,7 @@ fn trees() {
 }
 ```
 
-`get()` and `getmut()` borrow the value, and `into()` takes it out.
+`*b` is the value, and `into()` takes it out.
 
 ## Several owners
 
@@ -128,10 +131,10 @@ fn shared() {
     let mut a = Rc::new(5u32);
     let b = a.clone();
 
-    assert!(*b.get() == 5 && a.owners() == 2);
+    assert!(*b == 5 && a.owners() == 2 && a.is_same(&b));
 
     // Nobody changes what others see.
-    assert!(a.getmut() == None);
+    assert!(a.get_mut().is_none());
 }
 ```
 
@@ -175,17 +178,20 @@ fn chain() {
 again with the same memory, and is an error while something from the arena is still used. The values
 are not dropped, so give an arena nothing that has to be.
 
+`Arena::with(&a)` takes its memory from the allocator `a`. The compiler does not follow this, so it
+needs `#[unsafe(mem)]`: keep `a` alive for as long as the arena.
+
 ## Your own allocator
 
-All memory of these types comes from one `static` with `#[global]`. In `alloc` it calls `malloc` of
-the library for C. A program can have its own, which replaces that one everywhere, also in the casks
-that it uses:
+All memory of these types comes from one `static` with `#[global]`. With a library for C it is
+`Libc`, which calls `malloc`. A program can have its own, which replaces that one everywhere, also
+in the casks that it uses:
 
 ```rust
-use alloc::{heap, list, Alloc};
+use alloc::{heap, list, Alloc, Libc};
 
 struct Counting {
-    inner: heap::System,
+    inner: Libc,
     now: atomic<usize>,
 }
 
@@ -196,8 +202,7 @@ impl Alloc for Counting {
     }
 
     fn resize(&self, at: *mut u8, old: usize, new: usize, align: usize) -> *mut u8 {
-        self.now.add(new -% old);
-        self.inner.resize(at, old, new, align)
+        heap::moved(self, at, old, new, align)
     }
 
     fn free(&self, at: *mut u8, size: usize, align: usize) {
@@ -208,7 +213,7 @@ impl Alloc for Counting {
 
 #[global]
 static COUNTING: Counting = Counting {
-    inner: heap::System {},
+    inner: Libc {},
     now: atomic::new(0),
 };
 
@@ -227,12 +232,18 @@ fn counted() {
 - Only the program chooses the allocator. A library that has its own `#[global]` would decide for
   all, so this is an error.
 
-Without a library for C, as on a microcontroller, there is no default. `Bump<N>` gives memory from a
-static:
+## Without a library for C
+
+In WebAssembly and on a microcontroller, memory comes from a `Heap`, a static region of the program:
+1 MiB in WebAssembly, and 64 KiB elsewhere. It only takes space if the program allocates. A program
+chooses another size like any other allocator:
 
 ```text
 #[global]
-static MEMORY: Bump<16384> = Bump::new();
+static MEMORY: Heap<4096> = Heap::new();
 ```
 
-It only takes back the last piece, so it suits programs that ask once and keep what they have.
+A `Heap` hands out blocks whose size is a power of two, from 16 bytes on, and keeps a list of the
+free ones for each size. It aligns to at most 4096. Free blocks are not joined again, so a program
+that asks for ever larger ones needs room to spare. `left()` tells how much of the region no block
+has been made of. On `thumbv6m`, which has no compare and swap, do not allocate in an interrupt.

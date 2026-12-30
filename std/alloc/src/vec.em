@@ -1,4 +1,4 @@
-// A list that grows.
+// A list that grows. It derefs to a slice, so all that slices can do works on it.
 
 use core::{fmt::Write, ptr};
 
@@ -49,31 +49,13 @@ impl Vec<T> {
         v
     }
 
-    pub const fn len(&self) -> usize {
-        self.len
-    }
-
     // How many values fit before the list needs more memory.
     pub const fn capacity(&self) -> usize {
         self.cap
     }
 
-    pub const fn isempty(&self) -> bool {
-        self.len == 0
-    }
-
-    // The values as a slice.
-    pub fn all(&self) -> &[T] {
-        #[unsafe(mem)]
-        slice_of(self.at, self.len)
-    }
-
-    pub fn allmut(&mut self) -> &mut [T] {
-        #[unsafe(mem)]
-        slice_mut(self.at, self.len)
-    }
-
     // Makes room for `more` values behind those that are there.
+    #[inline]
     pub fn reserve(&mut self, more: usize) {
         if more > self.cap - self.len {
             self.grow(more);
@@ -84,16 +66,16 @@ impl Vec<T> {
     #[noinline]
     fn grow(&mut self, more: usize) {
         // Twice the room each time, so that a `push` costs the same on average.
-        self.setcap((self.len + more).max(self.cap * 2).max(4));
+        self.set_capacity((self.len + more).max(self.cap.saturating_mul(2)).max(4));
     }
 
     // Gives back the memory that no value needs.
     pub fn shrink(&mut self) {
-        self.setcap(self.len);
+        self.set_capacity(self.len);
     }
 
     #[pre(cap >= self.len)]
-    fn setcap(&mut self, cap: usize) {
+    fn set_capacity(&mut self, cap: usize) {
         self.at = #[unsafe(mem)] heap::resize(self.at, self.cap, cap);
         self.cap = cap;
     }
@@ -110,6 +92,7 @@ impl Vec<T> {
     }
 
     // Takes the last value.
+    #[inline]
     pub fn pop(&mut self) -> Option<T> {
         if self.len == 0 {
             return None;
@@ -153,7 +136,7 @@ impl Vec<T> {
 
     // Takes the value at `at`, and puts the last one there. This is faster than `remove`.
     #[pre(at < self.len)]
-    pub fn swapremove(&mut self, at: usize) -> T {
+    pub fn swap_remove(&mut self, at: usize) -> T {
         self.len -= 1;
 
         #[unsafe(mem)]
@@ -253,9 +236,25 @@ impl Drop for Each<T> {
     fn drop(&mut self) {
         #[unsafe(mem)]
         {
-            ptr::dropall(self.all.at(self.next), self.end - self.next);
+            ptr::drop_all(self.all.at(self.next), self.end - self.next);
             heap::give(self.all, self.cap);
         }
+    }
+}
+
+impl Deref for Vec<T> {
+    #[inline]
+    fn deref(&self) -> &[T] {
+        #[unsafe(mem)]
+        slice_of(self.at, self.len)
+    }
+}
+
+impl DerefMut for Vec<T> {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut [T] {
+        #[unsafe(mem)]
+        slice_mut(self.at, self.len)
     }
 }
 
@@ -263,21 +262,9 @@ impl Drop for Vec<T> {
     fn drop(&mut self) {
         #[unsafe(mem)]
         {
-            ptr::dropall(self.at, self.len);
+            ptr::drop_all(self.at, self.len);
             heap::give(self.at, self.cap);
         }
-    }
-}
-
-impl Index for Vec<T> {
-    fn index(&self, at: usize) -> &T {
-        &self.all()[at]
-    }
-}
-
-impl IndexMut for Vec<T> {
-    fn indexmut(&mut self, at: usize) -> &mut T {
-        &mut self.allmut()[at]
     }
 }
 
@@ -285,7 +272,7 @@ impl Clone for Vec<T> {
     fn clone(&self) -> Self {
         let mut v = Self::with(self.len);
 
-        v.extend(self.all());
+        v.extend(self);
         v
     }
 }
@@ -298,25 +285,25 @@ impl Default for Vec<T> {
 
 impl Equal for Vec<T> {
     fn equal(&self, other: &Self) -> bool {
-        *self.all() == *other.all()
+        **self == **other
     }
 }
 
 impl Order for Vec<T> {
     fn order(&self, other: &Self) -> Ordering {
-        *self.all() <=> *other.all()
+        **self <=> **other
     }
 }
 
 impl Hash for Vec<T> {
     fn hash(&self, seed: u64) -> u64 {
-        self.all().hash(seed)
+        (**self).hash(seed)
     }
 }
 
 impl Debug for Vec<T> {
     fn debug<W: Write>(&self, to: &mut W) {
-        self.all().debug(to);
+        (**self).debug(to);
     }
 }
 

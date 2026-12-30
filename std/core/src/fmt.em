@@ -1,6 +1,7 @@
 // Texts for people: where they go, and how values write themselves.
 
 use derive::names;
+use mem::bits;
 
 // Where texts go.
 pub trait Write {
@@ -84,7 +85,7 @@ impl Buffer<N> {
         }
     }
 
-    pub const fn iscut(&self) -> bool {
+    pub const fn is_cut(&self) -> bool {
         self.cut
     }
 
@@ -122,7 +123,8 @@ impl Debug for bool {
 
 impl Debug for int {
     fn debug<W: Write>(&self, to: &mut W) {
-        let n = bits(*self);
+        // Below zero, the sign fills all 64 bits.
+        let n = *self as u64;
 
         if *self < 0 {
             to.write("-".bytes());
@@ -141,11 +143,14 @@ impl Debug for u128 {
 
 impl Debug for i128 {
     fn debug<W: Write>(&self, to: &mut W) {
+        let n = *self as u128;
+
         if *self < 0 {
             to.write("-".bytes());
+            wide(to, 0 -% n);
+        } else {
+            wide(to, n);
         }
-
-        wide(to, self.unsignedabs());
     }
 }
 
@@ -154,7 +159,7 @@ impl Debug for f32 {
     fn debug<W: Write>(&self, to: &mut W) {
         let x = bits::<u32>(*self);
         let mut text = [0u8; 32];
-        let n = shortest::text(
+        let n = shortest::write(
             x as u64 & 0x7fffff,
             x >> 23 & 0xff,
             x >> 31 != 0,
@@ -171,7 +176,7 @@ impl Debug for f64 {
         let x = bits::<u64>(*self);
         let mut text = [0u8; 32];
         let exponent = (x >> 52) as u32 & 0x7ff;
-        let n = shortest::text(x & 0xfffffffffffff, exponent, x >> 63 != 0, 52, &mut text);
+        let n = shortest::write(x & 0xfffffffffffff, exponent, x >> 63 != 0, 52, &mut text);
 
         to.write(&text[..n]);
     }
@@ -204,16 +209,16 @@ impl Debug for scalar {
 
 impl Debug for list {
     fn debug<W: Write>(&self, to: &mut W) {
-        let mut isfirst = true;
+        let mut is_first = true;
 
         to.write("[".bytes());
 
         for x in self {
-            if !isfirst {
+            if !is_first {
                 to.write(", ".bytes());
             }
 
-            isfirst = false;
+            is_first = false;
             x.debug(to);
         }
 
@@ -287,19 +292,19 @@ fn wide<W: Write>(to: &mut W, n: u128) {
 }
 
 // Returns the code that writes `name { a: 1, b: 2 }`, `name(1, 2)` or `name`.
-const fn shown(x: Item, isself: bool) -> Expr {
+const fn shown(x: Item, is_self: bool) -> Expr {
     let mut all = quote { to.write(${text(x.name())}.bytes()) };
-    let isplain = x.count() > 0 && x.field(0).name() == "0";
+    let is_plain = x.count() > 0 && x.field(0).name() == "0";
 
     for i in 0..x.count() {
         let f = x.field(i);
         let name = f.name();
-        let value = if isself {
+        let value = if is_self {
             quote { self.${ident(name)} }
         } else {
             ident("a", i)
         };
-        let before = if isplain {
+        let before = if is_plain {
             if i == 0 {
                 "("
             } else {
@@ -318,7 +323,7 @@ const fn shown(x: Item, isself: bool) -> Expr {
             }
         };
 
-        if !isplain {
+        if !is_plain {
             all = quote {
                 {
                     $all;
@@ -340,7 +345,7 @@ const fn shown(x: Item, isself: bool) -> Expr {
         all = quote {
             {
                 $all;
-                to.write(${text(if isplain { ")" } else { " }" })}.bytes())
+                to.write(${text(if is_plain { ")" } else { " }" })}.bytes())
             }
         };
     }

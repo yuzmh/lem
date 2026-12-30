@@ -1,6 +1,7 @@
 // How two values compare.
 
 use derive::names;
+use mem::tag;
 
 // The result of `<=>`. The first variant is for less, and the last for greater.
 #[bare]
@@ -30,6 +31,7 @@ impl Ordering {
     }
 }
 
+// `==` and `!=`.
 #[op(eq)]
 pub trait Equal {
     fn equal(&self, other: &Self) -> bool;
@@ -115,16 +117,6 @@ pub const fn max<T>(a: T, b: T) -> T {
     }
 }
 
-pub const fn clamp<T>(x: T, low: T, high: T) -> T {
-    if x < low {
-        low
-    } else if x > high {
-        high
-    } else {
-        x
-    }
-}
-
 pub macro Equal(item: Item) -> Items {
     let mut arms = quote {};
     let mut all = quote { true };
@@ -181,8 +173,7 @@ pub macro Order(item: Item) -> Items {
 
     // The last field is the inner one, so that the first one counts most.
     for j in 0..item.count() {
-        let i = item.count() - 1 - j;
-        let x = item.field(i);
+        let x = item.field(item.count() - 1 - j);
         let name = ident(x.name());
 
         if !item.isenum() {

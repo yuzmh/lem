@@ -5,7 +5,7 @@ use fmt::decimal;
 
 // Writes the float with these parts to `to`, and returns how many bytes that takes. `bits` is
 // the size of the fraction, 23 for `f32` and 52 for `f64`.
-pub fn text(fraction: u64, exponent: u32, minus: bool, bits: u32, to: &mut [u8; 32]) -> usize {
+pub fn write(fraction: u64, exponent: u32, minus: bool, bits: u32, to: &mut [u8; 32]) -> usize {
     let top = if bits == 23 { 0xffu32 } else { 0x7ff };
     let mut n = 0usize;
 
@@ -150,20 +150,20 @@ fn shortest(fraction: u64, exponent: u32, bits: u32) -> (u64, i32) {
     if s >= 10 {
         let below = s / 10 *% 10;
         let above = below +% 10;
-        let lowin = vbl <= below << 2;
-        let highin = (above << 2) +% out <= vbr;
+        let low_in = vbl <= below << 2;
+        let high_in = (above << 2) +% out <= vbr;
 
-        if lowin != highin {
-            return (if lowin { below } else { above }, k as i32);
+        if low_in != high_in {
+            return (if low_in { below } else { above }, k as i32);
         }
     }
 
     let t = s +% 1;
-    let lowin = vbl <= s << 2;
-    let highin = (t << 2) +% out <= vbr;
+    let low_in = vbl <= s << 2;
+    let high_in = (t << 2) +% out <= vbr;
 
-    if lowin != highin {
-        return (if lowin { s } else { t }, k as i32);
+    if low_in != high_in {
+        return (if low_in { s } else { t }, k as i32);
     }
 
     // Both are: take the closer one, and the even one in the middle.
@@ -173,35 +173,81 @@ fn shortest(fraction: u64, exponent: u32, bits: u32) -> (u64, i32) {
     (if takes { s } else { t }, k as i32)
 }
 
+// The high and the low half of a product of 128 bits.
+#[when(word == "64")]
+#[inline]
+pub fn product(a: u64, b: u64) -> (u64, u64) {
+    let p = (a as u128) *% (b as u128);
+
+    ((p >> 64) as u64, p as u64)
+}
+
+// The same by halves, where 128 bits would need a library. In a function of its own, LLVM does
+// not see that it could be one product of 128 bits.
+#[when(word == "32")]
+#[noinline]
+pub fn product(a: u64, b: u64) -> (u64, u64) {
+    let (a1, a0) = (a >> 32, a & 0xffffffff);
+    let (b1, b0) = (b >> 32, b & 0xffffffff);
+    let low = a0 *% b0;
+    let mid = a1 *% b0 +% (low >> 32);
+    let other = a0 *% b1 +% (mid & 0xffffffff);
+
+    (
+        a1 *% b1 +% (mid >> 32) +% (other >> 32),
+        other << 32 | low & 0xffffffff,
+    )
+}
+
 // The product of `g`, which is `high << 63 | low`, and `x`, without its last 127 bits. The last
 // bit of the result tells whether something was lost.
 fn scaled(high: u64, low: u64, x: u64) -> u64 {
     let mask = 0x7fffffffffffffffu64;
-    let x1 = ((low as u128) *% (x as u128) >> 64) as u64;
-    let y = (high as u128) *% (x as u128);
-    let z = (y as u64 >> 1) +% x1;
-    let all = (y >> 64) as u64 +% (z >> 63);
+    let (x1, _) = product(low, x);
+    let (y1, y0) = product(high, x);
+    let z = (y0 >> 1) +% x1;
+    let all = y1 +% (z >> 63);
 
     all | ((z & mask) +% mask) >> 63
 }
 
 // The first 126 bits of `10^e`, plus 1, in two parts of 63 bits.
-fn power(e: i64) -> (u64, u64) {
-    let n = (e +% 297) as usize;
+pub fn power(e: i64) -> (u64, u64) {
+    let n = (e +% 351) as usize;
     let i = n / 27;
-    let five = FIVES[n % 27] as u128;
-    let low = (BASELOW[i] as u128) *% five;
-    let high = (BASEHIGH[i] as u128) *% five +% (low >> 64);
-    let shift = (66 -% high.leadingzeros()) & 63;
-    let g = high << (64 - shift & 127) | (low as u64 >> shift) as u128;
-    let exact = g +% 1 +% (EXTRA[n / 64] >> (n % 64) as u32 & 1) as u128;
+    let five = FIVES[n % 27];
 
-    ((exact >> 63) as u64, exact as u64 & 0x7fffffffffffffff)
+    // The product of both halves of the base has three words: `a1`, `a0` and `low`.
+    let (carry, low) = product(BASELOW[i], five);
+    let (mut a1, mut a0) = product(BASEHIGH[i], five);
+
+    a0 = a0 +% carry;
+
+    if a0 < carry {
+        a1 = a1 +% 1;
+    }
+
+    // Its first 126 bits. The shift is from 2 to 62.
+    let zeros = if a1 != 0 {
+        a1.leading_zeros()
+    } else {
+        64 +% a0.leading_zeros()
+    };
+    let shift = (66 -% zeros) & 63;
+    let up = (64 -% shift) & 63;
+    let g1 = a1 << up | a0 >> shift;
+    let g0 = a0 << up | low >> shift;
+    let exact = g0 +% 1 +% (EXTRA[n / 64] >> (n % 64) as u32 & 1);
+    let top = if exact < g0 { g1 +% 1 } else { g1 };
+
+    (top << 1 | exact >> 63, exact & 0x7fffffffffffffff)
 }
 
-// 10^e is BASE[(e + 297) / 27] * 5^((e + 297) % 27), up to a factor of two. EXTRA has the
-// bits by which this product is too small.
-static BASEHIGH: [u64; 24] = [
+// 10^e is BASE[(e + 351) / 27] * 5^((e + 351) % 27), up to a factor of two, for e from -351 to
+// 350. EXTRA has the bits by which this product is too small.
+static BASEHIGH: [u64; 26] = [
+    0x8049a4ac0c5811ae,
+    0xcf42894a5dce35ea,
     0xa76c582338ed2621,
     0x873e4f75e2224e68,
     0xda7f5bf590966848,
@@ -227,7 +273,9 @@ static BASEHIGH: [u64; 24] = [
     0xc3b8358109e84f07,
     0x9e19db92b4e31ba9,
 ];
-static BASELOW: [u64; 24] = [
+static BASELOW: [u64; 26] = [
+    0x205b896d777d6278,
+    0x52064cac828675b9,
     0xaf2af2b80af6f24e,
     0x5a7744a6e804a291,
     0xaf39a475506a899e,
@@ -282,15 +330,16 @@ static FIVES: [u64; 27] = [
     0x422ca8b0a00a425,
     0x14adf4b7320334b9,
 ];
-static EXTRA: [u64; 10] = [
-    0x2036229c00100000,
-    0x04084027a48c8201,
-    0x0000000200040400,
-    0x0990000240848212,
-    0x000001240c693041,
-    0x5800000000000000,
-    0x110400ca060d5061,
-    0x4130810000000050,
-    0x0000000008000001,
-    0x0000000000000000,
+static EXTRA: [u64; 11] = [
+    0x0012204000405094,
+    0x80480d88a7000400,
+    0x0001021009e92320,
+    0x8480000000800101,
+    0x1042640000902120,
+    0x0000000049031a4c,
+    0x1856000000000000,
+    0x1404410032818354,
+    0x00504c2040000000,
+    0x0000000000020000,
+    0x00c8600000000000,
 ];

@@ -1,30 +1,50 @@
 use alloc::{format, String};
 
 #[test]
-fn grows_by_texts_and_characters() {
-    let mut s = String::from("lime");
+fn grows() {
+    let mut s = String::new();
 
-    s.push('s');
-    s.add(" and ");
-    s.push(0x1f34b);
-    same!(s.text(), "limes and \u{1f34b}");
-    s.truncate(5);
-    same!(s, String::from("limes"));
+    s += "h";
+    s.push(0xe9);
+    s.push('!');
+    writeln!(&mut s, 1 + 1);
+
+    assert!(*s == *"h\u{e9}!2\n" && s.len() == 6);
+    s.truncate(1);
+    assert!(*s == *"h");
+    s.clear();
+    assert!(s.is_empty());
 }
 
 #[test]
-fn formats_all_that_has_debug() {
-    same!(format!("a = ", 1, ", b = ", [2.5, 3.0]).text(), "a = 1, b = [2.5, 3]");
+fn all_that_texts_can_do() {
+    let s = String::from("  key = value ");
+
+    same!(s.trim(), "key = value");
+    same!(s.trim().split_once(" = ").get().1, "value");
+    assert!(s.contains("key") && s.bytes().len() == 14);
 }
 
 #[test]
-fn compares_like_its_text() {
-    assert!(String::from("a") < String::from("b"));
-    same!(String::from("x").hash(1), "x".hash(1));
+fn compared_and_copied() {
+    let a = String::from("a");
+    let b = a.clone();
+
+    assert!(a == b && a < String::from("b"));
+    same!(a.hash(1), b.hash(1));
+    assert!(String::default().is_empty() && String::with(10).is_empty());
+}
+
+#[test]
+fn formatted() {
+    let s = format!("n = ", 5, ", ", true);
+
+    assert!(*s == *"n = 5, true");
+    same!(*format!(), *"");
 }
 
 #[test(panic)]
-fn cannot_be_cut_in_a_character() {
+fn cut_inside_a_character() {
     let mut s = String::from("\u{e9}");
 
     s.truncate(1);

@@ -11,15 +11,15 @@ pub enum Result<T, E> {
 }
 
 impl Result<T, E> {
-    pub const fn isok(&self) -> bool {
+    pub const fn is_ok(&self) -> bool {
         match *self {
             Ok(_) => true,
             Err(_) => false,
         }
     }
 
-    pub const fn iserr(&self) -> bool {
-        !self.isok()
+    pub const fn is_err(&self) -> bool {
+        !self.is_ok()
     }
 
     // Returns the value, or ends the program if there is none.
@@ -31,7 +31,7 @@ impl Result<T, E> {
     }
 
     // The same, but says `why` and what was wrong first.
-    #[when(os != "none")]
+    #[when(libc)]
     pub fn expect(self, why: &str) -> T {
         match self {
             Ok(x) => x,
@@ -43,7 +43,7 @@ impl Result<T, E> {
     }
 
     // Returns what is wrong, or ends the program if nothing is.
-    pub const fn geterr(self) -> E {
+    pub const fn get_err(self) -> E {
         match self {
             Ok(_) => panic!(),
             Err(e) => e,
@@ -57,14 +57,14 @@ impl Result<T, E> {
         }
     }
 
-    pub fn orelse<F: fn(E) -> T>(self, other: F) -> T {
+    pub fn or_else<F: fn(E) -> T>(self, other: F) -> T {
         match self {
             Ok(x) => x,
             Err(e) => other(e),
         }
     }
 
-    pub fn ordefault(self) -> T {
+    pub fn or_default(self) -> T {
         match self {
             Ok(x) => x,
             Err(_) => T::default(),
@@ -78,28 +78,28 @@ impl Result<T, E> {
         }
     }
 
-    pub fn maperr<G, F: fn(E) -> G>(self, f: F) -> Result<T, G> {
+    pub fn map_err<G, F: fn(E) -> G>(self, f: F) -> Result<T, G> {
         match self {
             Ok(x) => Ok(x),
             Err(e) => Err(f(e)),
         }
     }
 
-    pub fn andthen<U, F: fn(T) -> Result<U, E>>(self, f: F) -> Result<U, E> {
+    pub fn and_then<U, F: fn(T) -> Result<U, E>>(self, f: F) -> Result<U, E> {
         match self {
             Ok(x) => f(x),
             Err(e) => Err(e),
         }
     }
 
-    pub const fn asref(&self) -> Result<&T, &E> {
+    pub const fn as_ref(&self) -> Result<&T, &E> {
         match self {
             Ok(x) => Ok(x),
             Err(e) => Err(e),
         }
     }
 
-    pub const fn asmut(&mut self) -> Result<&mut T, &mut E> {
+    pub const fn as_mut(&mut self) -> Result<&mut T, &mut E> {
         match self {
             Ok(x) => Ok(x),
             Err(e) => Err(e),

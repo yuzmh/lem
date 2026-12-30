@@ -1,45 +1,82 @@
-// Many values that end together. Each only costs a few instructions.
+// Many values that end together. Each costs a few instructions, and all go back at once.
 
-use core::{mem::alignup, ptr};
+use core::{mem::align_up, ptr};
+use heap::{nowhere, GLOBAL};
 
-// The first block is this large, and each next one twice as large as the one before.
+// The first chunk is this large, and each next one twice as large as the one before.
 const FIRST: usize = 4096;
 
-struct Block {
-    before: *mut Block,
+struct Chunk {
+    before: *mut Chunk,
     size: usize,
 }
 
+// The allocator is kept as its address and what calls it. A reference in a field would let the
+// compiler think that a value in the arena may borrow the arena itself.
 struct State {
     next: usize,
     end: usize,
-    last: *mut Block,
+    last: *mut Chunk,
+    by: *const u8,
+    get: fn(*const u8, usize) -> *mut u8,
+    give: fn(*const u8, *mut u8, usize),
 }
 
 pub struct Arena {
     state: *mut State,
 }
 
-impl Arena {
-    pub fn new() -> Self {
-        let state = heap::get::<State>(1);
+// `alloc` and `free` of the allocator at `by`, for memory with the alignment of a chunk.
+fn get_from<A: Alloc>(by: *const u8, size: usize) -> *mut u8 {
+    #[unsafe(mem)]
+    let by = &*(by as *const A);
 
+    by.alloc(size, align_of::<Chunk>())
+}
+
+fn give_to<A: Alloc>(by: *const u8, at: *mut u8, size: usize) {
+    #[unsafe(mem)]
+    let by = &*(by as *const A);
+
+    by.free(at, size, align_of::<Chunk>());
+}
+
+impl Arena {
+    // An arena with the memory of the global allocator.
+    pub fn new() -> Self {
+        #[unsafe(mem)]
+        Self::with(&GLOBAL)
+    }
+
+    // An arena with the memory of `by`, which the caller keeps alive for as long as the arena.
+    #[unsafe(mem)]
+    pub fn with<A: Alloc>(by: &A) -> Self {
+        let state = by.alloc(size_of::<State>(), align_of::<State>()) as *mut State;
+
+        if ptr::is_null(state) {
+            panic!();
+        }
+
+        // Past the end, so that the first value asks for a chunk.
         #[unsafe(mem)]
         state.write(State {
-            next: 0,
+            next: 1,
             end: 0,
-            last: ptr::nullmut::<Block>(),
+            last: ptr::null_mut::<Chunk>(),
+            by: by as *const A as *const u8,
+            get: get_from::<A>,
+            give: give_to::<A>,
         });
 
         Self { state }
     }
 
-    // Puts a value into the arena. Its `drop` does not run.
+    // Puts a value into the arena. Its `drop` never runs.
     #[inline]
     pub fn put<T>(&self, x: T) -> &mut T {
         #[unsafe(mem)]
         {
-            let at = self.take(size_of::<T>(), align_of::<T>()) as *mut T;
+            let at = self.room::<T>(1);
 
             at.write(x);
             &mut *at
@@ -50,7 +87,7 @@ impl Arena {
     pub fn copy<T: Copy>(&self, all: &[T]) -> &mut [T] {
         #[unsafe(mem)]
         {
-            let at = self.take(all.len() * size_of::<T>(), align_of::<T>()) as *mut T;
+            let at = self.room::<T>(all.len());
 
             for i in 0..all.len() {
                 at.at(i).write(all[i]);
@@ -65,78 +102,96 @@ impl Arena {
         text_of(self.copy(text.bytes()))
     }
 
-    // Ends all values. The largest block stays for the next ones.
+    // Ends all values. The newest chunk, which is the largest, stays for the next ones.
     pub fn reset(&mut self) {
         #[unsafe(mem)]
         {
             let s = &mut *self.state;
 
-            if ptr::isnull(s.last) {
+            if ptr::is_null(s.last) {
                 return;
             }
 
-            release((*s.last).before);
-            (*s.last).before = ptr::nullmut::<Block>();
-            s.next = s.last as usize + size_of::<Block>();
+            let before = (*s.last).before;
+
+            release(s, before);
+            (*s.last).before = ptr::null_mut::<Chunk>();
+            s.next = s.last as usize + size_of::<Chunk>();
         }
     }
 
+    // Memory for `n` values of `T`.
     #[inline]
-    fn take(&self, size: usize, align: usize) -> *mut u8 {
+    fn room<T>(&self, n: usize) -> *mut T {
+        let (size, over) = n.overflowing_mul(size_of::<T>());
+
+        if size == 0 && !over {
+            return nowhere::<T>();
+        }
+
         #[unsafe(mem)]
         {
             let s = &mut *self.state;
-            let at = alignup(s.next, align);
+            let at = align_up(s.next, align_of::<T>());
 
-            if at > s.end || size > s.end - at {
-                return more(s, size, align);
+            if over || at > s.end || size > s.end - at {
+                return more(s, size, align_of::<T>(), over) as *mut T;
             }
 
             s.next = at + size;
-            at as *mut u8
+            at as *mut T
         }
     }
 }
 
-// Takes `size` bytes from a new block.
+// Takes `size` bytes from a new chunk.
 #[cold]
 #[noinline]
-fn more(s: &mut State, size: usize, align: usize) -> *mut u8 {
+fn more(s: &mut State, size: usize, align: usize, over: bool) -> *mut u8 {
+    if over || size > usize::max_value() / 4 {
+        panic!();
+    }
+
     #[unsafe(mem)]
     {
-        let before = if ptr::isnull(s.last) {
+        let before = if ptr::is_null(s.last) {
             FIRST / 2
         } else {
             (*s.last).size
         };
-        let all = (before * 2).max(size + align + size_of::<Block>());
-        let words = all.divceil(size_of::<Block>());
-        let block = heap::get::<Block>(words);
+        let all = (before * 2).max(size + align + size_of::<Chunk>());
+        let get = s.get;
+        let chunk = get(s.by, all) as *mut Chunk;
 
-        block.write(Block {
+        if ptr::is_null(chunk) {
+            panic!();
+        }
+
+        chunk.write(Chunk {
             before: s.last,
-            size: words * size_of::<Block>(),
+            size: all,
         });
 
-        let at = alignup(block as usize + size_of::<Block>(), align);
+        let at = align_up(chunk as usize + size_of::<Chunk>(), align);
 
-        s.last = block;
-        s.end = block as usize + (*block).size;
+        s.last = chunk;
+        s.end = chunk as usize + all;
         s.next = at + size;
         at as *mut u8
     }
 }
 
-// Gives back the block at `last`, and all before it.
+// Gives back the chunk at `last`, and all before it.
 #[unsafe(mem)]
-fn release(last: *mut Block) {
+fn release(s: &State, last: *mut Chunk) {
+    let give = s.give;
     let mut at = last;
 
     #[unsafe(mem)]
-    while !ptr::isnull(at) {
-        let Block { before, size } = at.read();
+    while !ptr::is_null(at) {
+        let Chunk { before, size } = at.read();
 
-        heap::give(at, size / size_of::<Block>());
+        give(s.by, at as *mut u8, size);
         at = before;
     }
 }
@@ -151,8 +206,14 @@ impl Drop for Arena {
     fn drop(&mut self) {
         #[unsafe(mem)]
         {
-            release((*self.state).last);
-            heap::give(self.state, 1);
+            let s = &*self.state;
+            let give = s.give;
+            let by = s.by;
+
+            release(s, s.last);
+            // The state lies in memory of the same allocator, which needs no more than the
+            // alignment of a chunk.
+            give(by, self.state as *mut u8, size_of::<State>());
         }
     }
 }

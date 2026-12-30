@@ -1,4 +1,4 @@
-// A text that grows.
+// A text that grows. It derefs to a `str`, so all that texts can do works on it.
 
 use core::{fmt::Write, utf8};
 
@@ -21,27 +21,8 @@ impl String {
     pub fn from(text: &str) -> Self {
         let mut s = Self::with(text.len());
 
-        s.add(text);
+        s += text;
         s
-    }
-
-    // The number of bytes.
-    pub const fn len(&self) -> usize {
-        self.all.len()
-    }
-
-    pub const fn isempty(&self) -> bool {
-        self.all.isempty()
-    }
-
-    pub fn text(&self) -> &str {
-        // Only whole characters are added.
-        #[unsafe(mem)]
-        text_of(self.all.all())
-    }
-
-    pub fn add(&mut self, text: &str) {
-        self.all.extend(text.bytes());
     }
 
     // Adds one character.
@@ -49,12 +30,12 @@ impl String {
     pub fn push(&mut self, c: u32) {
         let mut to = [0u8; 4];
 
-        self.add(utf8::encode(c, &mut to));
+        *self += utf8::encode(c, &mut to);
     }
 
     // Cuts the text off behind `n` bytes, which has to be between two characters.
     pub fn truncate(&mut self, n: usize) {
-        assert!(n >= self.len() || self.text().isboundary(n));
+        assert!(n >= self.len() || self.is_boundary(n));
         self.all.truncate(n);
     }
 
@@ -63,11 +44,26 @@ impl String {
     }
 }
 
+impl Deref for String {
+    #[inline]
+    fn deref(&self) -> &str {
+        // Only whole characters are added.
+        #[unsafe(mem)]
+        text_of(&self.all)
+    }
+}
+
+impl AddAssign for String {
+    fn add_assign(&mut self, text: &str) {
+        self.all.extend(text.bytes());
+    }
+}
+
 // `write!` adds to a text. Bytes that are not UTF-8 end the program.
 impl Write for String {
     fn write(&mut self, text: &[u8]) {
         match utf8::check(text) {
-            Some(t) => self.add(t),
+            Some(t) => *self += t,
             None => panic!(),
         }
     }
@@ -75,7 +71,7 @@ impl Write for String {
 
 impl Clone for String {
     fn clone(&self) -> Self {
-        Self::from(self.text())
+        Self::from(self)
     }
 }
 
@@ -87,25 +83,25 @@ impl Default for String {
 
 impl Equal for String {
     fn equal(&self, other: &Self) -> bool {
-        *self.text() == *other.text()
+        **self == **other
     }
 }
 
 impl Order for String {
     fn order(&self, other: &Self) -> Ordering {
-        *self.text() <=> *other.text()
+        **self <=> **other
     }
 }
 
 impl Hash for String {
     fn hash(&self, seed: u64) -> u64 {
-        self.text().hash(seed)
+        (**self).hash(seed)
     }
 }
 
 impl Debug for String {
     fn debug<W: Write>(&self, to: &mut W) {
-        self.text().debug(to);
+        (**self).debug(to);
     }
 }
 

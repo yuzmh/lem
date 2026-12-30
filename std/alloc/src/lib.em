@@ -5,8 +5,11 @@
 
 pub use arena::Arena;
 pub use boxed::Box;
-pub use bump::Bump;
+pub use free::Heap;
 pub use heap::Alloc;
 pub use rc::Rc;
 pub use string::{format, String};
 pub use vec::{list, Vec};
+
+#[when(libc)]
+pub use libc::Libc;

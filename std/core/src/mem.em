@@ -25,10 +25,6 @@ pub const fn slice_mut<T>(at: *mut T, n: usize) -> &mut [T];
 #[native]
 pub const fn text_of(bytes: &[u8]) -> &str;
 
-// A number or a pointer whose bytes are zeros. Needs `unsafe(mem)`.
-#[native]
-pub const fn zero<T>() -> T;
-
 // The bytes of a number as another one of the same size, or as a `u64`.
 #[native]
 pub const fn bits<U>(x: U) -> U;
@@ -67,7 +63,7 @@ pub fn take<T>(at: &mut T) -> T {
     replace(at, T::default())
 }
 
-// Returns `x`, but the optimizer knows nothing about it. A bench keeps its work with this:
+// Returns `x`, but the optimizer knows nothing about it, so a bench can keep its work:
 // `keep(sum(keep(100)))`.
 #[inline]
 pub fn keep<T>(x: T) -> T {
@@ -81,6 +77,6 @@ pub fn keep<T>(x: T) -> T {
 
 // The first multiple of `align`, a power of two, that is not below `n`.
 #[pre(align != 0 && align & (align - 1) == 0)]
-pub const fn alignup(n: usize, align: usize) -> usize {
+pub const fn align_up(n: usize, align: usize) -> usize {
     (n + (align - 1)) & !(align - 1)
 }

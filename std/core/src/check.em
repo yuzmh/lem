@@ -1,14 +1,14 @@
-// Macros that end the program, or show values, while it is written.
+// Macros that end the program or show values, while it is written.
 
 // The second value, which has to have the type of the first one. So `same!(x, 1)` reads the
 // number as what `x` is.
-#[when(os != "none")]
+#[when(libc)]
 pub const fn alike<T>(first: &T, second: &T) -> &T {
     second
 }
 
 // Ends the program if two values differ, and shows both.
-#[when(os != "none")]
+#[when(libc)]
 pub macro same(a: Expr, b: Expr) -> Expr {
     quote {
         {
@@ -24,7 +24,7 @@ pub macro same(a: Expr, b: Expr) -> Expr {
 }
 
 // Ends the program if two values are equal, and shows them.
-#[when(os != "none")]
+#[when(libc)]
 pub macro differ(a: Expr, b: Expr) -> Expr {
     quote {
         {
@@ -40,7 +40,7 @@ pub macro differ(a: Expr, b: Expr) -> Expr {
 }
 
 // Shows a value and passes it on.
-#[when(os != "none")]
+#[when(libc)]
 pub macro dbg(x: Expr) -> Expr {
     quote {
         {

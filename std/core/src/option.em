@@ -12,15 +12,15 @@ pub enum Option<T> {
 }
 
 impl Option<T> {
-    pub const fn issome(&self) -> bool {
+    pub const fn is_some(&self) -> bool {
         match *self {
             Some(_) => true,
             None => false,
         }
     }
 
-    pub const fn isnone(&self) -> bool {
-        !self.issome()
+    pub const fn is_none(&self) -> bool {
+        !self.is_some()
     }
 
     // Returns the value, or ends the program if there is none.
@@ -32,7 +32,7 @@ impl Option<T> {
     }
 
     // The same, but says `why` first.
-    #[when(os != "none")]
+    #[when(libc)]
     pub fn expect(self, why: &str) -> T {
         match self {
             Some(x) => x,
@@ -50,14 +50,14 @@ impl Option<T> {
         }
     }
 
-    pub fn orelse<F: fn() -> T>(self, other: F) -> T {
+    pub fn or_else<F: fn() -> T>(self, other: F) -> T {
         match self {
             Some(x) => x,
             None => other(),
         }
     }
 
-    pub fn ordefault(self) -> T {
+    pub fn or_default(self) -> T {
         match self {
             Some(x) => x,
             None => T::default(),
@@ -71,7 +71,7 @@ impl Option<T> {
         }
     }
 
-    pub fn andthen<U, F: fn(T) -> Option<U>>(self, f: F) -> Option<U> {
+    pub fn and_then<U, F: fn(T) -> Option<U>>(self, f: F) -> Option<U> {
         match self {
             Some(x) => f(x),
             None => None,
@@ -91,14 +91,14 @@ impl Option<T> {
         }
     }
 
-    pub const fn asref(&self) -> Option<&T> {
+    pub const fn as_ref(&self) -> Option<&T> {
         match self {
             Some(x) => Some(x),
             None => None,
         }
     }
 
-    pub const fn asmut(&mut self) -> Option<&mut T> {
+    pub const fn as_mut(&mut self) -> Option<&mut T> {
         match self {
             Some(x) => Some(x),
             None => None,
@@ -115,7 +115,7 @@ impl Option<T> {
         replace(self, Some(x))
     }
 
-    pub const fn okor<E>(self, wrong: E) -> Result<T, E> {
+    pub const fn ok_or<E>(self, wrong: E) -> Result<T, E> {
         match self {
             Some(x) => Ok(x),
             None => Err(wrong),

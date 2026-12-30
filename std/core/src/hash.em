@@ -1,7 +1,9 @@
-// Numbers that stand for values.
+// Numbers that stand for values, for tables and sets.
 
 use derive::names;
+use mem::{bits, tag};
 
+// Mixes a value into `seed`: the hash of a value of several parts goes through them in turn.
 pub trait Hash {
     fn hash(&self, seed: u64) -> u64;
 }
@@ -9,6 +11,18 @@ pub trait Hash {
 impl Hash for scalar {
     const fn hash(&self, seed: u64) -> u64 {
         mix(seed, bits(*self))
+    }
+}
+
+impl Hash for u128 {
+    const fn hash(&self, seed: u64) -> u64 {
+        mix(mix(seed, *self as u64), (*self >> 64) as u64)
+    }
+}
+
+impl Hash for i128 {
+    const fn hash(&self, seed: u64) -> u64 {
+        (*self as u128).hash(seed)
     }
 }
 
@@ -26,64 +40,46 @@ impl Hash for list {
 
 impl Hash for str {
     const fn hash(&self, seed: u64) -> u64 {
-        bytes(self.bytes(), seed)
-    }
-}
+        let data = self.bytes();
+        let n = data.len();
+        let mut all = seed;
+        let mut at = 0usize;
 
-// Mixes a number into a hash. Both count, and so does which one is which.
-pub const fn mix(seed: u64, n: u64) -> u64 {
-    let x = ((seed +% 0x9e3779b97f4a7c15) *% 0xff51afd7ed558ccd ^ n) *% 0xc4ceb9fe1a85ec53;
-
-    x ^ x >> 32
-}
-
-// Hashes bytes, sixteen at a time.
-pub const fn bytes(data: &[u8], seed: u64) -> u64 {
-    let n = data.len();
-    let mut h = seed ^ 0xa0761d6478bd642f;
-    let mut at = 0usize;
-
-    while n - at > 16 {
-        h = fold(word(data, at) ^ 0xe7037ed1a0b428db, word(data, at + 8) ^ h);
-        at += 16;
-    }
-
-    let mut low = 0u64;
-    let mut high = 0u64;
-
-    for i in at..n {
-        let x = data[i] as u64;
-        let k = (i - at) as u32;
-
-        if k < 8 {
-            low = low | x << (k * 8 & 63);
-        } else {
-            high = high | x << ((k - 8) * 8 & 63);
+        // Sixteen bytes for each mix.
+        while n - at > 16 {
+            all = mix(all ^ word(data, at, 8) *% 0xa0761d6478bd642f, word(data, at + 8, 8));
+            at += 16;
         }
-    }
 
-    fold(
-        0xe7037ed1a0b428db ^ n as u64,
-        fold(low ^ 0x8ebc6af09c88c6e3, high ^ h),
-    )
+        // What is left, and the length, which tells zeros at the end apart.
+        let rest = n - at;
+        let low = word(data, at, rest.min(8));
+        let high = word(data, at + rest.min(8), rest - rest.min(8));
+
+        mix(all ^ low *% 0xa0761d6478bd642f ^ n as u64, high)
+    }
 }
 
-// Eight bytes, the lowest one first.
-const fn word(data: &[u8], at: usize) -> u64 {
+// Up to eight bytes from `at` on, the first one lowest.
+#[pre(n <= 8 && at <= data.len() && n <= data.len() - at)]
+const fn word(data: &[u8], at: usize, n: usize) -> u64 {
     let mut x = 0u64;
 
-    for i in 0..8 {
+    for i in 0..n {
         x = x | (data[at + i] as u64) << (i as u32 * 8 & 63);
     }
 
     x
 }
 
-// Both halves of a product of 128 bits, in one of 64.
-const fn fold(a: u64, b: u64) -> u64 {
-    let product = (a as u128) *% (b as u128);
+// The end of SplitMix64: each bit of both numbers changes about half of the result. It has no
+// product of 128 bits, which processors of 32 bits would need a library for.
+pub const fn mix(seed: u64, n: u64) -> u64 {
+    let mut x = (seed +% 0x9e3779b97f4a7c15) ^ n;
 
-    product as u64 ^ (product >> 64) as u64
+    x = (x ^ x >> 30) *% 0xbf58476d1ce4e5b9;
+    x = (x ^ x >> 27) *% 0x94d049bb133111eb;
+    x ^ x >> 31
 }
 
 pub macro Hash(item: Item) -> Items {
@@ -108,16 +104,16 @@ pub macro Hash(item: Item) -> Items {
     }
 
     if item.isenum() {
-        all = if arms.count() == 0 {
-            quote { first }
-        } else {
-            quote {
+        if arms.count() > 0 {
+            all = quote {
                 match self {
                     $arms
                     _ => first,
                 }
-            }
-        };
+            };
+        } else {
+            all = quote { first };
+        }
 
         all = quote {
             {

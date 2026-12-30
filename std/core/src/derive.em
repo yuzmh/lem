@@ -1,7 +1,6 @@
-// What the derives share. Each makes one expression of the fields of a struct, or of those of
-// each variant, for which a pattern gives them the names a0, a1 and so on.
+// What the derives share, and the impls for tuples.
 
-// Returns `field: name0` for all fields of a variant, as a pattern.
+// Returns `field: name0, ...` for all fields of a variant, as a pattern.
 pub const fn names(x: Item, name: &str) -> Items {
     let mut all = quote {};
 
@@ -29,12 +28,13 @@ macro tuples(all: [Expr]) -> Items {
     for i in 0..all.len() {
         let t = all[i];
         let k = number(i);
-        let l = number(all.len() - 1 - i);
+        let last = number(all.len() - 1 - i);
+        let comma = text(if i == 0 { "" } else { ", " });
 
         types = types + quote { $t };
         same = quote { $same && self.$k.equal(&other.$k) };
         order = quote {
-            match self.$l.order(&other.$l) {
+            match self.$last.order(&other.$last) {
                 Ordering::Same => $order,
                 x => x,
             }
@@ -45,18 +45,10 @@ macro tuples(all: [Expr]) -> Items {
         shown = quote {
             {
                 $shown;
-                self.$k.debug(to);
+                to.write($comma.bytes());
+                self.$k.debug(to)
             }
         };
-
-        if i + 1 < all.len() {
-            shown = quote {
-                {
-                    $shown;
-                    to.write(", ".bytes());
-                }
-            };
-        }
     }
 
     quote {
