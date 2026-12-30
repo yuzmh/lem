@@ -274,7 +274,8 @@ enum effect
     ef_alloc = 2,
     ef_write = 4, /* Change memory that is not its own.  */
     ef_other = 8, /* Anything else, in a function of another language.  */
-    ef_all = 15
+    ef_read = 16, /* Read memory that is not its own.  */
+    ef_all = 31
 };
 
 enum

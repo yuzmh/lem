@@ -8,31 +8,12 @@
 
 /* Functions.  */
 
-/* Return whether a T has a raw pointer in it.  */
-static bool
-haspointer (type_t t)
-{
-    const typeinfo_t *x = layout (t);
-
-    if (x->kind == t_ptr)
-        return true;
-
-    if (x->kind == t_array || x->kind == t_refine || x->kind == t_range)
-        return haspointer (x->of);
-
-    each (f, x->fields)
-        if (haspointer (f))
-            return true;
-
-    return false;
-}
-
 FunctionType *
 shapeof (emitter_t &e, list_t list, uint32_t n, type_t of, bool isobject,
          bool isopen)
 {
     SmallVector<Type *> params;
-    Type *result = passed (e, of);
+    Type *result = resultof (e, of);
 
     if (!result && layout (of)->size)
         params.push_back (e.b.getPtrTy ());
@@ -40,17 +21,21 @@ shapeof (emitter_t &e, list_t list, uint32_t n, type_t of, bool isobject,
     for (uint32_t i = 0; i < n; i++)
     {
         type_t t = itemof (list, i);
-        Type *p = passed (e, t);
 
-        if (isfat (t))
+        /* The function of an object knows its type.  */
+        if (isfat (t) && !i && isobject)
         {
             params.push_back (e.b.getPtrTy ());
-
-            if (i || !isobject)
-                params.push_back (e.word);
+            continue;
         }
-        else if (p || layout (t)->size)
-            params.push_back (p ? p : e.b.getPtrTy ());
+
+        parts_t all = partsof_ (e, t);
+
+        for (const part_t &x : all)
+            params.push_back (x.type);
+
+        if (all.empty () && layout (t)->size)
+            params.push_back (e.b.getPtrTy ());
     }
 
     return FunctionType::get (result ? result : e.b.getVoidTy (), params,
@@ -70,29 +55,131 @@ extension (type_t t)
                          : Attribute::ZExt;
 }
 
-AttributeList
-extended (emitter_t &e, list_t list, uint32_t n, type_t of, bool isobject)
+/* Add to ALL what is known of each scalar T.  */
+static void
+addscalar (AttrBuilder &all, type_t t)
 {
-    AttributeList all;
-    unsigned at = !passed (e, of) && layout (of)->size;
+    const typeinfo_t *x = types.at + baseof (t);
 
-    if (auto kind = extension (of))
-        all = all.addRetAttribute (e.c, kind);
+    all.addAttribute (Attribute::NoUndef);
+
+    if (auto range = rangeof (t))
+        all.addRangeAttr (*range);
+
+    if (x->kind != t_ref)
+        return;
+
+    const typeinfo_t *to = layout (x->of);
+
+    all.addAttribute (Attribute::NonNull);
+    all.addAlignmentAttr (Align (to->align));
+
+    if (to->size && !isfat (t))
+        all.addDereferenceableAttr (to->size);
+}
+
+/* Add to ALL what is known of the reference T, which a function gets.  It is
+   the only way to what it points to, or nobody changes that.  */
+static void
+addreference (AttrBuilder &all, type_t t)
+{
+    const typeinfo_t *x = types.at + baseof (t), *to = layout (x->of);
+
+    /* An atomic changes behind any reference.  */
+    if (!x->ismut && to->hasatomic)
+        return;
+
+    all.addAttribute (Attribute::NoAlias);
+
+    if (!x->ismut)
+        all.addAttribute (Attribute::ReadOnly);
+    else if (to->size && !isfat (t))
+        all.addAttribute (Attribute::Writable);
+}
+
+/* Add to ALL what is known of the address of a T that a function gets as its
+   own.  */
+static void
+addaddress (AttrBuilder &all, type_t t)
+{
+    all.addAttribute (Attribute::NoAlias);
+    all.addAttribute (Attribute::NoUndef);
+    all.addAttribute (Attribute::NonNull);
+    all.addAlignmentAttr (Align (layout (t)->align));
+    all.addDereferenceableAttr (layout (t)->size);
+}
+
+AttributeList
+factsof (emitter_t &e, list_t list, uint32_t n, type_t of, bool isobject,
+         bool isc, bool isextern)
+{
+    SmallVector<AttributeSet> params;
+    AttrBuilder result (e.c);
+    auto add = [&] (const AttrBuilder &x)
+    {
+        params.push_back (AttributeSet::get (e.c, x));
+    };
+
+    if (!resultof (e, of) && layout (of)->size)
+    {
+        AttrBuilder x (e.c);
+
+        addaddress (x, of);
+        x.addAttribute (Attribute::Writable);
+        add (x);
+    }
+    else if (isscalar (of) && !isextern && !isfat (of))
+        addscalar (result, of);
+
+    if (auto kind = isc ? extension (of) : Attribute::None)
+        result.addAttribute (kind);
 
     for (uint32_t i = 0; i < n; i++)
     {
         type_t t = itemof (list, i);
+        parts_t all = partsof_ (e, t);
+        bool isown = isfat (t) && !i && isobject;
 
-        if (!layout (t)->size)
-            continue;
+        if (all.empty () && layout (t)->size)
+        {
+            AttrBuilder x (e.c);
 
-        if (auto kind = extension (t))
-            all = all.addParamAttribute (e.c, at, kind);
+            addaddress (x, t);
+            add (x);
+        }
 
-        at += 1 + (isfat (t) && (i || !isobject));
+        for (size_t k = 0; k < (isown ? 1 : all.size ()); k++)
+        {
+            const part_t &p = all[k];
+            AttrBuilder x (e.c);
+
+            if (p.of)
+                addscalar (x, p.of);
+
+            if (p.of && types.at[baseof (p.of)].kind == t_ref)
+                addreference (x, p.of);
+
+            /* The length behind an address.  */
+            if (k && all[k - 1].of && isfat (all[k - 1].of))
+            {
+                type_t ref = baseof (all[k - 1].of);
+
+                x.addAttribute (Attribute::NoUndef);
+
+                if (types.at[ref].kind == t_ref && !p.type->isPointerTy ())
+                    x.addRangeAttr (lengths (ref));
+            }
+
+            if (auto kind
+                = isc && isscalar (t) ? extension (t) : Attribute::None)
+                x.addAttribute (kind);
+
+            add (x);
+        }
     }
 
-    return all;
+    return AttributeList::get (e.c, AttributeSet (),
+                               AttributeSet::get (e.c, result), params);
 }
 
 /* Return the name of the instructions that TEXT names, as LLVM has it.  */
@@ -121,14 +208,15 @@ declare (emitter_t &e, inst_t i)
     if (Function *known = e.m.getFunction (name))
         return known;
 
-    Type *result = passed (e, x->result);
-    bool ismemory = !result && layout (x->result)->size;
+    bool ismemory = !resultof (e, x->result) && layout (x->result)->size;
     FunctionType *type = shapeof (e, x->params, countof (x->params), x->result,
                                   false, isvarying (i));
     auto *f = Function::Create (type, Function::ExternalLinkage, name, e.m);
 
     list_t attrs = x->decl ? decls.at[x->decl].attrs : 0;
 
+    f->setAttributes (factsof (e, x->params, countof (x->params), x->result,
+                               false, isown || x->istaken, x->isextern));
     f->setDoesNotThrow ();
 
     /* A large frame touches each of its pages, so that none is jumped over.
@@ -184,10 +272,10 @@ declare (emitter_t &e, inst_t i)
     if (!x->isextern)
     {
         bool isclosed = !(x->effects & (ef_alloc | ef_other));
-        bool hasmemory = false;
+        bool isreading = x->effects & ef_read;
 
         each (t, x->params)
-            hasmemory |= layout (t)->hasref || haspointer (t) || !passed (e, t);
+            isreading |= partsof_ (e, t).empty () && layout (t)->size;
 
         if (isclosed)
         {
@@ -196,116 +284,17 @@ declare (emitter_t &e, inst_t i)
             f->addFnAttr (Attribute::NoCallback);
         }
 
-        if (!x->effects)
+        if (!(x->effects & ~ef_read))
+        {
             f->setMemoryEffects (ismemory    ? MemoryEffects::argMemOnly ()
                                                    | MemoryEffects::readOnly ()
-                                 : hasmemory ? MemoryEffects::readOnly ()
+                                 : isreading ? MemoryEffects::readOnly ()
                                              : MemoryEffects::none ());
-    }
 
-    auto isfact = [&] (unsigned at, type_t t, bool isshared)
-    {
-        /* A reference of a parameter is the only way to what it points to, or
-           nobody changes that.  */
-        const typeinfo_t *to = layout (types.at[baseof (t)].of);
-
-        /* An atomic changes behind any reference.  */
-        bool isfree = isshared && to->hasatomic;
-
-        if (!isfree)
-            f->addParamAttr (at, Attribute::NoAlias);
-
-        f->addParamAttr (at, Attribute::NonNull);
-        f->addParamAttr (at,
-                         Attribute::getWithAlignment (e.c, Align (to->align)));
-
-        if (to->size && !isfat (t))
-            f->addDereferenceableParamAttr (at, to->size);
-
-        if (isshared && !isfree)
-            f->addParamAttr (at, Attribute::ReadOnly);
-    };
-
-    auto isbytes = [&] (unsigned at, type_t t)
-    {
-        f->addParamAttr (at, Attribute::NoAlias);
-        f->addParamAttr (at, Attribute::NoUndef);
-        f->addParamAttr (at, Attribute::NonNull);
-        f->addParamAttr (
-            at, Attribute::getWithAlignment (e.c, Align (layout (t)->align)));
-        f->addDereferenceableParamAttr (at, layout (t)->size);
-    };
-
-    unsigned at = 0;
-
-    if (ismemory)
-    {
-        isbytes (at, x->result);
-        f->addParamAttr (at++, Attribute::Writable);
-    }
-    else if (result && isscalar (x->result) && !x->isextern)
-    {
-        type_t t = x->result;
-        const typeinfo_t *y = types.at + baseof (t);
-
-        f->addRetAttr (Attribute::NoUndef);
-
-        if (auto range = rangeof (t))
-            f->addRangeRetAttr (*range);
-
-        if (y->kind == t_ref && !isfat (t))
-        {
-            const typeinfo_t *to = layout (y->of);
-
-            f->addRetAttr (Attribute::NonNull);
-            f->addRetAttr (
-                Attribute::getWithAlignment (e.c, Align (to->align)));
-
-            if (to->size)
-                f->addRetAttr (
-                    Attribute::getWithDereferenceableBytes (e.c, to->size));
+            /* Such a function has no use for a reference that can write.  */
+            for (unsigned k = ismemory; k < f->arg_size (); k++)
+                f->removeParamAttr (k, Attribute::Writable);
         }
-    }
-
-    bool isc = isown || x->istaken;
-
-    if (auto kind = isc ? extension (x->result) : Attribute::None)
-        f->addRetAttr (kind);
-
-    each (t, x->params)
-    {
-        const typeinfo_t *y = types.at + baseof (t);
-
-        if (!layout (t)->size)
-            continue;
-
-        if (!passed (e, t))
-            isbytes (at, t);
-        else if (isscalar (t))
-        {
-            f->addParamAttr (at, Attribute::NoUndef);
-
-            if (y->kind == t_ref)
-                isfact (at, t, !y->ismut);
-
-            if (auto range = rangeof (t))
-                f->addParamAttr (
-                    at, Attribute::get (e.c, Attribute::Range, *range));
-
-            if (auto kind = isc ? extension (t) : Attribute::None)
-                f->addParamAttr (at, kind);
-
-            if (isfat (t))
-            {
-                f->addParamAttr (++at, Attribute::NoUndef);
-
-                if (y->kind == t_ref && types.at[y->of].kind != t_dyn)
-                    f->addParamAttr (at, Attribute::get (e.c, Attribute::Range,
-                                                         lengths (t)));
-            }
-        }
-
-        at++;
     }
 
     return f;

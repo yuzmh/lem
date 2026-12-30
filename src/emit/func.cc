@@ -17,7 +17,7 @@ setlocals (emitter_t &e)
     e.loose.clear ();
     e.result = nullptr;
 
-    if (!passed (e, x->result) && layout (x->result)->size)
+    if (!resultof (e, x->result) && layout (x->result)->size)
         e.result = &*arg++;
 
     /* A large result is written where the caller wants it.  */
@@ -33,23 +33,35 @@ setlocals (emitter_t &e)
             continue;
         }
 
-        Value *v = &*arg++;
+        parts_t all = partsof_ (e, t);
 
-        if (isfat (t))
-            v = both (e, v, &*arg++);
-
-        if (m->locals.at[l].isvalue || !passed (e, t))
+        if (all.empty ())
         {
+            e.locals[l] = &*arg++;
+            continue;
+        }
+
+        if (isscalar (t))
+        {
+            Value *v = &*arg++;
+
+            if (isfat (t))
+                v = both (e, v, &*arg++);
+
             e.locals[l] = v;
+
+            if (m->locals.at[l].isvalue)
+                continue;
+
+            e.locals[l] = memory (e, t);
+            storeto (e, t, v, e.locals[l]);
             continue;
         }
 
         e.locals[l] = memory (e, t);
 
-        if (isscalar (t))
-            storeto (e, t, v, e.locals[l]);
-        else
-            e.b.CreateAlignedStore (v, e.locals[l], Align (layout (t)->align));
+        for (const part_t &p : all)
+            storepart (e, t, p, &*arg++, e.locals[l]);
     }
 }
 
@@ -220,15 +232,13 @@ define (emitter_t &e, inst_t i, bool isown)
         case e_return:
         {
             type_t t = insts.at[i].result;
-            Type *p = passed (e, t);
 
-            if (!p)
+            if (!resultof (e, t))
                 e.b.CreateRetVoid ();
             else if (isscalar (t))
                 e.b.CreateRet (loadfrom (e, t, e.locals[0]));
             else
-                e.b.CreateRet (e.b.CreateAlignedLoad (
-                    p, e.locals[0], Align (layout (t)->align)));
+                e.b.CreateRet (gather (e, t, e.locals[0]));
             break;
         }
 

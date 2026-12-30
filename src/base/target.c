@@ -485,6 +485,7 @@ settarget (const char *name)
         .format = a->object ? x->format : f_wasm,
         .word = isshort ? 4 : a->word,
         .atomic = a->atomic,
+        .results = a->object == EM_X86_64 || a->object == EM_AARCH64 ? 3 : 2,
         .object = a->object,
         .isbig = a->has & a_big,
         .isx86 = a->object == EM_X86_64 || a->object == EM_386,

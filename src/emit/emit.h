@@ -52,7 +52,6 @@ struct emitter
     uint32_t check = 0;            /* The number of the check in work.  */
     SmallPtrSet<Value *, 4> loose; /* Addresses in packed structs.  */
     debug_t *d = nullptr;          /* With -g, what debug.cc knows.  */
-    bool israw = false; /* The address in work comes from a raw pointer.  */
 
     emitter (const unit_t *u, LLVMContext &c, Module &m)
         : u (u), c (c), m (m), b (c), word (b.getIntNTy (target.word * 8))
@@ -65,9 +64,28 @@ typedef struct emitter emitter_t;
 /* Return the type of a T that is a value.  */
 Type *typeof_ (emitter_t &e, type_t t);
 
-/* Return the type that a T is passed as, or null if it has no bytes or is
-   passed by its address.  */
-Type *passed (emitter_t &e, type_t t);
+/* Return the type of what is behind the address in the fat T: a length, or the
+   address of a table.  */
+Type *second (emitter_t &e, type_t t);
+
+/* A part of a value that has a register of its own: a TYPE at AT.  If each such
+   value has an OF there, that is its type, or else 0.  */
+struct part
+{
+    uint64_t at;
+    Type *type;
+    type_t of;
+};
+
+typedef struct part part_t;
+typedef SmallVector<part_t, 4> parts_t;
+
+/* Return the parts that a T is passed as, or with ISRESULT returned as.  There
+   are none if it has no bytes, or if its address is passed.  */
+parts_t partsof_ (emitter_t &e, type_t t, bool isresult = false);
+
+/* Return the type that a T is returned as, or null as above.  */
+Type *resultof (emitter_t &e, type_t t);
 
 /* Return what the address AT of a T is a multiple of.  */
 Align alignof_ (emitter_t &e, type_t t, Value *at);
@@ -86,6 +104,14 @@ ConstantRange lengths (type_t t);
 /* Write the T V to AT.  */
 void storeto (emitter_t &e, type_t t, Value *v, Value *at);
 
+/* Return the part P of the T at AT, or write V to it.  */
+Value *loadpart (emitter_t &e, type_t t, const part_t &p, Value *at);
+void storepart (emitter_t &e, type_t t, const part_t &p, Value *v, Value *at);
+
+/* Return the T at AT as a function returns it, or write such a value to AT.  */
+Value *gather (emitter_t &e, type_t t, Value *at);
+void scatter (emitter_t &e, type_t t, Value *v, Value *at);
+
 /* Copy a T from FROM to TO.  */
 void copy (emitter_t &e, type_t t, Value *from, Value *to);
 
@@ -103,9 +129,10 @@ Value *offset (emitter_t &e, Value *at, uint64_t n);
 FunctionType *shapeof (emitter_t &e, list_t list, uint32_t n, type_t of,
                        bool isobject, bool isopen = false);
 
-/* Return the attributes of its call that make small numbers wider.  */
-AttributeList extended (emitter_t &e, list_t list, uint32_t n, type_t of,
-                        bool isobject);
+/* Return what is known of its parameters and its result.  With ISC, it is
+   called as in C, where small numbers are made wider.  */
+AttributeList factsof (emitter_t &e, list_t list, uint32_t n, type_t of,
+                       bool isobject, bool isc, bool isextern);
 
 /* Return the function I, which is declared if it is new.  */
 Function *declare (emitter_t &e, inst_t i);

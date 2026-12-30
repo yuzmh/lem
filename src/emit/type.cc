@@ -7,14 +7,22 @@
 
 /* Types.  */
 
-/* Return the type of a T that is a value.  */
+Type *
+second (emitter_t &e, type_t t)
+{
+    type_t of = types.at[baseof (t)].of;
+
+    return types.at[of].kind == t_dyn ? static_cast<Type *> (e.b.getPtrTy ())
+                                      : e.word;
+}
+
 Type *
 typeof_ (emitter_t &e, type_t t)
 {
     t = baseof (t);
 
     if (isfat (t))
-        return StructType::get (e.b.getPtrTy (), e.word);
+        return StructType::get (e.b.getPtrTy (), second (e, t));
 
     switch (types.at[t].kind)
     {
@@ -43,31 +51,177 @@ typeof_ (emitter_t &e, type_t t)
     return Type::getFP128Ty (e.c);
 }
 
-/* Return the type that a T is passed as, or null if it has no bytes or is
-   passed by its address.  */
-Type *
-passed (emitter_t &e, type_t t)
+/* Add the scalars in a T at AT to ALL, and return false if there are too many.
+   With ISSURE, each such value has them.  */
+static bool
+collect (emitter_t &e, type_t t, uint64_t at, bool issure, parts_t &all)
 {
-    uint64_t size = layout (t)->size, one = target.word;
+    const typeinfo_t *x = layout (t);
 
+    if (!x->size)
+        return true;
+
+    if (all.size () > 16)
+        return false;
+
+    if (isfat (t))
+    {
+        all.push_back ({ at, e.b.getPtrTy (), issure ? t : 0 });
+        all.push_back ({ at + target.word, second (e, t), 0 });
+
+        return true;
+    }
+
+    if (isscalar (t))
+    {
+        type_t of = baseof (t) == ty_bool ? (type_t)ty_u8 : t;
+
+        all.push_back ({ at, typeof_ (e, of), issure ? t : 0 });
+
+        return true;
+    }
+
+    if (x->kind == t_atomic || x->kind == t_refine)
+        return collect (e, x->of, at, issure, all);
+
+    if (x->kind == t_array)
+    {
+        uint64_t size = layout (x->of)->size;
+
+        for (uint64_t i = 0; i < x->value; i++)
+            if (!collect (e, x->of, at + i * size, issure, all))
+                return false;
+
+        return true;
+    }
+
+    /* An enum has one of its variants, and a generator some of its fields.  */
+    bool isenum = x->kind == t_enum;
+
+    if (isenum && !x->niche)
+        all.push_back (
+            { at + x->tagat, typeof_ (e, tagof (t)), issure ? tagof (t) : 0 });
+
+    each (f, x->fields)
+        if (!collect (e, f, at + itemof (x->places, i_f),
+                      issure && !isenum && x->kind != t_gen, all))
+            return false;
+
+    return true;
+}
+
+/* Return how many bytes the scalar X has.  */
+static uint64_t
+sizeofpart (const part_t &x)
+{
+    return x.type->isPointerTy () ? target.word
+                                  : (x.type->getScalarSizeInBits () + 7) / 8;
+}
+
+/* Make one number of all in ALL, the sorted parts of a T, that begin in the
+   same word as part I.  */
+static void
+combine (emitter_t &e, type_t t, parts_t &all, size_t i)
+{
+    uint64_t word = target.word, at = all[i].at / word * word;
+    uint64_t size = layout (t)->size - at;
+    size_t end = i;
+
+    while (i && all[i - 1].at >= at)
+        i--;
+
+    while (end < all.size () && all[end].at < at + word)
+        end++;
+
+    size = size < word ? size : word;
+
+    /* What an address is made from must not get lost in a number.  */
+    all[i] = { at,
+               size == word && haspointerat (t, at)
+                   ? static_cast<Type *> (e.b.getPtrTy ())
+                   : e.b.getIntNTy (size * 8),
+               0 };
+    all.erase (all.begin () + i + 1, all.begin () + end);
+}
+
+/* Return whether so many registers are there for ALL.  */
+static bool
+isfitting (const parts_t &all, bool isresult)
+{
+    uint64_t words = 0, floats = 0;
+
+    for (const part_t &x : all)
+        if (x.type->isFloatingPointTy ())
+            floats++;
+        else
+            words += (sizeofpart (x) + target.word - 1) / target.word;
+
+    return words <= (isresult ? target.results : 3u) && words + floats <= 4;
+}
+
+parts_t
+partsof_ (emitter_t &e, type_t t, bool isresult)
+{
+    uint64_t word = target.word, size = layout (t)->size;
+    parts_t all;
+
+    if (isscalar (t))
+        return isfat (t) ? parts_t{ { 0, e.b.getPtrTy (), t },
+                                    { word, second (e, t), 0 } }
+                         : parts_t{ { 0, typeof_ (e, t), t } };
+
+    if (!size || size > 4 * 16 || !collect (e, t, 0, true, all))
+        return {};
+
+    /* Parts of several variants can be in one place.  */
+    stable_sort (all,
+                 [] (const part_t &a, const part_t &b) { return a.at < b.at; });
+
+    for (size_t i = 1; i < all.size (); i++)
+    {
+        part_t &a = all[i - 1], &b = all[i];
+        uint64_t end = a.at + sizeofpart (a);
+
+        if (b.at >= end)
+            continue;
+
+        if (a.at == b.at && a.type == b.type)
+            all.erase (all.begin () + i--);
+        else if (sizeofpart (a) > word || sizeofpart (b) > word)
+            return {};
+        else
+        {
+            combine (e, t, all, i);
+            i = 0;
+        }
+    }
+
+    if (isfitting (all, isresult))
+        return all;
+
+    /* Small numbers share a register if there are not enough.  */
+    for (size_t i = 0; i < all.size (); i++)
+        if (sizeofpart (all[i]) < word)
+            combine (e, t, all, i);
+
+    return isfitting (all, isresult) ? all : parts_t ();
+}
+
+Type *
+resultof (emitter_t &e, type_t t)
+{
     if (isscalar (t))
         return typeof_ (e, t);
 
-    /* Two parts go through two registers, and LLVM follows each one better than
-       both as one number.  */
-    auto word = [&] (uint64_t at, uint64_t bytes) -> Type *
-    {
-        /* What an address is made from must not get lost in a number.  */
-        if (bytes == one && haspointerat (t, at))
-            return e.b.getPtrTy ();
+    parts_t all = partsof_ (e, t, true);
+    SmallVector<Type *> list;
 
-        return e.b.getIntNTy (bytes * 8);
-    };
+    for (const part_t &x : all)
+        list.push_back (x.type);
 
-    if (size > one && size <= 2 * one)
-        return StructType::get (word (0, one), word (one, size - one));
-
-    return size && size <= one ? word (0, size) : nullptr;
+    return list.empty ()       ? nullptr
+           : list.size () == 1 ? list[0]
+                               : StructType::get (e.c, list);
 }
 
 /* Return what LLVM can know of each T: a range, or null if all is possible.  */
@@ -144,33 +298,6 @@ known (emitter_t &e, type_t t, LoadInst *v)
     return v;
 }
 
-/* Say that I reads or writes a T, and no other scalar.  Two accesses of
-   different types never are to the same memory, which lets LLVM keep the
-   pointer of a list while it writes elements.  Bytes may be a part of anything.
- */
-template <typename I>
-static I *
-typed (emitter_t &e, type_t t, I *i)
-{
-    const typeinfo_t *x = types.at + baseof (t);
-
-    if (e.israw || (options.level <= l_dev) || x->kind == t_bool
-        || (x->kind == t_int && x->bits == 8))
-        return i;
-
-    /* Signed and not is the same.  */
-    std::string name = x->kind == t_ref || x->kind == t_ptr || x->kind == t_fn
-                           ? "pointer"
-                           : (x->kind == t_int ? "i" : "f") + utostr (x->bits);
-    MDBuilder b (e.c);
-    MDNode *type = b.createTBAAScalarTypeNode (name, b.createTBAARoot ("lem"));
-
-    i->setMetadata (LLVMContext::MD_tbaa,
-                    b.createTBAAStructTagNode (type, type, 0));
-
-    return i;
-}
-
 Align
 alignof_ (emitter_t &e, type_t t, Value *at)
 {
@@ -200,12 +327,10 @@ loadfrom (emitter_t &e, type_t t, Value *at)
         /* Two loads tell more than one of both.  */
         LoadInst *v
             = known (e, t, e.b.CreateAlignedLoad (e.b.getPtrTy (), at, align));
-        LoadInst *n = known (
-            e, ty_usize,
-            e.b.CreateAlignedLoad (e.word, offset (e, at, target.word), align));
-
-        typed (e, t, v);
-        typed (e, ty_usize, n);
+        LoadInst *n
+            = known (e, ty_usize,
+                     e.b.CreateAlignedLoad (
+                         second (e, t), offset (e, at, target.word), align));
 
         if (types.at[baseof (t)].kind == t_ref
             && types.at[types.at[baseof (t)].of].kind != t_dyn)
@@ -217,15 +342,14 @@ loadfrom (emitter_t &e, type_t t, Value *at)
         return both (e, v, n);
     }
 
-    return typed (
-        e, t, known (e, t, e.b.CreateAlignedLoad (typeof_ (e, t), at, align)));
+    return known (e, t, e.b.CreateAlignedLoad (typeof_ (e, t), at, align));
 }
 
-/* Return a reference with a length.  */
 Value *
 both (emitter_t &e, Value *at, Value *n)
 {
-    Value *v = PoisonValue::get (StructType::get (e.b.getPtrTy (), e.word));
+    Value *v
+        = PoisonValue::get (StructType::get (at->getType (), n->getType ()));
 
     return e.b.CreateInsertValue (e.b.CreateInsertValue (v, at, 0), n, 1);
 }
@@ -251,10 +375,9 @@ storeto (emitter_t &e, type_t t, Value *v, Value *at)
 
     if (isfat (t))
     {
-        typed (e, t, e.b.CreateAlignedStore (half (e, v, 0), at, align));
-        typed (e, ty_usize,
-               e.b.CreateAlignedStore (half (e, v, 1),
-                                       offset (e, at, target.word), align));
+        e.b.CreateAlignedStore (half (e, v, 0), at, align);
+        e.b.CreateAlignedStore (half (e, v, 1), offset (e, at, target.word),
+                                align);
 
         return;
     }
@@ -262,7 +385,51 @@ storeto (emitter_t &e, type_t t, Value *v, Value *at)
     if (baseof (t) == ty_bool)
         v = e.b.CreateZExt (v, e.b.getInt8Ty ());
 
-    typed (e, t, e.b.CreateAlignedStore (v, at, align));
+    e.b.CreateAlignedStore (v, at, align);
+}
+
+Value *
+loadpart (emitter_t &e, type_t t, const part_t &p, Value *at)
+{
+    LoadInst *v
+        = e.b.CreateAlignedLoad (p.type, offset (e, at, p.at),
+                                 commonAlignment (alignof_ (e, t, at), p.at));
+
+    return p.of ? known (e, baseof (p.of) == ty_bool ? (type_t)ty_u8 : p.of, v)
+                : v;
+}
+
+void
+storepart (emitter_t &e, type_t t, const part_t &p, Value *v, Value *at)
+{
+    e.b.CreateAlignedStore (v, offset (e, at, p.at),
+                            commonAlignment (alignof_ (e, t, at), p.at));
+}
+
+Value *
+gather (emitter_t &e, type_t t, Value *at)
+{
+    parts_t all = partsof_ (e, t, true);
+
+    if (all.size () == 1)
+        return loadpart (e, t, all[0], at);
+
+    Value *v = PoisonValue::get (resultof (e, t));
+
+    for (size_t i = 0; i < all.size (); i++)
+        v = e.b.CreateInsertValue (v, loadpart (e, t, all[i], at), i);
+
+    return v;
+}
+
+void
+scatter (emitter_t &e, type_t t, Value *v, Value *at)
+{
+    parts_t all = partsof_ (e, t, true);
+
+    for (size_t i = 0; i < all.size (); i++)
+        storepart (e, t, all[i],
+                   all.size () == 1 ? v : e.b.CreateExtractValue (v, i), at);
 }
 
 /* Copy a T from FROM to TO.  */

@@ -101,8 +101,7 @@ dataof (emitter_t &e, type_t t, const char *at)
 
         if (a->table)
         {
-            parts.push_back (
-                ConstantExpr::getPtrToInt (tableof (e, a->table), e.word));
+            parts.push_back (tableof (e, a->table));
             done += target.word;
         }
     }
@@ -257,7 +256,7 @@ linkof (emitter_t &e, type_t t, const void *at)
         return to;
 
     return ConstantStruct::getAnon (
-        { to, a.table ? ConstantExpr::getPtrToInt (tableof (e, a.table), e.word)
+        { to, a.table ? tableof (e, a.table)
                       : static_cast<Constant *> (wordof (e, n)) });
 }
 
@@ -293,7 +292,7 @@ constant (emitter_t &e, uint32_t i)
         return declare (e, x->a);
 
     case c_table:
-        return ConstantExpr::getPtrToInt (tableof (e, x->a), e.word);
+        return tableof (e, x->a);
 
     case c_static:
         return staticof (e, x->a);
@@ -330,8 +329,6 @@ address (emitter_t &e, uint32_t place, uint32_t less)
 
     bool ispacked = false;
 
-    e.israw = false;
-
     for (uint32_t i = 0; i + less < p->n; i++)
     {
         proj_t x = m->projs.at[p->first + i];
@@ -348,7 +345,6 @@ address (emitter_t &e, uint32_t place, uint32_t less)
                 at = half (e, at, 0);
 
             ispacked = false;
-            e.israw = y->kind == t_ptr;
             t = y->of;
             break;
 

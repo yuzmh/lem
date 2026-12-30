@@ -48,6 +48,7 @@ struct target
     uint8_t format;
     uint8_t word;    /* The bytes of an address and of a `usize`.  */
     uint8_t atomic;  /* The most bytes of an atomic.  */
+    uint8_t results; /* The registers for a result that is no float.  */
     uint16_t object; /* The number of the processor in ELF.  */
     bool isbig;      /* The first byte of a number is its largest.  */
     bool isx86, ishost;

@@ -35,9 +35,7 @@ call (emitter_t &e, const stmt_t *s)
         {
             /* The table is a list of functions.  */
             uint64_t i = m->constants.at[indexof (s->a)].bits;
-            Value *table = e.b.CreateIntToPtr (
-                half (e, operand (e, m->lists.at[s->list + 1]), 1),
-                e.b.getPtrTy ());
+            Value *table = half (e, operand (e, m->lists.at[s->list + 1]), 1);
             auto *v = e.b.CreateAlignedLoad (e.b.getPtrTy (),
                                              offset (e, table, i * target.word),
                                              Align (target.word));
@@ -45,6 +43,7 @@ call (emitter_t &e, const stmt_t *s)
             v->setMetadata (LLVMContext::MD_invariant_load,
                             MDNode::get (e.c, {}));
             v->setMetadata (LLVMContext::MD_nonnull, MDNode::get (e.c, {}));
+            v->setMetadata (LLVMContext::MD_noundef, MDNode::get (e.c, {}));
             what = v;
         }
         else
@@ -52,7 +51,7 @@ call (emitter_t &e, const stmt_t *s)
     }
 
     SmallVector<Value *> args;
-    Type *result = passed (e, of);
+    Type *result = resultof (e, of);
 
     if (!result && layout (of)->size)
         args.push_back (to = address (e, s->dst));
@@ -66,11 +65,16 @@ call (emitter_t &e, const stmt_t *s)
             continue;
 
         Value *v = operand (e, o);
+        parts_t all = partsof_ (e, t);
 
-        if (Type *p = passed (e, t))
+        if (!all.empty ())
         {
+            for (const part_t &p : all)
+                if (!isscalar (t))
+                    args.push_back (loadpart (e, t, p, v));
+
             if (!isscalar (t))
-                v = e.b.CreateAlignedLoad (p, v, alignof_ (e, t, v));
+                continue;
         }
         else if (kindof (o) != v_move || m->places.at[indexof (o)].n)
         {
@@ -105,7 +109,7 @@ call (emitter_t &e, const stmt_t *s)
         c->setCallingConv (f->getCallingConv ());
     }
     else
-        c->setAttributes (extended (e, params, count, of, s->op));
+        c->setAttributes (factsof (e, params, count, of, s->op, true, false));
 
     if (!s->dst || to || !result)
         return nullptr;
@@ -113,8 +117,7 @@ call (emitter_t &e, const stmt_t *s)
     if (isscalar (of))
         return c;
 
-    to = address (e, s->dst);
-    e.b.CreateAlignedStore (c, to, alignof_ (e, of, to));
+    scatter (e, of, c, address (e, s->dst));
 
     return nullptr;
 }
@@ -130,7 +133,7 @@ rawtag (emitter_t &e, type_t t, Value *at, uint64_t v, bool isset)
     unsigned bits = ispointer ? target.word * 8 : types.at[as].bits;
     Type *type = ispointer ? static_cast<Type *> (e.b.getPtrTy ())
                            : e.b.getIntNTy (bits);
-    Align align (std::min (x->align, bits / 8));
+    Align align = commonAlignment (alignof_ (e, t, at), x->tagat);
 
     at = offset (e, at, x->tagat);
 

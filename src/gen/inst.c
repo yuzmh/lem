@@ -162,7 +162,7 @@ instof (decl_t d, type_t self, list_t args)
                               "`Option`");
         }
 
-        f->effects = ef_panic | ef_alloc | ef_write | ef_other;
+        f->effects = ef_all;
 
         if (attrof (D (d)->attrs, "pure"))
             f->effects &= ~(ef_write | ef_other);

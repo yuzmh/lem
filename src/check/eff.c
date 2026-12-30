@@ -28,17 +28,29 @@ struct edge
 
 typedef vec (struct edge) edges_t;
 
+/* Note in DATA if O is behind a reference or a pointer.  */
+static void
+seeread (mir_t *m, opnd_t *o, void *data)
+{
+    if ((kindof (*o) == v_copy || kindof (*o) == v_move)
+        && isoutside (m, indexof (*o)))
+        *(bool *)data = true;
+}
+
 /* Return what function I does itself, and add its calls to CALLS.  */
 static uint8_t
 owneffects (inst_t i, edges_t *calls)
 {
-    const mir_t *m = F (i)->mir;
+    mir_t *m = F (i)->mir;
     uint8_t all = 0;
     inst_t last = 0;
+    bool isreading = false;
 
     eachblock (n, m)
     {
-        const block_t *b = m->blocks.at + n;
+        block_t *b = m->blocks.at + n;
+
+        seeread (m, &b->cond, &isreading);
 
         eachstmt (s, b)
         {
@@ -47,6 +59,11 @@ owneffects (inst_t i, edges_t *calls)
 
             if (s->dst && isoutside (m, s->dst))
                 all |= ef_write;
+
+            if (!isreading)
+                eachopnd (m, s, seeread, &isreading);
+
+            isreading |= s->place && isoutside (m, s->place);
 
             if (s->fn && s->fn != last)
                 push (calls, (struct edge){ i, last = s->fn });
@@ -60,7 +77,7 @@ owneffects (inst_t i, edges_t *calls)
     }
 
     /* One that replaces it may do anything.  */
-    return F (i)->isweak ? all | ef_all : all;
+    return F (i)->isweak ? ef_all : isreading ? all | ef_read : all;
 }
 
 /* Fail if an attribute of I promises something else.  */
