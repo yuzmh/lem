@@ -282,6 +282,10 @@ layout (type_t number)
     if (t->state == 3)
         fail (0, "nothing tells the types of the parameters of this closure");
 
+    if (t->state == 1 && t->kind == t_gen)
+        fail (N (D (F (gens.at[t->value].make)->decl)->node)->pos,
+              "a generator cannot contain itself");
+
     if (t->state == 1)
         fail (N (D (t->decl)->node)->pos, "`%s` contains itself; use a pointer",
               typetext (number));
@@ -349,6 +353,32 @@ layout (type_t number)
     case t_closure:
         arrange (t, t->args, false);
         break;
+
+    case t_gen:
+    {
+        list_t fields = 0;
+
+        if (!t->value)
+            fail (here, "`%s` only is what a function returns, or a bound",
+                  typetext (number));
+
+        /* Its body may have an error, which nothing here is about.  */
+        trap_t trap;
+
+        if (!trapped (&trap))
+        {
+            untrap (&trap);
+            t->state = 0;
+            leave ();
+        }
+
+        layoutgen (t->value, &fields);
+        untrap (&trap);
+        arrange (t, fields, false);
+        t->isdrop = gens.at[t->value].isdrop;
+        t->iscopy = false;
+        break;
+    }
 
     case t_range:
     {

@@ -17,6 +17,42 @@ __typeof__ (insts) insts;
    time.  */
 #define mostname 8000
 
+/* Make the functions of the generator that I returns.  */
+static void
+generator (inst_t i)
+{
+    instinfo_t *f = F (i);
+    const tree_t *x = N (D (f->decl)->node);
+    type_t of = T (f->result)->of;
+    decl_t option = coreof ("Option");
+    uint32_t number = gens.n++;
+
+    if (f->isextern || attrof (D (f->decl)->attrs, "post"))
+        fail (x->pos, "a generator is in LEM, and has no `post`");
+
+    type_t t = typegen (of, number, f->name);
+    type_t self = typeref (t, true);
+    type_t result = typenamed (t_enum, option, listof (&of, 1));
+    inst_t body = insts.n++, next = insts.n++;
+
+    f->result = t;
+    f->maker = number;
+    f->part = g_make;
+    *F (body) = *f;
+    F (body)->result = result;
+    F (body)->part = g_body;
+    *F (next) = (instinfo_t){ .name = print ("next of %s", f->name),
+                              .params = listof (&self, 1),
+                              .result = result,
+                              .isinline = true,
+                              .lends = { 0, 1 },
+                              .maker = number,
+                              .part = g_next };
+    gens.at[number] = (struct maker){
+        .make = i, .body = body, .next = next, .type = t, .of = of
+    };
+}
+
 inst_t
 instof (decl_t d, type_t self, list_t args)
 {
@@ -60,7 +96,9 @@ instof (decl_t d, type_t self, list_t args)
     f->args = args;
     f->params = listof (params, n);
     f->result = itemof (x->d, 0) ? resolve (itemof (x->d, 0), &e) : ty_unit;
-    layout (f->result);
+    if (T (f->result)->kind != t_gen)
+        layout (f->result);
+
     f->isextern = D (d)->isextern;
     f->isinline = attrof (D (d)->attrs, "inline");
 
@@ -116,7 +154,16 @@ instof (decl_t d, type_t self, list_t args)
 
     f->state = f->isextern ? st_done : st_new;
 
+    if (T (f->result)->kind == t_gen && !T (f->result)->value)
+        generator (i);
+
     return i;
+}
+
+inst_t
+nextof (type_t t)
+{
+    return gens.at[T (t)->value].next;
 }
 
 inst_t
@@ -191,7 +238,11 @@ ensure (inst_t i, uint8_t state)
             generate (i);
 
         flow (f->mir);
-        own (i);
+
+        /* What a generator does was checked in its body.  */
+        if (f->part != g_next && !(f->glue && T (f->glue)->kind == t_gen))
+            own (i);
+
         inlines (i);
         f->state = st_owned;
     }

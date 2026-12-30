@@ -574,6 +574,9 @@ value (node_t n, type_t want)
         return (val_t){ 0, ty_never };
     }
 
+    case n_yield:
+        return yield (n);
+
     case n_return:
     {
         type_t t = M->locals.at[0].type;

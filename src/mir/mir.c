@@ -281,7 +281,7 @@ visit (mir_t *m, uint32_t b)
 
     x->order = 1;
 
-    for (int i = x->end == e_if ? 1 : x->end == e_goto ? 0 : -1; i >= 0; i--)
+    for (uint32_t i = waysof (x); i-- > 0;)
         if (!m->blocks.at[x->to[i]].order)
             visit (m, x->to[i]);
 
@@ -329,7 +329,7 @@ flow (mir_t *m)
 
         x->order = i + 1;
 
-        for (int k = 0; k < (x->end == e_if ? 2 : x->end == e_goto); k++)
+        for (uint32_t k = 0; k < waysof (x); k++)
         {
             nums_t *from = &m->blocks.at[x->to[k]].from;
 

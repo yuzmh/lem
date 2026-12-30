@@ -229,6 +229,7 @@ again:
     "use"      { end (give (k_use)); }
     "where"    { end (give (k_where)); }
     "while"    { end (give (k_while)); }
+    "yield"    { end (give (k_yield)); }
 
     name
     {

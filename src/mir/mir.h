@@ -192,7 +192,8 @@ enum endkind
     e_goto,
     e_if,
     e_return,
-    e_stop /* Never reached.  */
+    e_yield, /* Give a value, and go on with TO, or drop all with TO[1].  */
+    e_stop   /* Never reached.  */
 };
 
 /* What a macro can do with trees.  */
@@ -224,11 +225,17 @@ struct block
     opnd_t cond;
     uint32_t idom, order;
     uint8_t end;
-    uint8_t odds; /* Of an `if`: 1 if the first way is likely, 2 the other. */
+    bool isfirst;   /* Of a `yield`: only that before the body.  */
+    uint32_t state; /* The number of a `yield`.  */
+    uint8_t odds;   /* Of an `if`: 1 if the first way is likely, 2 the other. */
     struct hints hints; /* On the way back of a loop.  */
 };
 
 typedef struct block block_t;
+
+/* How many blocks can follow the block B.  */
+#define waysof(b)                                                              \
+    ((b)->end == e_if || (b)->end == e_yield ? 2u : (b)->end == e_goto)
 
 typedef vec (stmt_t) stmts_t;
 
@@ -242,7 +249,8 @@ struct mir
     nums_t lists;
     nums_t order; /* Reachable blocks, each after what dominates it.  */
     struct program *program; /* What eval.c runs.  */
-    bool haslinks;           /* Constants may have functions in them.  */
+    uint32_t given; /* Of a generator: a local with all that it gave.  */
+    bool haslinks;  /* Constants may have functions in them.  */
 };
 
 typedef struct mir mir_t;
@@ -289,7 +297,9 @@ struct inst
     uint32_t unit;
     uint8_t state;
     uint8_t effects;
-    inst_t calls; /* It only checks what this function asks for.  */
+    uint32_t maker; /* Of a generator, or 0.  */
+    uint8_t part;   /* Which of its functions this is.  */
+    inst_t calls;   /* It only checks what this function asks for.  */
     bool isextern, isinline;
     bool isnamed;  /* Its name is for the linker, and as in C.  */
     bool isweak;   /* Another one may replace it.  */
@@ -304,6 +314,35 @@ typedef struct inst instinfo_t;
 extern table (instinfo_t) insts;
 
 #define F(i) (insts.at + (i))
+
+/* The functions of a generator.  */
+enum
+{
+    g_make, /* Puts the parameters into a new one.  */
+    g_body, /* What the program has, only for checks.  */
+    g_next
+};
+
+/* A generator: what a function that returns `gen<T>` makes.  */
+struct maker
+{
+    inst_t make, body, next;
+    type_t type, of;         /* The generator, and what it gives.  */
+    uint32_t *fields;        /* The field for each local of the body, or 0.  */
+    uint32_t nlocals, count; /* Of the locals, and of `yield`.  */
+    bool isdrop;             /* Something in it has to be dropped.  */
+};
+
+extern table (struct maker) gens;
+
+/* Find the FIELDS of generator number I.  */
+void layoutgen (uint32_t i, list_t *fields);
+
+/* Make the MIR of I, which goes on with generator NUMBER, or drops it.  */
+void makestep (inst_t i, uint32_t number, bool isdrop);
+
+/* Return the function that goes on with the generator T.  */
+inst_t nextof (type_t t);
 
 /* Bytes that the compiler computed.  */
 struct blob
@@ -377,6 +416,9 @@ void ensure (inst_t i, uint8_t state);
 
 /* Make the MIR of I.  */
 void generate (inst_t i);
+
+/* Copy all lists of FROM to TO, a new function.  */
+void copymir (mir_t *to, const mir_t *from);
 
 /* Return a blob with the value of N, a T in the environment E.  */
 uint32_t blobof (node_t n, type_t t, const env_t *e);

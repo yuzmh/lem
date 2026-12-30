@@ -403,6 +403,7 @@ count (node_t n, val_t low, val_t high, bool isupto, uint32_t list, bool ismut)
         storeto (placeof (l), now, pos);
         M->locals.at[l].name = name->a;
         M->locals.at[l].ismut = name->op;
+        M->locals.at[l].isread = true;
         bindname (name->a, name->mark, l);
     }
     else if (iscertain (x->a, now.t))
@@ -451,7 +452,8 @@ iterate (node_t n, uint32_t object, decl_t d)
     g->cur = head;
     enter ();
 
-    val_t v = call (d, placetype (object), 0, again (object), 0, 0, pos);
+    val_t v = d ? call (d, placetype (object), 0, again (object), 0, 0, pos)
+                : callnext (again (object), pos);
 
     if (!tryof (v.t)
         || countof (T (itemof (layout (v.t)->fields, 0))->args) != 1)
@@ -586,9 +588,9 @@ forloop (node_t n)
         return done;
     }
 
-    decl_t d = methodof (t, symof ("next"));
+    decl_t d = T (t)->kind == t_gen ? 0 : methodof (t, symof ("next"));
 
-    if (!d)
+    if (!d && T (t)->kind != t_gen)
         fail (pos_ (x->b), "`%s` cannot be the values of a loop%s",
               typetext (t),
               kind || T (t)->kind != t_array ? "" : "; borrow it");
@@ -605,11 +607,105 @@ forloop (node_t n)
     return done;
 }
 
+/* End the block with a `yield`.  */
+static void
+pause (bool isfirst, uint32_t pos)
+{
+    uint32_t next = addblock (M), drop = addblock (M);
+    block_t *b = M->blocks.at + g->cur;
+
+    b->end = e_yield;
+    b->isfirst = isfirst;
+    b->to[0] = next;
+    b->to[1] = drop;
+    g->cur = drop;
+    leavescopes (0, pos);
+    M->blocks.at[g->cur].end = e_return;
+    g->cur = next;
+}
+
+void
+firstyield (uint32_t pos)
+{
+    type_t of = gens.at[F (g->inst)->maker].of;
+
+    if (borrowing (of))
+        M->given = addlocal (M, typetuple (listof (&of, 1)), 0, pos);
+
+    pause (true, pos);
+}
+
+val_t
+yield (node_t n)
+{
+    const tree_t *x = N (n);
+    const instinfo_t *f = F (g->inst);
+
+    if (!g->inst || !f->maker || f->part != g_body || g->mode)
+        fail (x->pos, "only a function that returns `gen<T>` can yield");
+
+    if (x->op)
+    {
+        /* All values of another one.  */
+        sym_t name = symof ("given");
+        node_t v = addnode (n_name, 0, x->pos, name, 0, 0, 0);
+
+        v = addnode (n_yield, 0, x->pos, v, 0, 0, 0);
+        v = addnode (n_block, 0, x->pos, 0, v, 0, x->pos);
+
+        node_t p = addnode (n_bind, 0, x->pos, name, 0, 0, 0);
+
+        return forloop (addnode (n_for, 0, x->pos, p, x->a, v, 0));
+    }
+
+    type_t of = gens.at[f->maker].of;
+    val_t v = { 0, ty_unit };
+
+    if (x->a)
+        v = exprto (x->a, of);
+    else if (of != ty_unit)
+        fail (x->pos, "a `%s` is expected behind `yield`", typetext (of));
+
+    if (v.t == ty_never)
+        return v;
+
+    if (M->given && v.o && kindof (v.o) != v_const)
+    {
+        /* Whoever gets it may keep it, so its loans last until the end.  */
+        uint32_t l = keep (v, x->pos);
+        uint32_t to = stepto (placeof (M->given), p_field, 0, of);
+        stmt_t *s = put (s_use, x->pos);
+
+        s->dst = to;
+        s->a = opnd (v_copy, placeof (l));
+        v = loadfrom (placeof (l), x->pos);
+    }
+
+    storeto (placeof (0), make (M->locals.at[0].type, 0, &v, 1, x->pos),
+             x->pos);
+    pause (false, x->pos);
+
+    return (val_t){ 0, ty_unit };
+}
+
 /* Leave the function with V.  */
 void
 leavewith (val_t v, uint32_t pos)
 {
     type_t t = M->locals.at[0].type;
+
+    /* The end of a generator.  */
+    if (F (g->inst)->maker)
+    {
+        if (v.t == ty_never)
+            return;
+
+        if (v.t != t)
+        {
+            coerce (v, ty_unit, pos);
+            v = make (t, 1, NULL, 0, pos);
+        }
+    }
 
     /* The first result of a closure tells the type of all.  */
     if (!t && v.t != ty_never)

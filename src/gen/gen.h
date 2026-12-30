@@ -296,6 +296,15 @@ void count (node_t n, val_t low, val_t high, bool isupto, uint32_t list,
 
 val_t forloop (node_t n);
 
+/* Stop before the body of a generator, whose parameters are there.  */
+void firstyield (uint32_t pos);
+
+/* Give the value of N to whoever runs the generator.  */
+val_t yield (node_t n);
+
+/* Return what the generator in OBJECT gives next.  */
+val_t callnext (uint32_t object, uint32_t pos);
+
 /* Leave the function with V.  */
 void leavewith (val_t v, uint32_t pos);
 

@@ -102,6 +102,7 @@ startall (void)
     reserve (&asms);
     reserve (&blobs);
     reserve (&expansions);
+    reserve (&gens);
     lists.at[0] = 0;
 
     for (uint32_t i = 0; i < sizeof fixed / sizeof *fixed; i++)
@@ -244,6 +245,20 @@ type_t
 typedyn (decl_t trait)
 {
     return add ((typeinfo_t){ .kind = t_dyn, .decl = trait });
+}
+
+type_t
+typegen (type_t of, uint32_t i, const char *name)
+{
+    if (!i)
+        return add ((typeinfo_t){ .kind = t_gen, .of = of });
+
+    uint64_t hash = hashof (name, strlen (name), t_gen);
+
+    types.at[types.n]
+        = (typeinfo_t){ .kind = t_gen, .value = i, .of = of, .hash = hash };
+
+    return types.n++;
 }
 
 type_t
@@ -390,6 +405,11 @@ typetext (type_t number)
         return print ("atomic<%s>", typetext (t->of));
     case t_dyn:
         return print ("dyn %s", declpath (t->decl));
+    case t_gen:
+        return t->value ? print ("gen<%s> of %s", typetext (t->of),
+                                 F (gens.at[t->value].make)->name)
+                        : print ("gen<%s>", typetext (t->of));
+
     case t_closure:
         return textof (t->of);
     case t_tuple:

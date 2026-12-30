@@ -66,6 +66,7 @@ enum kind
     t_dyn, /* Any type with the trait DECL.  */
     t_tuple,
     t_atomic,  /* An OF that several threads change.  */
+    t_gen,     /* What function VALUE makes, which gives an OF.  */
     t_closure, /* ARGS has its parts, VALUE its number and OF its name.  */
     t_range,
     t_struct,
@@ -163,6 +164,10 @@ type_t typerange (type_t of);
 type_t typetuple (list_t parts);
 type_t typevalue (uint64_t value, type_t of);
 type_t typeatomic (type_t of, uint32_t pos);
+
+/* Return `gen<OF>`, that of generator number I, or 0 if any is meant.  NAME
+   says all of it.  */
+type_t typegen (type_t of, uint32_t i, const char *name);
 type_t typefn (list_t sign);
 type_t typedyn (decl_t trait);
 type_t typenamed (uint8_t kind, decl_t d, list_t args);

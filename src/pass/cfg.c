@@ -89,7 +89,7 @@ join (mir_t *m, bool istrimmed)
             x->end = e_none;
             isnew = true;
 
-            for (int k = 0; k < (b->end == e_if ? 2 : b->end == e_goto); k++)
+            for (uint32_t k = 0; k < waysof (b); k++)
             {
                 block_t *y = m->blocks.at + b->to[k];
 

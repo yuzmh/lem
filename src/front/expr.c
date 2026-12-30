@@ -615,6 +615,22 @@ primary (void)
         return addnode (kind, 0, pos, isbare ? 0 : readexpr (), 0, 0, 0);
     }
 
+    case k_yield:
+    {
+        nexttoken ();
+
+        bool iseach = isword ("each") && p.next.kind != k_semi
+                      && p.next.kind != k_dot && p.next.kind != k_open;
+
+        if (iseach)
+            nexttoken ();
+
+        bool isbare = p.now.kind == k_semi || p.now.kind == k_finish;
+
+        return addnode (n_yield, iseach, pos, isbare ? 0 : readexpr (), 0, 0,
+                        0);
+    }
+
     case k_or:
     case k_either:
         return readclosure ();

@@ -262,7 +262,7 @@ readattrs (bool isinner)
                 = intern (p.base + (p.now.pos - p.pos), p.now.end - p.now.pos);
 
             if (p.now.kind != k_name
-                && (p.now.kind < k_as || p.now.kind > k_while))
+                && (p.now.kind < k_as || p.now.kind > k_yield))
                 missing ("the name of an attribute");
 
             nexttoken ();
@@ -575,7 +575,7 @@ readitem (bool isinner)
     if (isinner && kind != k_fn)
         missing ("`fn`");
 
-    if (kind >= k_as && kind <= k_while)
+    if (kind >= k_as && kind <= k_yield)
         nexttoken ();
 
     switch (kind)

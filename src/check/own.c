@@ -250,7 +250,7 @@ values (struct owner *o)
             for (uint32_t j = 0; j < b->stmts.n; j++)
                 followvalue (&s, b->stmts.at + j);
 
-            for (int e = 0; e < (b->end == e_if ? 2 : b->end == e_goto); e++)
+            for (uint32_t e = 0; e < waysof (b); e++)
                 for (uint32_t i = 0; i < w; i++)
                 {
                     uint64_t *x = o->may + (size_t)b->to[e] * w + i;

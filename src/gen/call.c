@@ -905,6 +905,29 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
     return call (d, 0, x->b, 0, list, want, pos);
 }
 
+val_t
+callnext (uint32_t object, uint32_t pos)
+{
+    needsmut (object, pos);
+    guard (object, true, pos);
+
+    val_t v = refto (object, true, pos);
+    inst_t next = nextof (baseof (placetype (object)));
+    uint32_t l = temp (F (next)->result, pos), dst = placeof (l);
+    uint32_t list = M->lists.n;
+
+    push (&M->lists, 1);
+    push (&M->lists, v.o);
+
+    stmt_t *s = put (s_call, pos);
+
+    s->dst = dst;
+    s->fn = next;
+    s->list = list;
+
+    return loadfrom (placeof (l), pos);
+}
+
 /* Return the value of `object.name (arguments)`.  */
 val_t
 callmethod (node_t n, type_t want)
@@ -944,6 +967,9 @@ callmethod (node_t n, type_t want)
             return callobject (p, x->b, x->c, x->pos);
 
         val_t v;
+
+        if (y->kind == t_gen && !strcmp (text, "next") && !countof (x->c))
+            return callnext (p, x->pos);
 
         if (t == ty_tree)
             return asktree (p, x->b, x->c, x->pos);

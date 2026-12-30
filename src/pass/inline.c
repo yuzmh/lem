@@ -62,9 +62,8 @@ issmall (inst_t i)
     return count <= most;
 }
 
-/* Copy all lists of FROM to TO, a new function.  */
-static void
-copyall (mir_t *to, const mir_t *from)
+void
+copymir (mir_t *to, const mir_t *from)
 {
 #define all(list)                                                              \
     for (uint32_t i = 0; i < from->list.n; i++)                                \
@@ -275,6 +274,6 @@ inlines (inst_t i)
     if (issmall (i))
     {
         F (i)->small = take (sizeof (mir_t));
-        copyall (F (i)->small, m);
+        copymir (F (i)->small, m);
     }
 }

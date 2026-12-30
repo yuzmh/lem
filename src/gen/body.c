@@ -178,14 +178,66 @@ makeglue (inst_t i)
     finish ();
 }
 
+/* Make the function I, which puts its parameters into a new generator.  */
+static void
+start (inst_t i)
+{
+    instinfo_t *f = F (i);
+    decl_t d = f->decl;
+    const tree_t *x = N (D (d)->node);
+    env_t e = envof (d, f->self, f->args);
+    const uint32_t *fields = NULL;
+
+    begin (i, e, f->result);
+
+    /* The body has the same numbers for the parameters.  */
+    list_t types_ = layout (f->result)->fields;
+
+    fields = gens.at[f->maker].fields;
+
+    each (p, x->c)
+    {
+        uint32_t l = addlocal (M, itemof (f->params, i_p), N (p)->a, pos_ (p));
+
+        M->locals.at[l].isparam = true;
+    }
+
+    storeto (stepto (placeof (0), p_field, 0, itemof (types_, 0)),
+             number (itemof (types_, 0), 0), x->pos);
+
+    each (p, x->c) if (fields[i_p + 1])
+    {
+        uint32_t k = fields[i_p + 1];
+
+        storeto (stepto (placeof (0), p_field, k, itemof (types_, k)),
+                 loadfrom (placeof (i_p + 1), pos_ (p)), pos_ (p));
+    }
+
+    stop (e_return);
+    closetypes ();
+    finish ();
+}
+
 void
 generate (inst_t i)
 {
     instinfo_t *f = F (i);
 
+    if (f->glue && T (f->glue)->kind == t_gen)
+    {
+        makestep (i, T (f->glue)->value, true);
+        return;
+    }
+
     if (f->glue)
     {
         makeglue (i);
+        return;
+    }
+
+    if (f->maker && f->part == g_next)
+    {
+        makestep (i, f->maker, false);
         return;
     }
 
@@ -209,6 +261,12 @@ generate (inst_t i)
         leavewith (callinst (f->calls, v, n, 0), 0);
         closetypes ();
         finish ();
+        return;
+    }
+
+    if (f->maker && f->part == g_make)
+    {
+        start (i);
         return;
     }
 
@@ -267,7 +325,16 @@ generate (inst_t i)
             invariant (at, 2, 0);
     }
 
-    leavewith (expr (body, f->result), pos_ (N (body)->b ? N (body)->b : body));
+    if (f->maker)
+    {
+        firstyield (x->pos);
+        exprto (body, ty_unit);
+        leavewith ((val_t){ 0, ty_unit }, x->pos);
+    }
+    else
+        leavewith (expr (body, f->result),
+                   pos_ (N (body)->b ? N (body)->b : body));
+
     closetypes ();
     finish ();
 }

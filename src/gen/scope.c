@@ -84,7 +84,10 @@ quit (uint32_t pos)
     {
         const local_t *l = M->locals.at + g->vars.at[i].local;
 
-        if (!l->isread && l->name && !g->vars.at[i].mark && !g->mode)
+        /* One that is dropped may be there for this.  */
+        if (!l->isread && l->name && !g->vars.at[i].mark && !g->mode
+            && (!l->type || T (l->type)->state != 2
+                || !layout (l->type)->isdrop))
             unused (g->env.feats, l->pos, "the variable", textof (l->name));
     }
 

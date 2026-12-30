@@ -192,6 +192,18 @@ checkargs (decl_t d, list_t args, uint32_t pos)
             continue;
         }
 
+        /* A generator that gives this.  */
+        if (N (b)->kind == n_name && !N (b)->c
+            && !strcmp (textof (N (b)->a), "gen") && countof (N (b)->b) == 1)
+        {
+            type_t as = resolve (b, &e);
+
+            if (T (t)->kind != t_gen || T (t)->of != T (as)->of)
+                fail (pos, "`%s` is no `%s`", typetext (t), typetext (as));
+
+            continue;
+        }
+
         decl_t trait = pathof (b, &e, &rest, NULL);
 
         if (!strcmp (textof (N (b)->a), "Copy") && !trait)
@@ -238,6 +250,10 @@ resolvepath (node_t n, const env_t *e)
 
             return typeatomic (resolve (itemof (x->b, 0), e), x->pos);
         }
+
+        if (!strcmp (text, "gen") && countof (x->b) == 1
+            && !lookup (e->mod, x->a))
+            return typegen (resolve (itemof (x->b, 0), e), 0, NULL);
 
         if (!strcmp (text, "range"))
         {

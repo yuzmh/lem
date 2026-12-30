@@ -409,11 +409,15 @@ liveafter (const struct owner *o, const block_t *b, uint64_t *live)
 {
     memset (live, 0, o->hwidth * sizeof *live);
 
-    for (int e = 0; e < (b->end == e_if ? 2 : b->end == e_goto); e++)
+    for (uint32_t e = 0; e < waysof (b); e++)
         for (uint32_t i = 0; i < o->hwidth; i++)
             live[i] |= o->live[(size_t)b->to[e] * o->hwidth + i];
 
-    if (b->end != e_return)
+    /* Whoever got something of a generator may still have it.  */
+    if (o->m->given && (b->end == e_return || b->end == e_yield))
+        put1 (live, o->holder[o->m->given] - 1);
+
+    if (b->end != e_return && b->end != e_yield)
         return;
 
     if (o->holder[0])
@@ -594,6 +598,31 @@ merge (nums_t *list, uint32_t i, const uint64_t from[2])
         list->at[at + 1 + k] |= from[k / 2] >> (k % 2 * 32);
 }
 
+/* Fail if a reference to a local is needed after the block N, which ends with
+   a `yield`: the generator can move until it goes on.  */
+static void
+staysput (const struct owner *o, const uint64_t *set, uint32_t n)
+{
+    uint64_t live[o->hwidth];
+
+    liveafter (o, o->m->blocks.at + n, live);
+
+    for (uint32_t i = firstloan (o); i < o->loans.n; i++)
+    {
+        const stmt_t *l = o->loans.at + i;
+
+        if (isbehind (o->m, l->place, 0, true))
+            continue;
+
+        for (uint32_t h = 0; h < o->nholders; h++)
+            if (has (live, h) && has (heldby (set, o, h), i))
+                fail (l->pos,
+                      "this borrows %s of the generator, which can move at a "
+                      "`yield` before the reference is used",
+                      nameof (o->m, o->m->places.at[l->place].local));
+    }
+}
+
 /* Check all loans, and find what the result borrows.  */
 void
 borrows (struct owner *o)
@@ -667,7 +696,7 @@ borrows (struct owner *o)
             for (uint32_t j = 0; j < b->stmts.n; j++)
                 followloans (o, set, b->stmts.at + j, loanat (o, n, j));
 
-            for (int e = 0; e < (b->end == e_if ? 2 : b->end == e_goto); e++)
+            for (uint32_t e = 0; e < waysof (b); e++)
                 for (size_t i = 0; i < row; i++)
                 {
                     uint64_t *x = o->held + b->to[e] * row + i;
@@ -733,7 +762,10 @@ borrows (struct owner *o)
 
         done (after);
 
-        if (b->end != e_return)
+        if (b->end == e_yield)
+            staysput (o, set, n);
+
+        if (b->end != e_return && b->end != e_yield)
             continue;
 
         if (o->holder[0])

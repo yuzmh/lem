@@ -54,6 +54,7 @@ enum token
     k_use,
     k_where,
     k_while,
+    k_yield,
 
     /* Signs.  */
     k_open,
@@ -202,6 +203,7 @@ typedef enum op op_t;
     x (break, "n")                                                             \
     x (continue, "")                                                           \
     x (return, "n")                                                            \
+    x (yield, "n")      /* a value; op is 1 for all of another one */       \
     x (closure, "lnn")  /* list of let, type or 0, body */                     \
     x (macro, "nl")     /* name!(arguments) */                                 \
     x (reg, "nn")       /* in("eax") x, only in asm! */                        \
