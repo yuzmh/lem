@@ -424,6 +424,10 @@ checkdecl (decl_t d)
         valueof (d);
         break;
 
+    case n_trait:
+        checkonce (d);
+        break;
+
     case n_use:
         lookup (i->mod, i->name);
         break;
@@ -432,7 +436,9 @@ checkdecl (decl_t d)
         if (i->impl)
             checkimpl (d);
 
-        if (!countof (i->generics))
+        if (countof (i->generics))
+            checkonce (d);
+        else
             ensure (instof (d, 0, 0), st_done);
         break;
     }
