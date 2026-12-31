@@ -213,10 +213,7 @@ argument (node_t n, node_t g, const env_t *e)
 bool
 isgenbound (node_t b)
 {
-    const tree_t *x = N (b);
-
-    return x->kind == n_name && !x->c && !strcmp (textof (x->a), "gen")
-           && countof (x->b) == 1;
+    return iscalled (b, "gen") && countof (N (b)->b) == 1;
 }
 
 list_t

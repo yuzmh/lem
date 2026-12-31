@@ -202,6 +202,15 @@ loadfrom (uint32_t place, uint32_t pos)
     return (val_t){ opnd (v_move, place), t };
 }
 
+val_t
+taken (uint32_t place)
+{
+    type_t t = placetype (place);
+    uint8_t kind = layout (t)->iscopy ? v_copy : v_move;
+
+    return (val_t){ isempty (t) ? 0 : opnd (kind, place), t };
+}
+
 void
 storeto (uint32_t place, val_t v, uint32_t pos)
 {
@@ -307,8 +316,7 @@ hold (val_t v, uint32_t pos)
 
     uint32_t l = keep (v, pos);
 
-    return (val_t){ opnd (layout (v.t)->iscopy ? v_copy : v_move, placeof (l)),
-                    v.t };
+    return taken (placeof (l));
 }
 
 /* Return whether N only reads, so that its order does not matter.  */

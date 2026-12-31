@@ -310,6 +310,14 @@ copytree (node_t n, uint32_t mark, node_t (*splice) (node_t, void *),
 }
 
 bool
+iscalled (node_t n, const char *text)
+{
+    const tree_t *x = N (n);
+
+    return x->kind == n_name && !x->c && !strcmp (textof (x->a), text);
+}
+
+bool
 anypart (node_t n, bool (*is) (node_t, void *), void *data)
 {
     const tree_t *x = N (n);

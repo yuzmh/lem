@@ -148,7 +148,7 @@ structof (struct seen s)
     const tree_t *x = N (s.type);
     decl_t d = 0;
 
-    if (!x->c && !strcmp (textof (x->a), "Self"))
+    if (iscalled (s.type, "Self"))
     {
         node_t impl = D (s.in)->impl;
 

@@ -483,6 +483,9 @@ type_t placetype (uint32_t place);
 /* Return the value in PLACE.  It is moved unless its type can be copied.  */
 val_t loadfrom (uint32_t place, uint32_t pos);
 
+/* Return the value in PLACE, which has no other use from then on.  */
+val_t taken (uint32_t place);
+
 /* Set PLACE, which has no value that must be dropped.  */
 void storeto (uint32_t place, val_t v, uint32_t pos);
 

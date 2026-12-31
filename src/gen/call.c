@@ -232,12 +232,7 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
         for (uint32_t k = 0; k < count; k++)
         {
             locals[k] = keep (v[k], pos);
-            v[k] = isempty (v[k].t)
-                       ? v[k]
-                       : (val_t){ opnd (layout (v[k].t)->iscopy ? v_copy
-                                                                : v_move,
-                                        placeof (locals[k])),
-                                  v[k].t };
+            v[k] = taken (placeof (locals[k]));
         }
     }
 
@@ -742,7 +737,7 @@ variantof (node_t n, type_t t)
     {
         decl_t d = pathof (n, &g->env, &rest, NULL);
 
-        if (!strcmp (textof (N (x->c)->a), "Self") && !N (x->c)->c)
+        if (iscalled (x->c, "Self"))
             d = T (baseof (g->env.self))->decl;
 
         if (d != T (t)->decl)
@@ -773,7 +768,7 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
     if (x->kind != n_name)
         fail (pos, "this is not a struct");
 
-    if (!x->c && !strcmp (textof (x->a), "Self") && g->env.self)
+    if (iscalled (path, "Self") && g->env.self)
     {
         /* Self has the arguments of the type.  */
         type_t t = baseof (g->env.self);
@@ -821,8 +816,7 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
         const tree_t *before = N (owner);
         bool isname = before->kind == n_name;
 
-        if (!d && isname && !before->c && iscall
-            && !strcmp (textof (before->a), "atomic"))
+        if (!d && iscall && iscalled (owner, "atomic"))
         {
             if (!strcmp (textof (rest), "fence"))
                 return fence (list, pos);

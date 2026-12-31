@@ -470,8 +470,7 @@ isselfref (node_t n)
 {
     const tree_t *x = N (n);
 
-    return x->kind == n_ref && !x->op && N (x->a)->kind == n_name
-           && !N (x->a)->c && !strcmp (textof (N (x->a)->a), "Self");
+    return x->kind == n_ref && !x->op && iscalled (x->a, "Self");
 }
 
 /* Return whether all functions of TRAIT take `&self`, and other values only as

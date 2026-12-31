@@ -146,14 +146,6 @@ invariant (uint32_t place, uint8_t mode, uint32_t pos)
     back (o);
 }
 
-/* Return whether N is the name `self`.  */
-static bool
-isself (node_t n)
-{
-    return N (n)->kind == n_name && !N (n)->c
-           && !strcmp (textof (N (n)->a), "self");
-}
-
 /* Return whether the condition N reads the field DATA of self, or may do so, as
    what gets all of self can.  */
 static bool
@@ -161,10 +153,11 @@ mentions (node_t n, void *data)
 {
     const tree_t *x = N (n);
 
-    if (x->kind == n_field && isself (x->a))
+    if (x->kind == n_field && iscalled (x->a, "self"))
         return x->b == *(sym_t *)data;
 
-    return x->kind == n_macro || isself (n) || anypart (n, mentions, data);
+    return x->kind == n_macro || iscalled (n, "self")
+           || anypart (n, mentions, data);
 }
 
 /* For each struct with an invariant around PLACE whose invariant reads this

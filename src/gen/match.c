@@ -520,7 +520,6 @@ bindone (node_t n, uint32_t place, int mode)
 {
     type_t t = placetype (place);
     const tree_t *x = N (n);
-    val_t v;
 
     if (mode == m_alias && layout (t)->iscopy)
         mode = m_take;
@@ -528,13 +527,7 @@ bindone (node_t n, uint32_t place, int mode)
     if (mode == m_mut)
         guard (place, true, x->pos);
 
-    if (mode)
-        v = refto (place, mode == m_mut, x->pos);
-    else if (t == ty_unit)
-        v = (val_t){ 0, t };
-    else
-        v = (val_t){ opnd (layout (t)->iscopy ? v_copy : v_move, place), t };
-
+    val_t v = mode ? refto (place, mode == m_mut, x->pos) : taken (place);
     uint32_t to = temp (v.t, x->pos);
 
     storeto (placeof (to), v, x->pos);
@@ -547,7 +540,6 @@ static val_t
 restof (uint32_t place, uint64_t first, uint64_t n, uint32_t pos)
 {
     type_t of = T (baseof (placetype (place)))->of, t = typearray (of, n);
-    uint8_t kind = layout (of)->iscopy ? v_copy : v_move;
 
     if (!layout (t)->size)
         return make (t, 0, NULL, 0, pos);
@@ -559,8 +551,7 @@ restof (uint32_t place, uint64_t first, uint64_t n, uint32_t pos)
         operate (o_add, now, number (ty_usize, first), ty_usize, pos), pos);
 
     storeto (stepto (again (indexof (all.o)), p_index, c.at, of),
-             (val_t){ opnd (kind, stepto (place, p_index, from, of)), of },
-             pos);
+             taken (stepto (place, p_index, from, of)), pos);
     countnext (c, pos);
 
     return loadfrom (indexof (all.o), pos);

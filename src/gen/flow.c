@@ -960,15 +960,9 @@ attempt (node_t n)
         for (uint32_t k = 0; k < count; k++)
         {
             type_t of = itemof (T (parts)->args, k);
-            uint32_t p = stepto (stepto (placeof (whole), p_variant, i, parts),
-                                 p_field, k, of);
+            uint32_t p = stepto (placeof (whole), p_variant, i, parts);
 
-            values[k]
-                = isempty (of)
-                      ? (val_t){ 0, of }
-                      : (val_t){
-                            opnd (layout (of)->iscopy ? v_copy : v_move, p), of
-                        };
+            values[k] = taken (stepto (p, p_field, k, of));
         }
 
         if (i)
@@ -982,18 +976,8 @@ attempt (node_t n)
         }
         else if (count > 1)
             fail (pos, "the first variant has more than one value");
-        else if (!count)
-            return (val_t){ 0, ty_unit };
-        else if (values[0].o)
-        {
-            uint32_t p = temp (values[0].t, pos);
-
-            storeto (placeof (p), values[0], pos);
-
-            return loadfrom (placeof (p), pos);
-        }
         else
-            return values[0];
+            return count ? hold (values[0], pos) : (val_t){ 0, ty_unit };
     }
 
     return v;

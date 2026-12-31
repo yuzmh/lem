@@ -564,14 +564,6 @@ struct limits
 
 static vec (struct limits) limits;
 
-/* Return whether N is the name `self`.  */
-static bool
-isself (node_t n)
-{
-    return N (n)->kind == n_name && !N (n)->c
-           && !strcmp (textof (N (n)->a), "self");
-}
-
 /* Narrow X by the condition N, whose names mean what E says.  */
 static void
 narrow (struct limits *x, node_t n, type_t t, const env_t *e)
@@ -591,11 +583,11 @@ narrow (struct limits *x, node_t n, type_t t, const env_t *e)
     if (c->op < o_eq || c->op > o_ge || c->op == o_ne)
         return;
 
-    bool isleft = isself (c->a);
+    bool isleft = iscalled (c->a, "self");
     node_t to = isleft ? c->b : c->a;
 
     /* Only what surely is a constant.  */
-    if ((!isleft && !isself (c->b)) || isself (to)
+    if ((!isleft && !iscalled (c->b, "self")) || iscalled (to, "self")
         || (N (to)->kind != n_int
             && (N (to)->kind != n_name || N (to)->b || N (to)->c)))
         return;
