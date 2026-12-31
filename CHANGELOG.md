@@ -29,6 +29,12 @@
 
 - `std` has files, folders, arguments, other programs, time, random numbers, the network, math and
   [threads](doc/cask/thread.md). A part that no program names is not read.
+- `std` also works on Windows and, without other programs, on WASI. Paths are UTF-8 everywhere.
+- `File` keeps its own buffer, which reads and writes lines and small parts faster.
+  `File::input()` is the standard input.
+- `std::file` has `copy`, `info` and `temp`. `std::dir` makes, walks and removes folders, and
+  `std::path` takes paths apart. `file::folder` and `file::list` are `dir::make` and `dir::list`.
+- `std::env` has `set`, `vars` and `home`. `Command` has `dir`, `env`, `input` and `start`.
 - `json` reads and writes JSON.
 - `core::form` has columns, `hex` and `bin`, and `std::fixed` a number of digits.
 - `format!` is `fmt!`, and the functions of `core::iter` are those of the trait `Iter`.

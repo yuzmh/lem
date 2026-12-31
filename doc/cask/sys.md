@@ -1,75 +1,8 @@
-# Files and the system
+# Programs and the system
 
-On this page: files, folders, arguments, other programs, time and random numbers.
+On this page: arguments and variables, other programs, time, random numbers and errors.
 
 These are modules of [`std`](std.md). A program that names none of them does not even read them.
-What can fail returns a `Result` with an [`Error`](#errors) of the system, so
-[`?`](../tour/errors.md) works with all of it.
-
-## Files
-
-Functions of `std::file` work on a whole file:
-
-| Function             | Result or effect                                  |
-| -------------------- | ------------------------------------------------- |
-| `text(path)`         | the text, which has to be UTF-8                   |
-| `read(path)`         | the bytes, as a `Vec<u8>`                         |
-| `write(path, bytes)` | makes the file, in place of one that was there    |
-| `rename(from, to)`   | gives it another name                             |
-| `remove(path)`       | removes it, or an empty folder                    |
-| `exists(path)`       | whether there is a file or a folder with the name |
-| `folder(path)`       | makes a folder                                    |
-| `list(path)`         | the names in a folder, in order                   |
-
-```rust
-use std::{file, sys::Error};
-
-fn main() -> Result<(), Error> {
-    file::write("hello.txt", "Hello\n".bytes())?;
-
-    for name in &file::list(".")? {
-        println!(&**name);
-    }
-
-    print!(&*file::text("hello.txt")?);
-    file::remove("hello.txt")
-}
-```
-
-A `File` goes through one step by step. It closes itself when it ends.
-
-| Function                                   | Result or effect                                |
-| ------------------------------------------ | ----------------------------------------------- |
-| `File::open(path)`                         | reads a file                                    |
-| `File::create(path)`, `File::append(path)` | writes a new one, or behind what is there       |
-| `File::input()`                            | reads what is typed                             |
-| `line()`                                   | the next line, or `None` at the end             |
-| `read(&mut bytes)`                         | how many bytes it read; fewer are the last ones |
-| `rest()`                                   | all bytes that are left                         |
-| `put(bytes)`                               | writes them                                     |
-| `flush()`                                  | sends what is kept, and tells if all went well  |
-| `size()`, `seek(at)`                       | the size, and a jump to a byte                  |
-
-This program numbers the lines that it gets:
-
-```rust
-use std::{file::File, sys::Error};
-
-fn main() -> Result<(), Error> {
-    let mut input = File::input();
-    let mut n = 1;
-
-    while let Some(line) = input.line()? {
-        println!(n, ": ", line);
-        n += 1;
-    }
-
-    Ok(())
-}
-```
-
-A `File` is also a [`Write`](text.md#writing), so `write!(&mut file, "n = ", n)` works. `write!`
-returns nothing, so call `flush` at the end to hear of a full disk.
 
 ## Arguments and the environment
 
@@ -77,6 +10,9 @@ returns nothing, so call `flush` at the end to hear of a full disk.
 | ---------------------- | ---------------------------------------------------- |
 | `args()`               | the command line, with the name of the program first |
 | `var(name)`            | a variable of the environment, as an `Option`        |
+| `vars()`               | all variables, as pairs of name and value            |
+| `set(name, value)`     | sets one; needs `#[unsafe(mem)]`                     |
+| `home()`               | the folder of the user                               |
 | `exit(code)`           | ends the program; nothing is dropped                 |
 
 ```rust
@@ -87,17 +23,34 @@ fn main() {
 
     println!(all.len(), " words, the first is ", &*all[0]);
 
-    if let Some(home) = env::var("HOME") {
+    if let Some(home) = env::home() {
         println!("home is ", &*home);
     }
 }
 ```
 
+`set` is unsafe because systems like Unix let no thread set a variable while another one reads any,
+which many functions of C do. Call it before there are threads. To give another program a variable,
+use `Command::env`.
+
 ## Other programs
 
 `Command` runs a program. Its arguments go to it as they are, without a shell, so a space or a `$`
-has no meaning. `run()` returns the code when the program has ended, and `output()` also what it
-wrote.
+has no meaning.
+
+| Function             | Result or effect                               |
+| -------------------- | ---------------------------------------------- |
+| `Command::new(name)` | a program, looked for in the folders of `PATH` |
+| `arg(word)`          | adds an argument                               |
+| `dir(path)`          | the folder that it runs in                     |
+| `env(name, value)`   | a variable for it                              |
+| `input(bytes)`       | what it reads                                  |
+| `run()`              | waits for it, and returns its code             |
+| `output()`           | the same, with what it wrote to its output     |
+| `start()`            | a `Child` that runs beside this program        |
+
+A `Child` has `id()`, `kill()` and `wait()`. One that is dropped goes on by itself. On systems like
+Unix, a program that a signal ends has a code above 128, as in a shell.
 
 ```rust
 use alloc::Str;
@@ -105,12 +58,16 @@ use std::proc::Command;
 
 #[test]
 fn says() {
-    let said = Command::new("echo").arg("a  b").output().get();
+    let said = Command::new("sort").input("b\na\n".bytes()).output().get();
 
     same!(said.code, 0);
-    same!(&*Str::lossy(&said.bytes), "a  b\n");
+    same!(&*Str::lossy(&said.bytes), "a\nb\n");
 }
 ```
+
+On Windows, the arguments are joined into one line as programs of C read it back, and batch files
+are refused, since a shell would read them again. WebAssembly has no other programs, so a program
+that names `std::proc` does not compile for it.
 
 ## Time
 
@@ -153,11 +110,18 @@ password, use `rand::secret(&mut bytes)`.
 ## Errors
 
 A `std::sys::Error` prints as the system says it, such as `No such file or directory`. `code()` is
-its number, and `Error::MISSING`, `DENIED`, `EXISTS` and `INVALID` are the usual ones. `INVALID`
-also stands for a text that is not UTF-8, or a path with a zero in it.
+its number, which differs between systems, and `Error::MISSING`, `DENIED`, `EXISTS` and `INVALID`
+are the usual ones. `INVALID` also stands for a text that is not UTF-8, or one with a zero in it.
+On Windows, a reason that C has no number for has that of Windows below zero.
 
 ## Systems
 
-This is for systems like Unix. It compiles for all of them, and is tested on Linux on x86-64.
+| System                    | What is there                                                  |
+| ------------------------- | -------------------------------------------------------------- |
+| Linux                     | all, tested on x86-64 and x86                                  |
+| Windows                   | all, tested on x86-64 under Wine                               |
+| WebAssembly with WASI     | all but `proc`, tested on 32 bits                              |
+| macOS, BSD, Solaris, etc. | compiles, not tested                                           |
+| Android                   | compiles, not tested; `info`, `copy` and `dir` need version 11 |
 
 Next: [The network](net.md).

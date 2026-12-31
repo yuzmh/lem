@@ -5,14 +5,15 @@ On this page: printing, and floats as texts.
 `std` is what a program also has on a system with a library for C, without a `use` or a line in
 `cask.lem`. It adds functions to the types of [`core`](core.md).
 
-| Names                                             | What they do                                      |
-| ------------------------------------------------- | ------------------------------------------------- |
-| `print! println! eprint! eprintln!`               | write to the output, or to that for errors        |
-| `same! differ! dbg!`                              | [tests and looking](../tool/test.md)              |
-| `std::fixed(x, 2)`                                | [a float with 2 digits](#floats) behind the point |
-| `x.expect("why")`                                 | the value of an `Option` or `Result`              |
-| `std::file`, `env`, `proc`, `time`, `rand`, `net` | [files and the system](sys.md)                    |
-| `std::flush()`                                    | sends what was printed                            |
+| Names                                     | What they do                                      |
+| ----------------------------------------- | ------------------------------------------------- |
+| `print! println! eprint! eprintln!`       | write to the output, or to that for errors        |
+| `same! differ! dbg!`                      | [tests and looking](../tool/test.md)              |
+| `std::fixed(x, 2)`                        | [a float with 2 digits](#floats) behind the point |
+| `x.expect("why")`                         | the value of an `Option` or `Result`              |
+| `std::file`, `dir`, `path`                | [files and folders](file.md)                      |
+| `std::env`, `proc`, `time`, `rand`, `net` | [programs and the system](sys.md)                 |
+| `std::flush()`                            | sends what was printed                            |
 
 ## Printing
 
@@ -81,4 +82,4 @@ Without a value, it writes the text and ends the program. For a `Result`, it als
 On bare metal there is no `std`: no terminal, and no floats from texts. Write into a
 [`Write`](text.md#writing) of your own with `write!`.
 
-Next: [Files and the system](sys.md).
+Next: [Files and folders](file.md).

@@ -138,7 +138,8 @@ nav:
       - Slices: cask/slices.md
       - Iterators: cask/iter.md
       - std: cask/std.md
-      - Files and the system: cask/sys.md
+      - Files and folders: cask/file.md
+      - Programs and the system: cask/sys.md
       - The network: cask/net.md
       - Threads: cask/thread.md
       - Math: cask/math.md
