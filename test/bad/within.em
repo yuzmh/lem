@@ -4,7 +4,7 @@ use alloc::Str;
 
 struct Pair<T> { x: T }
 
-impl Pair<u8> {} //! a new name is expected here
+impl Pair<u8, u8> {} //! `Pair` has 1 parameters in <>
 
 fn eat(s: Str) {}
 

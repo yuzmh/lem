@@ -559,14 +559,13 @@ checkimpl (decl_t d)
               "`%s` is not unsafe like this in the trait `%s`",
               textof (D (d)->name), declpath (trait));
 
-    if (D (d)->nhead || D (d)->ismany || attrof (D (trait)->attrs, name_open)
+    type_t self = selfof (d);
+
+    if (!self || attrof (D (trait)->attrs, name_open)
         || (D (d)->kind == n_fn && countof (N (D (d)->node)->b)))
         return;
 
-    env_t mine = envof (d, 0, 0);
-
-    mine.args = implargs (d, mine.self);
-
+    env_t mine = envof (d, self, implargs (d, self));
     env_t other = signenv (d, mine.self);
     const tree_t *a = N (D (d)->node), *b = N (want);
 
@@ -618,7 +617,8 @@ checkdecl (decl_t d)
     declinfo_t *i = D (d);
     env_t e = { .mod = i->mod, .feats = i->feats };
 
-    bool isopen = i->nhead || i->ismany;
+    type_t self = i->impl ? selfof (d) : 0;
+    bool isopen = i->impl && !self;
 
     here = pos_ (i->node);
 
@@ -627,6 +627,9 @@ checkdecl (decl_t d)
         checkonce (d, i->kind == n_trait
                           || (i->kind == n_fn && !i->native
                               && (isopen || countof (N (i->node)->b))));
+
+    if (i->impl)
+        checkalone (d);
 
     switch (i->kind)
     {
@@ -646,8 +649,8 @@ checkdecl (decl_t d)
         {
             checkimpl (d);
 
-            if (!i->nhead && !i->ismany)
-                membertype (d, envof (d, 0, 0).self);
+            if (self)
+                membertype (d, self);
         }
         else if (!countof (i->generics))
             resolve (addnode (n_name, 0, N (i->node)->pos, i->name, 0, 0, 0),
@@ -659,8 +662,8 @@ checkdecl (decl_t d)
         {
             checkimpl (d);
 
-            if (!i->nhead && !i->ismany)
-                constvalue (d, envof (d, 0, 0).self);
+            if (self)
+                constvalue (d, self);
 
             break;
         }
@@ -690,11 +693,7 @@ checkdecl (decl_t d)
                   "only functions in an `impl` or a trait have `self`");
 
         if (!i->native && !isopen && !countof (N (i->node)->b))
-        {
-            type_t self = i->impl ? envof (d, 0, 0).self : 0;
-
             ensure (instof (d, self, self ? implargs (d, self) : 0), st_owned);
-        }
         break;
     }
 }

@@ -39,8 +39,9 @@ struct decl
 
     bool ispub : 1;
     bool isextern : 1;
-    bool isnamed : 1; /* Something uses it.  */
-    bool ismany : 1;  /* Of a function: its impl is for many types.  */
+    bool isnamed : 1;  /* Something uses it.  */
+    bool ismany : 1;   /* Of a function: its impl is for many types.  */
+    bool ischoice : 1; /* The same: for one choice of what is in <>.  */
     bool isblock : 1; /* Of a module: a block, which sees what is around it.  */
     bool isfolder : 1; /* Of a module: it has a folder with more of them.  */
     bool iscopy : 1;   /* Of a type: it is copied, and not moved.  */
@@ -59,7 +60,10 @@ struct decl
     list_t attrs;
     list_t generics; /* Trees of what is in <>, first that of the impl.  */
     decl_t of;       /* The declaration of the impl.  */
-    decl_t next;     /* The same in an impl of this trait with other <>.  */
+    decl_t next;     /* The same in an impl of this trait with other <>, or for
+                        another choice of the type.  `nextfor` tells which one
+                        is for a type.  */
+    list_t choice;   /* Of an impl: its types in <>, with 0 for new names.  */
     decl_t trait;    /* Of a function: the trait that its impl is for.  */
     uint32_t from;   /* The call of a macro that made it, or 0.  */
 };
@@ -241,6 +245,22 @@ list_t implargs (decl_t d, type_t t);
 
 /* Return the arguments that the impl of D has for its trait.  */
 list_t traitargs (decl_t d, type_t t);
+
+/* Return the one behind D in its list that is for a T, or 0.  */
+decl_t nextfor (decl_t d, type_t t);
+
+/* Return the types in <> of the type that the impl of D is for, with 0 for
+   those that are names.  */
+list_t choiceof (decl_t d);
+
+/* Return the type that the impl of D is for, or 0 if it is for several.  */
+type_t selfof (decl_t d);
+
+/* Fail if another impl for the same types has what D is.  */
+void checkalone (decl_t d);
+
+/* Return the argument N for the parameter G in <>.  */
+type_t argfor (node_t n, node_t g, const env_t *e);
 
 /* Return D, a type or a constant that T has.  If several impls of its trait
    have one, it is that of the impl E is in, or that a bound in E tells for the

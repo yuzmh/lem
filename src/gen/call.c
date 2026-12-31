@@ -356,10 +356,13 @@ narrow (struct choice *c, int i, type_t t, bool ishint)
     for (uint32_t k = 0; k < c->n; k++)
     {
         const tree_t *x = N (D (c->f[k].d)->node);
-        node_t n = i < 0 ? itemof (x->d, 0) : N (itemof (x->c, i))->b;
+        bool isthere = i < (int)countof (x->c);
+        node_t n = i < 0     ? itemof (x->d, 0)
+                   : isthere ? N (itemof (x->c, i))->b
+                             : 0;
         type_t to = n ? typeof_ (n, c->f + k) : ty_unit;
 
-        good[k] = !to || (i < 0 ? to == t : mayfit (t, to));
+        good[k] = isthere && (!to || (i < 0 ? to == t : mayfit (t, to)));
         left += good[k];
     }
 
@@ -375,6 +378,62 @@ narrow (struct choice *c, int i, type_t t, bool ishint)
     c->n = left;
 }
 
+/* Return all functions like D that a SELF has.  */
+static struct choice
+choices (decl_t d, type_t self, uint32_t pos)
+{
+    struct choice c = { 0 };
+    uint32_t most = 0;
+
+    for (decl_t o = d; o; o = nextfor (o, self))
+        most++;
+
+    c.f = take (most * sizeof *c.f);
+
+    for (decl_t o = d; o; o = nextfor (o, self))
+    {
+        c.f[c.n] = (struct fit){ .d = o, .self = self };
+        beginfit (c.f + c.n++, 0, pos);
+    }
+
+    return c;
+}
+
+/* Return the function of C that is left, which is one like D.  */
+static decl_t
+chosen (const struct choice *c, decl_t d, uint32_t pos)
+{
+    decl_t trait = D (d)->trait;
+    const char *of
+        = trait ? declpath (trait) : textof (N (N (D (d)->impl)->a)->a);
+
+    if (!c->n)
+        fail (pos, "no `%s` of `%s` is for these values", textof (D (d)->name),
+              of);
+
+    if (c->n > 1)
+        fail (pos,
+              "nothing tells which `%s` of `%s` this is, as with a type for "
+              "the result",
+              textof (D (d)->name), of);
+
+    return c->f[0].d;
+}
+
+decl_t
+functionlike (decl_t d, type_t self, list_t want, uint32_t pos)
+{
+    struct choice c = choices (d, self, pos);
+    uint32_t n = countof (N (D (d)->node)->c);
+
+    if (countof (want) == n + 1)
+        each (t, want)
+            if (t)
+                narrow (&c, i_t < n ? (int)i_t : -1, t, false);
+
+    return chosen (&c, d, pos);
+}
+
 /* Return which of the functions like D this call of a SELF is for: the
    arguments tell it, or the type WANT, or the bounds of the function in work.
    ARGS gets names for what had to run for this.  */
@@ -382,20 +441,7 @@ static decl_t
 choose_ (decl_t d, type_t self, bool isobject, list_t *args, type_t want,
          uint32_t pos)
 {
-    struct choice c = { 0 };
-    uint32_t most = 0;
-
-    for (decl_t o = d; o; o = D (o)->next)
-        most++;
-
-    c.f = take (most * sizeof *c.f);
-
-    for (decl_t o = d; o; o = D (o)->next)
-    {
-        c.f[c.n] = (struct fit){ .d = o, .self = self };
-        beginfit (c.f + c.n++, 0, pos);
-    }
-
+    struct choice c = choices (d, self, pos);
     nums_t all = { 0 };
 
     each (a, *args)
@@ -424,25 +470,12 @@ choose_ (decl_t d, type_t self, bool isobject, list_t *args, type_t want,
     *args = listof (all.at, all.n);
     vecdrop (&all);
 
-    if (!c.n)
-        fail (pos, "no impl of `%s` for `%s` has a `%s` for these values",
-              declpath (D (d)->trait), typetext (self), textof (D (d)->name));
-
     if (c.n > 1 && want)
         narrow (&c, -1, want, true);
 
     decl_t given = c.n > 1 ? implgiven (d, self, &g->env) : 0;
 
-    if (given)
-        return given;
-
-    if (c.n > 1)
-        fail (pos,
-              "nothing tells which `%s` of `%s` this is, as with a type for "
-              "the result",
-              textof (D (d)->name), declpath (D (d)->trait));
-
-    return c.f[0].d;
+    return given ? given : chosen (&c, d, pos);
 }
 
 val_t
@@ -455,7 +488,7 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
     want = known ? known : want;
     g->node = 0;
 
-    if (D (d)->next && self)
+    if (nextfor (d, self))
         d = choose_ (d, self, object != 0, &args, want, pos);
 
     const tree_t *x = N (D (d)->node);

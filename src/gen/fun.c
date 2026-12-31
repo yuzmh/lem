@@ -267,6 +267,9 @@ guarded (inst_t i)
 static inst_t
 instfor (decl_t d, type_t self, list_t explicit_, list_t want, uint32_t pos)
 {
+    if (nextfor (d, self))
+        d = functionlike (d, self, want, pos);
+
     const tree_t *x = N (D (d)->node);
     struct fit f = { .d = d, .self = self };
     uint32_t n = countof (x->c);

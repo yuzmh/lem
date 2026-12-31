@@ -84,6 +84,55 @@ fn flipped() {
 
 `Option<T>` and `Vec<T>` are such types.
 
+## Impls for one choice
+
+A type or a number in the `<>` of an `impl`, and not a new name, makes it one for only this choice.
+It can stand beside one for all types, and one place can be chosen while another keeps its name, as
+in `impl Pair<u8, B>`. Such an `impl` can also be for a trait.
+
+```rust
+struct List<T, N: usize> {
+    all: [T; N],
+}
+
+impl List<T, N> {
+    fn len(&self) -> usize {
+        N
+    }
+}
+
+impl List<u8, N> {
+    fn sum(&self) -> u32 {
+        let mut sum = 0;
+
+        for x in &self.all {
+            sum += *x as u32;
+        }
+
+        sum
+    }
+}
+
+#[test]
+fn sums() {
+    let bytes = List { all: [1u8, 2, 3] };
+
+    assert!(bytes.sum() == 6 && bytes.len() == 3);
+}
+```
+
+A list of `bool` has no function `sum`. Two of these cannot give the same thing to one type:
+
+```lem
+impl List<u8, N> {
+    fn len(&self) -> usize { // error: the type already has a function `len`
+        0
+    }
+}
+```
+
+What stands there is the type if something in the module has this name, and else a new name.
+
 ## Numbers in <>
 
 A parameter can also be a number. Write its type, as in `const` in other languages.

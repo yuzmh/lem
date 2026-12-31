@@ -33,6 +33,74 @@ manyof (sym_t name)
                                  : 0;
 }
 
+/* Return the arguments that T tells for the names of the type in an impl of
+   D.  */
+static list_t
+headargs (decl_t d, type_t t)
+{
+    const typeinfo_t *x = T (t);
+
+    if (!D (d)->nhead)
+        return 0;
+
+    if (x->kind != t_array && x->kind != t_slice)
+        return listof (&itemof (x->args, 0), countof (x->args));
+
+    uint32_t args[] = { x->of, typevalue (x->value, ty_usize) };
+
+    return listof (args, x->kind == t_array ? 2 : 1);
+}
+
+list_t
+choiceof (decl_t d)
+{
+    declinfo_t *own = D (D (d)->of);
+    uint32_t n = own->nhead, args[n + 1];
+    env_t e = { .mod = own->home, .feats = own->feats };
+
+    if (!own->ischoice || own->choice)
+        return own->choice;
+
+    for (uint32_t i = 0; i < n; i++)
+    {
+        node_t g = itemof (own->generics, i);
+
+        args[i] = N (g)->d ? argfor (N (g)->d, g, &e) : 0;
+    }
+
+    return D (D (d)->of)->choice = listof (args, n);
+}
+
+/* Return the first of D and those behind it whose impl is for a T.  One whose
+   types in <> are not known can be any.  */
+static decl_t
+fitting (decl_t d, type_t t)
+{
+    for (; d; d = D (d)->next)
+    {
+        bool good = true;
+
+        if (!D (d)->ischoice)
+            return d;
+
+        list_t args = headargs (d, t);
+
+        each (c, countof (args) ? choiceof (d) : 0)
+            good &= !c || c == itemof (args, i_c);
+
+        if (good)
+            return d;
+    }
+
+    return 0;
+}
+
+decl_t
+nextfor (decl_t d, type_t t)
+{
+    return fitting (D (d)->next, t);
+}
+
 /* Return the value of the first of the keys of T that MAP has with OTHER.
    OTHER is the first half of a key if ISFIRST.  */
 static uint32_t
@@ -63,6 +131,8 @@ findmany (const map_t *map, uint32_t other, type_t t, bool isfirst)
         uint32_t x = keys[i] ? mapget (map, isfirst ? both (other, keys[i])
                                                     : both (keys[i], other))
                              : 0;
+
+        x = fitting (x, t);
 
         if (x)
             return x;
@@ -114,30 +184,37 @@ setowner (decl_t d, const declinfo_t *common)
     i->of = common->of;
     i->trait = common->trait;
     i->ismany = common->ismany;
+    i->ischoice = common->ischoice;
     i->generics = common->generics;
     i->nimpl = common->nimpl;
     i->nhead = common->nhead;
 }
 
-/* Return a parameter for the new name N in the head of an impl.  It has the
-   bounds and the type of OLD, that of the type, if this is not 0.  */
+/* Return a parameter for N in the head of an impl in MOD: a new name, or else a
+   type or a number, which the parameter always is.  It has the bounds and the
+   type of OLD, that of the type, if this is not 0.  */
 static node_t
-newname (node_t n, node_t old)
+newname (node_t n, node_t old, decl_t mod)
 {
     const tree_t *x = N (n);
+    list_t bounds = old ? N (old)->b : 0;
+    node_t of = old ? N (old)->c : 0;
+    env_t e = { .mod = mod };
+    bool isnew = isident (n) && !typeby (x->a);
 
-    if (!isident (n) || typeby (x->a))
-        fail (x->pos,
-              "an impl is for all types in <>, so a new name is expected here");
+    if (isnew && !of)
+        isnew = !itemat (n, &e, n_struct) && !itemat (n, &e, n_enum)
+                && !itemat (n, &e, n_type);
 
-    return addnode (n_generic, 0, x->pos, x->a, old ? N (old)->b : 0,
-                    old ? N (old)->c : 0, 0);
+    /* Nothing that a program writes is this name.  */
+    return addnode (n_generic, 0, x->pos, isnew ? x->a : symof ("0"), bounds,
+                    of, isnew ? 0 : n);
 }
 
 /* Return the parameters that the head N of an impl names: those of the type D,
    or of the kind of types that MANY gets.  */
 static list_t
-headnames (node_t n, decl_t d, uint32_t *many)
+headnames (node_t n, decl_t d, decl_t mod, uint32_t *many)
 {
     const tree_t *x = N (n);
     list_t from = d ? x->b : x->kind == n_tuple ? x->a : 0;
@@ -149,7 +226,7 @@ headnames (node_t n, decl_t d, uint32_t *many)
               countof (olds));
 
     each (y, from)
-        names[i_y] = newname (y, d ? itemof (olds, i_y) : 0);
+        names[i_y] = newname (y, d ? itemof (olds, i_y) : 0, mod);
 
     /* `impl Show for (A, B)`, for all types A and B, `impl [T]`, and
        `impl Show for [T; N]`, for all lengths N.  */
@@ -158,12 +235,12 @@ headnames (node_t n, decl_t d, uint32_t *many)
     else if (x->kind == n_slice || x->kind == n_repeat)
     {
         *many = x->kind == n_slice ? many_slice : many_array;
-        names[count++] = newname (x->a, 0);
+        names[count++] = newname (x->a, 0, mod);
     }
 
     if (x->kind == n_repeat)
     {
-        names[count++] = newname (x->b, 0);
+        names[count++] = newname (x->b, 0, mod);
         N (names[1])->c = addnode (n_name, 0, x->pos, name_usize, 0, 0, 0);
     }
 
@@ -198,7 +275,7 @@ addimpl (decl_t mod, node_t n)
             && D (d)->kind != n_type))
         fail (N (head)->pos, "only named types have functions");
 
-    list_t generics = native || many ? 0 : headnames (head, d, &many);
+    list_t generics = native || many ? 0 : headnames (head, d, mod, &many);
 
     if (!native && !many && !d)
         fail (N (head)->pos, "only named types have functions");
@@ -209,6 +286,10 @@ addimpl (decl_t mod, node_t n)
     decl_t own = adddecl (mod, n, 0);
     feats_t feats = scoped (D (mod)->feats, N (n)->attrs);
     uint32_t key = many ? many : typekey (native, d);
+    bool ischoice = false;
+
+    each (g, generics)
+        ischoice |= N (g)->d != 0;
 
     if (N (n)->b)
     {
@@ -220,10 +301,15 @@ addimpl (decl_t mod, node_t n)
         if (trait == roleof (r_drop) && !d)
             fail (pos, "only a struct or an enum has something to clean up");
 
+        if (trait == roleof (r_drop) && ischoice)
+            fail (pos, "`drop` is for all types in <>");
+
         uint32_t *at = mapat (&impls, both (trait, key));
 
-        /* One with parameters can have several, for other arguments.  */
-        if (*at && !countof (D (trait)->generics))
+        /* One with parameters can have several, for other arguments.  Whether
+           those for a choice overlap is known later, with all types.  */
+        if (*at && !countof (D (trait)->generics) && !ischoice
+            && !D (*at)->ischoice)
             fail (pos, "the type already has an impl of this trait");
 
         D (own)->next = *at;
@@ -258,6 +344,7 @@ addimpl (decl_t mod, node_t n)
                                 .of = own,
                                 .trait = trait,
                                 .ismany = many != 0,
+                                .ischoice = ischoice,
                                 .generics = generics,
                                 .nimpl = countof (generics),
                                 .nhead = countof (generics) };
@@ -300,7 +387,10 @@ addimpl (decl_t mod, node_t n)
         setowner (f, &common);
         checkattrs (info->attrs, x);
 
-        if (*at && (D (*at)->trait != trait || !trait || D (*at)->of == own))
+        if (*at
+            && (D (*at)->of == own
+                || ((D (*at)->trait != trait || !trait) && !ischoice
+                    && !D (*at)->ischoice)))
             fail (N (x)->pos, "the type already has a %s `%s`", wordof (x),
                   textof (N (x)->a));
 
@@ -363,24 +453,6 @@ issame (list_t a, list_t b)
     return true;
 }
 
-/* Return the arguments that T tells for the names of the type in an impl of
-   D.  */
-static list_t
-headargs (decl_t d, type_t t)
-{
-    const typeinfo_t *x = T (t);
-
-    if (!D (d)->nhead)
-        return 0;
-
-    if (x->kind != t_array && x->kind != t_slice)
-        return listof (&itemof (x->args, 0), countof (x->args));
-
-    uint32_t args[] = { x->of, typevalue (x->value, ty_usize) };
-
-    return listof (args, x->kind == t_array ? 2 : 1);
-}
-
 list_t
 traitargs (decl_t d, type_t t)
 {
@@ -408,7 +480,7 @@ memberin (type_t t, sym_t name)
     needtuple (t);
 
     uint32_t key = typekey (t, 0);
-    decl_t d = key ? mapget (&methods, both (key, name)) : 0;
+    decl_t d = key ? fitting (mapget (&methods, both (key, name)), t) : 0;
 
     return d ? d : findmany (&methods, name, t, false);
 }
@@ -426,8 +498,8 @@ methodin (type_t t, decl_t trait, list_t args, sym_t name)
 {
     decl_t d = methodof (t, name);
 
-    while (d && D (d)->next && !issame (traitargs (d, t), args))
-        d = D (d)->next;
+    while (d && nextfor (d, t) && !issame (traitargs (d, t), args))
+        d = nextfor (d, t);
 
     return d && D (d)->trait == trait ? d : 0;
 }
@@ -554,14 +626,72 @@ implements (type_t t, decl_t trait, list_t args)
         return T (t)->decl
                && inherits (T (t)->decl, T (t)->args, trait, args, t);
 
-    decl_t d = key ? mapget (&impls, both (trait, key)) : 0;
+    decl_t d = key ? fitting (mapget (&impls, both (trait, key)), t) : 0;
 
-    for (d = d ? d : findmany (&impls, trait, t, true); d; d = D (d)->next)
+    for (d = d ? d : findmany (&impls, trait, t, true); d; d = nextfor (d, t))
         if ((!countof (args) || issame (traitargs (d, t), args))
             && holds (d, t))
             return true;
 
     return false;
+}
+
+type_t
+selfof (decl_t d)
+{
+    const declinfo_t *i = D (d);
+    list_t args = i->ischoice ? choiceof (d) : 0;
+
+    if (!i->impl || i->ismany || (i->nhead && !args))
+        return 0;
+
+    each (a, args)
+        if (!a)
+            return 0;
+
+    return envof (d, 0, args).self;
+}
+
+void
+checkalone (decl_t d)
+{
+    const declinfo_t *i = D (d);
+    list_t mine = choiceof (d);
+    bool isimpl = i->kind == n_impl;
+
+    /* `impl Show for Copy` and its like are only in core.  */
+    if (i->ismany && !i->nhead)
+        return;
+
+    for (decl_t o = i->next; o; o = D (o)->next)
+    {
+        list_t other = choiceof (o);
+        uint32_t args[i->nhead + 1];
+        bool isapart = false;
+
+        /* What both are for, with `()` for names, if there is such a type.  */
+        for (uint32_t k = 0; k < i->nhead; k++)
+        {
+            type_t a = mine ? itemof (mine, k) : 0;
+            type_t b = other ? itemof (other, k) : 0;
+
+            isapart |= a && b && a != b;
+            args[k] = a ? a : b ? b : ty_unit;
+        }
+
+        if (isapart || (!isimpl && i->trait && D (o)->trait == i->trait))
+            continue;
+
+        type_t t = envof (d, 0, listof (args, i->nhead)).self;
+
+        if (!isimpl)
+            fail (N (i->node)->pos, "the type already has a %s `%s`",
+                  wordof (i->node), textof (i->name));
+
+        if (issame (traitargs (d, t), traitargs (o, t)))
+            fail (N (i->node)->pos,
+                  "the type already has an impl of this trait");
+    }
 }
 
 void
@@ -571,16 +701,12 @@ checkneeds (decl_t d)
     uint32_t pos = N (D (d)->node)->pos;
 
     /* What depends on types in <> is only known with them.  */
-    if (!trait || D (d)->ismany || D (d)->nhead)
+    type_t self = trait ? selfof (d) : 0;
+
+    if (!self)
         return;
 
-    type_t self = envof (d, 0, 0).self;
-    list_t args = traitargs (d, self);
-    env_t e = envof (trait, self, args);
-
-    for (decl_t o = D (d)->next; o; o = D (o)->next)
-        if (issame (traitargs (o, self), args))
-            fail (pos, "the type already has an impl of this trait");
+    env_t e = envof (trait, self, traitargs (d, self));
 
     each (s, N (D (trait)->node)->d)
     {

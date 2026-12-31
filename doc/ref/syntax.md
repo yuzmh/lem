@@ -12,6 +12,7 @@
 | `struct S(T, U);`, `struct S;`                  | without names, and without fields              |
 | `enum E { A, B = 5, C(T), D { x: T } }`         | an enum                                        |
 | `impl S { }`, `impl Trait for S { }`            | functions of a type                            |
+| `impl S<u8> { }`                                | the same, only for one choice of its `<>`      |
 | `trait T { fn f(&self); fn g() { } }`           | a trait                                        |
 | `trait T<U>: A { type V; const N: u32; }`       | with a parameter, a type, a constant           |
 | `type T<N: usize> = U where self < N;`          | a name for a type, with a condition or without |

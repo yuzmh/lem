@@ -14,8 +14,6 @@ version 0.1.0, the first one. What it can do is shown in the [tour](tour/index.m
 - **No format strings.** `println!` and `fmt!` write values one behind the other. There is no way
   to ask for a width, a number of digits after the point, or another base.
 - **No `impl Trait` as a parameter.** Write `fn f<T: Trait>(x: T)`.
-- **No `impl` for one choice of a generic type.** `impl Pair<u8>` is an error; an `impl` is for
-  every `Pair<T>`.
 - **No `..=` in a slice.** `a[..=2]` is an error. Write `a[..3]`.
 - **No statics that can be assigned.** Use an [`Atomic`](tour/atomics.md).
 - **A `Box<dyn fn(...)>` cannot change what it took.** A closure that does so is an error there.

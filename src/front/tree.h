@@ -238,7 +238,8 @@ extern const char *const signs[];
     x (some, "l")       /* the type of a result with these bounds: impl A */   \
     x (attr, "sl")      /* name, arguments */                                  \
     x (param, "sn_m")   /* name, type; op is 1 for mut */                      \
-    x (generic, "sln")  /* name, bounds, type of a value */                    \
+    x (generic, "slnn") /* name, bounds, type of a value, or in the head of an \
+                           impl what always stands there */                    \
     x (member, "snl")   /* name, type, attributes; op is 1 for pub */          \
     x (where, "nl")     /* type, bounds */                                     \
     x (variant, "slnl") /* name, members, number, attributes; op is 1 with     \

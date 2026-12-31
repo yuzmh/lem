@@ -559,6 +559,9 @@ void quit (uint32_t pos);
 /* Make NAME stand for LOCAL.  */
 void bindname (sym_t name, uint32_t mark, uint32_t local);
 
+/* Return which of the functions like D, that a SELF has, is one like WANT.  */
+decl_t functionlike (decl_t d, type_t self, list_t want, uint32_t pos);
+
 /* Return the number of the variant that the path or the name N has in the enum
    T, or -1.  */
 int variantof (node_t n, type_t t);

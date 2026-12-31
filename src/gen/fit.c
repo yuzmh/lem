@@ -252,6 +252,9 @@ beginfit (struct fit *f, list_t explicit_, uint32_t pos)
     if (f->self && D (d)->impl)
         each (a, implargs (d, f->self))
             f->args[i_a] = a;
+    else if (D (d)->impl)
+        each (c, choiceof (d))
+            f->args[i_c] = c;
 
     fittrait (f);
 

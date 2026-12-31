@@ -204,9 +204,8 @@ nameat (list_t names, sym_t name)
     return -1;
 }
 
-/* Return the argument N for the parameter G in <>.  */
-static type_t
-argument (node_t n, node_t g, const env_t *e)
+type_t
+argfor (node_t n, node_t g, const env_t *e)
 {
     const tree_t *x = N (n);
 
@@ -261,7 +260,7 @@ boundargs (node_t b, decl_t trait, const env_t *e)
         if (N (a)->kind != n_init)
         {
             if (n < countof (names))
-                args[n] = argument (a, itemof (names, n), e);
+                args[n] = argfor (a, itemof (names, n), e);
 
             n++;
         }
@@ -390,7 +389,7 @@ implgiven (decl_t d, type_t t, const env_t *e)
 
             type_t as = typedyn (trait, boundargs (b, trait, e));
 
-            for (decl_t o = d; o; o = D (o)->next)
+            for (decl_t o = d; o; o = nextfor (o, t))
                 if (typedyn (trait, traitargs (o, t)) == as)
                     return o;
         }
@@ -401,10 +400,10 @@ implgiven (decl_t d, type_t t, const env_t *e)
 decl_t
 meantby (decl_t d, type_t t, const env_t *e, uint32_t pos)
 {
-    if (!D (d)->next)
+    if (!nextfor (d, t))
         return d;
 
-    for (decl_t o = d; e->of && o; o = D (o)->next)
+    for (decl_t o = d; e->of && o; o = nextfor (o, t))
         if (D (o)->of == e->of && t == e->self)
             return o;
 
@@ -502,7 +501,7 @@ resolvepath (node_t n, const env_t *e)
               textof (text), count, countof (x->b));
 
     for (uint32_t k = 0; k < count; k++)
-        args[k] = argument (itemof (x->b, k), itemof (i->generics, k), e);
+        args[k] = argfor (itemof (x->b, k), itemof (i->generics, k), e);
 
     list_t list = listof (args, count);
 

@@ -1,5 +1,15 @@
 # Changes
 
+## Not released
+
+### The language
+
+- An `impl` can be for one choice of a generic type, as `impl Pair<u8>` or `impl Show for Pair<u8>`.
+- `enable` and the like on an `impl` or an `extern` block count for what is in it, and those of a
+  trait no longer count for its impls.
+- A pattern `Name::word { x }` for a struct `Name` is an error.
+- A condition of a trait can name parameters of the type `()`.
+
 ## 0.1.0
 
 The first version. [What LEM does not do yet](doc/limits.md) lists what is missing.
