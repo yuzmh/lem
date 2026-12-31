@@ -422,8 +422,13 @@ value (node_t n, type_t want)
     {
         type_t of = want && T (want)->kind == t_ref ? T (want)->of : 0;
 
-        if (of && T (of)->kind == t_dyn
-            && (N (x->a)->kind != n_closure || !T (of)->of))
+        uint8_t kind = N (x->a)->kind;
+
+        /* No value is a text, a slice or an object, but a reference to another
+           one becomes one of these.  They only tell the types in a list and
+           those of a closure.  */
+        if (of && isunsized (T (of)->kind) && kind != n_array
+            && kind != n_repeat && (kind != n_closure || !T (of)->of))
             of = 0;
 
         if (!x->op)
@@ -434,10 +439,8 @@ value (node_t n, type_t want)
                 return v;
         }
 
-        uint8_t kind = N (x->a)->kind;
-        bool isnew = kind == n_array || kind == n_repeat || kind == n_int
-                     || kind == n_float || kind == n_tuple || kind == n_new
-                     || kind == n_call || kind == n_macro || kind == n_closure;
+        bool isnew = kind != n_name && kind != n_field && kind != n_index
+                     && kind != n_with && kind != n_deref;
 
         /* A variant, such as `None`, needs to know its enum.  */
         if (kind == n_name && of && T (baseof (of))->kind == t_enum

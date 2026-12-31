@@ -9,6 +9,8 @@
 - `static mut` is a static that can be assigned. Each use needs `#[unsafe(mem)]`.
 - Generators have all functions of the trait `Iter`, as in `(0..9).map(f).sum()`, and `for` goes
   through `&mut g`. A trait with `op` can have functions with a body besides its own one.
+- `&` of a macro, a block, an `if` or a `match` can become a reference to a part, as in
+  `f(&text!("a"))` for a `&str`.
 - `enable` and the like on an `impl` or an `extern` block count for what is in it, and those of a
   trait no longer count for its impls.
 - A pattern `Name::word { x }` for a struct `Name` is an error.
