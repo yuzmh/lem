@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="doc/assets/logo.svg" alt="The logo of LEM, a lime cut in half" width="144">
+<img src="doc/assets/logo.svg" alt="The logo of LEM, a lemon" width="144">
 
 # LEM
 

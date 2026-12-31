@@ -1,6 +1,6 @@
-/* The logo above the search, and the lime green of the project. */
+/* The logo above the search, and the lemon yellow of the project. */
 .wy-side-nav-search {
-  background: #1d2a12;
+  background: #2b2410;
 }
 
 .wy-side-nav-search > a::before {
@@ -13,21 +13,21 @@
 }
 
 .wy-side-nav-search input[type="text"] {
-  border-color: #4d7c0f;
+  border-color: #d99a00;
 }
 
 .wy-nav-top {
-  background: #1d2a12;
+  background: #2b2410;
 }
 
 .wy-menu-vertical header,
 .wy-menu-vertical p.caption {
-  color: #a3e635;
+  color: #ffd21f;
 }
 
 .rst-content a,
 .rst-content a:visited {
-  color: #3f6d0c;
+  color: #8a5a00;
 }
 
 .wy-nav-content {
@@ -41,7 +41,7 @@
 }
 
 .rst-content code {
-  color: #3b4a2a;
+  color: #4a4026;
 }
 
 /* Code. */
@@ -49,7 +49,7 @@
   padding: 12px 16px;
   overflow-x: auto;
   border: 0;
-  background: #fafbf6;
+  background: #fdfbf3;
   font-size: 13px;
   line-height: 1.5;
 }
@@ -65,7 +65,7 @@
 .highlight .c,
 .highlight .c1,
 .highlight .cm {
-  color: #6b7560;
+  color: #77705c;
   font-style: italic;
 }
 
