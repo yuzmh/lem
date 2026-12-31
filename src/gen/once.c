@@ -602,6 +602,7 @@ static void
 conditions (decl_t d)
 {
     const tree_t *x = N (D (d)->node);
+    bool iscondition = x->kind == n_type && !x->op && x->d;
 
     each (g, D (d)->generics)
         if (N (g)->kind == n_generic)
@@ -611,9 +612,16 @@ conditions (decl_t d)
         each (w, itemof (x->d, 2))
             aretraits (N (w)->b);
 
+    if (!iscondition && !D (d)->attrs)
+        return;
+
+    if (x->kind == n_fn)
+        each (p, x->c)
+            know (N (p)->a, N (p)->mark, (struct seen){ N (p)->b, d });
+
     know (symof ("self"), 0, (struct seen){ 0, 0 });
 
-    if (x->kind == n_type && !x->op)
+    if (iscondition)
         visit (x->d);
 
     each (a, D (d)->attrs)
@@ -672,10 +680,6 @@ checkonce (decl_t d, bool isall)
     o.env = (env_t){ .mod = D (d)->mod,
                      .names = D (d)->generics,
                      .feats = D (d)->feats };
-
-    if (x->kind == n_fn)
-        each (p, x->c)
-            know (N (p)->a, N (p)->mark, (struct seen){ N (p)->b, d });
 
     conditions (d);
 

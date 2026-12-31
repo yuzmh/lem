@@ -101,7 +101,7 @@ removeall (const char *path)
 static uint64_t
 nameof_ (const char *path)
 {
-    const char *slash = strrchr (path, '/'), *name = slash ? slash + 1 : path;
+    const char *name = tailof (path);
 
     return hashof (name, strlen (name), 0);
 }

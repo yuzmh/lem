@@ -166,6 +166,9 @@ extern table (file_t) files;
 /* Return the number of the file at PATH, or 0 if it cannot be read.  */
 uint32_t fileopen (const char *path);
 
+/* Return what is behind the last slash of PATH.  */
+const char *tailof (const char *path);
+
 /* Return the file, the line and the column of POS.  */
 const file_t *fileat (uint32_t pos, uint32_t *line, uint32_t *column);
 

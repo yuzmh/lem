@@ -377,7 +377,7 @@ uses (struct fun *f, const mir_t *m, uint32_t place, uint8_t how)
 static void
 usesopnd (mir_t *m, opnd_t *o, void *data)
 {
-    if (kindof (*o) == v_copy || kindof (*o) == v_move)
+    if (hasplace (*o))
         uses (data, m, indexof (*o), kindof (*o) == v_move ? by_move : by_copy);
 }
 

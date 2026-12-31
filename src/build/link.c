@@ -246,10 +246,16 @@ frameof (void)
                                               : &gnu;
 }
 
-/* Add the libraries that the program names.  */
+/* Add the object files of the program, with TEXTS, and the libraries ALL that
+   it names.  */
 static void
-addlibraries (const nums_t *all)
+addparts (const char *texts, const nums_t *all)
 {
+    for (uint32_t i = 0; i < w.jobs.n; i++)
+        push (&args, w.jobs.at[i].path);
+
+    push (&args, texts);
+
     for (uint32_t i = 0; i < all->n; i++)
     {
         const char *name = textof (all->at[i]);
@@ -257,16 +263,6 @@ addlibraries (const nums_t *all)
         /* A path is a library or a script for the linker.  */
         arg ("%s%s", strpbrk (name, "/.") ? "" : "-l", name);
     }
-}
-
-/* Add the object files of the program, with TEXTS.  */
-static void
-addobjects (const char *texts)
-{
-    for (uint32_t i = 0; i < w.jobs.n; i++)
-        push (&args, w.jobs.at[i].path);
-
-    push (&args, texts);
 }
 
 /* Add what makes a program smaller, which takes a moment.  */
@@ -295,8 +291,8 @@ static void
 elf (const char *texts, const nums_t *libraries, bool ishelped)
 {
     bool isexe = options.output == out_exe;
-    bool isfree = !target.haslibc;
-    bool isstatic = isfree || !strncmp (target.abi, "musl", 4);
+    bool haslibc = target.haslibc;
+    bool isstatic = !haslibc || !strncmp (target.abi, "musl", 4);
     const struct frame *frame = frameof ();
 
     if (options.output == out_dyn)
@@ -313,7 +309,7 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
         arg ("--hash-style=gnu");
 
     /* Only tools read the table of sections.  */
-    if (options.level == l_min && !options.isdebug && isexe && !isfree)
+    if (options.level == l_min && !options.isdebug && isexe && haslibc)
         pair ("-z", "nosectionheader");
 
     /* No system maps such a program by pages, unless a script says so.  */
@@ -332,7 +328,7 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
     if (isexe && !isstatic)
         pair ("-dynamic-linker", loader ());
 
-    if (!isfree)
+    if (haslibc)
     {
         addfolder (needfile (frame->before[0], false));
 
@@ -340,10 +336,9 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
             addfile (frame->before[i], i > 0);
     }
 
-    addobjects (texts);
-    addlibraries (libraries);
+    addparts (texts, libraries);
 
-    if (!isfree)
+    if (haslibc)
     {
         arg ("-lm");
         arg ("-lc");
@@ -353,10 +348,10 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
         addhelper ();
 
     /* A library that is linked for good needs these again.  */
-    if (isstatic && !isfree)
+    if (isstatic && haslibc)
         arg ("-lc");
 
-    for (int i = 0; !isfree && isexe && frame->behind[i]; i++)
+    for (int i = 0; haslibc && isexe && frame->behind[i]; i++)
         addfile (frame->behind[i], true);
 }
 
@@ -367,14 +362,12 @@ coff (const char *texts, const nums_t *libraries)
     static const char *const names[]
         = { "mingw32",  "moldname", "mingwex", "msvcrt",
             "advapi32", "shell32",  "user32",  "kernel32" };
-    const char *first = systemfile ("crt2.o");
 
     if (strcmp (target.abi, "gnu"))
         die ("only the linker of Microsoft knows its libraries; -b obj makes "
              "an object file for it");
 
-    if (!first)
-        die ("cannot find crt2.o of MinGW; -r names the folder with it");
+    const char *first = needfile ("crt2.o", false);
 
     pair ("-m", target.object == EM_X86_64    ? "i386pep"
                 : target.object == EM_AARCH64 ? "arm64pe"
@@ -392,8 +385,7 @@ coff (const char *texts, const nums_t *libraries)
         push (&args, first);
 
     addfolder (first);
-    addobjects (texts);
-    addlibraries (libraries);
+    addparts (texts, libraries);
 
     /* These need one another.  */
     arg ("--start-group");
@@ -431,8 +423,7 @@ macho (const char *texts, const nums_t *libraries)
             arg ("-x");
     }
 
-    addobjects (texts);
-    addlibraries (libraries);
+    addparts (texts, libraries);
     arg ("-lSystem");
 }
 
@@ -440,8 +431,6 @@ macho (const char *texts, const nums_t *libraries)
 static void
 wasm (const char *texts, const nums_t *libraries, bool ishelped)
 {
-    bool isfree = !target.haslibc;
-
     addsmall ();
 
     /* What the stack needs too much of ends the program, and is not other
@@ -451,31 +440,25 @@ wasm (const char *texts, const nums_t *libraries, bool ishelped)
           print ("stack-size=%s", machine.stack ? machine.stack : "1048576"));
 
     /* The host calls what is exported.  */
-    if (isfree || options.output == out_dyn)
+    if (!target.haslibc || options.output == out_dyn)
         arg ("--no-entry");
 
     arg ("--export-dynamic");
 
-    if (!isfree)
+    if (target.haslibc)
     {
         const char *first = systemfile ("wasm32-wasi/crt1-command.o");
 
-        first = first ? first : systemfile ("crt1-command.o");
-
-        if (!first)
-            die ("cannot find crt1-command.o; -r names the folder of the SDK "
-                 "for WASI");
-
+        first = first ? first : needfile ("crt1-command.o", false);
         addfolder (first);
 
         if (options.output == out_exe)
             push (&args, first);
     }
 
-    addobjects (texts);
-    addlibraries (libraries);
+    addparts (texts, libraries);
 
-    if (!isfree)
+    if (target.haslibc)
         arg ("-lc");
 
     if (ishelped)
@@ -550,7 +533,7 @@ linkall (const char *path, const nums_t *libraries, const char *texts,
 
     if (options.output == out_lib)
     {
-        addobjects (texts);
+        addparts (texts, &(nums_t){ 0 });
         good = w.pack (new, args.at, args.n);
     }
     else

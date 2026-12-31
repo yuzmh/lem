@@ -147,3 +147,11 @@ fileat (uint32_t pos, uint32_t *line, uint32_t *column)
 
     return f;
 }
+
+const char *
+tailof (const char *path)
+{
+    const char *slash = strrchr (path, '/');
+
+    return slash ? slash + 1 : path;
+}

@@ -203,7 +203,7 @@ outputpath (const char *name)
 
 /* Print how long all took up to now, and what was found.  */
 static void
-showtimes (double start, double ready, double read, double checked)
+showtimes (double ready, double read, double checked)
 {
     uint64_t bytes = 0, lines = 0;
 
@@ -218,7 +218,7 @@ showtimes (double start, double ready, double read, double checked)
              " KB\n%8.2f ms  checking %u functions\n"
              "             %u checks: %u proven by ranges, %u by Z3, "
              "%u left; %u answers from the cache\n",
-             ready - start, read - ready, lines, bytes / 1024, checked - read,
+             ready - p.start, read - ready, lines, bytes / 1024, checked - read,
              insts.n ? insts.n - 1 : 0, proofs.all, proofs.byrange, proofs.byz3,
              proofs.left, proofs.fromcache);
 }
@@ -229,7 +229,6 @@ compile (void *data)
 {
     (void)data;
 
-    double start = p.start;
     bool ischeck = args.command == c_check;
     const cask_t *cask = p.cask;
     const char *main, *name;
@@ -245,9 +244,7 @@ compile (void *data)
 
     if (!cask)
     {
-        const char *slash = strrchr (args.file, '/');
-        const char *last = slash ? slash + 1 : args.file,
-                   *dot = strrchr (last, '.');
+        const char *last = tailof (args.file), *dot = strrchr (last, '.');
 
         if (!dot || strcmp (dot, ".em"))
             die ("%s is no .em file", args.file);
@@ -283,7 +280,7 @@ compile (void *data)
         {
             if (options.istimed)
                 fprintf (stderr, "%8.2f ms  nothing has changed\n",
-                         now () - start);
+                         now () - p.start);
 
             if (args.command == c_run)
                 runprogram (path);
@@ -328,7 +325,7 @@ compile (void *data)
     double checked = now ();
 
     if (options.istimed)
-        showtimes (start, ready, read, checked);
+        showtimes (ready, read, checked);
 
     if (ischeck)
         effects ();
@@ -379,7 +376,7 @@ compile (void *data)
         struct rusage use;
 
         getrusage (RUSAGE_SELF, &use);
-        fprintf (stderr, "%8.2f ms  in all, with %ld MB\n", now () - start,
+        fprintf (stderr, "%8.2f ms  in all, with %ld MB\n", now () - p.start,
                  use.ru_maxrss / 1024);
     }
 
@@ -571,14 +568,14 @@ makecask (void)
         die ("cannot find this folder");
 
     bool ishere = !strcmp (folder, ".");
-    const char *name = ishere ? path : folder, *slash = strrchr (name, '/');
+    const char *name = print ("%s", tailof (ishere ? path : folder));
 
     /* A cask in the folder of a workspace belongs to it.  */
     const cask_t *here = ishere ? NULL : findwork ();
     const cask_t *w = here ? here->work : NULL;
 
     goback ();
-    newcask (folder, print ("%s", slash ? slash + 1 : name), args.islibrary, w);
+    newcask (folder, name, args.islibrary, w);
 
     if (w && realpath (folder, path))
         joinwork (findwork ()->work, path);

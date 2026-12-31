@@ -392,12 +392,12 @@ addnames (node_t n, void *data)
 list_t
 differing (list_t l)
 {
-    nums_t names = { 0 };
+    static nums_t names;
+
+    names.n = 0;
 
     each (n, l)
         addnames (n, &names);
-
-    vecdrop (&names);
 
     return l;
 }
@@ -407,7 +407,9 @@ wholepattern (void)
 {
     node_t n = readpattern ();
 
-    differing (listof (&n, 1));
+    /* Most of them are one name.  */
+    if (n && N (n)->kind != n_bind)
+        differing (listof (&n, 1));
 
     return n;
 }

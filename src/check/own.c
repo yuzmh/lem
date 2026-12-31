@@ -107,21 +107,26 @@ placename (const mir_t *m, uint32_t place)
     return print ("`%s`", name);
 }
 
-/* Fail if a part of PLACE may have no value.  */
+/* Fail if something in P, a part or NULL, may have no value.  */
 static void
-reads (struct step *s, uint32_t place)
+reads (const struct step *s, const struct part *p)
 {
     const mir_t *m = s->o->m;
-    bool isall;
-    const struct part *p = s->ischecked ? partof (s->o, place, &isall) : NULL;
 
-    for (uint32_t i = p ? p->first : 0; p && i < p->first + p->n; i++)
+    if (!p || !s->ischecked)
+        return;
+
+    for (uint32_t i = p->first; i < p->first + p->n; i++)
+    {
+        uint32_t place = s->o->places[i];
+
         if (has (s->mayno, i))
-            fail (s->pos, "%s %s", placename (m, s->o->places[i]),
+            fail (s->pos, "%s %s", placename (m, place),
                   !has (s->may, i) ? "has no value here"
                   : m->locals.at[m->places.at[place].local].islate
                       ? "may have no value here"
                       : "may have been moved before");
+    }
 }
 
 /* Follow what reading O does.  */
@@ -136,9 +141,9 @@ takes (mir_t *m, opnd_t *o, void *data)
     if (!hasplace (*o))
         return;
 
-    reads (s, indexof (*o));
-
     const struct part *p = partof (s->o, indexof (*o), &isall);
+
+    reads (s, p);
 
     if (p && kindof (*o) == v_move && isall)
         sets (s, p, false);
@@ -154,27 +159,17 @@ followvalue (struct step *s, stmt_t *x)
     s->pos = x->pos;
     eachopnd (m, x, takes, s);
 
-    if (x->place)
-    {
-        const struct part *p = partof (s->o, x->place, &isall);
+    const struct part *p = x->place ? partof (s->o, x->place, &isall) : NULL;
 
-        if (x->kind != s_dead && (x->kind != s_drop || !isall))
-            reads (s, x->place);
-        else if (p && isall)
-            sets (s, p, false);
-    }
+    if (p && isall && (x->kind == s_dead || x->kind == s_drop))
+        sets (s, p, false);
+    else if (x->kind != s_dead)
+        reads (s, p);
 
-    const struct part *p = x->dst ? partof (s->o, x->dst, &isall) : NULL;
+    p = x->dst ? partof (s->o, x->dst, &isall) : NULL;
 
-    if (!p)
-        return;
-
-    if (!isall)
-    {
-        reads (s, x->dst);
-
-        return;
-    }
+    if (!p || !isall)
+        return reads (s, p);
 
     const place_t *to = m->places.at + x->dst;
     const local_t *l = m->locals.at + to->local;
