@@ -77,7 +77,11 @@ target_compile_options(lemgen PRIVATE -fno-rtti -fno-exceptions
 target_link_libraries(lemgen PRIVATE lem ${LEM_LLD} ${LEM_LIBLLVM})
 
 install(TARGETS lem RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(DIRECTORY std DESTINATION ${CMAKE_INSTALL_DATADIR}/lem)
+# Running the tests of a cask leaves a cache and results in its folder.
+install(DIRECTORY std DESTINATION ${CMAKE_INSTALL_DATADIR}/lem
+        PATTERN .lem EXCLUDE
+        PATTERN out EXCLUDE
+        PATTERN test EXCLUDE)
 install(TARGETS lemgen LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 # The tests and the random programs of fuzz.py need Python, and so does `bench`.
