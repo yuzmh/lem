@@ -11,7 +11,7 @@
 [![C17](https://img.shields.io/badge/C-17-blue)](CONTRIBUTING.md)
 [![LLVM 23](https://img.shields.io/badge/LLVM-23-blue)](doc/install.md)
 
-[Install](doc/install.md) | [Quick start](doc/start.md) | [Language](doc/lang/index.md) |
+[Install](doc/install.md) | [First program](doc/start.md) | [Tour](doc/tour/index.md) |
 [Casks](doc/tool/cask.md) | [How it works](doc/how/stages.md)
 
 </div>
@@ -57,18 +57,18 @@ is never more than 100. Write 200 there, and this does not compile.
 
 It looks like Rust, and has its owners, borrows, traits and patterns. These are the differences:
 
-|                  | Rust                                        | LEM                                                                                    |
-| ---------------- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Lifetimes        | written where they cannot be left out       | [none](doc/lang/own.md): the compiler reads what a function returns, and tells callers |
-| Overflow         | checked in debug builds, wraps in others    | checked in all builds; [`+%`](doc/lang/value.md) wraps, and needs no `wrapping_add`    |
-| Conditions       | comments and `assert!`                      | [`where`, `#[pre]`, `#[post]`, `#[inv]`](doc/lang/cond.md): proven, or checked         |
-| Panics           | any function may                            | `#[no_panic]` is a proof, as are [`#[pure]` and `#[no_alloc]`](doc/lang/effect.md)     |
-| `unsafe`         | allows all of it at once                    | [`#[unsafe(mem)]`, `ffi` or `asm`](doc/lang/effect.md#unsafe): one thing at a time     |
-| Macros           | `macro_rules!`, and crates that make tokens | [functions](doc/lang/macro.md) in LEM that take trees and return trees                 |
-| Closures         | `move` where it is needed                   | no `move`: it [follows](doc/lang/fn.md) from the body                                  |
-| Tasks            | `async`, `await` and `Pin`                  | [`gen` and `yield`](doc/lang/gen.md), for values and for tasks                         |
-| The core library | tied to its compiler                        | [a cask like others](doc/lang/core.md): attributes say what is for `+`, `for` or `?`   |
-| The linker       | another program, and often a compiler for C | in `lem`, as are the code generators                                                   |
+|                  | Rust                                        | LEM                                                                                        |
+| ---------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Lifetimes        | written where they cannot be left out       | [none](doc/tour/returns.md): the compiler reads what a function returns, and tells callers |
+| Overflow         | checked in debug builds, wraps in others    | checked in all builds; [`+%`](doc/tour/numbers.md) wraps, and needs no `wrapping_add`      |
+| Conditions       | comments and `assert!`                      | [`where`, `#[pre]`, `#[post]`, `#[inv]`](doc/tour/contracts.md): proven, or checked        |
+| Panics           | any function may                            | `#[no_panic]` is a proof, as are [`#[pure]` and `#[no_alloc]`](doc/tour/effects.md)        |
+| `unsafe`         | allows all of it at once                    | [`#[unsafe(mem)]`, `ffi` or `asm`](doc/tour/unsafe.md): one thing at a time                |
+| Macros           | `macro_rules!`, and crates that make tokens | [functions](doc/tour/macros.md) in LEM that take trees and return trees                    |
+| Closures         | `move` where it is needed                   | no `move`: it [follows](doc/tour/closures.md) from the body                                |
+| Tasks            | `async`, `await` and `Pin`                  | [`yield`](doc/tour/tasks.md), for values and for tasks                                     |
+| The core library | tied to its compiler                        | [a cask like others](doc/cask/owncore.md): attributes say what is for `+`, `for` or `?`    |
+| The linker       | another program, and often a compiler for C | in `lem`, as are the code generators                                                       |
 
 There is a price. What a function borrows is a part of its body, so a change there can break its
 callers. And LEM is young: it has no files, threads or network of its own, no registry of casks, and
@@ -144,7 +144,7 @@ fn picks() {
 
 ## Functions that pause
 
-A `gen` gives one value after another, and takes no memory from the heap:
+A function with `yield` gives one value after another, and takes no memory from the heap:
 
 ```rust
 fn fibonacci() -> impl Iter<u64> {

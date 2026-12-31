@@ -1,5 +1,7 @@
 # Cache
 
+On this page: what `lem` keeps between builds, and how to remove it.
+
 `lem` keeps what took long to make, in the hidden folder `.lem/` of the cask:
 
 | What                    | Why                                          |
@@ -59,3 +61,5 @@ Each file has a hash of its bytes in its name. One that is damaged, such as afte
 stopped in the middle of a build, is made again.
 
 If you suspect the cache, compare: a build after `lem clean` has the same bytes as one before.
+
+Next: [Debugging](debug.md).

@@ -1,11 +1,13 @@
 # Performance
 
+On this page: how to make a program, and a build, faster.
+
 `lem build` optimizes with `O3` and across the whole program. This page lists what is left to you,
 in the order that usually pays most.
 
 ## Measure
 
-Use [`lem bench`](test.md#measurements), or `perf` with a build with `-g`. Never measure `lem run`
+Use [`lem bench`](bench.md), or `perf` with a build with `-g`. Never measure `lem run`
 without `-o max`: it is made for fast builds.
 
 ## Checks
@@ -16,7 +18,7 @@ vectors. `lem check -c` lists all that stay. To get rid of one:
 - Go through the elements with `for x in a`, which has no index.
 - Compare lengths once, before the loop. All later indices follow from that.
 - Use `+%` where wrapping around is right, as in a hash or a sum of `u32` in a `u64`.
-- Give an index a type such as [`Below<N>`](../lang/cond.md#refinements).
+- Give an index a type such as [`Below<N>`](../tour/refine.md#a-type-with-a-parameter).
 
 `#[no_panic]` on the function makes sure that no check comes back.
 
@@ -51,9 +53,9 @@ loops over many numbers, and nothing else. See [Profiles](prof.md#the-processor)
 - LEM orders the fields of a struct to waste no space, and puts the tag of an enum where a field has
   room for it. `__size::<T>()` tells the result.
 - Take small types in large arrays, such as `u32` in place of `usize` for an index.
-- Take memory once, and use it again. An [`Arena`](../lang/alloc.md#arenas) is faster than many
+- Take memory once, and use it again. An [`Arena`](../cask/arena.md) is faster than many
   small values of their own, and `Vec::with(n)` saves the growing.
-  [`#[no_alloc]`](../lang/effect.md) makes sure that a function takes none.
+  [`#[no_alloc]`](../tour/effects.md) makes sure that a function takes none.
 - Threads that write to different numbers in the same 64 bytes slow each other down. `#[align(64)]`
   keeps them apart.
 
@@ -62,7 +64,7 @@ loops over many numbers, and nothing else. See [Profiles](prof.md#the-processor)
 - A function in `<>` is compiled for each type, and can be copied into its caller. A call through
   `&dyn` or a `fn(...)` value cannot.
 - Closures as `F: fn(T) -> U` cost nothing. See
-  [Functions](../lang/fn.md#functions-that-take-functions).
+  [Functions](../tour/closures.md#taking-a-closure).
 - `#[cold]` on what handles errors keeps the usual way short.
 - Leave `#[inline]` out, unless a measurement shows that it helps.
 
@@ -71,7 +73,7 @@ loops over many numbers, and nothing else. See [Profiles](prof.md#the-processor)
 LLVM makes vectors of simple loops alone. If it does not:
 
 - Look for a check, a call or a `break` in the loop.
-- Try [`#[vectorize]`](../lang/attr.md#speed). Sums of floats keep the order of the loop, as another
+- Try [`#[vectorize]`](../ref/attr.md#speed). Sums of floats keep the order of the loop, as another
   one gives other last digits. Add up several sums at once in the loop, and join them after it.
 
 ## Faster builds

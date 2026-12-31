@@ -18,7 +18,7 @@ theme:
   # Pygments colors the code, as it knows LEM.
   highlightjs: false
   collapse_navigation: false
-  navigation_depth: 3
+  navigation_depth: 4
 
 hooks:
   - doc/lem.py
@@ -43,47 +43,103 @@ nav:
   - Start:
       - Home: index.md
       - Install: install.md
-      - Quick start: start.md
-      - Limits and FAQ: faq.md
-  - Language:
-      - lang/index.md
+      - First program: start.md
+      - What LEM does not do yet: limits.md
+      - FAQ: faq.md
+  - Tour:
+      - tour/index.md
       - Basics:
-          - Values and types: lang/value.md
-          - Ownership: lang/own.md
-          - Structs and enums: lang/struct.md
-          - Patterns: lang/match.md
-          - Functions and closures: lang/fn.md
-          - Generics and traits: lang/generic.md
-          - Modules: lang/mod.md
+          - Variables: tour/vars.md
+          - Numbers: tour/numbers.md
+          - Control flow: tour/flow.md
+          - Functions: tour/funcs.md
+          - Arrays and slices: tour/arrays.md
+          - Texts and tuples: tour/texts.md
+      - Your own types:
+          - Structs: tour/structs.md
+          - Enums: tour/enums.md
+          - Patterns: tour/match.md
+          - More patterns: tour/patterns.md
+          - Missing values and errors: tour/errors.md
+      - Ownership:
+          - Owners: tour/moves.md
+          - References: tour/borrow.md
+          - What functions return: tour/returns.md
+          - The end of a value: tour/drop.md
+      - Abstraction:
+          - Generics: tour/generics.md
+          - Traits: tour/traits.md
+          - Operators: tour/operators.md
+          - Closures: tour/closures.md
+          - Loops and generators: tour/iter.md
+          - Trait objects: tour/objects.md
+          - Modules: tour/modules.md
       - Safety:
-          - Conditions: lang/cond.md
-          - Effects and unsafe: lang/effect.md
-          - Features: lang/feat.md
-          - Attributes: lang/attr.md
+          - Refinements: tour/refine.md
+          - Contracts: tour/contracts.md
+          - Proofs: tour/proofs.md
+          - Effects: tour/effects.md
+          - Unsafe code: tour/unsafe.md
+          - Features: tour/features.md
       - At compile time:
-          - Constants: lang/const.md
-          - Macros and derives: lang/macro.md
-      - Standard casks:
-          - The cask core: lang/core.md
-          - The cask std: lang/std.md
-          - Memory from the heap: lang/alloc.md
-      - Hardware and systems:
-          - Generators and tasks: lang/gen.md
-          - Atomics: lang/atomic.md
-          - Assembly: lang/asm.md
-          - C and other languages: lang/ffi.md
-      - Cookbook: lang/cook.md
-      - Reference: lang/ref.md
-  - Tool:
+          - Constants: tour/consts.md
+          - Macros: tour/macros.md
+          - Derives and attributes: tour/derives.md
+      - Close to the machine:
+          - Layout in memory: tour/layout.md
+          - Tasks: tour/tasks.md
+          - Atomics: tour/atomics.md
+          - Assembly: tour/asm.md
+          - Calling C: tour/ffi.md
+  - Standard casks:
+      - cask/index.md
+      - core: cask/core.md
+      - Texts: cask/text.md
+      - Numbers: cask/num.md
+      - Slices: cask/slices.md
+      - Iterators: cask/iter.md
+      - std: cask/std.md
+      - Vec: cask/vec.md
+      - Str: cask/str.md
+      - Map, Set and Deque: cask/maps.md
+      - Box, Rc and allocators: cask/heap.md
+      - Arenas: cask/arena.md
+      - Your own core: cask/owncore.md
+  - Cookbook:
+      - cook/index.md
+      - Count the words: cook/words.md
+      - A stack on the heap: cook/stack.md
+      - Search without a panic: cook/search.md
+      - A queue in a ring: cook/ring.md
+      - A checksum from a table: cook/crc.md
+      - A product of matrices: cook/matrix.md
+      - A derive of your own: cook/encode.md
+  - Tools:
       - tool/index.md
       - Casks: tool/cask.md
+      - Dependencies: tool/dep.md
+      - Workspaces: tool/work.md
       - Profiles: tool/prof.md
       - Targets: tool/target.md
-      - Cache: tool/cache.md
       - Tests: tool/test.md
+      - Measurements: tool/bench.md
+      - Cache: tool/cache.md
       - Debugging: tool/debug.md
       - Performance: tool/perf.md
-  - How it works:
+  - Reference:
+      - ref/index.md
+      - Words and types: ref/types.md
+      - Syntax: ref/syntax.md
+      - Operators: ref/ops.md
+      - Patterns: ref/patterns.md
+      - Attributes: ref/attr.md
+      - Features: ref/features.md
+      - Names of when: ref/when.md
+      - Functions of the compiler: ref/native.md
+      - Flags: ref/flags.md
+      - cask.lem: ref/cask.md
+      - Settings of the machine: ref/machine.md
+  - Internals:
       - how/stages.md
       - how/sym.md
       - how/why.md

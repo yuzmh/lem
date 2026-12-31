@@ -1,5 +1,7 @@
 # Profiles
 
+On this page: how much work goes into a fast program, and how much into a fast build.
+
 A profile says how much work goes into a fast program, and how much into a fast build. Each has a
 folder of its own in `out/`:
 
@@ -20,10 +22,11 @@ lem build -o min     # to out/min/
 ## What stays the same
 
 The meaning of a program does not depend on the profile. Checks for overflows, indices and
-[conditions](../lang/cond.md) stay in all of them, and so does `assert!`. What the compiler proves
-is proven in all of them, too: a function with `#[no_panic]` is fine in each profile or in none.
+[conditions](../tour/contracts.md) stay in all of them, and so does `assert!`. What the compiler
+proves is proven in all of them, too: a function with `#[no_panic]` is fine in each profile or in
+none.
 
-If you want code that differs, use [`#[when(profile == "max")]`](../lang/attr.md#when).
+If you want code that differs, use [`#[when(profile == "max")]`](../ref/when.md).
 
 ## The processor
 
@@ -61,8 +64,8 @@ libraries of C.
 
 ## Change a profile
 
-A section in [`cask.lem`](cask.md#profiles-and-targets) changes a profile for a cask, and a flag
-changes it for one build:
+A section in `cask.lem` (see [its keys](../ref/cask.md#profiles-and-targets)) changes a profile for
+a cask, and a flag changes it for one build:
 
 ```ini
 [build]
@@ -75,3 +78,5 @@ cpu = x86-64-v3
 ```sh
 lem build -l none -g
 ```
+
+Next: [Targets](target.md).

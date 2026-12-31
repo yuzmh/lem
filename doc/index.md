@@ -1,55 +1,41 @@
 # LEM
 
-LEM is a systems language that compiles to native code. Programs without `#[unsafe]` cannot read
-freed or missing memory, share memory that changes, or overflow without notice. There is no
-collector and nothing to annotate with lifetimes. What cannot be proven at compile time is checked
-at run time, and `lem check -c` shows where.
+LEM is a systems language that compiles to native code. It is for programs that have to be fast and
+must not go wrong in the usual ways: reading freed memory, using an index that is out of bounds, or
+overflowing without notice. There is no collector, and there are no lifetimes to write.
+
+Here is a program that is complete:
 
 ```rust
 type Percent = u8 where self <= 100;
 
-#[pre(b != 0)]
-#[post(result <= a)]
-fn div(a: u32, b: u32) -> u32 {
-    a / b
+fn discount(cents: u32, p: Percent) -> u32 {
+    (cents as u64 * (100 - p) as u64 / 100) as u32
 }
 
-// Nothing in here can stop the program, and the compiler has proven it.
-#[no_panic]
-fn middle(a: &[u8], low: usize, high: usize) -> u8 {
-    if low < high && high <= a.len() {
-        a[low + (high - low) / 2]
-    } else {
-        0
-    }
-}
-
-#[test]
-fn works() {
-    let p: Percent = 40;
-
-    assert!(div(144, 3) == 48);
-    assert!(middle(&[1, 2, 3], 0, 3) == 2 && p < 50);
+fn main() {
+    println!(discount(2000, 25));
 }
 ```
 
-The [quick start](start.md) explains this step by step.
+`Percent` is a `u8` that is never above 100, so `100 - p` cannot go below zero. The compiler knows
+this, and the program prints `1500`. Writing `discount(2000, 200)` is an error before the program
+ever runs.
 
-This is version 0.1. The language is not stable yet, and all of it may still change. A program has
-the casks [`core`](lang/core.md) and [`std`](lang/std.md), and [`alloc`](lang/alloc.md) for lists
-and texts. There are no functions for files, threads or the network yet; take them from C.
+Version 0.1 is young. The language may still change, and much is missing:
+[What LEM does not do yet](limits.md) says it plainly.
 
-## Where to go next
+## Where to begin
 
-| You want to                            | Read                                |
-| -------------------------------------- | ----------------------------------- |
-| install LEM                            | [Install](install.md)               |
-| see the main features in ten minutes   | [Quick start](start.md)             |
-| learn the language                     | [Language guide](lang/index.md)     |
-| copy a complete program                | [Cookbook](lang/cook.md)            |
-| look up a word, a type or an attribute | [Language reference](lang/ref.md)   |
-| know the command `lem`                 | [The command](tool/index.md)        |
-| build for another computer             | [Targets](tool/target.md)           |
-| write your own derive                  | [Macros and derives](lang/macro.md) |
-| know what happens to a program         | [How it works](how/stages.md)       |
-| know what LEM cannot do                | [Limits and FAQ](faq.md)            |
+| You want to                            | Read                            |
+| -------------------------------------- | ------------------------------- |
+| install LEM                            | [Install](install.md)           |
+| write and run your first program       | [First program](start.md)       |
+| learn the language from the beginning  | [Tour](tour/index.md)           |
+| find the functions of lists and texts  | [Standard casks](cask/index.md) |
+| read a complete program, step by step  | [Cookbook](cook/index.md)       |
+| use the command `lem`                  | [Tools](tool/index.md)          |
+| look up a word, an attribute or a flag | [Reference](ref/index.md)       |
+| know what happens to a program         | [Internals](how/stages.md)      |
+
+If you know Rust, much will look familiar. The [FAQ](faq.md) lists the differences.

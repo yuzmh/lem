@@ -1,5 +1,7 @@
 # Tests
 
+On this page: writing and running tests.
+
 A function with `#[test]` is a test. It has no parameters and no result, and passes if it returns:
 
 ```rust
@@ -58,8 +60,9 @@ fn samples() {
 }
 ```
 
-Write a test for each error that you expect from outside, and leave to the compiler what it can
-prove: a function with [`#[no_panic]`](../lang/cond.md#no-panics) needs no test for its indices.
+`dbg!(x)` writes `x` with its place and returns it, for looking while you write. Write a test for
+each error that you expect from outside, and leave to the compiler what it can prove: a function
+with [`#[no_panic]`](../tour/proofs.md) needs no test for its indices.
 
 ## Comparing
 
@@ -74,36 +77,4 @@ fn compared() {
 }
 ```
 
-## Measurements
-
-A function with `#[bench]` is measured by `lem bench`, which tells how long one call takes. They
-stand in the folder `bench/`, or next to what they measure:
-
-```rust
-use core::mem::keep;
-
-fn sum(n: u64) -> u64 {
-    let mut all = 0u64;
-
-    for i in 0..n {
-        all += i * i;
-    }
-
-    all
-}
-
-#[bench]
-fn sums() {
-    keep(sum(keep(1000)));
-}
-```
-
-```sh
-lem bench
-lem bench -f sums -a native
-```
-
-`keep(x)` returns `x`, and the optimizer knows nothing about it. So it neither computes the result
-while the program is compiled, nor leaves out work whose result nobody uses.
-
-Compare two versions in turns and on an idle computer, as times differ from run to run.
+Next: [Measurements](bench.md).

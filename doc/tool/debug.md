@@ -1,24 +1,26 @@
 # Debugging
 
+On this page: reading errors, finding out why a program ended, and using a debugger.
+
 Most mistakes are errors when the program is compiled. What is left ends it at the first wrong step,
 and not later with wrong data.
 
 ## Errors of the compiler
 
-| The error says                                  | Change                                                                              |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `x` has no value here                           | it was moved before. Borrow it with `&` there, or copy it.                          |
-| `x` cannot change, because it is borrowed       | use the reference for the last time before the change                               |
-| `x` cannot end here                             | the reference lives longer than the value. Move the value out of the block.         |
-| a `T` cannot be moved out of what contains it   | take it apart with a [pattern](../lang/match.md#taking-apart), or borrow it         |
-| expected `u8`, but this is `u16`                | convert with `as`                                                                   |
-| expected `u8`, but the `;` behind this drops it | remove the `;`: the last expression without one is the result                       |
-| nothing proves that ... never happens here      | test it with `if`, or move it into [`pre`](../lang/cond.md#before-and-after-a-call) |
-| this call breaks a condition of the function    | the arguments are never right for its `pre`                                         |
-| ... needs `#[unsafe(mem)]`                      | say so at the smallest place, and make sure that it is right                        |
-| this does not cover all values                  | add an arm, or `_`                                                                  |
-| nothing tells the type                          | write it, as in `let x: u8` or `f::<u8>()`                                          |
-| ... is forbidden here                           | a [scope](../lang/feat.md) around it forbids the feature                            |
+| The error says                                  | Change                                                                                  |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `x` has no value here                           | it was moved before. Borrow it with `&` there, or copy it.                              |
+| `x` cannot change, because it is borrowed       | use the reference for the last time before the change                                   |
+| `x` cannot end here                             | the reference lives longer than the value. Move the value out of the block.             |
+| a `T` cannot be moved out of what contains it   | take it apart with a [pattern](../tour/patterns.md#in-let-and-parameters), or borrow it |
+| expected `u8`, but this is `u16`                | convert with `as`                                                                       |
+| expected `u8`, but the `;` behind this drops it | remove the `;`: the last expression without one is the result                           |
+| nothing proves that ... never happens here      | test it with `if`, or move it into [`pre`](../tour/contracts.md#before-a-call)          |
+| this call breaks a condition of the function    | the arguments are never right for its `pre`                                             |
+| ... needs `#[unsafe(mem)]`                      | say so at the smallest place, and make sure that it is right                            |
+| this does not cover all values                  | add an arm, or `_`                                                                      |
+| nothing tells the type                          | write it, as in `let x: u8` or `f::<u8>()`                                              |
+| ... is forbidden here                           | a [scope](../tour/features.md) around it forbids the feature                            |
 
 There is one error for each function. Correct it, and the next one shows.
 
@@ -43,7 +45,7 @@ gdb out/raw/app
 ```
 
 They show lines, functions, variables and types: an enum with the values of its variant, a slice
-with its elements, a text, and a [generator](../lang/gen.md) with the variables in it.
+with its elements, a text, and a [generator](../tour/iter.md) with the variables in it.
 
 ```text
 (gdb) bt
@@ -71,12 +73,12 @@ perf report
 A build with `-g` takes about a third longer. The information is in the program file, and never
 changes the code of the profiles above `dev`.
 
-`debug = yes` in a [profile](cask.md#profiles-and-targets) turns it on for good.
+`debug = yes` in a [profile](../ref/cask.md#profiles-and-targets) turns it on for good.
 
 ## Looking at values
 
 `dbg!(x)` writes `x` with its place and returns it. `println!` writes all its arguments, one behind
-the other. They need [`Debug`](../lang/struct.md#derives), which all native types have:
+the other. Your own types need [`Debug`](../tour/derives.md):
 
 ```rust
 #[derive(Debug)]
@@ -107,3 +109,5 @@ The stages of the compiler can be printed as text:
 | `lem build -t`      | the time of each step                              |
 
 [How it works](../how/stages.md) explains the stages.
+
+Next: [Performance](perf.md).

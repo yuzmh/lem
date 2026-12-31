@@ -3,11 +3,11 @@
 A _symbol_ is the name that a linker, a profiler or an object file sees. Those of LEM are short, and
 have only letters, digits and `_`:
 
-| In LEM                                  | Symbol                            |
-| --------------------------------------- | --------------------------------- |
-| `twice`                                 | `_L5twice`                        |
+| In LEM                                   | Symbol                             |
+| ---------------------------------------- | ---------------------------------- |
+| `twice`                                  | `_L5twice`                         |
 | `core::sort::quick<u32, [u32]::sort{0}>` | `_L4core4sort5quickIm_SmEB51KV0EE` |
-| `drop alloc::vec::Vec<u8>`              | `_LJ5alloc3vec3VecIhE`            |
+| `drop alloc::vec::Vec<u8>`               | `_LJ5alloc3vec3VecIhE`             |
 
 Each name has one symbol, and each symbol one name. There is no hash and no number of a build in it,
 so the same source always gives the same symbols. `main` and functions with `#[expose]` or
@@ -49,7 +49,7 @@ Digits of `B` and `C` are `0-9a-zA-Z`. Places count from behind `_L`, as if noth
 | `h t m y o j` | `u8 u16 u32 u64 u128 usize`                             |
 | `k f d p q`   | `f16 f32 f64 f80 f128`                                  |
 | `b e u z v`   | `bool str () never Expr`                                |
-| `g`           | `gen`                                      |
+| `g`           | `gen`                                                   |
 | `R Q P O D`   | `&`, `&mut`, `*const`, `*mut`, `dyn`                    |
 | `I S T K F`   | `<`, `[`, `(`, `{`, `fn(`                               |
 | `_ N Y M G U` | `, `, `::`, `->`, `/`, `of`, `as`                       |

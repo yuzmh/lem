@@ -177,5 +177,5 @@ each function, and none follows from another.
 | `src/emit`  | from MIR to LLVM, the processor, and LLD                                               |
 | `src/tool`  | the commands, casks and tests                                                          |
 
-What the folders share is in `src/lem.h`. The [standard casks](../lang/core.md) are in `std/`. LLVM,
-Z3 and libgit2 are loaded when something needs them.
+What the folders share is in `src/lem.h`. The [standard casks](../cask/index.md) are in `std/`.
+LLVM, Z3 and libgit2 are loaded when something needs them.
