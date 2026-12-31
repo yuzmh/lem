@@ -216,26 +216,22 @@ block (node_t n, type_t want)
     return v;
 }
 
-/* Put V into the local *L, which begins as 0, and go to END.  T is the type
-   of all values that meet there.  */
-static void
-meet (val_t v, uint32_t *l, type_t *t, uint32_t end, uint32_t pos)
+void
+meet (val_t v, uint32_t *l, type_t *t, uint32_t where, uint32_t pos)
 {
-    if (v.t != ty_never)
-    {
-        if (!*t || *t == ty_never)
-            *t = v.t;
+    if (v.t == ty_never)
+        return;
 
-        v = coerce (v, *t, pos);
+    if (!*t || *t == ty_never)
+        *t = v.t;
 
-        if (!*l && !isempty (*t))
-            *l = addlocal (M, *t, 0, pos);
+    v = coerce (v, *t, pos);
 
-        if (*l)
-            storeto (placeof (*l), v, pos);
-    }
+    if (!*l && !isempty (*t))
+        *l = addlocal (M, *t, 0, where);
 
-    jump (end);
+    if (*l)
+        storeto (placeof (*l), v, pos);
 }
 
 val_t
@@ -263,14 +259,14 @@ choose (node_t n, type_t want)
     }
 
     g->cur = yes;
-    meet (expr (x->b, t), &l, &t, end, pos_ (x->b));
+    meet (expr (x->b, t), &l, &t, pos_ (x->b), pos_ (x->b));
+    jump (end);
     g->cur = no;
 
     if (x->c)
-        meet (expr (x->c, t), &l, &t, end, pos_ (x->c));
-    else
-        jump (end);
+        meet (expr (x->c, t), &l, &t, pos_ (x->c), pos_ (x->c));
 
+    jump (end);
     g->cur = end;
     quit (x->pos);
 
@@ -292,26 +288,23 @@ repeat (uint32_t head, struct hints hints)
     M->blocks.at[g->cur].hints = hints;
 }
 
-/* Return the hints for the loop that begins, and forget them.  */
+/* Begin a loop at HEAD whose `continue` goes to NEXT, and return the hints
+   for it.  */
 static struct hints
-takehints (void)
+openloop (uint32_t head, uint32_t next, uint32_t end, bool isloop, type_t want)
 {
-    struct hints h = { g->unroll, g->vector };
+    struct hints hints = { g->unroll, g->vector };
 
     g->unroll = g->vector = 0;
-
-    return h;
-}
-
-/* Begin a loop whose `continue` goes to NEXT.  */
-static void
-openloop (uint32_t next, uint32_t end, bool isloop, type_t want)
-{
+    jump (head);
     push (&g->loops, (struct loop){ .next = next,
                                     .end = end,
                                     .depth = g->scopes.n,
                                     .isloop = isloop,
                                     .want = want });
+    g->cur = head;
+
+    return hints;
 }
 
 val_t
@@ -320,11 +313,8 @@ whileloop (node_t n)
     const tree_t *x = N (n);
     uint32_t head = addblock (M), body = addblock (M), no = addblock (M);
     uint32_t end = addblock (M);
-    struct hints hints = takehints ();
+    struct hints hints = openloop (head, head, end, false, 0);
 
-    jump (head);
-    openloop (head, end, false, 0);
-    g->cur = head;
     enter ();
     cond (x->a, body, no);
     g->cur = body;
@@ -345,11 +335,8 @@ endless (node_t n, type_t want)
 {
     const tree_t *x = N (n);
     uint32_t head = addblock (M), end = addblock (M);
-    struct hints hints = takehints ();
+    struct hints hints = openloop (head, head, end, true, want);
 
-    jump (head);
-    openloop (head, end, true, want);
-    g->cur = head;
     exprto (x->a, ty_unit);
     repeat (head, hints);
     g->cur = end;
@@ -368,13 +355,12 @@ endless (node_t n, type_t want)
 
 /* Run the body of the loop N for the number in the local AT from LOW to before
    HIGH, or to HIGH if ISUPTO.  If LIST is not 0, the name is its element.  */
-void
+static void
 count (node_t n, val_t low, val_t high, bool isupto, uint32_t list, bool ismut)
 {
     const tree_t *x = N (n), *name = N (x->a);
     uint32_t pos = x->pos, head = addblock (M), body = addblock (M);
     uint32_t next = addblock (M), end = addblock (M);
-    struct hints hints = takehints ();
     type_t t = low.t;
 
     /* The counter gets a local of its own, so the body cannot change it.  */
@@ -383,10 +369,8 @@ count (node_t n, val_t low, val_t high, bool isupto, uint32_t list, bool ismut)
     storeto (placeof (at), low, pos);
     high = hold (high, pos);
     M->locals.at[at].ismut = true;
-    jump (head);
-    openloop (next, end, false, 0);
-    g->cur = head;
 
+    struct hints hints = openloop (head, next, end, false, 0);
     val_t now = { opnd (v_copy, placeof (at)), t };
 
     branch (operate (isupto ? o_le : o_lt, now, high, ty_bool, pos), body, end);
@@ -445,7 +429,22 @@ count (node_t n, val_t low, val_t high, bool isupto, uint32_t list, bool ismut)
     g->loops.n--;
 }
 
-static node_t tryof (type_t t);
+/* Return the attribute `try` of the enum T, or 0.  */
+static node_t
+tryof (type_t t)
+{
+    t = baseof (t);
+
+    if (T (t)->kind != t_enum)
+        return 0;
+
+    node_t a = attrof (D (T (t)->decl)->attrs, "try");
+
+    if (a && countof (layout (t)->fields) != 2)
+        fail (N (a)->pos, "an enum with `#[try]` has two variants");
+
+    return a;
+}
 
 /* Run a loop over what the function `next` of an object returns.  */
 static void
@@ -454,11 +453,8 @@ iterate (node_t n, uint32_t object, decl_t d)
     const tree_t *x = N (n);
     uint32_t pos = x->pos, head = addblock (M), body = addblock (M);
     uint32_t no = addblock (M), end = addblock (M);
-    struct hints hints = takehints ();
+    struct hints hints = openloop (head, head, end, false, 0);
 
-    jump (head);
-    openloop (head, end, false, 0);
-    g->cur = head;
     enter ();
 
     val_t v = d ? call (d, placetype (object), 0, again (object), 0, 0, pos)
@@ -469,20 +465,12 @@ iterate (node_t n, uint32_t object, decl_t d)
         fail (pos, "`next` returns an enum with `#[try]`, whose first variant "
                    "has one value");
 
-    uint32_t l = keep (v, pos), tag = temp (tagof (v.t), pos);
-    uint32_t dst = placeof (tag), from = placeof (l);
-    stmt_t *s = put (s_tag, pos);
-
-    s->dst = dst;
-    s->place = from;
-
-    val_t is = { opnd (v_copy, placeof (tag)), tagof (v.t) };
+    uint32_t l = keep (v, pos);
+    val_t tag = readtagof (placeof (l), v.t, pos);
     type_t parts = itemof (T (v.t)->fields, 0),
            of = itemof (T (parts)->args, 0);
 
-    branch (operate (o_eq, is, number (is.t, itemof (T (v.t)->numbers, 0)),
-                     ty_bool, pos),
-            body, no);
+    branch (isvariant (tag, v.t, 0, pos), body, no);
     g->cur = body;
     enter ();
 
@@ -698,10 +686,8 @@ yield (node_t n)
         /* Whoever gets it may keep it, so its loans last until the end.  */
         uint32_t l = keep (v, x->pos);
         uint32_t to = stepto (placeof (M->given), p_field, 0, of);
-        stmt_t *s = put (s_use, x->pos);
 
-        s->dst = to;
-        s->a = opnd (v_copy, placeof (l));
+        storeto (to, (val_t){ opnd (v_copy, placeof (l)), of }, x->pos);
         v = loadfrom (placeof (l), x->pos);
     }
 
@@ -742,10 +728,8 @@ leavewith (val_t v, uint32_t pos)
     if (d && attrof (D (d)->attrs, "post") && !isempty (t))
     {
         struct outside o = inside (g->env, 1, y_post, pos);
-        uint32_t i = 1;
 
-        each (p, N (D (d)->node)->c)
-            bindname (N (p)->a, N (p)->mark, i++);
+        bindparams (d, NULL);
 
         uint32_t l = keep (v, pos);
 
@@ -760,23 +744,6 @@ leavewith (val_t v, uint32_t pos)
 
     leavescopes (0, pos);
     stop (e_return);
-}
-
-/* Return the attribute `try` of the enum T, or 0.  */
-static node_t
-tryof (type_t t)
-{
-    t = baseof (t);
-
-    if (T (t)->kind != t_enum)
-        return 0;
-
-    node_t a = attrof (D (T (t)->decl)->attrs, "try");
-
-    if (a && countof (layout (t)->fields) != 2)
-        fail (N (a)->pos, "an enum with `#[try]` has two variants");
-
-    return a;
 }
 
 /* Return what the first variant of N has, or leave with its second one.  */
@@ -797,18 +764,9 @@ attempt (node_t n)
               typetext (t), typetext (to));
 
     uint32_t l = keep (v, pos), good = addblock (M), bad = addblock (M);
-    uint32_t tag = temp (tagof (t), pos), dst = placeof (tag);
-    uint32_t from = placeof (l);
-    stmt_t *s = put (s_tag, pos);
+    val_t tag = readtagof (placeof (l), t, pos);
 
-    s->dst = dst;
-    s->place = from;
-
-    val_t is = { opnd (v_copy, placeof (tag)), tagof (t) };
-
-    branch (operate (o_eq, is, number (is.t, itemof (T (t)->numbers, 0)),
-                     ty_bool, pos),
-            good, bad);
+    branch (isvariant (tag, t, 0, pos), good, bad);
 
     /* Both ways take the value apart, so a new local has it.  */
     bool iscopy = layout (t)->iscopy;
@@ -1075,13 +1033,7 @@ set (node_t n)
         needsmut (to, x->pos);
 
     if (placetype (to) && layout (placetype (to))->isdrop)
-    {
-        uint32_t old = again (to);
-        stmt_t *s = put (s_drop, x->pos);
-
-        s->place = old;
-        s->op = 1;
-    }
+        add ((stmt_t){ .kind = s_drop, .op = 1, .place = again (to) }, x->pos);
 
     storeto (again (to), v, x->pos);
     guard (to, false, x->pos);

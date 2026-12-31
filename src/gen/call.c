@@ -316,13 +316,8 @@ fitall (struct fit *f, const node_t *types_, const node_t *values,
                 fail (pos_ (values[i]), "the type of this is not clear");
 
             to[i] = coerce (to[i], t, pos_ (values[i]));
-
-            for (uint32_t k = i + 1; k < count; k++)
-                if (!isquiet (values[k]))
-                {
-                    to[i] = hold (to[i], pos_ (values[i]));
-                    break;
-                }
+            to[i] = holdbefore (to[i], values + i + 1, count - i - 1,
+                                pos_ (values[i]));
         }
 }
 
@@ -344,18 +339,10 @@ void
 makein (uint32_t l, uint32_t variant, const val_t *v, uint32_t count,
         uint32_t pos)
 {
-    uint32_t dst = placeof (l), list = M->lists.n;
+    uint32_t dst = placeof (l), list = operands (v, count);
 
-    push (&M->lists, count);
-
-    for (uint32_t i = 0; i < count; i++)
-        push (&M->lists, v[i].o);
-
-    stmt_t *s = put (s_make, pos);
-
-    s->op = variant;
-    s->dst = dst;
-    s->list = list;
+    add ((stmt_t){ .kind = s_make, .op = variant, .dst = dst, .list = list },
+         pos);
 }
 
 /* Return variant I of the enum D, or the struct D, with the values in LIST.
@@ -441,12 +428,12 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
     return make (t, i < 0 ? 0 : i, sorted, count, pos);
 }
 
-/* Bind the parameters of D to LOCALS.  */
+/* Bind the parameters of D to LOCALS, or to the first ones without them.  */
 void
 bindparams (decl_t d, const uint32_t *locals)
 {
     each (p, N (D (d)->node)->c)
-        bindname (N (p)->a, N (p)->mark, locals[i_p]);
+        bindname (N (p)->a, N (p)->mark, locals ? locals[i_p] : i_p + 1);
 }
 
 /* Call function I with the values V.  */
@@ -457,12 +444,8 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
     list_t attrs = D (d)->attrs;
     bool haspre = attrof (attrs, "pre"), haspost = attrof (attrs, "post");
     uint32_t locals[count + 1];
-    node_t cap = attrof (attrs, "unsafe");
-    uint32_t caps
-        = (cap ? featset (cap) : 0) | (D (d)->isextern ? bit (i_ffi) : 0);
 
-    if (caps)
-        needscap (caps, print ("calling `%s`", textof (D (d)->name)), pos);
+    needsunsafe (d, "calling", pos);
 
     /* Its instructions may be unknown to the processor that runs this.  */
     if (attrof (attrs, "target")
@@ -502,50 +485,26 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
         back (o);
     }
 
-    uint32_t l = isempty (F (i)->result) ? 0 : temp (F (i)->result, pos);
-    uint32_t dst = l ? placeof (l) : 0, list = M->lists.n;
-
-    push (&M->lists, count);
-
-    for (uint32_t k = 0; k < count; k++)
-        push (&M->lists, v[k].o);
-
-    stmt_t *s = put (s_call, pos);
-
-    s->dst = dst;
-    s->fn = i;
-    s->list = list;
-
-    if (F (i)->result == ty_never)
-    {
-        stop (e_stop);
-
-        return (val_t){ 0, ty_never };
-    }
+    stmt_t s = { .kind = s_call, .fn = i, .list = operands (v, count) };
+    uint32_t l = addcall (s, F (i)->result, pos);
 
     if (haspost && l)
     {
         struct outside o = inside (e, 2, y_post, pos);
 
+        bool isknown = true;
+
         each (p, N (D (d)->node)->c)
             if (layout (v[i_p].t)->iscopy)
                 bindname (N (p)->a, N (p)->mark, locals[i_p]);
+            else
+                isknown = false;
 
         bindname (symof ("result"), 0, l);
 
         /* What needs a value that the call took is not known.  */
-        each (a, attrs)
-            if (!strcmp (textof (N (a)->a), "post"))
-                each (x, N (a)->b)
-                {
-                    bool isknown = true;
-
-                    each (p, N (D (d)->node)->c)
-                        isknown &= layout (v[i_p].t)->iscopy;
-
-                    if (isknown)
-                        require (x);
-                }
+        if (isknown)
+            requireall (attrs, "post");
 
         back (o);
     }
@@ -559,13 +518,7 @@ castto (val_t v, type_t t, uint32_t pos)
     if (v.t == t)
         return v;
 
-    uint32_t l = temp (t, pos), dst = placeof (l);
-    stmt_t *s = put (s_cast, pos);
-
-    s->dst = dst;
-    s->a = v.o;
-
-    return (val_t){ opnd (v_copy, placeof (l)), t };
+    return give ((stmt_t){ .kind = s_cast, .a = v.o }, t, pos);
 }
 
 /* Call D, a function of C that takes more than it names, with the trees ARGS.
@@ -630,8 +583,7 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
         fail (pos, "`%s` has %u parameters, and not %u", textof (D (d)->name),
               count - first, countof (args));
 
-    if (!D (d)->ispub && !sees (g->env.mod, D (d)->mod))
-        fail (pos, "`%s` is private", declpath (d));
+    needspublic (d, pos);
 
     if (D (d)->impl)
         mention (d, pos);
@@ -729,14 +681,8 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
         if (v.t != ty_f32 && v.t != ty_f64)
             fail (pos, "`root` is for f32 and f64");
 
-        uint32_t dst = placeof (temp (v.t, pos));
-        stmt_t *s = put (s_un, pos);
-
-        s->op = o_root;
-        s->dst = dst;
-        s->a = v.o;
-
-        return (val_t){ opnd (v_copy, dst), v.t };
+        return give ((stmt_t){ .kind = s_un, .op = o_root, .a = v.o }, v.t,
+                     pos);
     }
 
     if (!strcmp (text, "plain") && isone && !countof (args))
@@ -753,14 +699,9 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
         if (T (of)->kind != t_array || T (T (of)->of)->kind != t_int)
             fail (pos, "`unset` is for an array of integers");
 
-        uint32_t dst = placeof (temp (t, pos));
-        stmt_t *s = put (s_fill, pos);
+        stmt_t s = { .kind = s_fill, .op = 1, .a = number (T (of)->of, 0).o };
 
-        s->op = 1;
-        s->dst = dst;
-        s->a = number (T (of)->of, 0).o;
-
-        return (val_t){ opnd (v_move, dst), t };
+        return moved (give (s, t, pos));
     }
 
     if (!strcmp (text, "copy") && countof (args) == 3)
@@ -776,16 +717,11 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
 
         needscap (bit (i_mem), "copying memory", pos);
 
-        uint32_t list = M->lists.n;
+        stmt_t s = {
+            .kind = s_copy, .a = from.o, .b = to.o, .list = operands (&n, 1)
+        };
 
-        push (&M->lists, 1);
-        push (&M->lists, n.o);
-
-        stmt_t *s = put (s_copy, pos);
-
-        s->a = from.o;
-        s->b = to.o;
-        s->list = list;
+        add (s, pos);
 
         return (val_t){ 0, ty_unit };
     }
@@ -800,19 +736,11 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
 
         needscap (bit (i_mem), "comparing memory", pos);
 
-        uint32_t dst = placeof (temp (ty_i32, pos)), list = M->lists.n;
+        stmt_t s = {
+            .kind = s_compare, .a = a.o, .b = b.o, .list = operands (&n, 1)
+        };
 
-        push (&M->lists, 1);
-        push (&M->lists, n.o);
-
-        stmt_t *s = put (s_compare, pos);
-
-        s->dst = dst;
-        s->a = a.o;
-        s->b = b.o;
-        s->list = list;
-
-        return (val_t){ opnd (v_copy, dst), ty_i32 };
+        return give (s, ty_i32, pos);
     }
 
     if (!strcmp (text, "bits") && countof (args) == 1)
@@ -842,24 +770,11 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
                                  : ty_u128;
         }
 
-        uint32_t l = temp (to, pos), dst = placeof (l);
-        stmt_t *s = put (s_cast, pos);
+        uint8_t isfloat = a->kind == t_float || b->kind == t_float;
 
-        s->op = a->kind == t_float || b->kind == t_float;
-        s->dst = dst;
-        s->a = v.o;
-        v = (val_t){ opnd (v_copy, placeof (l)), to };
+        v = give ((stmt_t){ .kind = s_cast, .op = isfloat, .a = v.o }, to, pos);
 
-        if (isone || to == ty_u64)
-            return v;
-
-        l = temp (ty_u64, pos);
-        dst = placeof (l);
-        s = put (s_cast, pos);
-        s->dst = dst;
-        s->a = v.o;
-
-        return (val_t){ opnd (v_copy, placeof (l)), ty_u64 };
+        return isone ? v : castto (v, ty_u64, pos);
     }
 
     if ((!strcmp (text, "slice_of") || !strcmp (text, "slice_mut"))
@@ -884,17 +799,10 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
     {
         /* A text is a slice of bytes, and only its type changes.  */
         val_t v = exprto (itemof (args, 0), typeref (typeslice (ty_u8), false));
-        type_t to = typeref (ty_str, false);
-        uint32_t l = temp (to, pos), dst = placeof (l);
 
         needscap (bit (i_mem), "bytes as a text without a check", pos);
 
-        stmt_t *s = put (s_cast, pos);
-
-        s->dst = dst;
-        s->a = v.o;
-
-        return (val_t){ opnd (v_move, placeof (l)), to };
+        return moved (castto (v, typeref (ty_str, false), pos));
     }
 
     if (!strcmp (text, "tag") && countof (args) == 1 && !countof (types_))
@@ -906,14 +814,7 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
         if (T (t)->kind != t_enum)
             fail (pos, "only an enum has a `tag`");
 
-        uint32_t l = temp (tagof (t), pos), dst = placeof (l);
-        stmt_t *s = put (s_tag, pos);
-
-        s->dst = dst;
-        s->place = p;
-
-        return castto ((val_t){ opnd (v_copy, placeof (l)), tagof (t) }, ty_u32,
-                       pos);
+        return castto (readtagof (p, t, pos), ty_u32, pos);
     }
 
     fail (pos, "this is no way to call the native function `%s`", text);
@@ -1010,16 +911,16 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
         bool isname = before->kind == n_name;
 
         if (!d && isname && !before->c && iscall
-            && !strcmp (textof (before->a), "atomic")
-            && !strcmp (textof (rest), "fence"))
-            return fence (list, pos);
+            && !strcmp (textof (before->a), "atomic"))
+        {
+            if (!strcmp (textof (rest), "fence"))
+                return fence (list, pos);
 
-        if (!d && isname && !before->c && iscall
-            && !strcmp (textof (before->a), "atomic")
-            && !strcmp (textof (rest), "new"))
-            return newatomic (
-                list, countof (before->b) ? resolve (owner, &g->env) : want,
-                pos);
+            if (!strcmp (textof (rest), "new"))
+                return newatomic (
+                    list, countof (before->b) ? resolve (owner, &g->env) : want,
+                    pos);
+        }
 
         /* The type before it may leave its arguments out.  */
         if (d && D (d)->kind == n_enum && memberof (d, rest) >= 0)
@@ -1083,19 +984,89 @@ callnext (uint32_t object, uint32_t pos)
 
     val_t v = refto (object, true, pos);
     inst_t next = nextof (baseof (placetype (object)));
-    uint32_t l = temp (F (next)->result, pos), dst = placeof (l);
-    uint32_t list = M->lists.n;
+    stmt_t s = { .kind = s_call, .fn = next, .list = operands (&v, 1) };
 
-    push (&M->lists, 1);
-    push (&M->lists, v.o);
+    return loadfrom (indexof (give (s, F (next)->result, pos).o), pos);
+}
 
-    stmt_t *s = put (s_call, pos);
+/* Call the method of the tree X on the pointer in PLACE, a T, and set V to its
+   result, or return false if it has none of this name.  */
+static bool
+callpointer (uint32_t p, type_t t, const tree_t *x, val_t *v)
+{
+    const typeinfo_t *y = T (t);
+    const char *text = textof (x->b);
+    uint32_t count = countof (x->c);
 
-    s->dst = dst;
-    s->fn = next;
-    s->list = list;
+    if (!strcmp (text, "at") && count == 1)
+    {
+        val_t a = hold (loadfrom (p, x->pos), x->pos);
+        val_t i = exprto (itemof (x->c, 0), ty_usize);
+        *v = give ((stmt_t){ .kind = s_offset, .a = a.o, .b = i.o }, t, x->pos);
 
-    return loadfrom (placeof (l), pos);
+        return true;
+    }
+
+    /* The same for registers of a device, where each access counts.  */
+    bool ispeek = !strcmp (text, "peek") && !count;
+
+    if (ispeek || (!strcmp (text, "poke") && count == 1 && y->ismut))
+    {
+        needscap (bit (i_mem), "using the memory of a device", x->pos);
+
+        if (!isscalar (y->of) || isfat (y->of)
+            || T (baseof (y->of))->kind == t_ref)
+            fail (x->pos, "`%s` is for numbers and pointers", text);
+
+        val_t a = hold (loadfrom (p, x->pos), x->pos);
+        val_t new = { 0 };
+        uint32_t dst = 0;
+
+        if (ispeek)
+            dst = placeof (temp (y->of, x->pos));
+        else
+            new = exprto (itemof (x->c, 0), y->of);
+
+        uint32_t at = deref (placeof (keep (a, x->pos)));
+
+        add ((stmt_t){ .kind = s_atomic,
+                       .op = ispeek ? at_peek : at_poke,
+                       .dst = dst,
+                       .place = at,
+                       .a = new.o },
+             x->pos);
+
+        *v = ispeek ? (val_t){ opnd (v_copy, dst), y->of }
+                    : (val_t){ 0, ty_unit };
+
+        return true;
+    }
+
+    if (!strcmp (text, "read") && !count)
+    {
+        needscap (bit (i_mem), "reading through a pointer", x->pos);
+
+        uint32_t l = temp (y->of, x->pos);
+
+        storeto (placeof (l), (val_t){ opnd (v_copy, deref (p)), y->of },
+                 x->pos);
+
+        *v = loadfrom (placeof (l), x->pos);
+
+        return true;
+    }
+
+    if (!strcmp (text, "write") && count == 1 && y->ismut)
+    {
+        needscap (bit (i_mem), "writing through a pointer", x->pos);
+        storeto (deref (p), exprto (itemof (x->c, 0), y->of), x->pos);
+
+        *v = (val_t){ 0, ty_unit };
+
+        return true;
+    }
+
+    return false;
 }
 
 /* Return the value of `object.name (arguments)`.  */
@@ -1173,88 +1144,14 @@ callmethod (node_t n, type_t want)
         if (y->kind == t_str && !strcmp (text, "bytes") && !countof (x->c))
         {
             /* A text is a slice of bytes, and only its type changes.  */
-            type_t to = typeref (typeslice (ty_u8), false);
             v = refto (p, false, x->pos);
 
-            uint32_t l = temp (to, x->pos), dst = placeof (l);
-            stmt_t *s = put (s_cast, x->pos);
-
-            s->dst = dst;
-            s->a = v.o;
-
-            return (val_t){ opnd (v_move, placeof (l)), to };
+            return moved (
+                castto (v, typeref (typeslice (ty_u8), false), x->pos));
         }
 
-        if (y->kind == t_ptr && !isfat (t))
-        {
-            uint32_t count = countof (x->c);
-
-            if (!strcmp (text, "at") && count == 1)
-            {
-                val_t a = hold (loadfrom (p, x->pos), x->pos);
-                val_t i = exprto (itemof (x->c, 0), ty_usize);
-                uint32_t l = temp (t, x->pos), dst = placeof (l);
-                stmt_t *s = put (s_offset, x->pos);
-
-                s->dst = dst;
-                s->a = a.o;
-                s->b = i.o;
-
-                return (val_t){ opnd (v_copy, placeof (l)), t };
-            }
-
-            /* The same for registers of a device, where each access counts.  */
-            bool ispeek = !strcmp (text, "peek") && !count;
-
-            if (ispeek || (!strcmp (text, "poke") && count == 1 && y->ismut))
-            {
-                needscap (bit (i_mem), "using the memory of a device", x->pos);
-
-                if (!isscalar (y->of) || isfat (y->of)
-                    || T (baseof (y->of))->kind == t_ref)
-                    fail (x->pos, "`%s` is for numbers and pointers", text);
-
-                val_t a = hold (loadfrom (p, x->pos), x->pos);
-                val_t new = { 0 };
-                uint32_t dst = 0;
-
-                if (ispeek)
-                    dst = placeof (temp (y->of, x->pos));
-                else
-                    new = exprto (itemof (x->c, 0), y->of);
-
-                uint32_t at = deref (placeof (keep (a, x->pos)));
-                stmt_t *s = put (s_atomic, x->pos);
-
-                s->op = ispeek ? at_peek : at_poke;
-                s->dst = dst;
-                s->place = at;
-                s->a = new.o;
-
-                return ispeek ? (val_t){ opnd (v_copy, dst), y->of }
-                              : (val_t){ 0, ty_unit };
-            }
-
-            if (!strcmp (text, "read") && !count)
-            {
-                needscap (bit (i_mem), "reading through a pointer", x->pos);
-
-                uint32_t l = temp (y->of, x->pos);
-
-                storeto (placeof (l),
-                         (val_t){ opnd (v_copy, deref (p)), y->of }, x->pos);
-
-                return loadfrom (placeof (l), x->pos);
-            }
-
-            if (!strcmp (text, "write") && count == 1 && y->ismut)
-            {
-                needscap (bit (i_mem), "writing through a pointer", x->pos);
-                storeto (deref (p), exprto (itemof (x->c, 0), y->of), x->pos);
-
-                return (val_t){ 0, ty_unit };
-            }
-        }
+        if (y->kind == t_ptr && !isfat (t) && callpointer (p, t, x, &v))
+            return v;
 
         if (y->kind != t_ref)
         {

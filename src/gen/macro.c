@@ -41,17 +41,18 @@ val_t
 quote (node_t n)
 {
     const tree_t *x = N (n);
-    nums_t found = { 0 }, ops = { 0 };
+    nums_t found = { 0 };
 
     if (!ismacro ())
         fail (x->pos, "only a macro can quote");
 
     copytree (x->a, 0, collectnode, &found);
 
-    for (uint32_t i = 0; i < found.n; i++)
-        push (&ops, exprto (found.at[i], ty_tree).o);
+    opnd_t ops[found.n + 1];
 
-    uint32_t l = temp (ty_tree, x->pos), dst = placeof (l);
+    for (uint32_t i = 0; i < found.n; i++)
+        ops[i] = exprto (found.at[i], ty_tree).o;
+
     uint32_t list = M->lists.n;
 
     push (&M->lists, 1 + 2 * found.n);
@@ -60,32 +61,19 @@ quote (node_t n)
     for (uint32_t i = 0; i < found.n; i++)
     {
         push (&M->lists, found.at[i]);
-        push (&M->lists, ops.at[i]);
+        push (&M->lists, ops[i]);
     }
 
-    stmt_t *s = put (s_quote, x->pos);
-
-    s->dst = dst;
-    s->list = list;
     vecdrop (&found);
-    vecdrop (&ops);
 
-    return (val_t){ opnd (v_copy, placeof (l)), ty_tree };
+    return give ((stmt_t){ .kind = s_quote, .list = list }, ty_tree, x->pos);
 }
 
 /* Return what OP makes of A and B, which is a T.  */
 static val_t
 treeval (uint8_t op, opnd_t a, opnd_t b, type_t t, uint32_t pos)
 {
-    uint32_t l = temp (t, pos), dst = placeof (l);
-    stmt_t *s = put (s_tree, pos);
-
-    s->op = op;
-    s->dst = dst;
-    s->a = a;
-    s->b = b;
-
-    return (val_t){ opnd (v_copy, placeof (l)), t };
+    return give ((stmt_t){ .kind = s_tree, .op = op, .a = a, .b = b }, t, pos);
 }
 
 val_t
@@ -126,10 +114,7 @@ maketree (sym_t name, list_t args, uint32_t pos)
             return treeval (i, v.o, b, ty_tree, pos);
         }
 
-        stmt_t *s = put (s_tree, pos);
-
-        s->op = tr_error;
-        s->a = v.o;
+        add ((stmt_t){ .kind = s_tree, .op = tr_error, .a = v.o }, pos);
         stop (e_stop);
 
         return (val_t){ 0, ty_never };

@@ -39,7 +39,7 @@ isplain (node_t n)
 }
 
 /* Check the condition N, or assume it if this is mode 2.  */
-void
+static void
 require (node_t n)
 {
     const tree_t *x = N (n);
@@ -56,11 +56,12 @@ require (node_t n)
         return;
 
     val_t v = exprto (n, ty_bool);
-    stmt_t *s = put (g->mode == 2 ? s_assume : s_check, x->pos);
 
-    s->a = v.o;
-    s->why = g->why;
-    s->check = g->mode == 2 ? x_never : x_open;
+    add ((stmt_t){ .kind = g->mode == 2 ? s_assume : s_check,
+                   .a = v.o,
+                   .why = g->why,
+                   .check = g->mode == 2 ? x_never : x_open },
+         x->pos);
 }
 
 /* Let names mean what they do in E, until `back`.  Errors are those of POS, as
@@ -209,22 +210,6 @@ guard (uint32_t place, bool isborrow, uint32_t pos)
             }
         }
 
-        /* The type behind this step.  */
-        switch (x.kind)
-        {
-        case p_deref:
-        case p_index:
-            t = T (base)->of;
-            break;
-        case p_field:
-            t = itemof (T (base)->kind == t_range   ? layout (base)->fields
-                        : T (base)->kind == t_tuple ? T (base)->args
-                                                    : layout (base)->fields,
-                        x.a);
-            break;
-        case p_variant:
-            t = itemof (layout (base)->fields, x.a);
-            break;
-        }
+        t = steptype (t, x);
     }
 }

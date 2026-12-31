@@ -77,15 +77,7 @@ coerce (val_t v, type_t want, uint32_t pos)
         }
 
         if (x->kind == t_array && y->kind == t_slice && x->of == y->of)
-        {
-            uint32_t l = temp (want, pos), dst = placeof (l);
-            stmt_t *s = put (s_cast, pos);
-
-            s->dst = dst;
-            s->a = v.o;
-
-            return (val_t){ opnd (v_move, placeof (l)), want };
-        }
+            return moved (castto (v, want, pos));
 
         if (toobject (&v, want, pos))
             return v;
@@ -113,15 +105,7 @@ coerce (val_t v, type_t want, uint32_t pos)
     /* A pointer that can write also reads.  */
     if (from->kind == t_ptr && to->kind == t_ptr && from->of == to->of
         && !to->ismut)
-    {
-        uint32_t l = temp (want, pos), dst = placeof (l);
-        stmt_t *s = put (s_cast, pos);
-
-        s->dst = dst;
-        s->a = v.o;
-
-        return (val_t){ opnd (v_copy, placeof (l)), want };
-    }
+        return castto (v, want, pos);
 
     if (to->kind == t_fn && tofn (&v, want, pos))
         return v;
@@ -148,27 +132,20 @@ exprto (node_t n, type_t want)
 val_t
 operate (op_t op, val_t a, val_t b, type_t t, uint32_t pos)
 {
-    uint32_t l = temp (t, pos), dst = placeof (l);
-    stmt_t *s = put (s_bin, pos);
-
-    s->op = op;
-    s->dst = dst;
-    s->a = a.o;
-    s->b = b.o;
-
-    return (val_t){ opnd (v_copy, placeof (l)), t };
+    return give ((stmt_t){ .kind = s_bin, .op = op, .a = a.o, .b = b.o }, t,
+                 pos);
 }
 
 /* End the program unless V holds, and say TEXT if that is not 0.  */
 void
 ensurethat (val_t v, uint8_t why, opnd_t text, uint32_t pos)
 {
-    stmt_t *s = put (s_check, pos);
-
-    s->a = v.o;
-    s->b = text;
-    s->why = why;
-    s->check = g->mode == 2 ? x_never : x_open;
+    add ((stmt_t){ .kind = s_check,
+                   .a = v.o,
+                   .b = text,
+                   .why = why,
+                   .check = g->mode == 2 ? x_never : x_open },
+         pos);
 }
 
 val_t
@@ -242,15 +219,7 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
         val_t sides[2] = { a, b };
 
         for (int i = 0; i < 2; i++)
-        {
-            uint32_t l = keep (sides[i], pos), from = placeof (l);
-            uint32_t to = temp (tagof (a.t), pos), dst = placeof (to);
-            stmt_t *s = put (s_tag, pos);
-
-            s->dst = dst;
-            s->place = from;
-            sides[i] = (val_t){ opnd (v_copy, placeof (to)), tagof (a.t) };
-        }
+            sides[i] = readtagof (placeof (keep (sides[i], pos)), a.t, pos);
 
         return operate (op, sides[0], sides[1], ty_bool, pos);
     }
@@ -264,15 +233,7 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
 
         ensurethat (operate (o_lt, b, bits, ty_bool, pos), y_shift, 0, pos);
 
-        if (b.t != a.t)
-        {
-            uint32_t l = temp (a.t, pos), dst = placeof (l);
-            stmt_t *s = put (s_cast, pos);
-
-            s->dst = dst;
-            s->a = b.o;
-            b = (val_t){ opnd (v_copy, placeof (l)), a.t };
-        }
+        b = castto (b, a.t, pos);
     }
 
     if (isint && (op == o_div || op == o_rem))
@@ -427,25 +388,14 @@ overloaded (op_t op, uint32_t p, node_t right, type_t want, uint32_t pos)
     if (isorder)
     {
         /* The numbers of Less, Same and Greater are 0, 1 and 2.  */
-        uint32_t from = placeof (keep (v, pos)), l = temp (ty_u8, pos);
-        uint32_t dst = placeof (l);
-        stmt_t *s = put (s_tag, pos);
+        val_t tag
+            = give ((stmt_t){ .kind = s_tag, .place = placeof (keep (v, pos)) },
+                    ty_u8, pos);
 
-        s->dst = dst;
-        s->place = from;
-
-        return operate (op, (val_t){ opnd (v_copy, placeof (l)), ty_u8 },
-                        number (ty_u8, 1), ty_bool, pos);
+        return operate (op, tag, number (ty_u8, 1), ty_bool, pos);
     }
 
-    uint32_t l = temp (ty_bool, pos), dst = placeof (l);
-    stmt_t *s = put (s_un, pos);
-
-    s->op = o_not;
-    s->dst = dst;
-    s->a = v.o;
-
-    return (val_t){ opnd (v_copy, placeof (l)), ty_bool };
+    return give ((stmt_t){ .kind = s_un, .op = o_not, .a = v.o }, ty_bool, pos);
 }
 
 /* Return whether N names a place, which an operator need not move.  */
@@ -569,20 +519,15 @@ negate (node_t n, type_t want)
         fail (x->pos, "`%s` has no operator `%s`", typetext (a.t),
               x->op == o_not ? "!" : "-");
 
-    uint32_t l = temp (a.t, x->pos), dst = placeof (l);
-    stmt_t *s = put (s_un, x->pos);
-
-    s->op = x->op;
-    s->dst = dst;
-    s->a = a.o;
+    stmt_t s = { .kind = s_un, .op = x->op, .a = a.o };
 
     if (x->op == o_neg && t->kind == t_int && g->mode != 2)
     {
-        s->check = x_open;
-        s->why = y_over;
+        s.check = x_open;
+        s.why = y_over;
     }
 
-    return (val_t){ opnd (v_copy, placeof (l)), a.t };
+    return give (s, a.t, x->pos);
 }
 
 /* Return the value of N as another type.  */
@@ -641,13 +586,7 @@ cast (node_t n)
                     fail (x->pos, "a variant of `%s` has values",
                           typetext (v.t));
 
-            uint32_t from = placeof (keep (v, x->pos));
-            uint32_t l = temp (tagof (v.t), x->pos), dst = placeof (l);
-            stmt_t *s = put (s_tag, x->pos);
-
-            s->dst = dst;
-            s->place = from;
-            v = (val_t){ opnd (v_copy, placeof (l)), tagof (v.t) };
+            v = readtagof (placeof (keep (v, x->pos)), v.t, x->pos);
             good = true;
         }
 
@@ -655,15 +594,7 @@ cast (node_t n)
             fail (x->pos, "a `%s` cannot become a `%s`", typetext (v.t),
                   typetext (t));
 
-        if (v.t != base)
-        {
-            uint32_t l = temp (base, x->pos), dst = placeof (l);
-            stmt_t *s = put (s_cast, x->pos);
-
-            s->dst = dst;
-            s->a = v.o;
-            v = (val_t){ opnd (v_copy, placeof (l)), base };
-        }
+        v = castto (v, base, x->pos);
     }
 
     return coerce (v, t, x->pos);

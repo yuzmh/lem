@@ -406,22 +406,22 @@ maybe (node_t n)
 static void
 macrocall (const tree_t *x)
 {
-    static const char *const natives[] = { "assert", "panic" };
     const tree_t *name = N (x->a);
 
     if (name->kind != n_name)
         return;
 
-    for (int i = 0; i < 2; i++)
-        if (!name->c && !strcmp (textof (name->a), natives[i]))
-        {
-            each (a, x->b)
-                visit (a);
+    const char *text = name->c ? "" : textof (name->a);
 
-            return;
-        }
+    if (!strcmp (text, "assert") || !strcmp (text, "panic"))
+    {
+        each (a, x->b)
+            visit (a);
 
-    if (!name->c && !strcmp (textof (name->a), "asm"))
+        return;
+    }
+
+    if (!strcmp (text, "asm"))
         return;
 
     decl_t d = macroof (x->a, o.env.mod);
@@ -486,6 +486,8 @@ visit (node_t n)
     case n_break:
     case n_return:
     case n_yield:
+    case n_repeat:
+    case n_loop:
         visit (x->a);
         break;
 
@@ -495,10 +497,6 @@ visit (node_t n)
     case n_range:
         visit (x->a);
         visit (x->b);
-        break;
-
-    case n_repeat:
-        visit (x->a);
         break;
 
     case n_cast:
@@ -531,17 +529,8 @@ visit (node_t n)
             type (t);
 
         each (a, x->c)
-        {
-            static const char *const orders[]
-                = { "relaxed", "acquire", "release", "acqrel", "seqcst" };
-            bool isorder = false;
-
-            for (int i = 0; i < 5 && N (a)->kind == n_name; i++)
-                isorder |= !strcmp (textof (N (a)->a), orders[i]);
-
-            if (!isorder)
+            if (N (a)->kind != n_name || ordernamed (N (a)->a) < 0)
                 visit (a);
-        }
         break;
 
     case n_field:
@@ -589,10 +578,6 @@ visit (node_t n)
         visit (x->a);
         visit (x->b);
         o.vars.n = outer;
-        break;
-
-    case n_loop:
-        visit (x->a);
         break;
 
     case n_for:

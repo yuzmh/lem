@@ -133,14 +133,8 @@ refto (uint32_t place, bool ismut, uint32_t pos)
     if (!isbehind)
         M->locals.at[p->local].isborrowed = true;
 
-    uint32_t to = temp (t, pos), dst = placeof (to);
-    stmt_t *s = put (s_ref, pos);
-
-    s->op = ismut;
-    s->dst = dst;
-    s->place = place;
-
-    return (val_t){ opnd (v_move, placeof (to)), t };
+    return moved (
+        give ((stmt_t){ .kind = s_ref, .op = ismut, .place = place }, t, pos));
 }
 
 val_t
@@ -193,10 +187,78 @@ storeto (uint32_t place, val_t v, uint32_t pos)
     if (isempty (v.t) || !v.o)
         return;
 
-    stmt_t *s = put (s_use, pos);
+    add ((stmt_t){ .kind = s_use, .dst = place, .a = v.o }, pos);
+}
 
-    s->dst = place;
-    s->a = v.o;
+val_t
+give (stmt_t s, type_t t, uint32_t pos)
+{
+    uint32_t l = temp (t, pos);
+
+    s.dst = placeof (l);
+    add (s, pos);
+
+    return (val_t){ opnd (v_copy, placeof (l)), t };
+}
+
+void
+add (stmt_t s, uint32_t pos)
+{
+    stmt_t *new = put (s.kind, pos);
+
+    s.pos = new->pos;
+    *new = s;
+}
+
+uint32_t
+addcall (stmt_t s, type_t t, uint32_t pos)
+{
+    uint32_t l = isempty (t) ? 0 : temp (t, pos);
+
+    s.dst = l ? placeof (l) : 0;
+    add (s, pos);
+
+    if (t == ty_never)
+        stop (e_stop);
+
+    return l;
+}
+
+val_t
+readtagof (uint32_t place, type_t t, uint32_t pos)
+{
+    return give ((stmt_t){ .kind = s_tag, .place = place }, tagof (t), pos);
+}
+
+val_t
+isvariant (val_t tag, type_t t, uint32_t v, uint32_t pos)
+{
+    val_t want = number (tag.t, itemof (T (t)->numbers, v));
+
+    return operate (o_eq, tag, want, ty_bool, pos);
+}
+
+uint32_t
+operands (const val_t *v, uint32_t count)
+{
+    uint32_t list = M->lists.n;
+
+    push (&M->lists, count);
+
+    for (uint32_t i = 0; i < count; i++)
+        push (&M->lists, v[i].o);
+
+    return list;
+}
+
+val_t
+holdbefore (val_t v, const node_t *later, uint32_t count, uint32_t pos)
+{
+    for (uint32_t i = 0; i < count; i++)
+        if (!isquiet (later[i]))
+            return hold (v, pos);
+
+    return v;
 }
 
 uint32_t

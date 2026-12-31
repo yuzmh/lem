@@ -10,7 +10,7 @@
 /* Values.  */
 
 /* Return the constant that is in blob B.  */
-val_t
+static val_t
 constant (uint32_t b, type_t t)
 {
     constant_t c = { .type = t };
@@ -67,6 +67,20 @@ staticof (decl_t d)
     return (val_t){ addconst (M, c), t };
 }
 
+/* Return the argument in <> that the name N stands for, or NULL.  */
+static const typeinfo_t *
+argument (node_t n)
+{
+    const tree_t *x = N (n);
+
+    if (x->kind == n_name && !x->c && g->env.args)
+        each (y, g->env.names)
+            if (N (y)->a == x->a)
+                return T (itemof (g->env.args, i_y));
+
+    return NULL;
+}
+
 /* Return the value of the path N.  */
 static val_t
 named (node_t n, type_t want)
@@ -77,17 +91,15 @@ named (node_t n, type_t want)
     if (l)
         return loadfrom (placeof (l), x->pos);
 
-    if (!x->c)
-        each (y, g->env.names)
-            if (N (y)->a == x->a && g->env.args)
-            {
-                const typeinfo_t *t = T (itemof (g->env.args, i_y));
+    const typeinfo_t *t = argument (n);
 
-                if (t->kind != t_value)
-                    fail (x->pos, "`%s` is a type", textof (x->a));
+    if (t)
+    {
+        if (t->kind != t_value)
+            fail (x->pos, "`%s` is a type", textof (x->a));
 
-                return number (t->of, t->value);
-            }
+        return number (t->of, t->value);
+    }
 
     sym_t rest = 0;
     decl_t d = pathof (n, &g->env, &rest, NULL);
@@ -113,44 +125,35 @@ floatbits (const char *text, type_t t)
 {
     uwide_t bits = 0;
 
+    union
+    {
+        _Float16 f16;
+        float f32;
+        double f64;
+        long double f80;
+        _Float128 f128;
+    } v;
+
     switch (t)
     {
     case ty_f16:
-    {
-        _Float16 v = (_Float16)strtod (text, NULL);
-
-        memcpy (&bits, &v, sizeof v);
+        v.f16 = (_Float16)strtod (text, NULL);
         break;
-    }
     case ty_f32:
-    {
-        float v = strtof (text, NULL);
-
-        memcpy (&bits, &v, sizeof v);
+        v.f32 = strtof (text, NULL);
         break;
-    }
     case ty_f64:
-    {
-        double v = strtod (text, NULL);
-
-        memcpy (&bits, &v, sizeof v);
+        v.f64 = strtod (text, NULL);
         break;
-    }
     case ty_f80:
-    {
-        long double v = strtold (text, NULL);
-
-        memcpy (&bits, &v, 10);
+        v.f80 = strtold (text, NULL);
         break;
-    }
     case ty_f128:
-    {
-        _Float128 v = strtof128 (text, NULL);
-
-        memcpy (&bits, &v, sizeof v);
+        v.f128 = strtof128 (text, NULL);
         break;
     }
-    }
+
+    memcpy (&bits, &v, T (t)->bits / 8);
 
     return bits;
 }
@@ -215,12 +218,7 @@ several (node_t n, type_t want)
         if (!istuple)
             of = v[i].t;
 
-        for (uint32_t k = i + 1; k < count; k++)
-            if (!isquiet (itemof (x->a, k)))
-            {
-                v[i] = hold (v[i], x->pos);
-                break;
-            }
+        v[i] = holdbefore (v[i], &itemof (x->a, i + 1), count - i - 1, x->pos);
     }
 
     if (!istuple && !of)
@@ -310,7 +308,8 @@ fixedref (node_t n, type_t t)
     return (val_t){ addconst (M, c), to };
 }
 
-val_t
+/* Return the value of N, of which `expr` has still to look at the type.  */
+static val_t
 value (node_t n, type_t want)
 {
     const tree_t *x = N (n);
@@ -470,20 +469,8 @@ value (node_t n, type_t want)
         if (w->kind == t_array || w->kind == t_slice)
             v = coerce (v, w->of, pos);
 
-        const tree_t *y = N (x->b);
-        uint64_t n_ = 0;
-        bool isknown = false;
-
-        if (y->kind == n_name && !y->c)
-            each (p, g->env.names)
-                if (N (p)->a == y->a && g->env.args)
-                {
-                    n_ = T (itemof (g->env.args, i_p))->value;
-                    isknown = true;
-                }
-
-        if (!isknown)
-            n_ = numberof (x->b, ty_usize, &g->env);
+        const typeinfo_t *a = argument (x->b);
+        uint64_t n_ = a ? a->value : numberof (x->b, ty_usize, &g->env);
 
         /* A constant is a new value each time that somebody names it.  */
         if (!layout (v.t)->iscopy && kindof (v.o) != v_const)
@@ -495,13 +482,9 @@ value (node_t n, type_t want)
 
         layout (t);
 
-        uint32_t l = temp (t, pos), dst = placeof (l);
-        stmt_t *s = put (s_fill, pos);
+        val_t all = give ((stmt_t){ .kind = s_fill, .a = v.o }, t, pos);
 
-        s->dst = dst;
-        s->a = v.o;
-
-        return loadfrom (placeof (l), pos);
+        return loadfrom (indexof (all.o), pos);
     }
 
     case n_block:

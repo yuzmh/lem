@@ -11,50 +11,33 @@ __typeof__ (asms) asms;
 
 /* Atomics.  */
 
-/* Return the order that the name N says, or -1.  */
-static int
-orderof (node_t n)
+int
+ordernamed (sym_t name)
 {
     static const char *const names[]
         = { "relaxed", "acquire", "release", "acqrel", "seqcst" };
 
-    if (N (n)->kind != n_name || N (n)->c || findname (n))
-        return -1;
-
     for (int i = 0; i < 5; i++)
-        if (!strcmp (names[i], textof (N (n)->a)))
+        if (!strcmp (names[i], textof (name)))
             return i;
 
     return -1;
 }
 
-/* Return a new statement of kind OP.  Its result is a T, if this is not 0.  */
-static stmt_t *
-atom (uint8_t op, uint8_t order, uint32_t p, type_t t, uint32_t *result,
-      uint32_t pos)
+/* Return the order that the tree N says, or -1.  */
+static int
+orderof (node_t n)
 {
-    uint32_t dst = 0;
+    if (N (n)->kind != n_name || N (n)->c || findname (n))
+        return -1;
 
-    *result = t ? temp (t, pos) : 0;
-
-    if (t)
-        dst = placeof (*result);
-
-    stmt_t *s = put (s_atomic, pos);
-
-    s->op = op;
-    s->why = order;
-    s->place = p;
-    s->dst = dst;
-
-    return s;
+    return ordernamed (N (n)->a);
 }
 
 val_t
 fence (list_t args, uint32_t pos)
 {
     int order = countof (args) == 1 ? orderof (itemof (args, 0)) : -1;
-    uint32_t l;
 
     if (order < or_acquire)
         fail (pos,
@@ -62,7 +45,7 @@ fence (list_t args, uint32_t pos)
               "seqcst");
 
     needs (g->env.feats, bit (i_atomic), pos);
-    atom (at_fence, order, 0, 0, &l, pos);
+    add ((stmt_t){ .kind = s_atomic, .op = at_fence, .why = order }, pos);
 
     return (val_t){ 0, ty_unit };
 }
@@ -114,7 +97,7 @@ callatomic (uint32_t p, sym_t name, list_t args, uint32_t pos, val_t *v)
     if (op == at_fence)
         return false;
 
-    uint32_t n = all[op].count, l;
+    uint32_t n = all[op].count;
 
     if (countof (args) == n + 1)
         order = orderof (itemof (args, n));
@@ -142,12 +125,20 @@ callatomic (uint32_t p, sym_t name, list_t args, uint32_t pos, val_t *v)
     for (uint32_t i = 0; i < n; i++)
         a[i] = hold (exprto (itemof (args, i), t), pos);
 
-    stmt_t *s = atom (op, order, p, op == at_store ? 0 : t, &l, pos);
+    stmt_t s = { .kind = s_atomic,
+                 .op = op,
+                 .why = order,
+                 .place = p,
+                 .a = a[0].o,
+                 .b = a[1].o };
 
-    s->a = a[0].o;
-    s->b = a[1].o;
-    *v = op == at_store ? (val_t){ 0, ty_unit }
-                        : (val_t){ opnd (v_copy, placeof (l)), t };
+    if (op != at_store)
+        *v = give (s, t, pos);
+    else
+    {
+        add (s, pos);
+        *v = (val_t){ 0, ty_unit };
+    }
 
     return true;
 }
@@ -181,7 +172,9 @@ assembly (list_t args, uint32_t pos)
 {
     uint32_t count = countof (args), nouts = 0;
     asm_t new = { 0 };
-    nums_t in = { 0 }, names = { 0 }, places = { 0 }, types_ = { 0 };
+    opnd_t in[count + 1];
+    uint32_t names[count + 1], places[count + 1], types_[count + 1];
+    uint32_t nnames = 0;
 
     needscap (bit (i_asm), "assembly", pos);
 
@@ -206,7 +199,7 @@ assembly (list_t args, uint32_t pos)
             if (strcmp (what, "clobber"))
                 fail (x->pos, "expected in, out, inout or clobber");
 
-            push (&names, textarg (call, 0));
+            names[nnames++] = textarg (call, 0);
             continue;
         }
 
@@ -222,9 +215,9 @@ assembly (list_t args, uint32_t pos)
             if (!isboth)
                 push (&new.order, new.in.n * 2);
 
+            in[new.in.n] = v.o;
             push (&new.in, textarg (call, 0));
             push (&new.ties, 0);
-            push (&in, v.o);
         }
         else if (strcmp (what, "out"))
             fail (x->pos, "expected in, out, inout or clobber");
@@ -271,19 +264,18 @@ assembly (list_t args, uint32_t pos)
             needsmut (p, pos);
 
         push (&new.out, textarg (x->a, 0));
-        push (&places, p);
-        push (&types_, t);
-        nouts++;
+        places[nouts] = p;
+        types_[nouts++] = t;
     }
 
     checkasm (textof (new.text), nregs, pos);
-    new.clobbers = listof (names.at, names.n);
+    new.clobbers = listof (names, nnames);
 
     uint32_t l = 0, dst = 0;
 
     if (nouts)
     {
-        type_t t = typetuple (listof (types_.at, nouts));
+        type_t t = typetuple (listof (types_, nouts));
 
         layout (t);
         l = temp (t, pos);
@@ -292,34 +284,23 @@ assembly (list_t args, uint32_t pos)
 
     uint32_t list = M->lists.n;
 
-    push (&M->lists, in.n);
+    push (&M->lists, new.in.n);
 
-    for (uint32_t i = 0; i < in.n; i++)
-        push (&M->lists, in.at[i]);
+    for (uint32_t i = 0; i < new.in.n; i++)
+        push (&M->lists, in[i]);
 
     opnd_t a = addconst (
         M, (constant_t){ .type = ty_usize, .kind = c_asm, .a = asms.n });
 
     asms.at[asms.n++] = new;
-
-    stmt_t *s = put (s_asm, pos);
-
-    s->dst = dst;
-    s->a = a;
-    s->list = list;
+    add ((stmt_t){ .kind = s_asm, .dst = dst, .a = a, .list = list }, pos);
 
     for (uint32_t i = 0; i < nouts; i++)
     {
-        uint32_t from = stepto (placeof (l), p_field, i, types_.at[i]);
+        uint32_t from = stepto (placeof (l), p_field, i, types_[i]);
 
-        storeto (places.at[i], (val_t){ opnd (v_copy, from), types_.at[i] },
-                 pos);
+        storeto (places[i], (val_t){ opnd (v_copy, from), types_[i] }, pos);
     }
-
-    vecdrop (&in);
-    vecdrop (&names);
-    vecdrop (&places);
-    vecdrop (&types_);
 
     return (val_t){ 0, ty_unit };
 }

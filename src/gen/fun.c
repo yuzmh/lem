@@ -39,7 +39,7 @@ struct fun
     uint32_t block;         /* Where it is made.  */
     uint32_t local;         /* What it becomes there.  */
     uint32_t nvars, hidden; /* The names that it sees.  */
-    uint32_t granted, count;
+    uint32_t granted;
     uint8_t how; /* The largest of its variables.  */
     vec (struct taken) all;
 };
@@ -48,21 +48,15 @@ static vec (struct fun *) funs;
 
 #define U(t) (funs.at[T (baseof (t))->value])
 
-static const char *
-callername (void)
-{
-    const char *name = g ? F (g->inst)->name : "";
-
-    return name ? name : "constant";
-}
-
 /* Return a new closure for the tree N, or for the function I.  */
 static struct fun *
 newfun (node_t n, inst_t i)
 {
     struct fun *f = take (sizeof *f);
-    const char *name = i ? print ("{%s}", F (i)->name)
-                         : print ("%s{%u}", callername (), g->nfuns++);
+    const char *outer = F (g->inst)->name;
+    const char *name
+        = i ? print ("{%s}", F (i)->name)
+            : print ("%s{%u}", outer ? outer : "constant", g->nfuns++);
 
     f->node = n;
     f->inst = i;
@@ -78,6 +72,21 @@ newfun (node_t n, inst_t i)
 
 /* Signatures.  */
 
+/* Return the types of the first N parameters of I and that of its result.  */
+static list_t
+signwith (inst_t i, uint32_t n)
+{
+    const instinfo_t *f = F (i);
+    uint32_t sign[n + 1];
+
+    for (uint32_t k = 0; k < n; k++)
+        sign[k] = itemof (f->params, k);
+
+    sign[n] = f->result;
+
+    return listof (sign, n + 1);
+}
+
 /* Return the types of the parameters of T and that of its result, or 0 if it
    cannot be called.  */
 list_t
@@ -91,15 +100,9 @@ signof (type_t t)
     if (T (t)->kind != t_closure || !U (t)->inst)
         return 0;
 
-    const instinfo_t *f = F (U (t)->inst);
-    uint32_t n = countof (f->params) - (U (t)->all.n != 0), sign[n + 1];
+    inst_t i = U (t)->inst;
 
-    for (uint32_t i = 0; i < n; i++)
-        sign[i] = itemof (f->params, i);
-
-    sign[n] = f->result;
-
-    return listof (sign, n + 1);
+    return signwith (i, countof (F (i)->params) - (U (t)->all.n != 0));
 }
 
 /* Return whether something with the signature A can stand for B.  */
@@ -129,15 +132,7 @@ iscallable (type_t t, type_t as)
 static val_t
 pointer (inst_t i)
 {
-    list_t params = F (i)->params;
-    uint32_t n = countof (params), sign[n + 1];
-
-    for (uint32_t k = 0; k < n; k++)
-        sign[k] = itemof (params, k);
-
-    sign[n] = F (i)->result;
-
-    type_t t = typefn (listof (sign, n + 1));
+    type_t t = typefn (signwith (i, countof (F (i)->params)));
 
     /* It is called as in C, so C can call it as well.  */
     F (i)->istaken = true;
@@ -178,20 +173,13 @@ instfor (decl_t d, type_t self, list_t explicit_, list_t want, uint32_t pos)
 {
     const tree_t *x = N (D (d)->node);
     struct fit f = { .d = d, .self = self };
-    node_t cap = attrof (D (d)->attrs, "unsafe");
-    uint32_t caps
-        = (cap ? featset (cap) : 0) | (D (d)->isextern ? bit (i_ffi) : 0);
     uint32_t n = countof (x->c);
 
     if (x->ismacro)
         fail (pos, "a macro is called with `!`");
 
-    if (caps)
-        needscap (caps, print ("taking `%s`", textof (D (d)->name)), pos);
-
-    if (!D (d)->ispub && !sees (g->env.mod, D (d)->mod))
-        fail (pos, "`%s` is private", declpath (d));
-
+    needsunsafe (d, "taking", pos);
+    needspublic (d, pos);
     mention (d, pos);
     beginfit (&f, explicit_, pos);
 
@@ -579,15 +567,14 @@ finishfun (struct fun *f, const type_t *params, type_t result, uint32_t pos)
     g = before;
 }
 
-val_t
-closure (node_t n, list_t want, uint32_t pos)
+/* Set PARAMS to the types of the parameters FROM of a closure, as the program
+   or else WANT tells them.  Return whether all are known.  */
+static bool
+paramsof (list_t from, list_t want, const env_t *e, uint32_t *params,
+          uint32_t pos)
 {
-    const tree_t *x = N (n);
-    uint32_t count = countof (x->a), params[count + 1];
+    uint32_t count = countof (from);
     bool isknown = true;
-
-    if (g->mode)
-        fail (pos, "a condition has no closures");
 
     if (want && countof (want) != count + 1)
         fail (pos, "%u parameters are wanted here, and not %u",
@@ -595,11 +582,25 @@ closure (node_t n, list_t want, uint32_t pos)
 
     for (uint32_t i = 0; i < count; i++)
     {
-        node_t t = N (itemof (x->a, i))->b;
+        node_t t = N (itemof (from, i))->b;
 
-        params[i] = t ? resolve (t, &g->env) : want ? itemof (want, i) : 0;
+        params[i] = t ? resolve (t, e) : want ? itemof (want, i) : 0;
         isknown &= params[i] != 0;
     }
+
+    return isknown;
+}
+
+val_t
+closure (node_t n, list_t want, uint32_t pos)
+{
+    const tree_t *x = N (n);
+    uint32_t count = countof (x->a), params[count + 1];
+
+    if (g->mode)
+        fail (pos, "a condition has no closures");
+
+    bool isknown = paramsof (x->a, want, &g->env, params, pos);
 
     struct fun *f = newfun (n, 0);
 
@@ -658,20 +659,8 @@ settle (struct fun *f, list_t want, uint32_t pos)
     list_t from = N (f->node)->a;
     uint32_t count = countof (from), params[count + 1];
 
-    if (countof (want) != count + 1)
-        fail (pos, "%u parameters are wanted here, and not %u",
-              countof (want) - 1, count);
-
-    for (uint32_t i = 0; i < count; i++)
-    {
-        node_t t = N (itemof (from, i))->b;
-
-        params[i] = t ? resolve (t, &f->maker->env) : itemof (want, i);
-
-        if (!params[i])
-            fail (pos,
-                  "nothing tells the types of the parameters of this closure");
-    }
+    if (!paramsof (from, want, &f->maker->env, params, pos))
+        fail (pos, "nothing tells the types of the parameters of this closure");
 
     finishfun (f, params, itemof (want, count), pos_ (f->node));
 }
@@ -754,13 +743,7 @@ passall (list_t args, const type_t *types_, val_t *v)
 
         v[i] = expr (a, types_[i]);
         v[i] = coerce (v[i], types_[i], pos_ (a));
-
-        for (uint32_t k = i + 1; k < n; k++)
-            if (!isquiet (itemof (args, k)))
-            {
-                v[i] = hold (v[i], pos_ (a));
-                break;
-            }
+        v[i] = holdbefore (v[i], &itemof (args, i + 1), n - i - 1, pos_ (a));
     }
 }
 
@@ -772,27 +755,10 @@ indirect (opnd_t what, bool isobject, val_t *v, uint32_t count, type_t result,
     if (g->mode)
         fail (pos, "a condition only calls functions that it knows");
 
-    uint32_t l = isempty (result) ? 0 : temp (result, pos);
-    uint32_t dst = l ? placeof (l) : 0, list = M->lists.n;
-
-    push (&M->lists, count);
-
-    for (uint32_t k = 0; k < count; k++)
-        push (&M->lists, v[k].o);
-
-    stmt_t *s = put (s_call, pos);
-
-    s->op = isobject;
-    s->dst = dst;
-    s->a = what;
-    s->list = list;
-
-    if (result == ty_never)
-    {
-        stop (e_stop);
-
-        return (val_t){ 0, ty_never };
-    }
+    stmt_t s = {
+        .kind = s_call, .op = isobject, .a = what, .list = operands (v, count)
+    };
+    uint32_t l = addcall (s, result, pos);
 
     return l ? loadfrom (placeof (l), pos) : (val_t){ 0, result };
 }
@@ -818,9 +784,7 @@ callvalue (uint32_t p, list_t args, uint32_t pos)
             fail (pos, "this closure has %u parameters, and not %u",
                   countof (params), n);
 
-        each (x, params)
-            types_[i_x] = N (x)->b ? resolve (N (x)->b, &f->maker->env) : 0;
-
+        paramsof (params, 0, &f->maker->env, types_, pos);
         passall (args, types_, v);
 
         for (uint32_t i = 0; i < n; i++)

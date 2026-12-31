@@ -59,18 +59,10 @@ leavescopes (uint32_t depth, uint32_t pos)
         bool isborrowed = x->isborrowed;
 
         if (isdrop)
-        {
-            uint32_t p = placeof (l);
-
-            put (s_drop, pos)->place = p;
-        }
+            put (s_drop, pos)->place = placeof (l);
 
         if (isborrowed)
-        {
-            uint32_t p = placeof (l);
-
-            put (s_dead, pos)->place = p;
-        }
+            put (s_dead, pos)->place = placeof (l);
     }
 }
 

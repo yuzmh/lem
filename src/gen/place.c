@@ -35,13 +35,8 @@ lengthof (uint32_t place, uint32_t pos)
     M->places.at[ref].n = p.n - 1;
     M->places.at[ref].type = typeref (p.type, false);
 
-    uint32_t l = temp (ty_usize, pos), dst = placeof (l);
-    stmt_t *s = put (s_len, pos);
-
-    s->dst = dst;
-    s->a = opnd (v_copy, ref);
-
-    return (val_t){ opnd (v_copy, placeof (l)), ty_usize };
+    return give ((stmt_t){ .kind = s_len, .a = opnd (v_copy, ref) }, ty_usize,
+                 pos);
 }
 
 /* Return whether PLACE can change.  */
@@ -58,21 +53,13 @@ ismutable (uint32_t place)
         proj_t x = M->projs.at[p.first + i];
         const typeinfo_t *y = T (baseof (t));
 
-        switch (x.kind)
+        if (x.kind == p_deref)
         {
-        case p_deref:
             isonly = y->ismut && (isonly || y->kind == t_ptr);
             ismut = isonly;
-            t = y->of;
-            break;
-        case p_index:
-            t = y->of;
-            break;
-        default:
-            t = itemof (y->kind == t_tuple ? y->args
-                                           : layout (baseof (t))->fields,
-                        x.a);
         }
+
+        t = steptype (t, x);
     }
 
     return ismut;
@@ -144,8 +131,7 @@ changeable (uint32_t place, uint32_t pos)
             if (attrof (D (d)->attrs, bad[i]))
                 fail (pos, "`%s` cannot have `%s`", declpath (d), bad[i]);
 
-        if (!D (d)->ispub && !sees (g->env.mod, D (d)->mod))
-            fail (pos, "`%s` is private", declpath (d));
+        needspublic (d, pos);
 
         inst_t fn = instof (d, self, F (x.fn)->args);
         list_t a = F (fn)->params, b = F (x.fn)->params;
@@ -273,7 +259,7 @@ needsmut (uint32_t place, uint32_t pos)
 }
 
 /* Return the element of PLACE at the index N.  */
-uint32_t
+static uint32_t
 element (uint32_t place, node_t n, uint32_t pos)
 {
     place = derefall (place);
@@ -318,18 +304,13 @@ element (uint32_t place, node_t n, uint32_t pos)
         uint32_t block = g->cur, first = M->blocks.at[block].stmts.n;
         val_t all = coerce (refto (place, false, pos),
                             typeref (typeslice (of), false), pos);
-        uint32_t l = temp (all.t, pos), dst = placeof (l);
-        uint32_t list = M->lists.n;
+        stmt_t s = { .kind = s_offset,
+                     .a = all.o,
+                     .b = low.o,
+                     .list = operands (&high, 1) };
+        val_t part = give (s, all.t, pos);
+        uint32_t l = M->places.at[indexof (part.o)].local;
 
-        push (&M->lists, 1);
-        push (&M->lists, high.o);
-
-        stmt_t *s = put (s_offset, pos);
-
-        s->dst = dst;
-        s->a = all.o;
-        s->b = low.o;
-        s->list = list;
         push (&g->indexed, (struct indexed){ l, block, first, place, 0,
                                              M->blocks.at[block].stmts.n });
 
@@ -340,12 +321,13 @@ element (uint32_t place, node_t n, uint32_t pos)
     uint32_t l = keep (hold (i, pos), pos);
     val_t len = lengthof (place, pos);
     uint32_t at = placeof (l);
-    stmt_t *s = put (s_bound, pos);
 
-    s->a = opnd (v_copy, at);
-    s->b = len.o;
-    s->why = y_bound;
-    s->check = g->mode == 2 ? x_never : x_open;
+    add ((stmt_t){ .kind = s_bound,
+                   .a = opnd (v_copy, at),
+                   .b = len.o,
+                   .why = y_bound,
+                   .check = g->mode == 2 ? x_never : x_open },
+         pos);
 
     return stepto (place, p_index, l, of);
 }
@@ -400,6 +382,24 @@ fieldof (uint32_t place, sym_t name, uint32_t pos)
         return fieldof (inner, name, pos);
 
     fail (pos, "`%s` has no field `%s`", typetext (t), textof (name));
+}
+
+void
+needspublic (decl_t d, uint32_t pos)
+{
+    if (!D (d)->ispub && !sees (g->env.mod, D (d)->mod))
+        fail (pos, "`%s` is private", declpath (d));
+}
+
+void
+needsunsafe (decl_t d, const char *doing, uint32_t pos)
+{
+    node_t cap = attrof (D (d)->attrs, "unsafe");
+    uint32_t caps
+        = (cap ? featset (cap) : 0) | (D (d)->isextern ? bit (i_ffi) : 0);
+
+    if (caps)
+        needscap (caps, print ("%s `%s`", doing, textof (D (d)->name)), pos);
 }
 
 /* Allow the unsafe capabilities SET here, if the attributes grant them.  */

@@ -33,7 +33,6 @@ struct loop
     bool isloop, isleft;
 };
 
-/* The function in work.  */
 /* A call of `index`, which becomes one of `indexmut` if its place changes.  */
 struct indexed
 {
@@ -44,6 +43,7 @@ struct indexed
     uint32_t last; /* Of a slice: behind its last statement.  */
 };
 
+/* The function in work.  */
 struct gen
 {
     struct gen *before;
@@ -139,9 +139,6 @@ val_t quitwith (val_t v, uint32_t pos, uint32_t end);
 /* Return the local for the name N, or 0.  */
 uint32_t findname (node_t n);
 
-/* Check the condition N, or assume it if this is mode 2.  */
-void require (node_t n);
-
 /* Let names mean what they do in E, until `back`.  Errors are those of POS, as
    whoever has to keep a condition is there.  */
 struct outside inside (env_t e, uint8_t mode, uint8_t why, uint32_t pos);
@@ -192,11 +189,14 @@ uint32_t derefall (uint32_t place);
    none.  */
 uint32_t through (uint32_t place, uint32_t pos);
 
-/* Return the element of PLACE at the index N.  */
-uint32_t element (uint32_t place, node_t n, uint32_t pos);
-
 /* Allow the unsafe capabilities SET here, if the attributes grant them.  */
 void needscap (uint32_t set, const char *what, uint32_t pos);
+
+/* The same for what the function D needs, when the program is DOING that.  */
+void needsunsafe (decl_t d, const char *doing, uint32_t pos);
+
+/* Fail if the function D is private here.  */
+void needspublic (decl_t d, uint32_t pos);
 
 /* Return a new T of the parts V.  VARIANT is that of an enum.  */
 val_t make (type_t t, uint32_t variant, const val_t *v, uint32_t count,
@@ -207,6 +207,9 @@ void makein (uint32_t l, uint32_t variant, const val_t *v, uint32_t count,
              uint32_t pos);
 
 /* Atomics and assembly, in cpu.c.  */
+
+/* Return the order of an atomic that NAME says, or -1.  */
+int ordernamed (sym_t name);
 
 val_t fence (list_t args, uint32_t pos);
 val_t newatomic (list_t args, type_t want, uint32_t pos);
@@ -256,7 +259,7 @@ val_t callobject (uint32_t p, sym_t name, list_t args, uint32_t pos);
 /* End the function: all closures have their types.  */
 void closefuns (void);
 
-/* Bind the parameters of D to LOCALS.  */
+/* Bind the parameters of D to LOCALS, or to the first ones without them.  */
 void bindparams (decl_t d, const uint32_t *locals);
 
 /* Call function I with the values V.  */
@@ -307,11 +310,6 @@ val_t whileloop (node_t n);
 
 val_t endless (node_t n, type_t want);
 
-/* Run the body of the loop N for the number in the local AT from LOW to before
-   HIGH, or to HIGH if ISUPTO.  If LIST is not 0, the name is its element.  */
-void count (node_t n, val_t low, val_t high, bool isupto, uint32_t list,
-            bool ismut);
-
 val_t forloop (node_t n);
 
 /* Stop before the body of a generator, whose parameters are there.  */
@@ -332,19 +330,42 @@ val_t attempt (node_t n);
 /* Assign.  */
 val_t set (node_t n);
 
-/* Return the constant that is in blob B.  */
-val_t constant (uint32_t b, type_t t);
-
-val_t value (node_t n, type_t want);
-
 /* Forget the function in work.  */
 void finish (void);
 
-/* Go to NO unless V holds.  */
-void only (val_t v, uint32_t no);
-
 /* Add a statement to the current block.  It is valid until the next one.  */
 stmt_t *put (uint8_t kind, uint32_t pos);
+
+/* Add the statement S to the current block.  */
+void add (stmt_t s, uint32_t pos);
+
+/* Add the call S, whose result is a T, and return the local for it, or 0.  */
+uint32_t addcall (stmt_t s, type_t t, uint32_t pos);
+
+/* Return whether TAG is the number of variant V of the enum T.  */
+val_t isvariant (val_t tag, type_t t, uint32_t v, uint32_t pos);
+
+/* Add the statement S, whose result is a new T, and return that.  */
+val_t give (stmt_t s, type_t t, uint32_t pos);
+
+/* Return V, which `give` made, as a value that is given away.  */
+static inline val_t
+moved (val_t v)
+{
+    v.o = opnd (v_move, indexof (v.o));
+
+    return v;
+}
+
+/* Return the number of the variant that the enum T in PLACE has.  */
+val_t readtagof (uint32_t place, type_t t, uint32_t pos);
+
+/* Return a list of the operands of V, with their count first.  */
+uint32_t operands (const val_t *v, uint32_t count);
+
+/* Return V as it is now, unless none of the COUNT trees LATER can change it.
+ */
+val_t holdbefore (val_t v, const node_t *later, uint32_t count, uint32_t pos);
 
 /* Return a new local that ends with the scope, or the place of a local.  */
 uint32_t temp (type_t t, uint32_t pos);
@@ -409,6 +430,10 @@ void bindname (sym_t name, uint32_t mark, uint32_t local);
 /* Return the number of the variant that the path or the name N has in the enum
    T, or -1.  */
 int variantof (node_t n, type_t t);
+
+/* Store V, unless it never comes, into the local *L, which begins as 0 and is
+   at WHERE.  T is the type of all values that meet there.  */
+void meet (val_t v, uint32_t *l, type_t *t, uint32_t where, uint32_t pos);
 
 /* Patterns, in match.c.  */
 

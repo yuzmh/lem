@@ -105,20 +105,11 @@ makeglue (inst_t i)
     if (x->kind == t_struct || x->kind == t_tuple || x->kind == t_closure)
         each (f, x->fields)
             if (layout (f)->isdrop)
-            {
-                uint32_t at = stepto (target (), p_field, i_f, f);
-
-                put (s_drop, 0)->place = at;
-            }
+                put (s_drop, 0)->place = stepto (target (), p_field, i_f, f);
 
     if (x->kind == t_enum)
     {
-        uint32_t tag = temp (tagof (t), 0), dst = placeof (tag);
-        uint32_t from = target ();
-        stmt_t *s = put (s_tag, 0);
-
-        s->dst = dst;
-        s->place = from;
+        val_t tag = readtagof (target (), t, 0);
 
         each (v, x->fields)
         {
@@ -126,11 +117,7 @@ makeglue (inst_t i)
                 continue;
 
             uint32_t yes = addblock (M), no = addblock (M);
-            val_t is = { opnd (v_copy, placeof (tag)), tagof (t) };
-
-            branch (operate (o_eq, is, number (is.t, itemof (x->numbers, i_v)),
-                             ty_bool, 0),
-                    yes, no);
+            branch (isvariant (tag, t, i_v, 0), yes, no);
             g->cur = yes;
 
             each (f, T (v)->args)
@@ -163,9 +150,7 @@ makeglue (inst_t i)
                 body, end);
         g->cur = body;
 
-        uint32_t element = stepto (target (), p_index, at, x->of);
-
-        put (s_drop, 0)->place = element;
+        put (s_drop, 0)->place = stepto (target (), p_index, at, x->of);
         now.o = opnd (v_copy, placeof (at));
         storeto (placeof (at),
                  operate (o_add, now, number (ty_usize, 1), ty_usize, 0), 0);
@@ -187,14 +172,11 @@ start (inst_t i)
     decl_t d = f->decl;
     const tree_t *x = N (D (d)->node);
     env_t e = envof (d, f->self, f->args);
-    const uint32_t *fields = NULL;
-
     begin (i, e, f->result);
 
     /* The body has the same numbers for the parameters.  */
     list_t types_ = layout (f->result)->fields;
-
-    fields = gens.at[f->maker].fields;
+    const uint32_t *fields = gens.at[f->maker].fields;
 
     each (p, x->c)
     {
@@ -216,72 +198,46 @@ start (inst_t i)
         }
 
     stop (e_return);
-    closetypes ();
-    finish ();
 }
 
-void
-generate (inst_t i)
+/* Make the function I, which only checks what its function asks for.  */
+static void
+forward (inst_t i)
+{
+    instinfo_t *f = F (i);
+    uint32_t n = countof (f->params);
+    val_t v[n + 1];
+
+    begin (i, f->env, f->result);
+    g->granted = f_unsafe;
+
+    each (p, f->params)
+        M->locals.at[addlocal (M, p, 0, 0)].isparam = true;
+
+    for (uint32_t k = 0; k < n; k++)
+    {
+        M->locals.at[k + 1].name = symof (print ("%u", k));
+        v[k] = loadfrom (placeof (k + 1), 0);
+    }
+
+    leavewith (callinst (f->calls, v, n, 0), 0);
+}
+
+/* Make the value of I, which has no declaration.  */
+static void
+whole (inst_t i)
 {
     instinfo_t *f = F (i);
 
-    if (f->glue && T (f->glue)->kind == t_gen)
-    {
-        makestep (i, T (f->glue)->value, true);
-        return;
-    }
+    begin (i, f->env, f->result);
+    leavewith (expr (f->expr, f->result), pos_ (f->expr));
+}
 
-    if (f->glue)
-    {
-        makeglue (i);
-        return;
-    }
-
-    if (f->maker && f->part == g_next)
-    {
-        makestep (i, f->maker, false);
-        return;
-    }
-
-    if (f->calls)
-    {
-        /* The call checks what its function asks for.  */
-        uint32_t n = countof (f->params);
-        val_t v[n + 1];
-
-        begin (i, f->env, f->result);
-        g->granted = f_unsafe;
-
-        each (p, f->params)
-            M->locals.at[addlocal (M, p, 0, 0)].isparam = true;
-
-        for (uint32_t k = 0; k < n; k++)
-        {
-            M->locals.at[k + 1].name = symof (print ("%u", k));
-            v[k] = loadfrom (placeof (k + 1), 0);
-        }
-
-        leavewith (callinst (f->calls, v, n, 0), 0);
-        closetypes ();
-        finish ();
-        return;
-    }
-
-    if (f->maker && f->part == g_make)
-    {
-        start (i);
-        return;
-    }
-
-    if (f->expr)
-    {
-        begin (i, f->env, f->result);
-        leavewith (expr (f->expr, f->result), pos_ (f->expr));
-        closetypes ();
-        finish ();
-        return;
-    }
-
+/* Make the function I from the body in its declaration.  */
+static void
+declared (inst_t i)
+{
+    instinfo_t *f = F (i);
     decl_t d = f->decl;
     const tree_t *x = N (D (d)->node);
     env_t e = envof (d, f->self, f->args);
@@ -302,14 +258,9 @@ generate (inst_t i)
     /* What callers have made sure of.  */
     if (attrof (D (d)->attrs, "pre"))
     {
-        uint32_t locals[countof (x->c) + 1];
-
-        each (p, x->c)
-            locals[i_p] = i_p + 1;
-
         struct outside o = inside (e, 2, y_pre, x->pos);
 
-        bindparams (d, locals);
+        bindparams (d, NULL);
         requireall (D (d)->attrs, "pre");
         back (o);
     }
@@ -338,7 +289,31 @@ generate (inst_t i)
     else
         leavewith (expr (body, f->result),
                    pos_ (N (body)->b ? N (body)->b : body));
+}
 
-    closetypes ();
-    finish ();
+void
+generate (inst_t i)
+{
+    instinfo_t *f = F (i);
+
+    if (f->glue && T (f->glue)->kind == t_gen)
+        makestep (i, T (f->glue)->value, true);
+    else if (f->glue)
+        makeglue (i);
+    else if (f->maker && f->part == g_next)
+        makestep (i, f->maker, false);
+    else
+    {
+        if (f->calls)
+            forward (i);
+        else if (f->maker && f->part == g_make)
+            start (i);
+        else if (f->expr)
+            whole (i);
+        else
+            declared (i);
+
+        closetypes ();
+        finish ();
+    }
 }

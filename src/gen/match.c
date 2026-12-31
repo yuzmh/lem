@@ -172,15 +172,8 @@ part (const struct look *l, uint32_t place, uint32_t i)
     return stepto (place, p_field, i, itemof (l->types, i));
 }
 
-/* Return PLACE behind its reference.  */
-static uint32_t
-behind (uint32_t place)
-{
-    return stepto (place, p_deref, 0, T (baseof (placetype (place)))->of);
-}
-
 /* Go to NO unless V holds.  */
-void
+static void
 only (val_t v, uint32_t no)
 {
     uint32_t yes = addblock (g->m);
@@ -218,12 +211,9 @@ tagin (uint32_t place, uint32_t pos)
     if (g->tag && issame (g->tagof, place))
         return g->tag;
 
-    uint32_t tag = temp (tagof (baseof (placetype (place))), pos);
-    uint32_t dst = placeof (tag), from = again (place);
-    stmt_t *s = put (s_tag, pos);
-
-    s->dst = dst;
-    s->place = from;
+    uint32_t from = again (place);
+    val_t v = readtagof (from, baseof (placetype (place)), pos);
+    uint32_t tag = M->places.at[indexof (v.o)].local;
 
     /* What is read here is there in all arms.  */
     if (g->start == g->cur && !g->tag)
@@ -245,22 +235,18 @@ test (node_t n, uint32_t place, uint32_t no)
     switch (l.shape)
     {
     case a_ref:
-        test (n, behind (place), no);
+        test (n, deref (place), no);
         break;
 
     case a_make:
         if (l.variant >= 0)
         {
-            const typeinfo_t *y = T (baseof (t));
+            type_t of = baseof (t);
             uint32_t tag = tagin (place, x->pos);
-            type_t of = tagof (baseof (t));
-            val_t is = { opnd (v_copy, placeof (tag)), of };
+            val_t is = { opnd (v_copy, placeof (tag)), tagof (of) };
 
-            if (countof (y->fields) > 1)
-                only (binary (o_eq, is,
-                              number (of, itemof (y->numbers, l.variant)),
-                              x->pos),
-                      no);
+            if (countof (T (of)->fields) > 1)
+                only (isvariant (is, of, l.variant, x->pos), no);
         }
 
         for (uint32_t i = 0; i < l.n; i++)
@@ -381,7 +367,7 @@ bindto (node_t n, uint32_t place, bool ismoved, int mode)
     {
         int next = T (baseof (t))->ismut && mode != 1 ? 2 : 1;
 
-        bindto (n, behind (place), false, next);
+        bindto (n, deref (place), false, next);
         break;
     }
 
@@ -508,10 +494,7 @@ covers (const struct rows *r, const type_t *of)
 
         if (l.shape == a_some)
             each (x, N (row[0])->a)
-            {
                 addrow (&flat, &x, 1, row, r->width);
-                isref |= look (x, t).shape == a_ref;
-            }
         else
             addrow (&flat, row, 1, row, r->width);
     }
@@ -636,22 +619,7 @@ match (node_t n, type_t want)
             r.n++;
         }
 
-        val_t v = expr (y->c, t);
-
-        if (v.t != ty_never)
-        {
-            if (!t || t == ty_never)
-                t = v.t;
-
-            v = coerce (v, t, N (y->c)->pos);
-
-            if (!l && t != ty_unit)
-                l = addlocal (m, t, 0, x->pos);
-
-            if (l)
-                storeto (placeof (l), v, N (y->c)->pos);
-        }
-
+        meet (expr (y->c, t), &l, &t, x->pos, pos_ (y->c));
         quit (y->pos);
         jump (end);
         g->cur = next;
