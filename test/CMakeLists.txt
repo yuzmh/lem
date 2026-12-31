@@ -50,8 +50,12 @@ foreach(kind cask target)
 endforeach()
 
 # The standard casks.
-foreach(name core alloc std)
-  lem_test(std.${name} std "${PROJECT_SOURCE_DIR}/std/${name}")
+file(GLOB folders CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/std/*/cask.lem")
+
+foreach(file ${folders})
+  cmake_path(GET file PARENT_PATH folder)
+  cmake_path(GET folder FILENAME name)
+  lem_test(std.${name} std "${folder}")
 endforeach()
 
 # A few programs made at random; fuzz.py says how to run more.

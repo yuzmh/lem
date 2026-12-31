@@ -133,10 +133,15 @@ nav:
       - cask/index.md
       - core: cask/core.md
       - Texts: cask/text.md
+      - Widths and digits: cask/form.md
       - Numbers: cask/num.md
       - Slices: cask/slices.md
       - Iterators: cask/iter.md
       - std: cask/std.md
+      - Files and the system: cask/sys.md
+      - The network: cask/net.md
+      - json: cask/json.md
+      - math: cask/math.md
       - Vec: cask/vec.md
       - Str: cask/str.md
       - Map, Set and Deque: cask/maps.md
