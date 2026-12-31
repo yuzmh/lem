@@ -107,6 +107,27 @@ fn main() {
 
 The compiler also shows where `v` was borrowed, and that `first` is used later.
 
+## Moving a reference
+
+A `&mut` is the only way to its value, and goes along when something that holds it is moved. So
+nothing can be borrowed through it then:
+
+```text
+struct Holder { r: &mut u32 }
+
+fn main() {
+    let mut x = 1u32;
+    let a = Holder { r: &mut x };
+    let s = &mut *a.r;
+    let b = a; // error: `a` cannot be moved, because it is borrowed with &mut
+
+    *b.r = 2;
+    *s = 3;
+}
+```
+
+Without this error, `b.r` and `s` would both change `x`.
+
 ## A borrow ends at its last use
 
 A reference is over after its last use, not at the end of its block. So this is fine:

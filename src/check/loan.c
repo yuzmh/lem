@@ -563,11 +563,26 @@ struct checking
     const uint64_t *set;
     uint64_t *live;     /* Who is read after the statement.  */
     uint32_t pos, skip; /* The holder that gets a new value.  */
+    bool isdeep;        /* Its operands are used, and not only looked at.  */
 };
 
-/* Return whether an access to PLACE touches LENT, what a loan is for.  */
+/* Return whether the way to PLACE goes through a shared reference behind its
+   first FROM steps.  */
 static bool
-touches (const mir_t *m, uint32_t place, uint32_t lent)
+isthrough (const mir_t *m, uint32_t place, uint32_t from)
+{
+    eachstep (x, m, place)
+        if (x.step.kind == p_deref && x.i >= from && x.on->kind == t_ref
+            && !x.on->ismut)
+            return true;
+
+    return false;
+}
+
+/* Return whether an access to PLACE touches LENT, what a loan is for.  With
+   ISDEEP, whoever gets the value can use the references in it.  */
+static bool
+touches (const mir_t *m, uint32_t place, uint32_t lent, bool isdeep)
 {
     const place_t *a = m->places.at + place, *b = m->places.at + lent;
 
@@ -592,13 +607,19 @@ touches (const mir_t *m, uint32_t place, uint32_t lent)
             return true;
     }
 
-    /* What a reference points to does not change with it.  */
-    return a->n >= b->n || !isbehind (m, lent, a->n, true);
+    if (a->n >= b->n)
+        return true;
+
+    /* What a reference points to does not change with it.  But a &mut is the
+       only way to what it points to, and goes along with its value.  */
+    return isdeep ? !isthrough (m, lent, a->n)
+                  : !isbehind (m, lent, a->n, true);
 }
 
 /* Fail if a loan that is still held forbids this access to PLACE.  */
 static void
-accesses (const struct checking *c, uint32_t place, enum access how)
+accesses (const struct checking *c, uint32_t place, enum access how,
+          bool isdeep)
 {
     static const char *const words[]
         = { "be read", "change", "be moved", "end here" };
@@ -610,7 +631,8 @@ accesses (const struct checking *c, uint32_t place, enum access how)
     {
         const struct loan *l = o->loans.at + i;
 
-        if ((how == w_read && !l->ismut) || !touches (m, place, l->place))
+        if ((how == w_read && !l->ismut)
+            || !touches (m, place, l->place, isdeep))
             continue;
 
         for (uint32_t k = 0; k < o->hwidth; k++)
@@ -637,9 +659,10 @@ accessopnd (mir_t *m, opnd_t *o, void *data)
     (void)m;
 
     if (kindof (*o) == v_copy)
-        accesses (data, indexof (*o), w_read);
+        accesses (data, indexof (*o), w_read,
+                  ((const struct checking *)data)->isdeep);
     else if (kindof (*o) == v_move)
-        accesses (data, indexof (*o), w_move);
+        accesses (data, indexof (*o), w_move, true);
 }
 
 /* Check all that S does.  */
@@ -649,6 +672,7 @@ checkloans (struct checking *c, stmt_t *s)
     const mir_t *m = c->o->m;
 
     c->pos = s->pos;
+    c->isdeep = s->kind != s_len;
     c->skip = s->dst && !m->places.at[s->dst].n
                   ? c->o->holder[m->places.at[s->dst].local]
                   : 0;
@@ -674,12 +698,13 @@ checkloans (struct checking *c, stmt_t *s)
                   s->kind == s_dead                ? w_end
                   : s->kind == s_drop              ? w_write
                   : s->kind == s_ref && s->op == 1 ? w_write
-                                                   : w_read);
+                                                   : w_read,
+                  s->kind == s_ref || s->kind == s_drop);
 
     c->live = after;
 
     if (s->dst)
-        accesses (c, s->dst, w_write);
+        accesses (c, s->dst, w_write, false);
 }
 
 /* Add the parameters that the loans ROW come from to TO.  */
@@ -848,7 +873,7 @@ check (struct borrower *o, inst_t inst)
 
         for (uint32_t j = 0; j < b->stmts.n; j++)
         {
-            struct checking c = { o, set, after + (size_t)j * hw, 0, 0 };
+            struct checking c = { o, set, after + (size_t)j * hw, 0, 0, false };
 
             checkloans (&c, b->stmts.at + j);
 

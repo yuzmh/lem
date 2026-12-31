@@ -99,6 +99,9 @@ target_compile_options(lemgen PRIVATE -fno-rtti -fno-exceptions
 target_link_libraries(lemgen PRIVATE lem ${LEM_LLD} ${LEM_LIBLLVM})
 
 install(TARGETS lem RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+# A file that an older version had would be a part of its cask.
+install(CODE "file(REMOVE_RECURSE
+  \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/lem/std\")")
 # Running the tests of a cask leaves a cache and results in its folder.
 install(DIRECTORY std DESTINATION ${CMAKE_INSTALL_DATADIR}/lem
         PATTERN .lem EXCLUDE
