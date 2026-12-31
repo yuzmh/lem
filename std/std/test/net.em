@@ -1,10 +1,10 @@
 
 #![when(os != "wasi")]
-use alloc::{Str, Vec};
+use alloc::{fmt, Str, Vec};
 use std::{io::{Buffered, Stream}, net::{self, Listener, Tcp, Udp}, thread, time};
 
 fn place(port: u16) -> Str {
-    alloc::fmt!("127.0.0.1:", port)
+    fmt!("127.0.0.1:", port)
 }
 
 // Reads until the other end is done.
