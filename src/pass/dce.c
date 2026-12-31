@@ -5,50 +5,57 @@
 
 #include "lem.h"
 
-/* What nobody needs.  */
-
-/* Count the uses of the locals of PLACE.  */
+/* Count, or stop to count, what leads to PLACE.  With ISREAD, its local is
+   read itself.  */
 static void
-countplace (const mir_t *m, uint32_t place, uint32_t *uses, int by)
+countplace (const mir_t *m, uint32_t place, struct uses *c, bool isread)
 {
     const place_t *p = m->places.at + place;
-
-    uses[p->local] += by;
+    const proj_t *step = m->projs.at + p->first;
 
     for (uint32_t i = 0; i < p->n; i++)
-        if (m->projs.at[p->first + i].kind == p_index)
-            uses[m->projs.at[p->first + i].a] += by;
+    {
+        isread |= step[i].kind == p_deref;
+
+        if (step[i].kind == p_index)
+            c->of[step[i].a] += c->by;
+    }
+
+    if (isread)
+        c->of[p->local] += c->by;
 }
 
-struct counting
-{
-    uint32_t *uses;
-    int by;
-};
-
-static void
+void
 countopnd (mir_t *m, opnd_t *o, void *data)
 {
-    struct counting *c = data;
-
     if (hasplace (*o))
-        countplace (m, indexof (*o), c->uses, c->by);
+        countplace (m, indexof (*o), data, true);
 }
 
-/* Count, or stop to count, what S uses.  */
-static void
-countstmt (mir_t *m, stmt_t *s, struct counting *c)
+void
+countstmt (mir_t *m, stmt_t *s, struct uses *c)
 {
     eachopnd (m, s, countopnd, c);
 
     if (s->place)
-        countplace (m, s->place, c->uses, c->by);
+        countplace (m, s->place, c, true);
 
-    /* To set a value is no use of it.  */
-    if (s->dst
-        && (m->places.at[s->dst].n
-            || !m->locals.at[m->places.at[s->dst].local].isvalue))
-        countplace (m, s->dst, c->uses, c->by);
+    /* To set a local is no use of it.  */
+    if (s->dst)
+        countplace (m, s->dst, c, false);
+}
+
+bool
+isuseless (const mir_t *m, const stmt_t *s, const struct uses *c)
+{
+    if (!s->dst || s->check > x_never || s->kind == s_none || s->kind == s_call
+        || s->kind == s_atomic || s->kind == s_asm || s->kind == s_does)
+        return false;
+
+    uint32_t l = m->places.at[s->dst].local;
+
+    /* A reference to it would be a use.  */
+    return l && !c->of[l] && !isoutside (m, s->dst, 0);
 }
 
 /* Return whether statement K of B compares something for an assumption that
@@ -78,7 +85,7 @@ isassumed (const mir_t *m, const block_t *b, uint32_t k)
    or a simple computation with one.  */
 static bool
 isneeded (const mir_t *m, const block_t *b, uint32_t k, opnd_t o,
-          const uint32_t *uses)
+          const struct uses *c)
 {
     if (kindof (o) == v_const)
         return true;
@@ -91,7 +98,7 @@ isneeded (const mir_t *m, const block_t *b, uint32_t k, opnd_t o,
     if (p->n || !m->locals.at[p->local].isvalue)
         return false;
 
-    if (uses[p->local] > 1)
+    if (c->of[p->local] > 1)
         return true;
 
     for (uint32_t i = k > 4 ? k - 4 : 0; i < k; i++)
@@ -100,7 +107,7 @@ isneeded (const mir_t *m, const block_t *b, uint32_t k, opnd_t o,
 
         if (s->kind == s_bin && !m->places.at[s->dst].n
             && m->places.at[s->dst].local == p->local)
-            return kindof (s->b) == v_const && isneeded (m, b, i, s->a, uses);
+            return kindof (s->b) == v_const && isneeded (m, b, i, s->a, c);
     }
 
     return false;
@@ -108,7 +115,7 @@ isneeded (const mir_t *m, const block_t *b, uint32_t k, opnd_t o,
 
 /* Keep the assumptions that cost no more than a comparison.  */
 static void
-assumptions (mir_t *m, struct counting *c)
+assumptions (mir_t *m, const struct uses *c)
 {
     eachblock (number, m)
     {
@@ -130,11 +137,10 @@ assumptions (mir_t *m, struct counting *c)
                     s->kind = s_none;
             }
             else if (s->dst && !m->places.at[s->dst].n
-                     && !c->uses[m->places.at[s->dst].local]
+                     && !c->of[m->places.at[s->dst].local]
                      && isassumed (m, b, k))
             {
-                if (isneeded (m, b, k, s->a, c->uses)
-                    && isneeded (m, b, k, s->b, c->uses))
+                if (isneeded (m, b, k, s->a, c) && isneeded (m, b, k, s->b, c))
                     made = k + 1;
                 else
                     s->kind = s_none;
@@ -146,7 +152,7 @@ assumptions (mir_t *m, struct counting *c)
 void
 sweep (mir_t *m)
 {
-    struct counting c = { zeros (m->locals.n, sizeof *c.uses), 1 };
+    struct uses c = { zeros (m->locals.n, sizeof *c.of), 1 };
 
     eachblock (n, m)
     {
@@ -188,19 +194,8 @@ sweep (mir_t *m)
             {
                 stmt_t *s = b->stmts.at + k;
 
-                if (s->kind == s_none || s->kind == s_call
-                    || s->kind == s_atomic || s->kind == s_asm
-                    || s->kind == s_does || !s->dst || s->check > x_never
-                    || m->places.at[s->dst].n)
-                    continue;
-
-                uint32_t l = m->places.at[s->dst].local;
-
-                if (!m->locals.at[l].isvalue || c.uses[l])
-                    continue;
-
                 /* Whether an assumption needs it is only known at the end.  */
-                if (isassumed (m, b, k))
+                if (!isuseless (m, s, &c) || isassumed (m, b, k))
                     continue;
 
                 bool isphi = s->kind == s_phi;
@@ -220,5 +215,5 @@ sweep (mir_t *m)
     eachblock (number, m)
         prune (m->blocks.at + number);
 
-    done (c.uses);
+    done (c.of);
 }

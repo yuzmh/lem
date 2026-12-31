@@ -17,6 +17,14 @@ extern "C"
    is small itself.  */
 void inlines (inst_t i);
 
+/* Let places name what references lead to, and take locals apart that nobody
+   needs as a whole.  */
+void unpack (mir_t *m);
+
+/* Let a block that knows how the next one will choose go where that leads.
+   This is for MIR before `ssa`.  */
+void shortcut (mir_t *m);
+
 /* Build large values where they are needed, and not elsewhere first.  */
 void places (mir_t *m);
 
@@ -45,6 +53,20 @@ void copysteps (mir_t *m, uint32_t first, uint32_t n);
 
 /* Remove the statements of B that are gone.  */
 void prune (block_t *b);
+
+/* How often each local is read.  BY is what one more statement adds.  */
+struct uses
+{
+    uint32_t *of;
+    int by;
+};
+
+/* Count, or stop to count, what O and S read.  */
+void countopnd (mir_t *m, opnd_t *o, void *uses);
+void countstmt (mir_t *m, stmt_t *s, struct uses *c);
+
+/* Return whether S only sets a local that nobody reads.  */
+bool isuseless (const mir_t *m, const stmt_t *s, const struct uses *c);
 
 /* Remove statements whose result nobody needs.  */
 void sweep (mir_t *m);
