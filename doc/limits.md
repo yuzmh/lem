@@ -29,8 +29,15 @@ systems like Unix, and is tested on Linux on x86-64 only.
 
 ## The tools
 
-- **The compiler runs on Linux only.** It builds programs for [many systems](tool/target.md), and
-  not all of them have been tested.
+- **The compiler is only tried well on Linux** on x86-64, with glibc. Its part for Windows without
+  LLVM was tried with wine, and the builds for macOS, FreeBSD and Windows are only checked by the
+  jobs of CI. Those for musl, NetBSD and OpenBSD were not tried. It builds programs for [many
+  systems](tool/target.md), and not all of them have been tested.
+- **A Mac with an ARM processor** cannot compute with `f80` or `f128` in constants and macros, as
+  its compiler for C has no such floats. Constants of a target of 32 bits that take memory fail
+  there, as the system gives none below 4 GB.
+- **OpenBSD** limits the memory of a process, and `lem` asks for much of it at once. Raise the
+  limit with `ulimit -d` if it says that there are no addresses for a table.
 - **No registry of casks.** A dependency is a folder or a Git repository.
 - **No formatter, no language server, no generator of documentation.**
 - **One error for each function** at a time.

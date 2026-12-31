@@ -50,6 +50,10 @@ also for `lem check`. libgit2 follows the same rule.
 **Z3 gets integers, not bit vectors.** A warm query takes 0.06 ms against 0.5 ms. Ranges prove that
 a number fits before it is one.
 
+**The cache knows a compiler by a hash of its sources**, which CMake makes, and LLVM and Z3 by
+their size and time. A number that the linker makes of the program was only there for ELF, and to
+hash the program at each start would take longer than a small build.
+
 **No other programs.** Starting a linker or `git` takes time, and gives another version of it on
 each computer. LLD, LLVM and libgit2 are libraries.
 

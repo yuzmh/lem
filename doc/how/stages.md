@@ -172,6 +172,7 @@ each function, and none follows from another.
 
 | Folder      | What it does                                                                           |
 | ----------- | -------------------------------------------------------------------------------------- |
+| `src/host`  | all that depends on the system that the compiler runs on                               |
 | `src/base`  | memory, tables, hashes, names, files, errors and targets                               |
 | `src/front` | tokens and trees                                                                       |
 | `src/type`  | types and their layout                                                                 |
@@ -186,3 +187,7 @@ each function, and none follows from another.
 
 What the folders share is in `src/lem.h`. The [standard casks](../cask/index.md) are in `std/`.
 LLVM, Z3 and libgit2 are loaded when something needs them.
+
+Only `src/host` includes headers of a system. `host.h` says what the others can ask for: memory,
+files, processes, threads and libraries. CMake builds `windows.c` for Windows, and elsewhere
+`unix.c` with `linux.c`, `macos.c` or `bsd.c`.

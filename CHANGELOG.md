@@ -36,6 +36,12 @@
 
 ### The tools
 
+- The compiler is made to build on macOS, FreeBSD, NetBSD, OpenBSD, musl and Windows with MinGW, and
+  no longer only on Linux with glibc. It links programs for its own system with the SDK of macOS and
+  the libraries of MinGW.
+- `-DLEM_EMIT=OFF` builds a `lem` without LLVM, which only looks for errors.
+- A proof that needs Z3 says that its library cannot be loaded, and no longer that it cannot be
+  proven.
 - Programs in `dev` are faster, as they read what they know from memory only once, and structs and
   enums that nobody needs as a whole are taken apart.
 - `lem check` is faster, as it leaves out what only makes better programs.
