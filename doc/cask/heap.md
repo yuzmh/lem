@@ -32,8 +32,10 @@ fn trees() {
 }
 ```
 
-`*b` is the value and `b.into()` takes it out. A box stands for its value, so fields and methods are
-there. `Box<dyn Trait>` is on the page of [objects](../tour/objects.md).
+`*b` is the value and `b.into()` takes it out. A box stands for its value, so fields and methods
+are there. `b.leak()` gives the address and no longer ends the value, and `Box::own(at)`, which needs
+`#[unsafe(mem)]`, makes a box of it again. `Box<dyn Trait>` is on the page of
+[objects](../tour/objects.md).
 
 ## Rc
 
