@@ -16,22 +16,26 @@
 /* More parts than this stay together.  */
 #define mostparts 12
 
-struct unpacker
-{
-    mir_t *m;
-    uint8_t *times;     /* How often each local is set, but at most 2.  */
-    const stmt_t **set; /* The last statement that sets it.  */
-    uint32_t *first;    /* The number of its first part, plus 1, or 0.  */
-    uint32_t nold;      /* The locals from before.  */
-    vec (struct pair) pairs;
-};
-
 /* Two locals, one of which goes into the other as a whole.  If ISTIED, both are
    in parts, or none.  */
 struct pair
 {
     uint32_t a, b;
     bool istied;
+};
+
+struct unpacker
+{
+    mir_t *m;
+    uint32_t nold;   /* The locals from before.  */
+    uint8_t *times;  /* How often each is set, but at most 2.  */
+    stmt_t **set;    /* The last statement that sets it.  */
+    uint32_t *first; /* The number of its first part, plus 1, or 0.  */
+
+    /* How often each place is read, and written.  */
+    uint32_t *reads, *writes;
+    nums_t borrowed; /* Places whose address something takes.  */
+    vec (struct pair) pairs;
 };
 
 /* References.  */
@@ -254,6 +258,14 @@ passes (struct unpacker *x, uint32_t to, opnd_t o, type_t t)
         x->first[from] = 0;
 }
 
+/* Return whether S takes the address of its place.  */
+static bool
+isreferring (const stmt_t *s)
+{
+    return s->kind == s_ref || s->kind == s_addr || s->kind == s_drop
+           || (s->kind == s_atomic && s->place);
+}
+
 /* Find out which locals S needs as a whole.  */
 static void
 look (struct unpacker *x, stmt_t *s)
@@ -261,6 +273,9 @@ look (struct unpacker *x, stmt_t *s)
     mir_t *m = x->m;
     uint32_t to = wholeof (x, s->dst);
     type_t t = s->dst ? m->places.at[s->dst].type : 0;
+
+    if (isreferring (s))
+        push (&x->borrowed, s->place);
 
     switch (s->kind)
     {
@@ -545,12 +560,12 @@ takeapart (struct unpacker *x)
               && layout (y->type)->size && partsin (y->type) <= mostparts;
     }
 
-    if (!isany)
-        return;
-
     eachblock (n, m)
         eachstmt (s, m->blocks.at + n)
             look (x, s);
+
+    if (!isany)
+        return;
 
     for (bool isnew = true; isnew;)
     {
@@ -595,86 +610,153 @@ takeapart (struct unpacker *x)
     }
 }
 
-/* Remove what nobody reads any more, mostly references that are not on the way
-   to a place now.  */
+/* All together.  */
+
 static void
-forget (mir_t *m)
+readopnd (mir_t *m, opnd_t *o, void *data)
 {
-    struct uses c = { zeros (m->locals.n, sizeof *c.of), 1 };
+    struct unpacker *x = data;
+
+    (void)m;
+
+    if (hasplace (*o))
+        x->reads[indexof (*o)]++;
+}
+
+/* Look at all statements once.  */
+static void
+survey (struct unpacker *x)
+{
+    mir_t *m = x->m;
+
+    for (uint32_t l = 1; l < x->nold; l++)
+        x->times[l] = m->locals.at[l].isparam;
 
     eachblock (n, m)
     {
         block_t *b = m->blocks.at + n;
 
-        countopnd (m, &b->cond, &c);
+        readopnd (m, &b->cond, x);
 
         eachstmt (s, b)
-            if (s->kind != s_dead)
-                countstmt (m, s, &c);
+        {
+            if (s->kind == s_dead)
+                continue;
+
+            eachopnd (m, s, readopnd, x);
+            x->reads[s->place]++;
+            x->writes[s->dst]++;
+
+            if (!s->dst || m->places.at[s->dst].n)
+                continue;
+
+            uint32_t l = m->places.at[s->dst].local;
+
+            x->times[l] += x->times[l] < 2;
+            x->set[l] = s;
+        }
+    }
+}
+
+/* Remove what nobody reads any more, mostly references that are not on the way
+   to a place now.  */
+static void
+forget (struct unpacker *x, uint32_t nplaces)
+{
+    mir_t *m = x->m;
+    struct uses c = { zeros (m->locals.n, sizeof *c.of), 0 };
+    nums_t work = { 0 };
+
+    for (uint32_t i = 1; i < nplaces; i++)
+    {
+        c.by = (int)x->reads[i];
+        countplace (m, i, &c, true);
+        c.by = (int)x->writes[i];
+        countplace (m, i, &c, false);
     }
 
     c.by = -1;
 
-    for (uint32_t i = m->order.n; i-- > 0;)
+    for (uint32_t l = 1; l < x->nold; l++)
+        if (!c.of[l] && x->set[l])
+            push (&work, l);
+
+    while (work.n)
     {
-        block_t *b = m->blocks.at + m->order.at[i];
+        uint32_t l = work.at[--work.n];
+        stmt_t *s = x->set[l];
 
-        for (uint32_t k = b->stmts.n; k-- > 0;)
-        {
-            stmt_t *s = b->stmts.at + k;
+        if (c.of[l] || !s || x->times[l] > 1 || !isuseless (m, s, &c))
+            continue;
 
-            if (isuseless (m, s, &c))
-            {
-                countstmt (m, s, &c);
-                s->kind = s_none;
-            }
-        }
+        /* What it reads may be useless then, too.  */
+        uint32_t all[] = { s->place, hasplace (s->a) ? indexof (s->a) : 0,
+                           hasplace (s->b) ? indexof (s->b) : 0 };
+
+        countstmt (m, s, &c);
+        s->kind = s_none;
+
+        for (size_t i = 0; i < countin (all); i++)
+            push (&work, m->places.at[all[i]].local);
     }
 
+    vecdrop (&work);
     done (c.of);
+}
+
+/* Return whether M has a local with parts, or a reference that it sets.  */
+static bool
+isworthy (const mir_t *m)
+{
+    for (uint32_t l = 1; l < m->locals.n; l++)
+    {
+        const local_t *x = m->locals.at + l;
+
+        if (!x->isparam
+            && (hasparts (x->type) || T (baseof (x->type))->kind == t_ref))
+            return true;
+    }
+
+    return false;
 }
 
 void
 unpack (mir_t *m)
 {
+    if (!isworthy (m))
+        return;
+
+    uint32_t nplaces = m->places.n;
     struct unpacker x = { .m = m, .nold = m->locals.n };
 
     x.times = zeros (x.nold, sizeof *x.times);
     x.set = zeros (x.nold, sizeof *x.set);
     x.first = zeros (x.nold, sizeof *x.first);
+    x.reads = zeros (nplaces, sizeof *x.reads);
+    x.writes = zeros (nplaces, sizeof *x.writes);
+    survey (&x);
 
-    for (uint32_t l = 1; l < x.nold; l++)
-        x.times[l] = m->locals.at[l].isparam;
+    for (uint32_t i = 1; i < nplaces; i++)
+        if (x.reads[i] || x.writes[i])
+            lookthrough (&x, i);
 
-    eachblock (n, m)
-        eachstmt (s, m->blocks.at + n)
-            if (s->dst && !m->places.at[s->dst].n)
-            {
-                uint32_t l = m->places.at[s->dst].local;
-
-                x.times[l] += x.times[l] < 2;
-                x.set[l] = s;
-            }
-
-    for (uint32_t i = 1, n = m->places.n; i < n; i++)
-        lookthrough (&x, i);
-
-    forget (m);
+    forget (&x, nplaces);
     takeapart (&x);
 
     /* Fewer locals have an address now.  */
     for (uint32_t l = 0; l < x.nold; l++)
         m->locals.at[l].isborrowed = false;
 
-    eachblock (n, m)
-        eachstmt (s, m->blocks.at + n)
-            if ((s->kind == s_ref || s->kind == s_addr || s->kind == s_drop
-                 || s->kind == s_atomic)
-                && s->place && !isoutside (m, s->place, 0))
-                m->locals.at[m->places.at[s->place].local].isborrowed = true;
+    for (uint32_t i = 0; i < x.borrowed.n; i++)
+        if (!isoutside (m, x.borrowed.at[i], 0))
+            m->locals.at[m->places.at[x.borrowed.at[i]].local].isborrowed
+                = true;
 
     done (x.times);
     done (x.set);
     done (x.first);
+    done (x.reads);
+    done (x.writes);
+    vecdrop (&x.borrowed);
     vecdrop (&x.pairs);
 }

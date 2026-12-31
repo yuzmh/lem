@@ -199,7 +199,12 @@ choose (emitter_t &e, uint32_t b)
         || (is_contained (to, next) && hasphis (m, next)))
         return false;
 
-    /* What is left of the first comparison is unused.  */
+    /* Those that nobody else reads are unused, and cost nothing.  */
+    SmallVector<Value *> compared;
+
+    for (ConstantInt *c : cases)
+        compared.push_back (e.b.CreateICmpEQ (e.locals[of], c));
+
     SwitchInst *i
         = e.b.CreateSwitch (e.locals[of], e.blocks[next], cases.size ());
 
@@ -210,6 +215,10 @@ choose (emitter_t &e, uint32_t b)
         if (chain[k] == b)
             continue;
 
+        /* A later choice may use the comparison again.  */
+        const stmt_t *own = m->blocks.at[chain[k]].stmts.at;
+
+        write (e, own->dst, compared[k]);
         e.ends[chain[k]] = e.ends[b];
         e.blocks[chain[k]]->eraseFromParent ();
         e.blocks[chain[k]] = nullptr;

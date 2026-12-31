@@ -5,9 +5,7 @@
 
 #include "lem.h"
 
-/* Count, or stop to count, what leads to PLACE.  With ISREAD, its local is
-   read itself.  */
-static void
+void
 countplace (const mir_t *m, uint32_t place, struct uses *c, bool isread)
 {
     const place_t *p = m->places.at + place;

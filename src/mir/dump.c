@@ -124,6 +124,8 @@ dump (inst_t i)
                     b->to[0], b->to[1]);
         else if (b->end == e_goto)
             printf ("    goto %u\n", b->to[0]);
+        else if (b->end == e_return && b->cond)
+            printf ("    return %s\n", opndtext (m, b->cond));
         else
             printf ("    %s\n", b->end == e_return ? "return" : "stop");
     }

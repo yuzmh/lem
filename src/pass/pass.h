@@ -61,7 +61,11 @@ struct uses
     int by;
 };
 
-/* Count, or stop to count, what O and S read.  */
+/* Count, or stop to count, what leads to PLACE.  With ISREAD, its local is
+   read itself.  */
+void countplace (const mir_t *m, uint32_t place, struct uses *c, bool isread);
+
+/* The same for what O and S read.  */
 void countopnd (mir_t *m, opnd_t *o, void *uses);
 void countstmt (mir_t *m, stmt_t *s, struct uses *c);
 

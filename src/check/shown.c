@@ -228,8 +228,7 @@ setof (uint32_t l)
 static uint32_t
 lenof_ (const stmt_t *s)
 {
-    const typeinfo_t *of
-        = T (T (baseof (opndtype (v.m, s->a)))->of);
+    const typeinfo_t *of = T (T (baseof (opndtype (v.m, s->a)))->of);
     uint64_t size = of->kind == t_slice ? layout (of->of)->size : 1;
     uint32_t l = valuein (v.m, s->a);
     const stmt_t *from = l ? setof (l) : NULL;

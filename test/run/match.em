@@ -323,3 +323,26 @@ fn last_arms() {
     assert!(either(&Ok(1), true) == 101 && either(&Ok(2), false) == 2);
     assert!(either(&Err(3), true) == 3 && either(&Err(4), false) == 4);
 }
+
+// Compares again behind a choice that became a switch.
+#[inline(never)]
+fn again(x: u32) -> u32 {
+    match x {
+        1 => 10,
+        3 => 30,
+        5 => 50,
+        7 => 70,
+        _ => {
+            let is_three = x == 3;
+            let is_five = x == 5;
+
+            x + is_three as u32 + is_five as u32
+        },
+    }
+}
+
+#[test]
+fn a_choice_compares_again() {
+    assert!(again(1) == 10 && again(3) == 30 && again(5) == 50);
+    assert!(again(7) == 70 && again(8) == 8);
+}

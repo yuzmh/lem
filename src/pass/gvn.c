@@ -37,11 +37,21 @@ enum root
 /* What is known of a local that is a value.  */
 struct about
 {
-    opnd_t same;    /* What it is as well, or 0.  */
-    uint32_t place; /* Where it leads, if it is a new reference, or 0.  */
-    opnd_t length;  /* What is behind its address, or 0, */
-    uint32_t like;  /* and another reference with the same one, or 0.  */
+    opnd_t same;     /* What it is as well, or 0.  */
+    uint32_t place;  /* Where it leads, if it is a new reference, or 0.  */
+    opnd_t length;   /* What is behind its address, or 0, */
+    uint32_t like;   /* and another reference with the same one, or 0.  */
+    uint32_t branch; /* The last one that depends on it, plus 1, or 0.  */
     uint8_t root;
+};
+
+/* A way of a branch that nothing else leads to.  Behind it, its condition is
+   known.  */
+struct branch
+{
+    uint32_t to;
+    bool isfirst;  /* The condition holds there.  */
+    uint32_t next; /* Another one with this condition, plus 1.  */
 };
 
 /* A computation that ran in BLOCK, and what it gave.  */
@@ -67,13 +77,16 @@ struct finder
     vec (struct about) values;
     map_t first; /* The last computation with a hash, plus 1.  */
     vec (struct made) all;
+    vec (struct branch) branches;
 
     vec (struct held) memory; /* What each block knew at its end.  */
+
     struct
     {
         uint32_t at, n;
     } *ends, now; /* Where that is, and the same for this block.  */
-    bool hasraw;  /* A reference became a pointer.  */
+
+    bool hasraw; /* A reference became a pointer.  */
 
     uint32_t b;   /* The block in work, */
     stmts_t list; /* its new statements, */
@@ -253,8 +266,9 @@ before (struct finder *x, const stmt_t *s)
         struct made *y = x->all.at + i - 1;
 
         if (y->s.kind == s->kind && y->s.op == s->op
-            && (s->place ? issame (m, y->s.place, s->place)
-                       : isequal (m, y->s.a, s->a) && isequal (m, y->s.b, s->b))
+            && (s->place
+                    ? issame (m, y->s.place, s->place)
+                    : isequal (m, y->s.a, s->a) && isequal (m, y->s.b, s->b))
             && (!s->dst || baseof (m->places.at[y->s.dst].type) == type)
             && dominates (m, y->block, x->b))
             return &y->is;
@@ -312,9 +326,10 @@ forget (struct finder *x, uint32_t place)
     {
         struct held y = x->memory.at[x->now.at + i];
         bool isgone
-            = place ? changes (x, place, y.place)
-                    : isoutside (m, y.place, 0)
-                          || m->locals.at[m->places.at[y.place].local].isborrowed;
+            = place
+                  ? changes (x, place, y.place)
+                  : isoutside (m, y.place, 0)
+                        || m->locals.at[m->places.at[y.place].local].isborrowed;
 
         if (!isgone)
             x->memory.at[x->now.at + n++] = y;
@@ -516,8 +531,7 @@ settle (struct finder *x, uint32_t place, uint32_t *was)
         proj_t step = m->projs.at[p.first + i];
         uint32_t l = step.a;
 
-        if (step.kind == p_deref
-            && (i || !m->locals.at[p.local].isvalue))
+        if (step.kind == p_deref && (i || !m->locals.at[p.local].isvalue))
         {
             /* The pointer is in memory.  */
             type_t t = m->locals.at[p.local].type;
@@ -579,8 +593,7 @@ settle (struct finder *x, uint32_t place, uint32_t *was)
 
         copysteps (m, to.first, to.n);
         copysteps (m, p.first + 1, p.n - 1);
-        push (&m->places,
-              (place_t){ to.local, p.type, first, to.n + p.n - 1 });
+        push (&m->places, (place_t){ to.local, p.type, first, to.n + p.n - 1 });
         place = m->places.n - 1;
     }
 
@@ -641,8 +654,7 @@ sharelength (struct finder *x, uint32_t to, opnd_t o)
         c = x->m->constants.at + indexof (o);
 
         if (c->kind == c_text)
-            x->values.at[to].length
-                = addbits (x->m, ty_usize, lenof (c->a));
+            x->values.at[to].length = addbits (x->m, ty_usize, lenof (c->a));
     }
 }
 
@@ -659,8 +671,7 @@ castlength (struct finder *x, const stmt_t *s, uint32_t to)
         return;
 
     if (T (from->of)->kind == t_array)
-        x->values.at[to].length
-            = addbits (m, ty_usize, T (from->of)->value);
+        x->values.at[to].length = addbits (m, ty_usize, T (from->of)->value);
     else
         sharelength (x, to, s->a);
 }
@@ -943,6 +954,41 @@ known:
                                   .a = o });
 }
 
+/* Return the condition O of a branch, or what it is known to be here.  */
+static opnd_t
+decided (struct finder *x, opnd_t o)
+{
+    uint32_t l = valuein (x->m, o);
+
+    for (uint32_t i = l ? x->values.at[l].branch : 0; i;
+         i = x->branches.at[i - 1].next)
+    {
+        const struct branch *y = x->branches.at + i - 1;
+
+        if (dominates (x->m, y->to, x->b))
+            return addbits (x->m, ty_bool, y->isfirst);
+    }
+
+    return o;
+}
+
+/* Note where the condition of the block in work is known from here on.  */
+static void
+decide (struct finder *x)
+{
+    const mir_t *m = x->m;
+    const block_t *b = m->blocks.at + x->b;
+    uint32_t l = valuein (m, b->cond);
+
+    for (int way = 0; l && way < 2; way++)
+        if (m->blocks.at[b->to[way]].from.n == 1)
+        {
+            push (&x->branches,
+                  (struct branch){ b->to[way], !way, x->values.at[l].branch });
+            x->values.at[l].branch = x->branches.n;
+        }
+}
+
 /* Go through the block in work.  */
 static void
 through (struct finder *x)
@@ -962,6 +1008,9 @@ through (struct finder *x)
 
     settleopnd (m, &cond, x);
 
+    if (m->blocks.at[x->b].end == e_if)
+        cond = decided (x, cond);
+
     block_t *b = m->blocks.at + x->b;
     const constant_t *c = b->end == e_if ? constantof (m, cond) : NULL;
 
@@ -974,6 +1023,8 @@ through (struct finder *x)
         b->cond = 0;
         x->isnew = true;
     }
+    else if (b->end == e_if)
+        decide (x);
 
     /* Others run until a generator goes on.  */
     if (b->end == e_yield)
@@ -1028,6 +1079,7 @@ findvalues (mir_t *m)
     mapdrop (&x.first);
     vecdrop (&x.values);
     vecdrop (&x.all);
+    vecdrop (&x.branches);
     vecdrop (&x.memory);
     vecdrop (&x.list);
 
