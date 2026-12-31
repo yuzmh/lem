@@ -128,6 +128,14 @@ isword (sym_t name)
     return p.now.kind == k_name && p.now.value == name;
 }
 
+bool
+isobject (void)
+{
+    return isword (name_dyn)
+           && (p.next.kind == k_name || p.next.kind == k_fn
+               || p.next.kind == k_mut);
+}
+
 /* Pass a `>`, which may be the first half of `>>`.  */
 static void
 closeangle (void)

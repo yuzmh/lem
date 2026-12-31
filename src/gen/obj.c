@@ -67,12 +67,12 @@ addparts (parts_t *all, decl_t trait, list_t args)
 }
 
 /* Return the function that calls a T, a closure or a function, which is behind
-   the first parameter, like SIGN.  */
+   the first parameter, like SIGN.  With ISMUT, this parameter can change.  */
 static inst_t
-throughof (type_t t, type_t sign)
+throughof (type_t t, type_t sign, bool ismut)
 {
-    static map_t known;
-    uint32_t *at = mapat (&known, (uint64_t)t << 32 | sign);
+    static map_t known[2];
+    uint32_t *at = mapat (&known[ismut], (uint64_t)t << 32 | sign);
 
     if (*at)
         return *at;
@@ -81,7 +81,7 @@ throughof (type_t t, type_t sign)
     list_t parts = T (sign)->args;
     uint32_t n = countof (parts), params[n];
 
-    params[0] = typeref (t, false);
+    params[0] = typeref (t, ismut);
 
     for (uint32_t k = 1; k < n; k++)
         params[k] = itemof (parts, k - 1);
@@ -110,10 +110,14 @@ needsobject (type_t t, type_t as, uint32_t pos)
               x->of ? "`%s` is no `%s`" : "`%s` has no impl of the trait `%s`",
               typetext (t), typetext (as) + strlen ("dyn "));
 
-    if (x->of && changes (t))
+    if (x->of && changes (t) > 1)
+        fail (pos, "this closure can only be called once, so it is no `%s`",
+              typetext (as));
+
+    if (x->of && changes (t) && !x->ismut)
         fail (pos,
-              "this closure changes what it uses, or can only be called "
-              "once, so it is no `%s`",
+              "this closure changes what it uses, so it is no `%s`; write "
+              "`dyn mut`",
               typetext (as));
 }
 
@@ -132,7 +136,7 @@ tableof (type_t t, type_t as)
     nums_t list = { 0 };
 
     if (T (as)->of)
-        push (&list, throughof (t, T (as)->of));
+        push (&list, throughof (t, T (as)->of, T (as)->ismut));
     else
         addparts (&parts, T (as)->decl, T (as)->args);
 

@@ -45,6 +45,7 @@ A number without a type takes the one its use asks for, and else is an `i32` or 
 | `&T`, `&mut T`                     | a reference                           | of a `usize`    |
 | `&[T]`, `&str`, `&dyn Trait`       | a reference with a length or a table  | of two `usize`  |
 | `&dyn fn(T) -> U`                  | the same for what can be called       | of two `usize`  |
+| `&mut dyn mut fn(T) -> U`          | one that a call can change            | of two `usize`  |
 | `impl Trait`, `impl fn(T) -> U`    | a result whose type has no name       | of the type     |
 | `*const T`, `*mut T`               | a pointer                             | of a `usize`    |
 | `fn(T, U) -> V`                    | a function                            | of a `usize`    |

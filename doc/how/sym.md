@@ -51,7 +51,7 @@ Digits of `B` and `C` are `0-9a-zA-Z`. Places count from behind `_L`, as if noth
 | `b e u z v`   | `bool str () never Expr`                                |
 | `g`           | `gen`                                                   |
 | `R Q P O D`   | `&`, `&mut`, `*const`, `*mut`, `dyn`                    |
-| `I S T K F`   | `<`, `[`, `(`, `{`, `fn(`                               |
+| `I S T K F Z` | `<`, `[`, `(`, `{`, `fn(`, `mut fn(`                    |
 | `_ N Y M G U` | `, `, `::`, `->`, `/`, `of`, `as`                       |
 | `J L H`       | `drop`, `next of`, `checked`: functions of the compiler |
 

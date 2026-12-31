@@ -85,11 +85,17 @@ readtype (void)
 
     case k_dollar:
     case k_name:
-        if (isword (name_dyn) && (p.next.kind == k_name || p.next.kind == k_fn))
+        if (isobject ())
         {
             nexttoken ();
+
+            bool ismut = accept (k_mut);
+
+            if (ismut && p.now.kind != k_fn)
+                missing ("`fn`");
+
             n = p.now.kind == k_fn ? readtype () : readpath (true);
-            n = addnode (n_dyn, 0, pos, n, 0, 0, 0);
+            n = addnode (n_dyn, ismut, pos, n, 0, 0, 0);
             break;
         }
 

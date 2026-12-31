@@ -77,7 +77,7 @@ fn counter() -> Box<dyn fn() -> u32> {
 fn once() -> Box<dyn fn() -> Str> {
     let s = Str::from("a");
 
-    Box::new(|| s) //! or can only be called once
+    Box::new(|| s) //! this closure can only be called once
 }
 
 fn number() -> Box<dyn Shape> {

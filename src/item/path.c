@@ -599,7 +599,7 @@ resolve (node_t n, const env_t *e)
 
     case n_dyn:
         if (N (x->a)->kind == n_sign)
-            t = typecall (resolve (x->a, e));
+            t = typecall (resolve (x->a, e), x->op);
         else
         {
             decl_t d = needtrait (x->a, e);

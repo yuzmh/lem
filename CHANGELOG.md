@@ -5,6 +5,7 @@
 ### The language
 
 - An `impl` can be for one choice of a generic type, as `impl Pair<u8>` or `impl Show for Pair<u8>`.
+- `dyn mut fn(u32)` is an object whose calls can change what it took, as in `Box<dyn mut fn()>`.
 - `enable` and the like on an `impl` or an `extern` block count for what is in it, and those of a
   trait no longer count for its impls.
 - A pattern `Name::word { x }` for a struct `Name` is an error.

@@ -172,6 +172,29 @@ fn picked() {
 }
 ```
 
-Such a closure cannot change what it took.
+Such a closure cannot change what it took. For one that does, write `dyn mut fn`. A call can change
+this object, so it needs a `mut` variable, or `&mut`:
+
+```rust
+use alloc::Box;
+
+fn counter() -> Box<dyn mut fn() -> u32> {
+    let mut n = 0u32;
+
+    Box::new(|| {
+        n += 1;
+        n
+    })
+}
+
+#[test]
+fn counted() {
+    let mut next = counter();
+
+    assert!(next() == 1 && next() == 2);
+}
+```
+
+A closure that gives away what it took can only be called once, and is no object at all.
 
 Next: [Loops and generators](iter.md).

@@ -868,7 +868,7 @@ callvalue (uint32_t p, list_t args, uint32_t pos)
 
     if (isobject)
     {
-        v[0] = refto (p, false, pos);
+        v[0] = borrow (p, T (t)->ismut, pos);
 
         type_t shape = typefn (concat (listof (&v[0].t, 1), sign));
 
@@ -923,13 +923,15 @@ callthrough (inst_t i)
 
     /* A closure gets itself last, if there is something in it.  */
     if (U (t)->all.n)
-        v[count++] = loadfrom (placeof (1), 0);
+        v[count++] = refto (deref (placeof (1)), U (t)->how == by_mut, 0);
 
     leavewith (callinst (U (t)->inst, v, count, 0), 0);
 }
 
-bool
+int
 changes (type_t t)
 {
-    return T (t)->kind == t_closure && U (t)->how >= by_mut;
+    uint8_t how = T (t)->kind == t_closure ? U (t)->how : by_copy;
+
+    return how == by_move ? 2 : how == by_mut;
 }

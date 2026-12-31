@@ -622,8 +622,9 @@ void fitall (struct fit *f, const node_t *types_, const node_t *values,
 /* Return whether a T can be called like the type AS.  */
 bool iscallable (type_t t, type_t as);
 
-/* Return whether calls of the closure T change or end it.  */
-bool changes (type_t t);
+/* Return 1 if a call of the closure T changes it, 2 if the first one ends it,
+   and else 0.  */
+int changes (type_t t);
 
 /* Set V to the values of ARGS, whose types are those in SIGN from FIRST on.  */
 void passall (list_t args, list_t sign, uint32_t first, val_t *v);

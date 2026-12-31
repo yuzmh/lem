@@ -56,6 +56,9 @@ node_t splice (void);
 /* Return whether the token is this NAME.  */
 bool isword (sym_t name);
 
+/* Return whether a type begins here with `dyn`, which is a name as well.  */
+bool isobject (void);
+
 /* Go one level deeper.  */
 void deeper (void);
 

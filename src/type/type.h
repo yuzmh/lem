@@ -222,8 +222,9 @@ type_t typegen (type_t of, uint32_t i, const char *name);
 type_t typefn (list_t sign);
 type_t typedyn (decl_t trait, list_t args);
 
-/* Return the type of all that can be called like the type SIGN, a fn(...).  */
-type_t typecall (type_t sign);
+/* Return the type of all that can be called like the type SIGN, a fn(...).
+   With ISMUT, a call can change it.  */
+type_t typecall (type_t sign, bool ismut);
 type_t typenamed (uint8_t kind, decl_t d, list_t args);
 
 /* Return a type for closure number I with PARTS in it.  It is OLD if this is

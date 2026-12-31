@@ -279,9 +279,9 @@ typedyn (decl_t trait, list_t args)
 }
 
 type_t
-typecall (type_t sign)
+typecall (type_t sign, bool ismut)
 {
-    return add ((typeinfo_t){ .kind = t_dyn, .of = sign });
+    return add ((typeinfo_t){ .kind = t_dyn, .of = sign, .ismut = ismut });
 }
 
 type_t
@@ -436,7 +436,7 @@ typetext (type_t number)
     }
     case t_dyn:
         if (t->of)
-            return print ("dyn %s", typetext (t->of));
+            return print ("dyn %s%s", t->ismut ? "mut " : "", typetext (t->of));
 
         return print (countof (t->args) ? "dyn %s<%s>" : "dyn %s",
                       declpath (t->decl),
