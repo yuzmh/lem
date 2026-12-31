@@ -2,7 +2,7 @@
 
 
 impl [T] {
-    pub const fn is_empty(&self) -> bool {
+    pub const fn empty(&self) -> bool {
         self.len() == 0
     }
 
@@ -36,7 +36,7 @@ impl [T] {
 
     // The part before `at`, and the part from it on, to change both.
     #[pre(at <= self.len())]
-    pub const fn split_at_mut(&mut self, at: usize) -> (&mut [T], &mut [T]) {
+    pub const fn split(&mut self, at: usize) -> (&mut [T], &mut [T]) {
         let n = self.len();
         let all = self as *mut T;
 
@@ -80,12 +80,12 @@ impl [T] {
         None
     }
 
-    pub fn contains(&self, x: &T) -> bool {
-        self.find(x).is_some()
+    pub fn has(&self, x: &T) -> bool {
+        self.find(x).some()
     }
 
     // The first index of an element that fits.
-    pub fn position<F: fn(&T) -> bool>(&self, fits: F) -> Option<usize> {
+    pub fn pos<F: fn(&T) -> bool>(&self, fits: F) -> Option<usize> {
         for i in 0..self.len() {
             if fits(&self[i]) {
                 return Some(i);
@@ -95,11 +95,11 @@ impl [T] {
         None
     }
 
-    pub fn starts_with(&self, with: &[T]) -> bool {
+    pub fn starts(&self, with: &[T]) -> bool {
         with.len() <= self.len() && self[..with.len()] == *with
     }
 
-    pub fn ends_with(&self, with: &[T]) -> bool {
+    pub fn ends(&self, with: &[T]) -> bool {
         with.len() <= self.len() && self[self.len() - with.len()..] == *with
     }
 
@@ -137,7 +137,7 @@ impl [T] {
 
     // Copies all of `from`, which has the same length.
     #[pre(self.len() == from.len())]
-    pub fn copy_from(&mut self, from: &[T]) {
+    pub fn set(&mut self, from: &[T]) {
         for i in 0..self.len() {
             self[i] = from[i].clone();
         }
@@ -148,19 +148,16 @@ impl [T] {
         let all = self as *mut T;
 
         #[unsafe(mem)]
-        {
-            let held = all.at(i).read();
-
-            all.at(i).write(all.at(j).read());
-            all.at(j).write(held);
-        }
+        exchange(all.at(i), all.at(j));
     }
 
-    pub fn reverse(&mut self) {
+    pub fn rev(&mut self) {
         let n = self.len();
+        let all = self as *mut T;
 
         for i in 0..n / 2 {
-            self.swap(i, n - 1 - i);
+            #[unsafe(mem)]
+            exchange(all.at(i), all.at(n - 1 - i));
         }
     }
 
@@ -186,5 +183,18 @@ impl [T] {
         }
 
         Err(low)
+    }
+}
+
+// Exchanges two values, which may be the same one.
+#[inline]
+#[unsafe(mem)]
+pub fn exchange<T>(a: *mut T, b: *mut T) {
+    #[unsafe(mem)]
+    {
+        let held = a.read();
+
+        a.write(b.read());
+        b.write(held);
     }
 }

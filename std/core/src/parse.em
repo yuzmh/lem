@@ -34,7 +34,6 @@ impl int {
     #[pre(base >= 2 && base <= 36)]
     pub const fn parse_base(text: &str, base: u32) -> Option<Self> {
         let all = text.bytes();
-        let is_signed = (0 as Self) -% 1 < 0;
         let minus = all.len() > 0 && all[0] == '-';
         let mut at = 0usize;
 
@@ -42,22 +41,27 @@ impl int {
             at = 1;
         }
 
-        if at == all.len() || minus && !is_signed {
+        if at == all.len() || minus && Self::MIN == 0 {
             return None;
         }
 
         let mut n: Self = 0;
 
         for i in at..all.len() {
-            let digit = all[i].to_digit(base)? as Self;
-
-            n = n.checked_mul(base as Self)?;
+            let digit = all[i].val(base)? as Self;
+            let (ten, far) = __mul_over(n, base as Self);
             // Below zero there is one number more than above it.
-            n = if minus {
-                n.checked_sub(digit)?
+            let (next, over) = if minus {
+                __sub_over(ten, digit)
             } else {
-                n.checked_add(digit)?
+                __add_over(ten, digit)
             };
+
+            if far || over {
+                return None;
+            }
+
+            n = next;
         }
 
         Some(n)

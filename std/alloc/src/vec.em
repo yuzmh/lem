@@ -1,10 +1,10 @@
 // A list that grows. It derefs to a slice, so all that slices can do works on it.
 
-use core::ptr;
+use core::{ptr, slice::exchange};
 use heap::inside;
 
-#[inv(self.len <= self.cap)]
 pub struct Vec<T> {
+    // Room for `cap` values, of which the first `len` are there.
     at: *mut T,
     len: usize,
     cap: usize,
@@ -39,6 +39,19 @@ impl Vec<T> {
         Self { at, len: N, cap: N }
     }
 
+    // `n` copies of `x`.
+    pub fn repeat(x: T, n: usize) -> Self {
+        let mut v = Self::with(n);
+
+        for i in 0..n {
+            #[unsafe(mem)]
+            v.at.at(i).write(x.clone());
+            v.len = i + 1;
+        }
+
+        v
+    }
+
     // All values of a generator, or of what else `for` can go through.
     pub fn from<G: gen<T>>(all: G) -> Self {
         let mut v = Self::new();
@@ -51,35 +64,44 @@ impl Vec<T> {
     }
 
     // How many values fit before the list needs more memory.
-    pub const fn capacity(&self) -> usize {
+    pub const fn cap(&self) -> usize {
         self.cap
     }
 
     // Makes room for `more` values behind those that are there.
     #[inline]
     pub fn reserve(&mut self, more: usize) {
-        if more > self.cap - self.len {
+        if more > self.cap -% self.len {
             self.grow(more);
         }
     }
 
-    #[cold]
-    #[inline(never)]
-    #[post(self.cap - self.len >= more)]
+    #[inline]
     fn grow(&mut self, more: usize) {
-        // Twice the room each time, so that a `push` costs the same on average.
-        self.set_capacity((self.len + more).max(self.cap.saturating_mul(2)).max(4));
+        let (at, cap) = #[unsafe(mem)]
+        heap::grown(
+            self.at as *mut u8,
+            self.cap,
+            self.len,
+            more,
+            __size::<T>(),
+            __align::<T>(),
+        );
+
+        self.at = at as *mut T;
+        self.cap = cap;
     }
 
     // Gives back the memory that no value needs.
     pub fn shrink(&mut self) {
-        self.set_capacity(self.len);
-    }
+        let size = __size::<T>();
+        let (old, new) = (self.cap * size, self.len * size);
 
-    #[pre(cap >= self.len)]
-    fn set_capacity(&mut self, cap: usize) {
-        self.at = #[unsafe(mem)] heap::resize(self.at, self.cap, cap);
-        self.cap = cap;
+        self.at = #[unsafe(mem)]
+        {
+            heap::resize(self.at as *mut u8, old, new, __align::<T>()) as *mut T
+        };
+        self.cap = self.len;
     }
 
     #[inline]
@@ -90,7 +112,7 @@ impl Vec<T> {
 
         #[unsafe(mem)]
         self.at.at(self.len).write(x);
-        self.len += 1;
+        self.len +%= 1;
     }
 
     // Takes the last value.
@@ -100,7 +122,7 @@ impl Vec<T> {
             return None;
         }
 
-        self.len -= 1;
+        self.len -%= 1;
 
         Some(#[unsafe(mem)] self.at.at(self.len).read())
     }
@@ -138,35 +160,36 @@ impl Vec<T> {
 
     // Takes the value at `at`, and puts the last one there. This is faster than `remove`.
     #[pre(at < self.len)]
-    pub fn swap_remove(&mut self, at: usize) -> T {
+    pub fn take(&mut self, at: usize) -> T {
         self.len -= 1;
 
         #[unsafe(mem)]
         {
-            let from = self.at.at(at);
-            let x = from.read();
-
-            if at != self.len {
-                from.write(self.at.at(self.len).read());
-            }
-
-            x
+            exchange(self.at.at(at), self.at.at(self.len));
+            self.at.at(self.len).read()
         }
     }
 
     // Ends all values from the one at `n` on.
-    pub fn truncate(&mut self, n: usize) {
-        while self.len > n {
-            self.pop();
+    pub fn trunc(&mut self, n: usize) {
+        if n >= self.len {
+            return;
         }
+
+        let gone = self.len - n;
+
+        self.len = n;
+
+        #[unsafe(mem)]
+        ptr::drop_all(self.at.at(n), gone);
     }
 
     pub fn clear(&mut self) {
-        self.truncate(0);
+        self.trunc(0);
     }
 
     // Keeps the values that fit, in their order.
-    pub fn retain<F: fn(&T) -> bool>(&mut self, fits: F) {
+    pub fn keep<F: fn(&T) -> bool>(&mut self, fits: F) {
         let n = self.len;
         let mut kept = 0usize;
 
@@ -188,13 +211,48 @@ impl Vec<T> {
         self.len = kept;
     }
 
+    // Of values that are equal and follow one another, only the first one stays.
+    pub fn dedup(&mut self) {
+        let n = self.len;
+
+        if n < 2 {
+            return;
+        }
+
+        let mut kept = 1usize;
+
+        self.len = 0;
+
+        for i in 1..n {
+            #[unsafe(mem)]
+            {
+                let x = self.at.at(i).read();
+
+                if x != *self.at.at(kept - 1) {
+                    self.at.at(kept).write(x);
+                    kept += 1;
+                }
+            }
+        }
+
+        self.len = kept;
+    }
+
     // Adds a copy of each value of `more`.
     pub fn extend(&mut self, more: &[T]) {
-        self.reserve(more.len());
+        let n = more.len();
 
-        for x in more {
-            self.push(x.clone());
+        self.reserve(n);
+
+        let to = #[unsafe(mem)] self.at.at(self.len);
+
+        // The length grows once, so that the loop can become a copy of memory.
+        for i in 0..n {
+            #[unsafe(mem)]
+            to.at(i).write(more[i].clone());
         }
+
+        self.len +%= n;
     }
 
     // Moves the values out, one after another.
@@ -214,7 +272,6 @@ impl Vec<T> {
 }
 
 // The values of a list that is gone.
-#[inv(self.next <= self.end)]
 pub struct Each<T> {
     all: *mut T,
     cap: usize,
@@ -286,14 +343,3 @@ impl Default for Vec<T> {
 }
 
 inside!(Vec<T>);
-
-// A `Vec` with these values: `list!(1, 2, 3)`.
-pub macro list(all: [Expr]) -> Expr {
-    let mut values = quote {};
-
-    for i in 0..all.len() {
-        values = values + all[i];
-    }
-
-    quote { Vec::of([$values]) }
-}

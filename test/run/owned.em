@@ -1,7 +1,7 @@
 //! Closures that leave their function, and objects with an owner.
 
 use alloc::box::Box;
-use alloc::string::String;
+use alloc::str::Str;
 use alloc::vec::Vec;
 
 static ENDED: atomic<u32> = atomic::new(0);
@@ -10,7 +10,7 @@ fn adder(n: u32) -> impl fn(u32) -> u32 {
     |x| x + n
 }
 
-fn longer(s: String) -> impl fn(usize) -> usize {
+fn longer(s: Str) -> impl fn(usize) -> usize {
     let f = |x: usize| x + s.len();
 
     f
@@ -43,7 +43,7 @@ fn closures() {
     let up = pick(true, 2);
 
     assert!(f(5) == 9 && adder(1)(2) == 3 && always(7u8)() == 7);
-    assert!(longer(String::from("abc"))(2) == 5);
+    assert!(longer(Str::from("abc"))(2) == 5);
     assert!(up(5) == 7 && pick(false, 2)(5) == 3);
 
     let mut a = counter();
@@ -68,7 +68,7 @@ fn chain(all: &[u32]) -> Box<dyn fn(u32) -> u32> {
 }
 
 struct Button {
-    name: String,
+    name: Str,
     click: Box<dyn fn(u32) -> u32>,
 }
 
@@ -82,7 +82,7 @@ fn twice(f: &dyn fn(u32) -> u32) -> u32 {
 
 #[test]
 fn stored() {
-    let b = Button { name: String::from("ok"), click: Box::new(times) };
+    let b = Button { name: Str::from("ok"), click: Box::new(times) };
     let k = 7u32;
 
     assert!(chain(&[1, 2, 3])(4) == 10 && (b.click)(3) == 15 && b.name.len() == 2);

@@ -1,5 +1,6 @@
 // Numbers that stand for values, for tables and sets.
 
+use core::utf8;
 use derive::names;
 
 // Mixes a value into `seed`: the hash of a value of several parts goes through them in turn.
@@ -40,22 +41,36 @@ impl Hash for list {
 impl Hash for str {
     const fn hash(&self, seed: u64) -> u64 {
         let data = self.bytes();
+        let n = data.len();
         // The length tells zeros at the end apart.
-        let mut all = mix(seed, data.len() as u64);
-        let mut word = 0u64;
+        let mut all = seed ^ (n as u64) *% 0x9e3779b97f4a7c15;
+        let mut last = 0u64;
 
-        // Eight bytes for each mix.
-        for i in 0..data.len() {
-            word = word << 8 | data[i] as u64;
+        if n >= 8 {
+            let mut at = 0usize;
 
-            if i & 7 == 7 {
-                all = mix(all, word);
-                word = 0;
+            // Whole words, and then the last eight bytes, which may overlap them.
+            while n - at > 8 {
+                all = fold(all, utf8::word(data, at));
+                at += 8;
+            }
+
+            last = utf8::word(data, n - 8);
+        } else {
+            for i in 0..n {
+                last = last | (data[i] as u64) << (8 * i) as u32;
             }
         }
 
-        mix(all, word)
+        mix(all, last)
     }
+}
+
+// A cheap step for each word of a long key; `mix` at the end spreads all bits.
+const fn fold(all: u64, word: u64) -> u64 {
+    let x = (all ^ word) *% 0x9e3779b97f4a7c15;
+
+    x ^ x >> 29
 }
 
 // The end of SplitMix64: each bit of both numbers changes about half of the result. It has no

@@ -7,7 +7,7 @@ fn ends_and_elements() {
     same!(a.last(), Some(&3));
     same!(a.get(1), Some(&2));
     same!(a.get(3), None);
-    assert!(none.first() == None && none.last() == None && none.is_empty() && !a.is_empty());
+    assert!(none.first() == None && none.last() == None && none.empty() && !a.empty());
 }
 
 #[test]
@@ -16,9 +16,9 @@ fn finding() {
 
     same!(a.find(&5), Some(0));
     same!(a.find(&8), None);
-    assert!(a.contains(&9) && !a.contains(&1));
-    same!(a.position(|x| *x > 6), Some(1));
-    assert!(a.starts_with(&[5, 7]) && a.ends_with(&[5, 9]) && !a.starts_with(&[7]));
+    assert!(a.has(&9) && !a.has(&1));
+    same!(a.pos(|x| *x > 6), Some(1));
+    assert!(a.starts(&[5, 7]) && a.ends(&[5, 9]) && !a.starts(&[7]));
     same!(a.min(), Some(&5));
     same!(a.max(), Some(&9));
 }
@@ -27,7 +27,7 @@ fn finding() {
 fn changing() {
     let mut a = [1, 2, 3, 4, 5];
 
-    a.reverse();
+    a.rev();
     assert!(a == [5, 4, 3, 2, 1]);
     a.swap(0, 4);
     assert!(a == [1, 4, 3, 2, 5]);
@@ -39,7 +39,7 @@ fn changing() {
     same!(a[1], 9);
 
     {
-        let (left, right) = a.split_at_mut(2);
+        let (left, right) = a.split(2);
 
         left[0] = right[0];
     }
@@ -47,7 +47,7 @@ fn changing() {
     same!(a[0], 3);
     a[1..].fill(0);
     assert!(a == [3, 0, 0, 0, 0]);
-    a[..2].copy_from(&[8, 7]);
+    a[..2].set(&[8, 7]);
     assert!(a == [8, 7, 0, 0, 0]);
 }
 

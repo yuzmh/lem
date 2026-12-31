@@ -23,7 +23,7 @@ macro tuples(all: [Expr]) -> Items {
     let mut hash = quote { seed };
     let mut clone = quote {};
     let mut first = quote {};
-    let mut shown = quote { to.write("(".bytes()) };
+    let mut shown = quote { to.write("(") };
 
     for i in 0..all.len() {
         let t = all[i];
@@ -45,7 +45,7 @@ macro tuples(all: [Expr]) -> Items {
         shown = quote {
             {
                 $shown;
-                to.write($comma.bytes());
+                to.write($comma);
                 self.$k.debug(to)
             }
         };
@@ -85,7 +85,7 @@ macro tuples(all: [Expr]) -> Items {
         impl Debug for ($types,) {
             fn debug<W: Write>(&self, to: &mut W) {
                 $shown;
-                to.write(")".bytes());
+                to.write(")");
             }
         }
     }

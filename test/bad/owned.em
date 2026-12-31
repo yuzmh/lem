@@ -1,5 +1,5 @@
 use alloc::box::Box;
-use alloc::string::String;
+use alloc::str::Str;
 use alloc::vec::Vec;
 
 trait Shape {
@@ -59,7 +59,7 @@ fn length(s: &str) -> impl fn() -> usize {
 }
 
 fn text() -> Box<dyn fn() -> usize> {
-    let s = String::from("a");
+    let s = Str::from("a");
     let t: &str = &s;
 
     Box::new(|| t.len())
@@ -74,8 +74,8 @@ fn counter() -> Box<dyn fn() -> u32> {
     })
 }
 
-fn once() -> Box<dyn fn() -> String> {
-    let s = String::from("a");
+fn once() -> Box<dyn fn() -> Str> {
+    let s = Str::from("a");
 
     Box::new(|| s) //! or can only be called once
 }

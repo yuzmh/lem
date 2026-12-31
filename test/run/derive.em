@@ -30,8 +30,8 @@ struct Text {
 }
 
 impl Write for Text {
-    fn write(&mut self, text: &[u8]) {
-        for x in text {
+    fn write(&mut self, text: &str) {
+        for x in text.bytes() {
             self.all[self.n] = *x;
             self.n += 1;
         }

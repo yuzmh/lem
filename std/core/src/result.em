@@ -11,15 +11,15 @@ pub enum Result<T, E> {
 }
 
 impl Result<T, E> {
-    pub const fn is_ok(&self) -> bool {
+    pub const fn ok(&self) -> bool {
         match *self {
             Ok(_) => true,
             Err(_) => false,
         }
     }
 
-    pub const fn is_err(&self) -> bool {
-        !self.is_ok()
+    pub const fn err(&self) -> bool {
+        !self.ok()
     }
 
     // Returns the value, or ends the program if there is none.
@@ -27,14 +27,6 @@ impl Result<T, E> {
         match self {
             Ok(x) => x,
             Err(_) => panic!(),
-        }
-    }
-
-    // Returns what is wrong, or ends the program if nothing is.
-    pub const fn get_err(self) -> E {
-        match self {
-            Ok(_) => panic!(),
-            Err(e) => e,
         }
     }
 
@@ -73,7 +65,7 @@ impl Result<T, E> {
         }
     }
 
-    pub fn and_then<U, F: fn(T) -> Result<U, E>>(self, f: F) -> Result<U, E> {
+    pub fn then<U, F: fn(T) -> Result<U, E>>(self, f: F) -> Result<U, E> {
         match self {
             Ok(x) => f(x),
             Err(e) => Err(e),
@@ -94,14 +86,14 @@ impl Result<T, E> {
         }
     }
 
-    pub const fn ok(self) -> Option<T> {
+    pub const fn value(self) -> Option<T> {
         match self {
             Ok(x) => Some(x),
             Err(_) => None,
         }
     }
 
-    pub const fn err(self) -> Option<E> {
+    pub const fn error(self) -> Option<E> {
         match self {
             Ok(_) => None,
             Err(e) => Some(e),

@@ -29,7 +29,7 @@ fn pointers() {
     let mut a = [1u32, 2, 3, 4, 5];
     let p = &mut a as *mut u32;
 
-    assert!(core::ptr::is_null(core::ptr::null::<u8>()) && !core::ptr::is_null(p));
+    assert!(core::ptr::null::<u8>() as usize == 0 && p as usize != 0);
 
     // The areas may overlap.
     #[unsafe(mem)]

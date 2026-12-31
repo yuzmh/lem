@@ -8,18 +8,18 @@ type Percent = u8 where self <= 100;
 type Index<N: usize> = usize where self < N;
 
 #[inv(self.len <= self.cap)]
-struct Buffer<T> {
+struct Buf<T> {
     ptr: *mut T,
     len: usize,
     cap: usize,
 }
 
-impl Buffer<T> {
+impl Buf<T> {
     fn len(&self) -> usize {
         self.len
     }
 
-    fn capacity(&self) -> usize {
+    fn cap(&self) -> usize {
         self.cap
     }
 }

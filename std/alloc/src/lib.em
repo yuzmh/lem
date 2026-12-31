@@ -5,11 +5,29 @@
 
 pub use arena::Arena;
 pub use box::Box;
+pub use deque::Deque;
 pub use free::Heap;
 pub use heap::Alloc;
+pub use map::Map;
 pub use rc::Rc;
-pub use string::{format, String};
-pub use vec::{list, Vec};
+pub use set::Set;
+pub use str::{format, Str};
+pub use vec::Vec;
 
 #[when(libc)]
 pub use libc::Libc;
+
+// A `Vec` with these values: `vec!(1, 2, 3)`.
+pub macro vec(all: [Expr]) -> Expr {
+    if all.len() == 0 {
+        return quote { Vec::new() };
+    }
+
+    let mut values = quote {};
+
+    for i in 0..all.len() {
+        values = values + all[i];
+    }
+
+    quote { Vec::of([$values]) }
+}

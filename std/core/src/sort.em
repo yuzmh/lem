@@ -1,6 +1,7 @@
 // Sorting: a quicksort without branches in its partition, which turns to a sort by heaps when
-// its pivots are bad, so that the time is never more than n log n. `qsort` of C calls through a
-// pointer for each comparison, which this inlines.
+// its pivots are bad, so that the time is never more than n log n.
+
+use slice::exchange;
 
 impl [T] {
     // Sorts from small to large. No memory is taken, and elements that are the same may change
@@ -27,16 +28,16 @@ impl [T] {
 
         if run == n {
             if down {
-                self.reverse();
+                self.rev();
             }
 
             return;
         }
 
-        quick(self as *mut T, n, &before, 2 * n.ilog2(), false);
+        quick(self as *mut T, n, &before, 2 * n.log2(), false);
     }
 
-    pub fn is_sorted(&self) -> bool {
+    pub fn sorted(&self) -> bool {
         for i in 1..self.len() {
             if self[i] < self[i - 1] {
                 return false;
@@ -114,7 +115,8 @@ fn choose<T, F: fn(&T, &T) -> bool>(at: *mut T, n: usize, before: &F) {
         median(at, 0, middle, n - 1, before);
     }
 
-    exchange(at, 0, middle);
+    #[unsafe(mem)]
+    exchange(at.at(0), at.at(middle));
 }
 
 // Moves the elements that `low` takes to the front, behind them the pivot from the start, and
@@ -139,7 +141,8 @@ fn partition<T, F: fn(&T, &T) -> bool>(at: *mut T, n: usize, low: F) -> usize {
         rest.at(lows).write(gap);
         lows += low(&*rest.at(lows), &*at) as usize;
 
-        exchange(at, 0, lows);
+        #[unsafe(mem)]
+        exchange(at.at(0), at.at(lows));
         lows
     }
 }
@@ -169,29 +172,22 @@ fn insert<T, F: fn(&T, &T) -> bool>(at: *mut T, n: usize, before: &F) {
     }
 }
 
-fn exchange<T>(at: *mut T, i: usize, j: usize) {
-    #[unsafe(mem)]
-    {
-        let held = at.at(i).read();
-
-        at.at(i).write(at.at(j).read());
-        at.at(j).write(held);
-    }
-}
-
 // Puts the second of three elements into the middle one.
 fn median<T, F: fn(&T, &T) -> bool>(at: *mut T, a: usize, b: usize, c: usize, before: &F) {
     #[unsafe(mem)]
     {
         if before(&*at.at(b), &*at.at(a)) {
-            exchange(at, a, b);
+            #[unsafe(mem)]
+            exchange(at.at(a), at.at(b));
         }
 
         if before(&*at.at(c), &*at.at(b)) {
-            exchange(at, b, c);
+            #[unsafe(mem)]
+            exchange(at.at(b), at.at(c));
 
             if before(&*at.at(b), &*at.at(a)) {
-                exchange(at, a, b);
+                #[unsafe(mem)]
+                exchange(at.at(a), at.at(b));
             }
         }
     }
@@ -209,7 +205,8 @@ fn heap<T, F: fn(&T, &T) -> bool>(at: *mut T, n: usize, before: &F) {
 
     while end > 1 {
         end -= 1;
-        exchange(at, 0, end);
+        #[unsafe(mem)]
+        exchange(at.at(0), at.at(end));
         sink(at, 0, end, before);
     }
 }
@@ -236,7 +233,8 @@ fn sink<T, F: fn(&T, &T) -> bool>(at: *mut T, top: usize, n: usize, before: &F) 
             }
         }
 
-        exchange(at, i, child);
+        #[unsafe(mem)]
+        exchange(at.at(i), at.at(child));
         i = child;
     }
 }

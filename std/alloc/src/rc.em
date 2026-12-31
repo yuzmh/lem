@@ -38,7 +38,7 @@ impl Rc<T> {
     }
 
     // Whether both own the same value, and not only equal ones.
-    pub fn is_same(&self, other: &Self) -> bool {
+    pub fn same(&self, other: &Self) -> bool {
         self.at as usize == other.at as usize
     }
 }

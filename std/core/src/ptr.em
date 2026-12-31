@@ -8,10 +8,6 @@ pub const fn null_mut<T>() -> *mut T {
     0usize as *mut T
 }
 
-pub fn is_null<T>(at: *const T) -> bool {
-    at as usize == 0
-}
-
 // Ends the `n` values that are there.
 #[unsafe(mem)]
 pub fn drop_all<T>(at: *mut T, n: usize) {

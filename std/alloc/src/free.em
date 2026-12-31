@@ -14,7 +14,7 @@ use heap::moved;
 const SIZES: usize = 8 * __size::<usize>();
 
 // The largest block.
-const MOST: usize = usize::max_value() / 4 + 1;
+const MOST: usize = usize::MAX / 4 + 1;
 
 // What blocks are aligned to at most.
 const PAGE: usize = 4096;
@@ -33,7 +33,7 @@ pub struct Heap<N: usize> {
 const fn class(size: usize, align: usize) -> usize {
     let n = size.max(align).max(16);
 
-    usize::max_value().count_ones() as usize - (n - 1).leading_zeros() as usize
+    (usize::BITS - (n - 1).clz()) as usize
 }
 
 impl Heap<N> {
@@ -122,8 +122,8 @@ impl Heap<N> {
 
         // What is skipped for the alignment becomes free blocks.
         while from < at {
-            let fits = (at - from).ilog2() as usize;
-            let aligned = from.trailing_zeros() as usize;
+            let fits = (at - from).log2() as usize;
+            let aligned = from.ctz() as usize;
             let part = if aligned >= 12 { fits } else { fits.min(aligned) };
 
             self.push(from, part);

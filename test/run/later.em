@@ -1,6 +1,6 @@
 //! Types that only a later use tells.
 
-use alloc::string::String;
+use alloc::str::Str;
 use alloc::vec::Vec;
 
 fn fill(v: &mut Vec<u8>) {
@@ -28,8 +28,8 @@ fn early(x: bool) -> usize {
         return 1;
     }
 
-    v.push(String::from("a"));
-    v.push(String::from("b"));
+    v.push(Str::from("a"));
+    v.push(Str::from("b"));
     v.len()
 }
 
@@ -55,7 +55,7 @@ fn blocks() {
 
     for i in 0..3u32 {
         if i == 1 {
-            v.push(String::from("x"));
+            v.push(Str::from("x"));
         }
     }
 
@@ -71,7 +71,7 @@ fn values() {
     fill(&mut v);
 
     if v[0] == 9 {
-        o = Some(String::from("abc"));
+        o = Some(Str::from("abc"));
     }
 
     if let Some(s) = o {
@@ -80,7 +80,7 @@ fn values() {
         panic!();
     }
 
-    let q: Result<u8, String> = r;
+    let q: Result<u8, Str> = r;
 
     assert!(matches!(q, Ok(3)));
 }
@@ -178,7 +178,7 @@ fn inside() {
         v.push(true);
     }
 
-    assert!(rows[0].len() == 1 && table[2] == Some(7) && some.is_some());
+    assert!(rows[0].len() == 1 && table[2] == Some(7) && some.some());
 }
 
 #[test]

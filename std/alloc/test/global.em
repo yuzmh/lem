@@ -1,6 +1,6 @@
 // These tests have an allocator of their own, as a program can.
 
-use alloc::{list, Alloc, Box, Libc, String, Vec};
+use alloc::{vec, Alloc, Box, Libc, Str, Vec};
 
 struct Counting {
     inner: Libc,
@@ -29,7 +29,7 @@ static COUNTING: Counting = Counting {
 fn the_program_gives_the_memory() {
     {
         let b = Box::new(1u64);
-        let v = list!(1u8, 2, 3, 4, 5);
+        let v = vec!(1u8, 2, 3, 4, 5);
 
         same!(COUNTING.now.load(), 13);
     }
@@ -41,7 +41,7 @@ fn the_program_gives_the_memory() {
 fn growing() {
     {
         let mut v = Vec::<u32>::new();
-        let mut s = String::new();
+        let mut s = Str::new();
 
         for i in 0..100 {
             v.push(i);
@@ -62,7 +62,7 @@ struct Wide {
 #[test]
 fn large_alignments() {
     {
-        let mut v = list!(Wide { x: 1 });
+        let mut v = vec!(Wide { x: 1 });
 
         for i in 0..20 {
             v.push(Wide { x: i });

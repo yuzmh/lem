@@ -2,15 +2,41 @@
 
 // The bytes as a text, if they are UTF-8.
 pub fn check(bytes: &[u8]) -> Option<&str> {
+    let n = bytes.len();
     let mut at = 0usize;
 
-    while at < bytes.len() {
-        let (_, size) = decode(bytes, at)?;
+    while at < n {
+        if bytes[at] < 0x80 {
+            // ASCII is skipped eight bytes at a time.
+            while n - at >= 8 && word(bytes, at) & 0x8080808080808080 == 0 {
+                at += 8;
+            }
 
-        at += size;
+            while at < n && bytes[at] < 0x80 {
+                at += 1;
+            }
+        } else {
+            at += decode(bytes, at)?.1;
+        }
     }
 
     Some(#[unsafe(mem)] __text(bytes))
+}
+
+// The eight bytes from `at` on as a number, the first one the lowest, on all processors. LLVM
+// makes one load of it.
+#[inline]
+pub const fn word(bytes: &[u8], at: usize) -> u64 {
+    let b = &bytes[at..at + 8];
+
+    b[0] as u64
+        | (b[1] as u64) << 8
+        | (b[2] as u64) << 16
+        | (b[3] as u64) << 24
+        | (b[4] as u64) << 32
+        | (b[5] as u64) << 40
+        | (b[6] as u64) << 48
+        | (b[7] as u64) << 56
 }
 
 // The character that begins at `at`, and how many bytes it takes. `None` if the bytes there are
@@ -66,26 +92,24 @@ pub const fn decode(bytes: &[u8], at: usize) -> Option<(u32, usize)> {
 #[pre(c <= 0x10ffff && (c < 0xd800 || c >= 0xe000))]
 pub fn encode(c: u32, to: &mut [u8; 4]) -> &str {
     let size: usize = if c < 0x80 {
+        to[0] = c as u8;
         1
     } else if c < 0x800 {
+        to[0] = (0xc0 | c >> 6) as u8;
+        to[1] = (0x80 | c & 0x3f) as u8;
         2
     } else if c < 0x10000 {
+        to[0] = (0xe0 | c >> 12) as u8;
+        to[1] = (0x80 | c >> 6 & 0x3f) as u8;
+        to[2] = (0x80 | c & 0x3f) as u8;
         3
     } else {
+        to[0] = (0xf0 | c >> 18) as u8;
+        to[1] = (0x80 | c >> 12 & 0x3f) as u8;
+        to[2] = (0x80 | c >> 6 & 0x3f) as u8;
+        to[3] = (0x80 | c & 0x3f) as u8;
         4
     };
-
-    if size == 1 {
-        to[0] = c as u8;
-    } else {
-        let mark = 0xf0u32 << (4 - size) as u32;
-
-        to[0] = (mark | c >> ((size - 1) * 6) as u32 & 0xff) as u8;
-
-        for i in 1..size {
-            to[i] = (0x80 | c >> ((size - 1 - i) * 6) as u32 & 0x3f) as u8;
-        }
-    }
 
     #[unsafe(mem)]
     __text(&to[..size])

@@ -1,6 +1,6 @@
 // Floats as texts, compared with what a library for C does.
 
-use core::{fmt::Buffer, hash::mix};
+use core::{fmt::Buf, hash::mix};
 
 extern "C" {
     fn snprintf(to: *mut u8, size: usize, format: *const u8, ...) -> i32;
@@ -8,8 +8,8 @@ extern "C" {
     fn strtof(from: *const u8, end: *mut *mut u8) -> f32;
 }
 
-fn written(x: f64) -> Buffer<64> {
-    let mut to = Buffer::<64>::new();
+fn written(x: f64) -> Buf<64> {
+    let mut to = Buf::<64>::new();
 
     x.debug(&mut to);
     to
@@ -42,13 +42,13 @@ fn large_and_small_numbers_have_an_exponent() {
 
 #[test]
 fn special_values_have_names() {
-    assert!(shows(f64::infinity(), "inf") && shows(-f64::infinity(), "-inf"));
-    assert!(shows(f64::nan(), "nan"));
+    assert!(shows(f64::INF, "inf") && shows(-f64::INF, "-inf"));
+    assert!(shows(f64::NAN, "nan"));
 }
 
 #[test]
 fn the_ends_of_the_range() {
-    assert!(shows(f64::max_value(), "1.7976931348623157e+308"));
+    assert!(shows(f64::MAX, "1.7976931348623157e+308"));
     assert!(shows(4.9e-324, "5e-324"));
     assert!(shows(2.2250738585072014e-308, "2.2250738585072014e-308"));
     assert!(shows(2.225073858507201e-308, "2.225073858507201e-308"));
@@ -57,7 +57,7 @@ fn the_ends_of_the_range() {
 
 #[test]
 fn a_short_float_keeps_its_own_digits() {
-    let mut to = Buffer::<64>::new();
+    let mut to = Buf::<64>::new();
 
     write!(
         &mut to,
@@ -65,7 +65,7 @@ fn a_short_float_keeps_its_own_digits() {
         " ",
         16777216.0f32,
         " ",
-        f32::max_value(),
+        f32::MAX,
         " ",
         1.0e-45f32
     );
@@ -77,7 +77,7 @@ fn a_short_float_keeps_its_own_digits() {
 fn ended(text: &str) -> [u8; 1200] {
     let mut all = [0u8; 1200];
 
-    all[..text.len()].copy_from(text.bytes());
+    all[..text.len()].set(text.bytes());
     all
 }
 
@@ -131,7 +131,7 @@ fn digits(text: &str) -> usize {
             break;
         }
 
-        if !c.is_digit() {
+        if !c.digit() {
             continue;
         }
 
@@ -148,7 +148,7 @@ fn digits(text: &str) -> usize {
 
 // The text of `x` reads back as `x` with both, and is as short as can be.
 fn round_trip(x: f64) {
-    if !x.is_finite() {
+    if !x.finite() {
         return;
     }
 
@@ -171,8 +171,8 @@ fn random_floats_read_back_and_are_shortest() {
     for i in 0..10000u64 {
         let x = __bits::<f32>(mix(i, 2) as u32);
 
-        if x.is_finite() {
-            let mut text = Buffer::<64>::new();
+        if x.finite() {
+            let mut text = Buf::<64>::new();
 
             x.debug(&mut text);
 
@@ -200,7 +200,7 @@ fn small_subnormals_read_back() {
 
 // Both read a text of random digits, a point somewhere and a power of ten.
 fn compare(seed: u64, most: u64) {
-    let mut text = Buffer::<1100>::new();
+    let mut text = Buf::<1100>::new();
     let n = 1 + mix(seed, 0) % most;
     let point = mix(seed, 1) % (n + 1);
 
@@ -267,10 +267,10 @@ fn floats() {
     same!("-.5".parse::<f64>(), Some(-0.5));
     same!("5.".parse::<f64>(), Some(5.0));
     same!("0.1".parse::<f32>(), Some(0.1f32));
-    same!("Infinity".parse::<f64>(), Some(f64::infinity()));
-    same!("-inf".parse::<f64>(), Some(-f64::infinity()));
-    assert!("NaN".parse::<f64>().get().is_nan());
-    same!("1e99999999999999999999".parse::<f64>(), Some(f64::infinity()));
+    same!("Infinity".parse::<f64>(), Some(f64::INF));
+    same!("-inf".parse::<f64>(), Some(-f64::INF));
+    assert!("NaN".parse::<f64>().get().nan());
+    same!("1e99999999999999999999".parse::<f64>(), Some(f64::INF));
     same!("1e-99999999999999999999".parse::<f64>(), Some(0.0));
 }
 

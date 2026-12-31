@@ -1,4 +1,4 @@
-use core::fmt::Buffer;
+use core::fmt::Buf;
 
 #[derive(Debug)]
 struct Point {
@@ -21,7 +21,7 @@ enum Shape {
 
 // Whether `x` is written as `want`.
 fn shows<T: Debug>(x: T, want: &str) {
-    let mut to = Buffer::<200>::new();
+    let mut to = Buf::<200>::new();
 
     x.debug(&mut to);
     same!(to.text(), want);
@@ -32,10 +32,10 @@ fn integers_of_each_width() {
     shows(0u8, "0");
     shows(-128i8, "-128");
     shows(65535u16, "65535");
-    shows(u64::max_value(), "18446744073709551615");
-    shows(i64::min_value(), "-9223372036854775808");
-    shows(u128::max_value(), "340282366920938463463374607431768211455");
-    shows(i128::min_value(), "-170141183460469231731687303715884105728");
+    shows(u64::MAX, "18446744073709551615");
+    shows(i64::MIN, "-9223372036854775808");
+    shows(u128::MAX, "340282366920938463463374607431768211455");
+    shows(i128::MIN, "-170141183460469231731687303715884105728");
     shows(10000000000000000000u128, "10000000000000000000");
     shows(7usize, "7");
 }
@@ -63,7 +63,7 @@ fn derived() {
 
 #[test]
 fn several_at_once() {
-    let mut to = Buffer::<32>::new();
+    let mut to = Buf::<32>::new();
 
     write!(&mut to, "a ", 1, " b ");
     writeln!(&mut to, 2);
@@ -73,21 +73,25 @@ fn several_at_once() {
 
 #[test]
 fn a_full_buffer_cuts_between_characters() {
-    let mut to = Buffer::<5>::new();
+    let mut to = Buf::<5>::new();
 
     write!(&mut to, "abcd\u{e9}");
-    assert!(to.is_cut());
+    assert!(to.cut());
     same!(to.text(), "abcd");
-    same!(to.bytes().len(), 5);
+    same!(to.bytes().len(), 4);
+
+    // Nothing follows what was cut off.
+    write!(&mut to, "x");
+    same!(to.text(), "abcd");
 
     to.clear();
-    assert!(!to.is_cut() && to.text() == "");
+    assert!(!to.cut() && to.text() == "");
 }
 
 #[test]
 fn pointers_are_addresses() {
-    let mut to = Buffer::<32>::new();
+    let mut to = Buf::<32>::new();
 
     write!(&mut to, 0x1234 as usize as *const u8);
-    assert!(to.text().starts_with("0x") && to.text().ends_with("1234"));
+    assert!(to.text().starts("0x") && to.text().ends("1234"));
 }

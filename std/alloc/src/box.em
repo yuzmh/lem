@@ -52,7 +52,7 @@ impl Drop for Box<T> {
         // Nothing is left behind `into`.
         let at = self.at as *mut u8;
 
-        if ptr::is_null(at) {
+        if at as usize == 0 {
             return;
         }
 
