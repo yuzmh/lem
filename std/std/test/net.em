@@ -1,7 +1,7 @@
 
 #![when(os != "wasi")]
 use alloc::{Str, Vec};
-use std::{net::{self, Listener, Tcp, Udp}, thread, time};
+use std::{io::{Buffered, Stream}, net::{self, Listener, Tcp, Udp}, thread, time};
 
 fn place(port: u16) -> Str {
     alloc::fmt!("127.0.0.1:", port)
@@ -160,4 +160,38 @@ fn names_have_addresses() {
     same!(&*net::lookup("127.0.0.1").get()[0], "127.0.0.1");
     assert!(net::lookup("no.such.name.invalid").err());
     assert!(net::lookup("a\0b").err());
+}
+
+#[test]
+fn a_connection_by_lines() {
+    let server = Listener::new("127.0.0.1:0").get();
+    let place = place(server.port().get());
+
+    thread::both(
+        || {
+            let mut c = Buffered::new(server.accept().get());
+            let mut n = 0;
+
+            // Lines that have come are not lost when an answer is written.
+            while let Some(line) = c.line().get() {
+                let answer = fmt!("got ", line, "\n");
+
+                c.put(answer.bytes()).get();
+                n += 1;
+
+                if n == 3 {
+                    break;
+                }
+            }
+        },
+        || {
+            let mut c = Buffered::new(Tcp::new(&place).get());
+
+            c.put("a\nb\nc\n".bytes()).get();
+
+            for want in &["got a", "got b", "got c"] {
+                same!(c.line().get(), Some(*want));
+            }
+        },
+    );
 }

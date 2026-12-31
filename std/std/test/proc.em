@@ -3,7 +3,7 @@
 #![when(os != "wasi")]
 
 use alloc::{fmt, Str, Vec};
-use std::{dir, env, file, file::File, path, proc::Command, Error, time};
+use std::{dir, env, file, file::File, path, proc, proc::Command, Error, time};
 
 // Acts as the other program, if the environment says so.
 fn helper() {
@@ -161,4 +161,19 @@ fn children() {
         assert!(time::now() - start < 15 * time::SEC);
         time::sleep(10 * time::MS);
     }
+}
+
+#[when(unix)]
+#[test]
+fn programs_side_by_side() {
+    let all = [
+        Command::new("sort").input("b\nc\na\n".bytes()),
+        Command::new("head").arg("-n").arg("2"),
+        Command::new("tr").arg("a-z").arg("A-Z"),
+    ];
+    let said = proc::pipeline(&all).get();
+
+    same!(said.code, 0);
+    same!(&*Str::lossy(&said.bytes), "A\nB\n");
+    assert!(proc::id() > 0);
 }
