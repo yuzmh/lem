@@ -52,7 +52,7 @@ fn field(p: Point) {
 }
 
 fn missing() {
-    Point { x: 1 }; //! there are 2 values, and not 1
+    Point { x: 1 }; //! `y` has no value
 }
 
 fn twice() {

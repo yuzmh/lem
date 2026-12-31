@@ -65,6 +65,7 @@ struct prover
     uint32_t dead;      /* The facts here contradict one another.  */
     uint32_t steps;     /* What is left of the time for one condition.  */
     bool isstrict;      /* No check may stay.  */
+    bool istold;        /* Its checks are shown.  */
     bool isahead; /* What is looked at is from another turn of a loop, so the
                      facts here tell nothing about it.  */
 };

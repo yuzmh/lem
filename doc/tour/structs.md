@@ -30,7 +30,7 @@ struct Point {
 }
 
 fn main() {
-    let p = Point { x: 3 }; // error: there are 2 values, and not 1
+    let p = Point { x: 3 }; // error: `y` has no value
 }
 ```
 

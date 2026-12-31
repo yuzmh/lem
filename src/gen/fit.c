@@ -317,6 +317,26 @@ hint (node_t n, struct fit *f, node_t value)
 {
     const tree_t *x = N (n), *y = N (value);
 
+    /* `0..5` for a `G: Iter<u32>` has numbers of this type.  */
+    if (y->kind == n_range && x->kind == n_name && !x->c)
+    {
+        list_t all = D (f->d)->generics;
+        int own = nameat (all, x->a);
+        env_t e = envof (f->d, 0, 0);
+
+        each (b, own < 0 ? 0 : N (itemof (all, own))->b)
+        {
+            type_t of
+                = isloopbound (b, &e) ? typeof_ (itemof (N (b)->b, 0), f) : 0;
+
+            if (of && T (baseof (of))->kind == t_int)
+                return typenamed (t_struct, needrole (r_range, y->pos),
+                                  listof (&of, 1));
+        }
+
+        return 0;
+    }
+
     if (x->kind == n_ref && y->kind == n_ref)
     {
         type_t t = hint (x->a, f, y->a);

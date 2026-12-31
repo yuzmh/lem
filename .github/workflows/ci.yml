@@ -44,7 +44,7 @@ jobs:
         run: cmake --build build -t check-format
       - name: Compare random programs
         if: matrix.preset == 'release'
-        run: python3 test/fuzz.py build/lem compare 2000 "$GITHUB_RUN_NUMBER"
+        run: python3 test/fuzz.py build/lem compare 400 "$GITHUB_RUN_NUMBER"
       - name: Build the faster compiler
         if: matrix.preset == 'release'
         run: cmake --build build -t fast

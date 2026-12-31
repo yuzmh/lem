@@ -121,6 +121,18 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
         want = t;
     }
 
+    /* Name the first field without a value.  */
+    for (uint32_t k = 0; isnamed && !base && given < count && k < count; k++)
+    {
+        bool isthere = false;
+
+        for (uint32_t j = 0; j < given; j++)
+            isthere |= N (itemof (list, j))->a == N (itemof (parts, k))->a;
+
+        if (!isthere)
+            fail (pos, "`%s` has no value", textof (N (itemof (parts, k))->a));
+    }
+
     if (base ? given > count : given != count)
         fail (pos, "there are %u values, and not %u", count, given);
 

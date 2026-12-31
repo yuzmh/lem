@@ -128,7 +128,8 @@ newname (node_t n, node_t old)
     const tree_t *x = N (n);
 
     if (!isident (n) || typeby (x->a))
-        fail (x->pos, "a new name for this parameter is expected");
+        fail (x->pos,
+              "an impl is for all types in <>, so a new name is expected here");
 
     return addnode (n_generic, 0, x->pos, x->a, old ? N (old)->b : 0,
                     old ? N (old)->c : 0, 0);

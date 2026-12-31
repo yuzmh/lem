@@ -1,11 +1,5 @@
 # Changes
 
-## Not released
-
-- The documentation is new: a [tour](doc/tour/index.md) in small steps, pages for the standard
-  casks, a [cookbook](doc/cook/index.md), a [reference](doc/ref/index.md), and an honest [list of
-  what is missing](doc/limits.md).
-
 ## 0.1.0
 
 The first version.

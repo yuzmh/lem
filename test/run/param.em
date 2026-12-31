@@ -352,3 +352,19 @@ fn values() {
 
     assert!(n == 21);
 }
+
+fn whole<G: Iter<u64>>(all: G) -> u64 {
+    let mut sum = 0;
+
+    for x in all {
+        sum += x;
+    }
+
+    sum
+}
+
+// The bound tells the type of the numbers.
+#[test]
+fn ranges() {
+    assert!(whole(0..5) == 10 && whole(0..5_000_000_000 - 4_999_999_999) == 0);
+}

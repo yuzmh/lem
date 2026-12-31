@@ -40,7 +40,7 @@ mod move_mut_out_shared {
 mod static_mut_ref {
     static X: u32 = 1;
     fn f() {
-        let r = &mut X; //! this cannot change, because `it` is not mutable
+        let r = &mut X; //! this cannot change, because `X` is not mutable
         *r = 2;
     }
 }

@@ -258,6 +258,14 @@ needsmut (uint32_t place, uint32_t pos)
 
     sym_t name = M->locals.at[p->local].name;
 
+    /* The address of a static is a constant that was just stored.  */
+    eachstmt (s, M->blocks.at + g->cur)
+        if (!name && s->kind == s_use && s->dst
+            && M->places.at[s->dst].local == p->local
+            && kindof (s->a) == v_const
+            && M->constants.at[indexof (s->a)].kind == c_static)
+            name = D (M->constants.at[indexof (s->a)].a)->name;
+
     fail (pos, "this cannot change, because `%s` is not %s",
           name ? textof (name) : "it", p->n ? "mutable" : "`mut`");
 }

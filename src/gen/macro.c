@@ -294,6 +294,9 @@ macro (node_t n, type_t want)
 
     decl_t d = macroof (x->a, g->env.mod);
 
+    if (!d && name == name_panic)
+        fail (x->pos, "`panic!` takes one text at most");
+
     if (!d)
         fail (x->pos, "there is no macro `%s`",
               path->kind == n_name ? textof (path->a) : "");
@@ -314,7 +317,7 @@ macro (node_t n, type_t want)
         leave ();
     }
 
-    uint32_t before = g->made, i = mapget (&known, n);
+    uint32_t before = g->made, at = g->at, i = mapget (&known, n);
 
     if (!i)
     {
@@ -327,9 +330,15 @@ macro (node_t n, type_t want)
         *mapat (&known, n) = i = all.n;
     }
 
+    /* What is wrong with the values is so where the user wrote them, and not
+       in the code of another cask.  */
+    if (!at && !isours (d))
+        g->at = x->pos;
+
     g->made = all.at[i - 1].before;
     v = expr (all.at[i - 1].made, want);
     g->made = before;
+    g->at = at;
     untrap (&t);
     depth--;
 

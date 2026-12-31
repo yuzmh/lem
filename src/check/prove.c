@@ -188,7 +188,7 @@ trycheck (stmt_t *s)
 
         /* Copies of a function have the same ones.  */
         static map_t told;
-        uint32_t *at = options.ischecks && s->pos
+        uint32_t *at = v.istold && s->pos
                            ? mapat (&told, (uint64_t)s->pos << 8 | s->why)
                            : NULL;
 
@@ -330,6 +330,7 @@ prove (inst_t i)
     v.memory.n = 0;
     v.ends = zeros (m->blocks.n, sizeof *v.ends);
     v.isstrict = d && attrof (D (d)->attrs, name_no_panic);
+    v.istold = options.ischecks && (!d || isours (d));
     v.all.n = v.facts.n = v.of.n = v.sets.n = v.makes.n = 0;
     push (&v.all, (struct shown){ 0 });
     push (&v.facts, (struct fact){ 0 });
