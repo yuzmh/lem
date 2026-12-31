@@ -1,19 +1,19 @@
-/* The colors of a lemon: its skin, its inside and a leaf, by day and by night. */
+/* The colors of a lemon: all yellow by day, and only a touch of it by night. */
 [data-md-color-scheme="lemon"] {
   --md-primary-fg-color: #ffd21f;
   --md-primary-fg-color--light: #ffe680;
   --md-primary-fg-color--dark: #f5b800;
   --md-primary-bg-color: #3a2f08;
   --md-primary-bg-color--light: #3a2f08b3;
-  --md-accent-fg-color: #3f9b2f;
-  --md-accent-fg-color--transparent: #3f9b2f1a;
+  --md-accent-fg-color: #a06c00;
+  --md-accent-fg-color--transparent: #f5b80026;
   --md-default-bg-color: #fffef8;
   --md-default-fg-color: #2d2817;
   --md-default-fg-color--light: #655c3c;
   --md-default-fg-color--lighter: #c9be95;
   --md-default-fg-color--lightest: #efe6c4;
   --md-typeset-color: #2d2817;
-  --md-typeset-a-color: #2f7a22;
+  --md-typeset-a-color: #855c00;
   --md-code-bg-color: #fff8da;
   --md-code-fg-color: #2d2817;
   --md-footer-bg-color: #2f280f;
@@ -34,37 +34,43 @@
 }
 
 [data-md-color-scheme="slate"] {
-  --md-hue: 46;
-  --md-primary-fg-color: #2f280f;
-  --md-primary-fg-color--light: #463c18;
-  --md-primary-fg-color--dark: #241e0b;
-  --md-primary-bg-color: #ffe06a;
-  --md-primary-bg-color--light: #ffe06ab3;
-  --md-accent-fg-color: #ffe98f;
-  --md-accent-fg-color--transparent: #ffd21f1a;
-  --md-default-bg-color: #1b1810;
-  --md-default-fg-color: #ebe5d0;
-  --md-default-fg-color--light: #b8b092;
-  --md-default-fg-color--lighter: #6b6244;
-  --md-default-fg-color--lightest: #3a3319;
-  --md-typeset-color: #ebe5d0;
+  --md-primary-fg-color: #17181c;
+  --md-primary-fg-color--light: #24262c;
+  --md-primary-fg-color--dark: #0e0f12;
+  --md-primary-bg-color: #f1f1f3;
+  --md-primary-bg-color--light: #a9abb3;
+  --md-accent-fg-color: #ffe680;
+  --md-accent-fg-color--transparent: #ffd21f1f;
+  --md-default-bg-color: #111215;
+  --md-default-bg-color--light: #111215b3;
+  --md-default-bg-color--lighter: #1112154d;
+  --md-default-bg-color--lightest: #1112151f;
+  --md-default-fg-color: #e6e6ea;
+  --md-default-fg-color--light: #a4a6ae;
+  --md-default-fg-color--lighter: #5c5f69;
+  --md-default-fg-color--lightest: #2b2d34;
+  --md-typeset-color: #d9dae0;
   --md-typeset-a-color: #ffd84a;
-  --md-code-bg-color: #262113;
-  --md-code-fg-color: #ebe5d0;
-  --md-footer-bg-color: #15120b;
-  --md-footer-bg-color--dark: #100e08;
+  --md-typeset-table-color: #2b2d34;
+  --md-typeset-table-color--light: #1a1b20;
+  --md-code-bg-color: #1a1b20;
+  --md-code-fg-color: #e2e3e8;
+  --md-code-bg-color--light: #1a1b20b3;
+  --md-code-bg-color--lighter: #1a1b204d;
+  --md-footer-bg-color: #17181c;
+  --md-footer-bg-color--dark: #0e0f12;
 
-  --md-code-hl-comment-color: #a1977a;
+  --md-code-hl-comment-color: #8b8e99;
   --md-code-hl-keyword-color: #ff8fb8;
-  --md-code-hl-function-color: #8fb8ff;
-  --md-code-hl-constant-color: #cda5f5;
-  --md-code-hl-special-color: #ffcf4d;
-  --md-code-hl-operator-color: #e8a88a;
-  --md-code-hl-punctuation-color: #c4bb9b;
-  --md-code-hl-string-color: #a9d673;
-  --md-code-hl-number-color: #ffab70;
-  --type: #6fd0dc;
-  --field: #e3c48f;
+  --md-code-hl-function-color: #8ab8ff;
+  --md-code-hl-constant-color: #c8a6ff;
+  --md-code-hl-special-color: #ffd84a;
+  --md-code-hl-operator-color: #b9bcc7;
+  --md-code-hl-punctuation-color: #9da0ab;
+  --md-code-hl-string-color: #a5d67b;
+  --md-code-hl-number-color: #ffb077;
+  --type: #6fd3de;
+  --field: #e8d3a8;
   --line: #ffd21f;
 }
 
