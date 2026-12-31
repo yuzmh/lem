@@ -1,41 +1,84 @@
-# LEM
+---
+hide:
+  - navigation
+  - toc
+  - footer
+---
 
-LEM is a systems language that compiles to native code. It is for programs that have to be fast and
-must not go wrong in the usual ways: reading freed memory, using an index that is out of bounds, or
-overflowing without notice. There is no collector, and there are no lifetimes to write.
+<div class="home" markdown>
+<div class="home-top" markdown>
 
-Here is a program that is complete:
+<canvas class="home-slice" aria-hidden="true"></canvas>
 
-```rust
-type Percent = u8 where self <= 100;
+# Fast to build. Fast to run.
 
-fn discount(cents: u32, p: Percent) -> u32 {
-    (cents as u64 * (100 - p) as u64 / 100) as u32
-}
+A systems language with owners and borrows, but no lifetimes to write. What the compiler can prove
+costs nothing.
 
-fn main() {
-    println!(discount(2000, 25));
-}
-```
+[Get started](start.md){ .md-button .md-button--primary }
+[Take the tour](tour/index.md){ .md-button }
 
-`Percent` is a `u8` that is never above 100, so `100 - p` cannot go below zero. The compiler knows
-this, and the program prints `1500`. Writing `discount(2000, 200)` is an error before the program
-ever runs.
+LEM is available for Linux. We are working on other systems.
+{ .home-small }
 
-Version 0.1 is young. The language may still change, and much is missing:
-[What LEM does not do yet](limits.md) says it plainly.
+</div>
 
-## Where to begin
+<div class="grid cards" markdown>
 
-| You want to                            | Read                            |
-| -------------------------------------- | ------------------------------- |
-| install LEM                            | [Install](install.md)           |
-| write and run your first program       | [First program](start.md)       |
-| learn the language from the beginning  | [Tour](tour/index.md)           |
-| find the functions of lists and texts  | [Standard casks](cask/index.md) |
-| read a complete program, step by step  | [Cookbook](cook/index.md)       |
-| use the command `lem`                  | [Tools](tool/index.md)          |
-| look up a word, an attribute or a flag | [Reference](ref/index.md)       |
-| know what happens to a program         | [Internals](how/stages.md)      |
+- :material-feather: **No lifetimes**
 
-If you know Rust, much will look familiar. The [FAQ](faq.md) lists the differences.
+    ---
+
+    The compiler reads what a function borrows from its body.
+
+    [:octicons-arrow-right-24: What functions return](tour/returns.md)
+
+- :material-shield-check-outline: **Rules in types**
+
+    ---
+
+    A `Percent` above 100 does not compile.
+
+    [:octicons-arrow-right-24: Refinements](tour/refine.md)
+
+- :material-timer-outline: **Quick builds**
+
+    ---
+
+    A debug build of 1000 functions takes 51 ms.
+
+    [:octicons-arrow-right-24: Measurements](tool/perf.md#measurements)
+
+</div>
+
+=== "Right"
+
+    ```rust
+    type Percent = u8 where self <= 100;
+
+    #[no_panic]
+    fn off(cents: u32, p: Percent) -> u32 {
+        (cents as u64 * (100 - p) as u64 / 100) as u32
+    }
+
+    fn main() {
+        println!(off(2000, 25)); // 1500
+    }
+    ```
+
+=== "Wrong"
+
+    ```lem
+    type Percent = u8 where self <= 100;
+
+    #[no_panic]
+    fn off(cents: u32, p: Percent) -> u32 {
+        (cents as u64 * (100 - p) as u64 / 100) as u32
+    }
+
+    fn main() {
+        println!(off(2000, 101)); // error: this value does not fit its type
+    }
+    ```
+
+</div>
