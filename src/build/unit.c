@@ -224,7 +224,8 @@ divide (nums_t *all, const inst_t *roots, uint32_t n)
     uint32_t many = options.level > l_dev ? manyfunctions : fewfunctions;
     decl_t home = 0;
 
-    if (iswhole ())
+    /* A program of a few functions is optimized best, and fastest, as one.  */
+    if (iswhole () || (options.level > l_dev && all->n <= manyfunctions / 2))
         many = 0;
 
     qsort (all->at, all->n, sizeof *all->at, compare);
