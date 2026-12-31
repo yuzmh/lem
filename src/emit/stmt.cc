@@ -196,6 +196,16 @@ gettag (emitter_t &e, type_t t, Value *at)
 
     const niche_t *s = niches.at + x->niche;
 
+    type_t as = baseof (s->as);
+
+    /* All numbers of the part are below those that it never has.  */
+    if (types.at[as].kind == t_int && !types.at[as].issigned
+        && s->first + (n - 1) > s->first
+        && s->first + (n - 1) <= (uint64_t)typemax (as))
+        within (cast<LoadInst> (is),
+                ConstantRange (APInt (types.at[as].bits, 0),
+                               APInt (types.at[as].bits, s->first + n - 1)));
+
     auto number = [&] (uint32_t v) -> Value *
     {
         return ConstantInt::get (type, itemof (x->numbers, v));

@@ -182,10 +182,21 @@ enum check
     x_checked
 };
 
+/* What the proofs know of a statement that is no check, for LLVM.  */
+enum sure
+{
+    sure_nuw = 1,  /* It fits if all are read as numbers without a sign, */
+    sure_nsw = 2,  /* or with one.  */
+    sure_same = 4, /* The highest bit of both sides is the same, */
+    sure_plus = 8, /* or that of all that it reads is 0.  */
+    sure_some = 16 /* What it reads is not zero.  */
+};
+
 struct stmt
 {
     uint8_t kind, op;
-    uint8_t why, check;
+    uint8_t why : 4, check : 4;
+    uint8_t sure; /* Bits of the enum above.  */
     uint32_t pos;
     uint32_t dst;   /* A place, or 0.  */
     uint32_t place; /* A second place, or 0.  */

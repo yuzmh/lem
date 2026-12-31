@@ -40,7 +40,9 @@ mathof (emitter_t &e, const stmt_t *s)
     auto counted = [&] (Intrinsic::ID id)
     {
         return e.b.CreateZExtOrTrunc (
-            e.b.CreateIntrinsic (id, { of }, { a, e.b.getFalse () }), to);
+            e.b.CreateIntrinsic (id, { of },
+                                 { a, e.b.getInt1 (s->sure & sure_some) }),
+            to);
     };
     auto over = [&] (Intrinsic::ID id, Intrinsic::ID withsign)
     {
@@ -96,7 +98,10 @@ mathof (emitter_t &e, const stmt_t *s)
         };
 
         return e.b.CreateTrunc (
-            e.b.CreateLShr (e.b.CreateMul (widened (a), widened (b)), bits),
+            e.b.CreateLShr (e.b.CreateNoWrapBinOp (Instruction::Mul,
+                                                   widened (a), widened (b),
+                                                   !issigned, issigned),
+                            bits),
             of);
     }
     case q_mul_sat:
@@ -143,8 +148,9 @@ mathof (emitter_t &e, const stmt_t *s)
         return two (Intrinsic::umax, Intrinsic::smax);
     case q_abs:
         if (of->isIntegerTy ())
-            return e.b.CreateIntrinsic (Intrinsic::abs, { of },
-                                        { a, e.b.getFalse () });
+            return e.b.CreateIntrinsic (
+                Intrinsic::abs, { of },
+                { a, e.b.getInt1 (s->sure & sure_nsw) });
 
         return one (Intrinsic::fabs);
     case q_sign:

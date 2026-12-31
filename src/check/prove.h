@@ -117,6 +117,9 @@ bool istrue (uint32_t e, bool truth, decider_t *decide);
 /* Return whether the sum S is one of a loop that stays from LOW to HIGH.  */
 bool istotal (const stmt_t *s, wide_t low, wide_t high);
 
+/* Note in S what is known here of the numbers that it computes with.  */
+void besure (stmt_t *s);
+
 /* Return whether Z3 proves `a op b`, now or in an earlier run.  */
 bool byz3 (uint8_t op, uint32_t a, uint32_t b);
 

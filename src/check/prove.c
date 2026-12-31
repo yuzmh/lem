@@ -220,6 +220,9 @@ walk (uint32_t b, const uint32_t *child, const uint32_t *next)
         if (s->check == x_open || s->check == x_far)
             trycheck (s);
 
+        if (options.level > l_dev)
+            besure (s);
+
         /* What is known of a division may only depend on what holds here, and
            not on what holds where it is used first.  */
         if (s->kind == s_bin && (s->op == o_div || s->op == o_rem))
@@ -254,7 +257,8 @@ prove (inst_t i)
             isneeded |= s->check == x_open || s->check == x_far;
     }
 
-    if (!isneeded)
+    /* Only the passes of LLVM ask for more.  */
+    if (!isneeded && options.level <= l_dev)
         return;
 
     uint32_t *child = zeros (m->blocks.n, sizeof *child);

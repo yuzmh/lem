@@ -108,7 +108,16 @@ integers (emitter_t &e, const stmt_t *s, type_t t, Value *a, Value *b)
     bool issigned = types.at[t].issigned, isopen = s->check == x_checked;
 
     if (s->op >= o_eq && s->op <= o_ge)
-        return e.b.CreateICmp (orders[s->op - o_eq][issigned], a, b);
+    {
+        Value *is = e.b.CreateICmp (orders[s->op - o_eq][issigned], a, b);
+
+        if (auto *x = dyn_cast<ICmpInst> (is); x && s->sure & sure_same)
+            x->setSameSign ();
+
+        return is;
+    }
+
+    bool isnuw = s->sure & sure_nuw, isnsw = s->sure & sure_nsw;
 
     /* Both come from one instruction if it was asked whether this fits.  */
     if (auto *x = dyn_cast_or_null<WithOverflowInst> (e.over);
@@ -118,7 +127,8 @@ integers (emitter_t &e, const stmt_t *s, type_t t, Value *a, Value *b)
         return e.b.CreateExtractValue (x, 0);
 
     if (s->op >= o_addw)
-        return e.b.CreateBinOp (kinds[s->op - o_addw + o_add][0], a, b);
+        return e.b.CreateNoWrapBinOp (kinds[s->op - o_addw + o_add][0], a, b,
+                                      isnuw, isnsw);
 
     if (s->op > o_mul)
     {
@@ -135,12 +145,17 @@ integers (emitter_t &e, const stmt_t *s, type_t t, Value *a, Value *b)
                    s);
         }
 
-        return e.b.CreateBinOp (kinds[s->op][issigned], a, b);
+        if (s->op == o_shl)
+            return e.b.CreateShl (a, b, "", isnuw, isnsw);
+
+        /* Without a sign, LLVM has less to do.  */
+        return e.b.CreateBinOp (
+            kinds[s->op][issigned && !(s->sure & sure_plus)], a, b);
     }
 
     if (!isopen)
-        return e.b.CreateNoWrapBinOp (kinds[s->op][0], a, b, !issigned,
-                                      issigned);
+        return e.b.CreateNoWrapBinOp (kinds[s->op][0], a, b, !issigned || isnuw,
+                                      issigned || isnsw);
 
     Value *both
         = e.b.CreateBinaryIntrinsic (checked[s->op - o_add][issigned], a, b);
@@ -175,14 +190,16 @@ convert (emitter_t &e, const stmt_t *s)
     Value *v = operand (e, s->a);
     Type *to = typeof_ (e, t);
 
+    bool isplus = s->sure & sure_plus;
+
     /* The same bytes as another number.  */
     if (s->op)
         return e.b.CreateBitCast (v, to);
 
     if (b->kind == t_float)
-        return a->kind == t_float ? e.b.CreateFPCast (v, to)
-               : a->issigned      ? e.b.CreateSIToFP (v, to)
-                                  : e.b.CreateUIToFP (v, to);
+        return a->kind == t_float       ? e.b.CreateFPCast (v, to)
+               : a->issigned && !isplus ? e.b.CreateSIToFP (v, to)
+                                        : e.b.CreateUIToFP (v, to, "", isplus);
 
     if (a->kind == t_float)
         return e.b.CreateIntrinsic (b->issigned ? Intrinsic::fptosi_sat
@@ -194,9 +211,17 @@ convert (emitter_t &e, const stmt_t *s)
         return v;
 
     if (a->kind == t_int || a->kind == t_bool)
-        return b->kind == t_ptr || b->kind == t_fn
-                   ? e.b.CreateIntToPtr (v, to)
-                   : e.b.CreateIntCast (v, to, a->issigned);
+    {
+        if (b->kind == t_ptr || b->kind == t_fn)
+            return e.b.CreateIntToPtr (v, to);
+
+        if (b->bits < a->bits)
+            return e.b.CreateTrunc (v, to, "", s->sure & sure_nuw,
+                                    s->sure & sure_nsw);
+
+        return a->issigned && !isplus ? e.b.CreateSExt (v, to)
+                                      : e.b.CreateZExt (v, to, "", isplus);
+    }
 
     if (b->kind == t_int)
         return e.b.CreatePtrToInt (v, to);
