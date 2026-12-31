@@ -64,7 +64,7 @@ owneffects (inst_t i)
                 all |= ef_all;
             else if (s->kind == s_does && s->op == q_trap)
                 all |= ef_panic;
-            else if (s->kind == s_does && s->op == q_cycles)
+            else if (s->kind == s_does && s->op >= q_cycles)
                 all |= ef_other;
             else if (s->kind == s_atomic)
                 all |= ef_write | ef_other;

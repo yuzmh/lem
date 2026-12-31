@@ -1,6 +1,6 @@
 // The functions of the compiler, at run time and while it compiles.
 
-const BITS: u32 = __clz(1u16) + __ctz(8u64) + __popcount(255i32) + __clz(0u128);
+const BITS: u32 = __clz(1u16) + __ctz(8u64) + __popcnt(255i32) + __clz(0u128);
 const SW: u32 = __bswap(0x01020304u32);
 const FL: f64 = __floor(-1.5f64);
 
@@ -11,7 +11,7 @@ fn far(x: u32) -> u32 {
 #[test]
 fn bits_are_the_same_at_run_time() {
     same!(BITS, 15 + 3 + 8 + 128);
-    same!(__clz(far(1) as u16) + __ctz(far(8) as u64) + __popcount(far(255) as i32)
+    same!(__clz(far(1) as u16) + __ctz(far(8) as u64) + __popcnt(far(255) as i32)
         + __clz(far(0) as u128), BITS);
     same!(__bswap(far(0x01020304)), SW);
     same!(SW, 0x04030201);

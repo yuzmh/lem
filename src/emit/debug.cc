@@ -229,9 +229,6 @@ newtype (debug_t &d, type_t t)
     case t_refine:
         return d.b.createTypedef (describe (d, x->of), name, file, line, scope);
 
-    case t_atomic:
-        return d.b.createTypedef (describe (d, x->of), name, file, line, scope);
-
     case t_array:
         return d.b.createArrayType (
             x->size * 8, x->align * 8, describe (d, x->of),

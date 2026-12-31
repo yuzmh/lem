@@ -652,17 +652,6 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
         const tree_t *before = N (owner);
         bool isname = before->kind == n_name;
 
-        if (!d && iscall && identof (owner) == name_atomic)
-        {
-            if (rest == name_fence)
-                return fence (list, pos);
-
-            if (rest == name_new)
-                return newatomic (
-                    list, countof (before->b) ? resolve (owner, &g->env) : want,
-                    pos);
-        }
-
         /* The type before it may leave its arguments out.  */
         if (d && D (d)->kind == n_enum && memberof (d, rest) >= 0)
             return construct (d, memberof (d, rest), list, isnamed,
@@ -759,42 +748,20 @@ callpointer (uint32_t p, type_t t, const tree_t *x, val_t *v)
         return true;
     }
 
-    /* Each access to a register of a device counts.  */
-    bool isdevice = text == name_peek || text == name_poke;
-    bool isget = (text == name_read || text == name_peek) && !count;
-    bool isset
-        = (text == name_write || text == name_poke) && count == 1 && y->ismut;
+    bool isget = text == name_read && !count;
 
-    if (!isget && !isset)
+    if (!isget && (text != name_write || count != 1 || !y->ismut))
         return false;
 
     needscap (bit (i_mem),
-              isdevice ? "using the memory of a device"
-              : isget  ? "reading through a pointer"
-                       : "writing through a pointer",
+              isget ? "reading through a pointer" : "writing through a pointer",
               x->pos);
 
-    if (isdevice
-        && (!isscalar (y->of) || isfat (y->of)
-            || T (baseof (y->of))->kind == t_ref))
-        fail (x->pos, "`%s` is for numbers and pointers", textof (text));
-
-    uint32_t at
-        = deref (isdevice ? placeof (keep (loadfrom (p, x->pos), x->pos)) : p);
-    uint32_t dst = isget ? placeof (temp (y->of, x->pos)) : 0;
+    uint32_t at = deref (p), dst = isget ? placeof (temp (y->of, x->pos)) : 0;
     val_t new = isget ? (val_t){ opnd (v_copy, at), y->of }
                       : exprto (itemof (x->c, 0), y->of);
 
-    if (isdevice)
-        add ((stmt_t){ .kind = s_atomic,
-                       .op = isget ? at_peek : at_poke,
-                       .dst = dst,
-                       .place = at,
-                       .a = isget ? 0 : new.o },
-             x->pos);
-    else
-        storeto (isget ? dst : at, new, x->pos);
-
+    storeto (isget ? dst : at, new, x->pos);
     *v = isget ? loadfrom (dst, x->pos) : (val_t){ 0, ty_unit };
 
     return true;
@@ -862,9 +829,6 @@ callmethod (node_t n, type_t want)
 
         if (t == ty_tree)
             return asktree (p, x->b, x->c, x->pos);
-
-        if (y->kind == t_atomic && callatomic (p, x->b, x->c, x->pos, &v))
-            return v;
 
         /* What native types can do.  */
         if ((y->kind == t_slice || y->kind == t_array || y->kind == t_str)

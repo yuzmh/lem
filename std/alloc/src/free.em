@@ -20,7 +20,7 @@ const MOST: usize = usize::max_value() / 4 + 1;
 const PAGE: usize = 4096;
 
 pub struct Heap<N: usize> {
-    lock: atomic<u8>,
+    lock: Atomic<u8>,
     // How many bytes of the region blocks have been made of.
     used: usize,
     // The first free block of each size, or 0. A free block begins with the next one.
@@ -39,7 +39,7 @@ const fn class(size: usize, align: usize) -> usize {
 impl Heap<N> {
     pub const fn new() -> Self {
         Self {
-            lock: atomic::new(0),
+            lock: Atomic::new(0),
             used: 0,
             lists: [0; SIZES],
             region: [0; N],
@@ -53,12 +53,12 @@ impl Heap<N> {
 
     #[when(!(arch == "thumb" && !has(v8m) || arch == "avr" || arch == "msp430"))]
     fn lock(&self) {
-        while self.lock.cas(0, 1) != 0 {}
+        while self.lock.cas(0, 1, SeqCst) != 0 {}
     }
 
     #[when(!(arch == "thumb" && !has(v8m) || arch == "avr" || arch == "msp430"))]
     fn unlock(&self) {
-        self.lock.store(0);
+        self.lock.store(0, SeqCst);
     }
 
     // These processors have no compare and swap, and one core: an interrupt must not ask for

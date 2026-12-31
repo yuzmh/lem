@@ -99,7 +99,6 @@ settled (type_t t)
     case t_ptr:
     case t_slice:
     case t_array:
-    case t_range:
         of = settled (x->of);
         x = T (t);
 
@@ -107,7 +106,6 @@ settled (type_t t)
                : x->kind == t_ref   ? typeref (of, x->ismut)
                : x->kind == t_ptr   ? typeptr (of, x->ismut)
                : x->kind == t_slice ? typeslice (of)
-               : x->kind == t_range ? typerange (of)
                                     : typearray (of, x->value);
     }
 

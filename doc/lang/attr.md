@@ -51,17 +51,18 @@ fn squares() {
 
 ## Types
 
-| Attribute            | On                | Meaning                                                                                      |
-| -------------------- | ----------------- | -------------------------------------------------------------------------------------------- |
-| `derive(A, B)`       | structs, enums    | writes an `impl` for each; see [Derives](macro.md#derives)                                   |
-| `try`                | enums             | `?` works with it; see [Errors](fn.md#errors)                                                |
-| `bare`               | enums             | its variants need no path anywhere                                                           |
-| `repr(c)`            | structs, enums    | the [layout](struct.md#layout) of C                                                          |
-| `repr(u8)` and so on | enums             | the type of the number of the variant                                                        |
-| `packed`             | structs           | no padding                                                                                   |
-| `align(n)`           | structs, `static` | begins at a multiple of `n`                                                                  |
-| `open`               | traits            | an `impl` can have other types in its functions, as [operators](struct.md#operators) do      |
-| `dyn`                | structs           | one that owns a value behind a pointer can own an [object](generic.md#objects-with-an-owner) |
+| Attribute            | On                     | Meaning                                                                                      |
+| -------------------- | ---------------------- | -------------------------------------------------------------------------------------------- |
+| `derive(A, B)`       | structs, enums         | writes an `impl` for each; see [Derives](macro.md#derives)                                   |
+| `try`                | enums                  | `?` works with it; see [Errors](fn.md#errors)                                                |
+| `bare`               | enums                  | its variants need no path anywhere                                                           |
+| `repr(c)`            | structs, enums         | the [layout](struct.md#layout) of C                                                          |
+| `repr(u8)` and so on | enums                  | the type of the number of the variant                                                        |
+| `packed`             | structs                | no padding                                                                                   |
+| `align(n)`           | structs, `static`      | begins at a multiple of `n`                                                                  |
+| `atomic`             | structs with one field | changes behind a `&`, by [atomic](atomic.md) functions only                                  |
+| `open`               | traits                 | an `impl` can have other types in its functions, as [operators](struct.md#operators) do      |
+| `dyn`                | structs                | one that owns a value behind a pointer can own an [object](generic.md#objects-with-an-owner) |
 
 [Others](core.md#a-core-of-your-own) tell the compiler what the items of `core` are for, and
 `global` names an [allocator](alloc.md#your-own-allocator).

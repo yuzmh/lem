@@ -16,8 +16,8 @@ extern "C"
 /* Features and capabilities, which are bits of one set.  */
 
 #define featurelist(x)                                                         \
-    x (f16) x (f80) x (f128) x (range) x (macro) x (float) x (generic) x (mem) \
-        x (ffi) x (asm) x (atomic)
+    x (f16) x (f80) x (f128) x (macro) x (float) x (generic) x (mem) x (ffi)   \
+        x (asm)
 
 enum feature
 {
@@ -65,10 +65,8 @@ enum kind
     t_str,
     t_dyn, /* Any type with the trait DECL<ARGS>, or like the function OF.  */
     t_tuple,
-    t_atomic,  /* An OF that several threads change.  */
     t_gen,     /* What function VALUE makes, which gives an OF.  */
     t_closure, /* ARGS has its parts, VALUE its number and OF its name.  */
-    t_range,
     t_struct,
     t_enum,
     t_refine,
@@ -198,10 +196,8 @@ type_t typeref (type_t to, bool ismut);
 type_t typeptr (type_t to, bool ismut);
 type_t typearray (type_t of, uint64_t n);
 type_t typeslice (type_t of);
-type_t typerange (type_t of);
 type_t typetuple (list_t parts);
 type_t typevalue (uint64_t value, type_t of);
-type_t typeatomic (type_t of, uint32_t pos);
 
 /* Return `gen<OF>`, that of generator number I, or 0 if any is meant.  NAME
    says all of it.  */

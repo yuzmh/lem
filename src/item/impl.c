@@ -619,7 +619,7 @@ givenby (type_t t)
 {
     const typeinfo_t *x = T (t);
 
-    if (x->kind == t_gen || x->kind == t_range)
+    if (x->kind == t_gen)
         return x->of;
 
     if (x->kind == t_ref

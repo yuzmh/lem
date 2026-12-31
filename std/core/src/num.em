@@ -72,7 +72,7 @@ impl int {
 
     // The number of bits that are one.
     pub const fn count_ones(self) -> u32 {
-        __popcount(self)
+        __popcnt(self)
     }
 
     // The zeros before the first one.

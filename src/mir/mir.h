@@ -120,7 +120,7 @@ enum stmtkind
     s_dead,    /* The end of the local in PLACE.  */
     s_tree,    /* DST = what OP makes of the trees or texts A and B.  */
     s_quote,   /* DST = a copy of the tree LIST[0] with these parts.  */
-    s_atomic,  /* DST = what was in PLACE before OP with A and B, and WHY is its
+    s_atomic,  /* DST = what was in PLACE before OP with A and B.  LIST has the
                   order.  */
     s_asm,     /* DST = a tuple of what A makes of the values in LIST */
     s_compare, /* DST = less than 0, 0, or more, as the LIST bytes behind A are
@@ -471,6 +471,7 @@ struct inst
     bool isused;   /* It runs in the program, and not only in lem.  */
     bool isshared; /* Other units call it.  */
     bool istried;  /* Only a trial wanted it so far.  */
+    uint32_t pos;  /* Where the first one that wants it is.  */
 };
 
 typedef struct inst instinfo_t;

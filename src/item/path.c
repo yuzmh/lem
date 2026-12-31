@@ -118,8 +118,7 @@ findpath (node_t n, const env_t *e, sym_t *rest, node_t *owner)
     if (!d && !before->c)
     {
         /* Names in <>, Self and native types are for the caller.  */
-        bool isname = typeby (before->a) || before->a == name_Self
-                      || before->a == name_atomic;
+        bool isname = typeby (before->a) || before->a == name_Self;
 
         each (g, e->names)
             isname |= N (g)->a == before->a;
@@ -428,29 +427,8 @@ resolvepath (node_t n, const env_t *e)
         if (text == name_Self && e->self)
             return e->self;
 
-        if (text == name_atomic)
-        {
-            if (countof (x->b) != 1)
-                fail (x->pos, "`atomic` needs a type in <>");
-
-            return typeatomic (resolve (itemof (x->b, 0), e), x->pos);
-        }
-
         if (text == name_gen && countof (x->b) == 1 && !lookup (e->mod, x->a))
             return typegen (resolve (itemof (x->b, 0), e), 0, NULL);
-
-        if (text == name_range)
-        {
-            if (countof (x->b) != 1)
-                fail (x->pos, "`range` needs a type of integers in <>");
-
-            type_t of = resolve (itemof (x->b, 0), e);
-
-            if (T (of)->kind != t_int)
-                fail (x->pos, "a range has integers");
-
-            return typerange (of);
-        }
     }
 
     sym_t rest;
@@ -691,9 +669,6 @@ const char *
 partname (type_t t, int v, uint32_t i)
 {
     const typeinfo_t *x = T (t);
-
-    if (x->kind == t_range)
-        return i ? "end" : "start";
 
     if (x->kind == t_gen)
     {

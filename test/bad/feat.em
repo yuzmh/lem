@@ -1,6 +1,6 @@
 // What a scope does not allow.
 #![forbid(ffi)]
-#![disable(range)]
+#![disable(float)]
 
 extern "C" {
     fn getpid() -> i32;
@@ -24,15 +24,15 @@ fn read_good(p: *const u8) {
     *p;
 }
 
-fn loops() {
-    for i in 0..3 {} //! `range` is not enabled here
+fn floats() {
+    let x = 1.5; //! `float` is not enabled here
 }
 
 fn wide(x: f128) {} //! `f128` is not enabled here
 
-#[enable(range)]
-fn loops_good() {
-    for i in 0..3 {}
+#[enable(float)]
+fn floats_good() {
+    let x = 1.5;
 }
 
 #[enable(ffi)] //! `ffi` is forbidden by a scope around this

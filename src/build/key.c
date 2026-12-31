@@ -308,8 +308,7 @@ keyof_ (inst_t i)
 
         eachstmt (s, b)
         {
-            keynum (k, s->kind | s->op << 8 | s->check << 16
-                           | (s->kind == s_atomic ? s->why << 24 : 0));
+            keynum (k, s->kind | s->op << 8 | s->check << 16);
 
             /* The place in the source is not in the unit of a check, but that
                of anything is in what debuggers read.  */

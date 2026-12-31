@@ -27,7 +27,7 @@ fn constants() {
 - Both need a type.
 - A `const` is copied to each place that uses it. A `static` is there once, and a reference to it is
   always valid. Use it for tables.
-- Neither can change. For memory that changes, make a `static` with an [`atomic`](atomic.md).
+- Neither can change. For memory that changes, make a `static` with an [`Atomic`](atomic.md).
 - Constants can use each other in any order, but not themselves.
 
 They can stand in a pattern, as the length of an array, and as a number in `<>`.

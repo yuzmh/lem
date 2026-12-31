@@ -1,28 +1,33 @@
 // Atomics and assembly that make no sense.
 
-static COUNT: atomic<u32> = atomic::new(0);
-const FIRST: u32 = COUNT.add(1); //! a static cannot be used while
+static COUNT: Atomic<u32> = Atomic::new(0);
+static PLAIN: u32 = 0;
 
-fn order(a: &atomic<u32>) {
-    a.load(release); //! cannot have this order
+const FIRST: u32 = {
+    #[unsafe(mem)]
+    __add_at(&PLAIN, 1, 0) //! a static cannot be used while
+};
+
+fn order(a: &Atomic<u32>) {
+    a.load(Release); //! this call breaks a condition
 }
 
-fn large(a: &atomic<u128>) {} //! an atomic is an integer of up to 64 bits
+fn large(a: &Atomic<u128>) {} //! an atomic is an integer of up to 64 bits
 
-fn flag(a: &atomic<bool>) {
-    a.add(true); //! has no function `add`
+fn flag(a: &Atomic<bool>) {
+    a.add(true, SeqCst); //! `bool` has no `__add_at`
 }
 
 #[pure] //! may change memory of others
-fn quiet(a: &atomic<u32>) -> u32 {
-    a.load()
+fn quiet(a: &Atomic<u32>) -> u32 {
+    a.load(SeqCst)
 }
 
 fn nop() {
     asm!("nop"); //! assembly needs `#[unsafe(asm)]`
 }
 
-fn copied(a: &atomic<u32>) {
+fn copied(a: &Atomic<u32>) {
     let b = *a; //! cannot be moved out
 }
 

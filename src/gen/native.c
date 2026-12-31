@@ -71,6 +71,70 @@ extent (val_t v, bool issize, uint32_t pos)
                                                 : x->align);
 }
 
+/* Return TEXT as a constant.  */
+static val_t
+texted (const char *text)
+{
+    type_t t = typeref (ty_str, false);
+    constant_t c = { .type = t, .kind = c_text, .a = symof (text) };
+
+    return (val_t){ addconst (M, c), t };
+}
+
+/* Read a T of a device at V[0], or write V[1] there.  Each access counts.  */
+static val_t
+device (bool isget, type_t t, const val_t *v, uint32_t pos)
+{
+    if (!isscalar (t) || isfat (t) || T (baseof (t))->kind == t_ref)
+        fail (pos, "`%s` is for numbers and pointers",
+              textof (D (g->called)->name));
+
+    stmt_t s = { .kind = s_atomic,
+                 .op = isget ? at_peek : at_poke,
+                 .place = deref (placeof (keep (v[0], pos))),
+                 .a = isget ? 0 : v[1].o };
+
+    if (isget)
+        return give (s, t, pos);
+
+    add (s, pos);
+
+    return (val_t){ 0, ty_unit };
+}
+
+/* Call the atomic function Q with the values V.  */
+static val_t
+atomicof (enum native q, type_t t, type_t result, const val_t *v, uint32_t pos)
+{
+    enum atom op = q == q_fence ? at_fence : (enum atom) (q - q_load);
+
+    if (op >= at_add && op <= at_max && T (t)->kind != t_int
+        && !(op >= at_and && op <= at_xor && T (t)->kind == t_bool))
+        fail (pos, "`%s` has no `%s`", typetext (t),
+              textof (D (g->called)->name));
+
+    if (op != at_fence
+        && (layout (t)->size > target.atomic || !isscalar (t) || isfat (t)))
+        fail (pos, "%s has no atomics of this type", target.name);
+
+    /* The value or both stand between the address and the order.  */
+    int n = op == at_load || op == at_fence ? 0 : op == at_cas ? 2 : 1;
+    stmt_t s
+        = { .kind = s_atomic,
+            .op = op,
+            .place = op == at_fence ? 0 : deref (placeof (keep (v[0], pos))),
+            .a = n ? v[1].o : 0,
+            .b = n == 2 ? v[2].o : 0,
+            .list = operands (v + (op == at_fence ? 0 : n + 1), 1) };
+
+    if (op != at_store && op != at_fence)
+        return give (s, result, pos);
+
+    add (s, pos);
+
+    return (val_t){ 0, ty_unit };
+}
+
 /* Return the number that the function Q makes of the values V, which are
    T.  */
 static val_t
@@ -83,7 +147,8 @@ mathof (enum native q, type_t t, type_t result, const val_t *v, uint32_t pos)
         return give (s, ty_bool, pos);
 
     /* A refinement would not hold for the result.  */
-    if (T (t)->kind != (q < q_abs ? t_int : t_float))
+    if (T (t)->kind != (q < q_abs ? t_int : t_float)
+        && !(q == q_abs && T (t)->kind == t_int))
         fail (pos, "`%s` is for %s, and not for `%s`", name,
               q < q_abs ? "integers" : "floats", typetext (t));
 
@@ -93,8 +158,12 @@ mathof (enum native q, type_t t, type_t result, const val_t *v, uint32_t pos)
                        : "this processor has no square roots; `when(root)` "
                          "asks for them");
 
-    if (q == q_bswap && T (t)->bits == 8)
+    if ((q == q_bswap && T (t)->bits == 8)
+        || (q == q_abs && T (t)->kind == t_int && !T (t)->issigned))
         return v[0];
+
+    if (q >= q_pext && q <= q_mul_high && T (t)->bits > 64)
+        fail (pos, "`%s` is for integers of up to 64 bits", name);
 
     if (q < q_add_over || q > q_mul_over)
         return give (s, result, pos);
@@ -116,6 +185,7 @@ callnative (decl_t d, type_t of, type_t result, val_t *v, uint32_t pos)
     static const val_t nothing = { 0, ty_unit };
     enum native q = (enum native)D (d)->native;
     type_t t = of ? baseof (of) : 0;
+    uint32_t line, column;
 
     needsunsafe (d, "calling", pos);
     g->called = d;
@@ -134,6 +204,28 @@ callnative (decl_t d, type_t of, type_t result, val_t *v, uint32_t pos)
 
     case q_plain:
         return number (result, plainness (of));
+
+    case q_needs_drop:
+        return number (result, layout (of)->isdrop);
+
+    case q_type_name:
+        return texted (typetext (of));
+
+    case q_type_id:
+        return number (result, (wide_t)T (of)->hash);
+
+    case q_file:
+        return texted (fileat (pos, &line, &column)->path);
+
+    case q_line:
+    case q_column:
+        fileat (pos, &line, &column);
+
+        return number (result, q == q_line ? line : column);
+
+    case q_peek:
+    case q_poke:
+        return device (q == q_peek, of, v, pos);
 
     case q_tag:
         if (T (t)->kind != t_enum)
@@ -204,12 +296,15 @@ callnative (decl_t d, type_t of, type_t result, val_t *v, uint32_t pos)
         return nothing;
 
     case q_cycles:
+    case q_caller:
+    case q_frame:
         return give ((stmt_t){ .kind = s_does, .op = q }, result, pos);
 
     case q_unreachable:
     case q_trap:
     case q_prefetch:
     case q_pause:
+    case q_break:
         addcall ((stmt_t){ .kind = q == q_unreachable ? s_none : s_does,
                            .op = q,
                            .a = q == q_prefetch ? v[0].o : 0 },
@@ -218,6 +313,9 @@ callnative (decl_t d, type_t of, type_t result, val_t *v, uint32_t pos)
         return (val_t){ 0, result };
 
     default:
+        if (q >= q_load && q <= q_fence)
+            return atomicof (q, t, result, v, pos);
+
         return mathof (q, of, result, v, pos);
     }
 }

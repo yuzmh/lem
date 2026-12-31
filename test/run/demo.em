@@ -35,7 +35,7 @@ const fn square(x: u32) -> u32 {
     x * x
 }
 
-fn sum(r: range<u32>) -> u64 {
+fn sum(r: Range<u32>) -> u64 {
     let mut acc = 0u64;
 
     for i in r {

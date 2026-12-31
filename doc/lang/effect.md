@@ -128,7 +128,7 @@ Making a pointer and moving it is safe, and only using it is not:
 | `p.at(i)`                            | the address `i` elements behind `p`                                |
 | `p.read()`                           | the value there, which is moved out. Needs `mem`.                  |
 | `p.write(x)`                         | puts `x` there, without ending what was there before. Needs `mem`. |
-| `p.peek()`, `p.poke(x)`              | the same for a device: none is left out or moved. Needs `mem`.     |
+| `__peek(p)`, `__poke(p, x)`          | the same for a device: none is left out or moved. Needs `mem`.     |
 | `*p`                                 | the place itself. Needs `mem`.                                     |
 | `__slice(p, n)`, `__slice_mut(p, n)` | a slice of `n` elements. Needs `mem`.                              |
 | `p as usize`                         | the address as a number                                            |

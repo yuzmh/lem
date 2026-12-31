@@ -107,6 +107,7 @@ foldmath (enum native q, type_t t, uwide_t a, uwide_t b)
     uint32_t bits = T (t)->bits, by = (uint32_t)(b % bits);
     uwide_t all = ~(uwide_t)0 >> (128 - bits), x = a & all, v = 0;
     bool issigned = T (t)->issigned, isover;
+    uint32_t to = 0;
     wide_t p = wrap (t, a), q_ = wrap (t, b);
 
     switch (q)
@@ -123,7 +124,7 @@ foldmath (enum native q, type_t t, uwide_t a, uwide_t b)
 
         return v;
 
-    case q_popcount:
+    case q_popcnt:
         for (; x; x &= x - 1)
             v++;
 
@@ -148,6 +149,44 @@ foldmath (enum native q, type_t t, uwide_t a, uwide_t b)
     case q_rotl:
         return wrap (t, by ? x << by | x >> (bits - by) : x);
 
+    case q_pext:
+        for (uint32_t i = 0; i < bits; i++)
+            if (b >> i & 1)
+                v |= (x >> i & 1) << to++;
+
+        return wrap (t, v);
+
+    case q_pdep:
+        for (uint32_t i = 0; i < bits; i++)
+            if (b >> i & 1)
+                v |= (x >> to++ & 1) << i;
+
+        return wrap (t, v);
+
+    case q_clmul:
+        for (uint32_t i = 0; i < bits; i++)
+            v ^= x >> i & 1 ? b << i : 0;
+
+        return wrap (t, v);
+
+    case q_mul_high:
+        return wrap (t, issigned ? (uwide_t)(p * q_ >> bits)
+                                 : (uwide_t)p * (uwide_t)q_ >> bits);
+
+    case q_shl_sat:
+        v = by ? x << by & all : x;
+
+        return b < bits
+                       && (issigned ? (wide_t)wrap (t, v) >> by == p
+                                    : v >> by == x)
+                   ? wrap (t, v)
+               : issigned && p < 0 ? (uwide_t)typemin (t)
+               : x                 ? (uwide_t)typemax (t)
+                                   : 0;
+
+    case q_abs:
+        return wrap (t, p < 0 ? -(uwide_t)p : (uwide_t)p);
+
     case q_min:
     case q_max:
         return (issigned ? p < q_ : (uwide_t)p < (uwide_t)q_) == (q == q_min)
@@ -164,15 +203,19 @@ foldmath (enum native q, type_t t, uwide_t a, uwide_t b)
 
     /* The others ask whether an operator has a result that fits.  */
     bool isadd = q == q_add_over || q == q_add_sat;
-    stmt_t s = { .op = isadd             ? o_add
-                       : q == q_mul_over ? o_mul
-                                         : o_sub,
+    stmt_t s = { .op = isadd                               ? o_add
+                       : q == q_mul_over || q == q_mul_sat ? o_mul
+                                                           : o_sub,
                  .check = x_checked };
 
     isover = !fold (&s, t, a, b, &v);
 
     if (q <= q_mul_over)
         return isover;
+
+    if (q == q_mul_sat && isover)
+        return issigned && (p < 0) != (q_ < 0) ? (uwide_t)typemin (t)
+                                               : (uwide_t)typemax (t);
 
     /* A sum is too large, or too small if B leads there.  */
     return !isover                         ? v

@@ -291,10 +291,9 @@ fill (const struct frame *f, const stmt_t *s, char *to)
     for (uint32_t i = 0; i < list[0]; i++)
         load_ (f, list[i + 1],
                to
-                   + (isfat (t)             ? target.word * i
-                      : x->kind == t_atomic ? 0
-                      : x->kind == t_array  ? i * layout (x->of)->size
-                                            : itemof (x->places, i)));
+                   + (isfat (t)            ? target.word * i
+                      : x->kind == t_array ? i * layout (x->of)->size
+                                           : itemof (x->places, i)));
 
     /* The tag may be in a field of another variant.  */
     if (all)
@@ -305,7 +304,7 @@ fill (const struct frame *f, const stmt_t *s, char *to)
 static void
 swap (const struct frame *f, const stmt_t *s, void *to)
 {
-    type_t t = T (baseof (f->m->places.at[s->place].type))->of;
+    type_t t = baseof (f->m->places.at[s->place].type);
     size_t size = layout (t)->size;
     char *at = address (f, s->place, 0);
     uwide_t old = 0, a = s->a ? integer (f, s->a) : 0, v = a;
@@ -365,7 +364,7 @@ run (const struct frame *f, const stmt_t *s)
     char *to = s->dst ? address (f, s->dst, 0) : NULL;
     type_t t = s->dst ? baseof (m->places.at[s->dst].type) : 0;
 
-    running.pos = s->pos ? s->pos : running.pos;
+    running.pos = s->pos && !f->isother ? s->pos : running.pos;
 
     switch (s->kind)
     {
@@ -528,9 +527,8 @@ run (const struct frame *f, const stmt_t *s)
         if (s->op == q_trap)
             fail (running.pos, "this is reached while the program is compiled");
 
-        if (s->op == q_cycles)
-            fail (running.pos,
-                  "there is no clock while the program is compiled");
+        if (s->op >= q_cycles)
+            fail (running.pos, "only a program that runs can do this");
         break;
 
     case s_copy:
@@ -1044,7 +1042,7 @@ call (inst_t i, void *const *args, void *result)
     const struct program *p = m->program;
     size_t used = running.used;
     struct frame f = { m, running.stack + ((running.used + 63) & ~(size_t)63),
-                       F (i)->glue != 0 };
+                       F (i)->glue != 0, F (i)->decl && !isours (F (i)->decl) };
     char *const base[2] = { f.at, p->constants };
 
     running.used = f.at - running.stack + p->frame;

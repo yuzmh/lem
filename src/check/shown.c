@@ -361,7 +361,7 @@ computed (const stmt_t *s, uint32_t l)
         if (s->op >= q_likely)
             return a;
 
-        if (s->op <= q_popcount)
+        if (s->op <= q_popcnt)
             return addexpr (h_value, 0, 0, 0, 0, T (of)->bits);
 
         if (s->op == q_min)

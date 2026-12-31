@@ -1,10 +1,10 @@
 // Atomics and assembly.
 
-static COUNT: atomic<u32> = atomic::new(0);
-static OTHER: atomic<u32> = atomic::new(0);
+static COUNT: Atomic<u32> = Atomic::new(0);
+static OTHER: Atomic<u32> = Atomic::new(0);
 
 fn next() -> u32 {
-    COUNT.add(1)
+    COUNT.add(1, SeqCst)
 }
 
 #[test]
@@ -13,51 +13,51 @@ fn counting() {
 
     next();
 
-    assert!(next() == first + 2 && COUNT.load() == first + 3);
-    assert!(OTHER.load() == 0);
+    assert!(next() == first + 2 && COUNT.load(SeqCst) == first + 3);
+    assert!(OTHER.load(SeqCst) == 0);
 }
 
 struct Lock {
-    taken: atomic<bool>,
+    taken: Atomic<bool>,
 }
 
 impl Lock {
     fn enter(&self) {
-        while self.taken.swap(true, acquire) {}
+        while self.taken.swap(true, Acquire) {}
     }
 
     fn leave(&self) {
-        self.taken.store(false, release);
+        self.taken.store(false, Release);
     }
 }
 
 static LOCK: Lock = Lock {
-    taken: atomic::new(false),
+    taken: Atomic::new(false),
 };
 
 #[test]
 fn locks() {
     LOCK.enter();
-    assert!(LOCK.taken.load());
+    assert!(LOCK.taken.load(SeqCst));
     LOCK.leave();
-    assert!(!LOCK.taken.load());
+    assert!(!LOCK.taken.load(SeqCst));
 }
 
 fn all() -> i32 {
-    let a = atomic::new(-5i32);
+    let a = Atomic::new(-5i32);
 
-    a.sub(1, relaxed);
-    a.max(3, acqrel);
-    a.min(7);
-    a.or(8);
-    a.xor(1);
-    a.and(14);
+    a.sub(1, Relaxed);
+    a.max(3, AcqRel);
+    a.min(7, SeqCst);
+    a.or(8, SeqCst);
+    a.xor(1, SeqCst);
+    a.and(14, SeqCst);
 
-    let was = a.cas(10, 20);
+    let was = a.cas(10, 20, SeqCst);
 
-    a.cas(11, 30, relaxed);
-    atomic::fence(seqcst);
-    was + a.load(acquire)
+    a.cas(11, 30, Relaxed);
+    core::atomic::fence(SeqCst);
+    was + a.load(Acquire)
 }
 
 const ALL: i32 = all();
@@ -67,9 +67,9 @@ fn every() {
     assert!(all() == 30 && ALL == 30);
 
     let mut n = 1u8;
-    let p = atomic::new(&mut n as *mut u8);
+    let p = Atomic::new(&mut n as *mut u8);
 
-    assert!(p.load() == &mut n as *mut u8);
+    assert!(p.load(SeqCst) == &mut n as *mut u8);
 }
 
 #[when(arch == "x86_64")]
@@ -132,12 +132,12 @@ fn chosen() {
 fn device(p: *mut u32) -> u32 {
     #[unsafe(mem)]
     {
-        p.poke(7);
+        __poke(p, 7);
 
-        let x = p.peek();
+        let x = __peek(p);
 
-        p.poke(x + 1);
-        p.peek()
+        __poke(p, x + 1);
+        __peek(p)
     }
 }
 

@@ -189,30 +189,30 @@ fn constants() {
 }
 
 struct Own {
-    id: &atomic<u32>,
+    id: &Atomic<u32>,
 }
 
 impl Drop for Own {
     fn drop(&mut self) {
-        self.id.add(1, relaxed);
+        self.id.add(1, Relaxed);
     }
 }
 
 #[test]
 fn drops() {
-    let n = atomic::new(0u32);
+    let n = Atomic::new(0u32);
     let mut x = Some(Own { id: &n });
 
     x = None;
-    assert!(n.load(relaxed) == 1);
+    assert!(n.load(Relaxed) == 1);
     x = Some(Own { id: &n });
     {
         let y = x;
         if let Some(z) = y {
-            assert!(z.id.load(relaxed) == 1);
+            assert!(z.id.load(Relaxed) == 1);
         }
     }
-    assert!(n.load(relaxed) == 2);
+    assert!(n.load(Relaxed) == 2);
 }
 
 #[test]

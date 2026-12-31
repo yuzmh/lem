@@ -193,17 +193,17 @@ use alloc::{list, Alloc, Libc};
 
 struct Counting {
     inner: Libc,
-    now: atomic<usize>,
+    now: Atomic<usize>,
 }
 
 impl Alloc for Counting {
     fn alloc(&self, size: usize, align: usize) -> *mut u8 {
-        self.now.add(size);
+        self.now.add(size, SeqCst);
         self.inner.alloc(size, align)
     }
 
     fn free(&self, at: *mut u8, size: usize, align: usize) {
-        self.now.sub(size);
+        self.now.sub(size, SeqCst);
         self.inner.free(at, size, align);
     }
 }
@@ -211,14 +211,14 @@ impl Alloc for Counting {
 #[global]
 static COUNTING: Counting = Counting {
     inner: Libc {},
-    now: atomic::new(0),
+    now: Atomic::new(0),
 };
 
 #[test]
 fn counted() {
     let v = list!(1u32, 2, 3);
 
-    same!(COUNTING.now.load(), 12);
+    same!(COUNTING.now.load(SeqCst), 12);
 }
 ```
 

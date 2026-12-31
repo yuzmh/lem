@@ -25,6 +25,7 @@ struct frame
     const mir_t *m;
     char *at;
     bool isglue;
+    bool isother; /* Of another cask, so errors are where it is called.  */
 };
 
 /* Return the address or length at AT, and write one there.  They have the size

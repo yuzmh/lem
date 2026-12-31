@@ -41,9 +41,7 @@ Escapes: `\n \t \r \0 \\ \" \'`, `\x41`, `\u{e9}`. Comments: `// ...` and `/* ..
 | `impl Trait`, `impl fn(T) -> U`    | a result whose type has no name   | of this type     |
 | `*const T`, `*mut T`               | a pointer                         | of a `usize`     |
 | `fn(T, U) -> V`                    | a function                        | of a `usize`     |
-| `range<T>`                         | `a..b` as a value                 | of two `T`       |
 | `gen<T>`                           | a [generator](gen.md)             | of its variables |
-| `atomic<T>`                        | an [atomic](atomic.md)            | of a `T`         |
 
 More in [Values and types](value.md).
 
@@ -122,7 +120,7 @@ names again. They do what no other function could, or what a processor does in o
 ```rust
 #[test]
 fn natives() {
-    assert!(__clz(1u32) == 31 && __ctz(8u64) == 3 && __popcount(255u8) == 8);
+    assert!(__clz(1u32) == 31 && __ctz(8u64) == 3 && __popcnt(255u8) == 8);
     assert!(__bswap(0x1234u16) == 0x3412);
 
     let (sum, over) = __add_over(250u8, 10);
@@ -132,35 +130,42 @@ fn natives() {
 }
 ```
 
-| Types and memory                     | Meaning                                                        |
-| ------------------------------------ | -------------------------------------------------------------- |
-| `__size::<T>()`, `__align::<T>()`    | the bytes of a `T`, and what its address is a multiple of      |
-| `__size_val(&x)`, `__align_val(&x)`  | the same for a value, which can be an object or a slice        |
-| `__bits::<U>(x)`                     | the bytes of a number as another one of the same size          |
-| `__tag(&x)`                          | the number of the variant that an enum has                     |
-| `__plain::<T>()`                     | 1 if equal bytes mean equal values, 2 if they order them, or 0 |
-| `__slice(p, n)`, `__slice_mut(p, n)` | a slice of `n` elements from a pointer. Needs `mem`.           |
-| `__text(bytes)`                      | a `&str` of bytes that are UTF-8. Needs `mem`.                 |
-| `__copy(from, to, n)`                | moves `n` values, and the areas can overlap. Needs `mem`.      |
-| `__fill(to, byte, n)`                | sets `n` bytes. Needs `mem`.                                   |
-| `__compare(a, b, n)`                 | the order of `n` bytes, as an `i32`. Needs `mem`.              |
-| `__drop(p)`                          | ends the value there. Needs `mem`.                             |
-| `__unset::<[u8; N]>()`               | an array of integers that nobody has set. Needs `mem`.         |
+| Types and memory                         | Meaning                                                           |
+| ---------------------------------------- | ----------------------------------------------------------------- |
+| `__size::<T>()`, `__align::<T>()`        | the bytes of a `T`, and what its address is a multiple of         |
+| `__size_val(&x)`, `__align_val(&x)`      | the same for a value, which can be an object or a slice           |
+| `__bits::<U>(x)`                         | the bytes of a number as another one of the same size             |
+| `__tag(&x)`                              | the number of the variant that an enum has                        |
+| `__type_name::<T>()`, `__type_id::<T>()` | the name of a type, and a number that no other one has            |
+| `__needs_drop::<T>()`                    | whether something happens when a `T` ends                         |
+| `__plain::<T>()`                         | 1 if equal bytes mean equal values, 2 if they order them, or 0    |
+| `__slice(p, n)`, `__slice_mut(p, n)`     | a slice of `n` elements from a pointer. Needs `mem`.              |
+| `__text(bytes)`                          | a `&str` of bytes that are UTF-8. Needs `mem`.                    |
+| `__copy(from, to, n)`                    | moves `n` values, and the areas can overlap. Needs `mem`.         |
+| `__fill(to, byte, n)`                    | sets `n` bytes. Needs `mem`.                                      |
+| `__compare(a, b, n)`                     | the order of `n` bytes, as an `i32`. Needs `mem`.                 |
+| `__peek(p)`, `__poke(p, x)`              | reads or writes a device: none is left out or moved. Needs `mem`. |
+| `__drop(p)`                              | ends the value there. Needs `mem`.                                |
+| `__unset::<[u8; N]>()`                   | an array of integers that nobody has set. Needs `mem`.            |
 
-| Integers                           | Meaning                                                    |
-| ---------------------------------- | ---------------------------------------------------------- |
-| `__clz __ctz __popcount`           | zeros at the front, zeros at the end, and ones, as a `u32` |
-| `__bswap __bitrev`                 | the bytes, or the bits, the other way round                |
-| `__rotl(x, n)`, `__rotr(x, n)`     | the bits turned around                                     |
-| `__add_over __sub_over __mul_over` | the wrapped result, and whether the true one does not fit  |
-| `__add_sat __sub_sat`              | the closest number that fits                               |
-| `__min __max`                      | the smaller and the larger one                             |
+| Integers                           | Meaning                                                      |
+| ---------------------------------- | ------------------------------------------------------------ |
+| `__clz __ctz __popcnt`             | zeros at the front, zeros at the end, and ones, as a `u32`   |
+| `__bswap __bitrev`                 | the bytes, or the bits, the other way round                  |
+| `__rotl(x, n)`, `__rotr(x, n)`     | the bits turned around                                       |
+| `__add_over __sub_over __mul_over` | the wrapped result, and whether the true one does not fit    |
+| `__add_sat __sub_sat`              | the closest number that fits                                 |
+| `__mul_sat __shl_sat`              | the same for a product, and for `<<`                         |
+| `__mul_high(a, b)`                 | the upper half of a product                                  |
+| `__pext(x, m)`, `__pdep(x, m)`     | the bits of `x` under those of `m`, together; and back again |
+| `__clmul(a, b)`                    | a product without carries, for checksums                     |
+| `__min __max`                      | the smaller and the larger one                               |
 
 | Floats                     | Meaning                                                     |
 | -------------------------- | ----------------------------------------------------------- |
 | `__floor __ceil __trunc`   | the integer below, above, and towards zero                  |
 | `__round __even`           | the closest integer, with halves away from zero, or to even |
-| `__abs(x)`, `__sign(x, s)` | without its sign, and with that of `s`                      |
+| `__abs(x)`, `__sign(x, s)` | without its sign, also for integers, and with that of `s`   |
 | `__sqrt`                   | the square root, where [`when(root)`](attr.md) holds        |
 
 | The program and the processor    | Meaning                                                    |
@@ -170,7 +175,21 @@ fn natives() {
 | `__trap()`                       | ends the program with an instruction that is none          |
 | `__prefetch(p)`                  | loads memory into the cache                                |
 | `__pause()`                      | waits for a moment in a loop that spins                    |
+| `__break()`                      | stops in a debugger                                        |
+| `__caller()`, `__frame()`        | the address this returns to, and that of its frame         |
+| `__file() __line() __column()`   | where this is in the source                                |
 | `__cycles()`                     | the counter of the processor, as a `u64`                   |
+
+| Memory that threads share                 | Meaning                                         |
+| ----------------------------------------- | ----------------------------------------------- |
+| `__load(&x, how)`                         | the value                                       |
+| `__store(&x, v, how)`                     | sets it                                         |
+| `__swap(&x, v, how)`                      | sets it, and returns the value from before      |
+| `__add_at`, also `sub and or xor min max` | the same with what it computes from both        |
+| `__cas(&x, old, new, how)`                | sets it if it is `old`, and returns what it was |
+| `__fence(how)`                            | orders all memory around it                     |
+
+These need `mem`, all but `__fence`. [`Atomic`](atomic.md) makes them safe, and says what `how` is.
 
 What a processor lacks is computed from other instructions, without a library.
 
@@ -185,17 +204,9 @@ What a processor lacks is computed from other instructions, without a library.
 | `p.at(i)`                     | the pointer `i` elements further                                      |
 | `p.read()`, `p.write(x)`      | moves out of memory, or into it. Needs `mem`.                         |
 | `g.next()`                    | the next value of a generator, an `Option`                            |
-| `atomic::fence(order)`        | orders memory; see [Atomics](atomic.md)                               |
 | `assert!(c)`                  | ends the program if `c` is false                                      |
 | `panic!()`, `panic!("why")`   | ends the program                                                      |
 | `asm!("...", ...)`            | [instructions](asm.md). Needs `asm`.                                  |
-
-| Of `atomic<T>`  |                                         |
-| --------------- | --------------------------------------- |
-| makes one       | `new`                                   |
-| reads or writes | `load store swap cas`                   |
-| computes        | `add sub and or xor min max`            |
-| orders          | `relaxed acquire release acqrel seqcst` |
 
 ## In macros
 
@@ -213,20 +224,20 @@ What a processor lacks is computed from other instructions, without a library.
 
 [Attributes](attr.md) explains each of them.
 
-| For            | Names                                                                     |
-| -------------- | ------------------------------------------------------------------------- |
-| conditions     | `pre post inv`                                                            |
-| promises       | `pure no_alloc no_panic must_use`                                         |
-| safety         | `unsafe`                                                                  |
-| features       | `enable disable forbid`                                                   |
-| choice         | `when test bench`                                                         |
-| types          | `derive try bare repr packed align open dyn`                              |
-| speed          | `inline hot cold likely unlikely vectorize unroll target`                 |
-| linking        | `expose name section weak`                                                |
-| messages       | `deprecated allow deny`                                                   |
-| standard casks | [`op drop copy gen tuple panic alloc global`](core.md#a-core-of-your-own) |
+| For            | Names                                                                           |
+| -------------- | ------------------------------------------------------------------------------- |
+| conditions     | `pre post inv`                                                                  |
+| promises       | `pure no_alloc no_panic must_use`                                               |
+| safety         | `unsafe`                                                                        |
+| features       | `enable disable forbid`                                                         |
+| choice         | `when test bench`                                                               |
+| types          | `derive try bare repr packed align open dyn`                                    |
+| speed          | `inline hot cold likely unlikely vectorize unroll target`                       |
+| linking        | `expose name section weak`                                                      |
+| messages       | `deprecated allow deny`                                                         |
+| standard casks | [`op drop copy gen range tuple panic alloc global`](core.md#a-core-of-your-own) |
 
-Features: `f16 f80 f128 float range macro generic mem ffi asm atomic`, and `unsafe` for
+Features: `f16 f80 f128 float macro generic mem ffi asm`, and `unsafe` for
 `mem ffi asm`.
 
 Names in `when`:

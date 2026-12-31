@@ -267,13 +267,6 @@ make (emitter_t &e, const stmt_t *s)
 
     Value *at = address (e, s->dst), *all = nullptr;
 
-    if (x->kind == t_atomic)
-    {
-        storeto (e, x->of, operand (e, list[1]), at);
-
-        return;
-    }
-
     if (x->kind == t_enum)
     {
         all = at;

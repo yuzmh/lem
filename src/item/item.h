@@ -100,6 +100,7 @@ enum role
     r_drop,
     r_copy,
     r_gen,   /* What `next` of a generator returns.  */
+    r_range, /* What `a..b` is as a value.  */
     r_tuple, /* A macro that makes the impls for tuples.  */
     r_panic, /* The function that ends the program.  */
     r_alloc, /* What an allocator can do, and the one of the program.  */

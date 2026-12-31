@@ -28,12 +28,12 @@ static const struct
     const char *text;
     char letter;
 } words[] = {
-    { "i8", 'a' },    { "bool", 'b' },  { "atomic", 'c' }, { "f64", 'd' },
-    { "str", 'e' },   { "f32", 'f' },   { "gen", 'g' },    { "u8", 'h' },
-    { "isize", 'i' }, { "usize", 'j' }, { "f16", 'k' },    { "i32", 'l' },
-    { "u32", 'm' },   { "i128", 'n' },  { "u128", 'o' },   { "f80", 'p' },
-    { "f128", 'q' },  { "range", 'r' }, { "i16", 's' },    { "u16", 't' },
-    { "Expr", 'v' },  { "i64", 'x' },   { "u64", 'y' },    { "never", 'z' },
+    { "i8", 'a' },    { "bool", 'b' },  { "f64", 'd' },  { "str", 'e' },
+    { "f32", 'f' },   { "gen", 'g' },   { "u8", 'h' },   { "isize", 'i' },
+    { "usize", 'j' }, { "f16", 'k' },   { "i32", 'l' },  { "u32", 'm' },
+    { "i128", 'n' },  { "u128", 'o' },  { "f80", 'p' },  { "f128", 'q' },
+    { "i16", 's' },   { "u16", 't' },   { "Expr", 'v' }, { "i64", 'x' },
+    { "u64", 'y' },   { "never", 'z' },
 };
 
 /* All other parts, the longer ones first.  */

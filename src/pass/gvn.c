@@ -17,7 +17,7 @@ struct finder
     map_t first;     /* The first one, plus 1.  */
     vec (struct made) all;
     struct setter *setters; /* Of each local, once a tag is read.  */
-    bool isnew;           /* A branch is gone.  */
+    bool isnew;             /* A branch is gone.  */
 };
 
 /* The only statement that sets a local or a part of it, or `far` for the block
@@ -247,8 +247,7 @@ findsetters (struct finder *x)
             for (int i = 0; i < 2; i++)
                 if (to[i])
                 {
-                    struct setter *y
-                        = x->setters + m->places.at[to[i]].local;
+                    struct setter *y = x->setters + m->places.at[to[i]].local;
 
                     *y = y->block ? (struct setter){ far, 0 }
                                   : (struct setter){ n, k };
@@ -282,8 +281,8 @@ tagat (struct finder *x, uint32_t place, type_t t)
             return 0;
 
         if (s->kind == s_make)
-            return addbits (
-                m, t, itemof (layout (baseof (p->type))->numbers, s->op));
+            return addbits (m, t,
+                            itemof (layout (baseof (p->type))->numbers, s->op));
 
         if (s->kind != s_use || !hasplace (s->a))
             return 0;

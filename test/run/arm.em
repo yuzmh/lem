@@ -3,13 +3,13 @@
 use alloc::box::Box;
 use alloc::vec::Vec;
 
-static DROPS: atomic<u32> = atomic::new(0);
+static DROPS: Atomic<u32> = Atomic::new(0);
 
 struct Loud(u32);
 
 impl Drop for Loud {
     fn drop(&mut self) {
-        DROPS.add(self.0);
+        DROPS.add(self.0, SeqCst);
     }
 }
 
@@ -18,7 +18,7 @@ fn eat(x: Loud) -> u32 {
 }
 
 fn drops() -> u32 {
-    DROPS.swap(0)
+    DROPS.swap(0, SeqCst)
 }
 
 enum Tree {

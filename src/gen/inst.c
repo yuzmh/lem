@@ -118,6 +118,7 @@ instof (decl_t d, type_t self, list_t args)
 
     f->state = st_bad;
     f->istried = learning && learning->isprobing;
+    f->pos = here;
 
     for (uint32_t k = 0; k < n; k++)
     {
@@ -272,22 +273,37 @@ ensure (inst_t i, uint8_t state)
     struct gen *before = g;
     uint32_t level = depth;
     uint8_t from = f->state;
+    struct wrong *outer = holder, error = { 0 };
     trap_t t;
 
     if (depth > 2000)
         fail (0, "functions need one another too deeply, up to `%s`", f->name);
+
+    /* What is wrong with a function of another cask for these types is an error
+       where somebody asks for it.  */
+    if (from == st_new && f->decl)
+        holder = isours (f->decl) ? NULL : outer ? outer : &error;
 
     if (!trapped (&t))
     {
         while (g != before)
             finish ();
 
-        if (from == st_new && f->decl)
-            tellmacro (F (i)->decl);
+        holder = outer;
+        f = F (i);
+
+        if (error.text)
+        {
+            report (f->pos, "%s", error.text);
+            note (error.pos, "in `%s`", f->name);
+        }
+
+        if (from == st_new && f->decl && !holder)
+            tellmacro (f->decl);
 
         untrap (&t);
         depth = level;
-        F (i)->state = st_bad;
+        f->state = st_bad;
         leave ();
     }
 
@@ -316,6 +332,7 @@ ensure (inst_t i, uint8_t state)
         owneffects (i);
     }
 
+    holder = outer;
     depth--;
     untrap (&t);
 }

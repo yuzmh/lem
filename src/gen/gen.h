@@ -294,18 +294,7 @@ val_t make (type_t t, uint32_t variant, const val_t *v, uint32_t count,
 void makein (uint32_t l, uint32_t variant, const val_t *v, uint32_t count,
              uint32_t pos);
 
-/* Atomics and assembly, in cpu.c.  */
-
-/* Return the order of an atomic that NAME says, or -1.  */
-int ordernamed (sym_t name);
-
-val_t fence (list_t args, uint32_t pos);
-val_t newatomic (list_t args, type_t want, uint32_t pos);
-
-/* Call the function NAME of the atomic in PLACE and set V to its result, or
-   return false if it has none.  */
-bool callatomic (uint32_t p, sym_t name, list_t args, uint32_t pos, val_t *v);
-
+/* Assembly, in cpu.c.  */
 val_t assembly (list_t args, uint32_t pos);
 
 /* Check the conditions and bounds of D, and with ISALL, the generic function D

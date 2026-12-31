@@ -113,7 +113,6 @@ type (node_t n)
         sym_t rest;
 
         if (!x->c && !isgiven (x->a, o.d) && !typeby (x->a) && x->a != name_gen
-            && x->a != name_atomic && x->a != name_range
             && !pathof (n, &o.env, &rest, NULL))
             fail (x->pos, "there is no type `%s`", textof (x->a));
         break;
@@ -273,8 +272,7 @@ path (node_t n, int count)
         const tree_t *before = N (owner);
 
         if (!d && before->kind == n_name && !before->c
-            && !isgiven (before->a, o.d) && !typeby (before->a)
-            && before->a != name_atomic)
+            && !isgiven (before->a, o.d) && !typeby (before->a))
             fail (before->pos, "there is no type `%s`", textof (before->a));
 
         /* The functions of a type come from anywhere, but variants do not.  */
@@ -421,10 +419,6 @@ visit (node_t n)
         else
             visit (x->a);
 
-        /* An order is only a name here.  */
-        if (f->kind == n_name && f->c && f->a == name_fence)
-            break;
-
         each (a, x->b)
             visit (a);
         break;
@@ -437,8 +431,7 @@ visit (node_t n)
             type (t);
 
         each (a, x->c)
-            if (N (a)->kind != n_name || ordernamed (N (a)->a) < 0)
-                visit (a);
+            visit (a);
         break;
 
     case n_field:

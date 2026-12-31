@@ -4,7 +4,7 @@ use alloc::box::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-static ENDED: atomic<u32> = atomic::new(0);
+static ENDED: Atomic<u32> = Atomic::new(0);
 
 fn adder(n: u32) -> impl fn(u32) -> u32 {
     |x| x + n
@@ -93,7 +93,7 @@ struct Log(u32);
 
 impl Drop for Log {
     fn drop(&mut self) {
-        ENDED.add(self.0, relaxed);
+        ENDED.add(self.0, Relaxed);
     }
 }
 
@@ -161,11 +161,11 @@ fn objects() {
             n += x.area();
         }
 
-        assert!(n == 16 && ENDED.load(relaxed) == 0);
+        assert!(n == 16 && ENDED.load(Relaxed) == 0);
         assert!(__size_val(&*all[1]) == 0 && __align_val(&*all[0]) == 4);
     }
 
-    assert!(ENDED.load(relaxed) == 5);
+    assert!(ENDED.load(Relaxed) == 5);
     assert!(scaled(&Dot) == 50 && scaled(&shape(3, 0)) == 30);
 }
 

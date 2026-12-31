@@ -49,13 +49,27 @@ mathof (emitter_t &e, const stmt_t *s)
         return e.b.CreateExtractValue (e.over, 1);
     };
 
+    /* The least number if V is below zero, and the most otherwise.  */
+    auto closest = [&] (Value *v) -> Value *
+    {
+        unsigned bits = of->getIntegerBitWidth ();
+
+        if (!issigned)
+            return ConstantInt::get (of, APInt::getMaxValue (bits));
+
+        return e.b.CreateSelect (
+            e.b.CreateIsNeg (v),
+            ConstantInt::get (of, APInt::getSignedMinValue (bits)),
+            ConstantInt::get (of, APInt::getSignedMaxValue (bits)));
+    };
+
     switch (s->op)
     {
     case q_clz:
         return counted (Intrinsic::ctlz);
     case q_ctz:
         return counted (Intrinsic::cttz);
-    case q_popcount:
+    case q_popcnt:
         return e.b.CreateZExtOrTrunc (one (Intrinsic::ctpop), to);
     case q_bswap:
         return one (Intrinsic::bswap);
@@ -65,6 +79,51 @@ mathof (emitter_t &e, const stmt_t *s)
         return turned (Intrinsic::fshl);
     case q_rotr:
         return turned (Intrinsic::fshr);
+    case q_pext:
+        return e.b.CreateBinaryIntrinsic (Intrinsic::pext, a, b);
+    case q_pdep:
+        return e.b.CreateBinaryIntrinsic (Intrinsic::pdep, a, b);
+    case q_clmul:
+        return e.b.CreateBinaryIntrinsic (Intrinsic::clmul, a, b);
+    case q_mul_high:
+    {
+        unsigned bits = of->getIntegerBitWidth ();
+        Type *wide = e.b.getIntNTy (2 * bits);
+        auto widened = [&] (Value *v)
+        {
+            return issigned ? e.b.CreateSExt (v, wide)
+                            : e.b.CreateZExt (v, wide);
+        };
+
+        return e.b.CreateTrunc (
+            e.b.CreateLShr (e.b.CreateMul (widened (a), widened (b)), bits),
+            of);
+    }
+    case q_mul_sat:
+    {
+        /* Not all processors have the function of LLVM for this.  */
+        Value *all = two (Intrinsic::umul_with_overflow,
+                          Intrinsic::smul_with_overflow);
+
+        return e.b.CreateSelect (e.b.CreateExtractValue (all, 1),
+                                 closest (e.b.CreateXor (a, b)),
+                                 e.b.CreateExtractValue (all, 0));
+    }
+    case q_shl_sat:
+    {
+        unsigned bits = of->getIntegerBitWidth ();
+        Value *isshort = e.b.CreateICmpULT (b, ConstantInt::get (of, bits));
+        Value *by = e.b.CreateSelect (isshort, b, ConstantInt::get (of, 0));
+        Value *all = e.b.CreateShl (a, by);
+        Value *back
+            = issigned ? e.b.CreateAShr (all, by) : e.b.CreateLShr (all, by);
+
+        /* A zero stays one, however far it goes.  */
+        return e.b.CreateSelect (
+            e.b.CreateOr (e.b.CreateAnd (isshort, e.b.CreateICmpEQ (back, a)),
+                          e.b.CreateIsNull (a)),
+            all, closest (a));
+    }
     case q_add_over:
         return over (Intrinsic::uadd_with_overflow,
                      Intrinsic::sadd_with_overflow);
@@ -83,6 +142,10 @@ mathof (emitter_t &e, const stmt_t *s)
     case q_max:
         return two (Intrinsic::umax, Intrinsic::smax);
     case q_abs:
+        if (of->isIntegerTy ())
+            return e.b.CreateIntrinsic (Intrinsic::abs, { of },
+                                        { a, e.b.getFalse () });
+
         return one (Intrinsic::fabs);
     case q_sign:
         return e.b.CreateBinaryIntrinsic (Intrinsic::copysign, a, b);
@@ -130,6 +193,24 @@ does (emitter_t &e, const stmt_t *s)
             e.b.CreateIntrinsic (Intrinsic::x86_sse2_pause, {});
         else if (target.object == EM_AARCH64)
             e.b.CreateIntrinsic (Intrinsic::aarch64_hint, { e.b.getInt32 (1) });
+        break;
+
+    case q_break:
+        e.b.CreateIntrinsic (Intrinsic::debugtrap, {});
+        break;
+
+    case q_caller:
+    case q_frame:
+        write (e, s->dst,
+               e.b.CreatePtrToInt (
+                   s->op == q_caller
+                       ? e.b.CreateIntrinsic (Intrinsic::returnaddress,
+                                              { e.b.getPtrTy () },
+                                              { e.b.getInt32 (0) })
+                       : e.b.CreateIntrinsic (Intrinsic::frameaddress,
+                                              { e.b.getPtrTy () },
+                                              { e.b.getInt32 (0) }),
+                   e.word));
         break;
 
     case q_cycles:

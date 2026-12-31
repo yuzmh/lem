@@ -13,7 +13,7 @@ The compiler knows the type of each value. It is one of these, or one that a pro
 | references              | `&T`, `&mut T`                                                        |
 | pointers                | `*const T`, `*mut T`                                                  |
 | functions               | `fn(T, U) -> V`                                                       |
-| made by LEM             | `range<T>`, `gen<T>`, `atomic<T>`                                     |
+| made by LEM             | `gen<T>`                                     |
 | nothing                 | `()`, and `never` for what does not return                            |
 
 Native types have names in lowercase. All others are written like `Point`. `usize` and `isize` are

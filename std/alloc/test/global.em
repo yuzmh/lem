@@ -4,17 +4,17 @@ use alloc::{list, Alloc, Box, Libc, String, Vec};
 
 struct Counting {
     inner: Libc,
-    now: atomic<usize>,
+    now: Atomic<usize>,
 }
 
 impl Alloc for Counting {
     fn alloc(&self, size: usize, align: usize) -> *mut u8 {
-        self.now.add(size);
+        self.now.add(size, SeqCst);
         self.inner.alloc(size, align)
     }
 
     fn free(&self, at: *mut u8, size: usize, align: usize) {
-        self.now.sub(size);
+        self.now.sub(size, SeqCst);
         self.inner.free(at, size, align);
     }
 }
@@ -22,7 +22,7 @@ impl Alloc for Counting {
 #[global]
 static COUNTING: Counting = Counting {
     inner: Libc {},
-    now: atomic::new(0),
+    now: Atomic::new(0),
 };
 
 #[test]
@@ -31,10 +31,10 @@ fn the_program_gives_the_memory() {
         let b = Box::new(1u64);
         let v = list!(1u8, 2, 3, 4, 5);
 
-        same!(COUNTING.now.load(), 13);
+        same!(COUNTING.now.load(SeqCst), 13);
     }
 
-    same!(COUNTING.now.load(), 0);
+    same!(COUNTING.now.load(SeqCst), 0);
 }
 
 #[test]
@@ -51,7 +51,7 @@ fn growing() {
         assert!(v[99] == 99 && s.len() == 100);
     }
 
-    same!(COUNTING.now.load(), 0);
+    same!(COUNTING.now.load(SeqCst), 0);
 }
 
 #[align(256)]
@@ -72,5 +72,5 @@ fn large_alignments() {
         same!(v[20].x, 19);
     }
 
-    same!(COUNTING.now.load(), 0);
+    same!(COUNTING.now.load(SeqCst), 0);
 }

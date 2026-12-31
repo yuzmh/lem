@@ -240,36 +240,11 @@ typeslice (type_t of)
 }
 
 type_t
-typerange (type_t of)
-{
-    return add ((typeinfo_t){
-        .kind = t_range, .of = kept (of), .feats = bit (i_range) });
-}
-
-type_t
 typetuple (list_t parts)
 {
     fixall (parts);
 
     return add ((typeinfo_t){ .kind = t_tuple, .args = parts });
-}
-
-type_t
-typeatomic (type_t of, uint32_t pos)
-{
-    const typeinfo_t *t = T (of);
-
-    if ((t->kind != t_int || t->bits > 64) && t->kind != t_bool
-        && (t->kind != t_ptr || isfat (of)))
-        fail (pos, "an atomic is an integer of up to 64 bits, a bool or a "
-                   "pointer");
-
-    if (layout (of)->size > target.atomic)
-        fail (pos, "%s has no atomics of %u bits", target.name,
-              (unsigned)layout (of)->size * 8);
-
-    return add (
-        (typeinfo_t){ .kind = t_atomic, .of = of, .feats = bit (i_atomic) });
 }
 
 type_t
@@ -438,8 +413,6 @@ typetext (type_t number)
         return print ("[%s; %" PRIu64 "]", typetext (t->of), t->value);
     case t_slice:
         return print ("[%s]", typetext (t->of));
-    case t_range:
-        return print ("range<%s>", typetext (t->of));
     case t_fn:
     {
         uint32_t n = countof (t->args) - 1;
@@ -450,8 +423,6 @@ typetext (type_t number)
                    : print ("fn(%s) -> %s", text,
                             typetext (itemof (t->args, n)));
     }
-    case t_atomic:
-        return print ("atomic<%s>", typetext (t->of));
     case t_dyn:
         if (t->of)
             return print ("dyn %s", typetext (t->of));

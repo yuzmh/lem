@@ -49,7 +49,7 @@ Digits of `B` and `C` are `0-9a-zA-Z`. Places count from behind `_L`, as if noth
 | `h t m y o j` | `u8 u16 u32 u64 u128 usize`                             |
 | `k f d p q`   | `f16 f32 f64 f80 f128`                                  |
 | `b e u z v`   | `bool str () never Expr`                                |
-| `c g r`       | `atomic gen range`                                      |
+| `g`           | `gen`                                      |
 | `R Q P O D`   | `&`, `&mut`, `*const`, `*mut`, `dyn`                    |
 | `I S T K F`   | `<`, `[`, `(`, `{`, `fn(`                               |
 | `_ N Y M G U` | `, `, `::`, `->`, `/`, `of`, `as`                       |

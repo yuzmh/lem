@@ -3,17 +3,19 @@
 A _feature_ is a part of the language that a scope can turn on or off. This keeps code for a small
 processor free of floats, or a cask free of unsafe code.
 
-| Feature              | What needs it                      | At first |
-| -------------------- | ---------------------------------- | -------- |
-| `f16`, `f80`, `f128` | these types                        | off      |
-| `float`              | all floats                         | on       |
-| `range`              | `for` over numbers, and `range<T>` | on       |
-| `generic`            | functions with `<>`                | on       |
-| `macro`              | calls of macros                    | on       |
+| Feature              | What needs it       | At first |
+| -------------------- | ------------------- | -------- |
+| `f16`, `f80`, `f128` | these types         | off      |
+| `float`              | all floats          | on       |
+| `generic`            | functions with `<>` | on       |
+| `macro`              | calls of macros     | on       |
 
-| `atomic` | `atomic<T>`            | on  |
-| -------- | ---------------------- | --- |
-| `unsafe` | a name for these three | on  |
+| Capability | What needs it            | At first |
+| ---------- | ------------------------ | -------- |
+| `mem`      | reading through pointers | on       |
+| `ffi`      | calls of functions of C  | on       |
+| `asm`      | assembly                 | on       |
+| `unsafe`   | a name for these three   | on       |
 
 Three attributes change them:
 

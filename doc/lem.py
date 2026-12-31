@@ -18,7 +18,7 @@ KEYWORDS = """as break const continue dyn else enum extern fn for gen if impl in
     while yield""".split()
 
 NATIVE = """bool u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize f16 f32 f64 f80
-    f128 str never range atomic""".split()
+    f128 str never""".split()
 
 
 class LemLexer(RegexLexer):

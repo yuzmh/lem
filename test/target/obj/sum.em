@@ -16,7 +16,9 @@ fn sum(n: u32, p: &Pair) -> u64 {
 #[expose]
 pub fn bits(x: u32, y: u64) -> u64 {
     let (sum, over) = __mul_over(x, 7);
-    let all = __clz(x) + __ctz(y) + __popcount(y) + __rotl(__bswap(x), 5);
+    let odd = __pext(y, 99) ^ __pdep(y, 99) ^ __clmul(y, y) ^ __mul_high(y, y);
+    let most = __mul_sat(x, x) ^ __shl_sat(x, x) ^ __pext(x, 99);
+    let all = odd as u32 ^ most ^ __clz(x) + __ctz(y) + __popcnt(y) + __rotl(__bswap(x), 5);
 
     __bitrev(y) ^ __add_sat(y, 9) ^ (all as u64 & 1) ^ if over { 1 } else { sum as u64 }
 }

@@ -283,8 +283,6 @@ element (uint32_t place, node_t n, uint32_t pos)
     if (N (n)->kind == n_range)
     {
         /* A part of it, which is another slice.  */
-        needs (g->env.feats, bit (i_range), N (n)->pos);
-
         if (N (n)->op)
             fail (N (n)->pos, "a slice ends before its last index; use `..`");
 
@@ -369,13 +367,6 @@ fieldof (uint32_t place, sym_t name, uint32_t pos)
 
         if (i >= 0 && i < (int)countof (x->args))
             return stepto (place, p_field, i, itemof (x->args, i));
-    }
-    else if (x->kind == t_range)
-    {
-        i = name == name_start ? 0 : name == name_end ? 1 : -1;
-
-        if (i >= 0)
-            return stepto (place, p_field, i, x->of);
     }
 
     uint32_t inner = through (place, pos);

@@ -21,7 +21,8 @@ The first version.
 - `(a, b) = (b, a)`, `Point { x: 1, ..p }`, `let t = page.title;`, labels for loops and blocks, and
   `+%=`, `-%=` and `*%=`, which wrap.
 - [Generators](doc/lang/gen.md) with `gen<T>`, `yield` and `yield each`. Tasks are made of them.
-- `atomic<T>` with all orders, `asm!`, and `peek` and `poke` for the memory of a device.
+- `Atomic<T>` with all orders and `Range<T>`, both structs of `core`; `asm!`, and `__peek` and
+  `__poke` for the memory of a device.
 - [Functions of the compiler](doc/lang/ref.md#functions-of-the-compiler), such as `__clz`, `__size` and
   `__sqrt`, which are there without a cask.
 - [Macros](doc/lang/macro.md) for expressions, items, attributes and derives, in one system.

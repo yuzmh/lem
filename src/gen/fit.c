@@ -78,9 +78,6 @@ infer (node_t n, type_t t, decl_t d, uint32_t *args)
         if (countof (x->b) && countof (x->b) == countof (y->args))
             each (a, x->b)
                 infer (a, itemof (y->args, i_a), d, args);
-        else if (countof (x->b) == 1
-                 && (y->kind == t_range || y->kind == t_atomic))
-            infer (itemof (x->b, 0), y->of, d, args);
 
         break;
     }

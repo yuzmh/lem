@@ -661,8 +661,6 @@ bounds (node_t n, type_t of, val_t v[2])
 {
     const tree_t *x = N (n);
 
-    needs (g->env.feats, bit (i_range), x->pos);
-
     /* In `0..n`, the end tells the type.  */
     if (!of && isopen (x->a) && !isopen (x->b))
     {
@@ -704,19 +702,6 @@ forloop (node_t n)
 
     uint32_t p = place (x->b);
     type_t t = baseof (placetype (p));
-
-    if (T (t)->kind == t_range)
-    {
-        val_t low = hold (
-            loadfrom (stepto (again (p), p_field, 0, T (t)->of), pos), pos);
-        val_t high
-            = hold (loadfrom (stepto (p, p_field, 1, T (t)->of), pos), pos);
-
-        count (n, low, high, false, 0, false);
-        quit (pos);
-
-        return done;
-    }
 
     uint8_t kind = T (t)->kind == t_ref ? T (T (t)->of)->kind : 0;
 

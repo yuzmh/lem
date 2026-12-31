@@ -153,6 +153,7 @@ static const struct
     uint8_t least, most; /* How many arguments it has.  */
 } known[] = {
     [name_align] = { w_struct | w_static, 1, 1 },
+    [name_atomic] = { w_struct, 0, 0 },
     [name_alloc] = { w_other, 0, 0 },
     [name_allow] = { w_scope, 1, 9 },
     [name_bare] = { w_enum, 0, 0 },
@@ -185,6 +186,7 @@ static const struct
     [name_post] = { w_fn, 1, 99 },
     [name_pre] = { w_fn, 1, 99 },
     [name_pure] = { w_fn, 0, 0 },
+    [name_range] = { w_struct, 0, 0 },
     [name_rem] = { w_fn, 0, 0 },
     [name_repr] = { w_type, 1, 1 },
     [name_section] = { w_fn | w_static, 1, 1 },

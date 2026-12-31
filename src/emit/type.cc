@@ -81,7 +81,7 @@ collect (emitter_t &e, type_t t, uint64_t at, bool issure, parts_t &all)
         return true;
     }
 
-    if (x->kind == t_atomic || x->kind == t_refine)
+    if (x->kind == t_refine)
         return collect (e, x->of, at, issure, all);
 
     if (x->kind == t_array)

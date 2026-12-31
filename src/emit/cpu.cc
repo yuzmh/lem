@@ -7,27 +7,36 @@
 
 #include "emit/emit.h"
 
-/* Return the order of S.  */
+/* Return the order of S, the last value in its list.  One that is only known
+   when the program runs, or that a load or a store cannot have, becomes the
+   order that promises the most.  */
 static AtomicOrdering
-orderof (const stmt_t *s)
+orderof (emitter_t &e, const stmt_t *s)
 {
     static const AtomicOrdering all[]
         = { AtomicOrdering::Monotonic, AtomicOrdering::Acquire,
             AtomicOrdering::Release, AtomicOrdering::AcquireRelease,
             AtomicOrdering::SequentiallyConsistent };
+    auto *known
+        = dyn_cast<ConstantInt> (operand (e, e.mir->lists.at[s->list + 1]));
+    uint64_t order = known ? known->getZExtValue () : (uint64_t)or_seqcst;
 
-    return all[s->why];
+    if (order > or_seqcst
+        || (s->op == at_load && (order == or_release || order == or_acqrel))
+        || (s->op == at_store && (order == or_acquire || order == or_acqrel))
+        || (s->op == at_fence && order == or_relaxed))
+        order = or_seqcst;
+
+    return all[order];
 }
 
 void
 atomic (emitter_t &e, const stmt_t *s)
 {
     const mir_t *m = e.mir;
-    AtomicOrdering order = orderof (s);
-
     if (s->op == at_fence)
     {
-        e.b.CreateFence (order);
+        e.b.CreateFence (orderof (e, s));
         return;
     }
 
@@ -45,8 +54,7 @@ atomic (emitter_t &e, const stmt_t *s)
         return;
     }
 
-    t = types.at[t].of;
-
+    AtomicOrdering order = orderof (e, s);
     const typeinfo_t *x = layout (t);
     bool isbool = x->kind == t_bool;
     Type *type = isbool ? e.b.getInt8Ty () : typeof_ (e, t);

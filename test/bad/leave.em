@@ -101,5 +101,5 @@ fn fills() {
 fn __clz() {} //! `__clz` is a function of the compiler
 
 fn atoms() {
-    let x = atomic::new(1u32, 2u32); //! `atomic::new` has one parameter
+    let x = Atomic::new(1u32, 2u32); //! `new` has 1 parameters
 }

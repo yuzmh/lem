@@ -483,7 +483,9 @@ value (node_t n, type_t want)
 
     case n_range:
     {
-        type_t of = want && T (want)->kind == t_range ? T (want)->of : 0;
+        decl_t d = needrole (r_range, pos);
+        type_t of
+            = want && T (want)->decl == d ? itemof (T (want)->args, 0) : 0;
 
         if (x->op)
             fail (pos, "`..=` only is for loops and patterns");
@@ -492,7 +494,8 @@ value (node_t n, type_t want)
 
         bounds (n, of, v);
 
-        return make (typerange (v[0].t), 0, v, 2, pos);
+        return make (typenamed (t_struct, d, listof (&v[0].t, 1)), 0, v, 2,
+                     pos);
     }
 
     case n_tuple:

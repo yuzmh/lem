@@ -176,9 +176,13 @@ sparein (type_t t, uint64_t need, niche_t *s, uint64_t *at)
         return x->value && sparein (x->of, need, s, at);
 
     case t_struct:
+        /* Another thread may change it at any time.  */
+        if (attrof (D (x->decl)->attrs, name_atomic))
+            return false;
+
+        /* Fall through.  */
     case t_tuple:
     case t_closure:
-    case t_range:
         each (f, x->fields)
             if (sparein (f, need, s, at))
             {
@@ -346,7 +350,6 @@ turn (type_t t, char *at)
         return;
 
     case t_refine:
-    case t_atomic:
         turn (x->of, at);
         return;
 
@@ -423,6 +426,27 @@ haspointerat (type_t t, uint64_t at)
     return false;
 }
 
+/* Fail unless the only field of T is what a processor changes at once.  */
+static void
+checkatomic (typeinfo_t *t)
+{
+    type_t of = countof (t->fields) == 1 ? itemof (t->fields, 0) : 0;
+    const typeinfo_t *x = T (baseof (of));
+
+    if ((x->kind != t_int || x->bits > 64) && x->kind != t_bool
+        && (x->kind != t_ptr || isfat (of)))
+        fail (0, "an atomic is an integer of up to 64 bits, a bool or a "
+                 "pointer");
+
+    if (t->size > target.atomic)
+        fail (0, "%s has no atomics of %u bits", target.name,
+              (unsigned)t->size * 8);
+
+    t->align = (uint32_t)t->size;
+    t->iscopy = false;
+    t->hasatomic = true;
+}
+
 /* Set the layout of the struct or enum T.  */
 static void
 arrangenamed (typeinfo_t *t, type_t number)
@@ -436,7 +460,12 @@ arrangenamed (typeinfo_t *t, type_t number)
     t->ispacked = attrof (attrs, name_packed) != 0;
 
     if (t->kind == t_struct)
+    {
         arrange (t, parts, isasked (t, name_repr, name_c));
+
+        if (attrof (attrs, name_atomic))
+            checkatomic (t);
+    }
     else
     {
         uint32_t n = countof (parts), offsets[n + 1];
@@ -734,12 +763,6 @@ makelayout (type_t number)
         t->haslink = true;
         break;
 
-    case t_atomic:
-        t->size = t->align = layout (t->of)->size;
-        t->iscopy = false;
-        t->hasatomic = true;
-        break;
-
     case t_dyn:
         t->iscopy = false;
         t->isdrop = true;
@@ -791,14 +814,6 @@ makelayout (type_t number)
         arrange (t, fields, false);
         t->isdrop = gens.at[t->value].isdrop;
         t->iscopy = false;
-        break;
-    }
-
-    case t_range:
-    {
-        uint32_t ends[] = { t->of, t->of };
-
-        arrange (t, listof (ends, 2), true);
         break;
     }
 
