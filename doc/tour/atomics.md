@@ -117,6 +117,35 @@ LEM does not make threads. Take them from C, such as `pthread_create`, and give 
 pointers. The compiler cannot see what such a thread borrows, so keeping the memory alive is your
 duty.
 
+What it can check is a type. One that other threads can have has the trait `Send`, by itself if all
+that is in it does. Raw pointers and objects do not have it, and atomics always do. Ask for it with
+a bound:
+
+```rust
+fn start<F: fn() + Send>(f: F) {
+    f();
+}
+
+#[test]
+fn started() {
+    let x = 3;
+
+    start(|| assert!(x == 3));
+}
+```
+
+For a type with a pointer, an `impl` promises that other threads can have it, as long as they can
+have what is in its `<>`. A `static` is there for all threads, so its type needs `Send` too.
+
+```rust
+struct List<T> {
+    first: *mut T,
+}
+
+#[unsafe(mem)]
+impl Send for List<T> {}
+```
+
 Some 32-bit processors, such as RISC-V, only change 32 bits at once, and the compiler says so.
 
 ## Your own atomic type

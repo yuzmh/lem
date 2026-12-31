@@ -257,6 +257,23 @@ headnames (node_t n, decl_t d, decl_t mod, uint32_t *many)
     return listof (names, count);
 }
 
+/* Fail unless an impl that promises that other threads can have what the type D
+   has may stand at POS, with the attribute CAP and FEATS.  */
+static void
+promise (decl_t d, node_t cap, feats_t feats, uint32_t pos)
+{
+    uint32_t set = cap ? featset (cap) : 0;
+
+    if (!d)
+        fail (pos, "only a struct or an enum needs a promise for threads");
+
+    if (!(set & bit (i_mem)))
+        fail (pos, "nothing checks this promise, so it needs "
+                   "`#[unsafe(mem)]`");
+
+    needs (feats, set, pos);
+}
+
 void
 addimpl (decl_t mod, node_t n)
 {
@@ -296,6 +313,7 @@ addimpl (decl_t mod, node_t n)
     decl_t own = adddecl (mod, n, 0);
     feats_t feats = scoped (D (mod)->feats, N (n)->attrs);
     uint32_t key = many ? many : typekey (native, d);
+    node_t cap = attrof (N (n)->attrs, name_unsafe);
     bool ischoice = false;
 
     each (g, generics)
@@ -310,6 +328,9 @@ addimpl (decl_t mod, node_t n)
 
         if (trait == roleof (r_drop) && !d)
             fail (pos, "only a struct or an enum has something to clean up");
+
+        if (trait == roleof (r_send))
+            promise (d, cap, feats, pos);
 
         if (trait == roleof (r_drop) && ischoice)
             fail (pos, "`drop` is for all types in <>");
@@ -343,6 +364,9 @@ addimpl (decl_t mod, node_t n)
         if (!isnear && !many && !(isbase && iscore (trait)))
             fail (pos, "an impl is in the module of the type or the trait");
     }
+
+    if (cap && (!trait || trait != roleof (r_send)))
+        fail (N (cap)->pos, "`unsafe` has no meaning here");
 
     if (!trait
         && (d ? D (d)->mod != mod && !(isbase && iscore (d))
@@ -615,9 +639,77 @@ holds (decl_t d, type_t t)
     return true;
 }
 
+/* Return whether an impl promises that other threads can have a T.  */
+static bool
+promised (type_t t)
+{
+    decl_t d = mapget (&impls, both (roleof (r_send), typekey (t, 0)));
+
+    for (d = fitting (d, t); d; d = nextfor (d, t))
+        if (holds (d, t))
+            return true;
+
+    return false;
+}
+
+/* Do what `unsent` does, but for the types that are in SEEN.  */
+static type_t
+findunsent (type_t t, nums_t *seen)
+{
+    if (T (t)->kind == t_value)
+        return 0;
+
+    const typeinfo_t *x = layout (t);
+
+    for (uint32_t i = 0; i < seen->n; i++)
+        if (seen->at[i] == t)
+            return 0;
+
+    push (seen, t);
+
+    if (x->kind == t_dyn)
+        return x->decl && inherits (x->decl, x->args, roleof (r_send), 0, t)
+                   ? 0
+                   : t;
+
+    if (x->kind == t_ptr)
+        return t;
+
+    if (x->kind == t_ref || x->kind == t_slice || x->kind == t_array
+        || x->kind == t_refine)
+        return findunsent (x->of, seen);
+
+    if (x->decl && attrof (D (x->decl)->attrs, name_atomic))
+        return 0;
+
+    each (p, x->decl && promised (t) ? x->args : x->fields)
+    {
+        type_t bad = findunsent (p, seen);
+
+        if (bad)
+            return bad;
+    }
+
+    return 0;
+}
+
+type_t
+unsent (type_t t)
+{
+    nums_t seen = { 0 };
+    type_t bad = findunsent (t, &seen);
+
+    vecdrop (&seen);
+
+    return bad;
+}
+
 bool
 implements (type_t t, decl_t trait, list_t args)
 {
+    if (trait == roleof (r_send))
+        return !unsent (t);
+
     needtuple (t);
 
     uint32_t key = typekey (t, 0);

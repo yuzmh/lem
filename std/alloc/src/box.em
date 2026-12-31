@@ -8,6 +8,10 @@ pub struct Box<T> {
     at: *mut T,
 }
 
+// Its memory belongs to nobody else, and changes only through `&mut`.
+#[unsafe(mem)]
+impl Send for Box<T> {}
+
 impl Box<T> {
     pub fn new(x: T) -> Self {
         let at = heap::get::<T>(1);

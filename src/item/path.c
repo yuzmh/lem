@@ -274,6 +274,19 @@ boundargs (node_t b, decl_t trait, const env_t *e)
 }
 
 const char *
+notsent (type_t t)
+{
+    type_t bad = unsent (t);
+
+    return !bad ? NULL
+           : bad == t
+               ? print ("other threads cannot have a `%s`", typetext (t))
+               : print ("other threads cannot have a `%s`, because of the "
+                        "`%s` in it",
+                        typetext (t), typetext (bad));
+}
+
+const char *
 misfit (type_t t, node_t b, const env_t *e)
 {
     const tree_t *x = N (b);
@@ -303,6 +316,9 @@ misfit (type_t t, node_t b, const env_t *e)
         return layout (t)->iscopy
                    ? NULL
                    : print ("`%s` is not %s", typetext (t), declpath (trait));
+
+    if (trait == roleof (r_send))
+        return notsent (t);
 
     list_t args = boundargs (b, trait, e);
 

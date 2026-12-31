@@ -6,6 +6,12 @@ use derive::names;
 #[copy]
 pub trait Copy {}
 
+// What other threads can have, and see through a reference. A type has it if all its parts have it.
+// Raw pointers and objects do not, so what has one needs an impl: it promises that this is right if
+// the types in its `<>` have it too.
+#[send]
+pub trait Send {}
+
 pub trait Clone {
     fn clone(&self) -> Self;
 }

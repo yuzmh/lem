@@ -10,6 +10,10 @@ pub struct Deque<T> {
     len: usize,
 }
 
+// Its memory belongs to nobody else, and changes only through `&mut`.
+#[unsafe(mem)]
+impl Send for Deque<T> {}
+
 impl Deque<T> {
     // An empty queue, which needs no memory yet.
     pub const fn new() -> Self {

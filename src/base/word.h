@@ -38,7 +38,7 @@
     x (_) x (always) x (any) x (assert) x (C) x (c) x (clobber) x (each)       \
     x (end) x (error) x (given) x (ident) x (in) x (inout) x (int) x (list)    \
     x (main) x (memory) x (never) x (new) x (number) x (out) x (quote)         \
-    x (result) x (scalar) x (gen) x (Self) x (self) x (start) x (unused)       \
+    x (result) x (scalar) x (gen) x (send) x (Self) x (self) x (start) x (unused)       \
     x (usize) x (value) x (when) x (range)                                     \
     /* The keys of cask.lem, and what `when` can ask for.  */                  \
     x (cask) x (casks) x (work) x (build) x (feat) x (dep) x (profile)         \

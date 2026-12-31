@@ -5,7 +5,7 @@
 
 pub use atomic::{Atomic, Sync};
 pub use check::{matches, todo};
-pub use clone::{Clone, Copy, Default};
+pub use clone::{Clone, Copy, Default, Send};
 pub use cmp::{Equal, Order, Ordering};
 pub use fmt::{write, writeln, Debug, Write};
 pub use hash::Hash;

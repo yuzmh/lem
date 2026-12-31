@@ -124,6 +124,7 @@ enum role
     r_from, /* What `?` makes of an error of another type.  */
     r_drop,
     r_copy,
+    r_send,  /* What another thread can have.  */
     r_range, /* What `a..b` is as a value.  */
     r_tuple, /* A macro that makes the impls for tuples.  */
     r_panic, /* The function that ends the program.  */
@@ -315,6 +316,14 @@ void checkargs (decl_t d, list_t args, uint32_t pos);
 
 /* Return whether T is a function that can stand for AS, a type fn(...).  */
 bool iscallable (type_t t, type_t as);
+
+/* Return the first type in T that no other thread can have, or 0.  A type is
+   fine if all that is in it is, or if an impl promises that it is with all
+   types in its <>.  Pointers and objects are not, but atomics are.  */
+type_t unsent (type_t t);
+
+/* Return why no other thread can have a T, or NULL if one can.  */
+const char *notsent (type_t t);
 
 /* Return whether T has an impl of TRAIT with the arguments ARGS, or with any if
    this is 0.  */

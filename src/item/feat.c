@@ -141,6 +141,7 @@ enum
     w_if = 128,
     w_loop = 256,
     w_expr = 512,
+    w_impl = 1024,
     w_type = w_struct | w_enum,
     w_item = w_fn | w_type | w_static | w_block | w_other,
     w_code = w_if | w_loop | w_expr,
@@ -195,7 +196,8 @@ static const struct
     [name_tuple] = { w_fn, 0, 0 },
     [name_unlikely] = { w_if, 0, 0 },
     [name_unroll] = { w_loop, 1, 1 },
-    [name_unsafe] = { w_fn | w_code, 1, 3 },
+    [name_send] = { w_other, 0, 0 },
+    [name_unsafe] = { w_fn | w_code | w_impl, 1, 3 },
     [name_vectorize] = { w_loop, 0, 1 },
     [name_weak] = { w_fn | w_static, 0, 0 },
 };
@@ -231,9 +233,10 @@ whereof (node_t n)
     case n_type:
     case n_const:
     case n_use:
-    case n_impl:
     case n_extern:
         return w_other;
+    case n_impl:
+        return w_other | w_impl;
     case n_if:
         return w_if;
     case n_while:

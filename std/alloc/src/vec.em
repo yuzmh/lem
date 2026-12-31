@@ -10,6 +10,10 @@ pub struct Vec<T> {
     cap: usize,
 }
 
+// Its memory belongs to nobody else, and changes only through `&mut`.
+#[unsafe(mem)]
+impl Send for Vec<T> {}
+
 impl Vec<T> {
     // An empty list, which needs no memory yet.
     pub const fn new() -> Self {
@@ -278,6 +282,10 @@ pub struct Each<T> {
     next: usize,
     end: usize,
 }
+
+// Its memory belongs to nobody else, and changes only through `&mut`.
+#[unsafe(mem)]
+impl Send for Each<T> {}
 
 impl Iter<T> for Each<T> {
     fn next(&mut self) -> Option<T> {

@@ -11,6 +11,10 @@ pub struct Map<K, V> {
     len: usize,
 }
 
+// Its memory belongs to nobody else, and changes only through `&mut`.
+#[unsafe(mem)]
+impl Send for Map<K, V> {}
+
 #[inline]
 const fn marked(hash: u64) -> u32 {
     hash as u32 | 0x80000000

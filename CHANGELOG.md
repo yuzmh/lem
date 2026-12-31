@@ -11,6 +11,7 @@
   through `&mut g`. A trait with `op` can have functions with a body besides its own one.
 - `&` of a macro, a block, an `if` or a `match` can become a reference to a part, as in
   `f(&text!("a"))` for a `&str`.
+- The trait `Send` tells what other threads can have. Each `static` has to have it.
 - `enable` and the like on an `impl` or an `extern` block count for what is in it, and those of a
   trait no longer count for its impls.
 - A pattern `Name::word { x }` for a struct `Name` is an error.

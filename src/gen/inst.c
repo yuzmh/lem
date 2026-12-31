@@ -488,6 +488,14 @@ valueof (decl_t d)
     if (t->isdrop || b->kind == t_ptr || b->kind == t_tree)
         fail (x->pos, "a `%s` cannot be a constant", typetext (i->type));
 
+    /* All threads see the same one.  */
+    const char *why = x->kind == n_static && !x->op && roleof (r_send)
+                          ? notsent (i->type)
+                          : NULL;
+
+    if (why)
+        fail (x->pos, "%s", why);
+
     i->blob = blobof (x->c, i->type, &e);
 
     node_t align = attrof (i->attrs, name_align);
