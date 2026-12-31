@@ -136,8 +136,9 @@ inits (bool ispattern, bool *open)
         /* Fields that a macro made.  */
         if (isspliced (s) && p.now.kind != k_colon)
         {
-            push (&p.stack,
-                  addnode (n_splice, 0, pos, s & ~(1u << 31), 0, 0, 0));
+            if (!isoff)
+                push (&p.stack,
+                      addnode (n_splice, 0, pos, s & ~(1u << 31), 0, 0, 0));
 
             if (!accept (k_comma))
                 break;

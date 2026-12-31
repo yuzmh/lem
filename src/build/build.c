@@ -107,6 +107,10 @@ build (const inst_t *roots, uint32_t n, const char *path,
 
     divide (&all, roots, n);
 
+    /* The linker has nothing to add to a unit that knows all.  */
+    if (w.jobs.n == 1)
+        options.lto = lto_none;
+
     for (uint32_t i = 0; i < all.n; i++)
         keyof_ (all.at[i]);
 
@@ -128,6 +132,7 @@ build (const inst_t *roots, uint32_t n, const char *path,
         struct job *j = w.jobs.at + i;
 
         j->key = stamp;
+        keynum (&j->key, options.lto);
         keynum (&j->key, halt ? F (halt)->effects & ef_panic ? 2 : 1 : 0);
         j->u = (unit_t){ .own = j->own.at,
                          .nown = j->own.n,

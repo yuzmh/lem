@@ -54,6 +54,8 @@ optimization_ (LTO) then looks across them:
 | `-l thin` | units take what they need from each other, still at the same time       |
 | `-l full` | all units become one. The most thorough, and the slowest.               |
 
+A program that is small enough for one part needs none, so LEM leaves it out there.
+
 LTO is a part of LEM and LLVM, and needs no other linker. It works across casks, but not into
 libraries of C.
 
