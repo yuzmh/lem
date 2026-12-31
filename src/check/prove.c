@@ -137,10 +137,10 @@ trycheck (stmt_t *s)
     if (s->kind == s_check)
     {
         e = exprof (s->a);
-        good = istrue (e, true);
+        good = istrue (e, true, holds);
         v.steps = mosttries;
         isbad = !good && s->why != y_assert && s->why != y_panic
-                && istrue (e, false);
+                && istrue (e, false, holds);
     }
     else if (s->kind == s_bound)
     {
@@ -167,7 +167,7 @@ trycheck (stmt_t *s)
         proofs.byrange++;
     else if (isbad && isown (s, 0))
         fail (s->pos, "%s", reasonof (v.m, s));
-    else if (isasking && e && asked (e, true))
+    else if (isasking && e && istrue (e, true, byz3))
     {
         proofs.byz3++;
         good = true;
@@ -269,14 +269,12 @@ walk (uint32_t b, const uint32_t *child, const uint32_t *next)
         if (s->check == x_open || s->check == x_far)
             trycheck (s);
 
-        /* What is read from memory is only known here.  */
-        if (isreading && s->dst && setof (v.m->places.at[s->dst].local) == s)
-            localof (v.m->places.at[s->dst].local);
-
-        /* What is known of a division is kept, so it may only depend on what
-           holds here, and not on what holds where it is used first.  */
-        if (s->kind == s_bin && s->dst && (s->op == o_div || s->op == o_rem)
-            && setof (v.m->places.at[s->dst].local) == s)
+        /* What is read from memory is only known here.  What is known of a
+           division is kept, so it may only depend on what holds here, and not
+           on what holds where it is used first.  */
+        if ((isreading
+             || (s->kind == s_bin && (s->op == o_div || s->op == o_rem)))
+            && s->dst && setof (v.m->places.at[s->dst].local) == s)
             localof (v.m->places.at[s->dst].local);
 
         /* Whoever gets behind a check knows that it held.  */

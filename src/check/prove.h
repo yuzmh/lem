@@ -137,16 +137,16 @@ bool below (uint32_t a, uint32_t b, wide_t k, int depth);
 /* Return whether `a op b` holds here.  */
 bool holds (uint8_t op, uint32_t a, uint32_t b);
 
-/* Return whether the condition E holds here.  */
-bool istrue (uint32_t e, bool truth);
+/* What decides a comparison: HOLDS, or BYZ3.  */
+typedef bool decider_t (uint8_t op, uint32_t a, uint32_t b);
+
+/* Return whether the condition E is TRUTH here, as DECIDE finds.  */
+bool istrue (uint32_t e, bool truth, decider_t *decide);
 
 /* Return whether the sum S is one of a loop that stays from LOW to HIGH.  */
 bool istotal (const stmt_t *s, wide_t low, wide_t high);
 
 /* Return whether Z3 proves `a op b`, now or in an earlier run.  */
 bool byz3 (uint8_t op, uint32_t a, uint32_t b);
-
-/* Return whether Z3 proves that E is TRUTH.  */
-bool asked (uint32_t e, bool truth);
 
 #endif /* LEM_PROVE_H */

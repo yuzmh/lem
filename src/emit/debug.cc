@@ -155,13 +155,12 @@ variants (debug_t &d, DICompositeType *to, type_t t)
      */
     auto value = [&] (uint32_t v) -> Constant *
     {
-        if (s && v == s->big)
-            return nullptr;
+        uint64_t is;
 
-        uint64_t is = s ? s->first + v - (v > s->big) : itemof (x->numbers, v);
-
-        return ConstantInt::get (to->getContext (),
-                                 APInt (bits, is, false, true));
+        return tagfor (t, v, &is)
+                   ? ConstantInt::get (to->getContext (),
+                                       APInt (bits, is, false, true))
+                   : nullptr;
     };
 
     SmallVector<Metadata *> all;

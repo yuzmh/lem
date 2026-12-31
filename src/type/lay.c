@@ -297,23 +297,24 @@ readtag (type_t t, const char *from)
     return itemof (x->numbers, v);
 }
 
+bool
+tagfor (type_t t, uint32_t v, uint64_t *is)
+{
+    const typeinfo_t *x = T (t);
+    const niche_t *s = niches.at + x->niche;
+
+    *is = x->niche ? s->first + v - (v > s->big) : itemof (x->numbers, v);
+
+    return !x->niche || v != s->big;
+}
+
 void
 writetag (type_t t, uint32_t v, char *to)
 {
-    const typeinfo_t *x = T (t);
-    uint64_t is = itemof (x->numbers, v);
+    uint64_t is;
 
-    if (x->niche)
-    {
-        const niche_t *s = niches.at + x->niche;
-
-        if (v == s->big)
-            return;
-
-        is = s->first + v - (v > s->big);
-    }
-
-    memcpy (to + x->tagat, &is, tagsize (t));
+    if (tagfor (t, v, &is))
+        memcpy (to + T (t)->tagat, &is, tagsize (t));
 }
 
 void

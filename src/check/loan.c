@@ -127,7 +127,9 @@ loansof (const struct borrower *o, const uint64_t *set, uint32_t place,
         proj_t x = m->projs.at[p->first + i];
         const typeinfo_t *y = T (baseof (t));
 
-        if (x.kind == p_deref && y->kind == t_ref)
+        if (x.kind == p_deref && y->kind == t_ptr)
+            put1 (to, 0);
+        else if (x.kind == p_deref)
         {
             /* A new reference also borrows from each &mut on the way, but
                behind a shared one, only this counts.  */
@@ -139,9 +141,6 @@ loansof (const struct borrower *o, const uint64_t *set, uint32_t place,
 
         t = steptype (t, x);
     }
-
-    if (isbehind (m, place, 0, false))
-        put1 (to, 0);
 
     if (!row)
         return;

@@ -29,7 +29,7 @@ fn once6<T>(x: T) -> Option<T> {
 }
 
 fn once7<T>(x: Pair2<T>) -> T {
-    let Pair2 { a, c } = x; //! there is no field `c`
+    let Pair2 { a, c } = x; //! `Pair2` has no field `c`
     a
 }
 

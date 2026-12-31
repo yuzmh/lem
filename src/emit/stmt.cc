@@ -160,21 +160,12 @@ rawtag (emitter_t &e, type_t t, Value *at, uint64_t v, bool isset)
 static void
 settag (emitter_t &e, type_t t, uint32_t v, Value *at)
 {
-    const typeinfo_t *x = layout (t);
-    uint64_t number = itemof (x->numbers, v);
+    uint64_t is;
 
-    if (x->niche)
-    {
-        const niche_t *s = niches.at + x->niche;
+    layout (t);
 
-        /* Its own field says it.  */
-        if (v == s->big)
-            return;
-
-        number = s->first + v - (v > s->big);
-    }
-
-    rawtag (e, t, at, number, true);
+    if (tagfor (t, v, &is))
+        rawtag (e, t, at, is, true);
 }
 
 /* Return the number of the variant of the T at AT.  */

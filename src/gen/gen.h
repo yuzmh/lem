@@ -532,4 +532,40 @@ bool iscertain (node_t n, type_t t);
 /* Return the value of the match N.  */
 val_t match (node_t n, type_t want);
 
+/* The names in <> of a call, in fit.c.  */
+
+/* Return the type of the tree N, or 0 if F does not know enough.  */
+type_t typeof_ (node_t n, struct fit *f);
+
+/* Set the arguments in <> that the program wrote.  */
+void explicit (struct fit * f, list_t from, uint32_t first, uint32_t pos);
+
+/* Set what the type WANT of the result N tells.  If this owns an object, the
+   function makes an owner of a value, which then becomes one.  */
+void inferwant (struct fit *f, node_t n, type_t want);
+
+/* Return whether something in the type of the value N of F, whose function has
+   the result RESULT, follows later.  Then set TO to a value for a trial.  */
+bool islater (struct fit *f, node_t n, node_t result, uint32_t pos, val_t *to);
+
+/* Compute COUNT values for the trees of types TYPES, and write them to TO.
+   Numbers without a type wait for the others.  */
+void fitall (struct fit *f, const node_t *types_, const node_t *values,
+             uint32_t count, val_t *to);
+
+/* Values that are called, in fun.c.  */
+
+/* Return whether a T can be called like the type AS.  */
+bool iscallable (type_t t, type_t as);
+
+/* Return whether calls of the closure T change or end it.  */
+bool changes (type_t t);
+
+/* Set V to the values of ARGS, whose types are TYPES.  */
+void passall (list_t args, const type_t *types_, val_t *v);
+
+/* Call what S says with V, where RESULT is the type of the result.  */
+val_t indirect (opnd_t what, bool isobject, val_t *v, uint32_t count,
+                type_t result, uint32_t pos);
+
 #endif /* LEM_GEN_H */

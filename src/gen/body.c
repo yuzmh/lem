@@ -165,6 +165,20 @@ makeglue (inst_t i)
     finish ();
 }
 
+/* Add the parameters of the declared function to it.  */
+static void
+addparams (void)
+{
+    const instinfo_t *f = F (g->inst);
+
+    each (p, N (D (f->decl)->node)->c)
+    {
+        uint32_t l = addlocal (M, itemof (f->params, i_p), N (p)->a, pos_ (p));
+
+        M->locals.at[l].isparam = true;
+    }
+}
+
 /* Make the function I, which puts its parameters into a new generator.  */
 static void
 start (inst_t i)
@@ -172,19 +186,13 @@ start (inst_t i)
     instinfo_t *f = F (i);
     decl_t d = f->decl;
     const tree_t *x = N (D (d)->node);
-    env_t e = envof (d, f->self, f->args);
-    begin (i, e, f->result);
 
     /* The body has the same numbers for the parameters.  */
+    begin (i, envof (d, f->self, f->args), f->result);
+    addparams ();
+
     list_t types_ = layout (f->result)->fields;
     const uint32_t *fields = gens.at[f->maker].fields;
-
-    each (p, x->c)
-    {
-        uint32_t l = addlocal (M, itemof (f->params, i_p), N (p)->a, pos_ (p));
-
-        M->locals.at[l].isparam = true;
-    }
 
     storeto (stepto (placeof (0), p_field, 0, itemof (types_, 0)),
              number (itemof (types_, 0), 0), x->pos);
@@ -331,15 +339,13 @@ declared (inst_t i)
     node_t body = itemof (x->d, 1);
 
     begin (i, e, f->result);
+    addparams ();
 
     each (p, x->c)
     {
-        uint32_t l = addlocal (M, itemof (f->params, i_p), N (p)->a, pos_ (p));
-
-        M->locals.at[l].isparam = true;
-        M->locals.at[l].ismut = N (p)->op;
-        push (&g->owned, l);
-        bindname (N (p)->a, N (p)->mark, l);
+        M->locals.at[i_p + 1].ismut = N (p)->op;
+        push (&g->owned, i_p + 1);
+        bindname (N (p)->a, N (p)->mark, i_p + 1);
     }
 
     /* What callers have made sure of.  */

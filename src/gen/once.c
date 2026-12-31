@@ -333,12 +333,31 @@ path (node_t n, int count)
               textof (D (d)->name), countof (f->c), count);
 }
 
+/* Check the names in X, an object or a pattern with fields of a struct or of a
+   variant.  */
+static void
+parts (const tree_t *x)
+{
+    if (N (x->a)->kind != n_name || isgiven (N (x->a)->a, o.d))
+        return;
+
+    sym_t rest = 0;
+    decl_t d = pathof (x->a, &o.env, &rest, NULL);
+
+    if (!d && !rest)
+        fail (x->pos, "there is no type `%s`", textof (N (x->a)->a));
+
+    each (i, x->b)
+        if (d && !rest && D (d)->kind == n_struct && N (i)->a
+            && memberof (d, N (i)->a) < 0)
+            fail (N (i)->pos, "`%s` has no field `%s`", declpath (d),
+                  textof (N (i)->a));
+}
+
 /* Bind the names of the pattern N, for values of the type AS.  */
 static void
 pattern (node_t n, struct seen as)
 {
-    sym_t rest;
-
     if (!n)
         return;
 
@@ -358,22 +377,11 @@ pattern (node_t n, struct seen as)
         break;
 
     case n_fields:
-    {
-        decl_t d = 0;
-
-        if (N (x->a)->kind == n_name && !isgiven (N (x->a)->a, o.d))
-            d = pathof (x->a, &o.env, &rest, NULL);
+        parts (x);
 
         each (f, x->b)
-        {
-            if (d && !rest && D (d)->kind == n_struct
-                && memberof (d, N (f)->a) < 0)
-                fail (N (f)->pos, "there is no field `%s`", textof (N (f)->a));
-
             pattern (N (f)->b, (struct seen){ 0, 0 });
-        }
         break;
-    }
 
     case n_tuple:
     case n_array:
@@ -436,30 +444,6 @@ macrocall (const tree_t *x)
             visit (a);
         else
             maybe (a);
-}
-
-/* Check the object with the parts LIST: a struct, or a variant of an enum.  */
-static void
-object (const tree_t *x)
-{
-    sym_t rest = 0;
-    decl_t d = 0;
-
-    if (N (x->a)->kind == n_name && !isgiven (N (x->a)->a, o.d))
-        d = pathof (x->a, &o.env, &rest, NULL);
-
-    each (i, x->b)
-    {
-        if (d && !rest && D (d)->kind == n_struct && N (i)->a
-            && memberof (d, N (i)->a) < 0)
-            fail (N (i)->pos, "`%s` has no field `%s`", declpath (d),
-                  textof (N (i)->a));
-
-        visit (N (i)->b);
-    }
-
-    if (N (x->a)->kind == n_name && !d && !rest && !isgiven (N (x->a)->a, o.d))
-        fail (x->pos, "there is no type `%s`", textof (N (x->a)->a));
 }
 
 /* Check the tree N.  Names that it binds stay until its owner ends.  */
@@ -547,7 +531,10 @@ visit (node_t n)
     }
 
     case n_new:
-        object (x);
+        parts (x);
+
+        each (i, x->b)
+            visit (N (i)->b);
         break;
 
     case n_tuple:

@@ -345,25 +345,3 @@ byz3 (uint8_t op, uint32_t a, uint32_t b)
 
     return (*at & 3) == 2;
 }
-
-/* Return whether Z3 proves that E is TRUTH.  */
-bool
-asked (uint32_t e, bool truth)
-{
-    struct shown x = v.all.at[e];
-
-    if (x.shape == h_not)
-        return asked (x.a, !truth);
-
-    if (x.shape == h_bin && (x.op == o_and || x.op == o_or))
-        return (x.op == o_and) == truth
-                   ? asked (x.a, truth) && asked (x.b, truth)
-                   : asked (x.a, truth) || asked (x.b, truth);
-
-    if (x.shape != h_bin || x.op < o_eq || x.op > o_le)
-        return false;
-
-    struct fact f = told (&x, truth);
-
-    return byz3 (f.op, f.a, f.b);
-}

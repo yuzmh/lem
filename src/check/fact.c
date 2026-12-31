@@ -285,9 +285,8 @@ holds (uint8_t op, uint32_t a, uint32_t b)
     return below (a, b, 1, 3) || below (b, a, 1, 3);
 }
 
-/* Return whether the condition E holds here.  */
 bool
-istrue (uint32_t e, bool truth)
+istrue (uint32_t e, bool truth, decider_t *decide)
 {
     struct shown x = v.all.at[e];
 
@@ -298,18 +297,23 @@ istrue (uint32_t e, bool truth)
         return x.low == truth;
 
     if (x.shape == h_not)
-        return istrue (x.a, !truth);
+        return istrue (x.a, !truth, decide);
 
     if (x.shape == h_bin && (x.op == o_and || x.op == o_or))
-        return (x.op == o_and) == truth
-                   ? istrue (x.a, truth) && istrue (x.b, truth)
-                   : istrue (x.a, truth) || istrue (x.b, truth);
+    {
+        bool isfirst = istrue (x.a, truth, decide);
+
+        /* Either both have to be so, or one is enough.  */
+        return isfirst == ((x.op == o_and) == truth)
+                   ? istrue (x.b, truth, decide)
+                   : isfirst;
+    }
 
     if (x.shape == h_bin && x.op >= o_eq && x.op <= o_le)
     {
         struct fact f = told (&x, truth);
 
-        return holds (f.op, f.a, f.b);
+        return decide (f.op, f.a, f.b);
     }
 
     wide_t r[2];
