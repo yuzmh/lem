@@ -628,6 +628,10 @@ stepat (const mir_t *m, uint32_t place, struct pace *x)
 /* Return the function D for these types, with known parameters.  */
 inst_t instof (decl_t d, type_t self, list_t args);
 
+/* Return whether references in the result of I are only in values whose type is
+   in its <>, as the T in `Option<T>`.  Then they are none to its own memory. */
+bool onlygiven (inst_t i);
+
 /* Return the function that drops T.  It gets a pointer.  */
 inst_t glueof (type_t t);
 

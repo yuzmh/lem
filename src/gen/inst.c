@@ -279,6 +279,36 @@ instof (decl_t d, type_t self, list_t args)
     return i;
 }
 
+bool
+onlygiven (inst_t i)
+{
+    const instinfo_t *f = F (i);
+    node_t result = f->decl ? itemof (N (D (f->decl)->node)->d, 0) : 0;
+
+    if (!result || N (result)->kind == n_some)
+        return false;
+
+    /* So it has no reference either if what is in <> had none.  */
+    uint32_t n = countof (f->args), args[n + 1];
+
+    each (a, f->args)
+        args[i_a] = T (a)->kind != t_value && borrowing (a) ? ty_u8 : a;
+
+    env_t e = envof (f->decl, f->self, listof (args, n));
+    bool wastrial = istrial, isgood = false;
+    trap_t t;
+
+    istrial = true;
+
+    if (trapped (&t))
+        isgood = !borrowing (resolve (result, &e));
+
+    untrap (&t);
+    istrial = wastrial;
+
+    return isgood;
+}
+
 inst_t
 nextof (type_t t)
 {

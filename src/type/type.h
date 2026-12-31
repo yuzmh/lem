@@ -252,6 +252,9 @@ void limitsof (type_t t, wide_t *low, wide_t *high);
 /* Return whether a T can have references in it, or behind pointers in it.  */
 bool borrowing (type_t t);
 
+/* Return whether whoever has a T can store a value that borrows behind it.  */
+bool canstore (type_t t);
+
 /* Return whether something that a T refers to can have references in it.  */
 bool borrowsdeep (type_t t);
 

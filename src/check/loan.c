@@ -155,19 +155,6 @@ summaryof (inst_t f)
     return F (f)->state == st_work ? NULL : F (f);
 }
 
-/* Return whether a function can store a value that borrows behind a T.  */
-static bool
-isstore (type_t t)
-{
-    const typeinfo_t *x = T (baseof (t));
-
-    if (x->kind == t_ref)
-        return x->ismut ? borrowing (x->of) : isstore (x->of);
-
-    /* Something inside may be such a reference.  */
-    return x->kind != t_ptr && borrowing (t);
-}
-
 /* Add the loans NEW to all that the loans ROW are for.  */
 static void
 spread (const struct borrower *o, uint64_t *set, const uint64_t *row,
@@ -332,7 +319,7 @@ followcall (const struct borrower *o, uint64_t *set, const stmt_t *s,
         opnd_t v = list[to + 1];
 
         if (!hasplace (v)
-            || (!f && !isstore (o->m->places.at[indexof (v)].type)))
+            || (!f && !canstore (o->m->places.at[indexof (v)].type)))
             continue;
 
         uint64_t row[w], got[w], self = UINT64_C (1) << to;
@@ -675,17 +662,22 @@ checkloans (struct checking *c, stmt_t *s)
         accesses (c, s->dst, w_write, false);
 }
 
-/* Add the parameters that the loans ROW come from to TO.  */
+/* Add the parameters that the loans ROW come from to TO.  With ISGIVEN they are
+   those of values that a parameter has, and no new ones of what has them.  */
 static void
-sources (const struct borrower *o, const uint64_t *row, uint64_t to[2])
+sources (const struct borrower *o, const uint64_t *row, bool isgiven,
+         uint64_t to[2])
 {
     for (uint32_t i = 1; i <= o->nparams; i++)
     {
         /* Memory behind a pointer may belong to any parameter.  */
-        if (has (row, whole (i)) || (has (row, 0) && o->holder[i]))
+        bool isany = has (row, 0) && o->holder[i];
+        bool isinner = isgiven && T (o->m->locals.at[i].type)->kind == t_ref;
+
+        if (has (row, whole (i)) || (isany && !isinner))
             to[0] |= UINT64_C (1) << (i - 1);
 
-        if (has (row, inner (o, i)))
+        if (has (row, inner (o, i)) || (isany && isinner))
             to[1] |= UINT64_C (1) << (i - 1);
     }
 }
@@ -867,7 +859,11 @@ check (struct borrower *o, inst_t inst)
             continue;
 
         if (o->holder[0])
-            sources (o, heldby (set, o, o->holder[0] - 1), lends);
+        {
+            const uint64_t *got = heldby (set, o, o->holder[0] - 1);
+
+            sources (o, got, has (got, 0) && onlygiven (inst), lends);
+        }
 
         for (uint32_t i = 1; i <= o->nparams; i++)
         {
@@ -876,7 +872,7 @@ check (struct borrower *o, inst_t inst)
             if (!o->memory[i])
                 continue;
 
-            sources (o, heldby (set, o, o->memory[i] - 1), from);
+            sources (o, heldby (set, o, o->memory[i] - 1), false, from);
 
             if (from[0] || from[1])
                 merge (&stores, i - 1, from);
@@ -899,7 +895,7 @@ number (struct borrower *o)
     o->memory = zeros (o->nparams + 1, sizeof *o->memory);
 
     for (uint32_t i = 1; i <= o->nparams; i++)
-        if (isstore (m->locals.at[i].type))
+        if (canstore (m->locals.at[i].type))
         {
             o->memory[i] = ++o->nholders;
             o->isstoring = true;

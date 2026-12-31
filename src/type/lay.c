@@ -588,6 +588,31 @@ borrowing (type_t t)
 }
 
 bool
+canstore (type_t t)
+{
+    nums_t all = { 0 };
+    bool is = false;
+
+    /* Whoever has only a pointer looks after it.  */
+    if (T (baseof (t))->kind != t_ptr && borrowing (t))
+        collect (t, true, &all);
+
+    for (uint32_t i = 0; i < all.n && !is; i++)
+    {
+        const typeinfo_t *x = T (all.at[i]);
+
+        /* What a raw pointer leads to can change behind a `&`, too.  */
+        is = x->kind == t_dyn || (x->hasatomic && borrowing (all.at[i]))
+             || ((x->kind == t_ptr || (x->kind == t_ref && x->ismut))
+                 && borrowing (x->of));
+    }
+
+    vecdrop (&all);
+
+    return is;
+}
+
+bool
 borrowsdeep (type_t t)
 {
     nums_t all = { 0 };
