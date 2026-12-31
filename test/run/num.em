@@ -87,6 +87,19 @@ fn constant() {
     assert!(THIRD == 1.0 / x);
 }
 
+// A literal has all the digits of its type, whatever the compiler was built with.
+#[test]
+fn digits() {
+    let ten: f128 = 10.0;
+    let tenth: f128 = 0.1;
+    let large: f128 = 1e30;
+
+    assert!(tenth == 1.0 / ten);
+    assert!(large == ten * ten * ten * ten * ten * ten * ten * ten * ten * ten * ten * ten * ten
+        * ten * ten * ten * ten * ten * ten * ten * ten * ten * ten * ten * ten * ten * ten * ten
+        * ten * ten);
+}
+
 #[test]
 fn wraps() {
     let mut a = 250u8;
