@@ -1,0 +1,4 @@
+# Sines, logarithms and powers, by the library for C.
+[cask]
+name = math
+version = 0.1.0

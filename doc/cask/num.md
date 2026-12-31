@@ -68,6 +68,6 @@ fn floats() {
 ```
 
 `TINY` is the smallest number with all digits, `EPS` the gap between 1 and the next number.
-There are no `sin` or `log`; take them from C.
+`sin`, `ln` and others are in the cask [`math`](math.md).
 
 Next: [Slices](slices.md).
