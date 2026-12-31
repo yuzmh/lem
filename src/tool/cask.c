@@ -376,7 +376,7 @@ begin (const char *folder, const cask_t *w)
     *p = (cask_t){ .folder = folder,
                    .version = "0.0.0",
                    .level = -1,
-                   .feats = { f_default, 0 } };
+                   .feats.on = f_default };
     memcpy (p->profiles, plain, sizeof p->profiles);
 
     if (!w)

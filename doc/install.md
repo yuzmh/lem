@@ -35,7 +35,7 @@ cmake --preset release -DCMAKE_PREFIX_PATH="$(brew --prefix llvm);$(brew --prefi
 On Windows, install [MSYS2](https://www.msys2.org), open its UCRT64 shell and install:
 
 ```sh
-pacman -S --needed mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,re2c,llvm,lld,z3,libgit2,python}
+pacman -S --needed mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,llvm,lld,z3,libgit2,python} re2c
 ```
 
 Programs are linked with the libraries of this toolchain. `lem` looks for them where the variable

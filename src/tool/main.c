@@ -651,7 +651,11 @@ main (int argc, char **argv)
         return makesmall (), 0;
 
     if (args.command == c_clean)
-        return !removeall (outside) | !removeall (hidden);
+    {
+        bool isgone = removeall (outside);
+
+        return !removeall (hidden) || !isgone;
+    }
 
     if ((!args.file || args.command == c_add) && !here)
         die ("there is no cask.lem; `lem new .` makes one");

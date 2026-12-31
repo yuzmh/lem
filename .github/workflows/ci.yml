@@ -115,9 +115,8 @@ jobs:
           msystem: UCRT64
           update: true
           pacboy: >-
-            toolchain:p cmake:p ninja:p re2c:p llvm:p lld:p z3:p libgit2:p
-            python:p
-          install: git
+            toolchain:p cmake:p ninja:p llvm:p lld:p z3:p libgit2:p python:p
+          install: git re2c
       - name: Check that MSYS2 has LLVM 23
         run: |
           have=$(llvm-config --version)

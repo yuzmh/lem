@@ -57,6 +57,7 @@ if(LEM_EMIT)
 endif()
 
 find_path(LEM_Z3_INCLUDE z3.h REQUIRED)
+find_path(LEM_GIT_INCLUDE git2.h REQUIRED)
 find_program(LEM_RE2C re2c REQUIRED)
 
 # Only its header is needed to build.  Without the library, a program that needs
@@ -114,7 +115,7 @@ endif()
 add_executable(lem ${LEM_SOURCES} "${CMAKE_CURRENT_BINARY_DIR}/lex.c"
                "${CMAKE_CURRENT_BINARY_DIR}/stamp.h")
 target_include_directories(lem PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}
-                           ${LEM_Z3_INCLUDE})
+                           ${LEM_Z3_INCLUDE} ${LEM_GIT_INCLUDE})
 target_compile_definitions(lem PRIVATE _GNU_SOURCE
                            LEM_VERSION="${PROJECT_VERSION}"
                            LEM_LLVM="${LEM_LLVM_FILE}"
