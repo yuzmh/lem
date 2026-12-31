@@ -54,8 +54,7 @@ leavescopes (uint32_t depth, uint32_t pos)
     {
         uint32_t l = g->owned.at[i];
         const local_t *x = M->locals.at + l;
-        bool isdrop = x->type && !x->isapart
-                      && (T (x->type)->state == 3 || layout (x->type)->isdrop);
+        bool isdrop = x->type && !x->isapart && layout (x->type)->isdrop;
         bool isborrowed = x->isborrowed;
 
         if (isdrop)

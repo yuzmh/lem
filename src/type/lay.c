@@ -641,13 +641,6 @@ layout (type_t number)
     if (t->state == 2)
         return t;
 
-    if (t->kind == t_later)
-        fail (0, "nothing tells yet what `%s` is; write the type at its `let`",
-              typetext (number));
-
-    if (t->state == 3)
-        fail (0, "nothing tells the types of the parameters of this closure");
-
     if (t->state == 1 && t->kind == t_gen)
         fail (N (D (F (gens.at[t->value].make)->decl)->node)->pos,
               "a generator cannot contain itself");

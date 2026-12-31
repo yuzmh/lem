@@ -5,9 +5,9 @@ fn unknown() {
 }
 
 fn length() {
-    let v = Vec::new();
+    let v = Vec::new(); //! nothing tells what `T` is
 
-    v.len(); //! nothing tells yet what `alloc::vec::Vec<_>` is
+    v.len();
 }
 
 fn other() {
@@ -24,31 +24,18 @@ fn enums() {
     o = Some(2u32); //! expected `u8`, but this is `u32`
 }
 
-fn loops() {
-    let v = Vec::new();
-
-    for x in &v {} //! nothing tells yet what `alloc::vec::Vec<_>` is
-}
-
 fn matches() {
-    let o = None;
+    let o = None; //! nothing tells what `T` is; write it as `Option::<...>`
 
-    match o { //! nothing tells yet what `core::option::Option<_>` is
+    match o {
         Some(x) => {}
         None => {}
     }
 }
 
 fn wrong() {
-    let v = Vec::new();
-    let x: u32 = v; //! expected `u32`, but this is `alloc::vec::Vec<_>`
-}
-
-fn closures() {
-    let v = Vec::new();
-    let f = || v.len(); //! nothing tells yet what `alloc::vec::Vec<_>` is
-
-    f();
+    let v = Vec::new(); //! nothing tells what `T` is
+    let x: u32 = v;
 }
 
 fn moved() -> Vec<u8> {
@@ -63,4 +50,16 @@ fn fixed() {
     let v = Vec::new();
 
     v.push(1u8); //! `v` is not `mut`
+}
+
+// A mistake that has nothing to do with it is told once.
+fn beside() {
+    let mut v = Vec::new();
+    let x: u8 = true; //! expected `u8`, but this is `bool`
+
+    v.push(1u8);
+}
+
+fn closure() {
+    let f = |x| x; //! nothing tells the types of the parameters of this closure
 }

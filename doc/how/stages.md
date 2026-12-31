@@ -53,6 +53,11 @@ between them. In MIR, all is simple:
 - `for`, `match`, `?` and `&&` are blocks and jumps.
 - `sum += a[i]` has two checks as statements of their own, for the index and for the overflow.
 
+Where a value says too little for a type, as `Vec::new()` does, the walk begins again as a trial. It
+leaves out what fails, keeps no code, and only learns types from the rest. Then comes the real walk,
+which knows them. So only such functions take longer, and the walk itself needs no second way to
+find types.
+
 Attributes with `when` are looked at before that, so what they leave out never gets here. A generic
 function goes through this once for its definition, as far as its types are known, and again for
 each set of types.

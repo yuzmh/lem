@@ -61,15 +61,7 @@ let (node_t n)
         return;
     }
 
-    /* A call like `Vec::new ()` may leave its type to a later use.  */
-    uint8_t kind = N (x->c)->kind;
-
-    g->canwait = !t && y->kind == n_bind && !g->mode
-                 && (kind == n_call || kind == n_name);
-
     val_t v = t ? exprto (x->c, t) : expr (x->c, 0);
-
-    g->canwait = false;
 
     if (v.t == ty_never)
         v = (val_t){ 0, t ? t : ty_unit };
@@ -117,8 +109,7 @@ with (node_t n, type_t want, uint32_t *isplace)
     feats_t feats = g->env.feats;
     val_t v = { 0, ty_unit };
 
-    /* A statement is around the expression.  */
-    checkattrs (x->a, N (x->b)->kind == n_do ? N (x->b)->a : x->b);
+    checkattrs (x->a, x->b);
 
     each (a, x->a)
     {
@@ -198,12 +189,38 @@ isused (node_t n, type_t t)
 }
 
 val_t
+statement (node_t n)
+{
+    val_t v = { 0, ty_unit };
+
+    if (N (n)->kind == n_let)
+        let (n);
+    else if (isletting (n))
+        expr (n, 0);
+    else
+    {
+        /* All values that it makes and nobody has end behind it.  */
+        enter ();
+        g->called = 0;
+        v = expr (n, 0);
+        isused (n, v.t);
+
+        if (v.o && kindof (v.o) == v_move)
+            keep (v, pos_ (n));
+
+        quit (pos_ (n));
+    }
+
+    return v;
+}
+
+val_t
 block (node_t n, type_t want)
 {
     const tree_t *x = N (n);
     feats_t feats = g->env.feats;
     decl_t mod = g->env.mod, d = F (g->inst)->decl;
-    val_t v = { 0, ty_unit };
+    bool isleft = false;
 
     g->env.feats = scoped (feats, x->c);
 
@@ -213,42 +230,28 @@ block (node_t n, type_t want)
 
     enter ();
 
-    bool isleft = false;
-
     each (s, x->a)
     {
-        const tree_t *y = N (s);
-
-        if (y->kind >= n_fn)
+        if (N (s)->kind >= n_fn)
             continue;
 
-        if (y->kind == n_let)
-            let (s);
-        else if (isletting (s))
-            expr (s, 0);
+        if (learning->isprobing)
+            try_ (s, 0, NULL);
         else
-        {
-            node_t n = y->kind == n_do ? y->a : s;
-
-            /* All values that it makes and nobody has end behind it.  */
-            enter ();
-            g->called = 0;
-            v = expr (n, 0);
-            isleft |= v.t == ty_never;
-            isused (n, v.t);
-
-            if (v.o && kindof (v.o) == v_move)
-                keep (v, y->pos);
-
-            quit (y->pos);
-        }
+            isleft |= statement (s).t == ty_never;
     }
 
-    v = (val_t){ 0, isleft ? ty_never : ty_unit };
+    val_t v = { 0, isleft ? ty_never : ty_unit };
 
     if (x->b)
     {
-        v = expr (x->b, want);
+        if (!learning->isprobing)
+            v = expr (x->b, want);
+        else if (!try_ (x->b, want, &v))
+        {
+            learning->isdone = true;
+            leave ();
+        }
 
         if (want)
             v = coerce (v, want, pos_ (x->b));

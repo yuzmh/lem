@@ -758,7 +758,7 @@ additem (decl_t mod, node_t n)
     if (x->kind == n_block && !x->b)
     {
         each (s, x->a)
-            collectone (mod, N (s)->kind == n_do ? N (s)->a : s);
+            collectone (mod, s);
 
         return;
     }

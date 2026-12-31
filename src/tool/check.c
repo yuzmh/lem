@@ -141,7 +141,7 @@ checkall (decl_t root, const char *filter)
     {
         trap_t t;
 
-        if (trapped (&t) && !F (i)->isextern)
+        if (trapped (&t) && !F (i)->isextern && !F (i)->istried)
             ensure (i, st_done);
 
         untrap (&t);

@@ -478,7 +478,7 @@ value (node_t n, type_t want)
         if (of && T (placetype (p))->isopen && T (of)->kind == t_int)
             settype (placetype (p), of);
         else if (of && T (placetype (p))->kind == t_later)
-            settle (placetype (p), of, pos);
+            settle (placetype (p), of);
 
         if (x->op)
         {
@@ -537,13 +537,13 @@ value (node_t n, type_t want)
         const typeinfo_t *a = argument (x->b);
         uint64_t n_ = a ? a->value : numberof (x->b, ty_usize, &g->env);
 
+        type_t t = typearray (v.t, n_);
+
         /* A constant is a new value each time that somebody names it.  */
         if (!layout (v.t)->iscopy && kindof (v.o) != v_const)
             fail (pos,
                   "`%s` cannot be copied into all elements, but a `const` can",
                   typetext (v.t));
-
-        type_t t = typearray (v.t, n_);
 
         layout (t);
 
@@ -557,9 +557,6 @@ value (node_t n, type_t want)
 
     case n_with:
         return with (n, want, NULL);
-
-    case n_do:
-        return expr (x->a, 0);
 
     case n_let:
         let (n);
@@ -611,7 +608,10 @@ value (node_t n, type_t want)
 val_t
 expr (node_t n, type_t want)
 {
+    uint8_t kind = N (n)->kind;
+
     here = pos_ (n);
+    g->node = kind == n_call || kind == n_new || kind == n_name ? n : 0;
 
     val_t v = value (n, want);
 

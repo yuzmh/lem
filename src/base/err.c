@@ -12,6 +12,7 @@
 /* Errors.  */
 
 uint32_t errors, warnings, here;
+bool istrial;
 trap_t *traps;
 
 /* More errors than this are only counted.  */
@@ -28,6 +29,9 @@ isnew (uint32_t pos, const char *format, va_list args)
     static map_t told;
     char text[1024];
     va_list again;
+
+    if (istrial)
+        return false;
 
     va_copy (again, args);
 
@@ -48,7 +52,7 @@ isnew (uint32_t pos, const char *format, va_list args)
 static void
 tell (uint32_t pos, const char *kind, const char *format, va_list args)
 {
-    if (errors > mosterrors || isagain)
+    if (errors > mosterrors || isagain || istrial)
         return;
 
     if (!pos)

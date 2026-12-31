@@ -999,9 +999,7 @@ statement (node_t *last)
         if (isoff)
         {
             *last = 0;
-            n = addnode (n_block, 0, pos, 0, 0, 0, pos);
-
-            return addnode (n_do, 0, pos, n, 0, 0, 0);
+            return addnode (n_block, 0, pos, 0, 0, 0, pos);
         }
 
         if (!countof (attrs) || isown)
@@ -1047,7 +1045,7 @@ statement (node_t *last)
     else if (!accept (k_semi) && !isclosed (n))
         missing ("`;`");
 
-    return addnode (n_do, 0, pos, n, 0, 0, 0);
+    return n;
 }
 
 node_t

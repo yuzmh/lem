@@ -173,6 +173,9 @@ const file_t *fileat (uint32_t pos, uint32_t *line, uint32_t *column);
 
 extern uint32_t errors, warnings;
 
+/* Whether errors and warnings are not told.  */
+extern bool istrial;
+
 /* What is looked at, for errors that do not know their position.  */
 extern uint32_t here;
 

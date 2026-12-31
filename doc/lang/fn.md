@@ -111,8 +111,8 @@ fn closures() {
 }
 ```
 
-The types of the parameters follow from the first use, or stand behind `:`. A result with a type
-needs a block.
+The types of the parameters follow from the body and the calls, or stand behind `:`. A result with
+a type needs a block.
 
 How a closure takes a variable follows from its body:
 

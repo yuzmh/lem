@@ -36,7 +36,8 @@ begin (inst_t i, env_t e, type_t t)
 void
 closetypes (void)
 {
-    closefuns ();
+    if (learning->isprobing)
+        return;
 
     for (uint32_t i = 0; i < M->locals.n; i++)
         M->locals.at[i].type
@@ -377,12 +378,12 @@ declared (inst_t i)
                    pos_ (N (body)->b ? N (body)->b : body));
 
     /* `impl Trait` is what the body returns.  */
-    if (!f->result)
+    if (!f->result && !learning->isprobing)
         checksome (i, &e);
 }
 
 void
-generate (inst_t i)
+bodyof (inst_t i)
 {
     instinfo_t *f = F (i);
 

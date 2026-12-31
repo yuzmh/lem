@@ -149,9 +149,6 @@ loadfrom (uint32_t place, uint32_t pos)
     if (isempty (t))
         return (val_t){ 0, t };
 
-    if (T (t)->kind == t_later)
-        return (val_t){ opnd (v_move, place), t };
-
     if (isunsized (T (base)->kind))
         fail (pos, "a value of `%s` has no known size; use a reference",
               typetext (t));

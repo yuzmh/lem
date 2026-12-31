@@ -222,7 +222,6 @@ extern const char *const signs[];
     x (items, "l")      /* what is not one tree, in a macro */                 \
     x (with, "ln")      /* attributes, tree */                                 \
     x (let, "nnnn")     /* pattern, type, value, block for all others */       \
-    x (do, "n")         /* an expression as a statement */                     \
     x (any, "")         /* the pattern _; op is 1 for .. in a list */          \
     x (bind, "sn_m")    /* a pattern: name @ another one, or only the name;    \
                            op is 1 for mut */                                  \

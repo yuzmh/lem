@@ -73,7 +73,7 @@ enum kind
     t_enum,
     t_refine,
     t_value, /* A number as an argument in <>.  */
-    t_later  /* A DECL<...> that a later use tells: number VALUE of these.  */
+    t_later  /* A DECL<...> for the tree VALUE that a later use tells.  */
 };
 
 /* Values of these have no known size, so they are behind a reference.  */
@@ -208,10 +208,9 @@ type_t typedyn (decl_t trait, list_t args);
 type_t typecall (type_t sign);
 type_t typenamed (uint8_t kind, decl_t d, list_t args);
 
-/* Return a new type for closure number I.  With ISKNOWN, NAME says all of it.
-   CLOSETYPE tells what is in it.  */
-type_t typefun (sym_t name, uint32_t i, bool isknown);
-void closetype (type_t t, list_t parts);
+/* Return a type for closure number I with PARTS in it.  It is OLD if this is
+   not 0 and has the same parts.  */
+type_t typefun (sym_t name, uint32_t i, list_t parts, type_t old);
 
 /* Return the native type called NAME, or 0.  */
 type_t typeby (sym_t name);
@@ -234,12 +233,15 @@ type_t baseof (type_t t);
    if it is not known, and FIXED makes it an i32 in this case.  */
 type_t typeopen (void);
 
-/* Return a new type that a later use tells: D<...>, or anything if D is 0.  It
-   is number I of these.  */
-type_t typelater (decl_t d, uint32_t i);
+/* Return a new type for the tree N that a later use tells: D<...>, or anything
+   if D is 0.  */
+type_t typelater (decl_t d, uint32_t n);
 void settype (type_t t, type_t to);
 type_t real (type_t t);
 type_t fixed (type_t t);
+
+/* The same, but in a trial, a number without a type waits for more uses.  */
+type_t kept (type_t t);
 
 /* Return the text of T for errors and names.  */
 const char *typetext (type_t t);

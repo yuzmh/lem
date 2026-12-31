@@ -131,13 +131,15 @@ build (const inst_t *roots, uint32_t n, const char *path,
     reach (&all);
     effects ();
 
-    /* The threads only read, so all layouts must be known.  */
+    /* The threads only read, so all layouts must be known.  Those that cannot
+       be only were tried.  */
+    istrial = true;
+
     for (type_t t = 1; t < types.n; t++)
     {
         trap_t trap;
 
-        if (T (t)->kind == t_value || T (t)->kind == t_later
-            || (T (t)->kind == t_gen && !T (t)->value))
+        if (T (t)->kind == t_value || (T (t)->kind == t_gen && !T (t)->value))
             continue;
 
         if (trapped (&trap))
@@ -145,6 +147,8 @@ build (const inst_t *roots, uint32_t n, const char *path,
 
         untrap (&trap);
     }
+
+    istrial = false;
 
     if (errors)
         return false;

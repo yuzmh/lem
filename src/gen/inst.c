@@ -95,6 +95,8 @@ instof (decl_t d, type_t self, list_t args)
 
     if (*at)
     {
+        F (*at)->istried &= learning && learning->isprobing;
+
         /* What the result is follows from the body, which is in work.  */
         if (!F (*at)->result && F (*at)->state == st_bad)
             leave ();
@@ -115,6 +117,7 @@ instof (decl_t d, type_t self, list_t args)
     const char *text = "";
 
     f->state = st_bad;
+    f->istried = learning && learning->isprobing;
 
     for (uint32_t k = 0; k < n; k++)
     {

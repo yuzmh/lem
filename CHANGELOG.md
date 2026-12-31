@@ -13,7 +13,9 @@ This will be version 0.2.0.
 - Traits with parameters, types and constants, traits that need others, `where`, and constants in an
   `impl`.
 - `?` makes another type of errors with the trait `From`.
-- `let mut v = Vec::new();` can get its type from a later use, as from `v.push(1u32)`.
+- `let mut v = Vec::new();` gets its type from any later use, as from `v.push(1u32)`, and a closure
+  that of its parameters also from its body.
+- Operators read numbers through references: `x % 4` for an `x: &u32`.
 - References in containers, such as `Vec<&T>`: a function may store what it gets.
 - Generators, with `gen<T>`, `yield` and `yield each`. Tasks are made of them. The bound `G: gen<T>`
   takes all that `for` can go through.

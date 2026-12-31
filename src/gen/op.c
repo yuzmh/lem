@@ -16,20 +16,8 @@ coerce (val_t v, type_t want, uint32_t pos)
     if (v.t == want || !want)
         return v;
 
-    /* A value waited for its type.  */
-    if (T (v.t)->kind == t_later)
-    {
-        settle (v.t, want, pos);
-
-        return coerce (loadfrom (indexof (v.o), pos), want, pos);
-    }
-
-    if (T (want)->kind == t_later)
-    {
-        settle (want, fixed (v.t), pos);
-
-        return coerce (v, want, pos);
-    }
+    if (isalike (v.t, want))
+        return (val_t){ v.o, want };
 
     /* The first use of a number without a type gives it one.  */
     if (T (v.t)->isopen && T (baseof (want))->kind == t_int)
@@ -122,7 +110,7 @@ coerce (val_t v, type_t want, uint32_t pos)
         && !to->ismut)
         return castto (v, want, pos);
 
-    if (to->kind == t_fn && tofn (&v, want, pos))
+    if (to->kind == t_fn && tofn (&v, want))
         return v;
 
     if (from->kind == t_struct && from->decl == to->decl
@@ -167,6 +155,22 @@ ensurethat (val_t v, uint8_t why, opnd_t text, uint32_t pos)
          pos);
 }
 
+/* Return the number behind V if that is a reference to one.  */
+static val_t
+behindref (val_t v, uint32_t pos)
+{
+    for (;;)
+    {
+        type_t of = T (baseof (v.t))->of;
+
+        if (T (baseof (v.t))->kind != t_ref
+            || (T (of)->kind != t_ref && T (baseof (of))->kind > t_float))
+            return v;
+
+        v = loadfrom (deref (placeof (keep (v, pos))), pos);
+    }
+}
+
 val_t
 binary (op_t op, val_t a, val_t b, uint32_t pos)
 {
@@ -179,6 +183,8 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
     if (a.t == ty_tree && b.t == ty_tree && op == o_add)
         return jointrees (a, b, pos);
 
+    a = behindref (a, pos);
+    b = behindref (b, pos);
     a = coerce (a, baseof (a.t), pos);
     b = coerce (b, baseof (b.t), pos);
 
@@ -207,7 +213,7 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
 
     if (isshift && isint && b.t == ty_u32 && a.t != ty_u32)
         ;
-    else if (a.t != b.t)
+    else if (!isalike (a.t, b.t))
         fail (pos, "the operands of `%s` are `%s` and `%s`", signs[op],
               typetext (a.t), typetext (b.t));
 

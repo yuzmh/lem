@@ -484,7 +484,6 @@ visit (node_t n)
     case n_ref:
     case n_deref:
     case n_try:
-    case n_do:
     case n_break:
     case n_return:
     case n_yield:

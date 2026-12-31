@@ -8,8 +8,8 @@
    taken, so it comes first: until its end, the variables outside are locals of
    the closure.  Then all places that begin with one get a new beginning.
 
-   If nothing tells the types of the parameters, the first call does.  Until
-   then, an empty block waits where the closure is made.  */
+   If nothing tells the types of the parameters, the first call does, which a
+   trial finds.  */
 
 #include "gen/gen.h"
 #include <string.h>
@@ -34,13 +34,11 @@ struct taken
 struct fun
 {
     node_t node; /* 0 for a function with a name.  */
-    inst_t inst; /* 0 until the types are known.  */
+    inst_t inst;
+    const char *name;
+    uint32_t number; /* Among all.  */
     type_t type;
     struct gen *maker;
-    uint32_t block;         /* Where it is made.  */
-    uint32_t local;         /* What it becomes there.  */
-    uint32_t nvars, hidden; /* The names that it sees.  */
-    uint32_t granted;
     uint8_t how;    /* The largest of its variables.  */
     bool isleaving; /* The function returns it.  */
     vec (struct taken) all;
@@ -152,18 +150,15 @@ newfun (node_t n, inst_t i)
 {
     struct fun *f = take (sizeof *f);
     const char *outer = F (g->inst)->name;
-    const char *name
-        = i ? print ("{%s}", F (i)->name)
-            : print ("%s{%u}", outer ? outer : "constant", g->nfuns++);
 
     f->node = n;
     f->inst = i;
     f->maker = g;
-    f->nvars = g->vars.n;
-    f->hidden = g->hidden;
-    f->granted = g->granted;
     f->isleaving = n && !g->fun && leaves (n);
-    f->type = typefun (symof (name), funs.n, i != 0);
+    f->name
+        = i ? print ("{%s}", F (i)->name)
+            : print ("%s{%u}", outer ? outer : "constant", learning->nfuns++);
+    f->number = funs.n;
     push (&funs, f);
 
     return f;
@@ -199,7 +194,7 @@ signof (type_t t)
     if (T (t)->kind == t_fn)
         return T (t)->args;
 
-    if (T (t)->kind != t_closure || !U (t)->inst)
+    if (T (t)->kind != t_closure)
         return 0;
 
     inst_t i = U (t)->inst;
@@ -217,7 +212,7 @@ suits (list_t a, list_t b)
         return false;
 
     for (uint32_t i = 0; i < n; i++)
-        if (itemof (a, i) != itemof (b, i)
+        if (!isalike (itemof (a, i), itemof (b, i))
             && (i + 1 < n || itemof (a, i) != ty_never))
             return false;
 
@@ -323,19 +318,14 @@ outername (node_t n)
     if (!f || g->mode)
         return 0;
 
-    /* Look where the closure was made.  */
+    /* Look where the closure is made.  */
     struct gen *inner = g;
-    uint32_t nvars = f->maker->vars.n, hidden = f->maker->hidden;
 
     g = f->maker;
-    g->vars.n = f->nvars;
-    g->hidden = f->hidden;
 
     uint32_t outer = findname (n);
     local_t l = M->locals.at[outer];
 
-    g->vars.n = nvars;
-    g->hidden = hidden;
     g = inner;
 
     if (!outer)
@@ -347,8 +337,6 @@ outername (node_t n)
 
     if (!l.type)
         fail (pos_ (n), "`%s` has no value here", textof (l.name));
-
-    fixed (l.type);
 
     uint32_t to = addlocal (M, l.type, l.name, l.pos);
 
@@ -547,23 +535,33 @@ replace (struct fun *f, mir_t *m, uint32_t self)
     first->stmts.cap = begin.cap;
 }
 
-/* Make the function of F for these types, and the closure itself.  */
+/* Give F its type, whose parts are PARTS.  It is the same in each trial, as
+   others can be made of it.  */
 static void
+typeas (struct fun *f, list_t parts)
+{
+    uint32_t *at = mapat (&learning->funs, f->node);
+
+    /* Nobody needs the one of the trial before.  */
+    if (*at)
+        F (U (*at)->inst)->state = st_bad;
+
+    *at = f->type = typefun (symof (f->name), f->number, parts, *at);
+}
+
+/* Make the function of F for these types, and the closure itself.  */
+static val_t
 finishfun (struct fun *f, const type_t *params, type_t result, uint32_t pos)
 {
     const tree_t *x = N (f->node);
     uint32_t n = countof (x->a), all[n + 2];
-    struct gen *before = g;
-
-    /* The body belongs to where the closure is, and not to its first call.  */
-    g = f->maker;
 
     if (x->b)
         result = resolve (x->b, &g->env);
 
     for (uint32_t i = 0; i < n; i++)
     {
-        all[i] = fixed (params[i]);
+        all[i] = kept (params[i]);
 
         uint8_t kind = T (all[i])->kind;
 
@@ -573,15 +571,18 @@ finishfun (struct fun *f, const type_t *params, type_t result, uint32_t pos)
 
     inst_t i = insts.n++;
 
-    *F (i) = (instinfo_t){ .name = textof (T (f->type)->of),
+    *F (i) = (instinfo_t){ .name = f->name,
                            .env = g->env,
                            .expr = f->node,
                            .isfun = true,
                            .inlining = in_hint,
                            .state = st_work };
+
+    uint32_t granted = g->granted;
+
     begin (i, g->env, result);
     g->fun = f;
-    g->granted = f->granted;
+    g->granted = granted;
 
     uint32_t self = 0;
 
@@ -618,7 +619,15 @@ finishfun (struct fun *f, const type_t *params, type_t result, uint32_t pos)
 
     node_t body = x->c;
 
-    leavewith (expr (body, result), pos_ (body));
+    val_t v_;
+
+    /* What calls it may tell the types that the body needs.  */
+    if (!learning->isprobing)
+        leavewith (expr (body, result), pos_ (body));
+    else if (try_ (body, result, &v_))
+        leavewith (v_, pos_ (body));
+    else if (!result)
+        M->locals.at[0].type = later (f->node, 0);
 
     if (!M->locals.at[0].type)
         M->locals.at[0].type = ty_never;
@@ -638,7 +647,7 @@ finishfun (struct fun *f, const type_t *params, type_t result, uint32_t pos)
         parts[k]
             = takentype (f->all.at + k, m->locals.at[f->all.at[k].local].type);
 
-    closetype (f->type, listof (parts, f->all.n));
+    typeas (f, listof (parts, f->all.n));
 
     if (f->all.n)
     {
@@ -657,11 +666,6 @@ finishfun (struct fun *f, const type_t *params, type_t result, uint32_t pos)
     F (i)->state = st_new;
     f->inst = i;
 
-    /* Now fill the block that waits for this.  */
-    uint32_t cur = g->cur;
-
-    g->cur = f->block;
-
     for (uint32_t k = 0; k < f->all.n; k++)
     {
         uint32_t p = placeof (f->all.at[k].outer);
@@ -673,33 +677,11 @@ finishfun (struct fun *f, const type_t *params, type_t result, uint32_t pos)
                    : refto (p, f->all.at[k].how == by_mut, pos);
     }
 
-    makein (f->local, 0, v, f->all.n, pos);
-    g->cur = cur;
-    g = before;
-}
+    uint32_t l = temp (f->type, pos);
 
-/* Set PARAMS to the types of the parameters FROM of a closure, as the program
-   or else WANT tells them.  Return whether all are known.  */
-static bool
-paramsof (list_t from, list_t want, const env_t *e, uint32_t *params,
-          uint32_t pos)
-{
-    uint32_t count = countof (from);
-    bool isknown = true;
+    makein (l, 0, v, f->all.n, pos);
 
-    if (want && countof (want) != count + 1)
-        fail (pos, "%u parameters are wanted here, and not %u",
-              countof (want) - 1, count);
-
-    for (uint32_t i = 0; i < count; i++)
-    {
-        node_t t = N (itemof (from, i))->b;
-
-        params[i] = t ? resolve (t, e) : want ? itemof (want, i) : 0;
-        isknown &= params[i] != 0;
-    }
-
-    return isknown;
+    return (val_t){ opnd (v_move, placeof (l)), f->type };
 }
 
 /* Return the types that `-> impl fn(A) -> B` of the function in work tells,
@@ -735,33 +717,32 @@ closure (node_t n, list_t want, uint32_t pos)
     if (!want && f->isleaving)
         want = announced ();
 
-    bool isknown = paramsof (x->a, want, &g->env, params, pos);
+    if (want && countof (want) != count + 1)
+        fail (pos, "%u parameters are wanted here, and not %u",
+              countof (want) - 1, count);
 
-    f->local = temp (f->type, pos);
-    f->block = addblock (M);
-    jump (f->block);
+    each (p, x->a)
+    {
+        const tree_t *y = N (p);
 
-    uint32_t next = addblock (M);
+        params[i_p] = y->b   ? resolve (y->b, &g->env)
+                      : want ? itemof (want, i_p)
+                             : 0;
 
-    g->cur = f->block;
-    jump (next);
-    g->cur = next;
-    g->haswaiting |= !isknown;
+        if (!params[i_p] && !(params[i_p] = learned (p)))
+        {
+            if (learning->isfinal)
+                fail (pos, "nothing tells the types of the parameters of this "
+                           "closure");
 
-    if (isknown)
-        finishfun (f, params, want ? itemof (want, count) : 0, pos);
+            params[i_p] = later (p, 0);
+        }
+    }
 
-    return (val_t){ opnd (v_move, placeof (f->local)), f->type };
+    return finishfun (f, params, want ? itemof (want, count) : 0, pos);
 }
 
 /* Values where a function is wanted.  */
-
-/* Return whether T is a closure whose types are not known yet.  */
-static bool
-iswaiting (type_t t)
-{
-    return T (t)->kind == t_closure && !U (t)->inst;
-}
 
 bool
 isfunction (node_t n)
@@ -775,27 +756,9 @@ isfunction (node_t n)
     if (x->kind != n_name)
         return false;
 
-    uint32_t l = findname (n);
-
-    if (l)
-        return iswaiting (M->locals.at[l].type);
-
-    decl_t d = pathof (n, &g->env, &rest, NULL);
+    decl_t d = findname (n) ? 0 : pathof (n, &g->env, &rest, NULL);
 
     return d && !rest && D (d)->kind == n_fn;
-}
-
-/* Give the waiting closure F the types in WANT.  */
-static void
-settlefun (struct fun *f, list_t want, uint32_t pos)
-{
-    list_t from = N (f->node)->a;
-    uint32_t count = countof (from), params[count + 1];
-
-    if (!paramsof (from, want, &f->maker->env, params, pos))
-        fail (pos, "nothing tells the types of the parameters of this closure");
-
-    finishfun (f, params, itemof (want, count), pos_ (f->node));
 }
 
 val_t
@@ -807,13 +770,10 @@ function (node_t n, list_t want, bool isitem)
     if (x->kind == n_closure)
         return closure (n, want, pos);
 
-    uint32_t l = x->kind == n_name ? findname (n) : 0;
-
-    if (l && iswaiting (M->locals.at[l].type))
-        settlefun (U (M->locals.at[l].type), want, pos);
-
     sym_t rest = 0;
-    decl_t d = l || x->kind != n_name ? 0 : pathof (n, &g->env, &rest, NULL);
+    decl_t d = x->kind != n_name || findname (n)
+                   ? 0
+                   : pathof (n, &g->env, &rest, NULL);
 
     if (!d || rest || D (d)->kind != n_fn)
         return expr (n, 0);
@@ -831,23 +791,19 @@ function (node_t n, list_t want, bool isitem)
     {
         struct fun *f = newfun (0, i);
 
-        closetype (f->type, 0);
-        *at = f->type;
+        *at = f->type = typefun (symof (f->name), f->number, 0, 0);
     }
 
     return make (*at, 0, NULL, 0, pos);
 }
 
 bool
-tofn (val_t *v, type_t want, uint32_t pos)
+tofn (val_t *v, type_t want)
 {
     if (T (v->t)->kind != t_closure)
         return false;
 
     struct fun *f = U (v->t);
-
-    if (!f->inst)
-        settlefun (f, T (want)->args, pos);
 
     if (f->all.n || !iscallable (v->t, want))
         return false;
@@ -919,69 +875,46 @@ callvalue (uint32_t p, list_t args, uint32_t pos)
     uint32_t n = countof (args), types_[n + 1];
     val_t v[n + 2];
 
-    memset (types_, 0, sizeof types_);
+    list_t sign = signof (t);
 
-    if (iswaiting (t))
+    if (!sign)
+        fail (pos, "a `%s` cannot be called", typetext (t));
+
+    if (countof (sign) != n + 1)
+        fail (pos, "this function has %u parameters, and not %u",
+              countof (sign) - 1, n);
+
+    for (uint32_t i = 0; i < n; i++)
+        types_[i] = itemof (sign, i);
+
+    passall (args, types_, v);
+
+    if (T (t)->kind == t_fn)
+        return indirect (opnd (v_copy, p), false, v, n, itemof (sign, n), pos);
+
+    if (T (t)->kind == t_dyn)
     {
-        struct fun *f = U (t);
-        list_t params = N (f->node)->a;
+        /* The object comes first.  */
+        uint32_t all[n + 2];
+        val_t w[n + 1];
 
-        if (countof (params) != n)
-            fail (pos, "this closure has %u parameters, and not %u",
-                  countof (params), n);
-
-        paramsof (params, 0, &f->maker->env, types_, pos);
-        passall (args, types_, v);
+        w[0] = refto (p, false, pos);
+        all[0] = w[0].t;
 
         for (uint32_t i = 0; i < n; i++)
-            types_[i] = v[i].t = fixed (v[i].t);
-
-        finishfun (f, types_, 0, pos_ (f->node));
-    }
-    else
-    {
-        list_t sign = signof (t);
-
-        if (!sign)
-            fail (pos, "a `%s` cannot be called", typetext (t));
-
-        if (countof (sign) != n + 1)
-            fail (pos, "this function has %u parameters, and not %u",
-                  countof (sign) - 1, n);
-
-        for (uint32_t i = 0; i < n; i++)
-            types_[i] = itemof (sign, i);
-
-        passall (args, types_, v);
-
-        if (T (t)->kind == t_fn)
-            return indirect (opnd (v_copy, p), false, v, n, itemof (sign, n),
-                             pos);
-
-        if (T (t)->kind == t_dyn)
         {
-            /* The object comes first.  */
-            uint32_t all[n + 2];
-            val_t w[n + 1];
-
-            w[0] = refto (p, false, pos);
-            all[0] = w[0].t;
-
-            for (uint32_t i = 0; i < n; i++)
-            {
-                w[i + 1] = v[i];
-                all[i + 1] = types_[i];
-            }
-
-            all[n + 1] = itemof (sign, n);
-
-            type_t shape = typefn (listof (all, n + 2));
-
-            layout (shape);
-
-            return indirect (addbits (M, shape, 0), true, w, n + 1, all[n + 1],
-                             pos);
+            w[i + 1] = v[i];
+            all[i + 1] = types_[i];
         }
+
+        all[n + 1] = itemof (sign, n);
+
+        type_t shape = typefn (listof (all, n + 2));
+
+        layout (shape);
+
+        return indirect (addbits (M, shape, 0), true, w, n + 1, all[n + 1],
+                         pos);
     }
 
     struct fun *f = U (t);
@@ -1174,9 +1107,6 @@ isobject (type_t t, type_t as, uint32_t pos)
 
     if (!x->of)
         return implements (t, x->decl, x->args);
-
-    if (T (t)->kind == t_closure && !U (t)->inst)
-        settlefun (U (t), T (x->of)->args, pos);
 
     if (!iscallable (t, x->of))
         return false;
@@ -1463,30 +1393,4 @@ callobject (uint32_t p, sym_t name, list_t args, uint32_t pos)
     layout (shape);
 
     return indirect (addbits (M, shape, k), true, v, n, sign[n], pos);
-}
-
-/* Go on with what waits.  */
-
-void
-closefuns (void)
-{
-    if (!g->haswaiting)
-        return;
-
-    closelater ();
-
-    for (uint32_t i = 0; i < M->locals.n; i++)
-        if (iswaiting (real (M->locals.at[i].type)))
-            fail (M->locals.at[i].pos,
-                  "nothing tells the types of the parameters of this closure");
-
-    /* A scope that ended before did not know what there is to drop.  */
-    for (uint32_t b = 1; b < M->blocks.n; b++)
-        for (uint32_t j = 0; j < M->blocks.at[b].stmts.n; j++)
-        {
-            stmt_t *s = M->blocks.at[b].stmts.at + j;
-
-            if (s->kind == s_drop && !layout (placetype (s->place))->isdrop)
-                s->kind = s_none;
-        }
 }

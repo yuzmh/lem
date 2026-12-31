@@ -436,6 +436,7 @@ struct inst
     bool istaken;  /* Something has its address.  */
     bool isused;   /* It runs in the program, and not only in lem.  */
     bool isshared; /* Other units call it.  */
+    bool istried;  /* Only a trial wanted it so far.  */
 };
 
 typedef struct inst instinfo_t;

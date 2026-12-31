@@ -111,3 +111,143 @@ fn order() {
     c.set(true);
     assert!(c.n == 11 && n == 5 && c.last == Some(true));
 }
+
+fn largest(all: &[u32]) -> Option<u32> {
+    let mut best = None;
+
+    for x in all {
+        match best {
+            Some(b) if b >= *x => {}
+            _ => best = Some(*x),
+        }
+    }
+
+    best
+}
+
+fn walk(n: u32) -> u32 {
+    let mut left = Vec::new();
+    let mut all = 0;
+
+    left.push(n);
+
+    while let Some(x) = left.pop() {
+        all += x;
+
+        if x > 0 {
+            left.push(x - 1);
+        }
+    }
+
+    all
+}
+
+fn before(n: u32) -> u32 {
+    let mut seen = Vec::new();
+    let mut all = 0;
+
+    for i in 0..n {
+        for x in &seen {
+            all += x;
+        }
+
+        seen.push(i);
+    }
+
+    all
+}
+
+// The first use that tells the type can come after others.
+#[test]
+fn after() {
+    assert!(largest(&[1, 5, 3]) == Some(5) && largest(&[]) == None);
+    assert!(walk(3) == 6 && before(4) == 4);
+}
+
+#[test]
+fn inside() {
+    let mut rows = Vec::new();
+    let mut table = [None; 4];
+    let mut some = Some(Vec::new());
+
+    rows.push(Vec::new());
+    rows[0].push(3u8);
+    table[2] = Some(7u32);
+
+    if let Some(v) = &mut some {
+        v.push(true);
+    }
+
+    assert!(rows[0].len() == 1 && table[2] == Some(7) && some.is_some());
+}
+
+#[test]
+fn integers() {
+    let x = 5u64;
+    let mut v = Vec::new();
+    let mut n = 0;
+    let mut o = None;
+
+    o = Some(n);
+
+    v.push(0);
+    v.push(x);
+    n += 1u64;
+    assert!(v[1] == x && o == Some(0u64));
+}
+
+macro twice(x: Expr) -> Expr {
+    quote {
+        {
+            let mut v = Vec::new();
+
+            v.push($x);
+            v.push($x);
+            v
+        }
+    }
+}
+
+fn copied<T: Copy>(x: T) -> T {
+    let mut v = Vec::new();
+
+    if v.len() > 9 {
+        return v[0];
+    }
+
+    v.push(x);
+    v[0]
+}
+
+#[test]
+fn closures() {
+    let k = 3u32;
+    let add = |x| x + k;
+    let both = |a, b| add(a) * b;
+    let count = |n: u32| {
+        let mut v = Vec::new();
+
+        for i in 0..n {
+            v.push(i);
+        }
+
+        v.len()
+    };
+    let mut all = Vec::new();
+
+    all.push(|x: u32| x + 1);
+    assert!(both(1, 2) == 8 && count(3) == 3 && (all[0])(2) == 3);
+    assert!(twice!(1u8).len() == 2 && copied(4u8) == 4);
+}
+
+// What a closure does with a parameter also tells its type.
+#[test]
+fn bodies() {
+    let n = 3u32;
+    let add = |x| x + n;
+    let both = |a, b| add(a) * b;
+    let count = |v| v.len();
+    let text = "abc";
+
+    assert!(add(5) == 8 && both(1, 2) == 8 && count(text) == 3);
+}

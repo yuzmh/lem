@@ -40,7 +40,7 @@ fn types() {
 - The types follow from the arguments or from the wanted result. Where nothing tells them, write
   them behind `::`, as in `larger::<u8>`. `_` leaves one open.
 
-The value of a `let` that is one call, or one struct or variant, can wait for its first use:
+Where neither tells them, any later use in the same function does:
 
 ```rust
 use alloc::vec::Vec;
@@ -57,8 +57,30 @@ fn later() {
 }
 ```
 
-That use is a call of a method with a value, an assignment, or a place that wants a type. Before
-it, nothing else can be done with the variable, not even a `match`.
+The use can also stand before others that need the type:
+
+```rust
+fn largest(all: &[u32]) -> Option<u32> {
+    let mut best = None;
+
+    for x in all {
+        match best {
+            Some(b) if b >= *x => {}
+            _ => best = Some(*x),
+        }
+    }
+
+    best
+}
+
+#[test]
+fn before() {
+    assert!(largest(&[1, 5, 3]) == Some(5));
+}
+```
+
+Two uses that want different types are an error at the second one.
+
 - The compiler makes one function for each set of types, so a generic one is as fast as others.
 
 ## Numbers in `<>`

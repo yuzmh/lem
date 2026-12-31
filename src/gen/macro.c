@@ -255,6 +255,13 @@ saying (list_t args, uint32_t i)
 val_t
 macro (node_t n, type_t want)
 {
+    /* What a call makes, and the expansion before that, for each time that its
+       function is generated.  */
+    static map_t known;
+    static vec (struct {
+        node_t made;
+        uint32_t before;
+    }) all;
     static uint32_t depth;
     const tree_t *x = N (n);
     const tree_t *path = N (x->a);
@@ -289,8 +296,6 @@ macro (node_t n, type_t want)
         fail (x->pos, "there is no macro `%s`",
               path->kind == n_name ? textof (path->a) : "");
 
-    list_t args = checkmacro (d, x->b, x->pos, 0, 1);
-
     if (depth > 64)
         fail (x->pos, "macros call one another too deeply");
 
@@ -307,11 +312,21 @@ macro (node_t n, type_t want)
         leave ();
     }
 
-    uint32_t before = g->made, own = expansions.n;
-    node_t made = expand (instof (d, 0, 0), args, x->pos, path->mark, false);
+    uint32_t before = g->made, i = mapget (&known, n);
 
-    g->made = own;
-    v = expr (made, want);
+    if (!i)
+    {
+        list_t args = checkmacro (d, x->b, x->pos, 0, 1);
+        uint32_t own = expansions.n;
+        node_t made
+            = expand (instof (d, 0, 0), args, x->pos, path->mark, false);
+
+        push (&all, (__typeof__ (*all.at)){ made, own });
+        *mapat (&known, n) = i = all.n;
+    }
+
+    g->made = all.at[i - 1].before;
+    v = expr (all.at[i - 1].made, want);
     g->made = before;
     untrap (&t);
     depth--;

@@ -63,11 +63,8 @@ struct gen
     nums_t owned;    /* The locals of all scopes.  */
     nums_t scopes;   /* Pairs: where the locals and the names begin.  */
     struct fun *fun; /* The closure that this is, or NULL.  */
-    uint32_t nfuns;  /* The closures in it so far.  */
     node_t returned; /* The value of the `return` in work, or 0.  */
-    bool haswaiting; /* It had one without types.  */
-    bool canwait;    /* The value in work is that of a `let`, whose type can
-                        follow later.  */
+    node_t node;     /* The call or the name in work, or 0.  */
     vec (struct indexed) indexed; /* The calls of `index` so far.  */
     decl_t called;                /* The last function that it called.  */
     uint32_t tag;                 /* The tag that a `match` has read, or 0,  */
@@ -103,11 +100,54 @@ struct fit
     uint32_t wishof; /* and this one of the names is what is in it.  */
 };
 
-/* Let the later type T be AS, and make its value where it waits.  */
-void settle (type_t t, type_t as, uint32_t pos);
+/* What a trial of the function in work found.  */
+struct learning
+{
+    map_t known; /* The types of trees that do not tell them.  */
+    map_t funs;  /* The types of the closures in the trial before.  */
+    nums_t open; /* The types in this trial that follow later.  */
+    uint32_t nnew, nmissing; /* In this trial.  */
+    uint32_t nfuns;          /* The closures so far.  */
+    bool isasked, isprobing, isfinal;
+    bool isdone; /* The statements in what failed have been tried.  */
+};
 
-/* Fail for the first value of this function whose type nothing tells.  */
-void closelater (void);
+extern struct learning *learning;
+
+/* Note what the tree N is, and return this or 0.  The first question begins the
+   trials.  */
+void found (node_t n, uint32_t what);
+uint32_t learned (node_t n);
+
+/* Return what is known of N, or 0.  */
+uint32_t knownof (node_t n);
+
+/* Return whether nothing in T follows later.  */
+bool isclear (type_t t);
+
+/* Return a type for the tree N that follows later, a HEAD<...> if this is not
+   0.  */
+type_t later (node_t n, decl_t head);
+
+/* Let the later type T be AS.  */
+void settle (type_t t, type_t as);
+
+/* Return whether A and B are the same once what follows later in one is as in
+   the other.  */
+bool adapt (type_t a, type_t b);
+
+/* Return whether A and B are the same, or can be in a trial.  */
+bool isalike (type_t a, type_t b);
+
+/* In a trial, run N, as a statement if V is NULL.  If it fails, try what is in
+   it, and return false.  */
+bool try_ (node_t n, type_t want, val_t *v);
+
+/* Run the statement N, and return its value.  */
+val_t statement (node_t n);
+
+/* Make the function I once.  */
+void bodyof (inst_t i);
 
 /* Begin the function I, whose result is a T.  */
 struct gen *begin (inst_t i, env_t e, type_t t);
@@ -262,7 +302,7 @@ bool isfunction (node_t n);
 val_t function (node_t n, list_t want, bool isitem);
 
 /* Make the closure V a WANT, a type fn(...), if this is possible.  */
-bool tofn (val_t *v, type_t want, uint32_t pos);
+bool tofn (val_t *v, type_t want);
 
 /* Make the reference V a WANT, a reference to an object, if it is one.  */
 bool toobject (val_t *v, type_t want, uint32_t pos);
@@ -289,9 +329,6 @@ void callthrough (inst_t i);
 /* Call the value in PLACE, or the function NAME of the object in it.  */
 val_t callvalue (uint32_t p, list_t args, uint32_t pos);
 val_t callobject (uint32_t p, sym_t name, list_t args, uint32_t pos);
-
-/* End the function: all closures have their types.  */
-void closefuns (void);
 
 /* Bind the parameters of D to LOCALS, or to the first ones without them.  */
 void bindparams (decl_t d, const uint32_t *locals);

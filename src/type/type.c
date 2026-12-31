@@ -61,7 +61,7 @@ static void
 fixall (list_t list)
 {
     for (uint32_t i = 0; i < countof (list); i++)
-        itemof (list, i) = fixed (itemof (list, i));
+        itemof (list, i) = kept (itemof (list, i));
 }
 
 /* Return a type like N that no other one is equal to.  */
@@ -151,21 +151,34 @@ typeby (sym_t name)
     return mapget (&natives, name);
 }
 
-type_t
-typeopen (void)
+/* Return N as a new type whose uses tell what it is.  Its hash is its own, so
+   no type that is made of it is that of another one.  */
+static type_t
+addopen (typeinfo_t n)
 {
-    typeinfo_t n = *T (ty_i32);
-
     n.isopen = true;
+    n.hash = hashof (&types.n, sizeof types.n, t_later);
 
     return addown (n);
 }
 
 type_t
-typelater (decl_t d, uint32_t i)
+typeopen (void)
 {
-    return addown ((typeinfo_t){
-        .kind = t_later, .state = 3, .isopen = true, .decl = d, .value = i });
+    return addopen (*T (ty_i32));
+}
+
+type_t
+typelater (decl_t d, uint32_t n)
+{
+    /* A trial needs no real layout.  */
+    return addopen ((typeinfo_t){ .kind = t_later,
+                                  .state = 2,
+                                  .size = target.word,
+                                  .align = target.word,
+                                  .iscopy = true,
+                                  .decl = d,
+                                  .value = n });
 }
 
 type_t
@@ -192,46 +205,47 @@ fixed (type_t t)
 {
     t = real (t);
 
-    if (T (t)->kind == t_later)
-        layout (t);
-
-    if (T (t)->isopen)
+    if (T (t)->isopen && T (t)->kind != t_later)
         T (t)->of = ty_i32;
 
     return real (t);
 }
 
 type_t
+kept (type_t t)
+{
+    return istrial ? real (t) : fixed (t);
+}
+
+type_t
 typeref (type_t to, bool ismut)
 {
-    return add (
-        (typeinfo_t){ .kind = t_ref, .ismut = ismut, .of = fixed (to) });
+    return add ((typeinfo_t){ .kind = t_ref, .ismut = ismut, .of = kept (to) });
 }
 
 type_t
 typeptr (type_t to, bool ismut)
 {
-    return add (
-        (typeinfo_t){ .kind = t_ptr, .ismut = ismut, .of = fixed (to) });
+    return add ((typeinfo_t){ .kind = t_ptr, .ismut = ismut, .of = kept (to) });
 }
 
 type_t
 typearray (type_t of, uint64_t n)
 {
-    return add ((typeinfo_t){ .kind = t_array, .of = fixed (of), .value = n });
+    return add ((typeinfo_t){ .kind = t_array, .of = kept (of), .value = n });
 }
 
 type_t
 typeslice (type_t of)
 {
-    return add ((typeinfo_t){ .kind = t_slice, .of = fixed (of) });
+    return add ((typeinfo_t){ .kind = t_slice, .of = kept (of) });
 }
 
 type_t
 typerange (type_t of)
 {
     return add ((typeinfo_t){
-        .kind = t_range, .of = fixed (of), .feats = bit (i_range) });
+        .kind = t_range, .of = kept (of), .feats = bit (i_range) });
 }
 
 type_t
@@ -263,7 +277,8 @@ typeatomic (type_t of, uint32_t pos)
 type_t
 typefn (list_t sign)
 {
-    fixall (sign);
+    each (x, sign)
+        itemof (sign, i_x) = fixed (x);
 
     return add ((typeinfo_t){ .kind = t_fn, .args = sign });
 }
@@ -295,25 +310,31 @@ typegen (type_t of, uint32_t i, const char *name)
 }
 
 type_t
-typefun (sym_t name, uint32_t i, bool isknown)
+typefun (sym_t name, uint32_t i, list_t parts, type_t old)
 {
     uint64_t hash = hashof (textof (name), lenof (name), t_closure);
+    bool issame = old && countof (T (old)->args) == countof (parts);
+
+    each (p, parts)
+    {
+        issame = issame && itemof (T (old)->args, i_p) == p;
+        hash = hashof (&T (p)->hash, 8, hash);
+    }
+
+    if (issame)
+    {
+        T (old)->value = i;
+        T (old)->of = name;
+        T (old)->hash = hash;
+
+        return old;
+    }
 
     return addown ((typeinfo_t){ .kind = t_closure,
-                                 .state = isknown ? 0 : 3,
+                                 .args = parts,
                                  .value = i,
                                  .of = name,
                                  .hash = hash });
-}
-
-void
-closetype (type_t t, list_t parts)
-{
-    T (t)->args = parts;
-    T (t)->state = 0;
-
-    each (x, parts)
-        T (t)->hash = hashof (&T (x)->hash, 8, T (t)->hash);
 }
 
 type_t
