@@ -528,7 +528,15 @@ checkdecl (decl_t d)
     declinfo_t *i = D (d);
     env_t e = { .mod = i->mod, .feats = i->feats };
 
+    bool isopen = i->nhead || i->ismany;
+
     here = pos_ (i->node);
+
+    if (i->kind == n_fn || i->kind == n_trait || i->kind == n_struct
+        || i->kind == n_enum || (i->kind == n_type && !i->impl))
+        checkonce (d, i->kind == n_trait
+                          || (i->kind == n_fn && !i->isnative
+                              && (isopen || countof (N (i->node)->b))));
 
     switch (i->kind)
     {
@@ -575,8 +583,6 @@ checkdecl (decl_t d)
         break;
 
     case n_trait:
-        checkonce (d);
-
         each (s, N (i->node)->d)
         {
             sym_t rest;
@@ -600,9 +606,7 @@ checkdecl (decl_t d)
             if (itemof (N (i->node)->d, 1))
                 fail (N (i->node)->pos, "a native function has no body");
         }
-        else if (i->nhead || i->ismany || countof (N (i->node)->b))
-            checkonce (d);
-        else
+        else if (!isopen && !countof (N (i->node)->b))
         {
             type_t self = i->impl ? envof (d, 0, 0).self : 0;
 

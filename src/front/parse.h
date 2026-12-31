@@ -95,6 +95,13 @@ node_t readliteral (void);
 
 node_t readpattern (void);
 
+/* Report it if two parameters, items or names of patterns in the list L are the
+   same, and return it.  */
+list_t differing (list_t l);
+
+/* Return a pattern whose names differ, and that is no part of another one.  */
+node_t wholepattern (void);
+
 /* Return the next item, or 0 if an attribute leaves it out.  If ONLY is not 0,
    it has to be a function or begin with the token ONLY.  */
 node_t readitem (uint8_t only);

@@ -91,7 +91,7 @@ readcond (bool nonew)
         if (accept (k_let))
         {
             haslet = true;
-            x = readpattern ();
+            x = wholepattern ();
             expect (k_set, "`=`");
             x = addnode (n_is, 0, pos, x, readbinary (4), 0, 0);
         }
@@ -137,7 +137,7 @@ readarm (void)
 
     bool isoff = p.isoff;
     uint32_t pos = p.now.pos;
-    node_t x = readpattern (), cond = accept (k_if) ? readcond (false) : 0;
+    node_t x = wholepattern (), cond = accept (k_if) ? readcond (false) : 0;
 
     expect (k_then, "`=>`");
 
@@ -477,7 +477,7 @@ readclosure (void)
         expect (k_or, "`|`");
     }
 
-    list_t params = since (start);
+    list_t params = differing (since (start));
     node_t t = accept (k_arrow) ? readtype () : 0;
 
     /* With a type, the result needs braces, as the type has no end.  */
@@ -510,7 +510,7 @@ readloop (sym_t label)
         return addnode (n_while, 0, pos, cond, readblock (), label, 0);
     }
 
-    node_t x = readpattern ();
+    node_t x = wholepattern ();
     bool nonew = p.nonew;
 
     expect (k_in, "`in`");
@@ -1101,7 +1101,7 @@ statement (node_t *last)
 
     if (accept (k_let))
     {
-        node_t x = readpattern ();
+        node_t x = wholepattern ();
         node_t t = accept (k_colon) ? readtype () : 0;
         node_t value = accept (k_set) ? readexpr () : 0;
         node_t other = value && accept (k_else) ? readblock () : 0;

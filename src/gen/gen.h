@@ -303,9 +303,9 @@ bool callatomic (uint32_t p, sym_t name, list_t args, uint32_t pos, val_t *v);
 
 val_t assembly (list_t args, uint32_t pos);
 
-/* Check the generic function D, or those in the trait D, for what is wrong with
-   all types, in once.c.  */
-void checkonce (decl_t d);
+/* Check the conditions and bounds of D, and with ISALL, the generic function D
+   or those in the trait D, for what is wrong with all types, in once.c.  */
+void checkonce (decl_t d, bool isall);
 
 /* Functions as values, in fun.c.  */
 

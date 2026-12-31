@@ -119,7 +119,7 @@ findname (node_t n)
 {
     const tree_t *x = N (n);
 
-    if (x->kind != n_name || x->c)
+    if (x->kind != n_name || x->b || x->c)
         return 0;
 
     for (uint32_t i = g->vars.n; i-- > g->hidden;)

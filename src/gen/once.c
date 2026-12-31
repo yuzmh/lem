@@ -49,7 +49,7 @@ variable (node_t n)
 {
     const tree_t *x = N (n);
 
-    if (x->kind != n_name || x->c)
+    if (x->kind != n_name || x->b || x->c)
         return NULL;
 
     for (uint32_t i = o.vars.n; i-- > 0;)
@@ -610,6 +610,58 @@ visit (node_t n)
     }
 }
 
+/* Check that all in BOUNDS are traits.  */
+static void
+aretraits (list_t bounds)
+{
+    each (b, bounds)
+    {
+        sym_t rest;
+
+        if (N (b)->kind != n_name || isgenbound (b))
+            continue;
+
+        decl_t d = pathof (b, &o.env, &rest, NULL);
+
+        if (!d || rest || D (d)->kind != n_trait)
+            fail (pos_ (b), "this is not a trait");
+    }
+}
+
+/* Check the conditions of D, and the bounds of its types, which nothing else
+   looks at before somebody uses it.  */
+static void
+conditions (decl_t d)
+{
+    const tree_t *x = N (D (d)->node);
+
+    each (g, D (d)->generics)
+        if (N (g)->kind == n_generic)
+            aretraits (N (g)->b);
+
+    if (x->kind == n_fn)
+        each (w, itemof (x->d, 2))
+            aretraits (N (w)->b);
+
+    know (symof ("self"), 0, (struct seen){ 0, 0 });
+
+    if (x->kind == n_type && !x->op)
+        visit (x->d);
+
+    each (a, D (d)->attrs)
+    {
+        const char *name = textof (N (a)->a);
+
+        if (!strcmp (name, "post"))
+            know (symof ("result"), 0, (struct seen){ 0, 0 });
+
+        if (!strcmp (name, "pre") || !strcmp (name, "post")
+            || !strcmp (name, "inv"))
+            each (c, N (a)->b)
+                visit (c);
+    }
+}
+
 /* Check the function N, which D is or has in it.  */
 static void
 onefn (decl_t d, node_t n)
@@ -643,11 +695,25 @@ onefn (decl_t d, node_t n)
 }
 
 void
-checkonce (decl_t d)
+checkonce (decl_t d, bool isall)
 {
-    if (D (d)->kind == n_fn)
+    const tree_t *x = N (D (d)->node);
+
+    o.d = d;
+    o.vars.n = 0;
+    o.env = (env_t){ .mod = D (d)->mod,
+                     .names = D (d)->generics,
+                     .feats = D (d)->feats };
+
+    if (x->kind == n_fn)
+        each (p, x->c)
+            know (N (p)->a, N (p)->mark, (struct seen){ N (p)->b, d });
+
+    conditions (d);
+
+    if (isall && x->kind == n_fn)
         onefn (d, D (d)->node);
-    else
-        each (f, N (D (d)->node)->c)
+    else if (isall)
+        each (f, x->c)
             onefn (d, f);
 }

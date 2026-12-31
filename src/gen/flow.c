@@ -119,9 +119,6 @@ with (node_t n, type_t want, uint32_t *isplace)
         {
             uint32_t set = featset (a);
 
-            if (set & ~f_unsafe)
-                fail (N (a)->pos, "this is no unsafe capability");
-
             needs (g->env.feats, set, N (a)->pos);
             g->granted |= set;
         }

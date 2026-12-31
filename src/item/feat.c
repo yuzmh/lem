@@ -290,6 +290,9 @@ checkattrs (list_t attrs, node_t n)
         if (!strcmp (name, "inline"))
             inliningof (attrs);
 
+        if (!strcmp (name, "unsafe") && featset (a) & ~f_unsafe)
+            fail (x->pos, "this is no unsafe capability");
+
         /* An enum also has numbers, which `tagof` checks.  */
         node_t first = itemof (x->b, 0);
 

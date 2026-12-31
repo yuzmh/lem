@@ -64,6 +64,7 @@ nums_t
 checkall (decl_t root, const char *filter)
 {
     nums_t roots = { 0 };
+    map_t exposed = { 0 };
     bool istest = options.run != run_main;
     const char *name = options.run == run_test ? "test" : "bench";
 
@@ -84,11 +85,11 @@ checkall (decl_t root, const char *filter)
         declinfo_t *i = D (d);
         bool ismain = !istest && i->kind == n_fn && i->mod == root
                       && !strcmp (textof (i->name), "main") && !i->impl;
-        node_t test = istest && i->kind == n_fn && isours (d)
-                          ? attrof (i->attrs, name)
-                          : 0;
+        bool ismarked
+            = i->kind == n_fn && isours (d)
+              && (attrof (i->attrs, "test") || attrof (i->attrs, "bench"));
 
-        if (ismain || test)
+        if (ismain || ismarked)
         {
             const tree_t *x = N (i->node);
             uint32_t pos = x->pos;
@@ -103,11 +104,13 @@ checkall (decl_t root, const char *filter)
 
             if (whole)
                 f = whole;
-            else if (r != ty_unit && r != ty_never && (r != ty_i32 || test))
+            else if (r != ty_unit && r != ty_never && (r != ty_i32 || ismarked))
                 fail (pos, "this function returns nothing%s",
-                      test ? "" : ", or an i32");
+                      ismarked ? "" : ", or an i32");
 
-            if (!test || !filter || strstr (F (f)->name, filter))
+            if (ismain
+                || (istest && attrof (i->attrs, name)
+                    && (!filter || strstr (F (f)->name, filter))))
                 push (&roots, f);
         }
 
@@ -129,9 +132,23 @@ checkall (decl_t root, const char *filter)
         }
 
         /* Others may call an exposed function.  */
-        if (!istest && i->kind == n_fn && attrof (i->attrs, "expose")
-            && !countof (i->generics))
-            push (&roots, instof (d, 0, 0));
+        if (i->kind == n_fn && attrof (i->attrs, "expose"))
+        {
+            if (countof (i->generics))
+                fail (N (i->node)->pos, "what is exposed has nothing in <>");
+
+            inst_t f = instof (d, 0, 0);
+            uint32_t *before = mapat (&exposed, symof (F (f)->name));
+
+            if (*before && !F (f)->isweak && !F (*before)->isweak)
+                fail (N (i->node)->pos, "`%s` is exposed already, as `%s`",
+                      F (f)->name, declpath (F (*before)->decl));
+
+            *before = f;
+
+            if (!istest)
+                push (&roots, f);
+        }
 
         untrap (&t);
     }

@@ -578,7 +578,13 @@ resolve (node_t n, const env_t *e)
         uint32_t count = countof (x->a), parts[count + 1];
 
         for (uint32_t i = 0; i < count; i++)
+        {
             parts[i] = resolve (itemof (x->a, i), e);
+
+            if (isunsized (T (parts[i])->kind))
+                fail (N (itemof (x->a, i))->pos, "a `%s` has no known size",
+                      typetext (parts[i]));
+        }
 
         list_t l = listof (parts, count);
 

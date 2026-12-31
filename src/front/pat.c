@@ -4,6 +4,7 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "front/parse.h"
+#include <string.h>
 
 /* Types.  */
 
@@ -350,6 +351,63 @@ readpattern (void)
     }
 
     p.depth--;
+
+    return n;
+}
+
+/* Add the names that N declares to those in DATA, or report the ones that are
+   there. This never ends a walk.  */
+static bool
+addnames (node_t n, void *data)
+{
+    const tree_t *x = N (n);
+    nums_t *names = data;
+    uint32_t before = names->n;
+
+    if (x->kind == n_alt)
+    {
+        /* All of them have the same names.  */
+        each (y, x->a)
+        {
+            names->n = before;
+            addnames (y, data);
+        }
+
+        return false;
+    }
+
+    if (x->kind == n_bind || x->kind >= n_param)
+    {
+        for (uint32_t i = 0; i < before; i++)
+            if (names->at[i] == x->a)
+                report (x->pos, "there already is a `%s` here", textof (x->a));
+
+        if (!isspliced (x->a) && strcmp (textof (x->a), "_"))
+            push (names, x->a);
+    }
+
+    return x->kind < n_param && anypart (n, addnames, data);
+}
+
+list_t
+differing (list_t l)
+{
+    nums_t names = { 0 };
+
+    each (n, l)
+        addnames (n, &names);
+
+    vecdrop (&names);
+
+    return l;
+}
+
+node_t
+wholepattern (void)
+{
+    node_t n = readpattern ();
+
+    differing (listof (&n, 1));
 
     return n;
 }

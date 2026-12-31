@@ -89,6 +89,10 @@ This will be version 0.2.0.
 
 **Fixed**
 
+- These were accepted: two parameters, types in `<>` or names of a pattern that are the same,
+  `x::<u8>` for a variable, bounds that are no traits, conditions with unknown names, functions with
+  `#[test]` that have parameters, ranges as patterns with nothing in them, and two exposed functions
+  with one name.
 - What is borrowed through a `&mut &mut T` could change behind the first reference.
 - An invariant that calls a function with `self`, as `#[inv(self.isfine())]`, was not checked when a
   field changed.

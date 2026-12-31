@@ -422,7 +422,7 @@ readgenerics (void)
 
     closeangle ();
 
-    return since (start);
+    return differing (since (start));
 }
 
 /* Return `self`, `&self` or `&mut self`, or 0 if there is none.  */
@@ -477,7 +477,7 @@ static node_t
 patternparam (nums_t *lets)
 {
     uint32_t pos = p.now.pos;
-    node_t pattern = readpattern ();
+    node_t pattern = wholepattern ();
     sym_t s = symof (print ("{%u}", lets->n));
 
     expect (k_colon, "`:`");
@@ -540,7 +540,7 @@ function (bool isconst, bool ismacro)
 
     expect (k_close, "`)`");
 
-    list_t l = since (start);
+    list_t l = differing (since (start));
     uint32_t rest[3] = { accept (k_arrow) ? readtype () : 0, 0, 0 };
 
     rest[2] = readwhere (params);
@@ -840,7 +840,8 @@ itemwith (list_t attrs, uint8_t only)
         list_t params = readgenerics ();
         list_t supers = accept (k_colon) ? readbounds (0) : 0;
 
-        n = addnode (n_trait, 0, pos, s, params, items (k_impl), supers);
+        n = addnode (n_trait, 0, pos, s, params, differing (items (k_impl)),
+                     supers);
         break;
     }
 

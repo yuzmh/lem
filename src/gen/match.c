@@ -310,6 +310,47 @@ tagin (uint32_t place, uint32_t pos)
     return tag;
 }
 
+/* Set AT to the number that the pattern N is, or return false.  */
+static bool
+isnumber (node_t n, wide_t *at)
+{
+    const tree_t *x = N (n);
+    bool isneg = x->kind == n_un;
+
+    x = isneg ? N (x->a) : x;
+
+    if (x->kind != n_int || ints.at[x->a] >> 64)
+        return false;
+
+    *at = isneg ? -(wide_t)ints.at[x->a] : (wide_t)ints.at[x->a];
+
+    return true;
+}
+
+/* Set LOW and HIGH to the first and the last T that fit the pattern N, or
+   return false if this is not known here.  */
+static bool
+span (node_t n, type_t t, wide_t *low, wide_t *high)
+{
+    const tree_t *x = N (n);
+
+    if (x->kind != n_range)
+        return isnumber (n, low) && (*high = *low, true);
+
+    *low = typemin (t);
+    *high = typemax (t);
+
+    if ((x->a && !isnumber (x->a, low)) || (x->b && !isnumber (x->b, high)))
+        return false;
+
+    *high -= x->b && !x->op;
+
+    if (*low > *high)
+        fail (x->pos, "nothing is in this range");
+
+    return true;
+}
+
 void
 test (node_t n, uint32_t place, uint32_t no)
 {
@@ -361,6 +402,11 @@ test (node_t n, uint32_t place, uint32_t no)
 
         if (x->kind == n_range)
         {
+            wide_t low, high;
+
+            /* This looks whether anything is in it.  */
+            span (n, of, &low, &high);
+
             if (x->a)
                 only (binary (o_ge, v, exprto (x->a, of), x->pos), no);
 
@@ -751,44 +797,6 @@ spread (struct rows *to, node_t n, const node_t *row, uint32_t width)
             spread (to, x, row, width);
     else
         addrow (to, &n, 1, row, width);
-}
-
-/* Set AT to the number that the pattern N is, or return false.  */
-static bool
-isnumber (node_t n, wide_t *at)
-{
-    const tree_t *x = N (n);
-    bool isneg = x->kind == n_un;
-
-    x = isneg ? N (x->a) : x;
-
-    if (x->kind != n_int || ints.at[x->a] >> 64)
-        return false;
-
-    *at = isneg ? -(wide_t)ints.at[x->a] : (wide_t)ints.at[x->a];
-
-    return true;
-}
-
-/* Set LOW and HIGH to the first and the last T that fit the pattern N, or
-   return false if this is not known here.  */
-static bool
-span (node_t n, type_t t, wide_t *low, wide_t *high)
-{
-    const tree_t *x = N (n);
-
-    if (x->kind != n_range)
-        return isnumber (n, low) && (*high = *low, true);
-
-    *low = typemin (t);
-    *high = typemax (t);
-
-    if ((x->a && !isnumber (x->a, low)) || (x->b && !isnumber (x->b, high)))
-        return false;
-
-    *high -= x->b && !x->op;
-
-    return true;
 }
 
 static bool covers (const struct rows *r, const type_t *of);
