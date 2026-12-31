@@ -346,14 +346,14 @@ struct Count {
     n: u32,
 }
 
-impl Iter for Count {
-    fn next(&mut self) -> Option<u32> {
+impl Iter<u32> for Count {
+    fn next(&mut self) -> core::Option<u32> {
         if self.n == 5 {
-            return None;
+            return core::Option::None;
         }
 
         self.n += 1;
-        Some(self.n)
+        core::Option::Some(self.n)
     }
 }
 

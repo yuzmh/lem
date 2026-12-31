@@ -19,14 +19,14 @@ impl str {
         __text(&self.bytes()[from..to])
     }
 
-    pub fn chars(&self) -> gen<u32> {
+    pub fn chars(&self) -> impl Iter<u32> {
         for (_, c) in self.char_indices() {
             yield c;
         }
     }
 
     // Each character, with the position where it begins.
-    pub fn char_indices(&self) -> gen<(usize, u32)> {
+    pub fn char_indices(&self) -> impl Iter<(usize, u32)> {
         let all = self.bytes();
         let mut at = 0usize;
 

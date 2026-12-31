@@ -112,7 +112,7 @@ type (node_t n)
     {
         sym_t rest;
 
-        if (!x->c && !isgiven (x->a, o.d) && !typeby (x->a) && x->a != name_gen
+        if (!x->c && !isgiven (x->a, o.d) && !typeby (x->a)
             && !pathof (n, &o.env, &rest, NULL))
             fail (x->pos, "there is no type `%s`", textof (x->a));
         break;
@@ -567,7 +567,7 @@ aretraits (list_t bounds)
     {
         sym_t rest;
 
-        if (N (b)->kind != n_name || isgenbound (b))
+        if (N (b)->kind != n_name)
             continue;
 
         decl_t d = pathof (b, &o.env, &rest, NULL);

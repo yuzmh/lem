@@ -795,10 +795,6 @@ makelayout (type_t number)
     {
         list_t fields = 0;
 
-        if (!t->value)
-            fail (here, "`%s` only is what a function returns, or a bound",
-                  typetext (number));
-
         /* Its body may have an error, which nothing here is about.  */
         trap_t trap;
 

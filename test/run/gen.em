@@ -1,12 +1,12 @@
 // Generators and tasks.
 
-fn count(from: u32, to: u32) -> gen<u32> {
+fn count(from: u32, to: u32) -> impl Iter<u32> {
     for i in from..to {
         yield i;
     }
 }
 
-fn evens() -> gen<u64> {
+fn evens() -> impl Iter<u64> {
     let mut n = 0u64;
     loop {
         yield n;
@@ -14,13 +14,13 @@ fn evens() -> gen<u64> {
     }
 }
 
-fn both() -> gen<u32> {
+fn both() -> impl Iter<u32> {
     yield each count(1, 3);
     yield 100;
     yield each count(5, 7);
 }
 
-fn above(a: &[u32], limit: u32) -> gen<&u32> {
+fn above(a: &[u32], limit: u32) -> impl Iter<&u32> {
     for x in a {
         if *x > limit {
             yield x;
@@ -28,7 +28,7 @@ fn above(a: &[u32], limit: u32) -> gen<&u32> {
     }
 }
 
-fn upto(limit: u32) -> gen<u32> {
+fn upto(limit: u32) -> impl Iter<u32> {
     let mut i = 0;
 
     loop {
@@ -94,7 +94,7 @@ impl Drop for Mark {
     }
 }
 
-fn marks(to: *mut u32, first: Mark) -> gen<Mark> {
+fn marks(to: *mut u32, first: Mark) -> impl Iter<Mark> {
     let second = Mark { to, by: 10 };
 
     yield Mark { to, by: 100 };
@@ -126,7 +126,7 @@ fn dropped() {
     assert!(run(3) == 1211 && run(4) == 1211 && run(9) == 1211);
 }
 
-fn doubled<G: gen<u32>>(from: G) -> gen<u32> {
+fn doubled<G: Iter<u32>>(from: G) -> impl Iter<u32> {
     let mut g = from;
 
     while let Some(x) = g.next() {
@@ -134,13 +134,13 @@ fn doubled<G: gen<u32>>(from: G) -> gen<u32> {
     }
 }
 
-fn pairs<T: Clone>(a: T, n: usize) -> gen<(usize, T)> {
+fn pairs<T: Clone>(a: T, n: usize) -> impl Iter<(usize, T)> {
     for i in 0..n {
         yield (i, a.clone());
     }
 }
 
-fn parts(limits: [u32; 3]) -> gen<u32> {
+fn parts(limits: [u32; 3]) -> impl Iter<u32> {
     let mut all = limits;
 
     for i in 0..3 {
@@ -191,7 +191,7 @@ fn compiled() {
     assert!(TOTAL == 10);
 }
 
-fn waits(n: u32, to: *mut u32) -> gen<()> {
+fn waits(n: u32, to: *mut u32) -> impl Iter<()> {
     for i in 0..n {
         yield;
     }

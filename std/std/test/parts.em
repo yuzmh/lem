@@ -1,5 +1,5 @@
 // Checks that `all` gives exactly `want`.
-fn gives<G: gen<&str>>(all: G, want: &[&str]) {
+fn gives<G: Iter<&str>>(all: G, want: &[&str]) {
     let mut n = 0usize;
 
     for x in all {

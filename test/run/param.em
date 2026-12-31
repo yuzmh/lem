@@ -330,7 +330,7 @@ struct Words {
     n: usize,
 }
 
-impl Iter for Words {
+impl Iter<Vec<u8>> for Words {
     fn next(&mut self) -> Option<Vec<u8>> {
         self.n += 1;
         self.all.pop()

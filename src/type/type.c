@@ -273,9 +273,6 @@ typecall (type_t sign)
 type_t
 typegen (type_t of, uint32_t i, const char *name)
 {
-    if (!i)
-        return add ((typeinfo_t){ .kind = t_gen, .of = of });
-
     uint64_t hash = hashof (name, strlen (name), t_gen);
 
     return addown (
@@ -431,9 +428,7 @@ typetext (type_t number)
                       declpath (t->decl),
                       listtext (t->args, countof (t->args)));
     case t_gen:
-        return t->value ? print ("gen<%s> of %s", typetext (t->of),
-                                 F (gens.at[t->value].make)->name)
-                        : print ("gen<%s>", typetext (t->of));
+        return print ("gen of %s", F (gens.at[t->value].make)->name);
 
     case t_closure:
         return textof (t->of);

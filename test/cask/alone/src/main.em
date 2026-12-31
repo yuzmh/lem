@@ -6,7 +6,6 @@ trait Plus { fn plus(self, other: Self) -> Self; }
 trait Plain {}
 
 #[bare]
-#[gen]
 #[try]
 enum Maybe<T> { Yes(T), No }
 
@@ -17,7 +16,10 @@ impl Plus for Pair {
     fn plus(self, o: Pair) -> Pair { Pair { a: self.a + o.a, b: self.b + o.b } }
 }
 
-fn two() -> gen<i32> { yield 1; yield 2; }
+#[op(next)]
+trait Values<T> { fn next(&mut self) -> Maybe<T>; }
+
+fn two() -> impl Values<i32> { yield 1; yield 2; }
 
 extern "C" { fn exit(code: i32) -> never; }
 

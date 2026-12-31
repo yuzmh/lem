@@ -27,7 +27,7 @@ impl Range<T> {
     }
 }
 
-impl Iter for Range<T> {
+impl Iter<T> for Range<T> {
     #[inline]
     fn next(&mut self) -> Option<T> {
         if self.start >= self.end {

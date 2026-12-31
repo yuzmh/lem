@@ -15,7 +15,7 @@ impl str {
 
     // The parts between the separators. There is one more part than separators.
     #[pre(at.len() > 0)]
-    pub fn split(&self, at: &str) -> gen<&str> {
+    pub fn split(&self, at: &str) -> impl Iter<&str> {
         let mut rest: &str = self;
 
         while let Some((part, behind)) = rest.split_once(at) {
@@ -27,7 +27,7 @@ impl str {
     }
 
     // The lines, without their ends. An end of the last line begins no new one.
-    pub fn lines(&self) -> gen<&str> {
+    pub fn lines(&self) -> impl Iter<&str> {
         let mut from = 0usize;
 
         while from < self.len() {
@@ -51,7 +51,7 @@ impl str {
     }
 
     // The parts without whitespace of ASCII.
-    pub fn words(&self) -> gen<&str> {
+    pub fn words(&self) -> impl Iter<&str> {
         let mut at = 0usize;
 
         while at < self.len() {

@@ -44,7 +44,7 @@ fn over(x: u32) {
     for i in x {} //! `u32` cannot be the values of a loop
 }
 
-fn steps() -> gen<u32> {
+fn steps() -> impl Iter<u32> {
     yield; //! a `u32` is expected behind `yield`
 }
 

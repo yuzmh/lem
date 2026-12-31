@@ -2,11 +2,12 @@
 
 ## Generators
 
-A function whose result is a `gen<T>` returns many values, one after another. `yield` gives one, and
-waits there until the next one is wanted:
+A function with `yield` returns many values, one after another. Its result is an `impl Iter<T>`,
+which is something that `for` can go through. `yield` gives one value, and waits there until the
+next one is wanted:
 
 ```rust
-fn count(n: u32) -> gen<u32> {
+fn count(n: u32) -> impl Iter<u32> {
     for i in 0..n {
         yield i;
     }
@@ -31,7 +32,7 @@ fn counting() {
 `g.next()` takes one value. It is an `Option`, which is `None` after the end:
 
 ```rust
-fn evens() -> gen<u64> {
+fn evens() -> impl Iter<u64> {
     let mut n = 0u64;
 
     loop {
@@ -67,7 +68,7 @@ The compiler turns the body into a state machine: a struct with the variables th
 Its parameters are a part of it. What it borrows stays borrowed as long as it is there:
 
 ```rust
-fn above(a: &[u32], limit: u32) -> gen<u32> {
+fn above(a: &[u32], limit: u32) -> impl Iter<u32> {
     for x in a {
         if *x > limit {
             yield *x;
@@ -93,13 +94,13 @@ fn borrowed() {
 `yield each` gives all values of another one:
 
 ```rust
-fn count(from: u32, to: u32) -> gen<u32> {
+fn count(from: u32, to: u32) -> impl Iter<u32> {
     for i in from..to {
         yield i;
     }
 }
 
-fn both() -> gen<u32> {
+fn both() -> impl Iter<u32> {
     yield each count(1, 3);
     yield 100;
     yield each count(5, 7);
@@ -122,7 +123,7 @@ contain itself.
 
 ## Tasks
 
-A _task_ is a `gen<()>`: it has no values, and yields while it waits for something. Whoever runs it
+A _task_ is an `impl Iter<()>`: it has no values, and yields while it waits for something. Whoever runs it
 can do other work then. `yield each` waits for another task:
 
 ```rust
@@ -145,20 +146,20 @@ impl Line {
     }
 }
 
-fn until(line: Line, x: u32) -> gen<()> {
+fn until(line: Line, x: u32) -> impl Iter<()> {
     while line.get() != x {
         yield ();
     }
 }
 
-fn ping(line: Line) -> gen<()> {
+fn ping(line: Line) -> impl Iter<()> {
     for i in 0..3 {
         yield each until(line, 0);
         line.set(1);
     }
 }
 
-fn pong(line: Line) -> gen<()> {
+fn pong(line: Line) -> impl Iter<()> {
     for i in 0..3 {
         yield each until(line, 1);
         line.set(0);

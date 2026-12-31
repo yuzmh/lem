@@ -162,7 +162,7 @@ fn traits() {
   `T: Area + Copy`.
 - `Copy` is a bound as well, for types that are copied.
 - `F: fn(T) -> U` is a bound for [functions and closures](fn.md#functions-that-take-functions), and
-  `G: gen<T>` for [what `for` can go through](fn.md#values-for-loops).
+  `G: Iter<T>` for [what `for` can go through](fn.md#values-for-loops).
 - Native types can have traits, too. An `impl` stands in the cask of the type or of the trait.
 
 Long bounds can stand behind `where`, also for types that are made of others:

@@ -26,22 +26,21 @@ Escapes: `\n \t \r \0 \\ \" \'`, `\x41`, `\u{e9}`. Comments: `// ...` and `/* ..
 
 ## Types
 
-| Type                               | Meaning                           | Size in bytes    |
-| ---------------------------------- | --------------------------------- | ---------------- |
-| `u8` to `u128`, `i8` to `i128`     | integers                          | 1 to 16          |
-| `usize`, `isize`                   | integers as wide as an address    | 4 or 8           |
-| `f16`, `f32`, `f64`, `f80`, `f128` | floats                            | 2, 4, 8, 16, 16  |
-| `bool`                             | `true` or `false`                 | 1                |
-| `()`, `never`                      | nothing, and what does not return | 0                |
-| `[T; N]`, `(T, U)`                 | an array, a tuple                 | of the parts     |
-| `&T`, `&mut T`                     | a reference                       | of a `usize`     |
-| `&[T]`, `&mut [T]`, `&str`         | a reference with a length         | of two `usize`   |
-| `&dyn Trait`, `&mut dyn Trait`     | a reference with a table          | of two `usize`   |
-| `&dyn fn(T) -> U`                  | the same for what can be called   | of two `usize`   |
-| `impl Trait`, `impl fn(T) -> U`    | a result whose type has no name   | of this type     |
-| `*const T`, `*mut T`               | a pointer                         | of a `usize`     |
-| `fn(T, U) -> V`                    | a function                        | of a `usize`     |
-| `gen<T>`                           | a [generator](gen.md)             | of its variables |
+| Type                               | Meaning                                                        | Size in bytes   |
+| ---------------------------------- | -------------------------------------------------------------- | --------------- |
+| `u8` to `u128`, `i8` to `i128`     | integers                                                       | 1 to 16         |
+| `usize`, `isize`                   | integers as wide as an address                                 | 4 or 8          |
+| `f16`, `f32`, `f64`, `f80`, `f128` | floats                                                         | 2, 4, 8, 16, 16 |
+| `bool`                             | `true` or `false`                                              | 1               |
+| `()`, `never`                      | nothing, and what does not return                              | 0               |
+| `[T; N]`, `(T, U)`                 | an array, a tuple                                              | of the parts    |
+| `&T`, `&mut T`                     | a reference                                                    | of a `usize`    |
+| `&[T]`, `&mut [T]`, `&str`         | a reference with a length                                      | of two `usize`  |
+| `&dyn Trait`, `&mut dyn Trait`     | a reference with a table                                       | of two `usize`  |
+| `&dyn fn(T) -> U`                  | the same for what can be called                                | of two `usize`  |
+| `impl Trait`, `impl fn(T) -> U`    | a result whose type has no name, such as a [generator](gen.md) | of this type    |
+| `*const T`, `*mut T`               | a pointer                                                      | of a `usize`    |
+| `fn(T, U) -> V`                    | a function                                                     | of a `usize`    |
 
 More in [Values and types](value.md).
 
@@ -235,7 +234,7 @@ What a processor lacks is computed from other instructions, without a library.
 | speed          | `inline hot cold likely unlikely vectorize unroll target`                       |
 | linking        | `expose name section weak`                                                      |
 | messages       | `deprecated allow deny`                                                         |
-| standard casks | [`op drop copy gen range tuple panic alloc global`](core.md#a-core-of-your-own) |
+| standard casks | [`op drop copy range tuple panic alloc global`](core.md#a-core-of-your-own) |
 
 Features: `f16 f80 f128 float macro generic mem ffi asm`, and `unsafe` for
 `mem ffi asm`.

@@ -20,7 +20,8 @@ The first version.
   `n @ 1..5` and `rest @ ..`, with conditions, in `let ... else`, and in conditions with `&&`.
 - `(a, b) = (b, a)`, `Point { x: 1, ..p }`, `let t = page.title;`, labels for loops and blocks, and
   `+%=`, `-%=` and `*%=`, which wrap.
-- [Generators](doc/lang/gen.md) with `gen<T>`, `yield` and `yield each`. Tasks are made of them.
+- [Generators](doc/lang/gen.md) with `yield` and `yield each`, whose result is an
+  `impl Iter<T>`. Tasks are made of them.
 - `Atomic<T>` with all orders and `Range<T>`, both structs of `core`; `asm!`, and `__peek` and
   `__poke` for the memory of a device.
 - [Functions of the compiler](doc/lang/ref.md#functions-of-the-compiler), such as `__clz`, `__size` and

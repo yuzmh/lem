@@ -169,7 +169,6 @@ static const struct
     [name_enable] = { w_scope, 1, 99 },
     [name_expose] = { w_fn | w_static, 0, 0 },
     [name_forbid] = { w_scope, 1, 99 },
-    [name_gen] = { w_enum, 0, 0 },
     [name_global] = { w_static, 0, 0 },
     [name_hot] = { w_fn, 0, 0 },
     [name_inline] = { w_fn, 0, 1 },

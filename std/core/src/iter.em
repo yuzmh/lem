@@ -1,13 +1,13 @@
 // What works on all that `for` can go through: generators, ranges, slices and types with `Iter`.
 // What returns a generator computes nothing before somebody asks, and takes no memory.
 
-pub fn map<G: gen<T>, T, U, F: fn(T) -> U>(all: G, f: F) -> gen<U> {
+pub fn map<G: Iter<T>, T, U, F: fn(T) -> U>(all: G, f: F) -> impl Iter<U> {
     for x in all {
         yield f(x);
     }
 }
 
-pub fn filter<G: gen<T>, T, F: fn(&T) -> bool>(all: G, keep: F) -> gen<T> {
+pub fn filter<G: Iter<T>, T, F: fn(&T) -> bool>(all: G, keep: F) -> impl Iter<T> {
     for x in all {
         if keep(&x) {
             yield x;
@@ -16,7 +16,7 @@ pub fn filter<G: gen<T>, T, F: fn(&T) -> bool>(all: G, keep: F) -> gen<T> {
 }
 
 // Combines all values with what was combined before, beginning with `first`.
-pub fn fold<G: gen<T>, A, T, F: fn(A, T) -> A>(all: G, first: A, f: F) -> A {
+pub fn fold<G: Iter<T>, A, T, F: fn(A, T) -> A>(all: G, first: A, f: F) -> A {
     let mut so = first;
 
     for x in all {
@@ -26,7 +26,7 @@ pub fn fold<G: gen<T>, A, T, F: fn(A, T) -> A>(all: G, first: A, f: F) -> A {
     so
 }
 
-pub fn sum<G: gen<T>, T: Default>(all: G) -> T {
+pub fn sum<G: Iter<T>, T: Default>(all: G) -> T {
     let mut total = T::default();
 
     for x in all {
@@ -47,7 +47,7 @@ pub fn count<G>(all: G) -> usize {
 }
 
 // Stops at the first value that fits.
-pub fn any<G: gen<T>, T, F: fn(T) -> bool>(all: G, fits: F) -> bool {
+pub fn any<G: Iter<T>, T, F: fn(T) -> bool>(all: G, fits: F) -> bool {
     for x in all {
         if fits(x) {
             return true;
@@ -58,7 +58,7 @@ pub fn any<G: gen<T>, T, F: fn(T) -> bool>(all: G, fits: F) -> bool {
 }
 
 // Stops at the first value that does not fit.
-pub fn all<G: gen<T>, T, F: fn(T) -> bool>(values: G, fits: F) -> bool {
+pub fn all<G: Iter<T>, T, F: fn(T) -> bool>(values: G, fits: F) -> bool {
     for x in values {
         if !fits(x) {
             return false;

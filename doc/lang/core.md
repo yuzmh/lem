@@ -140,7 +140,8 @@ cask can take its place:
 | `op(from)`        | a trait with one function | how `?` makes another type of errors                                 |
 | `drop`            | a trait with one function | the end of a value                                                   |
 | `copy`            | a trait without functions | values that are copied                                               |
-| `gen`             | an enum like `Option`     | what the `next` of a generator returns                               |
+| `range`           | a struct like `Range`     | what `a..b` is as a value                                            |
+| `atomic`          | a struct with one field   | what several threads change                                          |
 | `try`             | an enum with two variants | [`?`](fn.md#errors)                                                  |
 | `bare`            | an enum                   | its variants need no path                                            |
 | `tuple`           | a function                | what writes an `impl` for tuples                                     |

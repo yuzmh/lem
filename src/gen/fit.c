@@ -10,15 +10,17 @@
 #include <string.h>
 
 /* Set the names in <> of D that the type T tells, which fits the bounds BOUNDS:
-   `G: gen<T>` tells what T is.  */
+   `G: Iter<T>` tells what T is.  */
 static void
 inferbounds (list_t bounds, type_t t, decl_t d, uint32_t *args)
 {
+    env_t e = envof (d, 0, 0);
+
     each (b, bounds)
     {
         const tree_t *x = N (b);
 
-        if (isgenbound (b))
+        if (isloopbound (b, &e))
             infer (itemof (x->b, 0), givenby (t), d, args);
         else if (x->kind == n_name)
             each (a, x->b)

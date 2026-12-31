@@ -4,7 +4,6 @@ use derive::names;
 
 #[bare]
 #[try]
-#[gen]
 #[derive(Clone, Copy, Debug, Equal, Hash, Order)]
 pub enum Option<T> {
     Some(T),

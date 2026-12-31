@@ -94,7 +94,6 @@ pub trait DerefMut {
 
 // The values of a `for`, one after another, up to the first `None`.
 #[op(next)]
-#[open]
-pub trait Iter {
-    fn next(&mut self) -> Option<Self>;
+pub trait Iter<T> {
+    fn next(&mut self) -> Option<T>;
 }

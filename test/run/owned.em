@@ -202,13 +202,13 @@ fn nested() {
     assert!(Tree { x: 4, kids }.sum() == 5);
 }
 
-fn counted(n: u32) -> gen<u32> {
+fn counted(n: u32) -> impl Iter<u32> {
     for i in 0..n {
         yield i * 2;
     }
 }
 
-fn evens(n: u32) -> impl gen<u32> {
+fn evens(n: u32) -> impl Iter<u32> {
     counted(n)
 }
 

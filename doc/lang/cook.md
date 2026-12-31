@@ -313,7 +313,7 @@ fn checks() {
 A generator gives one word after another, as parts of the text:
 
 ```rust
-fn words(text: &[u8]) -> gen<&[u8]> {
+fn words(text: &[u8]) -> impl Iter<&[u8]> {
     let mut from = 0;
 
     for i in 0..text.len() {

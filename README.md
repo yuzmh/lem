@@ -147,7 +147,7 @@ fn picks() {
 A `gen` gives one value after another, and takes no memory from the heap:
 
 ```rust
-fn fibonacci() -> gen<u64> {
+fn fibonacci() -> impl Iter<u64> {
     let mut a = 0u64;
     let mut b = 1u64;
 

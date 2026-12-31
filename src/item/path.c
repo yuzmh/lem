@@ -205,9 +205,15 @@ argument (node_t n, node_t g, const env_t *e)
 }
 
 bool
-isgenbound (node_t b)
+isloopbound (node_t b, const env_t *e)
 {
-    return identof (b) == name_gen && countof (N (b)->b) == 1;
+    const tree_t *x = N (b);
+    decl_t trait = roleof (r_next);
+    sym_t rest;
+
+    return trait && x->kind == n_name && countof (x->b) == 1
+           && N (itemof (x->b, 0))->kind != n_init
+           && pathof (b, e, &rest, NULL) == trait && !rest;
 }
 
 list_t
@@ -241,15 +247,23 @@ misfit (type_t t, node_t b, const env_t *e)
     const tree_t *x = N (b);
     sym_t rest;
 
-    /* A function of this kind, or a loop over it gives this.  */
-    if (x->kind == n_sign || isgenbound (b))
+    if (x->kind == n_sign)
     {
         type_t as = resolve (b, e);
-        bool good = x->kind == n_sign ? iscallable (t, as)
-                                      : givenby (t) == T (as)->of;
 
-        return good ? NULL
-                    : print ("`%s` is no `%s`", typetext (t), typetext (as));
+        return iscallable (t, as)
+                   ? NULL
+                   : print ("`%s` is no `%s`", typetext (t), typetext (as));
+    }
+
+    /* A loop also goes through slices and generators, which have no impl.  */
+    if (isloopbound (b, e))
+    {
+        type_t as = resolve (itemof (x->b, 0), e);
+
+        return givenby (t) == as ? NULL
+                                 : print ("a loop over `%s` does not give `%s`",
+                                          typetext (t), typetext (as));
     }
 
     decl_t trait = pathof (b, e, &rest, NULL);
@@ -426,9 +440,6 @@ resolvepath (node_t n, const env_t *e)
 
         if (text == name_Self && e->self)
             return e->self;
-
-        if (text == name_gen && countof (x->b) == 1 && !lookup (e->mod, x->a))
-            return typegen (resolve (itemof (x->b, 0), e), 0, NULL);
     }
 
     sym_t rest;

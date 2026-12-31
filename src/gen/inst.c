@@ -17,22 +17,54 @@ __typeof__ (insts) insts;
    time.  */
 #define mostname 8000
 
-/* Make the functions of the generator that I returns.  */
+/* Return whether the tree N has a `yield` that is not in a function in it.  */
+static bool
+yields (node_t n, void *data)
+{
+    uint8_t kind = N (n)->kind;
+
+    return kind == n_yield
+           || (kind != n_closure && kind != n_fn && anypart (n, yields, data));
+}
+
+/* Return what the generator that D returns gives, or 0 if D has no `yield`:
+   `-> impl Iter<u32>`.  */
+static type_t
+givenbody (decl_t d, const env_t *e)
+{
+    const tree_t *x = N (D (d)->node);
+    list_t bounds = N (itemof (x->d, 0))->a;
+    node_t body = itemof (x->d, 1);
+
+    if (countof (bounds) != 1 || !isloopbound (itemof (bounds, 0), e))
+        return 0;
+
+    readlate (body);
+
+    return yields (body, NULL)
+               ? resolve (itemof (N (itemof (bounds, 0))->b, 0), e)
+               : 0;
+}
+
+/* Make the functions of the generator that I returns, which gives an OF.  */
 static void
-generator (inst_t i)
+generator (inst_t i, type_t of)
 {
     instinfo_t *f = F (i);
     const tree_t *x = N (D (f->decl)->node);
-    type_t of = T (f->result)->of;
-    decl_t option = needrole (r_gen, x->pos);
+    decl_t trait = needrole (r_next, x->pos);
     uint32_t number = gens.n++;
-
-    if (f->isextern || attrof (D (f->decl)->attrs, name_post))
-        fail (x->pos, "a generator is in LEM, and has no `post`");
 
     type_t t = typegen (of, number, f->name);
     type_t self = typeref (t, true);
-    type_t result = typenamed (t_enum, option, listof (&of, 1));
+
+    /* Its `next` returns what that of the trait does.  */
+    env_t e = { .mod = D (trait)->mod,
+                .names = D (trait)->generics,
+                .args = listof (&of, 1),
+                .feats = D (trait)->feats };
+    node_t next_ = itemof (N (D (trait)->node)->c, 0);
+    type_t result = resolve (itemof (N (next_)->d, 0), &e);
     inst_t body = insts.n++, next = insts.n++;
 
     f->result = t;
@@ -149,7 +181,7 @@ instof (decl_t d, type_t self, list_t args)
 
     f->result = issome ? 0 : result ? resolve (result, &e) : ty_unit;
 
-    if (!issome && T (f->result)->kind != t_gen)
+    if (!issome)
         layout (f->result);
 
     f->isextern = D (d)->isextern;
@@ -210,10 +242,14 @@ instof (decl_t d, type_t self, list_t args)
 
     f->state = f->isextern ? st_done : st_new;
 
-    if (T (f->result)->kind == t_gen && !T (f->result)->value)
-        generator (i);
+    if (!issome)
+        return i;
 
-    if (issome)
+    type_t given = givenbody (d, &e);
+
+    if (given)
+        generator (i, given);
+    else
         ensure (i, st_owned);
 
     return i;

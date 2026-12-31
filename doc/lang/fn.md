@@ -351,7 +351,7 @@ struct Down {
     n: u32,
 }
 
-impl Iter for Down {
+impl Iter<u32> for Down {
     fn next(&mut self) -> Option<u32> {
         if self.n == 0 {
             return None;
@@ -377,11 +377,11 @@ fn iterating() {
 The parentheses are needed, as `{` would begin the body of the loop. A [generator](gen.md) is often
 shorter.
 
-The bound `G: gen<T>` takes all that `for` can go through: ranges, slices, generators and types with
+The bound `G: Iter<T>` takes all that `for` can go through: ranges, slices, generators and types with
 `Iter`. It also tells what `T` is:
 
 ```rust
-fn total<G: gen<T>, T: Default>(all: G) -> T {
+fn total<G: Iter<T>, T: Default>(all: G) -> T {
     let mut sum = T::default();
 
     for x in all {
@@ -391,7 +391,7 @@ fn total<G: gen<T>, T: Default>(all: G) -> T {
     sum
 }
 
-fn three() -> gen<f64> {
+fn three() -> impl Iter<f64> {
     yield 0.5;
     yield 1.0;
     yield 2.0;

@@ -128,7 +128,7 @@ fn in_a_closure() {
     assert!(log == 21);
 }
 
-fn steps(p: Pair, c: bool) -> gen<u32> {
+fn steps(p: Pair, c: bool) -> impl Iter<u32> {
     yield 1;
 
     if c {

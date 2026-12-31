@@ -50,7 +50,6 @@ static const struct
     [r_from] = { name_op, name_from, "an error of another type", n_trait, 1 },
     [r_drop] = { name_drop, 0, "the end of a value", n_trait, 1 },
     [r_copy] = { name_copy, 0, "a copy", n_trait, 0 },
-    [r_gen] = { name_gen, 0, "a generator", n_enum, 0 },
     [r_range] = { name_range, 0, "a range", n_struct, 0 },
     [r_tuple] = { name_tuple, 0, "a tuple", n_fn, 0 },
     [r_panic] = { name_panic, 0, "a failed check", n_fn, 0 },

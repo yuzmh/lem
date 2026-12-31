@@ -99,7 +99,6 @@ enum role
     r_from, /* What `?` makes of an error of another type.  */
     r_drop,
     r_copy,
-    r_gen,   /* What `next` of a generator returns.  */
     r_range, /* What `a..b` is as a value.  */
     r_tuple, /* A macro that makes the impls for tuples.  */
     r_panic, /* The function that ends the program.  */
@@ -276,8 +275,9 @@ void checkneeds (decl_t d);
 /* Return what a loop over a T gives, or 0 if there is none.  */
 type_t givenby (type_t t);
 
-/* Return whether B is the bound `gen<X>`.  */
-bool isgenbound (node_t b);
+/* Return whether the bound B is that of what a loop can go through:
+   `Iter<T>`.  */
+bool isloopbound (node_t b, const env_t *e);
 
 /* Fail if there is an attribute in ATTRS that has no meaning for the tree N, or
    for a file if this is 0.  */

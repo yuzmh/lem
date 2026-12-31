@@ -488,7 +488,7 @@ enum
     g_next
 };
 
-/* A generator: what a function that returns `gen<T>` makes.  */
+/* A generator: what a function with `yield` makes.  */
 struct maker
 {
     inst_t make, body, next;

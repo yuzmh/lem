@@ -218,7 +218,7 @@ derives](lang/macro.md).
 A generator returns many values, and waits between them:
 
 ```rust
-fn count(n: u32) -> gen<u32> {
+fn count(n: u32) -> impl Iter<u32> {
     for i in 0..n {
         yield i;
     }

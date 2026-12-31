@@ -146,7 +146,7 @@ build (const inst_t *roots, uint32_t n, const char *path,
     {
         trap_t trap;
 
-        if (T (t)->kind == t_value || (T (t)->kind == t_gen && !T (t)->value))
+        if (T (t)->kind == t_value)
             continue;
 
         if (trapped (&trap))

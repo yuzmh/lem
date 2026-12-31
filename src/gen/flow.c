@@ -792,7 +792,7 @@ yield (node_t n)
     const instinfo_t *f = F (g->inst);
 
     if (!g->inst || !f->maker || f->part != g_body || g->mode)
-        fail (x->pos, "only a function that returns `gen<T>` can yield");
+        fail (x->pos, "only a function that returns `impl Iter<T>` can yield");
 
     if (x->op)
     {

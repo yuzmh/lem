@@ -46,7 +46,7 @@ impl [T] {
 
     // Parts of `size` elements. The last one may be shorter.
     #[pre(size > 0)]
-    pub fn chunks(&self, size: usize) -> gen<&[T]> {
+    pub fn chunks(&self, size: usize) -> impl Iter<&[T]> {
         let mut at = 0usize;
 
         while at < self.len() {
@@ -59,7 +59,7 @@ impl [T] {
 
     // All parts of `size` elements in a row.
     #[pre(size > 0)]
-    pub fn windows(&self, size: usize) -> gen<&[T]> {
+    pub fn windows(&self, size: usize) -> impl Iter<&[T]> {
         if size > self.len() {
             return;
         }

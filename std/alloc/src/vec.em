@@ -40,7 +40,7 @@ impl Vec<T> {
     }
 
     // All values of a generator, or of what else `for` can go through.
-    pub fn from<G: gen<T>>(all: G) -> Self {
+    pub fn from<G: Iter<T>>(all: G) -> Self {
         let mut v = Self::new();
 
         for x in all {
@@ -222,7 +222,7 @@ pub struct Each<T> {
     end: usize,
 }
 
-impl Iter for Each<T> {
+impl Iter<T> for Each<T> {
     fn next(&mut self) -> Option<T> {
         if self.next == self.end {
             return None;

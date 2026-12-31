@@ -1,11 +1,11 @@
 // What generators cannot do.
 
-fn itself(n: u32) -> gen<u32> { //! contain itself
+fn itself(n: u32) -> impl Iter<u32> { //! contain itself
     yield n;
     yield each itself(n - 1);
 }
 
-fn inside() -> gen<u32> {
+fn inside() -> impl Iter<u32> {
     let a = [1u32, 2];
     let r = &a; //! which can move at a `yield`
 
@@ -13,32 +13,32 @@ fn inside() -> gen<u32> {
     yield r[0];
 }
 
-fn gives() -> gen<&u32> {
+fn gives() -> impl Iter<&u32> {
     let a = 5u32;
 
     yield &a; //! which can move at a `yield`
 }
 
-fn twice(a: &mut u32) -> gen<&mut u32> {
+fn twice(a: &mut u32) -> impl Iter<&mut u32> {
     loop {
         yield a; //! because it is borrowed with &mut
     }
 }
 
-fn count(n: u32) -> gen<u32> {
+fn count(n: u32) -> impl Iter<u32> {
     for i in 0..n {
         yield i;
     }
 }
 
-fn outlives() -> gen<u32> {
+fn outlives() -> impl Iter<u32> {
     let a = 1u32;
 
     yield a;
     yield true; //! expected `u32`
 }
 
-fn above(a: &[u32]) -> gen<u32> {
+fn above(a: &[u32]) -> impl Iter<u32> {
     for x in a {
         yield *x;
     }
@@ -59,7 +59,7 @@ fn fixed() {
 }
 
 fn plain() {
-    yield 1; //! only a function that returns `gen<T>` can yield
+    yield 1; //! only a function that returns `impl Iter<T>` can yield
 }
 
 fn copied() {
@@ -68,4 +68,4 @@ fn copied() {
     let i = g; //! has no value here
 }
 
-fn stored(g: &gen<u32>) {} //! only is what a function returns
+fn stored(g: &Iter<u32>) {} //! `Iter` is not a type
