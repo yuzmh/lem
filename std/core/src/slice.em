@@ -57,6 +57,13 @@ impl [T] {
         }
     }
 
+    // References to the elements, for the functions of `Iter`.
+    pub fn iter(&self) -> impl Iter<&T> {
+        for x in self {
+            yield x;
+        }
+    }
+
     // All parts of `size` elements in a row.
     #[pre(size > 0)]
     pub fn windows(&self, size: usize) -> impl Iter<&[T]> {

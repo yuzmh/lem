@@ -39,7 +39,7 @@ fn characters() {
 
     same!(n, 4);
     assert!(s.boundary(1) && !s.boundary(2) && s.boundary(10) && !s.boundary(11));
-    same!(core::iter::count(s.chars()), 4);
+    same!(s.chars().count(), 4);
 }
 
 #[test(panic)]

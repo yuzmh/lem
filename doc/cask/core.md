@@ -19,7 +19,7 @@ needs no library for C.
 | `todo! matches!`                            | code not written yet, and whether a value fits a pattern                      |
 | `swap replace`                              | exchange two places, or put a value into one                                  |
 
-Everything else is named by its module, such as `core::iter::map`.
+Everything else is named by its module, such as `core::mem::take`.
 
 ## Option
 

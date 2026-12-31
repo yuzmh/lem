@@ -64,7 +64,7 @@ fn each_width_of_characters() {
 
     same!(s.len(), 1 + 1 + 2 + 2 + 3 + 3 + 4 + 4);
     assert!(core::utf8::check(s.bytes()).some());
-    same!(core::iter::count(s.chars()), 8);
+    same!(s.chars().count(), 8);
 }
 
 #[test(panic)]

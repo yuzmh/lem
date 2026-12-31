@@ -1,6 +1,5 @@
 use alloc::{vec, Vec};
 use drop::{counted, Counted};
-use core::iter;
 
 #[test]
 fn grows_and_shrinks() {
@@ -29,7 +28,7 @@ fn grows_and_shrinks() {
 
 #[test]
 fn made_from_values() {
-    let squares = Vec::from(iter::map(0..4, |x| x * x));
+    let squares = Vec::from((0..4).map(|x| x * x));
     let mut room = Vec::<u8>::with(100);
 
     assert!(*squares == [0, 1, 4, 9] && room.cap() == 100 && room.empty());

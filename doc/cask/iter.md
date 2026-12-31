@@ -1,44 +1,51 @@
 # Iterators
 
-On this page: functions that work on everything `for` can go through.
+On this page: functions for everything that gives one value after another.
 
-`core::iter` works on ranges, slices, generators and any type with
-[`Iter`](../tour/iter.md#your-own-loop-values).
-
-| Function                 | Result                                          |
-| ------------------------ | ----------------------------------------------- |
-| `map(a, f)`              | a generator of `f(x)`                           |
-| `filter(a, f)`           | a generator of the values for which `f` is true |
-| `fold(a, first, f)`      | `f(f(first, x0), x1)` and so on                 |
-| `sum(a)`                 | the sum                                         |
-| `count(a)`               | how many                                        |
-| `any(a, f)`, `all(a, f)` | whether `f` is true for one, or for all         |
+A range, a generator and any type with [`Iter`](../tour/iter.md#your-own-loop-values) have the
+functions of the trait. A list gives references to its elements with `iter()`:
 
 ```rust
-use core::iter;
-
 #[test]
 fn chained() {
     let a = [1u32, 2, 3, 4];
-    let odd = iter::filter(&a, |x| **x % 2 == 1);
-    let big = iter::map(odd, |x| *x * 10);
+    let odd = a.iter().filter(|x| **x % 2 == 1);
 
-    same!(iter::sum(big), 40);
+    same!(odd.map(|x| *x * 10).sum(), 40);
 }
 ```
 
-`map` and `filter` compute nothing until someone asks, and take no memory. A slice gives references,
-so `x` here is a `&u32`, and `filter` gets a reference to it, a `&&u32`.
+These give a new generator. They compute nothing until someone asks, and take no memory:
+
+| Function       | The values it gives                                   |
+| -------------- | ----------------------------------------------------- |
+| `map(f)`       | `f(x)`                                                |
+| `filter(f)`    | those for which `f(&x)` is true                       |
+| `until(f)`     | those before the first one for which `f(&x)` is true  |
+| `take(n)`      | the first `n`                                         |
+| `skip(n)`      | all but the first `n`                                 |
+| `index()`      | `(0, x0)`, `(1, x1)` and so on                        |
+| `zip(other)`   | the values of both in pairs, as long as both have one |
+| `chain(other)` | those of the first, and then those of the other       |
+
+These go through the values and give a result:
+
+| Function           | Result                                  |
+| ------------------ | --------------------------------------- |
+| `fold(first, f)`   | `f(f(first, x0), x1)` and so on         |
+| `sum()`, `count()` | the sum, and how many there are         |
+| `any(f)`, `all(f)` | whether `f` is true for one, or for all |
+
+`any` and `all` stop as soon as the result is known.
 
 A generator is not a list: to keep all values, make a [`Vec`](vec.md) with `Vec::from`.
 
 ```rust
 use alloc::Vec;
-use core::iter;
 
 #[test]
 fn kept() {
-    let squares = Vec::from(iter::map(0..4, |x| x * x));
+    let squares = Vec::from((0..4).map(|x| x * x));
 
     assert!(*squares == [0, 1, 4, 9]);
 }

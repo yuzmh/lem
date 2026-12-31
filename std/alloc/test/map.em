@@ -94,10 +94,10 @@ fn map_like_a_list() {
         }
     }
 
-    assert!(core::iter::all(m.values(), |x| *x == 0));
-    same!(core::iter::count(m.keys()), count);
+    assert!(m.values().all(|x| *x == 0));
+    same!(m.keys().count(), count);
     m.clear();
-    assert!(m.empty() && core::iter::count(m.keys()) == 0);
+    assert!(m.empty() && m.keys().count() == 0);
     m.put(3, 3);
     same!(m.len(), 1);
 }

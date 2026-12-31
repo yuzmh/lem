@@ -68,7 +68,7 @@ fn in_parts() {
     }
 
     same!(sum, 12);
-    same!(core::iter::count(a.windows(6)), 0);
+    same!(a.windows(6).count(), 0);
 }
 
 #[test]
