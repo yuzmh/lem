@@ -38,76 +38,88 @@ check (emitter_t &e, Value *is, const stmt_t *s, bool isgood)
         texts->setVisibility (GlobalValue::HiddenVisibility);
     }
 
-    auto stop = e.m.getOrInsertFunction (
-        PANIC,
-        FunctionType::get (e.b.getVoidTy (), { e.b.getPtrTy () }, false));
     bool isown = roleof (r_panic) && options.run == run_main;
-
-    if (auto *f = dyn_cast<Function> (stop.getCallee ()); f && f->empty ())
-    {
-        f->setVisibility (GlobalValue::HiddenVisibility);
-        f->setDoesNotReturn ();
-        f->setDoesNotThrow ();
-        f->addFnAttr (Attribute::Cold);
-        f->addFnAttr (Attribute::NoInline);
-
-        /* Nobody sees what the program wrote before, unless it has a function
-           of its own for this.  */
-        if (!isown)
-            f->setMemoryEffects (MemoryEffects::inaccessibleMemOnly ()
-                                 | MemoryEffects::argMemOnly (ModRefInfo::Ref));
-    }
 
     /* While a program is written, the numbers help more than small code.  */
     if (s->kind == s_bound && options.level <= l_dev && target.haslibc
         && !target.iswindows && !isown)
-    {
-        auto tell = e.m.getOrInsertFunction (
-            INDEX,
-            FunctionType::get (e.b.getVoidTy (), { e.word, e.word }, false));
+        callto (e, INDEX, e.b.getVoidTy (),
+                { operand (e, s->a), operand (e, s->b) })
+            ->getCalledFunction ()
+            ->setVisibility (GlobalValue::HiddenVisibility);
 
-        if (auto *f = dyn_cast<Function> (tell.getCallee ()); f && f->empty ())
-            f->setVisibility (GlobalValue::HiddenVisibility);
+    Function *stop = callto (e, PANIC, e.b.getVoidTy (),
+                             { e.b.CreateConstGEP1_32 (e.b.getInt32Ty (), texts,
+                                                       e.check) })
+                         ->getCalledFunction ();
 
-        e.b.CreateCall (tell, { operand (e, s->a), operand (e, s->b) });
-    }
-
-    e.b.CreateCall (
-        stop, { e.b.CreateConstGEP1_32 (e.b.getInt32Ty (), texts, e.check) });
     e.b.CreateUnreachable ();
     e.b.SetInsertPoint (next);
+
+    if (stop->doesNotReturn ())
+        return;
+
+    stop->setVisibility (GlobalValue::HiddenVisibility);
+    stop->setDoesNotReturn ();
+    stop->setDoesNotThrow ();
+    stop->addFnAttr (Attribute::Cold);
+    stop->addFnAttr (Attribute::NoInline);
+
+    /* Nobody sees what the program wrote before, unless it has a function of
+       its own for this.  */
+    if (!isown)
+        stop->setMemoryEffects (MemoryEffects::inaccessibleMemOnly ()
+                                | MemoryEffects::argMemOnly (ModRefInfo::Ref));
 }
 
 /* Return A op B for two integers of the type T.  */
 Value *
 integers (emitter_t &e, const stmt_t *s, type_t t, Value *a, Value *b)
 {
-    bool issigned = types.at[t].issigned, isopen = s->check == x_checked;
-    bool nuw = !issigned && !isopen, nsw = issigned && !isopen;
-    Intrinsic::ID checked;
+    typedef Instruction::BinaryOps kind_t;
 
-    switch (s->op)
+    /* What each operator is without a sign, and with one, in the order of
+       their numbers.  */
+    static const kind_t kinds[][2] = {
+        { Instruction::Add, Instruction::Add },
+        { Instruction::Sub, Instruction::Sub },
+        { Instruction::Mul, Instruction::Mul },
+        { Instruction::UDiv, Instruction::SDiv },
+        { Instruction::URem, Instruction::SRem },
+        { Instruction::And, Instruction::And },
+        { Instruction::Or, Instruction::Or },
+        { Instruction::Xor, Instruction::Xor },
+        { Instruction::Shl, Instruction::Shl },
+        { Instruction::LShr, Instruction::AShr },
+    };
+    static const CmpInst::Predicate orders[][2] = {
+        { CmpInst::ICMP_EQ, CmpInst::ICMP_EQ },
+        { CmpInst::ICMP_NE, CmpInst::ICMP_NE },
+        { CmpInst::ICMP_ULT, CmpInst::ICMP_SLT },
+        { CmpInst::ICMP_ULE, CmpInst::ICMP_SLE },
+        { CmpInst::ICMP_UGT, CmpInst::ICMP_SGT },
+        { CmpInst::ICMP_UGE, CmpInst::ICMP_SGE },
+    };
+    static const Intrinsic::ID checked[][2] = {
+        { Intrinsic::uadd_with_overflow, Intrinsic::sadd_with_overflow },
+        { Intrinsic::usub_with_overflow, Intrinsic::ssub_with_overflow },
+        { Intrinsic::umul_with_overflow, Intrinsic::smul_with_overflow },
+    };
+    bool issigned = types.at[t].issigned, isopen = s->check == x_checked;
+
+    if (s->op >= o_eq && s->op <= o_ge)
+        return e.b.CreateICmp (orders[s->op - o_eq][issigned], a, b);
+
+    if (s->op >= o_addw)
+        return e.b.CreateBinOp (kinds[s->op - o_addw + o_add][0], a, b);
+
+    if (s->op > o_mul)
     {
-    case o_add:
-        checked = issigned ? Intrinsic::sadd_with_overflow
-                           : Intrinsic::uadd_with_overflow;
-        break;
-    case o_sub:
-        checked = issigned ? Intrinsic::ssub_with_overflow
-                           : Intrinsic::usub_with_overflow;
-        break;
-    case o_mul:
-        checked = issigned ? Intrinsic::smul_with_overflow
-                           : Intrinsic::umul_with_overflow;
-        break;
-    case o_div:
-    case o_rem:
+        /* The smallest number divided by -1.  */
         if (isopen)
         {
-            /* The smallest number divided by -1.  */
-            unsigned bits = types.at[t].bits;
-            Value *least
-                = ConstantInt::get (e.c, APInt::getSignedMinValue (bits));
+            Value *least = ConstantInt::get (
+                e.c, APInt::getSignedMinValue (types.at[t].bits));
             Value *one = ConstantInt::getAllOnesValue (a->getType ());
 
             check (e,
@@ -116,46 +128,15 @@ integers (emitter_t &e, const stmt_t *s, type_t t, Value *a, Value *b)
                    s);
         }
 
-        return s->op == o_div
-                   ? issigned ? e.b.CreateSDiv (a, b) : e.b.CreateUDiv (a, b)
-               : issigned ? e.b.CreateSRem (a, b)
-                          : e.b.CreateURem (a, b);
-    case o_and:
-        return e.b.CreateAnd (a, b);
-    case o_or:
-        return e.b.CreateOr (a, b);
-    case o_xor:
-        return e.b.CreateXor (a, b);
-    case o_shl:
-        return e.b.CreateShl (a, b);
-    case o_shr:
-        return issigned ? e.b.CreateAShr (a, b) : e.b.CreateLShr (a, b);
-    case o_addw:
-        return e.b.CreateAdd (a, b);
-    case o_subw:
-        return e.b.CreateSub (a, b);
-    case o_mulw:
-        return e.b.CreateMul (a, b);
-    case o_eq:
-        return e.b.CreateICmpEQ (a, b);
-    case o_ne:
-        return e.b.CreateICmpNE (a, b);
-    case o_lt:
-        return issigned ? e.b.CreateICmpSLT (a, b) : e.b.CreateICmpULT (a, b);
-    case o_le:
-        return issigned ? e.b.CreateICmpSLE (a, b) : e.b.CreateICmpULE (a, b);
-    case o_gt:
-        return issigned ? e.b.CreateICmpSGT (a, b) : e.b.CreateICmpUGT (a, b);
-    default:
-        return issigned ? e.b.CreateICmpSGE (a, b) : e.b.CreateICmpUGE (a, b);
+        return e.b.CreateBinOp (kinds[s->op][issigned], a, b);
     }
 
     if (!isopen)
-        return s->op == o_add   ? e.b.CreateAdd (a, b, "", nuw, nsw)
-               : s->op == o_sub ? e.b.CreateSub (a, b, "", nuw, nsw)
-                                : e.b.CreateMul (a, b, "", nuw, nsw);
+        return e.b.CreateNoWrapBinOp (kinds[s->op][0], a, b, !issigned,
+                                      issigned);
 
-    Value *both = e.b.CreateBinaryIntrinsic (checked, a, b);
+    Value *both
+        = e.b.CreateBinaryIntrinsic (checked[s->op - o_add][issigned], a, b);
 
     check (e, e.b.CreateExtractValue (both, 1), s, false);
 
@@ -166,31 +147,15 @@ integers (emitter_t &e, const stmt_t *s, type_t t, Value *a, Value *b)
 Value *
 floats (emitter_t &e, uint8_t op, Value *a, Value *b)
 {
-    switch (op)
-    {
-    case o_add:
-        return e.b.CreateFAdd (a, b);
-    case o_sub:
-        return e.b.CreateFSub (a, b);
-    case o_mul:
-        return e.b.CreateFMul (a, b);
-    case o_div:
-        return e.b.CreateFDiv (a, b);
-    case o_rem:
-        return e.b.CreateFRem (a, b);
-    case o_eq:
-        return e.b.CreateFCmpOEQ (a, b);
-    case o_ne:
-        return e.b.CreateFCmpUNE (a, b);
-    case o_lt:
-        return e.b.CreateFCmpOLT (a, b);
-    case o_le:
-        return e.b.CreateFCmpOLE (a, b);
-    case o_gt:
-        return e.b.CreateFCmpOGT (a, b);
-    }
+    static const Instruction::BinaryOps kinds[]
+        = { Instruction::FAdd, Instruction::FSub, Instruction::FMul,
+            Instruction::FDiv, Instruction::FRem };
+    static const CmpInst::Predicate orders[]
+        = { CmpInst::FCMP_OEQ, CmpInst::FCMP_UNE, CmpInst::FCMP_OLT,
+            CmpInst::FCMP_OLE, CmpInst::FCMP_OGT, CmpInst::FCMP_OGE };
 
-    return e.b.CreateFCmpOGE (a, b);
+    return op >= o_eq ? e.b.CreateFCmp (orders[op - o_eq], a, b)
+                      : e.b.CreateBinOp (kinds[op - o_add], a, b);
 }
 
 /* Return the value of the cast S.  */

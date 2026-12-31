@@ -41,8 +41,7 @@ makestop (emitter_t &e)
     }
 
     if (target.haslibc)
-        e.b.CreateCall (e.m.getOrInsertFunction (
-            "abort", FunctionType::get (e.b.getVoidTy (), false)));
+        callto (e, "abort", e.b.getVoidTy (), {});
     else
         e.b.CreateIntrinsic (e.b.getVoidTy (), Intrinsic::trap, {});
 
@@ -78,11 +77,7 @@ makehandler (emitter_t &e, Function *f, Value *text, Value *size)
         e.b.SetInsertPoint (first);
     }
 
-    e.b.CreateCall (
-        e.m.getOrInsertFunction (
-            HALT, FunctionType::get (e.b.getVoidTy (),
-                                     { e.b.getPtrTy (), e.word }, false)),
-        { text, size });
+    callto (e, HALT, e.b.getVoidTy (), { text, size });
     makestop (e);
 }
 
@@ -93,11 +88,7 @@ static void
 makepanic (emitter_t &e)
 {
     Type *i32 = e.b.getInt32Ty (), *word = e.word;
-    Type *ptr = e.b.getPtrTy (), *none = e.b.getVoidTy ();
-    auto *f = cast<Function> (
-        e.m.getOrInsertFunction (PANIC,
-                                 FunctionType::get (none, { ptr }, false))
-            .getCallee ());
+    Function *f = e.m.getFunction (PANIC);
     Value *at = f->getArg (0);
 
     share (*f);
@@ -126,11 +117,8 @@ makepanic (emitter_t &e)
         bool iswindows = target.iswindows;
         Type *count = iswindows ? i32 : word;
 
-        e.b.CreateCall (
-            e.m.getOrInsertFunction (
-                iswindows ? "_write" : "write",
-                FunctionType::get (count, { i32, ptr, count }, false)),
-            { e.b.getInt32 (2), text, e.b.CreateTrunc (size, count) });
+        callto (e, iswindows ? "_write" : "write", count,
+                { e.b.getInt32 (2), text, e.b.CreateTrunc (size, count) });
     }
 
     makestop (e);
@@ -142,11 +130,7 @@ static void
 makeindex (emitter_t &e)
 {
     Type *i32 = e.b.getInt32Ty ();
-    auto *f = cast<Function> (
-        e.m.getOrInsertFunction (
-               INDEX,
-               FunctionType::get (e.b.getVoidTy (), { e.word, e.word }, false))
-            .getCallee ());
+    Function *f = e.m.getFunction (INDEX);
 
     share (*f);
     f->addFnAttr (Attribute::Cold);
@@ -270,62 +254,63 @@ makecopies (emitter_t &e)
         return e.b.CreateGEP (i8, p, i);
     };
 
-    for (const char *name : { "memcpy", "memmove" })
+    /* `memcpy` and `bcmp` are other names of what does a little more.  */
+    auto rename = [&] (const char *name, Function *f)
     {
-        Function *f = begin (name, ptr, ptr);
-        Value *to = f->getArg (0), *from = f->getArg (1);
-        auto move = [&] (Value *i)
-        {
-            e.b.CreateStore (e.b.CreateLoad (i8, at (from, i)), at (to, i));
-        };
+        GlobalAlias::create (f->getValueType (), 0, GlobalValue::WeakAnyLinkage,
+                             name, f, &e.m)
+            ->setVisibility (GlobalValue::HiddenVisibility);
+    };
 
-        if (name[3] == 'm')
-        {
-            /* What overlaps behind its source is copied from the end.  */
-            BasicBlock *up = BasicBlock::Create (e.c, "", f);
-            BasicBlock *down = BasicBlock::Create (e.c, "", f);
+    Function *f = begin ("memmove", ptr, ptr);
+    auto move = [&] (Value *i)
+    {
+        e.b.CreateStore (e.b.CreateLoad (i8, at (f->getArg (1), i)),
+                         at (f->getArg (0), i));
+    };
 
-            e.b.CreateCondBr (e.b.CreateICmpULT (from, to), down, up);
-            e.b.SetInsertPoint (down);
-            loop (f, true, move);
-            e.b.CreateRet (to);
-            e.b.SetInsertPoint (up);
-        }
+    /* What overlaps behind its source is copied from the end.  */
+    BasicBlock *up = BasicBlock::Create (e.c, "", f);
+    BasicBlock *down = BasicBlock::Create (e.c, "", f);
 
-        loop (f, false, move);
-        e.b.CreateRet (to);
-    }
+    e.b.CreateCondBr (e.b.CreateICmpULT (f->getArg (1), f->getArg (0)), down,
+                      up);
+    e.b.SetInsertPoint (down);
+    loop (f, true, move);
+    e.b.CreateRet (f->getArg (0));
+    e.b.SetInsertPoint (up);
+    loop (f, false, move);
+    e.b.CreateRet (f->getArg (0));
+    rename ("memcpy", f);
 
     if (target.format == f_wasm)
         makeproduct (e);
 
-    Function *f = begin ("memset", ptr, i32);
+    f = begin ("memset", ptr, i32);
     Value *byte = e.b.CreateTrunc (f->getArg (1), i8);
 
     loop (f, false,
           [&] (Value *i) { e.b.CreateStore (byte, at (f->getArg (0), i)); });
     e.b.CreateRet (f->getArg (0));
 
-    for (const char *name : { "memcmp", "bcmp" })
-    {
-        f = begin (name, i32, ptr);
-        loop (f, false,
-              [&] (Value *i)
-              {
-                  Value *a = e.b.CreateZExt (
-                      e.b.CreateLoad (i8, at (f->getArg (0), i)), i32);
-                  Value *b = e.b.CreateZExt (
-                      e.b.CreateLoad (i8, at (f->getArg (1), i)), i32);
-                  BasicBlock *other = BasicBlock::Create (e.c, "", f);
-                  BasicBlock *same = BasicBlock::Create (e.c, "", f);
+    f = begin ("memcmp", i32, ptr);
+    loop (f, false,
+          [&] (Value *i)
+          {
+              Value *a = e.b.CreateZExt (
+                  e.b.CreateLoad (i8, at (f->getArg (0), i)), i32);
+              Value *b = e.b.CreateZExt (
+                  e.b.CreateLoad (i8, at (f->getArg (1), i)), i32);
+              BasicBlock *other = BasicBlock::Create (e.c, "", f);
+              BasicBlock *same = BasicBlock::Create (e.c, "", f);
 
-                  e.b.CreateCondBr (e.b.CreateICmpEQ (a, b), same, other);
-                  e.b.SetInsertPoint (other);
-                  e.b.CreateRet (e.b.CreateSub (a, b));
-                  e.b.SetInsertPoint (same);
-              });
-        e.b.CreateRet (e.b.getInt32 (0));
-    }
+              e.b.CreateCondBr (e.b.CreateICmpEQ (a, b), same, other);
+              e.b.SetInsertPoint (other);
+              e.b.CreateRet (e.b.CreateSub (a, b));
+              e.b.SetInsertPoint (same);
+          });
+    e.b.CreateRet (e.b.getInt32 (0));
+    rename ("bcmp", f);
 }
 
 /* Make `main`.  In a program of tests or benches, its arguments are the number
@@ -354,14 +339,13 @@ makemain (emitter_t &e)
         return;
     }
 
-    auto number = e.m.getOrInsertFunction (
-        "atoll", FunctionType::get (i64, { ptr }, false));
     Value *args[2];
 
     for (int i = 0; i < 2; i++)
-        args[i] = e.b.CreateCall (
-            number, { e.b.CreateLoad (ptr, e.b.CreateConstInBoundsGEP1_64 (
-                                               ptr, f->getArg (1), i + 1)) });
+        args[i]
+            = callto (e, "atoll", i64,
+                      { e.b.CreateLoad (ptr, e.b.CreateConstInBoundsGEP1_64 (
+                                                 ptr, f->getArg (1), i + 1)) });
 
     BasicBlock *other = BasicBlock::Create (e.c, "", f);
     SwitchInst *which = e.b.CreateSwitch (args[0], other, e.u->nroots);

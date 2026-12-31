@@ -43,7 +43,7 @@ call (emitter_t &e, const stmt_t *s)
             v->setMetadata (LLVMContext::MD_invariant_load,
                             MDNode::get (e.c, {}));
             v->setMetadata (LLVMContext::MD_nonnull, MDNode::get (e.c, {}));
-            v->setMetadata (LLVMContext::MD_noundef, MDNode::get (e.c, {}));
+            alwaysset (v);
             what = v;
         }
         else
@@ -141,7 +141,7 @@ rawtag (emitter_t &e, type_t t, Value *at, uint64_t v, bool isset)
     {
         LoadInst *v = e.b.CreateAlignedLoad (type, at, align);
 
-        v->setMetadata (LLVMContext::MD_noundef, MDNode::get (e.c, {}));
+        alwaysset (v);
 
         return v;
     }
@@ -195,9 +195,8 @@ gettag (emitter_t &e, type_t t, Value *at)
         auto *load = cast<LoadInst> (is);
 
         if (most < type->getBitMask ())
-            load->setMetadata (LLVMContext::MD_range,
-                               MDBuilder (e.c).createRange (
-                                   APInt (type->getBitWidth (), 0),
+            within (load,
+                    ConstantRange (APInt (type->getBitWidth (), 0),
                                    APInt (type->getBitWidth (), most + 1)));
 
         return is;
@@ -346,9 +345,7 @@ fill (emitter_t &e, const stmt_t *s)
     e.b.SetInsertPoint (body);
 
     PHINode *i = e.b.CreatePHI (e.word, 2);
-    Value *to = e.b.CreateGEP (
-        ArrayType::get (e.b.getInt8Ty (), y->size), at, i, "",
-        GEPNoWrapFlags::inBounds () | GEPNoWrapFlags::noUnsignedWrap ());
+    Value *to = element (e, y->size, at, i);
 
     if (isscalar (x->of))
         storeto (e, x->of, v, to);
@@ -534,10 +531,7 @@ statement (emitter_t &e, const stmt_t *s)
             of = types.at[of].of;
 
         Value *high = operand (e, m->lists.at[s->list + 1]);
-        Value *at = e.b.CreateGEP (
-            ArrayType::get (e.b.getInt8Ty (), layout (of)->size),
-            half (e, a, 0), n, "",
-            GEPNoWrapFlags::inBounds () | GEPNoWrapFlags::noUnsignedWrap ());
+        Value *at = element (e, layout (of)->size, half (e, a, 0), n);
 
         write (e, s->dst, both (e, at, e.b.CreateNUWSub (high, n)));
         break;
@@ -559,7 +553,6 @@ statement (emitter_t &e, const stmt_t *s)
     {
         const typeinfo_t *of
             = layout (types.at[baseof (opndtype (m, s->a))].of);
-        Type *ptr = e.b.getPtrTy ();
         Value *n = operand (e, m->lists.at[s->list + 1]);
         MaybeAlign align (of->align);
 
@@ -571,26 +564,17 @@ statement (emitter_t &e, const stmt_t *s)
             e.b.CreateMemMove (operand (e, s->b), align, operand (e, s->a),
                                align, n);
         else
-            e.b.CreateCall (
-                e.m.getOrInsertFunction (
-                    "memmove",
-                    FunctionType::get (ptr, { ptr, ptr, e.word }, false)),
-                { operand (e, s->b), operand (e, s->a), n });
+            callto (e, "memmove", e.b.getPtrTy (),
+                    { operand (e, s->b), operand (e, s->a), n });
         break;
     }
 
     case s_compare:
-    {
-        Type *ptr = e.b.getPtrTy ();
-        auto f = e.m.getOrInsertFunction (
-            "memcmp",
-            FunctionType::get (e.b.getInt32Ty (), { ptr, ptr, e.word }, false));
-
         write (e, s->dst,
-               e.b.CreateCall (f, { operand (e, s->a), operand (e, s->b),
-                                    operand (e, m->lists.at[s->list + 1]) }));
+               callto (e, "memcmp", e.b.getInt32Ty (),
+                       { operand (e, s->a), operand (e, s->b),
+                         operand (e, m->lists.at[s->list + 1]) }));
         break;
-    }
 
     case s_atomic:
         atomic (e, s);

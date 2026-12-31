@@ -265,6 +265,21 @@ lengths (type_t t)
     return ConstantRange (APInt (bits, 0), APInt (bits, mostlength (t) + 1));
 }
 
+void
+alwaysset (LoadInst *v)
+{
+    v->setMetadata (LLVMContext::MD_noundef,
+                    MDNode::get (v->getContext (), {}));
+}
+
+void
+within (LoadInst *v, const ConstantRange &range)
+{
+    v->setMetadata (LLVMContext::MD_range,
+                    MDBuilder (v->getContext ())
+                        .createRange (range.getLower (), range.getUpper ()));
+}
+
 /* Tell LLVM what V, a scalar T that was loaded, is.  A raw pointer to it may
    have been made from anything, so only references have more to tell.  */
 static LoadInst *
@@ -276,14 +291,10 @@ known (emitter_t &e, type_t t, LoadInst *v)
     if (options.level <= l_dev)
         return v;
 
-    MDNode *none = MDNode::get (e.c, {});
-
-    v->setMetadata (LLVMContext::MD_noundef, none);
+    alwaysset (v);
 
     if (auto range = rangeof (t))
-        v->setMetadata (LLVMContext::MD_range,
-                        MDBuilder (e.c).createRange (range->getLower (),
-                                                     range->getUpper ()));
+        within (v, *range);
 
     if (x->kind == t_ref)
     {
@@ -294,7 +305,7 @@ known (emitter_t &e, type_t t, LoadInst *v)
                                 ConstantAsMetadata::get (e.b.getInt64 (n)));
         };
 
-        v->setMetadata (LLVMContext::MD_nonnull, none);
+        v->setMetadata (LLVMContext::MD_nonnull, MDNode::get (e.c, {}));
 
         if (to->align > 1)
             v->setMetadata (LLVMContext::MD_align, number (to->align));
@@ -325,8 +336,7 @@ loadfrom (emitter_t &e, type_t t, Value *at, bool isexact)
             e, ty_u8,
             e.b.CreateAlignedLoad (e.b.getInt8Ty (), at, align, isexact));
 
-        v->setMetadata (LLVMContext::MD_range, MDBuilder (e.c).createRange (
-                                                   APInt (8, 0), APInt (8, 2)));
+        within (v, ConstantRange (APInt (8, 0), APInt (8, 2)));
 
         return e.b.CreateTrunc (v, e.b.getInt1Ty (), "", true);
     }
@@ -343,10 +353,7 @@ loadfrom (emitter_t &e, type_t t, Value *at, bool isexact)
 
         if (types.at[baseof (t)].kind == t_ref
             && types.at[types.at[baseof (t)].of].kind != t_dyn)
-            n->setMetadata (
-                LLVMContext::MD_range,
-                MDBuilder (e.c).createRange (lengths (t).getLower (),
-                                             lengths (t).getUpper ()));
+            within (n, lengths (t));
 
         return both (e, v, n);
     }
@@ -499,12 +506,31 @@ wordof (emitter_t &e, uint64_t n)
     return ConstantInt::get (e.word, n);
 }
 
-/* Return the address N bytes behind AT.  */
 Value *
 offset (emitter_t &e, Value *at, uint64_t n)
 {
-    return n ? e.b.CreateGEP (e.b.getInt8Ty (), at, e.b.getInt64 (n), "",
-                              GEPNoWrapFlags::inBounds ()
-                                  | GEPNoWrapFlags::noUnsignedWrap ())
-             : at;
+    return n ? element (e, 1, at, e.b.getInt64 (n)) : at;
+}
+
+Value *
+element (emitter_t &e, uint64_t size, Value *at, Value *i)
+{
+    Type *byte = e.b.getInt8Ty ();
+
+    return e.b.CreateGEP (
+        size == 1 ? byte : ArrayType::get (byte, size), at, i, "",
+        GEPNoWrapFlags::inBounds () | GEPNoWrapFlags::noUnsignedWrap ());
+}
+
+CallInst *
+callto (emitter_t &e, const char *name, Type *of, ArrayRef<Value *> args)
+{
+    SmallVector<Type *> types;
+
+    for (Value *x : args)
+        types.push_back (x->getType ());
+
+    return e.b.CreateCall (
+        e.m.getOrInsertFunction (name, FunctionType::get (of, types, false)),
+        args);
 }

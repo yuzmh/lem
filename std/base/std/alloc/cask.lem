@@ -1,4 +1,0 @@
-# Memory that is asked for while a program runs, and the types that need it.
-[cask]
-name = alloc
-version = 0.2.0

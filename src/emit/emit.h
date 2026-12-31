@@ -98,6 +98,10 @@ Value *loadfrom (emitter_t &e, type_t t, Value *at, bool isexact = false);
 Value *both (emitter_t &e, Value *at, Value *n);
 Value *half (emitter_t &e, Value *v, unsigned i);
 
+/* Tell LLVM that what V loads is always set, or between two numbers.  */
+void alwaysset (LoadInst *v);
+void within (LoadInst *v, const ConstantRange &range);
+
 /* Return what each T is known to be in, and each length behind a T.  */
 std::optional<ConstantRange> rangeof (type_t t);
 ConstantRange lengths (type_t t);
@@ -126,8 +130,15 @@ Value *memory (emitter_t &e, type_t t);
 /* Return N as a `usize`.  */
 ConstantInt *wordof (emitter_t &e, uint64_t n);
 
-/* Return the address N bytes behind AT.  */
+/* Return the address N bytes behind AT, and that of element I behind AT if each
+   has SIZE bytes.  */
 Value *offset (emitter_t &e, Value *at, uint64_t n);
+Value *element (emitter_t &e, uint64_t size, Value *at, Value *i);
+
+/* Call the function NAME of a library or of the compiler with ARGS, and return
+   its result of the type OF.  */
+CallInst *callto (emitter_t &e, const char *name, Type *of,
+                  ArrayRef<Value *> args);
 
 /* Return the type of a function with the first N types in LIST as parameters
    and the result OF.  With ISOBJECT, the first is an object of known type.  */

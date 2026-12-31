@@ -355,10 +355,7 @@ address (emitter_t &e, uint32_t place, uint32_t less)
                                   : loadfrom (e, l->type, e.locals[x.a]);
 
             t = y->of;
-            at = e.b.CreateGEP (
-                ArrayType::get (e.b.getInt8Ty (), layout (t)->size), at, n, "",
-                GEPNoWrapFlags::inBounds ()
-                    | GEPNoWrapFlags::noUnsignedWrap ());
+            at = element (e, layout (t)->size, at, n);
             break;
         }
 
