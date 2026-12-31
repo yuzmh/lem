@@ -9,7 +9,7 @@
    lets places behind a reference name what it refers to.  A local that is only
    used part by part then becomes one local for each part, and one for the
    number of its variant.  These are values for `ssa`, which are cheaper than
-   memory, and which the prover knows.  */
+   memory.  It runs after the proofs, which `lem check` makes without it.  */
 
 #include "lem.h"
 
@@ -720,11 +720,11 @@ isworthy (const mir_t *m)
     return false;
 }
 
-void
+bool
 unpack (mir_t *m)
 {
     if (!isworthy (m))
-        return;
+        return false;
 
     uint32_t nplaces = m->places.n;
     struct unpacker x = { .m = m, .nold = m->locals.n };
@@ -759,4 +759,6 @@ unpack (mir_t *m)
     done (x.writes);
     vecdrop (&x.borrowed);
     vecdrop (&x.pairs);
+
+    return m->locals.n > x.nold;
 }

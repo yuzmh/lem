@@ -42,7 +42,8 @@ enum output
     out_obj,
     out_asm,
     out_llvm,
-    out_mir
+    out_mir,
+    out_none /* It is only checked.  */
 };
 
 /* What the program does with its functions.  */

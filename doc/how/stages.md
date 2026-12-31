@@ -114,18 +114,22 @@ and then through the calls until nothing changes.
 
 The passes on MIR make it smaller before LLVM sees it. They pay twice: less code for LLVM, and
 better programs without LLVM. They only remove, join and move what is there, and never what a
-program can notice. All but `move` run in each profile, so that each proves the same:
+program can notice:
 
-| Pass     | What it does                                                    |
-| -------- | --------------------------------------------------------------- |
-| `cfg`    | joins blocks, and takes shorter ways through choices it knows   |
-| `move`   | builds a struct where it goes, and not elsewhere first          |
-| `unpack` | takes structs and enums apart that nobody needs as a whole      |
-| `ssa`    | sets each value only once                                       |
-| `gvn`    | finds what was computed, or read from memory, already           |
-| `dce`    | removes what nobody reads                                       |
-| `inline` | copies small functions into their callers                       |
-| `yield`  | makes generators into state machines                            |
+| Pass     | What it does                                                  |
+| -------- | ------------------------------------------------------------- |
+| `cfg`    | joins blocks, and takes shorter ways through choices it knows |
+| `move`   | builds a struct where it goes, and not elsewhere first        |
+| `ssa`    | sets each value only once                                     |
+| `gvn`    | finds what was computed, or read from memory, already         |
+| `unpack` | takes structs and enums apart that nobody needs as a whole    |
+| `dce`    | removes what nobody reads                                     |
+| `inline` | copies small functions into their callers                     |
+| `yield`  | makes generators into state machines                          |
+
+`move`, `unpack` and `dce` only make better programs. They come after the proofs, so that each
+profile proves the same, and `lem check` leaves them out. If they find something, `ssa` and `gvn`
+run once more.
 
 Once its loans are checked, a function needs nothing more of the others. So `ssa`, the proofs and
 what follows run on all threads. An error waits until all are done, and errors come in the order of

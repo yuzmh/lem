@@ -307,6 +307,12 @@ isoutside (const mir_t *m, uint32_t place, uint32_t from)
     return false;
 }
 
+/* Return PLACE with the steps of MORE, from number FROM on, behind its own.  */
+uint32_t behindplace (mir_t *m, uint32_t place, uint32_t more, uint32_t from);
+
+/* Return whether A and B are the same place.  */
+bool sameplace (const mir_t *m, uint32_t a, uint32_t b);
+
 /* Return whether A and B, two places of one local, can have memory in common.
    Behind a reference in one field there can be another field.  */
 static inline bool
@@ -662,6 +668,9 @@ bool isvarying (inst_t i);
 /* Run the last passes on I, whose borrows are checked, or on all of these with
    all threads.  */
 void complete (inst_t i);
+
+/* Make M better with what does not matter for the proofs.  */
+void improve (mir_t *m);
 void completeall (void);
 
 /* Do all work up to STATE for function I, or leave if it has an error.  */

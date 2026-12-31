@@ -132,9 +132,10 @@ setoptions (const cask_t *x)
 
     options.lto = args.lto >= 0 ? args.lto : y->lto;
     options.isdebug |= y->isdebug;
-    options.output = args.output >= 0 ? args.output
-                     : p.islibrary    ? out_lib
-                                      : out_exe;
+    options.output = args.output >= 0                         ? args.output
+                     : args.command == c_check && !args.ismir ? out_none
+                     : p.islibrary                            ? out_lib
+                                                              : out_exe;
 
     bool isset = machine.cpu;
 

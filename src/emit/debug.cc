@@ -29,7 +29,6 @@ struct debug
 
     /* The variable for a name and its position, and where its value is.  */
     DenseMap<uint64_t, std::pair<DILocalVariable *, Value *>> locals;
-    SmallVector<std::pair<uint32_t, Value *>> late;
 
     explicit debug (Module &m) : b (m)
     {
@@ -355,7 +354,6 @@ debugfunction (emitter_t &e)
         x->decl ? DINode::FlagPrototyped : DINode::FlagArtificial, flags);
     e.f->setSubprogram (d.f);
     d.locals.clear ();
-    d.late.clear ();
     debugat (e, 0);
 }
 
@@ -475,17 +473,7 @@ debugvalue (emitter_t &e, uint32_t l, Value *v)
 
     /* Without the optimizer, a copy in memory can be read at any time.  */
     bool isstored = options.level <= l_dev;
-
-    if (isa<PHINode> (v)
-        && e.b.GetInsertPoint () == e.b.GetInsertBlock ()->end ()
-        && &e.b.GetInsertBlock ()->back () == v)
-    {
-        /* No other statement can be between those of this kind.  */
-        e.d->late.push_back ({ l, v });
-
-        return;
-    }
-
+    bool isdouble = isfat (e.mir->locals.at[l].type);
     auto *x = variable (e, l, isstored);
 
     if (!x)
@@ -495,35 +483,11 @@ debugvalue (emitter_t &e, uint32_t l, Value *v)
         storeto (e, e.mir->locals.at[l].type, v, x->second);
     else if (!x->second)
         e.d->b.insertDbgValueIntrinsic (
-            isfat (e.mir->locals.at[l].type) ? half (e, v, 0) : v, x->first,
-            isfat (e.mir->locals.at[l].type)
-                ? e.d->b.createExpression (
-                      { dwarf::DW_OP_LLVM_fragment, 0, target.word * 8u })
-                : e.d->b.createExpression (),
+            isdouble ? half (e, v, 0) : v, x->first,
+            isdouble ? e.d->b.createExpression (
+                           { dwarf::DW_OP_LLVM_fragment, 0, target.word * 8u })
+                     : e.d->b.createExpression (),
             e.b.getCurrentDebugLocation (), e.b.GetInsertBlock ());
-}
-
-void
-debuglate (emitter_t &e)
-{
-    if (!e.d || e.d->late.empty ())
-        return;
-
-    auto all = std::move (e.d->late);
-
-    e.d->late.clear ();
-
-    for (auto &x : all)
-    {
-        auto *v = variable (e, x.first, options.level <= l_dev);
-
-        if (v && options.level <= l_dev)
-            storeto (e, e.mir->locals.at[x.first].type, x.second, v->second);
-        else if (v && !v->second && !isfat (e.mir->locals.at[x.first].type))
-            e.d->b.insertDbgValueIntrinsic (
-                x.second, v->first, e.d->b.createExpression (),
-                e.b.getCurrentDebugLocation (), e.b.GetInsertBlock ());
-    }
 }
 
 void

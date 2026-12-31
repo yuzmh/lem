@@ -173,11 +173,19 @@ isknown (mir_t *m, struct spot x, opnd_t o, int depth, uwide_t *is)
     return false;
 }
 
+/* Note in DATA, which has a flag for each local, that a phi reads O.  */
+static void
+notejoined (mir_t *m, opnd_t *o, void *data)
+{
+    if (hasplace (*o))
+        ((bool *)data)[m->places.at[indexof (*o)].local] = true;
+}
+
 /* Return whether block N chooses between two ways, and does so little that
-   those before it can do the same.  The start of a loop stays, as the prover
-   learns from its condition.  */
+   those before it can do the same.  The start of a loop stays.  No phi may
+   depend on it, neither on what it sets, as ISJOINED says, nor on its way.  */
 static bool
-ischoice (const mir_t *m, uint32_t n)
+ischoice (const mir_t *m, uint32_t n, const bool *isjoined)
 {
     const block_t *b = m->blocks.at + n;
     uint32_t computed = 0;
@@ -185,8 +193,19 @@ ischoice (const mir_t *m, uint32_t n)
     if (b->end != e_if || b->from.n < 2 || b->stmts.n > mostcopied)
         return false;
 
+    for (int i = 0; i < 2; i++)
+    {
+        const block_t *to = m->blocks.at + b->to[i];
+
+        if (to->stmts.n && to->stmts.at[0].kind == s_phi)
+            return false;
+    }
+
     eachstmt (s, b)
     {
+        if (s->dst && isjoined[m->places.at[s->dst].local])
+            return false;
+
         if (s->check != x_never || s->kind == s_assume
             || (s->kind > s_cast && s->kind != s_dead))
             return false;
@@ -204,7 +223,12 @@ ischoice (const mir_t *m, uint32_t n)
 void
 shortcut (mir_t *m)
 {
-    bool isnew = false;
+    bool isnew = false, *isjoined = zeros (m->locals.n, sizeof *isjoined);
+
+    eachblock (n, m)
+        eachstmt (s, m->blocks.at + n)
+            if (s->kind == s_phi)
+                eachopnd (m, s, notejoined, isjoined);
 
     eachblock (n, m)
     {
@@ -214,7 +238,7 @@ shortcut (mir_t *m)
             uint32_t to = b->to[0];
             uwide_t is;
 
-            if (b->end != e_goto || !ischoice (m, to))
+            if (b->end != e_goto || !ischoice (m, to, isjoined))
                 break;
 
             const block_t *x = m->blocks.at + to;
@@ -230,6 +254,8 @@ shortcut (mir_t *m)
             isnew = true;
         }
     }
+
+    done (isjoined);
 
     if (isnew)
         flow (m);

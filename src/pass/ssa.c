@@ -22,8 +22,8 @@ struct version
     mir_t *m;
     uint32_t nold;   /* The locals from before.  */
     bool *ismany;    /* They are set in several places.  */
-    map_t last;      /* The value of a local at the end of a block, plus 1.  */
-    map_t first;     /* The same at its start.  */
+    map_t last;      /* The value of a local at the end of a block.  */
+    map_t first;     /* The same at its start, plus 1.  */
     uint32_t *now;   /* The value in this block, */
     uint32_t *since; /* if this is its number.  */
     uint32_t block;
@@ -84,7 +84,7 @@ atstart (struct version *v, uint32_t b, uint32_t l)
     {
         uint32_t *last = mapat (&v->last, pair (from->at[0], l));
 
-        x = *last ? *last - 1 : atstart (v, from->at[0], l);
+        x = *last ? *last : atstart (v, from->at[0], l);
         *mapat (&v->first, pair (b, l)) = x + 1;
 
         return x;
@@ -106,7 +106,7 @@ atstart (struct version *v, uint32_t b, uint32_t l)
     {
         uint32_t p = m->blocks.at[b].from.at[i];
         uint32_t *last = mapat (&v->last, pair (p, l));
-        uint32_t y = *last ? *last - 1 : atstart (v, p, l);
+        uint32_t y = *last ? *last : atstart (v, p, l);
 
         m->lists.at[list + 1 + 2 * i] = p;
         m->lists.at[list + 2 + 2 * i] = y ? opnd (v_copy, addplace (m, y)) : 0;
@@ -313,7 +313,8 @@ nameresult (mir_t *m)
     {
         block_t *b = m->blocks.at + number;
 
-        if (b->end == e_return)
+        /* It has one if this runs again.  */
+        if (b->end == e_return && !b->cond)
             b->cond = opnd (v_copy, addplace (m, at));
     }
 }
@@ -345,17 +346,12 @@ ssa (mir_t *m)
 
     eachblock (number, m)
     {
-        block_t *b = m->blocks.at + number;
-
-        /* What is gone sets nothing.  */
-        prune (b);
+        const block_t *b = m->blocks.at + number;
 
         eachstmt (s, b)
         {
-            /* One that loses its value has another one then.  */
             if (s->dst && !m->places.at[s->dst].n)
-                v.since[m->places.at[s->dst].local]
-                    += s->kind == s_use && !s->a ? 2 : 1;
+                v.since[m->places.at[s->dst].local]++;
         }
     }
 
@@ -378,14 +374,10 @@ ssa (mir_t *m)
             if (!l || m->places.at[s->dst].n || !isvalue (&v, l))
                 continue;
 
-            /* From here on it may have no value.  */
-            bool isend = s->kind == s_use && !s->a;
-            uint32_t x = isend ? 0 : newvalue (&v, l);
+            uint32_t x = newvalue (&v, l);
 
-            if (!isend)
-                s->dst = addplace (m, x);
-
-            *mapat (&v.last, pair (number, l)) = x + 1;
+            s->dst = addplace (m, x);
+            *mapat (&v.last, pair (number, l)) = x;
         }
     }
 
@@ -407,13 +399,7 @@ ssa (mir_t *m)
 
             uint32_t l = m->places.at[s->dst].local;
 
-            if (!m->places.at[s->dst].n && isvalue (&v, l))
-            {
-                v.now[l] = 0;
-                v.since[l] = number;
-                s->kind = s_none;
-            }
-            else if (!m->places.at[s->dst].n && l >= v.nold)
+            if (!m->places.at[s->dst].n && l >= v.nold)
             {
                 v.now[v.old.at[l]] = l;
                 v.since[v.old.at[l]] = number;

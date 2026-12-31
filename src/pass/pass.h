@@ -18,15 +18,16 @@ extern "C"
 void inlines (inst_t i);
 
 /* Let places name what references lead to, and take locals apart that nobody
-   needs as a whole.  */
-void unpack (mir_t *m);
+   needs as a whole.  Return whether there are new locals, which need `ssa`.  */
+bool unpack (mir_t *m);
 
-/* Let a block that knows how the next one will choose go where that leads.
-   This is for MIR before `ssa`.  */
+/* Let a block that knows how the next one will choose go where that leads. This
+   needs `ssa` behind it.  */
 void shortcut (mir_t *m);
 
-/* Build large values where they are needed, and not elsewhere first.  */
-void places (mir_t *m);
+/* Build large values where they are needed, and not elsewhere first.  Return
+   whether something changed, which needs `ssa`.  */
+bool places (mir_t *m);
 
 /* Set each scalar without an address only once.  */
 void ssa (mir_t *m);

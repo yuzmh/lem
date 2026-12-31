@@ -36,7 +36,9 @@
 
 ### The tools
 
-- Programs in `dev` are faster, as structs and enums that nobody needs as a whole are taken apart.
+- Programs in `dev` are faster, as they read what they know from memory only once, and structs and
+  enums that nobody needs as a whole are taken apart.
+- `lem check` is faster, as it leaves out what only makes better programs.
 - `min` and `max` no longer fail for a `match` whose comparisons are used again, and no profile
   fails for `x = x` in some loops.
 

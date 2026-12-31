@@ -882,6 +882,10 @@ prepare (inst_t i)
     uint64_t size = 0;
     bool isglue = F (i)->form == i_glue;
 
+    /* So it takes as many steps as when a program is built.  */
+    if (options.output == out_none)
+        improve (m);
+
     p->slots = take (m->locals.n * sizeof *p->slots);
     p->constants = take ((size_t)m->constants.n * 16);
     p->blocks = take (m->blocks.n * sizeof *p->blocks);

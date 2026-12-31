@@ -25,20 +25,39 @@ static struct
 } work;
 
 void
+improve (mir_t *m)
+{
+    bool isnew = unpack (m);
+
+    if (isnew)
+        shortcut (m);
+
+    if (options.level > l_raw)
+        isnew |= places (m);
+
+    if (isnew)
+    {
+        ssa (m);
+        findvalues (m);
+    }
+
+    sweep (m);
+}
+
+void
 complete (inst_t i)
 {
     instinfo_t *f = F (i);
 
-    unpack (f->mir);
-    shortcut (f->mir);
-
-    if (options.level > l_raw)
-        places (f->mir);
-
     ssa (f->mir);
     findvalues (f->mir);
     prove (i);
-    sweep (f->mir);
+
+    /* This comes after the proofs, so that they are the same in each profile
+       and for `lem check`, which does not need the rest.  */
+    if (options.output != out_none)
+        improve (f->mir);
+
     f->state = st_done;
 }
 

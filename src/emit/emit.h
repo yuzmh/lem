@@ -213,7 +213,6 @@ void debugfunction (emitter_t &e);
 void debugat (emitter_t &e, uint32_t pos);
 void debuglocal (emitter_t &e, uint32_t l);
 void debugvalue (emitter_t &e, uint32_t l, Value *v);
-void debuglate (emitter_t &e);
 void debugstatic (emitter_t &e, decl_t i, GlobalVariable *g);
 
 /* Make the part of LLVM for the target known, and no other.  If this LLVM does

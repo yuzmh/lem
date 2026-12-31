@@ -319,37 +319,6 @@ isplain (const mir_t *m, uint32_t place)
     return !layout (baseof (m->places.at[place].type))->ispacked;
 }
 
-/* Return whether A and B are the same place.  */
-static bool
-issame (const mir_t *m, uint32_t a, uint32_t b)
-{
-    const place_t *x = m->places.at + a, *y = m->places.at + b;
-
-    return x->local == y->local && x->n == y->n
-           && (!x->n
-               || !memcmp (m->projs.at + x->first, m->projs.at + y->first,
-                           x->n * sizeof *m->projs.at));
-}
-
-/* Return PLACE with the steps of MORE behind its own.  */
-static uint32_t
-joined (mir_t *m, uint32_t place, uint32_t more)
-{
-    place_t a = m->places.at[place], b = m->places.at[more];
-
-    if (!b.n)
-        return place;
-
-    uint32_t first = m->projs.n;
-
-    copysteps (m, a.first, a.n);
-    copysteps (m, b.first, b.n);
-
-    push (&m->places, (place_t){ a.local, b.type, first, a.n + b.n });
-
-    return m->places.n - 1;
-}
-
 /* Return whether O is the value of a local that a way can begin with.  */
 static uint32_t
 starts (const mir_t *m, opnd_t o)
@@ -456,7 +425,7 @@ watch (struct mover *x, uint32_t l)
     x->number[l] = x->all.n;
 }
 
-void
+bool
 places (mir_t *m)
 {
     ways_t ways = { 0 };
@@ -467,7 +436,7 @@ places (mir_t *m)
     {
         vecdrop (&ways);
         vecdrop (&args);
-        return;
+        return false;
     }
 
     x.number = zeros (m->locals.n, sizeof *x.number);
@@ -515,7 +484,8 @@ places (mir_t *m)
             continue;
 
         uint32_t root = members[to - 1].root;
-        uint32_t place = joined (m, members[to - 1].place, ways.at[i].to);
+        uint32_t place
+            = behindplace (m, members[to - 1].place, ways.at[i].to, 0);
         bool good = root != ways.at[i].from;
 
         /* Whoever is in the one must get along with those of the other.  */
@@ -524,7 +494,7 @@ places (mir_t *m)
             if (members[a].root != ways.at[i].from)
                 continue;
 
-            uint32_t at = joined (m, place, members[a].place);
+            uint32_t at = behindplace (m, place, members[a].place, 0);
 
             for (uint32_t b = 0; good && b < x.all.n; b++)
                 good = members[b].root != root
@@ -540,7 +510,8 @@ places (mir_t *m)
         for (uint32_t a = 0; a < x.all.n; a++)
             if (old[a].root == ways.at[i].from)
                 members[a]
-                    = (struct member){ root, joined (m, place, old[a].place) };
+                    = (struct member){ root, behindplace (m, place,
+                                                          old[a].place, 0) };
 
         /* Each way between two of them has to lead to where the value is.  */
         for (uint32_t k = 0; good && k < ways.n; k++)
@@ -552,8 +523,9 @@ places (mir_t *m)
                 || members[b - 1].root != root)
                 continue;
 
-            good = issame (m, members[a - 1].place,
-                           joined (m, members[b - 1].place, ways.at[k].to));
+            good = sameplace (
+                m, members[a - 1].place,
+                behindplace (m, members[b - 1].place, ways.at[k].to, 0));
         }
 
         if (!good)
@@ -575,27 +547,21 @@ places (mir_t *m)
         if (!k || members[k - 1].root == x.all.at[k - 1])
             continue;
 
-        uint32_t to = joined (m, members[k - 1].place, i);
+        uint32_t to = behindplace (m, members[k - 1].place, i, 0);
         place_t p = m->places.at[to];
 
         p.type = m->places.at[i].type;
         m->places.at[i] = p;
     }
 
-    /* What moves to itself, and the ends of those that are gone.  */
+    /* What moves to itself, and the ends of those that are gone.  Nothing of
+       such a statement stays, as `ssa` would take it for one that sets.  */
     eachblock (n, m)
-    {
-        block_t *b = m->blocks.at + n;
-
-        eachstmt (s, b)
-        {
-            if (s->kind == s_dead && watched (&x, s->place))
-                s->kind = s_none;
-            else if (isnew && s->kind == s_use && kindof (s->a) != v_const
-                     && issame (m, s->dst, indexof (s->a)))
-                s->kind = s_none;
-        }
-    }
+        eachstmt (s, m->blocks.at + n)
+            if ((s->kind == s_dead && watched (&x, s->place))
+                || (isnew && s->kind == s_use && kindof (s->a) != v_const
+                    && sameplace (m, s->dst, indexof (s->a))))
+                *s = (stmt_t){ 0 };
 
     vecdrop (&ways);
     vecdrop (&args);
@@ -606,4 +572,6 @@ places (mir_t *m)
     done (x.bad);
     done (x.reads);
     done (x.twice);
+
+    return isnew;
 }

@@ -79,6 +79,34 @@ steptype (type_t t, proj_t x)
                                 : itemof (layout (baseof (t))->fields, x.a);
 }
 
+uint32_t
+behindplace (mir_t *m, uint32_t place, uint32_t more, uint32_t from)
+{
+    place_t a = m->places.at[place], b = m->places.at[more];
+
+    if (b.n == from && a.type == b.type)
+        return place;
+
+    uint32_t first = m->projs.n;
+
+    copysteps (m, a.first, a.n);
+    copysteps (m, b.first + from, b.n - from);
+    push (&m->places, (place_t){ a.local, b.type, first, a.n + b.n - from });
+
+    return m->places.n - 1;
+}
+
+bool
+sameplace (const mir_t *m, uint32_t a, uint32_t b)
+{
+    const place_t *x = m->places.at + a, *y = m->places.at + b;
+
+    return x->local == y->local && x->n == y->n
+           && (x->first == y->first
+               || !memcmp (m->projs.at + x->first, m->projs.at + y->first,
+                           x->n * sizeof *m->projs.at));
+}
+
 /* What constants lead to.  */
 
 void

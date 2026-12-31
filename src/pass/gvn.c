@@ -37,21 +37,11 @@ enum root
 /* What is known of a local that is a value.  */
 struct about
 {
-    opnd_t same;     /* What it is as well, or 0.  */
-    uint32_t place;  /* Where it leads, if it is a new reference, or 0.  */
-    opnd_t length;   /* What is behind its address, or 0, */
-    uint32_t like;   /* and another reference with the same one, or 0.  */
-    uint32_t branch; /* The last one that depends on it, plus 1, or 0.  */
+    opnd_t same;    /* What it is as well, or 0.  */
+    uint32_t place; /* Where it leads, if it is a new reference, or 0.  */
+    opnd_t length;  /* What is behind its address, or 0, */
+    uint32_t like;  /* and another reference with the same one, or 0.  */
     uint8_t root;
-};
-
-/* A way of a branch that nothing else leads to.  Behind it, its condition is
-   known.  */
-struct branch
-{
-    uint32_t to;
-    bool isfirst;  /* The condition holds there.  */
-    uint32_t next; /* Another one with this condition, plus 1.  */
 };
 
 /* A computation that ran in BLOCK, and what it gave.  */
@@ -77,7 +67,6 @@ struct finder
     vec (struct about) values;
     map_t first; /* The last computation with a hash, plus 1.  */
     vec (struct made) all;
-    vec (struct branch) branches;
 
     vec (struct held) memory; /* What each block knew at its end.  */
 
@@ -223,18 +212,6 @@ folded (mir_t *m, const stmt_t *s)
     }
 }
 
-/* Return whether A and B are the same place.  */
-static bool
-issame (const mir_t *m, uint32_t a, uint32_t b)
-{
-    const place_t *x = m->places.at + a, *y = m->places.at + b;
-
-    return x->local == y->local && x->n == y->n
-           && (x->first == y->first
-               || !memcmp (m->projs.at + x->first, m->projs.at + y->first,
-                           x->n * sizeof *m->projs.at));
-}
-
 /* Return where the result of S belongs, which is 0 if nothing before it in
    block B computes or checks the same, or NULL if it can change.  What S reads
    from memory stays the same.  */
@@ -267,7 +244,7 @@ before (struct finder *x, const stmt_t *s)
 
         if (y->s.kind == s->kind && y->s.op == s->op
             && (s->place
-                    ? issame (m, y->s.place, s->place)
+                    ? sameplace (m, y->s.place, s->place)
                     : isequal (m, y->s.a, s->a) && isequal (m, y->s.b, s->b))
             && (!s->dst || baseof (m->places.at[y->s.dst].type) == type)
             && dominates (m, y->block, x->b))
@@ -347,7 +324,7 @@ heldin (const struct finder *x, uint32_t place, bool istag)
     {
         const struct held *y = x->memory.at + x->now.at + i;
 
-        if (y->istag == istag && issame (x->m, y->place, place))
+        if (y->istag == istag && sameplace (x->m, y->place, place))
             return y->is;
     }
 
@@ -401,7 +378,7 @@ begin (struct finder *x)
 
             for (uint32_t j = 0; j < n && !isheld; j++)
                 isheld = z[j].istag == y.istag && isequal (m, z[j].is, y.is)
-                         && issame (m, z[j].place, y.place);
+                         && sameplace (m, z[j].place, y.place);
         }
 
         if (isheld)
@@ -587,15 +564,7 @@ settle (struct finder *x, uint32_t place, uint32_t *was)
     /* What a new reference leads to has a name of its own.  */
     if (p.n && m->projs.at[p.first].kind == p_deref
         && x->values.at[p.local].place)
-    {
-        place_t to = m->places.at[x->values.at[p.local].place];
-        uint32_t first = m->projs.n;
-
-        copysteps (m, to.first, to.n);
-        copysteps (m, p.first + 1, p.n - 1);
-        push (&m->places, (place_t){ to.local, p.type, first, to.n + p.n - 1 });
-        place = m->places.n - 1;
-    }
+        return behindplace (m, x->values.at[p.local].place, place, 1);
 
     return place;
 }
@@ -804,6 +773,35 @@ holdparts (struct finder *x, const stmt_t *s)
     }
 }
 
+/* The place TO gets a copy of FROM: note what is known of its parts.  */
+static void
+holdcopy (struct finder *x, uint32_t to, uint32_t from)
+{
+    mir_t *m = x->m;
+    const place_t b = m->places.at[from];
+    uint32_t count = x->now.n;
+    struct held old[mostheld];
+
+    for (uint32_t i = 0; i < count; i++)
+        old[i] = x->memory.at[x->now.at + i];
+
+    forget (x, to);
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        const place_t part = m->places.at[old[i].place];
+
+        if (part.local != b.local || part.n < b.n
+            || (b.n
+                && memcmp (m->projs.at + part.first, m->projs.at + b.first,
+                           b.n * sizeof *m->projs.at)))
+            continue;
+
+        hold (x, behindplace (m, to, old[i].place, b.n), old[i].istag,
+              old[i].is);
+    }
+}
+
 /* Look at the statement S.  */
 static void
 look (struct finder *x, stmt_t s)
@@ -922,7 +920,9 @@ look (struct finder *x, stmt_t s)
     {
         push (&x->list, s);
 
-        if (s.dst)
+        if (s.dst && s.kind == s_use && hasplace (s.a))
+            holdcopy (x, s.dst, indexof (s.a));
+        else if (s.dst)
             forget (x, s.dst);
 
         if (s.kind == s_make && s.dst)
@@ -954,41 +954,6 @@ known:
                                   .a = o });
 }
 
-/* Return the condition O of a branch, or what it is known to be here.  */
-static opnd_t
-decided (struct finder *x, opnd_t o)
-{
-    uint32_t l = valuein (x->m, o);
-
-    for (uint32_t i = l ? x->values.at[l].branch : 0; i;
-         i = x->branches.at[i - 1].next)
-    {
-        const struct branch *y = x->branches.at + i - 1;
-
-        if (dominates (x->m, y->to, x->b))
-            return addbits (x->m, ty_bool, y->isfirst);
-    }
-
-    return o;
-}
-
-/* Note where the condition of the block in work is known from here on.  */
-static void
-decide (struct finder *x)
-{
-    const mir_t *m = x->m;
-    const block_t *b = m->blocks.at + x->b;
-    uint32_t l = valuein (m, b->cond);
-
-    for (int way = 0; l && way < 2; way++)
-        if (m->blocks.at[b->to[way]].from.n == 1)
-        {
-            push (&x->branches,
-                  (struct branch){ b->to[way], !way, x->values.at[l].branch });
-            x->values.at[l].branch = x->branches.n;
-        }
-}
-
 /* Go through the block in work.  */
 static void
 through (struct finder *x)
@@ -1008,9 +973,6 @@ through (struct finder *x)
 
     settleopnd (m, &cond, x);
 
-    if (m->blocks.at[x->b].end == e_if)
-        cond = decided (x, cond);
-
     block_t *b = m->blocks.at + x->b;
     const constant_t *c = b->end == e_if ? constantof (m, cond) : NULL;
 
@@ -1023,8 +985,6 @@ through (struct finder *x)
         b->cond = 0;
         x->isnew = true;
     }
-    else if (b->end == e_if)
-        decide (x);
 
     /* Others run until a generator goes on.  */
     if (b->end == e_yield)
@@ -1079,7 +1039,6 @@ findvalues (mir_t *m)
     mapdrop (&x.first);
     vecdrop (&x.values);
     vecdrop (&x.all);
-    vecdrop (&x.branches);
     vecdrop (&x.memory);
     vecdrop (&x.list);
 

@@ -300,25 +300,36 @@ define (emitter_t &e, inst_t i, bool isown)
 
         e.b.SetInsertPoint (e.blocks[number]);
 
-        eachstmt (s, x)
+        uint32_t nphis = 0;
+
+        while (nphis < x->stmts.n && x->stmts.at[nphis].kind == s_phi)
         {
+            const place_t *p = m->places.at + x->stmts.at[nphis++].dst;
+
+            e.locals[p->local]
+                = e.b.CreatePHI (typeof_ (e, p->type), x->from.n);
+        }
+
+        /* Nothing can be between them, also not what a debugger reads.  */
+        for (uint32_t k = 0; k < nphis; k++)
+        {
+            uint32_t l = m->places.at[x->stmts.at[k].dst].local;
+
+            debugat (e, 0);
+            debugvalue (e, l, e.locals[l]);
+        }
+
+        for (uint32_t k = nphis; k < x->stmts.n; k++)
+        {
+            const stmt_t *s = x->stmts.at + k;
+
             debugat (e, s->pos);
-
-            if (s->kind != s_phi)
-                debuglate (e);
-
-            if (s->kind == s_phi)
-                write (e, s->dst,
-                       e.b.CreatePHI (typeof_ (e, m->places.at[s->dst].type),
-                                      x->from.n));
-            else
-                statement (e, s);
+            statement (e, s);
 
             /* The same numbers as in build/text.c.  */
             e.check += s->check == x_checked;
         }
 
-        debuglate (e);
         e.ends[number] = e.b.GetInsertBlock ();
 
         switch (x->end)
