@@ -477,9 +477,9 @@ val_t readtagof (uint32_t place, type_t t, uint32_t pos);
 /* Return a list of the operands of V, with their count first.  */
 uint32_t operands (const val_t *v, uint32_t count);
 
-/* Return V as it is now, unless none of the COUNT trees LATER can change it.
- */
-val_t holdbefore (val_t v, const node_t *later, uint32_t count, uint32_t pos);
+/* Return how many of the COUNT values AT, which run in turns, stand before one
+   that can change something.  They have to be held.  */
+uint32_t early (const node_t *at, uint32_t count);
 
 /* Return a new local that ends with the scope, or the place of a local.  */
 uint32_t temp (type_t t, uint32_t pos);

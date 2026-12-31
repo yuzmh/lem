@@ -800,14 +800,14 @@ tofn (val_t *v, type_t want)
 void
 passall (list_t args, list_t sign, uint32_t first, val_t *v)
 {
-    uint32_t n = countof (args);
+    uint32_t held = early (&itemof (args, 0), countof (args));
 
-    for (uint32_t i = 0; i < n; i++)
+    each (a, args)
     {
-        node_t a = itemof (args, i);
+        v[i_a] = exprto (a, itemof (sign, first + i_a));
 
-        v[i] = exprto (a, itemof (sign, first + i));
-        v[i] = holdbefore (v[i], &itemof (args, i + 1), n - i - 1, pos_ (a));
+        if (i_a < held)
+            v[i_a] = hold (v[i_a], pos_ (a));
     }
 }
 

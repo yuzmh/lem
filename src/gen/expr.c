@@ -258,21 +258,20 @@ several (node_t n, type_t want)
     if (!count && istuple)
         return (val_t){ 0, ty_unit };
 
-    for (uint32_t i = 0; i < count; i++)
+    uint32_t held = early (&itemof (x->a, 0), count);
+
+    each (y, x->a)
     {
-        type_t t = !fits ? 0 : istuple ? itemof (w->args, i) : of;
+        type_t t = !istuple ? of : fits ? itemof (w->args, i_y) : 0;
 
-        if (!istuple && i)
-            t = of;
-
-        v[i] = expr (itemof (x->a, i), t);
-        v[i] = coerce (v[i], t, pos_ (itemof (x->a, i)));
-        types_[i] = v[i].t;
+        v[i_y] = exprto (y, t);
+        types_[i_y] = v[i_y].t;
 
         if (!istuple)
-            of = v[i].t;
+            of = v[i_y].t;
 
-        v[i] = holdbefore (v[i], &itemof (x->a, i + 1), count - i - 1, x->pos);
+        if (i_y < held)
+            v[i_y] = hold (v[i_y], x->pos);
     }
 
     if (!istuple && !of)

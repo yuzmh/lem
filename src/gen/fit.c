@@ -412,6 +412,8 @@ void
 fitall (struct fit *f, const node_t *types_, const node_t *values,
         uint32_t count, val_t *to)
 {
+    uint32_t held = early (values, count);
+
     for (int late = 0; late < 2; late++)
         for (uint32_t i = 0; i < count; i++)
         {
@@ -449,7 +451,8 @@ fitall (struct fit *f, const node_t *types_, const node_t *values,
                 fail (pos_ (values[i]), "the type of this is not clear");
 
             to[i] = coerce (to[i], t, pos_ (values[i]));
-            to[i] = holdbefore (to[i], values + i + 1, count - i - 1,
-                                pos_ (values[i]));
+
+            if (i < held)
+                to[i] = hold (to[i], pos_ (values[i]));
         }
 }

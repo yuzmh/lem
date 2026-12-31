@@ -294,14 +294,13 @@ operands (const val_t *v, uint32_t count)
     return list;
 }
 
-val_t
-holdbefore (val_t v, const node_t *later, uint32_t count, uint32_t pos)
+uint32_t
+early (const node_t *at, uint32_t count)
 {
-    for (uint32_t i = 0; i < count; i++)
-        if (!isquiet (later[i]))
-            return hold (v, pos);
+    while (count && isquiet (at[count - 1]))
+        count--;
 
-    return v;
+    return count ? count - 1 : 0;
 }
 
 uint32_t

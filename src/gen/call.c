@@ -79,9 +79,6 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
     list_t parts = i < 0 ? x->c : N (itemof (x->c, i))->b;
     uint32_t count = countof (parts);
     struct fit f = { .d = d };
-    node_t trees[count + 1], values[count + 1];
-    val_t v[count + 1];
-    uint32_t order[count + 1];
     node_t n = g->node;
     type_t known = n ? knownof (n) : 0;
 
@@ -90,8 +87,6 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
 
     if (i > 255)
         fail (pos, "an enum with values has at most 256 variants");
-
-    memset (v, 0, sizeof v);
 
     uint32_t given = countof (list), base = 0;
 
@@ -115,19 +110,7 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
         want = t;
     }
 
-    /* Name the first field without a value.  */
-    for (uint32_t k = 0; isnamed && !base && given < count && k < count; k++)
-    {
-        bool isthere = false;
-
-        for (uint32_t j = 0; j < given; j++)
-            isthere |= N (itemof (list, j))->a == N (itemof (parts, k))->a;
-
-        if (!isthere)
-            fail (pos, "`%s` has no value", textof (N (itemof (parts, k))->a));
-    }
-
-    if (base ? given > count : given != count)
+    if (!isnamed && given != count)
         fail (pos, "there are %u values, and not %u", count, given);
 
     /* Without names, the fields have numbers, which can be used as names.  */
@@ -143,39 +126,44 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
             if (!f.args[k])
                 f.args[k] = itemof (T (baseof (want))->args, k);
 
+    /* In a list that has too many, one is wrong or there twice.  */
+    node_t trees[given + 1], values[given + 1];
+    val_t v[given + 1];
+
+    memset (v, 0, sizeof v);
+
+    /* Where the value of each field stands in the list, plus 1.  */
+    uint32_t at[count + 1];
+
+    memset (at, 0, sizeof at);
+
     for (uint32_t k = 0; k < given; k++)
     {
         node_t n = itemof (list, k);
+        sym_t name = isnamed ? N (n)->a : 0;
+        int to = !isnamed ? (int)k
+                 : i < 0  ? memberof (d, name)
+                          : nameat (parts, name);
 
-        order[k] = k;
+        if (to < 0)
+            fail (pos_ (n), "there is no field `%s`", textof (name));
 
-        if (isnamed)
-        {
-            uint32_t to = 0;
+        if (at[to])
+            fail (pos_ (n), "the field `%s` is here twice", textof (name));
 
-            while (to < count && N (itemof (parts, to))->a != N (n)->a)
-                to++;
+        const tree_t *m = N (itemof (parts, to));
 
-            if (to == count)
-                fail (pos_ (n), "there is no field `%s`", textof (N (n)->a));
-
-            for (uint32_t j = 0; j < k; j++)
-                if (order[j] == to)
-                    fail (pos_ (n), "the field `%s` is here twice",
-                          textof (N (n)->a));
-
-            order[k] = to;
-            n = N (n)->b;
-        }
-
-        const tree_t *m = N (itemof (parts, order[k]));
+        at[to] = k + 1;
+        values[k] = isnamed ? N (n)->b : n;
+        trees[k] = m->b;
 
         if (i < 0 && !m->op && !sees (g->env.mod, D (d)->mod))
-            fail (pos_ (n), "the field `%s` is private", textof (m->a));
-
-        values[k] = n;
-        trees[k] = m->b;
+            fail (pos_ (values[k]), "the field `%s` is private", textof (m->a));
     }
+
+    for (uint32_t k = 0; k < count && !base; k++)
+        if (!at[k])
+            fail (pos, "`%s` has no value", textof (N (itemof (parts, k))->a));
 
     fitall (&f, trees, values, given, v);
 
@@ -183,8 +171,9 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
 
     memset (sorted, 0, sizeof sorted);
 
-    for (uint32_t k = 0; k < given; k++)
-        sorted[order[k]] = v[k];
+    for (uint32_t k = 0; k < count; k++)
+        if (at[k])
+            sorted[k] = v[at[k] - 1];
 
     if (base)
         fillup (d, base, sorted, pos);
