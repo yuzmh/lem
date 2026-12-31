@@ -71,6 +71,15 @@ benchmarks, but they are run once and changed again. `O3` takes 16 % longer than
 **Copies of small functions end after three calls.** Without an end, a chain of 2000 calls was
 copied to all units, and an optimized build took 4.2 s instead of 1.5 s.
 
+**One unit and no LTO for small programs.** The linker has nothing to add if LLVM saw all at once.
+This needs 13 to 28 % fewer instructions for the benchmarks, and the programs are the same.
+
+**No facts for LLVM in `dev`.** Ranges, alignments and promises of references are only read by
+passes, and none run there. Leaving them out saves 3 % of a build.
+
+**One address for each failed check.** It leads to the numbers of its text, and LLVM knows that
+nobody sees what was written before. In `max`, 400 functions with nine checks each got 11 % smaller.
+
 **The whole front end runs each time.** It takes about 1 ms for 1000 lines. Finding out what could
 be left out would cost as much, and could be wrong.
 

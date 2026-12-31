@@ -88,7 +88,10 @@ n <= a.len()     from pre
 i < n            from the loop
 ```
 
-so `i < a.len()` follows, and the check of the index goes away. The check of the sum stays.
+so `i < a.len()` follows, and the check of the index goes away.
+
+The prover also keeps a short list of what memory holds, such as the value of `self.len`. A write
+takes out what it could change, and a call takes out nearly all.
 
 A condition is tried with ranges, then with chains of facts, and then with Z3. Z3 only gets
 conditions that somebody wrote, and those in `#[no_panic]`. Its limit is in its own steps, so that
@@ -103,20 +106,21 @@ The passes on MIR make it smaller before LLVM sees it. They run in each profile 
 twice: less code for LLVM, and better programs without LLVM. They only remove, join and move what is
 there, and never what a program can notice:
 
-| Pass     | What it does                                         |
-| -------- | ---------------------------------------------------- |
-| `cfg`    | joins blocks, and removes those that nothing reaches |
-| `ssa`    | sets each value only once                            |
-| `gvn`    | finds what was computed already                      |
-| `dce`    | removes what nobody reads                            |
-| `inline` | copies small functions into their callers            |
-| `yield`  | makes generators into state machines                 |
+| Pass     | What it does                                           |
+| -------- | ------------------------------------------------------ |
+| `cfg`    | joins blocks, and removes those that nothing reaches   |
+| `move`   | builds a struct where it goes, and not elsewhere first |
+| `ssa`    | sets each value only once                              |
+| `gvn`    | finds what was computed already                        |
+| `dce`    | removes what nobody reads                              |
+| `inline` | copies small functions into their callers              |
+| `yield`  | makes generators into state machines                   |
 
 ## 6. Units and keys
 
 The functions of a module are divided into units of about 64, by a hash of their names. So a
 function stays in its unit when others come and go. A unit gets copies of small functions of other
-units, at most three calls deep.
+units, at most three calls deep. A program of up to 32 functions is one unit in `min` and `max`.
 
 The key of a unit is a hash of its MIR, of the flags, and of `lem` and LLVM themselves. If [the
 cache](../tool/cache.md) has a file with this name, the unit is done.
