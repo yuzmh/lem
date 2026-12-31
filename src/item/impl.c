@@ -120,116 +120,88 @@ setowner (decl_t d, const declinfo_t *common)
 }
 
 /* Add the functions of the impl N in MOD.  */
+/* Return a parameter for the new name N in the head of an impl.  It has the
+   bounds and the type of OLD, that of the type, if this is not 0.  */
+static node_t
+newname (node_t n, node_t old)
+{
+    const tree_t *x = N (n);
+
+    if (!isident (n) || typeby (x->a))
+        fail (x->pos, "a new name for this parameter is expected");
+
+    return addnode (n_generic, 0, x->pos, x->a, old ? N (old)->b : 0,
+                    old ? N (old)->c : 0, 0);
+}
+
+/* Return the parameters that the head N of an impl names: those of the type D,
+   or of the kind of types that MANY gets.  */
+static list_t
+headnames (node_t n, decl_t d, uint32_t *many)
+{
+    const tree_t *x = N (n);
+    list_t from = d ? x->b : x->kind == n_tuple ? x->a : 0;
+    list_t olds = d ? D (d)->generics : 0;
+    uint32_t count = countof (from), names[count + 2];
+
+    if (d && countof (olds) != count)
+        fail (x->pos, "`%s` has %u parameters in <>", textof (D (d)->name),
+              countof (olds));
+
+    each (y, from)
+        names[i_y] = newname (y, d ? itemof (olds, i_y) : 0);
+
+    /* `impl Show for (A, B)`, for all types A and B, `impl [T]`, and
+       `impl Show for [T; N]`, for all lengths N.  */
+    if (x->kind == n_tuple && count)
+        *many = many_tuple + count;
+    else if (x->kind == n_slice || x->kind == n_repeat)
+    {
+        *many = x->kind == n_slice ? many_slice : many_array;
+        names[count++] = newname (x->a, 0);
+    }
+
+    if (x->kind == n_repeat)
+    {
+        names[count++] = newname (x->b, 0);
+        N (names[1])->c = addnode (n_name, 0, x->pos, symof ("usize"), 0, 0, 0);
+    }
+
+    return listof (names, count);
+}
+
 void
 addimpl (decl_t mod, node_t n)
 {
     env_t e = { .mod = mod };
     node_t head = N (n)->a;
-    uint32_t pos = N (n)->pos;
+    uint32_t pos = N (n)->pos, many = 0;
     decl_t d = 0, trait = 0;
-    list_t generics = 0;
     sym_t rest = 0;
     type_t native = 0;
-    uint32_t many = 0;
 
-    /* These words mean many types, unless something has the name.  */
-    if (isident (head) && !typeby (N (head)->a))
-    {
-        decl_t other = pathof (head, &e, &rest, NULL);
-
-        if (!other || D (other)->kind == n_mod)
-            many = manyof (textof (N (head)->a));
-    }
-
-    if (N (head)->kind == n_name && !many)
+    if (N (head)->kind == n_name)
     {
         native = N (head)->c ? 0 : typeby (N (head)->a);
 
         if (!native)
             d = pathof (head, &e, &rest, NULL);
-    }
 
-    if (N (head)->kind == n_tuple && countof (N (head)->a))
-    {
-        /* `impl Show for (A, B)`, for all types A and B.  */
-        uint32_t count = countof (N (head)->a), names[count];
-
-        many = many_tuple + count;
-
-        each (x, N (head)->a)
-        {
-            if (!isident (x))
-                fail (N (x)->pos, "a new name for this part is expected");
-
-            names[i_x] = addnode (n_generic, 0, N (x)->pos, N (x)->a, 0, 0, 0);
-        }
-
-        generics = listof (names, count);
-    }
-
-    if (N (head)->kind == n_repeat)
-    {
-        /* `impl Show for [T; N]`, for all types T and lengths N.  */
-        node_t of = N (head)->a, n_ = N (head)->b;
-
-        if (!isident (of) || !isident (n_))
-            fail (N (head)->pos, "new names for the type and the length are "
-                                 "expected");
-
-        node_t size = addnode (n_name, 0, pos, symof ("usize"), 0, 0, 0);
-        uint32_t names[]
-            = { addnode (n_generic, 0, pos, N (of)->a, 0, 0, 0),
-                addnode (n_generic, 0, pos, N (n_)->a, 0, size, 0) };
-
-        many = many_array;
-        generics = listof (names, 2);
-    }
-
-    if (N (head)->kind == n_slice)
-    {
-        /* `impl [T]`, for the slices of all types T.  */
-        node_t of = N (head)->a;
-
-        if (!isident (of))
-            fail (N (of)->pos, "a new name for the elements is expected");
-
-        node_t x = addnode (n_generic, 0, pos, N (of)->a, 0, 0, 0);
-
-        many = many_slice;
-        generics = listof (&x, 1);
+        /* These words mean many types, unless something has the name.  */
+        if (!native && isident (head) && (!d || D (d)->kind == n_mod)
+            && (many = manyof (textof (N (head)->a))))
+            d = rest = 0;
     }
 
     if (rest
-        || (!native && !many
-            && (!d
-                || (D (d)->kind != n_struct && D (d)->kind != n_enum
-                    && D (d)->kind != n_type))))
+        || (d && D (d)->kind != n_struct && D (d)->kind != n_enum
+            && D (d)->kind != n_type))
         fail (N (head)->pos, "only named types have functions");
 
-    if (d)
-    {
-        /* The names in <> of the type get their meaning here.  */
-        list_t params = D (d)->generics;
+    list_t generics = native || many ? 0 : headnames (head, d, &many);
 
-        if (countof (params) != countof (N (head)->b))
-            fail (N (head)->pos, "`%s` has %u parameters in <>",
-                  textof (D (d)->name), countof (params));
-
-        uint32_t names[countof (params) + 1];
-
-        for (uint32_t i = 0; i < countof (params); i++)
-        {
-            node_t of = itemof (N (head)->b, i);
-            const tree_t *x = N (of), *old = N (itemof (params, i));
-
-            if (!isident (of) || typeby (x->a))
-                fail (x->pos, "a new name for this parameter is expected");
-
-            names[i] = addnode (n_generic, 0, x->pos, x->a, old->b, old->c, 0);
-        }
-
-        generics = listof (names, countof (params));
-    }
+    if (!native && !many && !d)
+        fail (N (head)->pos, "only named types have functions");
 
     /* `std` is a part of `core` that needs a system.  */
     bool isbase = iscore (mod) || rootof (mod) == stdmod;
@@ -483,39 +455,13 @@ dropof (type_t t)
     return d && D (d)->trait == roleof (r_drop) ? d : 0;
 }
 
-/* Return whether N is or has the type Self.  */
-static bool
-hasself (node_t n)
+/* Return whether N has the type Self somewhere.  */
+bool
+hasself (node_t n, void *data)
 {
-    if (!n)
-        return false;
-
-    const tree_t *x = N (n);
-    bool has = false;
-
-    switch (x->kind)
-    {
-    case n_name:
-        each (y, x->b)
-            has |= hasself (y);
-
-        return has || hasself (x->c) || !strcmp (textof (x->a), "Self");
-
-    case n_tuple:
-    case n_sign:
-        each (y, x->a)
-            has |= hasself (y);
-
-        return has;
-
-    case n_ref:
-    case n_ptr:
-    case n_slice:
-    case n_repeat:
-        return hasself (x->a);
-    }
-
-    return false;
+    return n
+           && ((N (n)->kind == n_name && !strcmp (textof (N (n)->a), "Self"))
+               || anypart (n, hasself, data));
 }
 
 /* Return whether N is `&Self`.  */
@@ -544,11 +490,11 @@ onlyreads (decl_t trait)
             || strcmp (textof (N (itemof (params, 0))->a), "self")
             || N (N (itemof (params, 0))->b)->kind != n_ref
             || N (N (itemof (params, 0))->b)->op
-            || hasself (itemof (N (f)->d, 0)))
+            || hasself (itemof (N (f)->d, 0), NULL))
             return false;
 
         each (p, params)
-            if (i_p && hasself (N (p)->b) && !isselfref (N (p)->b))
+            if (i_p && hasself (N (p)->b, NULL) && !isselfref (N (p)->b))
                 return false;
     }
 

@@ -217,7 +217,7 @@ list_t traitargs (decl_t d, type_t t);
 /* Return D, a type or a constant that T has.  If several impls of its trait
    have one, it is that of the impl E is in, or that a bound in E tells for the
    tree N of T.  */
-decl_t meantby (decl_t d, type_t t, node_t n, const env_t *e, uint32_t pos);
+decl_t meantby (decl_t d, type_t t, const env_t *e, uint32_t pos);
 
 /* Return the type that D, a type in an impl, is for the type T.  */
 type_t membertype (decl_t d, type_t t);
@@ -225,6 +225,14 @@ type_t membertype (decl_t d, type_t t);
 /* Return the number of the last one of NAMES, which are parameters in <>, that
    is called NAME, or -1.  */
 int nameat (list_t names, sym_t name);
+
+/* Return whether N, a tree or 0, has the type Self somewhere.  DATA is not
+   used.  */
+bool hasself (node_t n, void *data);
+
+/* Return the one of D, functions of the same trait for the T, that a bound of a
+   parameter says, as with `T: Into<u32>`, or 0.  */
+decl_t implgiven (decl_t d, type_t t, const env_t *e);
 
 /* Return the types of the arguments that the bound B gives its trait, as E
    knows them.  */

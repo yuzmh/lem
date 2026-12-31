@@ -28,12 +28,7 @@ addstep (mir_t *m, uint32_t place, uint32_t kind, uint32_t a, type_t t)
 
     /* Steps that are not the last ones are shared, and must be copied.  */
     if (p.n && p.first + p.n != m->projs.n)
-        for (uint32_t i = 0; i < p.n; i++)
-        {
-            proj_t x = m->projs.at[p.first + i];
-
-            push (&m->projs, x);
-        }
+        copysteps (m, p.first, p.n);
 
     p.first = m->projs.n - p.n;
     push (&m->projs, (proj_t){ kind, a });

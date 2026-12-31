@@ -316,12 +316,7 @@ isfixed (node_t n)
         return !x->op && isfixed (x->a);
 
     case n_name:
-    {
-        sym_t rest;
-        decl_t d = findname (n) ? 0 : pathof (n, &g->env, &rest, NULL);
-
-        return d && !rest && D (d)->kind == n_const;
-    }
+        return itemnamed (n, n_const);
 
     case n_new:
         parts = x->b;
@@ -496,27 +491,9 @@ value (node_t n, type_t want)
         if (x->op)
             fail (pos, "`..=` only is for loops and patterns");
 
-        needs (g->env.feats, bit (i_range), pos);
-
-        bool islate = !of && isopen (x->a) && !isopen (x->b);
         val_t v[2];
 
-        if (islate)
-        {
-            v[1] = expr (x->b, 0);
-            v[0] = expr (x->a, baseof (v[1].t));
-        }
-        else
-        {
-            v[0] = hold (expr (x->a, of), pos);
-            v[1] = expr (x->b, of ? of : baseof (v[0].t));
-        }
-
-        for (int i = 0; i < 2; i++)
-            v[i] = coerce (v[i], of ? of : baseof (v[0].t), pos);
-
-        if (T (v[0].t)->kind != t_int)
-            fail (pos, "a range has integers");
+        bounds (n, of, v);
 
         return make (typerange (v[0].t), 0, v, 2, pos);
     }

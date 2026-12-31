@@ -140,3 +140,14 @@ findname (node_t n)
 
     return outername (n);
 }
+
+decl_t
+itemnamed (node_t n, uint8_t kind)
+{
+    sym_t rest = 0;
+    decl_t d = N (n)->kind != n_name || findname (n)
+                   ? 0
+                   : pathof (n, &g->env, &rest, NULL);
+
+    return d && !rest && D (d)->kind == kind ? d : 0;
+}

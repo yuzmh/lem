@@ -448,28 +448,10 @@ choose_ (decl_t d, type_t self, bool isobject, list_t *args, type_t want,
     if (c.n > 1 && want)
         narrow (&c, -1, want, true);
 
-    /* `T: Into<u32>` says which one a generic function means.  */
-    each (g_, g->env.names)
-        each (b, c.n > 1 && g->env.args && itemof (g->env.args, i_g_) == self
-                     ? N (g_)->b
-                     : 0)
-        {
-            sym_t rest;
-            decl_t to
-                = N (b)->kind == n_name ? pathof (b, &g->env, &rest, NULL) : 0;
+    decl_t given = c.n > 1 ? implgiven (d, self, &g->env) : 0;
 
-            if (to != D (d)->trait)
-                continue;
-
-            type_t as = typedyn (to, boundargs (b, to, &g->env));
-
-            for (uint32_t k = 0; k < c.n; k++)
-                if (typedyn (to, traitargs (c.f[k].d, self)) == as)
-                {
-                    c.f[0] = c.f[k];
-                    c.n = 1;
-                }
-        }
+    if (given)
+        return given;
 
     if (c.n > 1)
         fail (pos,
@@ -478,6 +460,163 @@ choose_ (decl_t d, type_t self, bool isobject, list_t *args, type_t want,
               textof (D (d)->name), declpath (D (d)->trait));
 
     return c.f[0].d;
+}
+
+/* Return 1 if two T are the same when their bytes are, and 2 if the first byte
+   that differs also tells which one is less.  Return 0 for all others.  */
+static uint32_t
+plainness (type_t t)
+{
+    const typeinfo_t *x = layout (t);
+
+    if (x->kind == t_refine || x->kind == t_array)
+        return plainness (x->of);
+
+    if (x->kind == t_bool || (x->kind == t_int && x->bits == 8 && !x->issigned))
+        return 2;
+
+    return x->kind == t_int || (x->kind == t_ptr && !isfat (t));
+}
+
+/* Return the bytes of V, a number, as a TO, which is another one of the same
+   size or a larger integer.  */
+static val_t
+bitsof (val_t v, type_t to, uint32_t pos)
+{
+    const typeinfo_t *a = T (v.t), *b = T (to);
+    bool isfloat = a->kind == t_float, ismade = b->kind == t_float;
+
+    if (a->kind > t_float || a->kind < t_bool || b->kind > t_float
+        || b->kind < t_int || a->bits > b->bits
+        || (ismade && a->bits != b->bits))
+        fail (pos, "`bits` is for two numbers of the same size");
+
+    if (v.t == to)
+        return v;
+
+    type_t same = !isfloat || ismade ? to
+                  : a->bits == 16    ? ty_u16
+                  : a->bits == 32    ? ty_u32
+                  : a->bits == 64    ? ty_u64
+                                     : ty_u128;
+    stmt_t s = { .kind = s_cast, .op = isfloat || ismade, .a = v.o };
+
+    return castto (give (s, same, pos), to, pos);
+}
+
+/* Return the size of what the reference V leads to, or its alignment.  */
+static val_t
+extent (val_t v, bool issize, uint32_t pos)
+{
+    uint32_t p = deref (placeof (keep (v, pos)));
+    const typeinfo_t *x = layout (placetype (p));
+
+    if (x->kind == t_dyn)
+        return tableword (p, issize ? 1 : 2, pos);
+
+    uint32_t each_ = x->kind == t_str ? 1 : layout (x->of)->size;
+
+    if (issize && isunsized (x->kind))
+        return operate (o_mulw, lengthof (p, pos), number (ty_usize, each_),
+                        ty_usize, pos);
+
+    return number (ty_usize, issize             ? x->size
+                             : x->kind == t_str ? 1
+                                                : x->align);
+}
+
+/* Return the value of the native function D for its first type OF, with the
+   values V.  These do what no function could.  */
+static val_t
+native (decl_t d, type_t of, type_t result, val_t *v, uint32_t pos)
+{
+    const char *name = textof (D (d)->name);
+    type_t t = of ? baseof (of) : 0;
+
+#define is(text) (!strcmp (name, text))
+    needsunsafe (d, "calling", pos);
+
+    if (is ("size_of"))
+        return number (result, layout (of)->size);
+
+    if (is ("align_of"))
+        return number (result, layout (of)->align);
+
+    if (is ("size_of_val") || is ("align_of_val"))
+        return extent (v[0], *name == 's', pos);
+
+    if (is ("plain"))
+        return number (result, plainness (of));
+
+    if (is ("bits"))
+        return bitsof (coerce (v[0], baseof (v[0].t), pos), result, pos);
+
+    if (is ("root"))
+    {
+        if (t != ty_f32 && t != ty_f64)
+            fail (pos, "`root` is for f32 and f64");
+
+        return give ((stmt_t){ .kind = s_un, .op = o_root, .a = v[0].o }, of,
+                     pos);
+    }
+
+    if (is ("unset"))
+    {
+        if (T (t)->kind != t_array || T (T (t)->of)->kind != t_int)
+            fail (pos, "`unset` is for an array of integers");
+
+        stmt_t s = { .kind = s_fill, .op = 1, .a = number (T (t)->of, 0).o };
+
+        return moved (give (s, of, pos));
+    }
+
+    if (is ("copy") || is ("compare"))
+    {
+        bool isread = is ("compare");
+        stmt_t s = { .kind = isread ? s_compare : s_copy,
+                     .a = v[0].o,
+                     .b = v[1].o,
+                     .list = operands (v + 2, 1) };
+
+        if (isread)
+            return give (s, result, pos);
+
+        add (s, pos);
+
+        return (val_t){ 0, ty_unit };
+    }
+
+    if (is ("slice_of") || is ("slice_mut"))
+        return make (result, 0, v, 2, pos);
+
+    /* A text is a slice of bytes, and only its type changes.  */
+    if (is ("text_of"))
+        return moved (castto (v[0], result, pos));
+
+    if (is ("drop_at"))
+    {
+        if (T (of)->kind == t_slice)
+            fail (pos, "this ends one value, and no slice");
+
+        if (T (of)->kind == t_dyn)
+            dropobject (v[0], pos);
+        else if (layout (of)->isdrop)
+            put (s_drop, pos)->place = deref (placeof (keep (v[0], pos)));
+
+        return (val_t){ 0, ty_unit };
+    }
+
+    if (is ("tag"))
+    {
+        if (T (t)->kind != t_enum)
+            fail (pos, "only an enum has a `tag`");
+
+        return castto (readtagof (deref (placeof (keep (v[0], pos))), t, pos),
+                       result, pos);
+    }
+
+#undef is
+    fail (pos, "the compiler has no native function `%s`", name);
 }
 
 /* Call D with the trees ARGS.  OBJECT is the place before the dot, or 0.  */
@@ -577,242 +716,15 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
         v[0] = coerce (v[0], t, pos);
     }
 
+    if (D (d)->isnative)
+    {
+        env_t e = envof (d, 0, list);
+
+        return native (d, countof (list) ? itemof (list, 0) : 0,
+                       result ? resolve (result, &e) : ty_unit, v, pos);
+    }
+
     return callinst (instof (d, self, list), v, count, pos);
-}
-
-/* Return 1 if two T are the same when their bytes are, and 2 if the first byte
-   that differs also tells which one is less.  Return 0 for all others.  */
-static uint32_t
-plainness (type_t t)
-{
-    const typeinfo_t *x = layout (t);
-
-    if (x->kind == t_refine || x->kind == t_array)
-        return plainness (x->of);
-
-    if (x->kind == t_bool || (x->kind == t_int && x->bits == 8 && !x->issigned))
-        return 2;
-
-    return x->kind == t_int || (x->kind == t_ptr && !isfat (t));
-}
-
-/* Return the value of the native function NAME, whose call has the path PATH.
-   These are what no function could do.  */
-static val_t
-native (sym_t name, node_t path, list_t args, uint32_t pos)
-{
-    const char *text = textof (name);
-    list_t types_ = N (path)->b;
-    bool isone = countof (types_) == 1;
-
-    if (!strcmp (text, "size_of") || !strcmp (text, "align_of"))
-    {
-        if (!isone || countof (args))
-            fail (pos, "write `%s::<T>()`", text);
-
-        const typeinfo_t *t = layout (resolve (itemof (types_, 0), &g->env));
-
-        return number (ty_usize, *text == 's' ? t->size : t->align);
-    }
-
-    if (!strcmp (text, "root") && countof (args) == 1)
-    {
-        val_t v = expr (itemof (args, 0), 0);
-
-        v = coerce (v, fixed (baseof (v.t)), pos);
-
-        if (v.t != ty_f32 && v.t != ty_f64)
-            fail (pos, "`root` is for f32 and f64");
-
-        return give ((stmt_t){ .kind = s_un, .op = o_root, .a = v.o }, v.t,
-                     pos);
-    }
-
-    if (!strcmp (text, "plain") && isone && !countof (args))
-        return number (ty_u32,
-                       plainness (resolve (itemof (types_, 0), &g->env)));
-
-    if (!strcmp (text, "unset") && isone && !countof (args))
-    {
-        type_t t = resolve (itemof (types_, 0), &g->env);
-        type_t of = baseof (t);
-
-        needscap (bit (i_mem), "an array without values", pos);
-
-        if (T (of)->kind != t_array || T (T (of)->of)->kind != t_int)
-            fail (pos, "`unset` is for an array of integers");
-
-        stmt_t s = { .kind = s_fill, .op = 1, .a = number (T (of)->of, 0).o };
-
-        return moved (give (s, t, pos));
-    }
-
-    if (!strcmp (text, "copy") && countof (args) == 3)
-    {
-        val_t from = hold (expr (itemof (args, 0), 0), pos);
-
-        if (T (from.t)->kind != t_ptr || isfat (from.t))
-            fail (pos, "a pointer to the first value is expected");
-
-        type_t of = T (from.t)->of;
-        val_t to = hold (exprto (itemof (args, 1), typeptr (of, true)), pos);
-        val_t n = exprto (itemof (args, 2), ty_usize);
-
-        needscap (bit (i_mem), "copying memory", pos);
-
-        stmt_t s = {
-            .kind = s_copy, .a = from.o, .b = to.o, .list = operands (&n, 1)
-        };
-
-        add (s, pos);
-
-        return (val_t){ 0, ty_unit };
-    }
-
-    if (!strcmp (text, "compare") && countof (args) == 3)
-    {
-        /* Which of two areas comes first, as `memcmp` tells.  */
-        type_t bytes = typeptr (ty_u8, false);
-        val_t a = hold (exprto (itemof (args, 0), bytes), pos);
-        val_t b = hold (exprto (itemof (args, 1), bytes), pos);
-        val_t n = exprto (itemof (args, 2), ty_usize);
-
-        needscap (bit (i_mem), "comparing memory", pos);
-
-        stmt_t s = {
-            .kind = s_compare, .a = a.o, .b = b.o, .list = operands (&n, 1)
-        };
-
-        return give (s, ty_i32, pos);
-    }
-
-    if (!strcmp (text, "bits") && countof (args) == 1)
-    {
-        /* The bytes of a number, as another number of the same size.  */
-        val_t v = expr (itemof (args, 0), 0);
-        type_t t = baseof (v.t);
-        type_t to = isone ? resolve (itemof (types_, 0), &g->env) : ty_u64;
-
-        v = coerce (v, t = fixed (t), pos);
-
-        const typeinfo_t *a = T (t), *b = T (to);
-
-        if (a->kind > t_float || a->kind < t_bool || b->kind > t_float
-            || b->kind < t_int || (isone && a->bits != b->bits))
-            fail (pos, "`bits` is for two numbers of the same size");
-
-        if (t == to)
-            return v;
-
-        if (a->kind == t_float && b->kind == t_int && !isone)
-        {
-            /* A hash needs 64 bits of any number.  */
-            to = a->bits == 16   ? ty_u16
-                 : a->bits == 32 ? ty_u32
-                 : a->bits == 64 ? ty_u64
-                                 : ty_u128;
-        }
-
-        uint8_t isfloat = a->kind == t_float || b->kind == t_float;
-
-        v = give ((stmt_t){ .kind = s_cast, .op = isfloat, .a = v.o }, to, pos);
-
-        return isone ? v : castto (v, ty_u64, pos);
-    }
-
-    if ((!strcmp (text, "slice_of") || !strcmp (text, "slice_mut"))
-        && countof (args) == 2)
-    {
-        /* A slice from a pointer to its first element and its length.  */
-        bool ismut = !strcmp (text, "slice_mut");
-        val_t p = hold (expr (itemof (args, 0), 0), pos);
-        val_t n = exprto (itemof (args, 1), ty_usize);
-
-        needscap (bit (i_mem), "making a slice of a pointer", pos);
-
-        if (T (p.t)->kind != t_ptr || isfat (p.t) || (ismut && !T (p.t)->ismut))
-            fail (pos, "a pointer to the first element is expected");
-
-        val_t v[] = { p, n };
-
-        return make (typeref (typeslice (T (p.t)->of), ismut), 0, v, 2, pos);
-    }
-
-    if (!strcmp (text, "text_of") && countof (args) == 1)
-    {
-        /* A text is a slice of bytes, and only its type changes.  */
-        val_t v = exprto (itemof (args, 0), typeref (typeslice (ty_u8), false));
-
-        needscap (bit (i_mem), "bytes as a text without a check", pos);
-
-        return moved (castto (v, typeref (ty_str, false), pos));
-    }
-
-    bool issize = !strcmp (text, "size_of_val");
-
-    if ((issize || !strcmp (text, "align_of_val")) && countof (args) == 1)
-    {
-        uint32_t p = place (itemof (args, 0));
-
-        if (T (placetype (p))->kind != t_ref)
-            fail (pos, "`%s` needs a reference", text);
-
-        p = deref (p);
-
-        type_t t = placetype (p);
-        const typeinfo_t *x = layout (t);
-
-        if (x->kind == t_dyn)
-            return tableword (p, issize ? 1 : 2, pos);
-
-        if (issize && isunsized (x->kind))
-        {
-            val_t size = number (ty_usize,
-                                 x->kind == t_str ? 1 : layout (x->of)->size);
-
-            return operate (o_mulw, lengthof (p, pos), size, ty_usize, pos);
-        }
-
-        return number (ty_usize, issize             ? x->size
-                                 : x->kind == t_str ? 1
-                                                    : x->align);
-    }
-
-    if (!strcmp (text, "drop_at") && countof (args) == 1)
-    {
-        val_t at = expr (itemof (args, 0), 0);
-
-        needscap (bit (i_mem), "ending a value behind a pointer", pos);
-
-        if (T (at.t)->kind != t_ptr || !T (at.t)->ismut)
-            fail (pos, "a pointer that can write is expected");
-
-        type_t of = T (at.t)->of;
-
-        if (T (of)->kind == t_slice)
-            fail (pos, "this ends one value, and no slice");
-
-        if (T (of)->kind == t_dyn)
-            dropobject (at, pos);
-        else if (layout (of)->isdrop)
-            put (s_drop, pos)->place = deref (placeof (keep (at, pos)));
-
-        return (val_t){ 0, ty_unit };
-    }
-
-    if (!strcmp (text, "tag") && countof (args) == 1 && !countof (types_))
-    {
-        /* The number of the variant that an enum has.  */
-        uint32_t p = derefall (place (itemof (args, 0)));
-        type_t t = baseof (placetype (p));
-
-        if (T (t)->kind != t_enum)
-            fail (pos, "only an enum has a `tag`");
-
-        return castto (readtagof (p, t, pos), ty_u32, pos);
-    }
-
-    fail (pos, "this is no way to call the native function `%s`", text);
 }
 
 int
@@ -943,7 +855,7 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
                 fail (x->pos, "write the arguments in <> of `%s`",
                       declpath (d));
 
-            f = meantby (f, t, owner, &g->env, x->pos);
+            f = meantby (f, t, &g->env, x->pos);
 
             val_t v = ownconst (f, t, pos);
 
@@ -983,9 +895,6 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
     if (N (D (d)->node)->ismacro)
         fail (x->pos, "a macro is called with `!`");
 
-    if (D (d)->isnative)
-        return native (D (d)->name, path, list, pos);
-
     return call (d, 0, x->b, 0, list, want, pos);
 }
 
@@ -1020,66 +929,45 @@ callpointer (uint32_t p, type_t t, const tree_t *x, val_t *v)
         return true;
     }
 
-    /* The same for registers of a device, where each access counts.  */
-    bool ispeek = !strcmp (text, "peek") && !count;
+    /* Each access to a register of a device counts.  */
+    bool isdevice = !strcmp (text, "peek") || !strcmp (text, "poke");
+    bool isget = (!strcmp (text, "read") || !strcmp (text, "peek")) && !count;
+    bool isset = (!strcmp (text, "write") || !strcmp (text, "poke"))
+                 && count == 1 && y->ismut;
 
-    if (ispeek || (!strcmp (text, "poke") && count == 1 && y->ismut))
-    {
-        needscap (bit (i_mem), "using the memory of a device", x->pos);
+    if (!isget && !isset)
+        return false;
 
-        if (!isscalar (y->of) || isfat (y->of)
-            || T (baseof (y->of))->kind == t_ref)
-            fail (x->pos, "`%s` is for numbers and pointers", text);
+    needscap (bit (i_mem),
+              isdevice ? "using the memory of a device"
+              : isget  ? "reading through a pointer"
+                       : "writing through a pointer",
+              x->pos);
 
-        val_t a = hold (loadfrom (p, x->pos), x->pos);
-        val_t new = { 0 };
-        uint32_t dst = 0;
+    if (isdevice
+        && (!isscalar (y->of) || isfat (y->of)
+            || T (baseof (y->of))->kind == t_ref))
+        fail (x->pos, "`%s` is for numbers and pointers", text);
 
-        if (ispeek)
-            dst = placeof (temp (y->of, x->pos));
-        else
-            new = exprto (itemof (x->c, 0), y->of);
+    uint32_t at
+        = deref (isdevice ? placeof (keep (loadfrom (p, x->pos), x->pos)) : p);
+    uint32_t dst = isget ? placeof (temp (y->of, x->pos)) : 0;
+    val_t new = isget ? (val_t){ opnd (v_copy, at), y->of }
+                      : exprto (itemof (x->c, 0), y->of);
 
-        uint32_t at = deref (placeof (keep (a, x->pos)));
-
+    if (isdevice)
         add ((stmt_t){ .kind = s_atomic,
-                       .op = ispeek ? at_peek : at_poke,
+                       .op = isget ? at_peek : at_poke,
                        .dst = dst,
                        .place = at,
-                       .a = new.o },
+                       .a = isget ? 0 : new.o },
              x->pos);
+    else
+        storeto (isget ? dst : at, new, x->pos);
 
-        *v = ispeek ? (val_t){ opnd (v_copy, dst), y->of }
-                    : (val_t){ 0, ty_unit };
+    *v = isget ? loadfrom (dst, x->pos) : (val_t){ 0, ty_unit };
 
-        return true;
-    }
-
-    if (!strcmp (text, "read") && !count)
-    {
-        needscap (bit (i_mem), "reading through a pointer", x->pos);
-
-        uint32_t l = temp (y->of, x->pos);
-
-        storeto (placeof (l), (val_t){ opnd (v_copy, deref (p)), y->of },
-                 x->pos);
-
-        *v = loadfrom (placeof (l), x->pos);
-
-        return true;
-    }
-
-    if (!strcmp (text, "write") && count == 1 && y->ismut)
-    {
-        needscap (bit (i_mem), "writing through a pointer", x->pos);
-        storeto (deref (p), exprto (itemof (x->c, 0), y->of), x->pos);
-
-        *v = (val_t){ 0, ty_unit };
-
-        return true;
-    }
-
-    return false;
+    return true;
 }
 
 /* Return the value of `object.name (arguments)`.  */

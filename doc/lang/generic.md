@@ -38,7 +38,8 @@ fn types() {
 
 - An `impl` has the parameters of its type, and does not declare them again.
 - The types follow from the arguments or from the wanted result. Where nothing tells them, write
-  them behind `::`, as in `larger::<u8>`. `_` leaves one open.
+  them behind `::`, as in `larger::<u8>`. `_` leaves one open, and so does
+  leaving out the last ones.
 
 Where neither tells them, any later use in the same function does:
 

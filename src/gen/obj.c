@@ -12,43 +12,6 @@
 
 __typeof__ (tables) tables;
 
-/* Return whether the type N has the type Self somewhere.  */
-static bool
-hasself (node_t n)
-{
-    const tree_t *x = N (n);
-
-    if (!n)
-        return false;
-
-    switch (x->kind)
-    {
-    case n_name:
-        if (!x->c && !strcmp (textof (x->a), "Self"))
-            return true;
-
-        each (a, x->b)
-            if (hasself (a))
-                return true;
-
-        return false;
-
-    case n_ref:
-    case n_ptr:
-    case n_slice:
-    case n_repeat:
-        return hasself (x->a);
-
-    case n_tuple:
-    case n_sign:
-        each (a, x->a)
-            if (hasself (a))
-                return true;
-    }
-
-    return false;
-}
-
 /* Return whether an object can call the function N of a trait.  */
 static bool
 isfordyn (node_t n)
@@ -62,14 +25,14 @@ isfordyn (node_t n)
     {
         const tree_t *y = N (p);
 
-        if (i_p ? hasself (y->b)
+        if (i_p ? hasself (y->b, NULL)
                 : strcmp (textof (y->a), "self") || N (y->b)->kind != n_ref)
             return false;
     }
 
     node_t result = itemof (x->d, 0);
 
-    return !result || (N (result)->kind != n_some && !hasself (result));
+    return !result || (N (result)->kind != n_some && !hasself (result, NULL));
 }
 
 /* A trait with its arguments, whose items an object has.  */
@@ -401,7 +364,7 @@ callobject (uint32_t p, sym_t name, list_t args, uint32_t pos)
         sign[i] = resolve (N (itemof (x->c, i))->b, &e);
 
     sign[n] = itemof (x->d, 0) ? resolve (itemof (x->d, 0), &e) : ty_unit;
-    passall (args, sign + 1, v + 1);
+    passall (args, listof (sign, n + 1), 1, v + 1);
 
     if (T (sign[0])->ismut)
         needsmut (p, pos);

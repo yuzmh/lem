@@ -124,61 +124,34 @@ infer (node_t n, type_t t, decl_t d, uint32_t *args)
     }
 }
 
-/* Return whether the tree N has a name in <> of D that ARGS does not know.  */
+/* Return whether the tree N has a name in <> of the function in DATA that this
+   does not know yet.  */
 static bool
-isunknown (node_t n, decl_t d, const uint32_t *args)
+isunknown (node_t n, void *data)
 {
+    const struct fit *f = data;
     const tree_t *x = N (n);
 
-    if (!n)
-        return false;
-
-    switch (x->kind)
+    if (x->kind == n_name && !x->c)
     {
-    case n_name:
-    {
-        if (x->c)
-            return isunknown (x->c, d, args);
-
-        int own = nameat (D (d)->generics, x->a);
+        int own = nameat (D (f->d)->generics, x->a);
 
         if (own >= 0)
-            return !args[own];
+            return !f->args[own];
 
-        if (D (d)->impl && !strcmp (textof (x->a), "Self"))
-            for (uint32_t i = 0; i < D (d)->nhead; i++)
-                if (!args[i])
+        if (D (f->d)->impl && !strcmp (textof (x->a), "Self"))
+            for (uint32_t i = 0; i < D (f->d)->nhead; i++)
+                if (!f->args[i])
                     return true;
-
-        each (a, x->b)
-            if (isunknown (a, d, args))
-                return true;
-
-        return false;
     }
 
-    case n_repeat:
-        return isunknown (x->a, d, args) || isunknown (x->b, d, args);
-
-    case n_ref:
-    case n_ptr:
-    case n_slice:
-        return isunknown (x->a, d, args);
-
-    case n_tuple:
-    case n_sign:
-        each (a, x->a)
-            if (isunknown (a, d, args))
-                return true;
-    }
-
-    return false;
+    return anypart (n, isunknown, data);
 }
 
 type_t
 typeof_ (node_t n, struct fit *f)
 {
-    if (isunknown (n, f->d, f->args))
+    if (n && isunknown (n, f))
         return 0;
 
     env_t e
@@ -195,7 +168,8 @@ explicit (struct fit *f, list_t from, uint32_t first, uint32_t pos)
     if (!countof (from))
         return;
 
-    if (countof (from) != count - first)
+    /* The arguments have to tell what is left out at the end.  */
+    if (countof (from) > count - first)
         fail (pos, "there are %u parameters in <>, and not %u", count - first,
               countof (from));
 

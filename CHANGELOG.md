@@ -88,6 +88,8 @@ This will be version 0.2.0.
 **Fixed**
 
 - What is borrowed through a `&mut &mut T` could change behind the first reference.
+- An invariant that calls a function with `self`, as `#[inv(self.isfine())]`, was not checked when a
+  field changed.
 - The names of an `if let` could be read in its `else`, where they have no value.
 - A loop can go along a list with `&mut`, as in `at = &mut **next`.
 

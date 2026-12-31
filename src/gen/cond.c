@@ -146,31 +146,25 @@ invariant (uint32_t place, uint8_t mode, uint32_t pos)
     back (o);
 }
 
-/* Return whether the tree N reads the field NAME of self.  */
+/* Return whether N is the name `self`.  */
 static bool
-mentions (node_t n, sym_t name)
+isself (node_t n)
+{
+    return N (n)->kind == n_name && !N (n)->c
+           && !strcmp (textof (N (n)->a), "self");
+}
+
+/* Return whether the condition N reads the field DATA of self, or may do so, as
+   what gets all of self can.  */
+static bool
+mentions (node_t n, void *data)
 {
     const tree_t *x = N (n);
 
-    switch (x->kind)
-    {
-    case n_field:
-        return x->b == name || mentions (x->a, name);
-    case n_bin:
-    case n_index:
-        return mentions (x->a, name) || mentions (x->b, name);
-    case n_un:
-    case n_cast:
-    case n_deref:
-    case n_method:
-        return mentions (x->a, name);
-    case n_int:
-    case n_bool:
-    case n_name:
-        return false;
-    }
+    if (x->kind == n_field && isself (x->a))
+        return x->b == *(sym_t *)data;
 
-    return true;
+    return x->kind == n_macro || isself (n) || anypart (n, mentions, data);
 }
 
 /* For each struct with an invariant around PLACE whose invariant reads this
@@ -195,7 +189,7 @@ guard (uint32_t place, bool isborrow, uint32_t pos)
             each (a, D (d)->attrs)
                 if (!strcmp (textof (N (a)->a), "inv"))
                     each (y, N (a)->b)
-                        isread |= mentions (y, name);
+                        isread |= mentions (y, &name);
 
             if (isread && isborrow)
                 fail (pos,

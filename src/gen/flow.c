@@ -286,6 +286,17 @@ meet (val_t v, uint32_t *l, type_t *t, uint32_t where, uint32_t pos)
 }
 
 val_t
+met (uint32_t l, type_t t, uint32_t pos)
+{
+    if (!l)
+        return (val_t){ 0, t ? t : ty_never };
+
+    push (&g->owned, l);
+
+    return loadfrom (placeof (l), pos);
+}
+
+val_t
 choose (node_t n, type_t want)
 {
     const tree_t *x = N (n);
@@ -336,14 +347,7 @@ choose (node_t n, type_t want)
     g->cur = end;
     quit (x->pos);
 
-    if (l)
-    {
-        push (&g->owned, l);
-
-        return loadfrom (placeof (l), x->pos);
-    }
-
-    return (val_t){ 0, t ? t : ty_never };
+    return met (l, t, x->pos);
 }
 
 /* Go back to the first block of a loop, which is HEAD.  HINTS are for LLVM.  */
@@ -497,14 +501,7 @@ endless (node_t n, type_t want)
 
     struct loop l = g->loops.at[--g->loops.n];
 
-    if (l.result)
-    {
-        push (&g->owned, l.result);
-
-        return loadfrom (placeof (l.result), x->pos);
-    }
-
-    return (val_t){ 0, l.isleft ? l.want : ty_never };
+    return met (l.result, l.isleft ? l.want : 0, x->pos);
 }
 
 /* Run the body of the loop N for the number in the local AT from LOW to before
@@ -627,31 +624,20 @@ iterate (node_t n, uint32_t object, decl_t d)
     g->cur = body;
     enter ();
 
-    uint32_t p
-        = stepto (stepto (placeof (l), p_variant, 0, parts), p_field, 0, of);
-
     if (!iscertain (x->a, of))
         fail (pos_ (x->a), "this pattern does not cover all values");
-
-    if (!layout (of)->iscopy)
-    {
-        /* The value leaves the enum, of which nothing else is left.  */
-        uint32_t whole = temp (v.t, pos), item = temp (of, pos);
-
-        storeto (placeof (whole), loadfrom (placeof (l), pos), pos);
-        M->locals.at[whole].isapart = true;
-        p = stepto (stepto (placeof (whole), p_variant, 0, parts), p_field, 0,
-                    of);
-        storeto (placeof (item), (val_t){ opnd (v_move, p), of }, pos);
-        p = placeof (item);
-    }
 
     bool ismoved = ismoving (x->a, of);
 
     if (ismoved)
-        M->locals.at[M->places.at[p].local].isapart = true;
+    {
+        l = keep (loadfrom (placeof (l), pos), pos);
+        M->locals.at[l].isapart = true;
+    }
 
-    bindall (x->a, p, ismoved);
+    bindall (x->a,
+             stepto (stepto (placeof (l), p_variant, 0, parts), p_field, 0, of),
+             ismoved);
     exprto (x->c, ty_unit);
     quit (pos);
     leavescopes (g->scopes.n - 2, pos);
@@ -661,6 +647,32 @@ iterate (node_t n, uint32_t object, decl_t d)
     jump (end);
     g->cur = end;
     g->loops.n--;
+}
+
+void
+bounds (node_t n, type_t of, val_t v[2])
+{
+    const tree_t *x = N (n);
+
+    needs (g->env.feats, bit (i_range), x->pos);
+
+    /* In `0..n`, the end tells the type.  */
+    if (!of && isopen (x->a) && !isopen (x->b))
+    {
+        v[1] = expr (x->b, 0);
+        v[0] = expr (x->a, baseof (v[1].t));
+    }
+    else
+    {
+        v[0] = hold (expr (x->a, of), x->pos);
+        v[1] = expr (x->b, of ? of : baseof (v[0].t));
+    }
+
+    v[0] = coerce (v[0], of ? of : baseof (v[0].t), x->pos);
+    v[1] = coerce (v[1], v[0].t, pos_ (x->b));
+
+    if (T (v[0].t)->kind != t_int)
+        fail (x->pos, "a range has integers");
 }
 
 val_t
@@ -674,29 +686,10 @@ forloop (node_t n)
 
     if (y->kind == n_range)
     {
-        needs (g->env.feats, bit (i_range), y->pos);
+        val_t v[2];
 
-        val_t low, high;
-
-        if (isopen (y->a) && !isopen (y->b))
-        {
-            high = expr (y->b, 0);
-            low = expr (y->a, baseof (high.t));
-        }
-        else
-        {
-            low = expr (y->a, 0);
-            low = hold (low, pos);
-            high = expr (y->b, baseof (low.t));
-        }
-
-        low = coerce (low, baseof (low.t), pos);
-        high = coerce (high, low.t, pos_ (y->b));
-
-        if (T (low.t)->kind != t_int)
-            fail (y->pos, "a range has integers");
-
-        count (n, low, high, y->op, 0, false);
+        bounds (x->b, 0, v);
+        count (n, v[0], v[1], y->op, 0, false);
         quit (pos);
 
         return done;

@@ -206,6 +206,10 @@ val_t quitwith (val_t v, uint32_t pos, uint32_t end);
 /* Return the local for the name N, or 0.  */
 uint32_t findname (node_t n);
 
+/* Return the item of the kind KIND that N names, if no variable has the name,
+   or 0.  */
+decl_t itemnamed (node_t n, uint8_t kind);
+
 /* Let names mean what they do in E, until `back`.  Errors are those of POS, as
    whoever has to keep a condition is there.  */
 struct outside inside (env_t e, uint8_t mode, uint8_t why, uint32_t pos);
@@ -521,6 +525,12 @@ int variantof (node_t n, type_t t);
    at WHERE.  T is the type of all values that meet there.  */
 void meet (val_t v, uint32_t *l, type_t *t, uint32_t where, uint32_t pos);
 
+/* Return the value in the local L that MEET has set, or that of no T.  */
+val_t met (uint32_t l, type_t t, uint32_t pos);
+
+/* Set V to both ends of the range N, whose type is OF if this is not 0.  */
+void bounds (node_t n, type_t of, val_t v[2]);
+
 /* Patterns, in match.c.  */
 
 /* Go to NO unless PLACE is like the pattern N.  */
@@ -570,8 +580,8 @@ bool iscallable (type_t t, type_t as);
 /* Return whether calls of the closure T change or end it.  */
 bool changes (type_t t);
 
-/* Set V to the values of ARGS, whose types are TYPES.  */
-void passall (list_t args, const type_t *types_, val_t *v);
+/* Set V to the values of ARGS, whose types are those in SIGN from FIRST on.  */
+void passall (list_t args, list_t sign, uint32_t first, val_t *v);
 
 /* Call what S says with V, where RESULT is the type of the result.  */
 val_t indirect (opnd_t what, bool isobject, val_t *v, uint32_t count,

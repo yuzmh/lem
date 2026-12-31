@@ -345,7 +345,30 @@ checkargs (decl_t d, list_t args, uint32_t pos)
 }
 
 decl_t
-meantby (decl_t d, type_t t, node_t n, const env_t *e, uint32_t pos)
+implgiven (decl_t d, type_t t, const env_t *e)
+{
+    decl_t trait = D (d)->trait;
+
+    each (g, e->names)
+        each (b, e->args && itemof (e->args, i_g) == t ? N (g)->b : 0)
+        {
+            sym_t rest;
+
+            if (N (b)->kind != n_name || pathof (b, e, &rest, NULL) != trait)
+                continue;
+
+            type_t as = typedyn (trait, boundargs (b, trait, e));
+
+            for (decl_t o = d; o; o = D (o)->next)
+                if (typedyn (trait, traitargs (o, t)) == as)
+                    return o;
+        }
+
+    return 0;
+}
+
+decl_t
+meantby (decl_t d, type_t t, const env_t *e, uint32_t pos)
 {
     if (!D (d)->next)
         return d;
@@ -354,23 +377,10 @@ meantby (decl_t d, type_t t, node_t n, const env_t *e, uint32_t pos)
         if (D (o)->of == e->of && t == e->self)
             return o;
 
-    int own = N (n)->kind == n_name && !N (n)->c && e->args
-                  ? nameat (e->names, N (n)->a)
-                  : -1;
+    decl_t given = implgiven (d, t, e);
 
-    each (b, own < 0 ? 0 : N (itemof (e->names, own))->b)
-    {
-        sym_t rest;
-
-        if (N (b)->kind != n_name || pathof (b, e, &rest, NULL) != D (d)->trait)
-            continue;
-
-        type_t as = typedyn (D (d)->trait, boundargs (b, D (d)->trait, e));
-
-        for (decl_t o = d; o; o = D (o)->next)
-            if (typedyn (D (d)->trait, traitargs (o, t)) == as)
-                return o;
-    }
+    if (given)
+        return given;
 
     fail (pos,
           "`%s` has several impls of `%s`, and nothing tells which one "
@@ -467,7 +477,7 @@ resolvepath (node_t n, const env_t *e)
         if (!own || D (own)->kind != n_type)
             fail (x->pos, "`%s` has no type `%s`", typetext (of), text);
 
-        return membertype (meantby (own, of, owner, e, x->pos), of);
+        return membertype (meantby (own, of, e, x->pos), of);
     }
 
     if (!d)

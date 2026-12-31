@@ -314,6 +314,9 @@ list_t parse (uint32_t f, list_t *attrs);
 #define isspliced(s) ((s) >> 31)
 #define splicedname(n) ((n) | 1u << 31)
 
+/* Return whether IS holds for a tree right below N, where DATA is for it.  */
+bool anypart (node_t n, bool (*is) (node_t, void *), void *data);
+
 /* Return a copy of N for expansion MARK.  Each $x becomes a copy of the tree
    that SPLICE returns for the expression x.  */
 node_t copytree (node_t n, uint32_t mark, node_t (*splice) (node_t, void *),

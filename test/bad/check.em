@@ -145,3 +145,20 @@ fn total_from(a: &[u8], from: u64) -> u64 {
 fn why(text: &str) {
     panic!(text); //! this has to be a text
 }
+
+// An invariant can also read its fields in a function.
+#[inv(self.isfine())]
+struct Called {
+    low: u32,
+    high: u32,
+}
+
+impl Called {
+    const fn isfine(&self) -> bool {
+        self.low <= self.high
+    }
+}
+
+fn lends_called(k: &mut Called) {
+    let r = &mut k.low; //! is part of an invariant
+}

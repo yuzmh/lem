@@ -748,18 +748,7 @@ closure (node_t n, list_t want, uint32_t pos)
 bool
 isfunction (node_t n)
 {
-    const tree_t *x = N (n);
-    sym_t rest;
-
-    if (x->kind == n_closure)
-        return true;
-
-    if (x->kind != n_name)
-        return false;
-
-    decl_t d = findname (n) ? 0 : pathof (n, &g->env, &rest, NULL);
-
-    return d && !rest && D (d)->kind == n_fn;
+    return N (n)->kind == n_closure || itemnamed (n, n_fn);
 }
 
 val_t
@@ -771,12 +760,9 @@ function (node_t n, list_t want, bool isitem)
     if (x->kind == n_closure)
         return closure (n, want, pos);
 
-    sym_t rest = 0;
-    decl_t d = x->kind != n_name || findname (n)
-                   ? 0
-                   : pathof (n, &g->env, &rest, NULL);
+    decl_t d = itemnamed (n, n_fn);
 
-    if (!d || rest || D (d)->kind != n_fn)
+    if (!d)
         return expr (n, 0);
 
     /* A type of its own tells which function is called.  */
@@ -821,7 +807,7 @@ tofn (val_t *v, type_t want)
 /* Calls.  */
 
 void
-passall (list_t args, const type_t *types_, val_t *v)
+passall (list_t args, list_t sign, uint32_t first, val_t *v)
 {
     uint32_t n = countof (args);
 
@@ -829,8 +815,7 @@ passall (list_t args, const type_t *types_, val_t *v)
     {
         node_t a = itemof (args, i);
 
-        v[i] = expr (a, types_[i]);
-        v[i] = coerce (v[i], types_[i], pos_ (a));
+        v[i] = exprto (a, itemof (sign, first + i));
         v[i] = holdbefore (v[i], &itemof (args, i + 1), n - i - 1, pos_ (a));
     }
 }
@@ -870,9 +855,8 @@ callvalue (uint32_t p, list_t args, uint32_t pos)
         t = baseof (placetype (p));
     }
 
-    uint32_t n = countof (args), types_[n + 1];
+    uint32_t n = countof (args);
     val_t v[n + 2];
-
     list_t sign = signof (t);
 
     if (!sign)
@@ -882,37 +866,24 @@ callvalue (uint32_t p, list_t args, uint32_t pos)
         fail (pos, "this function has %u parameters, and not %u",
               countof (sign) - 1, n);
 
-    for (uint32_t i = 0; i < n; i++)
-        types_[i] = itemof (sign, i);
+    /* The object comes first, and a closure last.  */
+    bool isobject = T (t)->kind == t_dyn;
 
-    passall (args, types_, v);
+    passall (args, sign, 0, v + isobject);
 
     if (T (t)->kind == t_fn)
         return indirect (opnd (v_copy, p), false, v, n, itemof (sign, n), pos);
 
-    if (T (t)->kind == t_dyn)
+    if (isobject)
     {
-        /* The object comes first.  */
-        uint32_t all[n + 2];
-        val_t w[n + 1];
+        v[0] = refto (p, false, pos);
 
-        w[0] = refto (p, false, pos);
-        all[0] = w[0].t;
-
-        for (uint32_t i = 0; i < n; i++)
-        {
-            w[i + 1] = v[i];
-            all[i + 1] = types_[i];
-        }
-
-        all[n + 1] = itemof (sign, n);
-
-        type_t shape = typefn (listof (all, n + 2));
+        type_t shape = typefn (concat (listof (&v[0].t, 1), sign));
 
         layout (shape);
 
-        return indirect (addbits (M, shape, 0), true, w, n + 1, all[n + 1],
-                         pos);
+        return indirect (addbits (M, shape, 0), true, v, n + 1,
+                         itemof (sign, n), pos);
     }
 
     struct fun *f = U (t);

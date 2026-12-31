@@ -407,35 +407,44 @@ test (node_t n, uint32_t place, uint32_t no)
     }
 }
 
-/* Return whether N has names.  */
+/* Return whether N has names, or with ISMOVING, one that takes a value which
+   cannot be copied out of a T.  */
 static bool
-hasnames (node_t n, type_t t)
+names (node_t n, type_t t, bool ismoving)
 {
-    if (n && unnamed (n) != n)
-        return true;
+    bool isname = n && N (n)->kind == n_bind;
+
+    if (isname && N (n)->b)
+        return !ismoving || !layout (t)->iscopy;
 
     struct look l = look (n, t);
 
     if (l.shape == a_all)
-        return n && N (n)->kind == n_bind;
+        return isname && (!ismoving || !layout (t)->iscopy);
 
     if (l.shape == a_ref)
-        return hasnames (n, T (baseof (t))->of);
+        return !ismoving && names (n, T (baseof (t))->of, false);
 
-    if (l.name)
+    if (l.name && !ismoving)
         return true;
 
     if (l.shape == a_make || l.shape == a_list)
         for (uint32_t i = 0; i < l.n; i++)
-            if (hasnames (l.inner[i], itemof (l.types, i)))
+            if (names (l.inner[i], itemof (l.types, i), ismoving))
                 return true;
 
     if (l.shape == a_some)
         each (x, N (n)->a)
-            if (hasnames (x, t))
+            if (names (x, t, ismoving))
                 return true;
 
     return false;
+}
+
+bool
+ismoving (node_t n, type_t t)
+{
+    return names (n, t, true);
 }
 
 /* How the names of a pattern get their values.  */
@@ -573,7 +582,7 @@ bindto (node_t n, uint32_t place, bool ismoved, int mode)
 
     if (inner != n)
     {
-        bool isboth = hasnames (inner, t);
+        bool isboth = names (inner, t, false);
 
         if (isboth && !mode && !layout (t)->iscopy)
             fail (pos_ (n),
@@ -625,7 +634,7 @@ bindto (node_t n, uint32_t place, bool ismoved, int mode)
         ismoved = ismoved && !isdrop;
 
         for (uint32_t i = 0; i < l.n; i++)
-            if (ismoved || hasnames (l.inner[i], itemof (l.types, i)))
+            if (ismoved || names (l.inner[i], itemof (l.types, i), false))
                 bindto (l.inner[i], part (&l, again (place), i), ismoved, mode);
 
         if (l.name)
@@ -641,7 +650,7 @@ bindto (node_t n, uint32_t place, bool ismoved, int mode)
         break;
 
     case a_some:
-        if (hasnames (n, t))
+        if (names (n, t, false))
             bindsome (n, place, ismoved, mode);
         else if (isdrop)
             put (s_drop, x->pos)->place = place;
@@ -669,30 +678,6 @@ takeapart (node_t n, uint32_t place, uint32_t pos)
     }
 
     bindall (n, place, ismoved);
-}
-
-bool
-ismoving (node_t n, type_t t)
-{
-    if (n && N (n)->kind == n_bind && N (n)->b)
-        return !layout (t)->iscopy;
-
-    struct look l = look (n, t);
-
-    if (l.shape == a_all)
-        return n && N (n)->kind == n_bind && !layout (t)->iscopy;
-
-    if (l.shape == a_some)
-        each (x, N (n)->a)
-            if (ismoving (x, t))
-                return true;
-
-    if (l.shape == a_make || l.shape == a_list)
-        for (uint32_t i = 0; i < l.n; i++)
-            if (ismoving (l.inner[i], itemof (l.types, i)))
-                return true;
-
-    return false;
 }
 
 /* Rows of patterns, for values of several types at once.  */
@@ -1082,10 +1067,5 @@ match (node_t n, type_t want)
     g->cur = end;
     quit (x->pos);
 
-    if (!l)
-        return (val_t){ 0, t ? t : ty_never };
-
-    push (&g->owned, l);
-
-    return loadfrom (placeof (l), x->pos);
+    return met (l, t, x->pos);
 }

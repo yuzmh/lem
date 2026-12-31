@@ -178,29 +178,15 @@ isalike (type_t a, type_t b)
     return a == b || (learning->isprobing && adapt (a, b));
 }
 
-/* Hide what the names of the pattern N would hide, as they have no value.  */
-static void
-hide (node_t n)
+/* Hide what the names of the pattern N would hide, as they have no value.  DATA
+   is not used, and this never ends the walk.  */
+static bool
+hide (node_t n, void *data)
 {
-    if (!n)
-        return;
+    if (N (n)->kind == n_bind)
+        bindname (N (n)->a, N (n)->mark, 0);
 
-    const tree_t *x = N (n);
-    list_t parts
-        = x->kind == n_part || x->kind == n_fields                       ? x->b
-          : x->kind == n_tuple || x->kind == n_array || x->kind == n_alt ? x->a
-                                                                         : 0;
-
-    if (x->kind == n_bind)
-        bindname (x->a, x->mark, 0);
-
-    if (x->kind == n_bind || x->kind == n_init)
-        hide (x->b);
-    else if (x->kind == n_ref)
-        hide (x->a);
-
-    each (p, parts)
-        hide (p);
+    return anypart (n, hide, data);
 }
 
 /* Try what is in N, which failed itself.  */
@@ -222,7 +208,7 @@ trywithin (node_t n)
 
     case n_let:
         trywithin (x->c);
-        hide (x->a);
+        hide (x->a, NULL);
         return;
 
     case n_return:
@@ -245,14 +231,14 @@ trywithin (node_t n)
         break;
 
     case n_for:
-        hide (x->a);
+        hide (x->a, NULL);
         try_ (x->c, 0, NULL);
         break;
 
     case n_match:
         each (a, x->b)
         {
-            hide (N (a)->a);
+            hide (N (a)->a, NULL);
             try_ (N (a)->c, 0, NULL);
             g->vars.n = nvars;
         }

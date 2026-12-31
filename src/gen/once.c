@@ -75,44 +75,18 @@ isgiven (sym_t name, decl_t d)
     return !strcmp (textof (name), "Self");
 }
 
-/* Return whether the type N of D has such a name in it, or a tree of a macro.
- */
+/* Return whether the type N of the declaration in DATA has such a name in it,
+   or a tree of a macro.  */
 static bool
-isopentype (node_t n, decl_t d)
+isopentype (node_t n, void *data)
 {
-    if (!n)
-        return false;
-
     const tree_t *x = N (n);
 
-    switch (x->kind)
-    {
-    case n_name:
-        if (x->c ? isopentype (x->c, d) : isgiven (x->a, d))
-            return true;
-
-        each (a, x->b)
-            if (isopentype (a, d))
-                return true;
-
-        return false;
-
-    case n_ref:
-    case n_ptr:
-    case n_slice:
-        return isopentype (x->a, d);
-
-    case n_tuple:
-    case n_sign:
-        each (a, x->a)
-            if (isopentype (a, d))
-                return true;
-
-        return false;
-    }
-
     /* The others have numbers in them, or names of traits.  */
-    return true;
+    return (x->kind != n_name && x->kind != n_ref && x->kind != n_ptr
+            && x->kind != n_slice && x->kind != n_tuple && x->kind != n_sign)
+           || (x->kind == n_name && !x->c && isgiven (x->a, *(decl_t *)data))
+           || anypart (n, isopentype, data);
 }
 
 /* Check the type N.  */
@@ -124,7 +98,7 @@ type (node_t n)
 
     const tree_t *x = N (n);
 
-    if (!isopentype (n, o.d))
+    if (!isopentype (n, &o.d))
     {
         resolve (n, &o.env);
 

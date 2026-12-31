@@ -309,6 +309,28 @@ copytree (node_t n, uint32_t mark, node_t (*splice) (node_t, void *),
     return copy (n, &c);
 }
 
+bool
+anypart (node_t n, bool (*is) (node_t, void *), void *data)
+{
+    const tree_t *x = N (n);
+    const char *shape = shapes[x->kind];
+
+    for (uint32_t i = 0; shape[i]; i++)
+    {
+        uint32_t part = (&x->a)[i];
+
+        if (shape[i] == 'n' && part && is (part, data))
+            return true;
+
+        if (shape[i] == 'l')
+            each (y, part)
+                if (y && is (y, data))
+                    return true;
+    }
+
+    return false;
+}
+
 list_t
 partsoftree (node_t n)
 {
