@@ -12,6 +12,7 @@ and not later with wrong data.
 | `x` cannot end here                           | the reference lives longer than the value. Move the value out of the block.         |
 | a `T` cannot be moved out of what contains it | take it apart with a [pattern](../lang/match.md#taking-apart), or borrow it         |
 | expected `u8`, but this is `u16`              | convert with `as`                                                                   |
+| expected `u8`, but the `;` behind this drops it | remove the `;`: the last expression without one is the result |
 | nothing proves that ... never happens here    | test it with `if`, or move it into [`pre`](../lang/cond.md#before-and-after-a-call) |
 | this call breaks a condition of the function  | the arguments are never right for its `pre`                                         |
 | ... needs `#[unsafe(mem)]`                    | say so at the smallest place, and make sure that it is right                        |

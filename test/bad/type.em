@@ -35,6 +35,18 @@ fn branches(c: bool) {
 }
 
 fn result() -> u32 {} //! expected `u32`, but this is `()`
+
+fn dropped(x: u32) -> u32 {
+    x + x; //! expected `u32`, but the `;` behind this drops it
+}
+
+fn dropped_inside(x: u32) -> u32 {
+    if x > 1 {
+        x; //! but the `;` behind this drops it
+    } else {
+        2
+    }
+}
 fn field(p: Point) {
     p.z; //! has no field `z`
 }

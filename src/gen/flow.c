@@ -221,6 +221,8 @@ block (node_t n, type_t want)
     feats_t feats = g->env.feats;
     decl_t mod = g->env.mod, d = F (g->inst)->decl;
     bool isleft = false;
+    node_t last = 0;
+    type_t dropped = 0;
 
     g->env.feats = scoped (feats, x->c);
 
@@ -238,8 +240,16 @@ block (node_t n, type_t want)
         if (learning->isprobing)
             try_ (s, 0, NULL);
         else
-            isleft |= statement (s).t == ty_never;
+        {
+            last = s;
+            dropped = statement (s).t;
+            isleft |= dropped == ty_never;
+        }
     }
+
+    if (!x->b && !isleft && want && want == dropped && !isempty (want))
+        fail (pos_ (last), "expected `%s`, but the `;` behind this drops it",
+              typetext (want));
 
     val_t v = { 0, isleft ? ty_never : ty_unit };
 
