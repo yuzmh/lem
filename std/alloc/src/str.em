@@ -26,6 +26,30 @@ impl Str {
         s
     }
 
+    // The text that these bytes are, if they are UTF-8.
+    pub fn check(all: Vec<u8>) -> Option<Self> {
+        if utf8::check(&all).none() {
+            return None;
+        }
+
+        Some(Self { all })
+    }
+
+    // The same, with a sign in place of each byte that is wrong.
+    pub fn lossy(bytes: &[u8]) -> Self {
+        let mut s = Self::with(bytes.len());
+        let mut at = 0usize;
+
+        while at < bytes.len() {
+            let (c, size) = utf8::decode(bytes, at).or((0xfffd, 1));
+
+            s.push(c);
+            at += size;
+        }
+
+        s
+    }
+
     // The texts that `all` gives, one behind the other, with `between` between them.
     pub fn join<G>(all: G, between: &str) -> Self {
         let mut s = Self::new();
