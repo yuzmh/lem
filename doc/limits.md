@@ -1,14 +1,15 @@
 # What LEM does not do yet
 
 This page lists what you will miss, so that you can decide before you write much code. LEM is at
-version 0.1.
+version 0.1.0, the first one. What it can do is shown in the [tour](tour/index.md).
 
 ## The language
 
 - **It may still change.** Before 1.0, a new version may stop accepting an old program, and there is
   no switch that keeps the old meaning.
 - **No lifetimes to write means a price.** What the result of a function borrows follows from its
-  body, so a change there can break its callers. See [What functions
+  body, so a change there can break its callers. A function that calls itself, and a call through
+  a function value or a trait object, may borrow from all parameters. See [What functions
   return](tour/returns.md#the-price).
 - **No format strings.** `println!` and `format!` write values one behind the other. There is no way
   to ask for a width, a number of digits after the point, or another base.
@@ -17,6 +18,8 @@ version 0.1.
   every `Pair<T>`.
 - **No `..=` in a slice.** `a[..=2]` is an error. Write `a[..3]`.
 - **No statics that can be assigned.** Use an [`Atomic`](tour/atomics.md).
+- **A `Box<dyn fn(...)>` cannot change what it took.** A closure that does so is an error there.
+  See [Closures](tour/closures.md#different-closures).
 - **No `async` or `await`.** [Tasks](tour/tasks.md) are generators, and there is no executor.
 - **No unions.** An `enum` or [`__bits`](ref/native.md) does most of what they are used for.
 - **A macro sees trees, not types.** See [what macros cannot
@@ -54,6 +57,7 @@ There is also no chain of methods on generators as in `a.map(f).filter(g)`. Writ
 | parameters of a function               | 60         |
 | parameters in `<>`                     | 64         |
 | levels of nesting                      | 256        |
+| macros that call one another           | 64 levels  |
 | size of a type                         | 2 GB       |
 | size of all source                     | 4 GB       |
 | steps of one run in the compiler       | 50 million |
