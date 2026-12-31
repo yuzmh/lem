@@ -213,9 +213,14 @@ convert (const struct frame *f, const stmt_t *s, void *to)
         {
             uwide_t x = integer (f, s->a);
 
-            /* Directly, so that it is rounded once.  */
-            eachfloat (t, real y = a->issigned ? (real)(wide_t)x : (real)x;
+            /* Directly, so that it is rounded once.  Only an f16 goes through a
+               double, which has all integers that are not too large for it:
+               not each system has that conversion.  */
+#define toreal(x) (sizeof (real) == 2 ? (real)(double)(x) : (real)(x))
+            eachfloat (t,
+                       real y = a->issigned ? toreal ((wide_t)x) : toreal (x);
                        memcpy (to, &y, b->bits / 8));
+#undef toreal
         }
         else
             eachfloat (t, real y = (real)v; memcpy (to, &y, b->bits / 8));
