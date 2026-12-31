@@ -41,20 +41,16 @@ makestop (emitter_t &e)
     }
 
     if (target.haslibc)
+    {
+        /* `abort` loses what the library for C keeps for the output.  */
+        callto (e, "fflush", e.b.getInt32Ty (),
+                { ConstantPointerNull::get (e.b.getPtrTy ()) });
         callto (e, "abort", e.b.getVoidTy (), {});
+    }
     else
         e.b.CreateIntrinsic (e.b.getVoidTy (), Intrinsic::trap, {});
 
     e.b.CreateUnreachable ();
-}
-
-/* Send what the library for C keeps for the output.  `abort` loses it.  */
-static void
-sendall (emitter_t &e)
-{
-    if (target.haslibc)
-        callto (e, "fflush", e.b.getInt32Ty (),
-                { ConstantPointerNull::get (e.b.getPtrTy ()) });
 }
 
 /* Call the function of the program for failed checks with TEXT and its SIZE. If
@@ -87,7 +83,6 @@ makehandler (emitter_t &e, Function *f, Value *text, Value *size)
     }
 
     callto (e, HALT, e.b.getVoidTy (), { text, size });
-    sendall (e);
     makestop (e);
 }
 
@@ -120,8 +115,6 @@ makepanic (emitter_t &e)
 
         return;
     }
-
-    sendall (e);
 
     if (target.haslibc)
     {

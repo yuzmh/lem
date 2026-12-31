@@ -26,7 +26,7 @@ cmake --workflow --preset release
 | Folder                       | What it has                                                                  |
 | ---------------------------- | ---------------------------------------------------------------------------- |
 | `src/`                       | the compiler; [How it works](doc/how/stages.md#source) describes its folders |
-| `std/`                       | the casks `core` and `alloc`, written in LEM, each with its tests            |
+| `std/`                       | the casks `core`, `std` and `alloc`, written in LEM, each with its tests     |
 | `test/run/`                  | programs whose functions with `#[test]` have to pass, optimized and not      |
 | `test/bad/`                  | programs with errors; `//! text` stands behind each line that has one        |
 | `test/cask/`, `test/target/` | whole casks and other targets, each with a `test.cmake` that says what to do |
