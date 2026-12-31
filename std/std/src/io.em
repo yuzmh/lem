@@ -104,15 +104,18 @@ pub struct Buffered<S> {
     from: Vec<u8>,
     at: usize,
     end: usize,
-    // Still to write.
+    // Still to write: the first `n` bytes of `to`.
     to: Vec<u8>,
+    n: usize,
     // The first byte that could not be written is told by `flush` too.
     wrong: Option<Error>,
+    // `send`, once something was kept, so that a program that only reads does not carry it.
+    sends: Option<fn(&mut Buffered<S>) -> Result<(), Error>>,
 }
 
 impl Buffered<S> {
     pub fn new(stream: S) -> Self {
-        Self { stream, from: Vec::new(), at: 0, end: 0, to: Vec::new(), wrong: None }
+        Self { stream, from: Vec::new(), at: 0, end: 0, to: Vec::new(), n: 0, wrong: None, sends: None }
     }
 
     // The stream itself. What was read ahead is not in it any more.
@@ -130,18 +133,70 @@ impl Buffered<S> {
 
     // Sends what is kept to be written, before something is read.
     fn send(&mut self) -> Result<(), Error> {
-        if !self.to.empty() {
-            let result = self.stream.put(&self.to);
-
-            self.to.clear();
-
-            if let Err(why) = result {
-                self.wrong = Some(why);
-                return result;
-            }
+        if self.n == 0 {
+            return Ok(());
         }
 
-        Ok(())
+        let result = self.stream.put(&self.to[..self.n]);
+
+        self.n = 0;
+
+        if let Err(why) = result {
+            self.wrong = Some(why);
+        }
+
+        result
+    }
+
+    // Keeps `bytes` behind those that are kept.
+    #[inline]
+    // There has to be room for them.
+    fn keep(&mut self, bytes: &[u8]) {
+        let all = &mut self.to[..] as *mut u8;
+
+        #[unsafe(mem)]
+        __copy(bytes as *const u8, all.at(self.n), bytes.len());
+        self.n += bytes.len();
+    }
+
+    // What `put` does when the bytes cannot just be kept.
+    fn put_slow(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        // Where the stream can go back, it does so over what was not taken.
+        if self.at < self.end && self.stream.back(self.end - self.at) {
+            self.at = 0;
+            self.end = 0;
+        }
+
+        if self.to.empty() {
+            self.to = Vec::repeat(0u8, PART);
+            self.sends = Some(Self::send);
+        }
+
+        if bytes.len() > self.to.len() - self.n {
+            self.send()?;
+        }
+
+        if bytes.len() < self.to.len() {
+            self.keep(bytes);
+            return Ok(());
+        }
+
+        let result = self.stream.put(bytes);
+
+        if let Err(why) = result {
+            self.wrong = Some(why);
+        }
+
+        result
+    }
+
+    // Sends what is kept, if something is.
+    #[inline]
+    fn sent(&mut self) -> Result<(), Error> {
+        match self.sends {
+            Some(send) => send(self),
+            None => Ok(()),
+        }
     }
 
     // Reads more behind what is kept, and returns how many bytes. 0 means the end.
@@ -156,10 +211,8 @@ impl Buffered<S> {
             self.end = n;
         }
 
-        if self.end == self.from.len() {
-            let n = (2 * self.from.len()).max(PART);
-
-            self.from.resize(n, 0);
+        if self.from.empty() {
+            self.from = Vec::repeat(0u8, PART);
         }
 
         let n = self.stream.read(&mut self.from[self.end..])?;
@@ -170,7 +223,7 @@ impl Buffered<S> {
 
     // The next line without its end, or `None` behind the last one.
     pub fn line(&mut self) -> Result<Option<&str>, Error> {
-        self.send()?;
+        self.sent()?;
 
         // Where the search for the end of the line goes on.
         let mut seen = self.at;
@@ -179,8 +232,12 @@ impl Buffered<S> {
                 break (self.at, i, i + 1);
             }
 
-            // What is kept moves to the front.
+            // What is kept moves to the front, and a line that fills all of it gets more room.
             seen = self.end - self.at;
+
+            if seen == self.from.len() && seen > 0 {
+                self.from.resize(2 * seen, 0);
+            }
 
             if self.more()? == 0 {
                 if self.at == self.end {
@@ -216,7 +273,7 @@ impl Buffered<S> {
 impl Stream for Buffered<S> {
     #[inline]
     fn read(&mut self, to: &mut [u8]) -> Result<usize, Error> {
-        self.send()?;
+        self.sent()?;
 
         if self.at == self.end {
             // Large parts go there at once.
@@ -240,41 +297,16 @@ impl Stream for Buffered<S> {
     // Keeps `bytes`, or writes them if they do not fit.
     #[inline]
     fn put(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        if self.at == self.end && bytes.len() <= self.to.cap() - self.to.len() {
-            self.to.extend(bytes);
+        if self.at == self.end && bytes.len() <= self.to.len() - self.n {
+            self.keep(bytes);
             return Ok(());
         }
 
-        // Where the stream can go back, it does so over what was not taken.
-        if self.at < self.end && self.stream.back(self.end - self.at) {
-            self.at = 0;
-            self.end = 0;
-        }
-
-        if bytes.len() > self.to.cap() - self.to.len() {
-            self.send()?;
-        }
-
-        if bytes.len() < PART {
-            if self.to.cap() == 0 {
-                self.to.reserve(PART);
-            }
-
-            self.to.extend(bytes);
-            return Ok(());
-        }
-
-        let result = self.stream.put(bytes);
-
-        if let Err(why) = result {
-            self.wrong = Some(why);
-        }
-
-        result
+        self.put_slow(bytes)
     }
 
     fn rest(&mut self) -> Result<Vec<u8>, Error> {
-        self.send()?;
+        self.sent()?;
 
         let mut all = Vec::new();
 
@@ -287,7 +319,7 @@ impl Stream for Buffered<S> {
 
     // Sends what is still kept, and tells whether all until now was written.
     fn flush(&mut self) -> Result<(), Error> {
-        self.send()?;
+        self.sent()?;
 
         match self.wrong {
             Some(why) => Err(why),
@@ -306,7 +338,7 @@ impl Write for Buffered<S> {
 
 impl Drop for Buffered<S> {
     fn drop(&mut self) {
-        let _ = self.send();
+        let _ = self.sent();
 
         // Another one gets what was not taken, if the stream can give it back.
         if self.at < self.end {
