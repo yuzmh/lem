@@ -129,17 +129,13 @@ if(WIN32)
   target_compile_definitions(lem PUBLIC __USE_MINGW_ANSI_STDIO=1)
   target_link_libraries(lem PRIVATE psapi)
   target_link_options(lem PRIVATE -Wl,--export-all-symbols)
-
-  # MinGW emulates thread-local variables, which GCC breaks when it splits an
-  # optimized program.
-  if(CMAKE_C_COMPILER_ID STREQUAL GNU)
-    target_link_options(lem PRIVATE -flto-partition=one)
-  endif()
 else()
+  # With this, the linker of MinGW would export functions as data.
+  set_target_properties(lem PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
   target_link_libraries(lem PRIVATE m)
 endif()
-set_target_properties(lem PROPERTIES ENABLE_EXPORTS ON
-                      INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+
+set_target_properties(lem PROPERTIES ENABLE_EXPORTS ON)
 
 # GCC orders the code by what runs of the compiler have shown.
 if(LEM_PROFILE STREQUAL make)
