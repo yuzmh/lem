@@ -276,34 +276,48 @@ mix (uint64_t a, uint64_t b)
     return (uint64_t)p ^ (uint64_t)(p >> 64);
 }
 
+/* Return the 4 or 8 bytes at AT.  */
+static inline uint64_t
+word4 (const char *at)
+{
+    uint32_t x;
+
+    memcpy (&x, at, sizeof x);
+
+    return x;
+}
+
+static inline uint64_t
+word8 (const char *at)
+{
+    uint64_t x;
+
+    memcpy (&x, at, sizeof x);
+
+    return x;
+}
+
 uint64_t
 hashof (const void *bytes, size_t size, uint64_t seed)
 {
-    const char *at = bytes;
-    uint64_t h = seed ^ 0xa0761d6478bd642fu, a, b;
+    const char *at = bytes, *end = at + size;
+    uint64_t h = seed ^ 0xa0761d6478bd642fu, a = 0, b = 0;
 
-    for (size_t left = size; left; at += 16)
-    {
-        a = b = 0;
+    for (; end - at > 16; at += 16)
+        h = mix (word8 (at) ^ 0xe7037ed1a0b428dbu, word8 (at + 8) ^ h);
 
-        if (left >= 16)
-        {
-            memcpy (&a, at, 8);
-            memcpy (&b, at + 8, 8);
-            left -= 16;
-        }
-        else
-        {
-            memcpy (&a, at, left < 8 ? left : 8);
+    /* The last words can overlap, so no byte is read alone.  */
+    size_t left = end - at;
 
-            if (left > 8)
-                memcpy (&b, at + 8, left - 8);
+    if (left >= 8)
+        a = word8 (at), b = word8 (end - 8);
+    else if (left >= 4)
+        a = word4 (at), b = word4 (end - 4);
+    else if (left)
+        a = (uint64_t)(uint8_t)at[0] << 16
+            | (uint64_t)(uint8_t)at[left / 2] << 8 | (uint8_t)end[-1];
 
-            left = 0;
-        }
-
-        h = mix (a ^ 0xe7037ed1a0b428dbu, b ^ h);
-    }
+    h = mix (a ^ 0xe7037ed1a0b428dbu, b ^ h);
 
     return mix (h ^ size, 0x8ebc6af09c88c6e3u);
 }
