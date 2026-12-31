@@ -205,6 +205,10 @@ void debugvalue (emitter_t &e, uint32_t l, Value *v);
 void debuglate (emitter_t &e);
 void debugstatic (emitter_t &e, decl_t i, GlobalVariable *g);
 
+/* Make the part of LLVM for the target known, and no other.  If this LLVM does
+   not have it, there is no such target then.  */
+void startpart ();
+
 /* Return a new target machine for programs, or end.  */
 std::unique_ptr<TargetMachine> newmachine ();
 

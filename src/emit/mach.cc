@@ -6,7 +6,6 @@
 #include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/CommandLine.h"
-#include "llvm/Support/TargetSelect.h"
 #include "llvm/TargetParser/Host.h"
 #include <pthread.h>
 
@@ -76,20 +75,7 @@ start ()
 
     setllvm ();
 
-    if (target.ishost)
-    {
-        InitializeNativeTarget ();
-        InitializeNativeTargetAsmPrinter ();
-        InitializeNativeTargetAsmParser ();
-    }
-    else
-    {
-        InitializeAllTargetInfos ();
-        InitializeAllTargets ();
-        InitializeAllTargetMCs ();
-        InitializeAllAsmPrinters ();
-        InitializeAllAsmParsers ();
-    }
+    startpart ();
 
     cpu.triple = Triple (machine.triple ? machine.triple : target.triple);
 

@@ -43,6 +43,7 @@ struct target
 {
     const char *name, *triple; /* As LEM and as LLVM call it.  */
     const char *os, *arch, *abi;
+    const char *part;           /* What of LLVM makes its code.  */
     const char *env;            /* What LLVM calls the ABI, or "".  */
     const char *cpu, *features; /* What each such processor has.  */
     const char *calls;          /* The name of its ABI for LLVM, or "".  */

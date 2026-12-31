@@ -38,83 +38,90 @@ enum
     a_coff = 16  /* And this one for those with the files of Windows.  */
 };
 
-/* The names of LEM and of LLVM, the usual processor with its features, its ABI
-   for LLVM, its number in ELF, the bytes of an address, those of an atomic, and
-   what else it has.  The first line of a name that suits the system counts.  */
+/* The names of LEM and of LLVM, the part of LLVM that knows it, the usual
+   processor with its features, its ABI for LLVM, its number in ELF, the bytes
+   of an address, those of an atomic, and what else it has.  The first line of a
+   name that suits the system counts.  */
 static const struct arch
 {
-    const char *name, *llvm, *cpu, *features, *calls;
+    const char *name, *llvm, *part, *cpu, *features, *calls;
     uint16_t object;
     uint8_t word, atomic, has;
 } archs[] = {
-    { "x86_64", "x86_64", "x86-64", "", "", EM_X86_64, 8, 8, a_root },
-    { "x86", "i686", "i686", "+sse2", "", EM_386, 4, 8, a_root },
+    { "x86_64", "x86_64", "X86", "x86-64", "", "", EM_X86_64, 8, 8, a_root },
+    { "x86", "i686", "X86", "i686", "+sse2", "", EM_386, 4, 8, a_root },
 
-    { "aarch64", "arm64", "apple-a14", "+neon", "", EM_AARCH64, 8, 8,
+    { "aarch64", "arm64", "AArch64", "apple-a14", "+neon", "", EM_AARCH64, 8, 8,
       a_root | a_apple },
-    { "aarch64", "aarch64", "generic", "+neon", "", EM_AARCH64, 8, 8, a_root },
-    { "aarch64_be", "aarch64_be", "generic", "+neon", "", EM_AARCH64, 8, 8,
-      a_big | a_root },
-    { "aarch64_32", "arm64_32", "generic", "+neon", "", EM_AARCH64, 4, 8,
-      a_root | a_apple },
-    { "arm", "armv7", "generic", "+vfp3,+neon", "aapcs", EM_ARM, 4, 8,
+    { "aarch64", "aarch64", "AArch64", "generic", "+neon", "", EM_AARCH64, 8, 8,
+      a_root },
+    { "aarch64_be", "aarch64_be", "AArch64", "generic", "+neon", "", EM_AARCH64,
+      8, 8, a_big | a_root },
+    { "aarch64_32", "arm64_32", "AArch64", "generic", "+neon", "", EM_AARCH64,
+      4, 8, a_root | a_apple },
+    { "arm", "armv7", "ARM", "generic", "+vfp3,+neon", "aapcs", EM_ARM, 4, 8,
       a_root | a_arm },
-    { "armeb", "armebv7", "generic", "+vfp3,+neon", "aapcs", EM_ARM, 4, 8,
-      a_big | a_root | a_arm },
-    { "thumb", "thumbv7", "cortex-a9", "+vfp3,+neon", "aapcs", EM_ARM, 4, 8,
-      a_root | a_arm | a_coff },
-    { "thumb", "thumb", "cortex-m3", "", "aapcs", EM_ARM, 4, 4, a_arm },
-    { "thumbeb", "thumbeb", "cortex-m3", "", "aapcs", EM_ARM, 4, 4,
+    { "armeb", "armebv7", "ARM", "generic", "+vfp3,+neon", "aapcs", EM_ARM, 4,
+      8, a_big | a_root | a_arm },
+    { "thumb", "thumbv7", "ARM", "cortex-a9", "+vfp3,+neon", "aapcs", EM_ARM, 4,
+      8, a_root | a_arm | a_coff },
+    { "thumb", "thumb", "ARM", "cortex-m3", "", "aapcs", EM_ARM, 4, 4, a_arm },
+    { "thumbeb", "thumbeb", "ARM", "cortex-m3", "", "aapcs", EM_ARM, 4, 4,
       a_big | a_arm },
 
-    { "riscv64", "riscv64", "generic-rv64", "+m,+a,+f,+d,+c", "lp64d", EM_RISCV,
-      8, 8, a_root },
-    { "riscv32", "riscv32", "generic-rv32", "+m,+a,+f,+d,+c", "ilp32d",
+    { "riscv64", "riscv64", "RISCV", "generic-rv64", "+m,+a,+f,+d,+c", "lp64d",
+      EM_RISCV, 8, 8, a_root },
+    { "riscv32", "riscv32", "RISCV", "generic-rv32", "+m,+a,+f,+d,+c", "ilp32d",
       EM_RISCV, 4, 4, a_root },
-    { "riscv64be", "riscv64be", "generic-rv64", "+m,+a,+f,+d,+c", "lp64d",
-      EM_RISCV, 8, 8, a_big | a_root },
-    { "riscv32be", "riscv32be", "generic-rv32", "+m,+a,+f,+d,+c", "ilp32d",
-      EM_RISCV, 4, 4, a_big | a_root },
+    { "riscv64be", "riscv64be", "RISCV", "generic-rv64", "+m,+a,+f,+d,+c",
+      "lp64d", EM_RISCV, 8, 8, a_big | a_root },
+    { "riscv32be", "riscv32be", "RISCV", "generic-rv32", "+m,+a,+f,+d,+c",
+      "ilp32d", EM_RISCV, 4, 4, a_big | a_root },
 
-    { "loongarch64", "loongarch64", "generic-la64", "+f,+d", "lp64d",
-      EM_LOONGARCH, 8, 8, a_root },
-    { "loongarch32", "loongarch32", "generic-la32", "+f,+d", "ilp32d",
-      EM_LOONGARCH, 4, 4, a_root },
+    { "loongarch64", "loongarch64", "LoongArch", "generic-la64", "+f,+d",
+      "lp64d", EM_LOONGARCH, 8, 8, a_root },
+    { "loongarch32", "loongarch32", "LoongArch", "generic-la32", "+f,+d",
+      "ilp32d", EM_LOONGARCH, 4, 4, a_root },
 
-    { "powerpc64le", "powerpc64le", "ppc64le", "", "elfv2", EM_PPC64, 8, 8,
+    { "powerpc64le", "powerpc64le", "PowerPC", "ppc64le", "", "elfv2", EM_PPC64,
+      8, 8, a_root },
+    { "powerpc64", "powerpc64", "PowerPC", "ppc64", "", "elfv2", EM_PPC64, 8, 8,
+      a_big },
+    { "powerpcle", "powerpcle", "PowerPC", "ppc", "", "", EM_PPC, 4, 4, 0 },
+    { "powerpc", "powerpc", "PowerPC", "ppc", "", "", EM_PPC, 4, 4, a_big },
+
+    { "mips64el", "mips64el", "Mips", "mips64r2", "", "n64", EM_MIPS, 8, 8,
       a_root },
-    { "powerpc64", "powerpc64", "ppc64", "", "elfv2", EM_PPC64, 8, 8, a_big },
-    { "powerpcle", "powerpcle", "ppc", "", "", EM_PPC, 4, 4, 0 },
-    { "powerpc", "powerpc", "ppc", "", "", EM_PPC, 4, 4, a_big },
-
-    { "mips64el", "mips64el", "mips64r2", "", "n64", EM_MIPS, 8, 8, a_root },
-    { "mips64", "mips64", "mips64r2", "", "n64", EM_MIPS, 8, 8,
+    { "mips64", "mips64", "Mips", "mips64r2", "", "n64", EM_MIPS, 8, 8,
       a_big | a_root },
-    { "mipsel", "mipsel", "mips32r2", "+fpxx,+nooddspreg", "o32", EM_MIPS, 4, 4,
-      a_root },
-    { "mips", "mips", "mips32r2", "+fpxx,+nooddspreg", "o32", EM_MIPS, 4, 4,
+    { "mipsel", "mipsel", "Mips", "mips32r2", "+fpxx,+nooddspreg", "o32",
+      EM_MIPS, 4, 4, a_root },
+    { "mips", "mips", "Mips", "mips32r2", "+fpxx,+nooddspreg", "o32", EM_MIPS,
+      4, 4, a_big | a_root },
+
+    { "s390x", "s390x", "SystemZ", "z10", "", "", EM_S390, 8, 8,
       a_big | a_root },
+    { "sparc64", "sparc64", "Sparc", "v9", "", "", EM_SPARCV9, 8, 8,
+      a_big | a_root },
+    { "sparc", "sparc", "Sparc", "v8", "", "", EM_SPARC, 4, 4, a_big | a_root },
+    { "sparcel", "sparcel", "Sparc", "v8", "", "", EM_SPARC, 4, 4, a_root },
+    { "m68k", "m68k", "M68k", "M68020", "", "", EM_68K, 4, 4, a_big },
+    { "hexagon", "hexagon", "Hexagon", "hexagonv68", "", "", EM_QDSP6, 4, 8,
+      0 },
+    { "csky", "csky", "CSKY", "ck860", "", "", EM_CSKY, 4, 4, 0 },
+    { "arc", "arc", "ARC", "generic", "", "", EM_ARC_COMPACT, 4, 4, 0 },
+    { "xtensa", "xtensa", "Xtensa", "generic", "", "", EM_XTENSA, 4, 4, 0 },
+    { "ve", "ve", "VE", "generic", "", "", EM_VE, 8, 8, 0 },
 
-    { "s390x", "s390x", "z10", "", "", EM_S390, 8, 8, a_big | a_root },
-    { "sparc64", "sparc64", "v9", "", "", EM_SPARCV9, 8, 8, a_big | a_root },
-    { "sparc", "sparc", "v8", "", "", EM_SPARC, 4, 4, a_big | a_root },
-    { "sparcel", "sparcel", "v8", "", "", EM_SPARC, 4, 4, a_root },
-    { "m68k", "m68k", "M68020", "", "", EM_68K, 4, 4, a_big },
-    { "hexagon", "hexagon", "hexagonv68", "", "", EM_QDSP6, 4, 8, 0 },
-    { "csky", "csky", "ck860", "", "", EM_CSKY, 4, 4, 0 },
-    { "arc", "arc", "generic", "", "", EM_ARC_COMPACT, 4, 4, 0 },
-    { "xtensa", "xtensa", "generic", "", "", EM_XTENSA, 4, 4, 0 },
-    { "ve", "ve", "generic", "", "", EM_VE, 8, 8, 0 },
+    { "avr", "avr", "AVR", "atmega328p", "", "", EM_AVR, 2, 1, 0 },
+    { "msp430", "msp430", "MSP430", "msp430x", "", "", EM_MSP430, 2, 2, 0 },
+    { "bpf", "bpfel", "BPF", "v3", "", "", EM_BPF, 8, 8, 0 },
+    { "bpfeb", "bpfeb", "BPF", "v3", "", "", EM_BPF, 8, 8, a_big },
+    { "lanai", "lanai", "Lanai", "generic", "", "", EM_LANAI, 4, 4, a_big },
+    { "xcore", "xcore", "XCore", "generic", "", "", EM_XCORE, 4, 4, 0 },
 
-    { "avr", "avr", "atmega328p", "", "", EM_AVR, 2, 1, 0 },
-    { "msp430", "msp430", "msp430x", "", "", EM_MSP430, 2, 2, 0 },
-    { "bpf", "bpfel", "v3", "", "", EM_BPF, 8, 8, 0 },
-    { "bpfeb", "bpfeb", "v3", "", "", EM_BPF, 8, 8, a_big },
-    { "lanai", "lanai", "generic", "", "", EM_LANAI, 4, 4, a_big },
-    { "xcore", "xcore", "generic", "", "", EM_XCORE, 4, 4, 0 },
-
-    { "wasm32", "wasm32", "generic", "", "", 0, 4, 8, a_root },
-    { "wasm64", "wasm64", "generic", "", "", 0, 8, 8, a_root },
+    { "wasm32", "wasm32", "WebAssembly", "generic", "", "", 0, 4, 8, a_root },
+    { "wasm64", "wasm64", "WebAssembly", "generic", "", "", 0, 8, 8, a_root },
 };
 
 /* What a system has.  */
@@ -525,6 +532,7 @@ settarget (const char *name)
         .os = x->name,
         .system = version,
         .arch = a->name,
+        .part = a->part,
         .abi = y->name,
         .env = env,
         .cpu = a->cpu,
