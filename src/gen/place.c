@@ -328,7 +328,7 @@ element (uint32_t place, node_t n, uint32_t pos)
     }
 
     val_t i = exprto (n, ty_usize);
-    uint32_t l = keep (hold (i, pos), pos);
+    uint32_t l = keep (i, pos);
     val_t len = lengthof (place, pos);
     uint32_t at = placeof (l);
 

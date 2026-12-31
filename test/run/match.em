@@ -292,3 +292,34 @@ fn known(x: u32) -> u32 {
 fn constants() {
     assert!(known(0) == 1 && known(7) == 2 && known(8) == 3);
 }
+
+fn side(x: (bool, Option<u32>)) -> u32 {
+    match x {
+        (true, Some(n)) => n,
+        (false, _) => 1,
+        (_, None) => 2,
+    }
+}
+
+fn near(x: u8) -> u32 {
+    match x {
+        1..=99 => 1,
+        0 | 100..=255 => 2,
+    }
+}
+
+// The last arm has no test of its own, but the names of its patterns differ.
+fn either(x: &Result<u32, u32>, swap: bool) -> u32 {
+    match (x, swap) {
+        (Ok(n), true) => *n + 100,
+        (Ok(n), false) | (Err(n), _) => *n,
+    }
+}
+
+#[test]
+fn last_arms() {
+    assert!(side((true, Some(7))) == 7 && side((false, Some(7))) == 1 && side((true, None)) == 2);
+    assert!(near(0) == 2 && near(1) == 1 && near(99) == 1 && near(100) == 2 && near(255) == 2);
+    assert!(either(&Ok(1), true) == 101 && either(&Ok(2), false) == 2);
+    assert!(either(&Err(3), true) == 3 && either(&Err(4), false) == 4);
+}

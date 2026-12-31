@@ -224,10 +224,46 @@ taken (uint32_t place)
     return (val_t){ isempty (t) ? 0 : opnd (kind, place), t };
 }
 
+/* Let the last statement write to PLACE, and not to a temporary local, if V is
+   what it gave.  Return whether this is possible.  */
+static bool
+writesto (uint32_t place, val_t v)
+{
+    const block_t *b = M->blocks.at + g->cur;
+
+    if (kindof (v.o) == v_const || !istemp (indexof (v.o)) || !b->stmts.n)
+        return false;
+
+    const place_t *to = M->places.at + place;
+    const place_t *from = M->places.at + indexof (v.o);
+    stmt_t *s = b->stmts.at + b->stmts.n - 1;
+    uint8_t kind = T (from->type)->kind;
+
+    /* The place that `give` returns is the next one after that it writes to.
+       Any other may be of a local that has a name for a condition.  */
+    if (!s->dst || indexof (v.o) != s->dst + 1
+        || M->places.at[s->dst].local != from->local || to->n
+        || to->type != from->type)
+        return false;
+
+    /* A larger value can be made of what is in the variable before, and what
+       has a reference to it is wrong where it changes.  */
+    if (M->locals.at[to->local].isborrowed
+        || (M->locals.at[to->local].name && kind != t_int && kind != t_float
+            && kind != t_bool))
+        return false;
+
+    /* Nothing is left there that would have to be dropped.  */
+    M->locals.at[from->local].type = ty_unit;
+    s->dst = place;
+
+    return true;
+}
+
 void
 storeto (uint32_t place, val_t v, uint32_t pos)
 {
-    if (isempty (v.t) || !v.o)
+    if (isempty (v.t) || !v.o || writesto (place, v))
         return;
 
     add ((stmt_t){ .kind = s_use, .dst = place, .a = v.o }, pos);
@@ -338,14 +374,23 @@ apart (uint32_t place, uint32_t pos)
     return placeof (l);
 }
 
+/* Return whether the local that is all of PLACE has the same number as long as
+   it lives.  */
+static bool
+isfixed (uint32_t place)
+{
+    const place_t *p = M->places.at + place;
+    const local_t *l = M->locals.at + p->local;
+
+    return !p->n && !l->ismut && !l->islate && isscalar (l->type);
+}
+
 /* Return V so that nothing that runs later changes it.  */
 val_t
 hold (val_t v, uint32_t pos)
 {
-    if (kindof (v.o) != v_copy && kindof (v.o) != v_move)
-        return v;
-
-    if (istemp (indexof (v.o)))
+    if (kindof (v.o) == v_const || istemp (indexof (v.o))
+        || isfixed (indexof (v.o)))
         return v;
 
     uint32_t l = keep (v, pos);

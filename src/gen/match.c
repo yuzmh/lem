@@ -306,10 +306,13 @@ part (const struct look *l, uint32_t place, uint32_t i)
     return stepto (place, p_field, i, itemof (l->types, i));
 }
 
-/* Go to NO unless V holds.  */
+/* Go to NO unless V holds.  Without NO, it always does.  */
 static void
 only (val_t v, uint32_t no, uint32_t pos)
 {
+    if (!no)
+        return;
+
     uint32_t yes = addblock (g->m);
 
     branch (hold (v, pos), yes, no);
@@ -399,7 +402,7 @@ test (node_t n, uint32_t place, uint32_t no)
         break;
 
     case a_make:
-        if (l.variant >= 0 && countof (T (baseof (t))->fields) > 1)
+        if (no && l.variant >= 0 && countof (T (baseof (t))->fields) > 1)
             only (isvariant (copyof (tagin (place, x->pos)), baseof (t),
                              l.variant, x->pos),
                   no, x->pos);
@@ -1031,7 +1034,10 @@ match (node_t n, type_t want)
     each (arm, x->b)
     {
         const tree_t *y = N (arm);
-        uint32_t next = addblock (m);
+        bool islast = i_arm + 1 == countof (x->b) && !y->b;
+
+        /* What comes to the last one fits, as all together cover all.  */
+        uint32_t next = islast ? 0 : addblock (m);
 
         enter ();
         g->tag = tag;
@@ -1061,14 +1067,17 @@ match (node_t n, type_t want)
         meet (expr (y->c, t), &l, &t, x->pos, pos_ (y->c));
         quit (y->pos);
         jump (end);
-        g->cur = next;
+        g->cur = next ? next : end;
     }
 
     if (!covers (&r, &of))
         fail (x->pos, "this does not cover all values of `%s`", typetext (of));
 
     vecdrop (&r.cells);
-    m->blocks.at[g->cur].end = e_stop;
+
+    if (g->cur != end)
+        m->blocks.at[g->cur].end = e_stop;
+
     g->cur = end;
     quit (x->pos);
 
