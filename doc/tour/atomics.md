@@ -144,6 +144,17 @@ struct List<T> {
 
 #[unsafe(mem)]
 impl Send for List<T> {}
+
+fn give<T: Send>(x: T) -> T {
+    x
+}
+
+#[test]
+fn given() {
+    let all = give(List::<u32> { first: core::ptr::null_mut() });
+
+    assert!(all.first as usize == 0);
+}
 ```
 
 Some 32-bit processors, such as RISC-V, only change 32 bits at once, and the compiler says so.
