@@ -16,8 +16,18 @@ struct finder
     uint32_t *chain; /* The next statement with the same hash.  */
     map_t first;     /* The first one, plus 1.  */
     vec (struct made) all;
-    bool isnew; /* A branch is gone.  */
+    struct setter *setters; /* Of each local, once a tag is read.  */
+    bool isnew;           /* A branch is gone.  */
 };
+
+/* The only statement that sets a local or a part of it, or `far` for the block
+   if there are several.  */
+struct setter
+{
+    uint32_t block, stmt;
+};
+
+#define far UINT32_MAX
 
 struct made
 {
@@ -134,6 +144,13 @@ folded (mir_t *m, const stmt_t *s)
             m, m->places.at[s->dst].type,
             foldmath ((enum native)s->op, of, a->bits, b ? b->bits : 0));
 
+    type_t to = baseof (m->places.at[s->dst].type);
+
+    if (s->kind == s_cast && !s->op && a && !a->isfar && T (of)->kind <= t_int
+        && T (to)->kind == t_int)
+        return addbits (m, m->places.at[s->dst].type,
+                        wrap (to, wrap (of, a->bits)));
+
     if (s->kind != s_bin || (T (of)->kind != t_int && T (of)->kind != t_bool))
         return 0;
 
@@ -208,6 +225,75 @@ before (struct finder *x, const stmt_t *s, uint32_t b)
     return NULL;
 }
 
+/* Find which statement sets each local.  */
+static void
+findsetters (struct finder *x)
+{
+    mir_t *m = x->m;
+
+    x->setters = zeros (m->locals.n, sizeof *x->setters);
+
+    eachblock (n, m)
+    {
+        const block_t *b = m->blocks.at + n;
+
+        for (uint32_t k = 0; k < b->stmts.n; k++)
+        {
+            const stmt_t *s = b->stmts.at + k;
+
+            /* Atomics and assembly may write to the second place.  */
+            uint32_t to[] = { s->dst, s->kind == s_atomic ? s->place : 0 };
+
+            for (int i = 0; i < 2; i++)
+                if (to[i])
+                {
+                    struct setter *y
+                        = x->setters + m->places.at[to[i]].local;
+
+                    *y = y->block ? (struct setter){ far, 0 }
+                                  : (struct setter){ n, k };
+                }
+        }
+    }
+}
+
+/* Return the number of the variant in PLACE as a T if it always is the same
+   one, or 0.  A local that is set once has this value wherever it is read.  */
+static opnd_t
+tagat (struct finder *x, uint32_t place, type_t t)
+{
+    mir_t *m = x->m;
+
+    if (!x->setters)
+        findsetters (x);
+
+    for (int i = 0; i < 8; i++)
+    {
+        const place_t *p = m->places.at + place;
+        struct setter y = x->setters[p->local];
+
+        if (p->n || m->locals.at[p->local].isborrowed
+            || m->locals.at[p->local].isparam || !y.block || y.block == far)
+            return 0;
+
+        const stmt_t *s = m->blocks.at[y.block].stmts.at + y.stmt;
+
+        if (m->places.at[s->dst].n)
+            return 0;
+
+        if (s->kind == s_make)
+            return addbits (
+                m, t, itemof (layout (baseof (p->type))->numbers, s->op));
+
+        if (s->kind != s_use || !hasplace (s->a))
+            return 0;
+
+        place = indexof (s->a);
+    }
+
+    return 0;
+}
+
 /* Look at S in block B.  */
 static void
 look (struct finder *x, stmt_t *s, uint32_t b)
@@ -238,12 +324,15 @@ look (struct finder *x, stmt_t *s, uint32_t b)
     case s_math:
     case s_cast:
     case s_len:
+    case s_tag:
         if (!to)
             break;
 
-        opnd_t o = folded (m, s);
+        opnd_t o = s->kind == s_tag
+                       ? tagat (x, s->place, m->places.at[s->dst].type)
+                       : folded (m, s);
 
-        if (!o)
+        if (!o && s->kind != s_tag)
         {
             const stmt_t *old = before (x, s, b);
 
@@ -260,7 +349,7 @@ look (struct finder *x, stmt_t *s, uint32_t b)
             {
                 s->kind = s_use;
                 s->a = o;
-                s->b = 0;
+                s->b = s->place = 0;
                 s->check = x_never;
             }
             else
@@ -324,6 +413,7 @@ findvalues (mir_t *m)
 
     done (x.same);
     done (x.chain);
+    done (x.setters);
     mapdrop (&x.first);
     vecdrop (&x.all);
 
