@@ -7,20 +7,13 @@ extern "C" {
     fn snprintf(to: *mut u8, size: usize, format: *const u8, ...) -> i32;
     fn strtod(from: *const u8, end: *mut *mut u8) -> f64;
     fn strtof(from: *const u8, end: *mut *mut u8) -> f32;
-    fn atoi(text: *const u8) -> i32;
-}
-
-// A number with `n` digits after the first one, as `-d.ddde+XX` and a zero.
-fn scientific(x: f64, n: i32, to: &mut [u8; 32]) {
-    #[unsafe(ffi)]
-    snprintf(to as *mut u8, 32, "%.*e\0" as *const u8, n, x);
 }
 
 // Writes the shortest text that reads back as `x`, which is an `f32` if `single`: without an
 // exponent from 0.0001 to below 1e21.
 fn shortest<W: Write>(to: &mut W, x: f64, single: bool) {
-    if !x.is_finite() {
-        to.write(if x.is_nan() { "nan" } else if x < 0.0 { "-inf" } else { "inf" }.bytes());
+    if !x.finite() {
+        to.write(if x.nan() { "nan" } else if x < 0.0 { "-inf" } else { "inf" });
         return;
     }
 
@@ -28,17 +21,20 @@ fn shortest<W: Write>(to: &mut W, x: f64, single: bool) {
     // 6 digits of an `f32`, or 15 of an `f64`, comes back with the zeros behind it.
     let small = x.abs() < if single { 1.1754943508222875e-38 } else { 2.2250738585072014e-308 };
     let mut n = if small { 0i32 } else if single { 5 } else { 14 };
+    // `-d.ddde+XX` and a zero.
     let mut all = [0u8; 32];
 
     loop {
-        scientific(x, n, &mut all);
-
         let at = &all as *const u8;
         let same = #[unsafe(ffi)]
-        if single {
-            strtof(at, ptr::null_mut::<*mut u8>()) as f64 == x
-        } else {
-            strtod(at, ptr::null_mut::<*mut u8>()) == x
+        {
+            snprintf(&mut all as *mut u8, 32, "%.*e\0" as *const u8, n, x);
+
+            if single {
+                strtof(at, ptr::null_mut::<*mut u8>()) as f64 == x
+            } else {
+                strtod(at, ptr::null_mut::<*mut u8>()) == x
+            }
         };
 
         if same || n == 16 {
@@ -51,15 +47,10 @@ fn shortest<W: Write>(to: &mut W, x: f64, single: bool) {
     // Take the digits without the zeros at their end, and the exponent.
     let mut digits = [0u8; 20];
     let mut count = 0usize;
-    let mut at = 0usize;
+    let mut at = (all[0] == '-') as usize;
 
-    if all[0] == '-' {
-        to.write("-".bytes());
-        at = 1;
-    }
-
-    while at < 31 && all[at] != 'e' {
-        if all[at].is_digit() && count < 20 {
+    while all[at] != 'e' {
+        if all[at].digit() {
             digits[count] = all[at];
             count += 1;
         }
@@ -71,41 +62,51 @@ fn shortest<W: Write>(to: &mut W, x: f64, single: bool) {
         count -= 1;
     }
 
-    let first = #[unsafe(ffi)]
-    atoi((&all as *const u8).at((at + 1).min(31)));
-    let zeros = "00000000000000000000".bytes();
+    let e = at;
+    let mut first = 0i32;
 
-    if first < -4 || first >= 21 {
-        to.write(&digits[..1]);
+    at += 2;
 
-        if count > 1 {
-            to.write(".".bytes());
-            to.write(&digits[1..count]);
+    while all[at] != 0 {
+        first = first * 10 + (all[at] - '0') as i32;
+        at += 1;
+    }
+
+    if all[e + 1] == '-' {
+        first = 0 - first;
+    }
+
+    // With an exponent, the point is behind the first digit.
+    let exponent = first < -4 || first >= 21;
+    let point = if exponent { 0 } else { first };
+    let mut out = [0u8; 48];
+    let mut size = 0usize;
+
+    if all[0] == '-' {
+        out[0] = '-';
+        size = 1;
+    }
+
+    // The digit `i` is the one of `10^(point - i)`, so there are zeros around those that count.
+    for i in point.min(0)..(count as i32).max(point + 1) {
+        if i == point + 1 {
+            out[size] = '.';
+            size += 1;
         }
 
-        let mut end = at;
+        out[size] = if i >= 0 && i < count as i32 { digits[i as usize] } else { '0' };
+        size += 1;
+    }
 
-        while end < 31 && all[end] != 0 {
-            end += 1;
-        }
-
-        to.write(&all[at..end]);
-    } else if first < 0 {
-        to.write("0.".bytes());
-        to.write(&zeros[..(-1 - first) as usize]);
-        to.write(&digits[..count]);
-    } else {
-        let whole = first as usize + 1;
-
-        to.write(&digits[..whole.min(count)]);
-
-        if count > whole {
-            to.write(".".bytes());
-            to.write(&digits[whole..count]);
-        } else {
-            to.write(&zeros[..whole - count]);
+    if exponent {
+        for i in e..at {
+            out[size] = all[i];
+            size += 1;
         }
     }
+
+    #[unsafe(mem)]
+    to.write(__text(&out[..size]));
 }
 
 impl Debug for f32 {
@@ -130,7 +131,7 @@ fn is_word(text: &[u8], word: &str) -> bool {
     }
 
     for i in 0..text.len() {
-        if text[i].to_lower() != word.bytes()[i] {
+        if text[i].lc() != word.bytes()[i] {
             return false;
         }
     }
@@ -154,7 +155,8 @@ fn for_c(text: &str, to: &mut [u8; LONG]) -> Option<()> {
     let rest = &all[at..];
 
     if is_word(rest, "inf") || is_word(rest, "infinity") || is_word(rest, "nan") {
-        to[n..n + rest.len()].copy_from(rest);
+        to[n..n + rest.len()].set(rest);
+        to[n + rest.len()] = 0;
         return Some(());
     }
 
@@ -170,19 +172,19 @@ fn for_c(text: &str, to: &mut [u8; LONG]) -> Option<()> {
 
         if x == '.' && !point {
             point = true;
-        } else if x.is_digit() {
+        } else if x.digit() {
             seen = true;
 
             if kept < 780 && (kept > 0 || x != '0') {
                 to[n] = x;
                 n += 1;
                 kept += 1;
-                power = power.saturating_sub(if point { 1 } else { 0 });
+                power = __sub_sat(power, if point { 1 } else { 0 });
             } else if kept == 0 {
-                power = power.saturating_sub(if point { 1 } else { 0 });
+                power = __sub_sat(power, if point { 1 } else { 0 });
             } else {
                 more = more || x != '0';
-                power = power.saturating_add(if point { 0 } else { 1 });
+                power = __add_sat(power, if point { 0 } else { 1 });
             }
         } else {
             break;
@@ -210,14 +212,17 @@ fn for_c(text: &str, to: &mut [u8; LONG]) -> Option<()> {
         }
 
         for i in first..e.len() {
-            if !e[i].is_digit() {
+            if !e[i].digit() {
                 return None;
             }
 
-            size = size.saturating_mul(10).saturating_add((e[i] - '0') as i32);
+            // Far beyond all floats, the exponent stops to grow.
+            if size < 100_000_000 {
+                size = size * 10 + (e[i] - '0') as i32;
+            }
         }
 
-        power = power.saturating_add(if signed && e[0] == '-' { 0 - size } else { size });
+        power = __add_sat(power, if signed && e[0] == '-' { 0 - size } else { size });
     }
 
     if kept == 0 {
@@ -229,7 +234,7 @@ fn for_c(text: &str, to: &mut [u8; LONG]) -> Option<()> {
     if more {
         to[n] = '1';
         n += 1;
-        power = power.saturating_sub(1);
+        power = __sub_sat(power, 1);
     }
 
     #[unsafe(mem, ffi)]
@@ -240,7 +245,8 @@ fn for_c(text: &str, to: &mut [u8; LONG]) -> Option<()> {
 
 impl Parse for f32 {
     fn parse(text: &str) -> Option<f32> {
-        let mut all = [0u8; LONG];
+        // `for_c` sets all that C reads, up to the zero.
+        let mut all = #[unsafe(mem)] __unset::<[u8; LONG]>();
 
         for_c(text, &mut all)?;
 
@@ -253,7 +259,8 @@ impl Parse for f32 {
 
 impl Parse for f64 {
     fn parse(text: &str) -> Option<f64> {
-        let mut all = [0u8; LONG];
+        // `for_c` sets all that C reads, up to the zero.
+        let mut all = #[unsafe(mem)] __unset::<[u8; LONG]>();
 
         for_c(text, &mut all)?;
 

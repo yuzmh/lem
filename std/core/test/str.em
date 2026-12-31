@@ -4,9 +4,9 @@ use core::utf8;
 fn questions() {
     let s = "hello, world";
 
-    assert!(!s.is_empty() && "".is_empty());
-    assert!(s.starts_with("hell") && s.ends_with("rld") && s.contains("o, w"));
-    assert!(!s.starts_with("world") && !"a".ends_with("aa"));
+    assert!(!s.empty() && "".empty());
+    assert!(s.starts("hell") && s.ends("rld") && s.has("o, w"));
+    assert!(!s.starts("world") && !"a".ends("aa"));
     same!(s.find("o"), Some(4));
     same!(s.find(""), Some(0));
     same!(s.find("z"), None);
@@ -17,9 +17,9 @@ fn parts() {
     let s = "key=value";
 
     same!(s.sub(0, 3), "key");
-    same!(s.strip_prefix("key="), Some("value"));
-    same!(s.strip_suffix("=value"), Some("key"));
-    same!(s.strip_prefix("value"), None);
+    same!(s.strip_start("key="), Some("value"));
+    same!(s.strip_end("=value"), Some("key"));
+    same!(s.strip_start("value"), None);
     same!(" \t a b \r\n".trim(), "a b");
     same!("  a ".trim_start(), "a ");
     same!("  a ".trim_end(), "  a");
@@ -32,13 +32,13 @@ fn characters() {
     let want: [(usize, u32); 4] = [(0, 'a'), (1, 0xe9), (3, 0x20ac), (6, 0x1f600)];
     let mut n = 0;
 
-    for (at, c) in s.char_indices() {
+    for (at, c) in s.indices() {
         assert!(at == want[n].0 && c == want[n].1);
         n += 1;
     }
 
     same!(n, 4);
-    assert!(s.is_boundary(1) && !s.is_boundary(2) && s.is_boundary(10) && !s.is_boundary(11));
+    assert!(s.boundary(1) && !s.boundary(2) && s.boundary(10) && !s.boundary(11));
     same!(core::iter::count(s.chars()), 4);
 }
 
@@ -86,18 +86,18 @@ fn every_character_goes_both_ways() {
 fn bytes_of_ascii() {
     let (seven, a, z, under): (u8, u8, u8, u8) = ('7', 'a', 'Z', '_');
 
-    assert!(seven.is_digit() && !a.is_digit());
-    assert!(a.is_alphabetic() && z.is_upper() && a.is_lower() && !z.is_lower());
-    assert!(under.is_ascii() && !under.is_alphanumeric());
-    assert!(z.to_lower() == 'z' && a.to_upper() == 'A' && seven.to_upper() == '7');
-    same!(a.to_digit(16), Some(10));
-    same!(z.to_digit(16), None);
+    assert!(seven.digit() && !a.digit());
+    assert!(a.alpha() && z.upper() && a.lower() && !z.lower());
+    assert!(under.ascii() && !under.alnum());
+    assert!(z.lc() == 'z' && a.uc() == 'A' && seven.uc() == '7');
+    same!(a.val(16), Some(10));
+    same!(z.val(16), None);
 
     let spaces: [u8; 4] = [' ', '\t', '\n', '\r'];
 
     for x in &spaces {
-        assert!(x.is_whitespace());
+        assert!(x.space());
     }
 
-    assert!(!a.is_whitespace());
+    assert!(!a.space());
 }

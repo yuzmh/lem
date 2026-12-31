@@ -56,21 +56,21 @@ fn send(file: u32, text: &[u8]) {
 
 // A file of C: 1 is the output, which sends a line at a time to a terminal and larger parts
 // elsewhere, and 2 is that for errors, which sends all at once.
-pub struct Output {
+pub struct Out {
     file: u32,
 }
 
-impl Output {
+impl Out {
     #[inline]
-    pub fn new(file: u32) -> Output {
-        Output { file }
+    pub fn new(file: u32) -> Out {
+        Out { file }
     }
 }
 
-impl Write for Output {
+impl Write for Out {
     #[inline]
-    fn write(&mut self, text: &[u8]) {
-        send(self.file, text);
+    fn write(&mut self, text: &str) {
+        send(self.file, text.bytes());
     }
 }
 
@@ -82,7 +82,7 @@ pub fn flush() {
 
 // Returns the code that writes the text `x` to `to`, if there is one.
 const fn put(x: Expr) -> Expr {
-    if x.text().len() == 0 { quote { () } } else { quote { to.write($x.bytes()) } }
+    if x.text().len() == 0 { quote { () } } else { quote { to.write($x) } }
 }
 
 // Returns the code that writes all of `all` and then `end` to `file`. Texts that follow one
@@ -125,17 +125,17 @@ const fn written(file: Expr, end: Expr, all: &[Expr]) -> Expr {
 // Write all arguments, one behind the other: to the output, or to that for errors, and with an
 // end of the line or without.
 pub macro print(all: [Expr]) -> Expr {
-    written(quote { Output::new(1) }, quote { "" }, all)
+    written(quote { Out::new(1) }, quote { "" }, all)
 }
 
 pub macro println(all: [Expr]) -> Expr {
-    written(quote { Output::new(1) }, quote { "\n" }, all)
+    written(quote { Out::new(1) }, quote { "\n" }, all)
 }
 
 pub macro eprint(all: [Expr]) -> Expr {
-    written(quote { Output::new(2) }, quote { "" }, all)
+    written(quote { Out::new(2) }, quote { "" }, all)
 }
 
 pub macro eprintln(all: [Expr]) -> Expr {
-    written(quote { Output::new(2) }, quote { "\n" }, all)
+    written(quote { Out::new(2) }, quote { "\n" }, all)
 }

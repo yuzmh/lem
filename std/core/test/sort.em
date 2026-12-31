@@ -41,9 +41,9 @@ fn all_kinds_of_input() {
     for n in &sizes {
         for kind in 0..8 {
             fill(&mut a[..*n], kind, *n as u64);
-            b[..*n].copy_from(&a[..*n]);
+            b[..*n].set(&a[..*n]);
             a[..*n].sort();
-            assert!(a[..*n].is_sorted());
+            assert!(a[..*n].sorted());
 
             // The same elements as before.
             for i in 0..*n {

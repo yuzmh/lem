@@ -11,15 +11,15 @@ pub enum Option<T> {
 }
 
 impl Option<T> {
-    pub const fn is_some(&self) -> bool {
+    pub const fn some(&self) -> bool {
         match *self {
             Some(_) => true,
             None => false,
         }
     }
 
-    pub const fn is_none(&self) -> bool {
-        !self.is_some()
+    pub const fn none(&self) -> bool {
+        !self.some()
     }
 
     // Returns the value, or ends the program if there is none.
@@ -58,7 +58,7 @@ impl Option<T> {
         }
     }
 
-    pub fn and_then<U, F: fn(T) -> Option<U>>(self, f: F) -> Option<U> {
+    pub fn then<U, F: fn(T) -> Option<U>>(self, f: F) -> Option<U> {
         match self {
             Some(x) => f(x),
             None => None,
@@ -95,11 +95,6 @@ impl Option<T> {
     // Takes the value out, and leaves none behind.
     pub const fn take(&mut self) -> Option<T> {
         replace(self, None)
-    }
-
-    // Puts a value in, and returns what was there.
-    pub const fn replace(&mut self, x: T) -> Option<T> {
-        replace(self, Some(x))
     }
 
     pub const fn ok_or<E>(self, wrong: E) -> Result<T, E> {

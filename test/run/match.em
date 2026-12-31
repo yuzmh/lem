@@ -1,6 +1,6 @@
 //! Patterns, and leaving loops by name.
 
-use alloc::string::String;
+use alloc::str::Str;
 
 enum Shape {
     Round(u32),
@@ -16,8 +16,8 @@ struct Point {
 }
 
 struct Names {
-    first: String,
-    last: String,
+    first: Str,
+    last: Str,
 }
 
 fn ends(s: &[u32]) -> u32 {
@@ -77,7 +77,7 @@ fn lists() {
     swap(&mut a);
     assert!(a == [13, 12, 3]);
 
-    let names = [Some(String::from("two")), None];
+    let names = [Some(Str::from("two")), None];
 
     match &names {
         [Some(s), None] => assert!(s.len() == 3),
@@ -101,7 +101,7 @@ fn deep(s: Option<Shape>) -> u32 {
     }
 }
 
-fn owned(s: Result<String, String>) -> usize {
+fn owned(s: Result<Str, Str>) -> usize {
     match s {
         Ok(x) | Err(x) => x.len(),
     }
@@ -112,7 +112,7 @@ fn several() {
     assert!(size(&Round(3)) == 3 && size(&Full { n: 4, big: false }) == 4 && size(&Empty) == 100);
     assert!(deep(Some(Flat(4))) == 4 && deep(Some(Empty)) == 50 && deep(None) == 7);
     assert!(deep(Some(Full { n: 1, big: true })) == 2);
-    assert!(owned(Ok(String::from("a"))) == 1 && owned(Err(String::from("abc"))) == 3);
+    assert!(owned(Ok(Str::from("a"))) == 1 && owned(Err(Str::from("abc"))) == 3);
 }
 
 fn range(x: u8) -> u8 {
@@ -154,9 +154,9 @@ fn next(x: Option<u32>) -> u32 {
     x + 1
 }
 
-fn given(x: Option<String>) -> String {
+fn given(x: Option<Str>) -> Str {
     let Some(x) = x else {
-        return String::from("none");
+        return Str::from("none");
     };
 
     x
@@ -175,7 +175,7 @@ fn chain(a: Option<u32>, b: Option<u32>) -> u32 {
 #[test]
 fn conditions() {
     assert!(next(None) == 99 && next(Some(4)) == 5);
-    assert!(given(Some(String::from("hey"))).len() == 3 && given(None).len() == 4);
+    assert!(given(Some(Str::from("hey"))).len() == 3 && given(None).len() == 4);
     assert!(chain(Some(5), Some(3)) == 53 && chain(None, None) == 1);
     assert!(chain(Some(1), Some(1)) == 2);
 
@@ -250,8 +250,8 @@ fn others() {
 
     assert!(q.x == 1 && q.y == 9 && q.z == 3 && p.y == 2);
 
-    let a = Names { first: String::from("ab"), last: String::from("b") };
-    let b = Names { first: String::from("c"), ..a };
+    let a = Names { first: Str::from("ab"), last: Str::from("b") };
+    let b = Names { first: Str::from("c"), ..a };
 
     assert!(b.first.len() == 1 && b.last.len() == 1);
 }

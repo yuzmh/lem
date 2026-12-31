@@ -3,8 +3,9 @@
 use core::{mem::align_up, ptr};
 use heap::{nowhere, GLOBAL};
 
-// The first chunk is this large, and each next one twice as large as the one before.
-const FIRST: usize = 4096;
+// The first chunk is this large, and each next one twice as large as the one before. Addresses of
+// 16 bits have little memory.
+const FIRST: usize = if __size::<usize>() == 2 { 128 } else { 4096 };
 
 struct Chunk {
     before: *mut Chunk,
@@ -53,7 +54,7 @@ impl Arena {
     pub fn with<A: Alloc>(by: &A) -> Self {
         let state = by.alloc(__size::<State>(), __align::<State>()) as *mut State;
 
-        if ptr::is_null(state) {
+        if state as usize == 0 {
             panic!();
         }
 
@@ -106,7 +107,7 @@ impl Arena {
         {
             let s = &mut *self.state;
 
-            if ptr::is_null(s.last) {
+            if s.last as usize == 0 {
                 return;
             }
 
@@ -121,7 +122,7 @@ impl Arena {
     // Memory for `n` values of `T`.
     #[inline]
     fn room<T>(&self, n: usize) -> *mut T {
-        let (size, over) = n.overflowing_mul(__size::<T>());
+        let (size, over) = __mul_over(n, __size::<T>());
 
         if size == 0 && !over {
             return nowhere::<T>();
@@ -146,13 +147,13 @@ impl Arena {
 #[cold]
 #[inline(never)]
 fn more(s: &mut State, size: usize, align: usize, over: bool) -> *mut u8 {
-    if over || size > usize::max_value() / 4 {
+    if over || size > usize::MAX / 4 {
         panic!();
     }
 
     #[unsafe(mem)]
     {
-        let before = if ptr::is_null(s.last) {
+        let before = if s.last as usize == 0 {
             FIRST / 2
         } else {
             (*s.last).size
@@ -161,7 +162,7 @@ fn more(s: &mut State, size: usize, align: usize, over: bool) -> *mut u8 {
         let get = s.get;
         let chunk = get(s.by, all) as *mut Chunk;
 
-        if ptr::is_null(chunk) {
+        if chunk as usize == 0 {
             panic!();
         }
 
@@ -186,7 +187,7 @@ fn release(s: &State, last: *mut Chunk) {
     let mut at = last;
 
     #[unsafe(mem)]
-    while !ptr::is_null(at) {
+    while at as usize != 0 {
         let Chunk { before, size } = at.read();
 
         give(s.by, at as *mut u8, size);

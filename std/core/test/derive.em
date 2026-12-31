@@ -29,7 +29,7 @@ fn equality_and_order() {
     assert!(a < Point { x: 2, y: 0 } && a < Point { x: 1, y: 3 });
     same!(a <=> a, Ordering::Same);
     same!((a <=> a).then(Less), Less);
-    same!(Less.reverse(), Greater);
+    same!(Less.rev(), Greater);
     assert!(Shape::Empty < Shape::Circle(0) && Shape::Circle(9) < Shape::Rect { w: 0, h: 0 });
     assert!(Shape::Rect { w: 1, h: 2 } < Shape::Rect { w: 1, h: 3 });
     assert!(Shape::Circle(1) != Shape::Circle(2) && Shape::Empty == Shape::Empty);
@@ -74,7 +74,7 @@ fn hashes() {
 fn hashes_spread() {
     // Each bit of a small number changes about half of the bits of its hash.
     for bit in 0u32..64 {
-        let changed = (hash_of(0u64) ^ hash_of(1u64 << bit)).count_ones();
+        let changed = (hash_of(0u64) ^ hash_of(1u64 << bit)).popcnt();
 
         assert!(changed > 10 && changed < 54);
     }

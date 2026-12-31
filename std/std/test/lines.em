@@ -12,8 +12,8 @@ fn gives<G: Iter<&str>>(all: G, want: &[&str]) {
 
 #[test]
 fn many_parts() {
-    same!("key=value".split_once("="), Some(("key", "value")));
-    same!("key=value".split_once(":"), None);
+    same!("key=value".cut("="), Some(("key", "value")));
+    same!("key=value".cut(":"), None);
     gives("a,b,,c,".split(","), &["a", "b", "", "c", ""]);
     gives("".split(","), &[""]);
     gives("a->b".split("->"), &["a", "b"]);

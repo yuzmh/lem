@@ -71,7 +71,7 @@ fn operators() {
 fn ordering() {
     assert!((1 <=> 2) == Less && (2.5 <=> 2.5) == Same && (-1i8 <=> -2i8) == Greater);
     assert!((200u8 <=> 100u8) == Greater);
-    assert!((1 <=> 2).reverse() == Greater);
+    assert!((1 <=> 2).rev() == Greater);
 }
 
 struct Grid {

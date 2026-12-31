@@ -12,7 +12,7 @@ pub enum Ordering {
 }
 
 impl Ordering {
-    pub const fn reverse(self) -> Ordering {
+    pub const fn rev(self) -> Ordering {
         match self {
             Less => Greater,
             Same => Same,

@@ -2,7 +2,7 @@
 
 use core::ptr;
 
-// `Box`, `Rc`, `Vec` and `String` compare, hash and show as what is in them.
+// `Box`, `Rc`, `Vec` and `Str` compare, hash and show as what is in them.
 pub macro inside(t: Type) -> Items {
     quote {
         impl Equal for $t {
@@ -51,7 +51,7 @@ pub trait Alloc {
 pub fn moved<A: Alloc>(by: &A, at: *mut u8, old: usize, new: usize, align: usize) -> *mut u8 {
     let to = by.alloc(new, align);
 
-    if !ptr::is_null(to) {
+    if to as usize != 0 {
         #[unsafe(mem)]
         __copy(at, to, old.min(new));
         by.free(at, old, align);
@@ -79,15 +79,15 @@ pub static GLOBAL: free::Heap<1024> = free::Heap::new();
 #[global]
 pub static GLOBAL: free::Heap<65536> = free::Heap::new();
 
-// The size of `n` values. It has to fit into half of all addresses.
-fn bytes<T>(n: usize) -> usize {
-    let (size, over) = n.overflowing_mul(__size::<T>());
+// The bytes of `n` values of `size`. They have to fit into half of all addresses.
+pub fn bytes(n: usize, size: usize) -> usize {
+    let (all, over) = __mul_over(n, size);
 
-    if over || size > usize::max_value() / 2 {
+    if over || all > usize::MAX / 2 {
         panic!();
     }
 
-    size
+    all
 }
 
 // An address for values without a size. Nothing is read or written there.
@@ -95,47 +95,66 @@ pub const fn nowhere<T>() -> *mut T {
     __align::<T>() as *mut T
 }
 
-// Memory for `n` values of `T`. It ends the program if there is none left.
-pub fn get<T>(n: usize) -> *mut T {
-    let size = bytes::<T>(n);
-
+// Memory of `size` bytes. It ends the program if there is none left.
+fn take(size: usize, align: usize) -> *mut u8 {
     if size == 0 {
-        return nowhere::<T>();
+        return align as *mut u8;
     }
 
-    let at = GLOBAL.alloc(size, __align::<T>());
+    let at = GLOBAL.alloc(size, align);
 
-    if ptr::is_null(at) {
+    if at as usize == 0 {
         panic!();
     }
 
-    at as *mut T
+    at
 }
 
-// Makes room for `new` values where `old` ones fit, and keeps what is there.
+// Memory for `n` values of `T`.
+pub fn get<T>(n: usize) -> *mut T {
+    take(bytes(n, __size::<T>()), __align::<T>()) as *mut T
+}
+
+// Gives the area of `old` bytes at `at` the size `new`, and keeps what is there.
 #[unsafe(mem)]
-pub fn resize<T>(at: *mut T, old: usize, new: usize) -> *mut T {
-    let from = old * __size::<T>();
-    let size = bytes::<T>(new);
-
-    if from == 0 {
-        return get::<T>(new);
+pub fn resize(at: *mut u8, old: usize, new: usize, align: usize) -> *mut u8 {
+    if old == 0 {
+        return take(new, align);
     }
 
-    if size == 0 {
+    if new == 0 {
         #[unsafe(mem)]
-        give(at, old);
+        give_bytes(at, old, align);
 
-        return nowhere::<T>();
+        return align as *mut u8;
     }
 
-    let to = GLOBAL.resize(at as *mut u8, from, size, __align::<T>());
+    let to = GLOBAL.resize(at, old, new, align);
 
-    if ptr::is_null(to) {
+    if to as usize == 0 {
         panic!();
     }
 
-    to as *mut T
+    to
+}
+
+// Room for `more` values of `size` bytes behind the `len` that are there: twice as much as there
+// was, or more, so that adding one costs the same on average. It is one function for all types.
+#[cold]
+#[inline(never)]
+#[unsafe(mem)]
+pub fn grown(
+    at: *mut u8,
+    cap: usize,
+    len: usize,
+    more: usize,
+    size: usize,
+    align: usize,
+) -> (*mut u8, usize) {
+    let to = (len + more).max(__add_sat(cap, cap)).max(4);
+
+    #[unsafe(mem)]
+    (resize(at, cap * size, bytes(to, size), align), to)
 }
 
 // Gives back what `get` or `resize` returned for `n` values.

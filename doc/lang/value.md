@@ -186,7 +186,7 @@ The escapes are `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'`, `\x41` for a byte, and
 character. A `\` at the end of a line joins it with the next one, without the spaces that this
 begins with. In `r"a\b"`, and in `r#"a "b" c"#`, nothing has a meaning. For a function of C, end the text with `\0` and convert it, as in
 `"text\0" as *const u8`. The cask `core` has [functions of texts](core.md#texts-and-numbers), and
-`alloc` has a [`String`](alloc.md#texts) that grows.
+`alloc` has a [`Str`](alloc.md#texts) that grows.
 
 ## Tuples
 

@@ -8,12 +8,12 @@ fn blocks_of_a_static() {
     let a = SMALL.alloc(3, 1);
     let b = SMALL.alloc(8, 8);
 
-    assert!(!ptr::is_null(a) && !ptr::is_null(b) && a != b);
+    assert!(a as usize != 0 && b as usize != 0 && a != b);
     same!(b as usize % 8, 0);
     SMALL.free(b, 8, 8);
     same!(SMALL.alloc(8, 8) as usize, b as usize);
-    assert!(ptr::is_null(SMALL.alloc(300, 1)));
-    assert!(ptr::is_null(SMALL.alloc(1, 8192)));
+    assert!(SMALL.alloc(300, 1) as usize == 0);
+    assert!(SMALL.alloc(1, 8192) as usize == 0);
 }
 
 static HALVED: Heap<4096> = Heap::new();
@@ -28,7 +28,7 @@ fn a_large_block_is_halved() {
 
     // They come from what is free, so the region gives nothing new.
     for i in 0..8 {
-        assert!(!ptr::is_null(HALVED.alloc(100, 8)));
+        assert!(HALVED.alloc(100, 8) as usize != 0);
     }
 
     same!(HALVED.left(), left);
@@ -50,14 +50,14 @@ fn resizing_keeps_what_is_there() {
 
     let b = GROWING.resize(a, 16, 500, 1);
 
-    assert!(!ptr::is_null(b) && b != a);
+    assert!(b as usize != 0 && b != a);
 
     #[unsafe(mem)]
     for i in 0usize..10 {
         same!(*b.at(i), i as u8);
     }
 
-    assert!(ptr::is_null(GROWING.resize(b, 500, 100000, 1)));
+    assert!(GROWING.resize(b, 500, 100000, 1) as usize == 0);
     GROWING.free(b, 500, 1);
 }
 
@@ -73,7 +73,7 @@ fn many_blocks_do_not_overlap() {
     for turn in 0..20000u64 {
         let i = (mix(turn, 0) % 64) as usize;
 
-        if !ptr::is_null(at[i]) {
+        if at[i] as usize != 0 {
             #[unsafe(mem)]
             for k in 0..size[i] {
                 same!(*at[i].at(k), i as u8);
@@ -85,7 +85,7 @@ fn many_blocks_do_not_overlap() {
         size[i] = 1 + (mix(turn, 1) % 2000) as usize;
         align[i] = 1usize << ((mix(turn, 2) % 8) as u32);
         at[i] = RANDOM.alloc(size[i], align[i]);
-        assert!(!ptr::is_null(at[i]));
+        assert!(at[i] as usize != 0);
         same!(at[i] as usize % align[i], 0);
 
         #[unsafe(mem)]

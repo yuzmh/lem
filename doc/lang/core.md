@@ -24,23 +24,23 @@ floats.
 
 ## Texts and numbers
 
-All that a macro such as `write!` gets is written one behind the other. A `Buffer<N>` holds a text
+All that a macro such as `write!` gets is written one behind the other. A `Buf<N>` holds a text
 of up to `N` bytes on the stack:
 
 ```rust
-use core::fmt::Buffer;
+use core::fmt::Buf;
 
 #[test]
 fn written() {
-    let mut to = Buffer::<64>::new();
+    let mut to = Buf::<64>::new();
 
     write!(&mut to, "x = ", 255, ", ", true);
     same!(to.text(), "x = 255, true");
 }
 ```
 
-A `Write` can also be a [`String`](alloc.md#texts), or a type of your own. Floats are written and
-read by [`std`](std.md#floats).
+A `Write` gets texts, as `&str`. It can also be a [`Str`](alloc.md#texts), or a type of your own.
+Floats are written and read by [`std`](std.md#floats).
 
 ```rust
 #[test]
@@ -48,41 +48,66 @@ fn read() {
     same!("42".parse::<u8>(), Some(42));
     same!("300".parse::<u8>(), None);
     same!(u32::parse_base("ff", 16), Some(255));
-    assert!("  a b ".trim() == "a b" && "abc".starts_with("ab"));
-    same!("key=value".strip_prefix("key="), Some("value"));
+    assert!("  a b ".trim() == "a b" && "abc".starts("ab"));
+    same!("key=value".strip_start("key="), Some("value"));
+    same!("a=b".cut("="), Some(("a", "b")));
 }
 ```
 
-| Of a text     |                                                                |
-| ------------- | -------------------------------------------------------------- |
-| asks          | `len is_empty is_boundary contains starts_with ends_with find` |
-| gives a part  | `sub trim trim_start trim_end strip_prefix strip_suffix`       |
-| gives many    | `chars char_indices`, which are [generators](gen.md)           |
-| gives a value | `parse bytes`                                                  |
+| Of a text     |                                                      |
+| ------------- | ---------------------------------------------------- |
+| asks          | `len empty boundary has starts ends find`            |
+| gives a part  | `sub trim trim_start trim_end strip_start strip_end` |
+| gives many    | `split words chars indices`                          |
+| gives a value | `cut parse bytes`                                    |
 
-| Of a byte |                                                                                   |
-| --------- | --------------------------------------------------------------------------------- |
-| asks      | `is_ascii is_digit is_alphabetic is_alphanumeric is_lower is_upper is_whitespace` |
-| changes   | `to_lower to_upper to_digit`                                                      |
+`split`, `words`, `chars` and `indices` are [generators](gen.md). `cut` gives what is before and
+behind the first separator. [`std`](std.md#lines) adds `lines`.
 
-| Of an integer      |                                                                               |
-| ------------------ | ----------------------------------------------------------------------------- |
-| compares           | `min max clamp abs abs_diff`                                                  |
-| may fail           | `checked_add checked_sub checked_mul checked_div checked_rem checked_pow`     |
-| stays in its range | `saturating_add saturating_sub saturating_mul`                                |
-| wraps and tells    | `overflowing_add overflowing_sub overflowing_mul`                             |
-| bits               | `count_ones leading_zeros trailing_zeros rotate_left rotate_right swap_bytes` |
-| computes           | `pow ilog2 div_ceil is_power_of_two next_power_of_two`                        |
-| of the type        | `u8::min_value() u8::max_value()`                                             |
+| Of a byte |                                                |
+| --------- | ---------------------------------------------- |
+| asks      | `ascii digit alpha alnum lower upper space`    |
+| changes   | `lc uc`, to lower and upper case               |
+| reads     | `val(base)`, the value as a digit of this base |
 
-| Of a float  |                                            |
-| ----------- | ------------------------------------------ |
-| compares    | `min max abs copysign is_nan is_finite`    |
-| rounds      | `floor ceil round trunc`                   |
-| computes    | `sqrt`                                     |
-| of the type | `infinity() nan() max_value() min_value()` |
+## Numbers
 
-`core::num` also has `PI` and `E`.
+```rust
+#[test]
+fn numbers() {
+    same!(u8::MAX, 255);
+    same!(200u8 +% 56, 0);
+    same!(__add_over(200u8, 56), (0, true));
+    same!(__add_sat(200u8, 56), 255);
+    same!(40u32.next_pow2(), 64);
+    same!(f64::PI.floor(), 3.0);
+}
+```
+
+`+` ends the program if the result does not fit, [`+% -% *%`](ref.md#operators) wrap, and the
+[functions of the compiler](ref.md#functions-of-the-compiler) tell or stop at the ends.
+
+| Of an integer |                                 |
+| ------------- | ------------------------------- |
+| compares      | `min max clamp abs diff`        |
+| bits          | `popcnt clz ctz rotl rotr`      |
+| and           | `bswap bitrev`                  |
+| computes      | `pow div_up log2`               |
+| powers of two | `pow2 next_pow2`                |
+| of the type   | `u8::MIN u8::MAX u8::BITS`      |
+
+| Of an `f32` or `f64` |                                       |
+| -------------------- | ------------------------------------- |
+| compares             | `min max abs sign nan finite`         |
+| rounds               | `floor ceil round trunc`              |
+| computes             | `sqrt`                                |
+| ends of the type     | `MIN MAX TINY EPS INF NAN`            |
+| layout of the type   | `MANT EXP DIGITS`                     |
+| numbers              | `PI TAU E LN2 LN10 LOG2E LOG10E SQRT2` |
+
+The constants are those of the type, as `f32::PI`. `TINY` is the smallest number with all digits,
+`EPS` what is between 1 and the next one, and `MANT` and `EXP` count the bits of the fraction and of
+the exponent.
 
 ## Slices
 
@@ -91,9 +116,10 @@ Arrays, slices and all that derefs to a slice, such as a [`Vec`](alloc.md#lists)
 | What it does   | Functions                                                  |
 | -------------- | ---------------------------------------------------------- |
 | gives elements | `first last get get_mut min max`, which return an `Option` |
-| searches       | `contains find position starts_with ends_with`             |
-| gives parts    | `chunks windows split_at_mut`                              |
-| changes        | `fill copy_from swap reverse`                              |
+| searches       | `has find pos starts ends`                                 |
+| gives parts    | `chunks windows split`                                     |
+| changes        | `fill set swap rev`                                        |
+| sorts          | `sort sort_by sorted`                                      |
 | on sorted ones | `search search_by`                                         |
 
 ```rust
@@ -101,18 +127,22 @@ use core::iter;
 
 #[test]
 fn together() {
-    let a = [1u32, 2, 3, 9];
+    let mut a = [3u32, 9, 1, 2];
 
+    a.sort();
     same!(a.search(&3), Ok(2));
     same!(a.find(&9), Some(3));
 
     let odd = iter::filter(&a, |x| **x % 2 == 1);
 
     same!(iter::sum(iter::map(odd, |x| *x * 10)), 130);
+    a.sort_by(|x, y| *x > *y);
+    assert!(a == [9, 3, 2, 1]);
 }
 ```
 
-[Sorting](std.md#sorting) is in `std`.
+`sort` takes no memory, and elements that are equal may change places. `sort_by` takes the test for
+"comes before".
 
 ## Modules
 
@@ -121,7 +151,7 @@ fn together() {
 | `core::cmp`  | `min max`                                                                          |
 | `core::iter` | `map filter fold sum count any all`                                                |
 | `core::mem`  | `take keep align_up`                                                               |
-| `core::ptr`  | `null is_null copy drop_all`, for code with [`#[unsafe(mem)]`](effect.md#pointers) |
+| `core::ptr`  | `null null_mut drop_all`, for code with [`#[unsafe(mem)]`](effect.md#pointers) |
 | `core::utf8` | `check decode encode`                                                              |
 
 What `iter` returns is a generator, so nothing is computed before somebody asks for it, and no

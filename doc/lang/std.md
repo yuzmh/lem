@@ -36,51 +36,35 @@ A float is written as the shortest text that reads back as the same number, with
 `f80` or `f128` is rounded to an `f64` first. An `f32` and an `f64` can be read:
 
 ```rust
-use core::fmt::Buffer;
+use core::fmt::Buf;
 
 #[test]
 fn floats() {
-    let mut to = Buffer::<64>::new();
+    let mut to = Buf::<64>::new();
 
     write!(&mut to, 0.1 + 0.2, " ", 1e21);
     same!(to.text(), "0.30000000000000004 1e+21");
     same!("2.5e3".parse::<f64>(), Some(2500.0));
-    same!("-inf".parse::<f32>(), Some(-f32::infinity()));
+    same!("-inf".parse::<f32>(), Some(-f32::INF));
 }
 ```
 
-## Sorting
+## Lines
+
+`lines` is a [generator](gen.md) of the lines of a text, without their ends:
 
 ```rust
 #[test]
-fn sorted() {
-    let mut a = [3u32, 1, 2];
+fn lines() {
+    let mut all = "one\r\ntwo\n".lines();
 
-    a.sort();
-    assert!(a == [1, 2, 3] && a.is_sorted());
-    a.sort_by(|x, y| *x > *y);
-    assert!(a == [3, 2, 1]);
+    same!(all.next(), Some("one"));
+    same!(all.next(), Some("two"));
+    same!(all.next(), None);
 }
 ```
 
-`sort` takes no memory, and elements that are equal may change places. `sort_by` takes the test for
-"comes before".
-
-## Texts in parts
-
-`split`, `lines` and `words` are [generators](gen.md), and `split_once` gives what is before and
-behind a separator:
-
-```rust
-#[test]
-fn parts() {
-    let mut all = "key = value".split(" = ");
-
-    same!(all.next(), Some("key"));
-    same!(all.next(), Some("value"));
-    same!("a=b".split_once("="), Some(("a", "b")));
-}
-```
+[Sorting](core.md#slices) and the other parts of texts are in `core`.
 
 ## Values that have to be there
 
@@ -89,5 +73,5 @@ fn parts() {
 
 ## Without a library for C
 
-On bare metal, `std` is not there: there is no terminal, floats cannot be written or read, and
-slices are not sorted. Write to a `Write` of your own with `write!`.
+On bare metal, `std` is not there: there is no terminal, floats cannot be written or read, and there
+is no `lines`. Write to a `Write` of your own with `write!`.

@@ -59,13 +59,13 @@ impl Alloc for Libc {
 fn aligned(size: usize, align: usize) -> *mut u8 {
     let more = align + __size::<usize>();
 
-    if size > usize::max_value() - more {
+    if size > usize::MAX - more {
         return ptr::null_mut::<u8>();
     }
 
     let all = #[unsafe(ffi)] malloc(size + more);
 
-    if ptr::is_null(all) {
+    if all as usize == 0 {
         return all;
     }
 

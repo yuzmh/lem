@@ -1,32 +1,32 @@
-// What texts and bytes of ASCII can do. Positions count bytes.
+// What texts can do. Positions count bytes.
 
 impl str {
-    pub const fn is_empty(&self) -> bool {
+    pub const fn empty(&self) -> bool {
         self.len() == 0
     }
 
     // Whether a character begins or ends here.
-    pub const fn is_boundary(&self, at: usize) -> bool {
+    pub const fn boundary(&self, at: usize) -> bool {
         at == 0 || at == self.len() || at < self.len() && self.bytes()[at] & 0xc0 != 0x80
     }
 
     // The part from `from` to before `to`, which have to be boundaries of characters.
     #[pre(from <= to && to <= self.len())]
     pub fn sub(&self, from: usize, to: usize) -> &str {
-        assert!(self.is_boundary(from) && self.is_boundary(to));
+        assert!(self.boundary(from) && self.boundary(to));
 
         #[unsafe(mem)]
         __text(&self.bytes()[from..to])
     }
 
     pub fn chars(&self) -> impl Iter<u32> {
-        for (_, c) in self.char_indices() {
+        for (_, c) in self.indices() {
             yield c;
         }
     }
 
     // Each character, with the position where it begins.
-    pub fn char_indices(&self) -> impl Iter<(usize, u32)> {
+    pub fn indices(&self) -> impl Iter<(usize, u32)> {
         let all = self.bytes();
         let mut at = 0usize;
 
@@ -47,40 +47,81 @@ impl str {
         find_from(self.bytes(), what.bytes(), 0)
     }
 
-    pub fn contains(&self, what: &str) -> bool {
-        self.find(what).is_some()
+    pub fn has(&self, what: &str) -> bool {
+        self.find(what).some()
     }
 
-    pub fn starts_with(&self, with: &str) -> bool {
-        self.bytes().starts_with(with.bytes())
+    pub fn starts(&self, with: &str) -> bool {
+        self.bytes().starts(with.bytes())
     }
 
-    pub fn ends_with(&self, with: &str) -> bool {
-        self.bytes().ends_with(with.bytes())
+    pub fn ends(&self, with: &str) -> bool {
+        self.bytes().ends(with.bytes())
     }
 
     // The rest behind `with`, if the text begins with it.
-    pub fn strip_prefix(&self, with: &str) -> Option<&str> {
-        if !self.starts_with(with) {
+    pub fn strip_start(&self, with: &str) -> Option<&str> {
+        if !self.starts(with) {
             return None;
         }
 
         Some(self.sub(with.len(), self.len()))
     }
 
-    pub fn strip_suffix(&self, with: &str) -> Option<&str> {
-        if !self.ends_with(with) {
+    pub fn strip_end(&self, with: &str) -> Option<&str> {
+        if !self.ends(with) {
             return None;
         }
 
         Some(self.sub(0, self.len() - with.len()))
     }
 
+    // What is before and behind the first `at`.
+    pub fn cut(&self, at: &str) -> Option<(&str, &str)> {
+        let i = self.find(at)?;
+
+        Some((self.sub(0, i), self.sub(i + at.len(), self.len())))
+    }
+
+    // The parts between the separators. There is one more part than separators.
+    #[pre(at.len() > 0)]
+    pub fn split(&self, at: &str) -> impl Iter<&str> {
+        let mut rest: &str = self;
+
+        while let Some((part, behind)) = rest.cut(at) {
+            yield part;
+            rest = behind;
+        }
+
+        yield rest;
+    }
+
+    // The parts without whitespace of ASCII.
+    pub fn words(&self) -> impl Iter<&str> {
+        let mut at = 0usize;
+
+        while at < self.len() {
+            while at < self.len() && self.bytes()[at].space() {
+                at += 1;
+            }
+
+            let from = at;
+
+            while at < self.len() && !self.bytes()[at].space() {
+                at += 1;
+            }
+
+            if at > from {
+                yield self.sub(from, at);
+            }
+        }
+    }
+
     // Without the whitespace of ASCII at the start.
     pub fn trim_start(&self) -> &str {
         let mut from = 0usize;
 
-        while from < self.len() && self.bytes()[from].is_whitespace() {
+        while from < self.len() && self.bytes()[from].space() {
             from += 1;
         }
 
@@ -90,7 +131,7 @@ impl str {
     pub fn trim_end(&self) -> &str {
         let mut to = self.len();
 
-        while to > 0 && self.bytes()[to - 1].is_whitespace() {
+        while to > 0 && self.bytes()[to - 1].space() {
             to -= 1;
         }
 
@@ -119,68 +160,4 @@ fn find_from(all: &[u8], what: &[u8], from: usize) -> Option<usize> {
     }
 
     None
-}
-
-impl u8 {
-    pub const fn is_ascii(self) -> bool {
-        self < 128
-    }
-
-    pub const fn is_digit(self) -> bool {
-        self >= '0' && self <= '9'
-    }
-
-    pub const fn is_lower(self) -> bool {
-        self >= 'a' && self <= 'z'
-    }
-
-    pub const fn is_upper(self) -> bool {
-        self >= 'A' && self <= 'Z'
-    }
-
-    pub const fn is_alphabetic(self) -> bool {
-        self.is_lower() || self.is_upper()
-    }
-
-    pub const fn is_alphanumeric(self) -> bool {
-        self.is_alphabetic() || self.is_digit()
-    }
-
-    // A space, a tab, an end of a line, or a form feed.
-    pub const fn is_whitespace(self) -> bool {
-        self == ' ' || self >= 9 && self <= 13 && self != 11
-    }
-
-    pub const fn to_lower(self) -> u8 {
-        if self.is_upper() {
-            self + 32
-        } else {
-            self
-        }
-    }
-
-    pub const fn to_upper(self) -> u8 {
-        if self.is_lower() {
-            self - 32
-        } else {
-            self
-        }
-    }
-
-    // The value as a digit of a base up to 36.
-    pub const fn to_digit(self, base: u32) -> Option<u32> {
-        let x = if self.is_digit() {
-            (self - '0') as u32
-        } else if self.is_alphabetic() {
-            (self.to_lower() - 'a') as u32 + 10
-        } else {
-            return None;
-        };
-
-        if x < base {
-            Some(x)
-        } else {
-            None
-        }
-    }
 }

@@ -1,4 +1,4 @@
-use alloc::{list, Box, Rc, Vec};
+use alloc::{vec, Box, Rc, Vec};
 use drop::{counted, Counted};
 
 struct Point {
@@ -74,12 +74,12 @@ fn several_owners() {
     {
         let mut a = Rc::new(counted(count, 7));
 
-        assert!(a.get_mut().is_some());
+        assert!(a.get_mut().some());
 
         let b = a.clone();
 
-        assert!(a.owners() == 2 && b.id == 7 && a.is_same(&b));
-        assert!(a.get_mut().is_none());
+        assert!(a.owners() == 2 && b.id == 7 && a.same(&b));
+        assert!(a.get_mut().none());
     }
 
     same!(n, 1);
@@ -87,9 +87,9 @@ fn several_owners() {
 
 #[test]
 fn shared_lists() {
-    let a = Rc::new(list!(1, 2, 3));
+    let a = Rc::new(vec!(1, 2, 3));
     let b = a.clone();
 
-    assert!(b.len() == 3 && b.contains(&2) && a == b);
-    assert!(!a.is_same(&Rc::new(list!(1, 2, 3))));
+    assert!(b.len() == 3 && b.has(&2) && a == b);
+    assert!(!a.same(&Rc::new(vec!(1, 2, 3))));
 }

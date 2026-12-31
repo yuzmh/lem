@@ -110,7 +110,7 @@ fn later(c: bool) -> u32 {
             v = Some(i);
         }
     } else {
-        while v.is_none() {
+        while v.none() {
             v = Some(start);
         }
     }

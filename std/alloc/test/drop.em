@@ -1,5 +1,6 @@
 // A value that counts how often one of its kind ends.
 
+#[derive(Equal)]
 pub struct Counted {
     pub ended: *mut u32,
     pub id: u32,
