@@ -115,6 +115,11 @@ factsof (emitter_t &e, list_t list, uint32_t n, type_t of, bool isobject,
 {
     SmallVector<AttributeSet> params;
     AttrBuilder result (e.c);
+
+    /* Without passes, only what changes how a function is called counts.  */
+    if (options.level <= l_dev && !isc)
+        return {};
+
     auto add = [&] (const AttrBuilder &x)
     {
         params.push_back (AttributeSet::get (e.c, x));
@@ -235,7 +240,7 @@ declare (emitter_t &e, inst_t i)
            function calls it as in C.  */
         f->setVisibility (GlobalValue::HiddenVisibility);
         f->setCallingConv (
-            x->istaken ? CallingConv::C
+            x->istaken || options.level <= l_dev ? CallingConv::C
             : attrof (attrs, "cold") && !ismemory && x->result != ty_never
                     && target.format != f_wasm && target.word == 8
                     && (target.isx86 || target.object == EM_AARCH64)
@@ -273,7 +278,7 @@ declare (emitter_t &e, inst_t i)
         f->addFnAttr (inlining[x->inlining]);
 
     /* What own.c, loan.c and eff.c have made sure of.  */
-    if (!x->isextern)
+    if (!x->isextern && options.level > l_dev)
     {
         bool isclosed = !(x->effects & (ef_alloc | ef_other));
         bool isreading = x->effects & ef_read;

@@ -271,6 +271,11 @@ static LoadInst *
 known (emitter_t &e, type_t t, LoadInst *v)
 {
     const typeinfo_t *x = types.at + baseof (t);
+
+    /* Only passes ask for this.  */
+    if (options.level <= l_dev)
+        return v;
+
     MDNode *none = MDNode::get (e.c, {});
 
     v->setMetadata (LLVMContext::MD_noundef, none);
