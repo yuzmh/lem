@@ -138,6 +138,10 @@ extern table (uwide_t) ints;
    of the text, and its position is POS.  */
 tok_t lex (const char **cursor, const char *base, uint32_t pos);
 
+/* Return where the block at TEXT ends, behind its `}`, or NULL if it does not
+   end.  */
+const char *skipblock (const char *text);
+
 /* Trees.  */
 
 enum op
@@ -239,6 +243,8 @@ extern const char *const signs[];
     x (where, "nl")     /* type, bounds */                                     \
     x (variant, "slnl") /* name, members, number, attributes; op is 1 with     \
                            names */                                            \
+    x (late, "____")    /* the body of a function that nobody has read; it     \
+                           has room for the block */                           \
                                                                                \
     /* Items, whose last field has their attributes.  */                       \
     x (fn, "sllll")     /* name, <>, parameters, [result, body, list of where];\
@@ -307,7 +313,11 @@ node_t addnode (uint8_t kind, uint8_t op, uint32_t pos, uint32_t a, uint32_t b,
                 uint32_t c, uint32_t d);
 
 /* Return the items of file number F.  ATTRS gets its inner attributes.  */
-list_t parse (uint32_t f, list_t *attrs);
+list_t parse (uint32_t f, list_t *attrs, bool islate);
+
+/* Read the block N, the body of a function, if nobody has done so.  A program
+   needs few functions of its casks, so `parse` skips all bodies with ISLATE. */
+void readlate (node_t n);
 
 /* A name in a quotation that is `$x`: the tree of the expression x.  */
 #define isspliced(s) ((s) >> 31)

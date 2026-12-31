@@ -4,6 +4,7 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "lem.h"
+#include <pthread.h>
 #include <string.h>
 
 /* Layout.  */
@@ -691,8 +692,8 @@ endless (type_t t)
           typetext (t));
 }
 
-typeinfo_t *
-newlayout (type_t number)
+static typeinfo_t *
+makelayout (type_t number)
 {
     typeinfo_t *t = T (number);
 
@@ -839,10 +840,38 @@ newlayout (type_t number)
     }
 
     t->size = roundup (t->size, t->align);
-    t->state = 2;
     begun.n = level;
+    __atomic_store_n (&t->state, 2, __ATOMIC_RELEASE);
 
     return t;
+}
+
+typeinfo_t *
+newlayout (type_t t)
+{
+    /* One layout needs others, and only the first one of a thread waits.  */
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static _Thread_local int level;
+
+    typeinfo_t *x = NULL;
+    trap_t trap;
+
+    if (!level++)
+        pthread_mutex_lock (&lock);
+
+    /* Another thread can have made it by now.  */
+    if (trapped (&trap))
+        x = T (t)->state == 2 ? T (t) : makelayout (t);
+
+    untrap (&trap);
+
+    if (!--level)
+        pthread_mutex_unlock (&lock);
+
+    if (!x)
+        leave ();
+
+    return x;
 }
 
 type_t

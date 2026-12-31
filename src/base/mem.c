@@ -103,11 +103,12 @@ take (size_t size)
         char *at = below (chunk, 0);
 
         /* All of a chunk is used soon, so it comes as one large page, or else
-           all at once.  Only small programs do not need the first one. */
-        madvise (at, chunk, MADV_HUGEPAGE);
-
+           all at once.  Small programs only need a part of the first one. */
         if (arena.next)
+        {
+            madvise (at, chunk, MADV_HUGEPAGE);
             madvise (at, chunk, MADV_POPULATE_WRITE);
+        }
 
         arena.next = at;
         arena.left = chunk;
@@ -181,10 +182,10 @@ done (void *at)
 }
 
 void *
-grow (void *list, uint32_t *cap, size_t size)
+grow (void *list, uint32_t *cap, size_t size, uint32_t want)
 {
-    size_t old = *cap * size;
-    int c = classof (old ? old * 2 : size * 4);
+    size_t old = *cap * size, most = old ? old * 2 : size * 8;
+    int c = classof (most > want * size ? most : want * size);
     void *new = block (c);
 
     if (((size_t)1 << c) / size > UINT32_MAX)
@@ -205,7 +206,7 @@ addbytes (chars_t *b, const void *from, size_t size)
     uint32_t at = b->n;
 
     while (b->cap - b->n < size)
-        b->at = grow (b->at, &b->cap, 1);
+        b->at = grow (b->at, &b->cap, 1, 0);
 
     if (size)
         memcpy (b->at + at, from, size);

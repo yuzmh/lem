@@ -329,13 +329,15 @@ ssa (mir_t *m)
     v.now = zeros (v.nold, sizeof *v.now);
     v.since = zeros (v.nold, sizeof *v.since);
 
+    vecfill (&v.same, v.nold);
+    vecfill (&v.old, v.nold);
+
     for (uint32_t i = 0; i < v.nold; i++)
     {
         local_t *l = m->locals.at + i;
 
         l->isvalue = i && !l->isborrowed && isscalar (l->type);
-        push (&v.same, 0);
-        push (&v.old, i);
+        v.old.at[i] = i;
 
         /* SINCE counts how often each is set, at first.  */
         v.since[i] = l->isparam;

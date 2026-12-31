@@ -227,6 +227,8 @@ copy (node_t n, const struct copier *c)
     if (!n)
         return 0;
 
+    readlate (n);
+
     const tree_t *old = N (n);
     const char *shape = shapes[old->kind];
     uint32_t fields[5] = { 0 }, mark = c->mark;

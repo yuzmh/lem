@@ -667,6 +667,7 @@ onefn (decl_t d, node_t n)
     if (result && N (result)->kind != n_some)
         type (result);
 
+    readlate (itemof (x->d, 1));
     visit (itemof (x->d, 1));
 }
 

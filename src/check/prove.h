@@ -69,7 +69,7 @@ struct prover
                      facts here tell nothing about it.  */
 };
 
-extern struct prover v;
+extern _Thread_local struct prover v;
 
 /* The most facts about one expression that are looked at, and the most steps
    for one condition.  */

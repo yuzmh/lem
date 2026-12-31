@@ -5,6 +5,7 @@
 
 #include "check/prove.h"
 #include <dlfcn.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -38,6 +39,9 @@ static struct
 /* The answers from before, by the first half of the key: 1 for no and 2 for
    yes, and above that a part of the second half.  */
 static map_t answers;
+
+/* One thread at a time has these, and Z3.  */
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* The file with them, or NULL.  */
 static char *answersfile;
@@ -297,9 +301,6 @@ byz3 (uint8_t op, uint32_t a, uint32_t b)
 {
     struct question q = { 0 };
 
-    if (!isloaded)
-        loadanswers ();
-
     gather (&q, a, b);
     keyadd (&q.key, moststeps, sizeof moststeps);
     keynum (&q.key, op);
@@ -329,19 +330,27 @@ byz3 (uint8_t op, uint32_t a, uint32_t b)
         keynum (&q.key, mapget (&q.number, f->b));
     }
 
+    pthread_mutex_lock (&lock);
+
+    if (!isloaded)
+        loadanswers ();
+
     uint32_t *at = mapat (&answers, q.key.a | 1), rest = q.key.b << 2;
 
     if (*at && *at >> 2 == rest >> 2)
-        proofs.fromcache++;
+        tally (fromcache);
     else
     {
         *at = rest | (ask (&q, op, a, b) ? 2 : 1);
         ischanged = true;
     }
 
+    bool isproven = (*at & 3) == 2;
+
+    pthread_mutex_unlock (&lock);
     vecdrop (&q.exprs);
     vecdrop (&q.facts);
     mapdrop (&q.number);
 
-    return (*at & 3) == 2;
+    return isproven;
 }

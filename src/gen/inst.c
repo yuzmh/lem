@@ -312,15 +312,8 @@ ensure (inst_t i, uint8_t state)
 
     if (state == st_done)
     {
-        if (options.level > l_raw)
-            places (f->mir);
-
-        ssa (f->mir);
-        findvalues (f->mir);
-        prove (i);
-        sweep (f->mir);
+        complete (i);
         owneffects (i);
-        f->state = st_done;
     }
 
     depth--;
@@ -620,7 +613,7 @@ checkdecl (decl_t d)
         {
             type_t self = i->impl ? envof (d, 0, 0).self : 0;
 
-            ensure (instof (d, self, self ? implargs (d, self) : 0), st_done);
+            ensure (instof (d, self, self ? implargs (d, self) : 0), st_owned);
         }
         break;
     }

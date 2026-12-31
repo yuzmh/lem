@@ -153,16 +153,19 @@ checkall (decl_t root, const char *filter)
         untrap (&t);
     }
 
-    /* The functions that these need with their types, and what those need.  */
+    /* The functions that these need with their types, and what those need.  One
+       thread is faster when it does all for a function at once.  */
     for (inst_t i = 1; i < insts.n; i++)
     {
         trap_t t;
 
         if (trapped (&t) && !F (i)->isextern && !F (i)->istried)
-            ensure (i, st_done);
+            ensure (i, options.jobs > 1 ? st_owned : st_done);
 
         untrap (&t);
     }
+
+    completeall ();
 
     for (decl_t d = 1; d < decls.n && !errors; d++)
         checkused (d);

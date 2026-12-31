@@ -18,6 +18,7 @@ struct parser
     bool nonew;     /* A `{` does not begin the fields of a struct here.  */
     bool isasm;     /* These are the arguments of asm!.  */
     bool isquote;   /* This is a quotation.  */
+    bool islate;    /* Bodies of functions wait for `readlate`.  */
     bool isoff;     /* The last attributes had a `when` that does not hold.  */
     uint32_t depth; /* How deep trees are nested.  */
     nums_t stack;   /* The parts of lists that are not complete.  */

@@ -69,34 +69,6 @@ opndtype (const mir_t *m, opnd_t o)
                                    : m->places.at[indexof (o)].type;
 }
 
-void
-eachopnd (mir_t *m, stmt_t *s, void (*see) (mir_t *, opnd_t *, void *),
-          void *data)
-{
-    see (m, &s->a, data);
-    see (m, &s->b, data);
-
-    if (!s->list)
-        return;
-
-    uint32_t n = m->lists.at[s->list], first = 1, by = 1;
-
-    /* A quotation has names between its values, and a phi has blocks.  */
-    if (s->kind == s_quote)
-        first = 3, by = 2;
-    else if (s->kind == s_phi)
-        first = 2, by = 2;
-
-    for (uint32_t i = first; i <= n; i += by)
-    {
-        /* SEE may add lists, which moves all of them.  */
-        opnd_t o = m->lists.at[s->list + i];
-
-        see (m, &o, data);
-        m->lists.at[s->list + i] = o;
-    }
-}
-
 type_t
 steptype (type_t t, proj_t x)
 {

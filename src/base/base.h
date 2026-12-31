@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #ifdef __cplusplus
 extern "C"
@@ -57,9 +58,20 @@ typedef uint32_t inst_t; /* A function with known types.  */
         __typeof__ (*(v)->at) item_ = (__VA_ARGS__);                           \
                                                                                \
         if ((v)->n == (v)->cap)                                                \
-            (v)->at = grow ((v)->at, &(v)->cap, sizeof *(v)->at);              \
+            (v)->at = grow ((v)->at, &(v)->cap, sizeof *(v)->at, 0);           \
                                                                                \
         (v)->at[(v)->n++] = item_;                                             \
+    } while (0)
+
+/* Make V a list of N items that are all zeros.  */
+#define vecfill(v, count)                                                      \
+    do                                                                         \
+    {                                                                          \
+        if ((v)->cap < (count))                                                \
+            (v)->at = grow ((v)->at, &(v)->cap, sizeof *(v)->at, count);       \
+                                                                               \
+        (v)->n = (count);                                                      \
+        memset ((v)->at, 0, (v)->n * sizeof *(v)->at);                         \
     } while (0)
 
 /* Give back the memory of the list V, which is empty then.  */
@@ -91,8 +103,9 @@ void giveback (void *at, size_t size);
 void *zeros (size_t n, size_t size);
 void done (void *at);
 
-/* Return LIST with room for more items of SIZE bytes, and set CAP.  */
-void *grow (void *list, uint32_t *cap, size_t size);
+/* Return LIST with room for more items of SIZE bytes, at least WANT, and set
+   CAP.  */
+void *grow (void *list, uint32_t *cap, size_t size, uint32_t want);
 
 /* A map from numbers other than 0 to numbers.  */
 struct map
@@ -220,7 +233,17 @@ struct trap
 
 typedef struct trap trap_t;
 
-extern trap_t *traps;
+extern __thread trap_t *traps;
+
+/* An error that somebody tells later.  */
+struct wrong
+{
+    uint32_t pos;
+    const char *text;
+};
+
+/* Where `fail` puts an error of this thread, or NULL to print it.  */
+extern __thread struct wrong *holder;
 
 /* Return the symbol of the function NAME, or of what KIND says: a static `s`, a
    table of functions `t`, the places `p` of the checks in a function, or `x`

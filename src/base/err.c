@@ -13,7 +13,8 @@
 
 uint32_t errors, warnings, here;
 bool istrial;
-trap_t *traps;
+__thread trap_t *traps;
+__thread struct wrong *holder;
 
 /* More errors than this are only counted.  */
 #define mosterrors 20
@@ -127,6 +128,17 @@ fail (uint32_t pos, const char *format, ...)
 
     pos = pos ? pos : here;
     va_start (args, format);
+
+    if (holder)
+    {
+        char *text = take (1024);
+
+        vsnprintf (text, 1024, format, args);
+        va_end (args);
+        *holder = (struct wrong){ pos, text };
+        leave ();
+    }
+
     errors += isnew (pos, format, args);
     tell (pos, "error", format, args);
     va_end (args);

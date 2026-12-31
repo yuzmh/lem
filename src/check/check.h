@@ -42,6 +42,9 @@ struct proofs
 
 extern struct proofs proofs;
 
+/* Count one more NAME, in any thread.  */
+#define tally(name) __atomic_fetch_add (&proofs.name, 1, __ATOMIC_RELAXED)
+
 /* Note what function I does itself, and which others it calls.  */
 void owneffects (inst_t i);
 

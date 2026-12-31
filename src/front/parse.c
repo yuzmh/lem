@@ -490,6 +490,26 @@ patternparam (nums_t *lets)
     return addnode (n_param, 0, pos, s, t, 0, 0);
 }
 
+/* Return the body of a function, which can wait until somebody needs it.  */
+static node_t
+readbody (void)
+{
+    uint32_t pos = p.now.pos;
+    const char *end = p.islate && !p.isquote && p.now.kind == k_begin
+                          ? skipblock (p.base + (pos - p.pos))
+                          : NULL;
+
+    if (!end)
+        return readblock ();
+
+    p.cursor = end;
+    nexttoken ();
+    nexttoken ();
+    p.last = p.pos + (uint32_t)(end - p.base);
+
+    return addnode (n_late, 0, pos, 0, 0, 0, 0);
+}
+
 /* Return the function behind `fn` or `macro`.  */
 static node_t
 function (bool isconst, bool ismacro)
@@ -546,7 +566,7 @@ function (bool isconst, bool ismacro)
     rest[2] = readwhere (params);
 
     if (!accept (k_semi))
-        rest[1] = readblock ();
+        rest[1] = lets.n ? readblock () : readbody ();
 
     if (lets.n && !rest[1])
         fail (pos, "a parameter with a pattern needs a body");
@@ -923,18 +943,46 @@ itemwith (list_t attrs, uint8_t only)
     return isoff ? 0 : n;
 }
 
-list_t
-parse (uint32_t f, list_t *attrs)
+/* Begin to read the file F from the position POS on.  */
+static void
+start (const file_t *f, uint32_t pos)
 {
-    const file_t *file = files.at + f;
-
-    p.cursor = p.base = file->text;
-    p.pos = file->base;
+    p.base = f->text;
+    p.pos = f->base;
+    p.cursor = p.base + (pos - p.pos);
     p.stack.n = 0;
     p.depth = 0;
     p.nonew = p.isquote = p.isasm = false;
     nexttoken ();
     nexttoken ();
+}
+
+void
+readlate (node_t n)
+{
+    uint32_t line, column, pos = N (n)->pos;
+
+    if (N (n)->kind != n_late)
+        return;
+
+    start (fileat (pos, &line, &column), pos);
+
+    /* Who has the number of the tree finds the block there.  */
+    const tree_t *x = N (readblock ());
+
+    N (n)->kind = n_block;
+    N (n)->op = x->op;
+    N (n)->a = x->a;
+    N (n)->b = x->b;
+    N (n)->c = x->c;
+    N (n)->d = x->d;
+}
+
+list_t
+parse (uint32_t f, list_t *attrs, bool islate)
+{
+    p.islate = islate;
+    start (files.at + f, files.at[f].base);
     *attrs = readattrs (true);
 
     bool isoff = p.isoff;

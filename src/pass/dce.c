@@ -203,9 +203,14 @@ sweep (mir_t *m)
                 if (isassumed (m, b, k))
                     continue;
 
+                bool isphi = s->kind == s_phi;
+
                 countstmt (m, s, &c);
                 s->kind = s_none;
-                isnew = true;
+
+                /* All else is set before it is used, so this walk still gets
+                   there.  */
+                isnew |= isphi;
             }
         }
     }

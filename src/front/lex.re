@@ -166,6 +166,37 @@ decimal (const char *start, const char *end, uint32_t pos)
     return t;
 }
 
+/* Return where the comment around TEXT has its last `*`, or where the text
+   ends.  Comments nest.  */
+static const char *
+commentend (const char *text)
+{
+    for (int depth = 1; *text; text++)
+    {
+        int more = text[0] == '/' && text[1] == '*'   ? 1
+                   : text[0] == '*' && text[1] == '/' ? -1
+                                                      : 0;
+
+        if (!(depth += more))
+            break;
+
+        text += more != 0;
+    }
+
+    return text;
+}
+
+/* Return the `"` with N `#` behind it that ends the raw text at TEXT, or the
+   end of all.  */
+static const char *
+rawend (const char *text, size_t n)
+{
+    while (*text && (*text != '"' || strspn (text + 1, "#") < n))
+        text++;
+
+    return text;
+}
+
 tok_t
 lex (const char **cursor, const char *base, uint32_t pos)
 {
@@ -196,7 +227,7 @@ again:
 
     "\x00"              { end (YYCURSOR--, give (k_end)); }
     [ \t\r\n]+          { goto again; }
-    "//" [^\n\x00]*     { goto again; }
+    "//"                { YYCURSOR = strchrnul (YYCURSOR, '\n'); goto again; }
     "/*"                { goto comment; }
 
     "as"       { end (give (k_as)); }
@@ -254,12 +285,10 @@ again:
     "r" "#"* ["]
     {
         /* Nothing has a meaning in it but as many `#` as before it.  */
-        const char *first = YYCURSOR, *last = first;
+        const char *first = YYCURSOR, *last;
         size_t n = first - start - 2;
 
-        while (*last && (*last != '"' || strspn (last + 1, "#") < n))
-            last++;
-
+        last = rawend (first, n);
         YYCURSOR = *last ? last + 1 + n : last;
         t = give (*last ? k_text : k_bad);
         t.value = intern (first, last - first);
@@ -384,23 +413,59 @@ again:
     */
 
 comment:
-    /* Comments nest.  */
-    for (int depth = 1; depth; YYCURSOR++)
-    {
-        if (!*YYCURSOR)
-            end (give (k_bad));
+    YYCURSOR = commentend (YYCURSOR);
 
-        if (YYCURSOR[0] == '/' && YYCURSOR[1] == '*')
-        {
-            depth++;
-            YYCURSOR++;
-        }
-        else if (YYCURSOR[0] == '*' && YYCURSOR[1] == '/')
-        {
-            depth--;
-            YYCURSOR++;
-        }
-    }
+    if (!*YYCURSOR)
+        end (give (k_bad));
 
+    YYCURSOR += 2;
     goto again;
+}
+
+const char *
+skipblock (const char *text)
+{
+    const char *YYCURSOR = text, *YYMARKER;
+    int depth = 0;
+
+    for (;;)
+    {
+        const char *start = YYCURSOR;
+
+        /*!re2c
+        "\x00" { return NULL; }
+        "{"    { depth++; continue; }
+
+        "}"
+        {
+            if (!--depth)
+                return YYCURSOR;
+
+            continue;
+        }
+
+        "//" { YYCURSOR = strchrnul (YYCURSOR, '\n'); continue; }
+
+        "/*"
+        {
+            YYCURSOR = commentend (YYCURSOR);
+            YYCURSOR += *YYCURSOR ? 2 : 0;
+            continue;
+        }
+
+        "r" "#"* ["]
+        {
+            size_t n = YYCURSOR - start - 2;
+
+            YYCURSOR = rawend (YYCURSOR, n);
+            YYCURSOR += *YYCURSOR ? n + 1 : 0;
+            continue;
+        }
+
+        ["] ([^"\\\x00] | "\\" [^\x00])* ["]              { continue; }
+        ['] ([^'\\\x00\n\x80-\xff] | escape | high+) ['] { continue; }
+        name | digits | [ \t\r\n]+                       { continue; }
+        *                                                { continue; }
+        */
+    }
 }

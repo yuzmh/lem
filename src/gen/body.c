@@ -356,6 +356,7 @@ declared (inst_t i)
     env_t e = envof (d, f->self, f->args);
     node_t body = itemof (x->d, 1);
 
+    readlate (body);
     begin (i, e, f->result);
     addparams ();
 

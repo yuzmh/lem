@@ -226,7 +226,9 @@ typeinfo_t *newlayout (type_t t);
 static inline typeinfo_t *
 layout (type_t t)
 {
-    return T (t)->state == 2 ? T (t) : newlayout (t);
+    return __atomic_load_n (&T (t)->state, __ATOMIC_ACQUIRE) == 2
+               ? T (t)
+               : newlayout (t);
 }
 
 /* Set LOW and HIGH to the numbers that a T, an integer type, can have, as far

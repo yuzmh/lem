@@ -317,6 +317,36 @@ overlap (const mir_t *m, uint32_t a, uint32_t b)
     return true;
 }
 
+/* Call SEE for each place that S reads, and for its lists.  All passes do this
+   for all statements, so each has a copy that knows its SEE.  */
+static inline __attribute__ ((always_inline)) void
+eachopnd (mir_t *m, stmt_t *s, void (*see) (mir_t *, opnd_t *, void *),
+          void *data)
+{
+    see (m, &s->a, data);
+    see (m, &s->b, data);
+
+    if (!s->list)
+        return;
+
+    uint32_t n = m->lists.at[s->list], first = 1, by = 1;
+
+    /* A quotation has names between its values, and a phi has blocks.  */
+    if (s->kind == s_quote)
+        first = 3, by = 2;
+    else if (s->kind == s_phi)
+        first = 2, by = 2;
+
+    for (uint32_t i = first; i <= n; i += by)
+    {
+        /* SEE may add lists, which moves all of them.  */
+        opnd_t o = m->lists.at[s->list + i];
+
+        see (m, &o, data);
+        m->lists.at[s->list + i] = o;
+    }
+}
+
 /* Return the local that O reads if this is a value, or 0.  */
 static inline uint32_t
 valuein (const mir_t *m, opnd_t o)
@@ -585,6 +615,11 @@ inst_t glueof (type_t t);
 /* Return whether I is a function of C that takes more than it names.  */
 bool isvarying (inst_t i);
 
+/* Run the last passes on I, whose borrows are checked, or on all of these with
+   all threads.  */
+void complete (inst_t i);
+void completeall (void);
+
 /* Do all work up to STATE for function I, or leave if it has an error.  */
 void ensure (inst_t i, uint8_t state);
 
@@ -618,10 +653,6 @@ uint32_t addblock (mir_t *m);
 
 /* Return the type of O.  */
 type_t opndtype (const mir_t *m, opnd_t o);
-
-/* Call SEE for each place that S reads, and for its lists.  */
-void eachopnd (mir_t *m, stmt_t *s, void (*see) (mir_t *, opnd_t *, void *),
-               void *data);
 
 /* Find the order of the blocks, and which dominates which.  */
 void flow (mir_t *m);

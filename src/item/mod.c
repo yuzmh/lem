@@ -62,7 +62,10 @@ additems (decl_t d, uint32_t f)
     {
         list_t attrs;
 
-        items = parse (f, &attrs);
+        decl_t root = rootof (d);
+
+        /* All of a program is checked, so it is read at once.  */
+        items = parse (f, &attrs, D (root)->isextern);
         checkattrs (attrs, 0);
         D (d)->feats = scoped (D (d)->feats, attrs);
     }
