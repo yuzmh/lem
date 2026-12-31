@@ -3,7 +3,7 @@
 [cask]
 name = std
 version = 0.1.0
-late = command dir env file io math net path proc rand sync term thread time
+late = cmd dir env file io math net path proc rand sync term thread time
 
 [feat]
 enable = f16 f80 f128 float

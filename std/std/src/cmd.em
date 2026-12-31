@@ -12,7 +12,7 @@ pub struct Output {
 }
 
 // A program to run, with its arguments and what it gets.
-pub struct Command {
+pub struct Cmd {
     // The name first.
     words: Vec<Str>,
     dir: Str,
@@ -23,7 +23,7 @@ pub struct Command {
     feed: Option<fn(&[u8]) -> Result<native::Feed, Error>>,
 }
 
-impl Command {
+impl Cmd {
     // The program `name`, which is looked for in the folders of `PATH`.
     pub fn new(name: &str) -> Self {
         let words = Vec::of([Str::from(name)]);
@@ -127,7 +127,7 @@ fn drained(from: i32) -> Result<Vec<u8>, Error> {
 // The first one reads its `input`, and the others' are not read. It returns what the last one
 // wrote and its code.
 #[pre(all.len() > 0)]
-pub fn pipeline(all: &[Command]) -> Result<Output, Error> {
+pub fn pipeline(all: &[Cmd]) -> Result<Output, Error> {
     let mut before = Vec::new();
     let mut feed = all[0].own_feed()?;
 

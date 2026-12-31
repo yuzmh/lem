@@ -39,7 +39,7 @@ fn variables() {
 
 `set` needs `#[unsafe(mem)]`: systems like Unix let no thread set a variable while another one reads
 any, which many functions of C do. Call it before there are threads. For another program, use
-[`Command::env`](proc.md).
+[`Cmd::env`](proc.md).
 
 ## Words of the command line
 

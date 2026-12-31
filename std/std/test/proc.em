@@ -3,7 +3,7 @@
 #![when(os != "wasi")]
 
 use alloc::{fmt, Str, Vec};
-use std::{dir, env, file, file::File, path, proc, proc::Command, Error, time};
+use std::{dir, env, file, file::File, path, proc, proc::Cmd, Error, time};
 
 // Acts as the other program, if the environment says so.
 fn helper() {
@@ -43,17 +43,17 @@ fn helper() {
     proc::exit(0);
 }
 
-fn me(role: &str) -> Command {
+fn me(role: &str) -> Cmd {
     let args = env::args();
     // From the root, since a test runs it in another folder.
     let program = path::full(&args[0]).get();
 
-    Command::new(&program).arg(&args[1]).arg("1").env("LEM_ROLE", role)
+    Cmd::new(&program).arg(&args[1]).arg("1").env("LEM_ROLE", role)
 }
 
 // The output without the `\r` of Windows.
-fn said(command: &Command) -> Str {
-    let x = command.output().get();
+fn said(cmd: &Cmd) -> Str {
+    let x = cmd.output().get();
     let mut out = Str::new();
 
     same!(x.code, 0);
@@ -82,15 +82,15 @@ fn arguments() {
         "d\u{e9}j\u{e0} \u{1f34b}",
         "a&b|c>d",
     ];
-    let mut command = me("args");
+    let mut cmd = me("args");
     let mut want = Str::new();
 
     for word in &words {
-        command = command.arg(*word);
+        cmd = cmd.arg(*word);
         want += &fmt!("<", *word, ">\n");
     }
 
-    same!(said(&command), want);
+    same!(said(&cmd), want);
 }
 
 #[test]
@@ -98,8 +98,8 @@ fn codes() {
     helper();
 
     same!(me("fail").run().get(), 3);
-    same!(Command::new("lem-has-no-such").run().error(), Some(Error::MISSING));
-    same!(Command::new("lem-has-no-such").output().error(), Some(Error::MISSING));
+    same!(Cmd::new("lem-has-no-such").run().error(), Some(Error::MISSING));
+    same!(Cmd::new("lem-has-no-such").output().error(), Some(Error::MISSING));
     same!(me("cat").arg("a\0b").run().error(), Some(Error::INVALID));
 }
 
@@ -122,9 +122,9 @@ fn input() {
 fn environment() {
     helper();
 
-    let command = me("env").env("LEM_A", "1").env("LEM_B", "d\u{e9}").env("LEM_A", "2");
+    let cmd = me("env").env("LEM_A", "1").env("LEM_B", "d\u{e9}").env("LEM_A", "2");
 
-    same!(&*said(&command), "2,d\u{e9}\ntrue\n");
+    same!(&*said(&cmd), "2,d\u{e9}\ntrue\n");
     same!(me("env").env("a=b", "").run().error(), Some(Error::INVALID));
 }
 
@@ -167,9 +167,9 @@ fn children() {
 #[test]
 fn programs_side_by_side() {
     let all = [
-        Command::new("sort").input("b\nc\na\n".bytes()),
-        Command::new("head").arg("-n").arg("2"),
-        Command::new("tr").arg("a-z").arg("A-Z"),
+        Cmd::new("sort").input("b\nc\na\n".bytes()),
+        Cmd::new("head").arg("-n").arg("2"),
+        Cmd::new("tr").arg("a-z").arg("A-Z"),
     ];
     let said = proc::pipeline(&all).get();
 

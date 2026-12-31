@@ -3,10 +3,10 @@
 Run other programs, connect them by pipes, and end this one. `std::proc` has these functions.
 
 ```rust
-use std::proc::Command;
+use std::proc::Cmd;
 
 fn main() -> Result<(), std::Error> {
-    let code = Command::new("true").run()?;
+    let code = Cmd::new("true").run()?;
 
     println!("it ended with ", code);
     Ok(())
@@ -17,31 +17,31 @@ fn main() -> Result<(), std::Error> {
 it ended with 0
 ```
 
-## Command
+## Cmd
 
-A `Command` is a program with its arguments. They go to it as they are, without a shell, so a space
+A `Cmd` is a program with its arguments. They go to it as they are, without a shell, so a space
 or a `$` has no meaning.
 
-| Function             | What it does                                   |
-| -------------------- | ---------------------------------------------- |
-| `Command::new(name)` | a program, looked for in the folders of `PATH` |
-| `arg(word)`          | adds an argument                               |
-| `dir(path)`          | the folder that it runs in                     |
-| `env(name, value)`   | a variable for it                              |
-| `input(bytes)`       | what it reads, in place of the input           |
-| `run()`              | waits for it, and returns its code             |
-| `output()`           | the same, with what it wrote: an `Output`      |
-| `start()`            | a `Child` that runs beside this program        |
+| Function           | What it does                                   |
+| ------------------ | ---------------------------------------------- |
+| `Cmd::new(name)`   | a program, looked for in the folders of `PATH` |
+| `arg(word)`        | adds an argument                               |
+| `dir(path)`        | the folder that it runs in                     |
+| `env(name, value)` | a variable for it                              |
+| `input(bytes)`     | what it reads, in place of the input           |
+| `run()`            | waits for it, and returns its code             |
+| `output()`         | the same, with what it wrote: an `Output`      |
+| `start()`          | a `Child` that runs beside this program        |
 
 All three that start it fail with `MISSING` if there is no such program. An `Output` has `code` and
 `bytes`; what goes to the output for errors stays on that of this program.
 
 ```rust
 use alloc::Str;
-use std::proc::Command;
+use std::proc::Cmd;
 
 fn main() -> Result<(), std::Error> {
-    let said = Command::new("sort").input("b\na\n".bytes()).output()?;
+    let said = Cmd::new("sort").input("b\na\n".bytes()).output()?;
 
     print!(&*Str::lossy(&said.bytes));
     Ok(())
@@ -61,12 +61,12 @@ output and the code of the last one. All of them are waited for.
 
 ```rust
 use alloc::Str;
-use std::proc::{self, Command};
+use std::proc::{self, Cmd};
 
 fn main() -> Result<(), std::Error> {
     let all = [
-        Command::new("sort").input("b\nc\na\n".bytes()),
-        Command::new("tr").arg("a-z").arg("A-Z"),
+        Cmd::new("sort").input("b\nc\na\n".bytes()),
+        Cmd::new("tr").arg("a-z").arg("A-Z"),
     ];
 
     print!(&*Str::lossy(&proc::pipeline(&all)?.bytes));
@@ -105,6 +105,6 @@ Return from `main` to end with all values dropped. `exit` is for where that is n
 On systems like Unix, a program that a signal ends has a code above 128, as in a shell. On Windows,
 the arguments are joined into one line as programs of C read it back, and batch files are refused,
 since a shell would read them again. WebAssembly has no other programs: there is only `exit`, and a
-program that names `Command` does not compile.
+program that names `Cmd` does not compile.
 
 Next: [Environment](env.md).

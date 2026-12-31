@@ -5,7 +5,7 @@
 pub use os::proc::exit;
 
 #[when(os != "wasi")]
-pub use command::{pipeline, Child, Command, Output};
+pub use cmd::{pipeline, Child, Cmd, Output};
 
 #[when(os != "wasi")]
 pub use os::proc::id;
