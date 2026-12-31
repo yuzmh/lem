@@ -52,7 +52,8 @@ extern "C"
 #ifdef _WIN32
 #define modulesuffix ".dll"
 #define mostchildren 64
-#define setpoint(buffer) setjmp (buffer)
+/* Without a frame, `longjmp` does not look at the functions between.  */
+#define setpoint(buffer) _setjmp (buffer, NULL)
 #define longjump(buffer) longjmp (buffer, 1)
 #else
 #define modulesuffix ".so"

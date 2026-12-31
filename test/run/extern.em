@@ -1,4 +1,6 @@
-// Variables of C.
+// Variables of C, which Windows has other ones of.
+
+#![when(unix)]
 
 extern "C" {
     static environ: *const *const u8;

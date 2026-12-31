@@ -70,10 +70,12 @@ struct Time {
     nanos: i64,
 }
 
+#[when(unix)]
 extern "C" {
     fn clock_gettime(clock: i32, to: *mut Time) -> i32;
 }
 
+#[when(unix)]
 #[test]
 fn now() {
     let mut t = Time { seconds: 0, nanos: 0 };
@@ -90,13 +92,15 @@ fn now() {
 ## Variables of C
 
 A `static` in `extern` has no value. C can change it at any time, so each read needs
-`#[unsafe(ffi)]`.
+`#[unsafe(ffi)]`. Systems like Unix have this one:
 
 ```rust
+#[when(unix)]
 extern "C" {
     static environ: *const *const u8;
 }
 
+#[when(unix)]
 #[test]
 fn has_environment() {
     let all = #[unsafe(ffi)]

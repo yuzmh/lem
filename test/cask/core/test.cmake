@@ -27,7 +27,7 @@ foreach(command "init;-qb;main" "add;-A" "commit;-qm;x" "tag;v${version}")
                   -c user.email=t@t ${command} COMMAND_ERROR_IS_FATAL ANY)
 endforeach()
 
-set(ENV{LEM_STD} "file://${WORK}/net")
+set(ENV{LEM_STD} "${URL}/net")
 set(ENV{LEM_HOME} "${WORK}/home")
 lem(far 7 run)
 

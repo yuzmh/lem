@@ -56,6 +56,7 @@ Unix, a program that a signal ends has a code above 128, as in a shell.
 use alloc::Str;
 use std::proc::Command;
 
+#[when(unix)]
 #[test]
 fn says() {
     let said = Command::new("sort").input("b\na\n".bytes()).output().get();

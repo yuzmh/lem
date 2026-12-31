@@ -17,7 +17,7 @@ endfunction()
 
 function(depend rev)
   file(WRITE "${WORK}/app/cask.lem"
-       "[cask]\nname = app\n\n[dep]\njson = file://${WORK}/json ${rev}\n")
+       "[cask]\nname = app\n\n[dep]\njson = ${URL}/json ${rev}\n")
 endfunction()
 
 git(init -qb main)

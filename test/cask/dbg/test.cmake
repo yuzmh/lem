@@ -3,7 +3,12 @@ lem(. 0 build -g -o raw)
 
 set(program "${WORK}/${OUT}/raw/seen")
 execute_process(COMMAND "${program}" ERROR_VARIABLE out OUTPUT_QUIET)
-expect("the index is 5, and the length 2" "main.em:7:")
+expect("main.em:7:")
+
+# There is no `dprintf` there.
+if(NOT WIN32)
+  expect("the index is 5, and the length 2")
+endif()
 
 find_program(GDB gdb)
 

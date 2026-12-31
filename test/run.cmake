@@ -40,6 +40,10 @@ endif()
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 
+# Its address for Git.  On Windows, a path begins with a letter.
+string(REGEX REPLACE "^/" "" URL "${WORK}")
+set(URL "file:///${URL}")
+
 # lem(<folder> <status> <args>...) runs lem in <folder> of WORK. It has to end
 # with <status>, and what it writes is in `out`.
 function(lem folder status)

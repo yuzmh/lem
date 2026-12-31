@@ -3,6 +3,7 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
+#include "lld/Common/CommonLinkerContext.h"
 #include "lld/Common/Driver.h"
 #include "llvm/Object/ArchiveWriter.h"
 
@@ -16,14 +17,17 @@ LLD_HAS_DRIVER (wasm)
 extern "C" bool
 lem_link (const char *const *args, size_t n)
 {
-    lld::Result r
-        = lld::lldMain (ArrayRef<const char *> (args, n), outs (), errs (),
-                        { { lld::Gnu, &lld::elf::link },
-                          { lld::MinGW, &lld::mingw::link },
-                          { lld::Darwin, &lld::macho::link },
-                          { lld::Wasm, &lld::wasm::link } });
+    /* LLD itself would choose by the system that it runs on.  */
+    auto *link = target.format == f_elf     ? &lld::elf::link
+                 : target.format == f_coff  ? &lld::mingw::link
+                 : target.format == f_macho ? &lld::macho::link
+                                            : &lld::wasm::link;
+    bool good = link (ArrayRef<const char *> (args, n), outs (), errs (), false,
+                      false);
 
-    return !r.retCode;
+    lld::CommonLinkerContext::destroy ();
+
+    return good;
 }
 
 extern "C" bool
