@@ -275,6 +275,7 @@ try_ (node_t n, type_t want, val_t *v)
 #define same(list) old.list.at = g->list.at, old.list.cap = g->list.cap
     same (vars);
     same (loops);
+    same (watched);
     same (owned);
     same (scopes);
     same (indexed);

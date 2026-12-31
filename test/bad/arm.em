@@ -24,14 +24,14 @@ fn eats(b: Box) -> bool {
 
 fn changed(mut o: Option<Box>) {
     match o {
-        Some(b) if { o = None; true } => eat(b), //! `o` cannot change, because it is borrowed
+        Some(b) if { o = None; true } => eat(b), //! cannot change what `match` looks at
         _ => {},
     }
 }
 
 fn gone(o: Option<Box>) {
     match o {
-        Some(b) if { let x = o; true } => eat(b), //! `o` cannot be moved, because it is borrowed
+        Some(b) if { let x = o; true } => eat(b), //! `o` has no value here
         _ => {},
     }
 }
@@ -50,4 +50,12 @@ fn afterwards(o: Option<Box>) {
     }
 
     let x = o; //! `o` may have been moved before
+}
+
+fn untouched(mut o: Option<&u32>) {
+    match o {
+        None => {},
+        Some(_) if { o = None; false } => {}, //! cannot change what `match` looks at
+        Some(x) => println!(*x),
+    }
 }

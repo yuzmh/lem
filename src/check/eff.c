@@ -3,7 +3,7 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#include "lem.h"
+#include "gen/gen.h"
 
 /* Effects.  */
 
@@ -89,12 +89,15 @@ promises (inst_t i)
 
     for (int k = 0; d && k < 3; k++)
     {
-        node_t a = attrof (D (d)->attrs, all[k].name);
+        node_t a = attrof (D (d)->attrs, all[k].name), given = intrait (d);
 
-        if (!a || !(F (i)->effects & all[k].set))
+        /* A trait promises it for all that have it.  */
+        if ((!a && !(given && attrof (N (given)->attrs, all[k].name)))
+            || !(F (i)->effects & all[k].set))
             continue;
 
-        report (N (a)->pos, "`%s` may %s", F (i)->name, all[k].text);
+        report (N (a ? a : D (d)->node)->pos, "`%s` may %s", F (i)->name,
+                all[k].text);
 
         const mir_t *m = F (i)->mir;
 

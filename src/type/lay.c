@@ -556,6 +556,63 @@ borrowing (type_t t)
     return x->borrows == 2;
 }
 
+/* Add T and all types that are in it to ALL, with ISFAR also those behind
+   references.  */
+static void
+collect (type_t t, bool isfar, nums_t *all)
+{
+    const typeinfo_t *x = layout (t);
+
+    for (uint32_t i = 0; i < all->n; i++)
+        if (all->at[i] == t)
+            return;
+
+    push (all, t);
+
+    if (x->kind == t_ptr || x->kind == t_array || x->kind == t_slice
+        || x->kind == t_refine || (isfar && x->kind == t_ref))
+        collect (x->of, isfar, all);
+
+    each (f, x->fields)
+        collect (f, isfar, all);
+}
+
+bool
+keepsown (type_t t)
+{
+    typeinfo_t *x = layout (t);
+
+    if (!x->keeps)
+    {
+        nums_t own = { 0 }, all = { 0 };
+        bool is = false;
+
+        collect (t, false, &own);
+        collect (t, true, &all);
+
+        for (uint32_t i = 0; i < all.n && !is; i++)
+        {
+            const typeinfo_t *y = T (all.at[i]);
+            type_t to = y->kind == t_ref ? y->of : 0;
+
+            while (to && (T (to)->kind == t_slice || T (to)->kind == t_array))
+                to = T (to)->of;
+
+            to = to == ty_str ? ty_u8 : to;
+            is = y->kind == t_dyn;
+
+            for (uint32_t k = 0; k < own.n; k++)
+                is |= own.at[k] == to;
+        }
+
+        x->keeps = is ? 2 : 1;
+        vecdrop (&own);
+        vecdrop (&all);
+    }
+
+    return x->keeps == 2;
+}
+
 /* The numbers that refinements allow.  */
 struct limits
 {

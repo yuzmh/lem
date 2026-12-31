@@ -83,14 +83,23 @@ behind (const struct borrower *o, const uint64_t *set, const uint64_t *row,
 
     for (uint32_t i = 1; i <= o->nparams; i++)
         if (has (row, whole (i)) || has (row, inner (o, i)))
+        {
             put1 (to, inner (o, i));
+
+            /* And what this function has stored there.  */
+            if (o->memory[i])
+                unite (to, heldby (set, o, o->memory[i] - 1), w);
+        }
 
     for (uint32_t k = 0; k < w; k++)
         for (uint64_t left = row[k]; left; left &= left - 1)
         {
             uint32_t i = k * 64 + __builtin_ctzll (left);
 
-            if (i < firstloan (o))
+            /* A reference that goes through another one also has the loans of
+               that.  */
+            if (i < firstloan (o)
+                || isbehind (o->m, o->loans.at[i].place, 0, true))
                 continue;
 
             const uint64_t *from = rowof (o, set, o->loans.at[i].place);
@@ -225,6 +234,68 @@ spread (const struct borrower *o, uint64_t *set, const uint64_t *row,
             unite (heldby (set, o, o->memory[i] - 1), new, w);
 }
 
+/* Remove the loan I from ROW, and those of all that has this loan itself.  */
+static void
+cutown (const struct borrower *o, const uint64_t *set, uint64_t *row,
+        uint32_t i)
+{
+    cut (row, i);
+
+    for (uint32_t j = firstloan (o); j < o->loans.n; j++)
+    {
+        const uint64_t *from
+            = has (row, j) ? rowof (o, set, o->loans.at[j].place) : NULL;
+
+        if (from && has (from, i))
+            cut (row, j);
+    }
+}
+
+/* A function got a value with the loans ALL, and may have stored one part of it
+   through another one.  With ISOWN these can be references to what they are
+   stored in.  */
+static void
+within (const struct borrower *o, uint64_t *set, const uint64_t *all,
+        bool isown)
+{
+    const mir_t *m = o->m;
+    uint32_t w = o->lwidth;
+
+    for (uint32_t k = 0; k < w; k++)
+        for (uint64_t left = all[k]; left; left &= left - 1)
+        {
+            uint32_t i = k * 64 + __builtin_ctzll (left), h = 0;
+            uint64_t rest[w];
+            type_t of = 0; /* What the loan is of, if this is known.  */
+
+            if (i >= firstloan (o))
+            {
+                const place_t *p = m->places.at + o->loans.at[i].place;
+
+                h = o->loans.at[i].ismut ? o->holder[p->local] : 0;
+                of = p->type;
+            }
+            else if (i)
+            {
+                i = i > o->nparams ? i - o->nparams : i;
+                h = o->memory[i];
+
+                if (T (m->locals.at[i].type)->kind == t_ref)
+                    of = T (m->locals.at[i].type)->of;
+            }
+
+            if (!h)
+                continue;
+
+            memcpy (rest, all, sizeof rest);
+
+            if (of && !(isown && keepsown (of)))
+                cutown (o, set, rest, i);
+
+            unite (heldby (set, o, h - 1), rest, w);
+        }
+}
+
 /* Return whether the set ROW has something.  */
 static bool
 isany (const struct borrower *o, const uint64_t *row)
@@ -279,7 +350,7 @@ followcall (const struct borrower *o, uint64_t *set, const stmt_t *s,
     for (uint32_t i = 0; i < n; i++)
     {
         uint32_t to = i;
-        uint64_t from[2] = { all[0] & ~(UINT64_C (1) << i), 0 };
+        uint64_t from[2] = { all[0], ~UINT64_C (0) };
 
         if (f)
         {
@@ -296,15 +367,29 @@ followcall (const struct borrower *o, uint64_t *set, const stmt_t *s,
             || (!f && !isstore (o->m->places.at[indexof (v)].type)))
             continue;
 
-        uint64_t row[w], got[w];
+        uint64_t row[w], got[w], self = UINT64_C (1) << to;
 
         memset (row, 0, sizeof row);
         memset (got, 0, sizeof got);
-        passed (o, set, s, from, got);
         loansof (o, set, indexof (v), false, row);
+
+        passed (o, set, s,
+                (uint64_t[]){ from[0] & ~self, f ? from[1] & ~self : 0 }, got);
 
         if (isany (o, got))
             spread (o, set, row, got);
+
+        /* `keepsitself` has looked at references.  */
+        memset (got, 0, sizeof got);
+
+        if (from[0] & self
+            && T (o->m->places.at[indexof (v)].type)->kind != t_ref)
+            unite (got, row, w);
+
+        if (from[1] & self)
+            behind (o, set, row, got);
+
+        within (o, set, got, from[0] & self);
     }
 
     passed (o, set, s, f ? f->lends : all, new);
@@ -658,6 +743,36 @@ staysput (const struct borrower *o, const uint64_t *set, uint32_t n)
     }
 }
 
+/* Return whether a parameter has a reference to itself.  */
+static uint32_t
+keepsitself (const struct borrower *o, const uint64_t *set)
+{
+    for (uint32_t i = 1; i <= o->nparams; i++)
+    {
+        const typeinfo_t *t = T (o->m->locals.at[i].type);
+
+        if (o->memory[i] && t->kind == t_ref && keepsown (t->of)
+            && has (heldby (set, o, o->memory[i] - 1), whole (i)))
+            return i;
+    }
+
+    return 0;
+}
+
+/* Return whether S writes through a pointer, which nobody follows.  */
+static bool
+istrusted (const mir_t *m, const stmt_t *s)
+{
+    const uint32_t *list = m->lists.at + s->list;
+
+    for (uint32_t i = 0; s->kind == s_call && i < list[0]; i++)
+        if (hasplace (list[i + 1])
+            && T (m->places.at[indexof (list[i + 1])].type)->kind == t_ptr)
+            return true;
+
+    return s->dst && isbehind (m, s->dst, 0, false);
+}
+
 /* Follow the loans through the block N.  */
 static void
 loansthrough (void *data, uint32_t n, uint64_t *set)
@@ -736,7 +851,18 @@ check (struct borrower *o, inst_t inst)
             struct checking c = { o, set, after + (size_t)j * hw, 0, 0 };
 
             checkloans (&c, b->stmts.at + j);
+
+            bool isbefore = keepsitself (o, set);
+
             followloans (o, set, b->stmts.at + j, &loan);
+
+            uint32_t i = keepsitself (o, set);
+
+            /* Who has it could not move or change it any more, and does not
+               know.  */
+            if (i && !isbefore && !istrusted (m, b->stmts.at + j))
+                fail (b->stmts.at[j].pos,
+                      "this stores a reference to %s in itself", nameof (m, i));
         }
 
         done (after);
@@ -758,10 +884,6 @@ check (struct borrower *o, inst_t inst)
                 continue;
 
             sources (o, heldby (set, o, o->memory[i] - 1), from);
-
-            /* What it had before is no news.  */
-            from[0] &= ~(UINT64_C (1) << (i - 1));
-            from[1] &= ~(UINT64_C (1) << (i - 1));
 
             if (from[0] || from[1])
                 merge (&stores, i - 1, from);

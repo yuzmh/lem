@@ -240,10 +240,20 @@ needsmut (uint32_t place, uint32_t pos)
     if (g->indexed.n && !ismutable (place))
         changeable (place, pos);
 
-    if (ismutable (place))
-        return;
-
+    bool isgood = ismutable (place);
     const place_t *p = M->places.at + place;
+
+    if (isgood)
+    {
+        for (uint32_t i = 0; i < g->watched.n; i++)
+            if (M->places.at[g->watched.at[i]].local == p->local
+                && overlap (M, g->watched.at[i], place))
+                fail (pos, "the condition of an arm cannot change what `match` "
+                           "looks at");
+
+        return;
+    }
+
     sym_t name = M->locals.at[p->local].name;
 
     fail (pos, "this cannot change, because `%s` is not %s",

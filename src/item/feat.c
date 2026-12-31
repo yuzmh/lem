@@ -277,6 +277,12 @@ checkattrs (list_t attrs, node_t n)
                                 : "`%s` has no arguments",
                   name);
 
+        /* Only the first of these would count.  */
+        if (known[i].most <= 3 || !strcmp (name, "target"))
+            each (y, attrs)
+                if (y != a && i_y < i_a && N (y)->a == x->a)
+                    fail (x->pos, "there already is a `%s`", name);
+
         /* These are texts.  */
         if (!strcmp (name, "name") || !strcmp (name, "section")
             || !strcmp (name, "deprecated"))

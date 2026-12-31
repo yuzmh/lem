@@ -19,6 +19,7 @@ cmake --workflow --preset release
 | `python3 test/fuzz.py build/lem compare 2000`   | compares the results of random programs                    |
 | `cmake --build build -t format`                 | formats the code; `check-format` only looks                |
 | `cmake --build build -t bench`                  | measures against clang and rustc                           |
+| `cmake --build build -t fast`                   | builds a faster `lem` in `build/fast`, from its own runs   |
 | `mkdocs serve`                                  | shows the documentation; `doc/req.txt` lists what it needs |
 
 ## Where things are

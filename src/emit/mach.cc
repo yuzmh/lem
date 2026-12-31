@@ -176,8 +176,7 @@ newmachine ()
                                  : CodeGenOptLevel::None));
 
     if (tm->createDataLayout ().getPointerSize () != target.word)
-        die ("addresses of `%s` have another size",
-             cpu.triple.str ().c_str ());
+        die ("addresses of `%s` have another size", cpu.triple.str ().c_str ());
 
     return tm;
 }

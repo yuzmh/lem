@@ -14,7 +14,7 @@ function(build profile)
 endfunction()
 
 build(make)
-file(GLOB files "${FROM}/test/run/*.em" "${FROM}/test/bad/*.em")
+file(GLOB files "${FROM}/test/run/*.em")
 file(MAKE_DIRECTORY "${TO}/work")
 
 foreach(file ${files})

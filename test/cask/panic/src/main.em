@@ -14,8 +14,29 @@ fn at(all: &[u8], i: usize) -> u8 {
     all[i]
 }
 
+trait Less {
+    fn less(&self, n: u32) -> u32;
+}
+
+struct Three {}
+
+impl Less for Three {
+    #[pre(n >= 3)]
+    fn less(&self, n: u32) -> u32 {
+        n - 3
+    }
+}
+
+#[inline(never)]
+fn through(l: &dyn Less, n: u32) -> u32 {
+    l.less(n)
+}
+
 fn main() {
     print!("before");
+    #[when(object)]
+    print!(through(&Three {}, 1));
+
     #[when(seven)]
     at(&[1, 2], 7);
 

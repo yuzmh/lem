@@ -73,6 +73,7 @@ finish (void)
     g = old->before;
     vecdrop (&old->vars);
     vecdrop (&old->loops);
+    vecdrop (&old->watched);
     vecdrop (&old->owned);
     vecdrop (&old->scopes);
     vecdrop (&old->indexed);

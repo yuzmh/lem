@@ -1006,18 +1006,13 @@ iscertain (node_t n, type_t t)
 static void
 whether (const tree_t *y, uint32_t place, bool ismoved, uint32_t no)
 {
-    uint32_t yes = addblock (M), held = 0;
-
-    if (ismoved)
-        held = keep (refto (again (place), false, y->pos), y->pos);
+    uint32_t yes = addblock (M);
 
     bindto (y->a, again (place), false, ismoved ? m_alias : m_take);
+    push (&g->watched, place);
     cond (y->b, yes, no);
+    g->watched.n--;
     g->cur = yes;
-
-    /* This use keeps the condition from changing what the arm takes.  */
-    if (ismoved)
-        keep (loadfrom (placeof (held), y->pos), y->pos);
 }
 
 /* Move the value in PLACE, a T, to the arm Y, which takes it apart.  */
@@ -1072,12 +1067,7 @@ match (node_t n, type_t want)
         bool ismoved = ismoving (y->a, of);
 
         if (y->b)
-        {
             whether (y, p, ismoved, next);
-
-            /* A condition may change the value.  */
-            tag = 0;
-        }
         else
         {
             if (!ismoved)

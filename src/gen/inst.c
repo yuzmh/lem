@@ -460,6 +460,15 @@ checkimpl (decl_t d)
         fail (pos_ (D (d)->node), "`%s` has %u parameters in the trait `%s`",
               textof (D (d)->name), countof (N (want)->c), declpath (trait));
 
+    node_t cap = attrof (D (d)->attrs, "unsafe");
+    node_t given = attrof (N (want)->attrs, "unsafe");
+
+    /* Who only knows the trait has to know what is unsafe.  */
+    if (cap && featset (cap) & ~(given ? featset (given) : 0))
+        fail (pos_ (D (d)->node),
+              "`%s` is not unsafe like this in the trait `%s`",
+              textof (D (d)->name), declpath (trait));
+
     if (D (d)->nhead || D (d)->ismany || attrof (D (trait)->attrs, "open")
         || (D (d)->kind == n_fn && countof (N (D (d)->node)->b)))
         return;
@@ -601,6 +610,10 @@ checkdecl (decl_t d)
     case n_fn:
         if (i->impl)
             checkimpl (d);
+        else if (countof (N (i->node)->c)
+                 && N (itemof (N (i->node)->c, 0))->a == symof ("self"))
+            fail (pos_ (itemof (N (i->node)->c, 0)),
+                  "only functions in an `impl` or a trait have `self`");
 
         if (i->isnative)
         {

@@ -71,7 +71,7 @@ mod trait_unsafe_call {
     struct Z {}
     impl B for Z {
         #[unsafe(mem)]
-        fn b(&self, x: *const u32) -> u32 {
+        fn b(&self, x: *const u32) -> u32 { //! `b` is not unsafe like this in the trait
             #[unsafe(mem)]
             *x
         }

@@ -95,6 +95,7 @@ struct type
     bool haslink;        /* It has a reference or a function in it.  */
     bool isown;          /* It has a function `drop` of its own.  */
     uint8_t borrows;     /* Of `borrowing`: 0 unknown, 1 no, 2 yes.  */
+    uint8_t keeps;       /* The same of `keepsown`.  */
     uint32_t align;
     uint64_t size;
     uint64_t value; /* The length of an array, or a value.  For a refinement,
@@ -234,6 +235,9 @@ void limitsof (type_t t, wide_t *low, wide_t *high);
 
 /* Return whether a T can have references in it, or behind pointers in it.  */
 bool borrowing (type_t t);
+
+/* Return whether a reference in a T can be one to a part of this T.  */
+bool keepsown (type_t t);
 
 /* Return the type below refinements, which `newbase` looks for.  */
 type_t newbase (type_t t);

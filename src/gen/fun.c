@@ -242,11 +242,14 @@ pointer (inst_t i)
                     t };
 }
 
-/* Return a function that calls I and first checks what I asks for.  */
-static inst_t
+inst_t
 guarded (inst_t i)
 {
     static map_t known;
+
+    if (!attrof (D (F (i)->decl)->attrs, "pre"))
+        return i;
+
     uint32_t *at = mapat (&known, i);
 
     if (!*at)
@@ -296,7 +299,7 @@ instfor (decl_t d, type_t self, list_t explicit_, list_t want, uint32_t pos)
 
     inst_t i = instof (d, self, list);
 
-    return attrof (D (d)->attrs, "pre") ? guarded (i) : i;
+    return guarded (i);
 }
 
 val_t

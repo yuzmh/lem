@@ -154,7 +154,7 @@ tableof (type_t t, type_t as)
                 struct fit f = { .d = d, .self = t };
 
                 beginfit (&f, 0, 0);
-                fn = instof (d, t, allknown (&f, N (x)->pos));
+                fn = guarded (instof (d, t, allknown (&f, N (x)->pos)));
                 F (fn)->istaken = true;
             }
 

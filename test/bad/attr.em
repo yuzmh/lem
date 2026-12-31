@@ -61,3 +61,37 @@ enum L {
 struct Aligned {
     x: u8,
 }
+
+mod twice {
+    #[inline]
+    #[inline(never)] //! there already is a `inline`
+    fn f() {}
+}
+
+mod selves {
+    fn f(self: u32) -> u32 { //! only functions in an `impl` or a trait have `self`
+        self
+    }
+}
+
+mod promised {
+    trait Sum {
+        #[pure]
+        fn sum(&self) -> u32;
+    }
+
+    struct A {
+        x: *mut u32,
+    }
+
+    impl Sum for A {
+        fn sum(&self) -> u32 { //! may change memory of others
+            #[unsafe(mem)]
+            {
+                *self.x = 1;
+            }
+
+            1
+        }
+    }
+}

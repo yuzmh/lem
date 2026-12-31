@@ -60,6 +60,7 @@ struct gen
     uint8_t why;
     vec (struct var) vars;
     vec (struct loop) loops;
+    nums_t watched;  /* What conditions of arms must not change.  */
     nums_t owned;    /* The locals of all scopes.  */
     nums_t scopes;   /* Pairs: where the locals and the names begin.  */
     struct fun *fun; /* The closure that this is, or NULL.  */
@@ -202,6 +203,10 @@ uint32_t namedby (uint32_t l);
 
 /* Return V so that nothing that runs later changes it.  */
 val_t hold (val_t v, uint32_t pos);
+
+/* Return a function that calls I and first checks what I asks for, or I if it
+   asks for nothing.  */
+inst_t guarded (inst_t i);
 
 /* Return whether N only reads, so that its order does not matter.  */
 bool isquiet (node_t n);
