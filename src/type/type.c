@@ -267,6 +267,12 @@ typedyn (decl_t trait, list_t args)
 }
 
 type_t
+typecall (type_t sign)
+{
+    return add ((typeinfo_t){ .kind = t_dyn, .of = sign });
+}
+
+type_t
 typegen (type_t of, uint32_t i, const char *name)
 {
     if (!i)
@@ -416,6 +422,9 @@ typetext (type_t number)
     case t_atomic:
         return print ("atomic<%s>", typetext (t->of));
     case t_dyn:
+        if (t->of)
+            return print ("dyn %s", typetext (t->of));
+
         return print (countof (t->args) ? "dyn %s<%s>" : "dyn %s",
                       declpath (t->decl),
                       listtext (t->args, countof (t->args)));

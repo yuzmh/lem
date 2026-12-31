@@ -40,15 +40,20 @@ tableof (emitter_t &e, uint32_t i)
     if (GlobalVariable *known = e.m.getGlobalVariable (name, true))
         return known;
 
+    Constant *none = ConstantPointerNull::get (e.b.getPtrTy ());
+    const typeinfo_t *of = layout (t->type);
     SmallVector<Constant *> all;
 
-    each (f, t->all)
-        all.push_back (f ? cast<Constant> (declare (e, f))
-                         : ConstantPointerNull::get (e.b.getPtrTy ()));
+    all.push_back (t->end ? cast<Constant> (declare (e, t->end)) : none);
+    all.push_back (e.b.getIntN (target.word * 8, of->size));
+    all.push_back (e.b.getIntN (target.word * 8, of->align));
 
-    auto *type = ArrayType::get (e.b.getPtrTy (), all.size ());
-    auto *g = new GlobalVariable (e.m, type, true, GlobalValue::PrivateLinkage,
-                                  ConstantArray::get (type, all), name);
+    each (f, t->all)
+        all.push_back (f ? cast<Constant> (declare (e, f)) : none);
+
+    Constant *init = ConstantStruct::getAnon (e.c, all);
+    auto *g = new GlobalVariable (e.m, init->getType (), true,
+                                  GlobalValue::PrivateLinkage, init, name);
 
     g->setUnnamedAddr (GlobalValue::UnnamedAddr::Global);
 

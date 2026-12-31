@@ -360,6 +360,27 @@ hint (node_t n, struct fit *f, node_t value)
     return of ? typeslice (of) : 0;
 }
 
+/* Set what the type WANT of the result N tells.  If this owns an object, the
+   function makes an owner of a value, which then becomes one.  */
+static void
+inferwant (struct fit *f, node_t n, type_t want)
+{
+    const typeinfo_t *x = T (baseof (want));
+    bool isowner = x->kind == t_struct && attrof (D (x->decl)->attrs, "dyn");
+    uint32_t known[countof (D (f->d)->generics) + 1];
+
+    memcpy (known, f->args, sizeof known);
+    infer (n, want, f->d, f->args);
+
+    for (uint32_t i = 0; isowner && i < countof (D (f->d)->generics); i++)
+        if (!known[i] && T (f->args[i])->kind == t_dyn)
+        {
+            f->wish = T (f->args[i])->of;
+            f->wishof = i;
+            f->args[i] = 0;
+        }
+}
+
 /* Compute COUNT values for the trees of types TYPES, and write them to TO.
    Numbers without a type wait for the others.  */
 static void
@@ -376,6 +397,17 @@ fitall (struct fit *f, const node_t *types_, const node_t *values,
             bool isitem;
             node_t sign = signfor (types_[i], f, &isitem);
             bool isfun = sign && isfunction (values[i]);
+
+            /* What an object is made of has the types that this calls.  */
+            if (!t && !to[i].t && !sign && f->wish && isfunction (values[i])
+                && N (types_[i])->kind == n_name
+                && nameat (D (f->d)->generics, N (types_[i])->a)
+                       == (int)f->wishof)
+            {
+                to[i] = function (values[i], T (f->wish)->args, true);
+                infer (types_[i], to[i].t, f->d, f->args);
+                continue;
+            }
 
             if (late ? to[i].t != 0 : !t && (isfun || isopen (values[i])))
                 continue;
@@ -894,7 +926,7 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
     beginfit (&f, explicit_, pos);
 
     if (itemof (x->d, 0))
-        infer (itemof (x->d, 0), want, d, f.args);
+        inferwant (&f, itemof (x->d, 0), want);
 
     for (uint32_t i = first; i < count; i++)
     {
@@ -1105,6 +1137,58 @@ native (sym_t name, node_t path, list_t args, uint32_t pos)
         needscap (bit (i_mem), "bytes as a text without a check", pos);
 
         return moved (castto (v, typeref (ty_str, false), pos));
+    }
+
+    bool issize = !strcmp (text, "size_of_val");
+
+    if ((issize || !strcmp (text, "align_of_val")) && countof (args) == 1)
+    {
+        uint32_t p = place (itemof (args, 0));
+
+        if (T (placetype (p))->kind != t_ref)
+            fail (pos, "`%s` needs a reference", text);
+
+        p = deref (p);
+
+        type_t t = placetype (p);
+        const typeinfo_t *x = layout (t);
+
+        if (x->kind == t_dyn)
+            return tableword (p, issize ? 1 : 2, pos);
+
+        if (issize && isunsized (x->kind))
+        {
+            val_t size = number (ty_usize,
+                                 x->kind == t_str ? 1 : layout (x->of)->size);
+
+            return operate (o_mulw, lengthof (p, pos), size, ty_usize, pos);
+        }
+
+        return number (ty_usize, issize             ? x->size
+                                 : x->kind == t_str ? 1
+                                                    : x->align);
+    }
+
+    if (!strcmp (text, "drop_at") && countof (args) == 1)
+    {
+        val_t at = expr (itemof (args, 0), 0);
+
+        needscap (bit (i_mem), "ending a value behind a pointer", pos);
+
+        if (T (at.t)->kind != t_ptr || !T (at.t)->ismut)
+            fail (pos, "a pointer that can write is expected");
+
+        type_t of = T (at.t)->of;
+
+        if (T (of)->kind == t_slice)
+            fail (pos, "this ends one value, and no slice");
+
+        if (T (of)->kind == t_dyn)
+            dropobject (at, pos);
+        else if (layout (of)->isdrop)
+            put (s_drop, pos)->place = deref (placeof (keep (at, pos)));
+
+        return (val_t){ 0, ty_unit };
     }
 
     if (!strcmp (text, "tag") && countof (args) == 1 && !countof (types_))

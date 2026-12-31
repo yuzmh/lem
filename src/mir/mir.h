@@ -426,6 +426,8 @@ struct inst
     uint32_t maker; /* Of a generator, or 0.  */
     uint8_t part;   /* Which of its functions this is.  */
     inst_t calls;   /* It only checks what this function asks for.  */
+    type_t object;  /* It calls the function in the T that its first parameter
+                       points to.  */
     bool isextern;
     uint8_t inlining;
     bool isnamed;  /* Its name is for the linker, and as in C.  */
@@ -505,7 +507,12 @@ struct table
     type_t type;
     type_t as;  /* The type dyn Trait.  */
     list_t all; /* Functions, or 0 for those that no object has.  */
+    inst_t end; /* What drops a value of the type, or 0.  */
 };
+
+/* What a table has before its functions: that for the end, the size and the
+   alignment.  */
+#define tablehead 3
 
 typedef struct table table_t;
 

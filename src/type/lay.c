@@ -691,6 +691,7 @@ layout (type_t number)
 
     case t_dyn:
         t->iscopy = false;
+        t->isdrop = true;
         t->hasatomic = true;
         break;
 

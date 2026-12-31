@@ -1,8 +1,9 @@
-// One value in memory of its own.
+// One value in memory of its own. A `Box<T>` can become a `Box<dyn Trait>`.
 
 use core::ptr;
 use heap::inside;
 
+#[dyn]
 pub struct Box<T> {
     at: *mut T,
 }
@@ -49,14 +50,19 @@ impl DerefMut for Box<T> {
 impl Drop for Box<T> {
     fn drop(&mut self) {
         // Nothing is left behind `into`.
-        if ptr::is_null(self.at) {
+        let at = self.at as *mut u8;
+
+        if ptr::is_null(at) {
             return;
         }
 
         #[unsafe(mem)]
         {
-            ptr::drop_all(self.at, 1);
-            heap::give(self.at, 1);
+            let size = size_of_val(&*self.at);
+            let align = align_of_val(&*self.at);
+
+            drop_at(self.at);
+            heap::give_bytes(at, size, align);
         }
     }
 }

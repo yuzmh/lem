@@ -576,9 +576,19 @@ resolve (node_t n, const env_t *e)
         break;
     }
 
+    case n_some:
+        fail (x->pos, "`impl` is only for the result of a function");
+
     case n_dyn:
     {
         sym_t rest;
+
+        if (N (x->a)->kind == n_sign)
+        {
+            t = typecall (resolve (x->a, e));
+            break;
+        }
+
         decl_t d = pathof (x->a, e, &rest, NULL);
 
         if (!d || rest || D (d)->kind != n_trait)

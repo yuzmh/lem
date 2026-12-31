@@ -162,6 +162,7 @@ static const struct
     { "derive", w_type, 1, 99 },
     { "disable", w_scope, 1, 99 },
     { "drop", w_other, 0, 0 },
+    { "dyn", w_struct, 0, 0 },
     { "enable", w_scope, 1, 99 },
     { "expose", w_fn | w_static, 0, 0 },
     { "forbid", w_scope, 1, 99 },

@@ -421,6 +421,9 @@ value (node_t n, type_t want)
     {
         type_t t = baseof (want);
 
+        if (T (t)->kind == t_dyn && T (t)->of)
+            t = T (t)->of;
+
         return closure (n, T (t)->kind == t_fn ? T (t)->args : 0, pos);
     }
 
@@ -442,7 +445,8 @@ value (node_t n, type_t want)
     {
         type_t of = want && T (want)->kind == t_ref ? T (want)->of : 0;
 
-        if (of && T (of)->kind == t_dyn)
+        if (of && T (of)->kind == t_dyn
+            && (N (x->a)->kind != n_closure || !T (of)->of))
             of = 0;
 
         if (!x->op)
@@ -456,7 +460,7 @@ value (node_t n, type_t want)
         uint8_t kind = N (x->a)->kind;
         bool isnew = kind == n_array || kind == n_repeat || kind == n_int
                      || kind == n_float || kind == n_tuple || kind == n_new
-                     || kind == n_call || kind == n_macro;
+                     || kind == n_call || kind == n_macro || kind == n_closure;
 
         /* A variant, such as `None`, needs to know its enum.  */
         if (kind == n_name && of && T (baseof (of))->kind == t_enum
@@ -588,6 +592,7 @@ value (node_t n, type_t want)
     {
         type_t t = M->locals.at[0].type;
 
+        g->returned = x->a;
         leavewith (x->a ? expr (x->a, t) : (val_t){ 0, ty_unit }, pos);
 
         return (val_t){ 0, ty_never };

@@ -333,9 +333,7 @@ readattrs (bool isinner)
     return since (start);
 }
 
-/* Return the bounds here, with `+` between them.  FIRST is one that is read
-   already, or 0.  */
-static list_t
+list_t
 readbounds (node_t first)
 {
     uint32_t start = p.stack.n;

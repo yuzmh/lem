@@ -68,6 +68,14 @@ keytable (lemkey_t *k, uint32_t i)
         if (f)
             keyhead (k, f);
     }
+
+    const typeinfo_t *t = layout (tables.at[i].type);
+
+    keynum (k, t->size);
+    keynum (k, t->align);
+
+    if (tables.at[i].end)
+        keyhead (k, tables.at[i].end);
 }
 
 /* Add the T at AT to K, with all that it leads to.  */

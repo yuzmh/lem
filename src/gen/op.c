@@ -110,6 +110,10 @@ coerce (val_t v, type_t want, uint32_t pos)
     if (to->kind == t_fn && tofn (&v, want, pos))
         return v;
 
+    if (from->kind == t_struct && from->decl == to->decl
+        && toowner (&v, want, pos))
+        return v;
+
     if (from->kind == t_gen && to->kind == t_gen)
         fail (pos,
               "each generator has a type of its own; write `<G: %s>` and "
@@ -560,7 +564,11 @@ cast (node_t n)
             else if (a->kind == t_ref && T (of)->kind == t_str)
                 of = ty_u8;
 
-            good = isthin || v.t == ty_usize
+            /* The bytes of an object, or of a slice.  */
+            if (a->kind == t_ptr && isfat (v.t))
+                good = b->of == ty_u8;
+
+            good = good || isthin || v.t == ty_usize
                    || (a->kind == t_ref && (a->ismut || !b->ismut)
                        && (of == b->of || a->of == b->of));
         }

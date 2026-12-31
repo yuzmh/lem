@@ -673,7 +673,12 @@ onefn (decl_t d, node_t n)
         know (N (p)->a, N (p)->mark, (struct seen){ N (p)->b, d });
     }
 
-    type (itemof (x->d, 0));
+    /* What `impl Trait` stands for is only known with the body.  */
+    node_t result = itemof (x->d, 0);
+
+    if (result && N (result)->kind != n_some)
+        type (result);
+
     visit (itemof (x->d, 1));
 }
 

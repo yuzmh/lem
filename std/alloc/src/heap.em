@@ -141,7 +141,14 @@ pub fn resize<T>(at: *mut T, old: usize, new: usize) -> *mut T {
 // Gives back what `get` or `resize` returned for `n` values.
 #[unsafe(mem)]
 pub fn give<T>(at: *mut T, n: usize) {
-    if n * size_of::<T>() != 0 {
-        GLOBAL.free(at as *mut u8, n * size_of::<T>(), align_of::<T>());
+    #[unsafe(mem)]
+    give_bytes(at as *mut u8, n * size_of::<T>(), align_of::<T>());
+}
+
+// The same for `size` bytes.
+#[unsafe(mem)]
+pub fn give_bytes(at: *mut u8, size: usize, align: usize) {
+    if size != 0 {
+        GLOBAL.free(at, size, align);
     }
 }

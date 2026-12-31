@@ -94,7 +94,18 @@ instof (decl_t d, type_t self, list_t args)
     uint32_t *at = mapat (&known, key | 1);
 
     if (*at)
+    {
+        /* What the result is follows from the body, which is in work.  */
+        if (!F (*at)->result && F (*at)->state == st_bad)
+            leave ();
+
+        if (!F (*at)->result)
+            fail (N (D (d)->node)->pos,
+                  "the result of `%s` depends on itself; write its type",
+                  textof (D (d)->name));
+
         return *at;
+    }
 
     inst_t i = *at = insts.n++;
     instinfo_t *f = F (i);
@@ -125,8 +136,16 @@ instof (decl_t d, type_t self, list_t args)
     f->self = e.self;
     f->args = args;
     f->params = listof (params, n);
-    f->result = itemof (x->d, 0) ? resolve (itemof (x->d, 0), &e) : ty_unit;
-    if (T (f->result)->kind != t_gen)
+
+    node_t result = itemof (x->d, 0);
+    bool issome = result && N (result)->kind == n_some;
+
+    if (issome && (!itemof (x->d, 1) || attrof (D (d)->attrs, "post")))
+        fail (x->pos, "`impl` as a result needs a body, and no `post`");
+
+    f->result = issome ? 0 : result ? resolve (result, &e) : ty_unit;
+
+    if (!issome && T (f->result)->kind != t_gen)
         layout (f->result);
 
     f->isextern = D (d)->isextern;
@@ -189,6 +208,9 @@ instof (decl_t d, type_t self, list_t args)
 
     if (T (f->result)->kind == t_gen && !T (f->result)->value)
         generator (i);
+
+    if (issome)
+        ensure (i, st_owned);
 
     return i;
 }
@@ -396,6 +418,17 @@ valueof (decl_t d)
     return i->blob;
 }
 
+node_t
+intrait (decl_t d)
+{
+    if (D (d)->trait)
+        each (x, N (D (D (d)->trait)->node)->c)
+            if (N (x)->a == D (d)->name)
+                return x;
+
+    return 0;
+}
+
 /* Check the signature that an impl gives for each function of its trait.  */
 static void
 checkimpl (decl_t d)
@@ -405,11 +438,7 @@ checkimpl (decl_t d)
     if (!trait)
         return;
 
-    node_t want = 0;
-
-    each (x, N (D (trait)->node)->c)
-        if (N (x)->a == D (d)->name)
-            want = x;
+    node_t want = intrait (d);
 
     if (!want)
         fail (pos_ (D (d)->node), "the trait `%s` has no function `%s`",
@@ -460,9 +489,30 @@ checkimpl (decl_t d)
             good &= resolve (N (x)->b, &mine)
                     == resolve (N (itemof (b->c, i_x))->b, &other);
 
+    if (good && itemof (b->d, 0) && N (itemof (b->d, 0))->kind == n_some)
+    {
+        /* Any type that fits.  That of another `impl` is only known with its
+           body.  */
+        if (N (itemof (a->d, 0))->kind == n_some)
+            return;
+
+        type_t t = resolve (itemof (a->d, 0), &mine);
+
+        each (y, N (itemof (b->d, 0))->a)
+        {
+            const char *why = misfit (t, y, &other);
+
+            if (why)
+                fail (a->pos, "%s", why);
+        }
+
+        return;
+    }
+
     if (good && itemof (a->d, 0))
-        good = resolve (itemof (a->d, 0), &mine)
-               == resolve (itemof (b->d, 0), &other);
+        good = N (itemof (a->d, 0))->kind != n_some
+               && resolve (itemof (a->d, 0), &mine)
+                      == resolve (itemof (b->d, 0), &other);
 
     if (!good)
         fail (a->pos, "`%s` has other types than in the trait `%s`",

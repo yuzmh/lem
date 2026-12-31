@@ -307,15 +307,18 @@ choose (node_t n, type_t want)
     {
         /* The names of the condition are only for what it let pass.  */
         uint32_t from = g->scopes.at[g->scopes.n - 1], n_ = g->vars.n - from;
-        struct var hidden[n_ + 1];
-
-        memcpy (hidden, g->vars.at + from, n_ * sizeof *hidden);
+        sym_t hidden[n_ + 1];
 
         for (uint32_t i = 0; i < n_; i++)
+        {
+            hidden[i] = g->vars.at[from + i].name;
             g->vars.at[from + i].name = 0;
+        }
 
         meet (expr (x->c, t), &l, &t, pos_ (x->c), pos_ (x->c));
-        memcpy (g->vars.at + from, hidden, n_ * sizeof *hidden);
+
+        for (uint32_t i = 0; i < n_; i++)
+            g->vars.at[from + i].name = hidden[i];
     }
 
     jump (end);

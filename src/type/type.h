@@ -63,7 +63,7 @@ enum kind
     t_array,
     t_slice,
     t_str,
-    t_dyn, /* Any type with the trait DECL<ARGS>.  */
+    t_dyn, /* Any type with the trait DECL<ARGS>, or like the function OF.  */
     t_tuple,
     t_atomic,  /* An OF that several threads change.  */
     t_gen,     /* What function VALUE makes, which gives an OF.  */
@@ -202,6 +202,9 @@ type_t typeatomic (type_t of, uint32_t pos);
 type_t typegen (type_t of, uint32_t i, const char *name);
 type_t typefn (list_t sign);
 type_t typedyn (decl_t trait, list_t args);
+
+/* Return the type of all that can be called like the type SIGN, a fn(...).  */
+type_t typecall (type_t sign);
 type_t typenamed (uint8_t kind, decl_t d, list_t args);
 
 /* Return a new type for closure number I.  With ISKNOWN, NAME says all of it.

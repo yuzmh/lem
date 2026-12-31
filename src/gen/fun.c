@@ -28,6 +28,7 @@ struct taken
 {
     uint32_t outer, local;
     uint8_t how;
+    bool isown; /* The closure leaves the function, and takes it along.  */
 };
 
 struct fun
@@ -40,13 +41,110 @@ struct fun
     uint32_t local;         /* What it becomes there.  */
     uint32_t nvars, hidden; /* The names that it sees.  */
     uint32_t granted;
-    uint8_t how; /* The largest of its variables.  */
+    uint8_t how;    /* The largest of its variables.  */
+    bool isleaving; /* The function returns it.  */
     vec (struct taken) all;
 };
 
 static vec (struct fun *) funs;
 
 #define U(t) (funs.at[T (baseof (t))->value])
+
+/* Return whether the closure CLOSURE is in the value of N, which the function
+   in work returns.  What it takes ends with the function, so nobody misses it.
+ */
+static bool
+contains (node_t n, node_t closure, node_t body)
+{
+    if (n == closure)
+        return true;
+
+    if (!n)
+        return false;
+
+    const tree_t *x = N (n);
+    list_t parts = 0;
+
+    switch (x->kind)
+    {
+    case n_block:
+        return contains (x->b, closure, n);
+
+    case n_with:
+        return contains (x->b, closure, body);
+
+    case n_if:
+        return contains (x->b, closure, body) || contains (x->c, closure, body);
+
+    case n_match:
+        each (a, x->b)
+            if (contains (N (a)->c, closure, body))
+                return true;
+
+        return false;
+
+    case n_init:
+        return contains (x->b, closure, body);
+
+    case n_name:
+        /* A variable of the same block that has it.  */
+        each (s, body ? N (body)->a : 0)
+            if (N (s)->kind == n_let && N (N (s)->a)->kind == n_bind
+                && N (N (s)->a)->a == x->a && contains (N (s)->c, closure, 0))
+                return true;
+
+        return false;
+
+    case n_call:
+    case n_new:
+        parts = x->b;
+        break;
+
+    case n_tuple:
+    case n_array:
+        parts = x->a;
+        break;
+    }
+
+    each (y, parts)
+        if (contains (y, closure, body))
+            return true;
+
+    return false;
+}
+
+/* Return whether a T can own a closure.  */
+static bool
+isowner (type_t t)
+{
+    const typeinfo_t *x = T (baseof (t));
+
+    if (x->kind == t_dyn)
+        return x->of;
+
+    if (x->kind != t_ref && x->kind != t_fn)
+        each (a, x->args)
+            if (isowner (a))
+                return true;
+
+    return x->kind == t_array && isowner (x->of);
+}
+
+/* Return whether the closure N is a part of what the function in work
+   returns.  */
+static bool
+leaves (node_t n)
+{
+    decl_t d = F (g->inst)->decl;
+    type_t t = M->locals.at[0].type;
+
+    /* Without a type, it is `impl Trait` until the first value is there.  */
+    if (!d || D (d)->kind != n_fn || (F (g->inst)->result && !isowner (t)))
+        return false;
+
+    return contains (itemof (N (D (d)->node)->d, 1), n, 0)
+           || (g->returned && contains (g->returned, n, 0));
+}
 
 /* Return a new closure for the tree N, or for the function I.  */
 static struct fun *
@@ -64,6 +162,7 @@ newfun (node_t n, inst_t i)
     f->nvars = g->vars.n;
     f->hidden = g->hidden;
     f->granted = g->granted;
+    f->isleaving = n && !g->fun && leaves (n);
     f->type = typefun (symof (name), funs.n, i != 0);
     push (&funs, f);
 
@@ -93,6 +192,9 @@ list_t
 signof (type_t t)
 {
     t = baseof (t);
+
+    if (T (t)->kind == t_dyn && T (t)->of)
+        t = T (t)->of;
 
     if (T (t)->kind == t_fn)
         return T (t)->args;
@@ -249,7 +351,7 @@ outername (node_t n)
     uint32_t to = addlocal (M, l.type, l.name, l.pos);
 
     M->locals.at[to].ismut = l.ismut || l.islate;
-    push (&f->all, (struct taken){ outer, to, by_copy });
+    push (&f->all, (struct taken){ outer, to, by_copy, false });
 
     return to;
 }
@@ -323,15 +425,20 @@ findtaken (struct fun *f, mir_t *m)
     }
 
     for (uint32_t i = 0; i < f->all.n; i++)
+    {
+        f->all.at[i].isown = f->isleaving && f->all.at[i].how != by_copy;
+
         if (f->all.at[i].how > f->how)
             f->how = f->all.at[i].how;
+    }
 }
 
 /* Return the type of the part of a closure for X, a variable of type T.  */
 static type_t
 takentype (const struct taken *x, type_t t)
 {
-    return x->how == by_ref   ? typeref (t, false)
+    return x->isown           ? t
+           : x->how == by_ref ? typeref (t, false)
            : x->how == by_mut ? typeref (t, true)
                               : t;
 }
@@ -354,7 +461,9 @@ replace (struct fun *f, mir_t *m, uint32_t self)
             if (f->all.at[k].local == p.local)
                 x = f->all.at + k;
 
-        if (!x || (isonce && x->how != by_ref && x->how != by_mut))
+        bool isref = x && !x->isown && (x->how == by_ref || x->how == by_mut);
+
+        if (!x || (isonce && !isref))
             continue;
 
         uint32_t first = m->projs.n;
@@ -364,7 +473,7 @@ replace (struct fun *f, mir_t *m, uint32_t self)
 
         push (&m->projs, (proj_t){ p_field, k - 1 });
 
-        if (x->how == by_ref || x->how == by_mut)
+        if (isref)
             push (&m->projs, (proj_t){ p_deref, 0 });
 
         for (uint32_t s = 0; s < p.n; s++)
@@ -392,7 +501,7 @@ replace (struct fun *f, mir_t *m, uint32_t self)
     {
         const struct taken *x = f->all.at + k;
 
-        if (x->how == by_ref || x->how == by_mut)
+        if (!x->isown && (x->how == by_ref || x->how == by_mut))
             continue;
 
         type_t t = m->locals.at[x->local].type;
@@ -403,7 +512,7 @@ replace (struct fun *f, mir_t *m, uint32_t self)
         push (&begin, (stmt_t){ .kind = s_use,
                                 .pos = pos,
                                 .dst = addplace (m, x->local),
-                                .a = opnd (x->how == by_move ? v_move : v_copy,
+                                .a = opnd (layout (t)->iscopy ? v_copy : v_move,
                                            from) });
 
         for (uint32_t b = 1; b < m->blocks.n; b++)
@@ -557,7 +666,7 @@ finishfun (struct fun *f, const type_t *params, type_t result, uint32_t pos)
 
         v[k] = f->all.at[k].how == by_copy
                    ? (val_t){ opnd (v_copy, p), parts[k] }
-               : f->all.at[k].how == by_move
+               : f->all.at[k].how == by_move || f->all.at[k].isown
                    ? loadfrom (p, pos)
                    : refto (p, f->all.at[k].how == by_mut, pos);
     }
@@ -591,6 +700,25 @@ paramsof (list_t from, list_t want, const env_t *e, uint32_t *params,
     return isknown;
 }
 
+/* Return the types that `-> impl fn(A) -> B` of the function in work tells,
+   or 0.  */
+static list_t
+announced (void)
+{
+    const instinfo_t *f = F (g->inst);
+
+    if (f->result || !f->decl)
+        return 0;
+
+    node_t result = itemof (N (D (f->decl)->node)->d, 0);
+
+    each (b, N (result)->a)
+        if (N (b)->kind == n_sign)
+            return T (resolve (b, &g->env))->args;
+
+    return 0;
+}
+
 val_t
 closure (node_t n, list_t want, uint32_t pos)
 {
@@ -600,9 +728,12 @@ closure (node_t n, list_t want, uint32_t pos)
     if (g->mode)
         fail (pos, "a condition has no closures");
 
-    bool isknown = paramsof (x->a, want, &g->env, params, pos);
-
     struct fun *f = newfun (n, 0);
+
+    if (!want && f->isleaving)
+        want = announced ();
+
+    bool isknown = paramsof (x->a, want, &g->env, params, pos);
 
     f->local = temp (f->type, pos);
     f->block = addblock (M);
@@ -770,6 +901,19 @@ callvalue (uint32_t p, list_t args, uint32_t pos)
         p = deref (p);
 
     type_t t = baseof (placetype (p));
+
+    /* What an owner has in it.  */
+    while (T (t)->kind == t_struct)
+    {
+        uint32_t inner = through (p, pos);
+
+        if (!inner)
+            break;
+
+        p = derefall (inner);
+        t = baseof (placetype (p));
+    }
+
     uint32_t n = countof (args), types_[n + 1];
     val_t v[n + 2];
 
@@ -811,6 +955,31 @@ callvalue (uint32_t p, list_t args, uint32_t pos)
         if (T (t)->kind == t_fn)
             return indirect (opnd (v_copy, p), false, v, n, itemof (sign, n),
                              pos);
+
+        if (T (t)->kind == t_dyn)
+        {
+            /* The object comes first.  */
+            uint32_t all[n + 2];
+            val_t w[n + 1];
+
+            w[0] = refto (p, false, pos);
+            all[0] = w[0].t;
+
+            for (uint32_t i = 0; i < n; i++)
+            {
+                w[i + 1] = v[i];
+                all[i + 1] = types_[i];
+            }
+
+            all[n + 1] = itemof (sign, n);
+
+            type_t shape = typefn (listof (all, n + 2));
+
+            layout (shape);
+
+            return indirect (addbits (M, shape, 0), true, w, n + 1, all[n + 1],
+                             pos);
+        }
     }
 
     struct fun *f = U (t);
@@ -890,7 +1059,9 @@ isfordyn (node_t n)
             return false;
     }
 
-    return !hasself (itemof (x->d, 0));
+    node_t result = itemof (x->d, 0);
+
+    return !result || (N (result)->kind != n_some && !hasself (result));
 }
 
 /* A trait with its arguments, whose items an object has.  */
@@ -928,6 +1099,95 @@ addparts (parts_t *all, decl_t trait, list_t args)
     }
 }
 
+void
+callthrough (inst_t i)
+{
+    instinfo_t *f = F (i);
+    uint32_t n = countof (f->params), count = 0;
+    type_t t = f->object;
+    val_t v[n + 1];
+
+    begin (i, f->env, f->result);
+
+    each (p, f->params)
+        M->locals.at[addlocal (M, p, 0, 0)].isparam = true;
+
+    for (uint32_t k = 1; k < n; k++)
+        v[count++] = loadfrom (placeof (k + 1), 0);
+
+    if (T (t)->kind == t_fn)
+    {
+        opnd_t what = opnd (v_copy, deref (placeof (1)));
+
+        leavewith (indirect (what, false, v, count, f->result, 0), 0);
+
+        return;
+    }
+
+    /* A closure gets itself last, if there is something in it.  */
+    if (U (t)->all.n)
+        v[count++] = loadfrom (placeof (1), 0);
+
+    leavewith (callinst (U (t)->inst, v, count, 0), 0);
+}
+
+/* Return the function that calls a T, a closure or a function, which is behind
+   the first parameter, like SIGN.  */
+static inst_t
+throughof (type_t t, type_t sign)
+{
+    static map_t known;
+    uint32_t *at = mapat (&known, (uint64_t)t << 32 | sign);
+
+    if (*at)
+        return *at;
+
+    inst_t i = *at = insts.n++;
+    list_t parts = T (sign)->args;
+    uint32_t n = countof (parts), params[n];
+
+    params[0] = typeref (t, false);
+
+    for (uint32_t k = 1; k < n; k++)
+        params[k] = itemof (parts, k - 1);
+
+    *F (i) = (instinfo_t){
+        .name = print ("<%s as %s>", typetext (t), typetext (sign)),
+        .params = listof (params, n),
+        .result = itemof (parts, n - 1),
+        .env = g->env,
+        .object = t,
+        .istaken = true,
+    };
+
+    return i;
+}
+
+/* Return whether a T can be the object AS.  A closure without types gets those
+   of AS.  */
+static bool
+isobject (type_t t, type_t as, uint32_t pos)
+{
+    const typeinfo_t *x = T (as);
+
+    if (!x->of)
+        return implements (t, x->decl, x->args);
+
+    if (T (t)->kind == t_closure && !U (t)->inst)
+        settle (U (t), T (x->of)->args, pos);
+
+    if (!iscallable (t, x->of))
+        return false;
+
+    if (T (t)->kind == t_closure && U (t)->how >= by_mut)
+        fail (pos,
+              "this closure changes what it uses, or can only be called "
+              "once, so it is no `%s`",
+              typetext (as));
+
+    return true;
+}
+
 /* Return the table of the functions that T has for the object type AS.  */
 static uint32_t
 tableof (type_t t, type_t as)
@@ -942,7 +1202,10 @@ tableof (type_t t, type_t as)
     parts_t parts = { 0 };
     nums_t list = { 0 };
 
-    addparts (&parts, T (as)->decl, T (as)->args);
+    if (T (as)->of)
+        push (&list, throughof (t, T (as)->of));
+    else
+        addparts (&parts, T (as)->decl, T (as)->args);
 
     for (uint32_t k = 0; k < parts.n; k++)
         each (x, N (D (parts.at[k].trait)->node)->c)
@@ -963,35 +1226,148 @@ tableof (type_t t, type_t as)
             push (&list, fn);
         }
 
-    tables.at[i] = (table_t){ t, as, listof (list.at, list.n) };
+    inst_t end = layout (t)->isdrop ? glueof (t) : 0;
+
+    if (end)
+        F (end)->istaken = true;
+
+    tables.at[i] = (table_t){ t, as, listof (list.at, list.n), end };
     vecdrop (&list);
     vecdrop (&parts);
 
     return i;
 }
 
+/* Return the pointer or the reference V to a value as a WANT, one to an
+   object.  */
+static val_t
+withtable (val_t v, type_t want, uint32_t pos)
+{
+    type_t of = T (v.t)->of, as = T (want)->of;
+    constant_t c = { .type = ty_usize, .kind = c_table };
+
+    c.bits = c.a = tableof (of, as);
+    M->haslinks = true;
+
+    val_t parts[] = { v, { addconst (M, c), ty_usize } };
+
+    return make (want, 0, parts, 2, pos);
+}
+
 bool
 toobject (val_t *v, type_t want, uint32_t pos)
 {
-    const typeinfo_t *from = T (v->t), *to = T (want), *as = T (to->of);
+    type_t from = T (v->t)->of, as = T (want)->of;
 
-    if (as->kind != t_dyn || isfat (v->t))
+    if (T (as)->kind != t_dyn || isfat (v->t))
         return false;
 
-    if (!implements (from->of, as->decl, as->args))
-        fail (pos, "`%s` has no impl of the trait `%s`", typetext (from->of),
-              typetext (to->of) + strlen ("dyn "));
+    if (!isobject (from, as, pos))
+        fail (pos,
+              T (as)->of ? "`%s` is no `%s`"
+                         : "`%s` has no impl of the trait `%s`",
+              typetext (from), typetext (as) + strlen ("dyn "));
 
-    constant_t c = { .type = ty_usize, .kind = c_table };
-
-    c.bits = c.a = tableof (from->of, to->of);
-    M->haslinks = true;
-
-    val_t parts[] = { *v, { addconst (M, c), ty_usize } };
-
-    *v = make (want, 0, parts, 2, pos);
+    *v = withtable (*v, want, pos);
 
     return true;
+}
+
+bool
+toowner (val_t *v, type_t want, uint32_t pos)
+{
+    const typeinfo_t *from = T (v->t), *to = T (want);
+    type_t of = 0, as = 0;
+
+    if (!attrof (D (from->decl)->attrs, "dyn"))
+        return false;
+
+    each (a, to->args)
+    {
+        type_t old = itemof (from->args, i_a);
+
+        if (a == old)
+            continue;
+
+        if (as || T (a)->kind != t_dyn || T (old)->kind == t_dyn)
+            return false;
+
+        of = old;
+        as = a;
+    }
+
+    if (!isobject (of, as, pos))
+        fail (pos,
+              T (as)->of ? "`%s` is no `%s`"
+                         : "`%s` has no impl of the trait `%s`",
+              typetext (of), typetext (as) + strlen ("dyn "));
+
+    /* The new one has all parts of the old one, which does not end.  */
+    uint32_t l = keep (*v, pos), n = countof (layout (want)->fields);
+    val_t parts[n + 1];
+
+    M->locals.at[l].isapart = true;
+
+    each (f, layout (want)->fields)
+    {
+        type_t old = itemof (layout (from - types.at)->fields, i_f);
+        uint32_t p = stepto (placeof (l), p_field, i_f, old);
+
+        parts[i_f] = isempty (old) ? (val_t){ 0, old } : loadfrom (p, pos);
+
+        if (f == old)
+            continue;
+
+        if (T (f)->kind != t_ptr || T (f)->of != as || T (old)->of != of)
+            fail (pos,
+                  "`%s` cannot own an object, as its field `%s` is no "
+                  "pointer to it",
+                  typetext (want), partname (want, -1, i_f));
+
+        parts[i_f] = withtable (parts[i_f], f, pos);
+    }
+
+    *v = make (want, 0, parts, n, pos);
+
+    return true;
+}
+
+val_t
+tableword (uint32_t p, uint32_t i, uint32_t pos)
+{
+    val_t at = castto (lengthof (p, pos), typeptr (ty_usize, false), pos);
+    val_t n = number (ty_usize, i);
+
+    at = give ((stmt_t){ .kind = s_offset, .a = at.o, .b = n.o }, at.t, pos);
+
+    uint32_t from
+        = deref (M->places.at[indexof (at.o)].n ? placeof (keep (at, pos))
+                                                : indexof (at.o));
+
+    return loadfrom (from, pos);
+}
+
+void
+dropobject (val_t at, uint32_t pos)
+{
+    uint32_t object = placeof (keep (at, pos));
+    uint32_t yes = addblock (M), end = addblock (M);
+    val_t f = { opnd (v_copy,
+                      placeof (keep (tableword (deref (object), 0, pos), pos))),
+                ty_usize };
+
+    branch (operate (o_ne, f, number (ty_usize, 0), ty_bool, pos), yes, end);
+    g->cur = yes;
+    at = castto ((val_t){ opnd (v_copy, object), at.t }, typeptr (ty_u8, true),
+                 pos);
+
+    uint32_t sign[] = { at.t, ty_unit };
+    type_t shape = typefn (listof (sign, 2));
+
+    layout (shape);
+    indirect (castto (f, shape, pos).o, false, &at, 1, ty_unit, pos);
+    jump (end);
+    g->cur = end;
 }
 
 val_t
@@ -1003,7 +1379,8 @@ callobject (uint32_t p, sym_t name, list_t args, uint32_t pos)
     struct part from = { 0 };
     node_t f = 0;
 
-    addparts (&parts, T (t)->decl, T (t)->args);
+    if (T (t)->decl)
+        addparts (&parts, T (t)->decl, T (t)->args);
 
     for (uint32_t i = 0; i < parts.n && !f; i++)
         each (x, N (D (parts.at[i].trait)->node)->c)

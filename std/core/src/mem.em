@@ -14,6 +14,17 @@ pub const fn size_of<T>() -> usize;
 #[native]
 pub const fn align_of<T>() -> usize;
 
+// The same for a value behind a reference, which can be an object, a slice or a text.
+#[native]
+pub const fn size_of_val<T>(x: &T) -> usize;
+
+#[native]
+pub const fn align_of_val<T>(x: &T) -> usize;
+
+// Ends the value at `at`, which can be an object. Needs `unsafe(mem)`.
+#[native]
+pub const fn drop_at<T>(at: *mut T);
+
 // A slice of `n` elements from a pointer to the first one. Needs `unsafe(mem)`.
 #[native]
 pub const fn slice_of<T>(at: *const T, n: usize) -> &[T];

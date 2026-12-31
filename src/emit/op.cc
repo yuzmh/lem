@@ -182,9 +182,14 @@ convert (emitter_t &e, const stmt_t *s)
                                                 : Intrinsic::fptoui_sat,
                                     { to, v->getType () }, { v });
 
+    /* The table of an object is a number only in the MIR.  */
+    if (v->getType ()->isPointerTy () && to->isPointerTy () && !isfat (from))
+        return v;
+
     if (a->kind == t_int || a->kind == t_bool)
-        return b->kind == t_ptr ? e.b.CreateIntToPtr (v, to)
-                                : e.b.CreateIntCast (v, to, a->issigned);
+        return b->kind == t_ptr || b->kind == t_fn
+                   ? e.b.CreateIntToPtr (v, to)
+                   : e.b.CreateIntCast (v, to, a->issigned);
 
     if (b->kind == t_int)
         return e.b.CreatePtrToInt (v, to);

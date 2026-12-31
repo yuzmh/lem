@@ -291,7 +291,7 @@ fill (const struct frame *f, const stmt_t *s, char *to)
     for (uint32_t i = 0; i < list[0]; i++)
         load_ (f, list[i + 1],
                to
-                   + (x->kind == t_ref      ? target.word * i
+                   + (isfat (t)             ? target.word * i
                       : x->kind == t_atomic ? 0
                       : x->kind == t_array  ? i * layout (x->of)->size
                                             : itemof (x->places, i)));
@@ -429,6 +429,10 @@ run (const struct frame *f, const stmt_t *s)
         break;
 
     case s_len:
+        if (T (T (baseof (opndtype (m, s->a)))->of)->kind == t_dyn)
+            fail (running.pos, "what is in an object is only known when the "
+                               "program runs");
+
         writeword (to, word (f, s->a, 1));
         break;
 

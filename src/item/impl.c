@@ -611,7 +611,8 @@ implements (type_t t, decl_t trait, list_t args)
                || mapget (&impls, both (trait, many_copy));
 
     if (T (t)->kind == t_dyn)
-        return inherits (T (t)->decl, T (t)->args, trait, args, t);
+        return T (t)->decl
+               && inherits (T (t)->decl, T (t)->args, trait, args, t);
 
     decl_t d = key ? mapget (&impls, both (trait, key)) : 0;
 

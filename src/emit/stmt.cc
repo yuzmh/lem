@@ -33,8 +33,9 @@ call (emitter_t &e, const stmt_t *s)
 
         if (s->op)
         {
-            /* The table is a list of functions.  */
-            uint64_t i = m->constants.at[indexof (s->a)].bits;
+            /* The functions are behind what all tables have.  */
+            uint64_t i
+                = m->constants.at[indexof (s->a)].bits + (uint64_t)tablehead;
             Value *table = half (e, operand (e, m->lists.at[s->list + 1]), 1);
             auto *v = e.b.CreateAlignedLoad (e.b.getPtrTy (),
                                              offset (e, table, i * target.word),
@@ -266,7 +267,7 @@ make (emitter_t &e, const stmt_t *s)
     type_t t = baseof (e.mir->places.at[s->dst].type);
     const typeinfo_t *x = layout (t);
 
-    if (x->kind == t_ref)
+    if (isfat (t))
     {
         write (e, s->dst, both (e, operand (e, list[1]), operand (e, list[2])));
 
@@ -490,8 +491,15 @@ statement (emitter_t &e, const stmt_t *s)
     }
 
     case s_len:
-        write (e, s->dst, half (e, operand (e, s->a), 1));
+    {
+        /* Of an object, it is the address of its table.  */
+        Value *n = half (e, operand (e, s->a), 1);
+
+        write (e, s->dst,
+               n->getType ()->isPointerTy () ? e.b.CreatePtrToInt (n, e.word)
+                                             : n);
         break;
+    }
 
     case s_make:
         make (e, s);

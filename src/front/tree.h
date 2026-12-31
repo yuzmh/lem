@@ -232,7 +232,8 @@ extern const char *const signs[];
     x (ptr, "n")        /* the type *const T, or *mut T if op is 1 */          \
     x (slice, "n")      /* the type [T] */                                     \
     x (sign, "l")       /* the type fn(A) -> B, with B at the end */           \
-    x (dyn, "n")        /* the type dyn Trait */                               \
+    x (dyn, "n")        /* the type dyn Trait, or dyn fn(A) -> B */            \
+    x (some, "l")       /* the type of a result with these bounds: impl A */   \
     x (attr, "sl")      /* name, arguments */                                  \
     x (param, "sn_m")   /* name, type; op is 1 for mut */                      \
     x (generic, "sln")  /* name, bounds, type of a value */                    \

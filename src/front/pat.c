@@ -77,12 +77,18 @@ readtype (void)
         break;
     }
 
+    case k_impl:
+        nexttoken ();
+        n = addnode (n_some, 0, pos, readbounds (0), 0, 0, 0);
+        break;
+
     case k_dollar:
     case k_name:
-        if (isword ("dyn") && p.next.kind == k_name)
+        if (isword ("dyn") && (p.next.kind == k_name || p.next.kind == k_fn))
         {
             nexttoken ();
-            n = addnode (n_dyn, 0, pos, readpath (true), 0, 0, 0);
+            n = p.now.kind == k_fn ? readtype () : readpath (true);
+            n = addnode (n_dyn, 0, pos, n, 0, 0, 0);
             break;
         }
 

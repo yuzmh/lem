@@ -82,6 +82,10 @@ bool isgiven (node_t n);
 
 node_t readtype (void);
 
+/* Return the bounds here, with `+` between them.  FIRST is one that is read
+   already, or 0.  */
+list_t readbounds (node_t first);
+
 /* Return `name: X`, or only `name`, up to the token END.  X is a value or a
    pattern.  OPEN gets whether the list ends with `..`.  */
 list_t inits (bool ispattern, bool *open);

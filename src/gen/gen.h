@@ -64,6 +64,7 @@ struct gen
     nums_t scopes;   /* Pairs: where the locals and the names begin.  */
     struct fun *fun; /* The closure that this is, or NULL.  */
     uint32_t nfuns;  /* The closures in it so far.  */
+    node_t returned; /* The value of the `return` in work, or 0.  */
     bool haswaiting; /* It had one without types.  */
     vec (struct indexed) indexed; /* The calls of `index` so far.  */
     decl_t called;                /* The last function that it called.  */
@@ -96,6 +97,8 @@ struct fit
     decl_t d; /* Whose names in <> are looked for.  */
     type_t self;
     uint32_t args[mostnames];
+    type_t wish; /* The object that the result is for is called like this, */
+    uint32_t wishof; /* and this one of the names is what is in it.  */
 };
 
 /* Begin the function I, whose result is a T.  */
@@ -258,6 +261,22 @@ bool toobject (val_t *v, type_t want, uint32_t pos);
 
 /* Return the local for the name N outside of this closure, or 0.  */
 uint32_t outername (node_t n);
+
+/* Make the owner V of a value a WANT, the same owner of an object, or return
+   false if it cannot be one.  */
+bool toowner (val_t *v, type_t want, uint32_t pos);
+
+/* Return word I of the table of the object in PLACE.  */
+val_t tableword (uint32_t place, uint32_t i, uint32_t pos);
+
+/* Return the item of the trait that D, in an impl, stands for, or 0.  */
+node_t intrait (decl_t d);
+
+/* End the object that the pointer AT leads to, as its table says.  */
+void dropobject (val_t at, uint32_t pos);
+
+/* Make the function I, which an object calls for something that is called.  */
+void callthrough (inst_t i);
 
 /* Call the value in PLACE, or the function NAME of the object in it.  */
 val_t callvalue (uint32_t p, list_t args, uint32_t pos);

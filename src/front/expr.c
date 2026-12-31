@@ -232,7 +232,7 @@ istype (void)
         is = p.next.kind == k_const || p.next.kind == k_mut;
     else if (p.now.kind == k_fn)
         is = true;
-    else if (isword ("dyn") && p.next.kind == k_name)
+    else if (isword ("dyn") && (p.next.kind == k_name || p.next.kind == k_fn))
         is = true;
     else if (p.now.kind == k_left || p.now.kind == k_open)
     {

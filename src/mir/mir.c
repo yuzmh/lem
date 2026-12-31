@@ -198,6 +198,9 @@ tablecallees (uint32_t i, nums_t *list)
         if (f)
             push (list, f);
     }
+
+    if (tables.at[i].end)
+        push (list, tables.at[i].end);
 }
 
 /* Add the functions in the T at AT to LIST.  */
