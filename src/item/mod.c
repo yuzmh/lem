@@ -750,8 +750,6 @@ additem (decl_t mod, node_t n)
 
             bool isstatic = N (f)->kind == n_static;
 
-            
-
             if (isstatic ? N (f)->c : N (f)->b || itemof (N (f)->d, 1))
                 fail (N (f)->pos, isstatic
                                       ? "a static of another language has its "

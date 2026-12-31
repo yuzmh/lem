@@ -269,8 +269,8 @@ makecopies (emitter_t &e)
     /* `memcpy` and `bcmp` are other names of what does a little more.  */
     auto rename = [&] (const char *name, Function *f)
     {
-        GlobalAlias::create (f->getValueType (), 0, GlobalValue::WeakAnyLinkage,
-                             name, f, &e.m)
+        GlobalAlias::create (f->getValueType (), f->getAddressSpace (),
+                             GlobalValue::WeakAnyLinkage, name, f, &e.m)
             ->setVisibility (GlobalValue::HiddenVisibility);
     };
 
