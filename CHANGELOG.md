@@ -19,6 +19,7 @@ This will be version 0.2.0.
   takes all that `for` can go through.
 - Patterns for lists, as `[first, .., last]` and `[x, rest @ ..]`, names for a whole value, as
   `n @ 1..5`, ranges without an end, and names in patterns with `|`.
+- Patterns as parameters: `fn area(Size { w, h }: Size)`.
 - `let ... else`, and `let` in conditions with `&&`.
 - Labels for loops and blocks: `'a: loop`, `break 'a x`, `continue 'a`.
 - `Point { x: 1, ..p }`, items in functions, and a `main` that returns a `Result`.
@@ -77,6 +78,12 @@ This will be version 0.2.0.
 - `run` and `test` use no passes of LLVM.
 - The fields of a struct are in the order with the least padding, unless it has `#[repr(c)]`.
 - A result that nobody uses ends with its statement, and not with the block.
+
+**Fixed**
+
+- What is borrowed through a `&mut &mut T` could change behind the first reference.
+- The names of an `if let` could be read in its `else`, where they have no value.
+- A loop can go along a list with `&mut`, as in `at = &mut **next`.
 
 ## 0.1.0
 

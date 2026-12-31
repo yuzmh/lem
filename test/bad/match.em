@@ -132,3 +132,7 @@ fn again() {
         continue 'a; //! only a loop can go on
     }
 }
+
+fn parameter(Some(x): Option<u32>) -> u32 { //! this pattern does not cover all values
+    x
+}

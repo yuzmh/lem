@@ -109,16 +109,16 @@ behind (const struct borrower *o, const uint64_t *set, const uint64_t *row,
         }
 }
 
-/* Add the loans of what is in PLACE to TO.  LESS references of its way count as
-   a part of the value.  */
+/* Add the loans of what is in PLACE to TO, or with ISREF those of a new
+   reference to it.  */
 static void
 loansof (const struct borrower *o, const uint64_t *set, uint32_t place,
-         uint32_t less, uint64_t *to)
+         bool isref, uint64_t *to)
 {
     const mir_t *m = o->m;
     const place_t *p = m->places.at + place;
     const uint64_t *row = rowof (o, set, place);
-    uint32_t w = o->lwidth, steps = 0;
+    uint32_t w = o->lwidth, steps = 0, first = 0;
     type_t t = m->locals.at[p->local].type;
     uint64_t now[w], next[w];
 
@@ -127,7 +127,16 @@ loansof (const struct borrower *o, const uint64_t *set, uint32_t place,
         proj_t x = m->projs.at[p->first + i];
         const typeinfo_t *y = T (baseof (t));
 
-        steps += x.kind == p_deref && y->kind == t_ref;
+        if (x.kind == p_deref && y->kind == t_ref)
+        {
+            /* A new reference also borrows from each &mut on the way, but
+               behind a shared one, only this counts.  */
+            if (!y->ismut)
+                first = steps;
+
+            steps++;
+        }
+
         t = steptype (t, x);
     }
 
@@ -139,8 +148,11 @@ loansof (const struct borrower *o, const uint64_t *set, uint32_t place,
 
     memcpy (now, row, sizeof now);
 
-    for (; steps > less; steps--)
+    for (uint32_t i = 0; i + isref < steps; i++)
     {
+        if (isref && i >= first)
+            unite (to, now, w);
+
         memset (next, 0, sizeof next);
         behind (o, set, now, next);
 
@@ -168,7 +180,7 @@ gather (mir_t *m, opnd_t *o, void *data)
     struct gathering *x = data;
 
     if (hasplace (*o) && borrowing (m->places.at[indexof (*o)].type))
-        loansof (x->o, x->set, indexof (*o), 0, x->to);
+        loansof (x->o, x->set, indexof (*o), false, x->to);
 }
 
 /* Return what F does with loans.  One that calls itself, or that nobody knows,
@@ -264,7 +276,7 @@ passed (const struct borrower *o, const uint64_t *set, const stmt_t *s,
         uint64_t row[w];
 
         memset (row, 0, sizeof row);
-        loansof (o, set, indexof (v), 0, row);
+        loansof (o, set, indexof (v), false, row);
 
         if (isall)
             unite (to, row, w);
@@ -308,7 +320,7 @@ followcall (const struct borrower *o, uint64_t *set, const stmt_t *s,
         memset (row, 0, sizeof row);
         memset (got, 0, sizeof got);
         passed (o, set, s, from, got);
-        loansof (o, set, indexof (v), 0, row);
+        loansof (o, set, indexof (v), false, row);
 
         if (isany (o, got))
             spread (o, set, row, got);
@@ -352,7 +364,7 @@ followloans (const struct borrower *o, uint64_t *set, stmt_t *s, uint32_t *next)
 
     if (s->kind == s_ref)
     {
-        loansof (o, set, s->place, 1, new);
+        loansof (o, set, s->place, true, new);
 
         if (loan)
             put1 (new, loan);
@@ -379,6 +391,13 @@ followloans (const struct borrower *o, uint64_t *set, stmt_t *s, uint32_t *next)
 
     for (uint32_t i = 0; row && i < w; i++)
         row[i] = p->n ? row[i] | new[i] : new[i];
+
+    /* What was behind the old reference has no name here any more.  Whoever
+       borrows it also has the loans that this reference had.  */
+    for (uint32_t i = p->n ? 0 : o->lent[p->local]; i; i = o->loans.at[i].next)
+        if (isbehind (m, o->loans.at[i].place, 0, true))
+            for (uint32_t k = 0; k < o->nholders; k++)
+                cut (heldby (set, o, k), i);
 }
 
 /* Liveness.  */

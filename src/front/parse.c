@@ -471,6 +471,25 @@ selfparam (void)
     return addnode (n_param, !isref && ismut, pos, s, t, 0, 0);
 }
 
+/* Return a parameter whose place takes the pattern here.  The function gets a
+   `let` for this pattern in front of its body, which is added to LETS.  */
+static node_t
+patternparam (nums_t *lets)
+{
+    uint32_t pos = p.now.pos;
+    node_t pattern = readpattern ();
+    sym_t s = symof (print ("{%u}", lets->n));
+
+    expect (k_colon, "`:`");
+
+    node_t t = readtype ();
+
+    push (lets, addnode (n_let, 0, pos, pattern, 0,
+                         addnode (n_name, 0, pos, s, 0, 0, 0), 0));
+
+    return addnode (n_param, 0, pos, s, t, 0, 0);
+}
+
 /* Return the function behind `fn` or `macro`.  */
 static node_t
 function (bool isconst, bool ismacro)
@@ -482,6 +501,7 @@ function (bool isconst, bool ismacro)
     expect (k_open, "`(`");
 
     bool isopen = false;
+    nums_t lets = { 0 };
 
     while (p.now.kind != k_close)
     {
@@ -495,7 +515,14 @@ function (bool isconst, bool ismacro)
         node_t n
             = p.stack.n == start && p.now.kind != k_dollar ? selfparam () : 0;
 
-        if (!n)
+        bool isname = p.now.kind == k_mut || p.now.kind == k_dollar
+                      || (p.now.kind == k_name && p.next.kind != k_path
+                          && p.next.kind != k_open && p.next.kind != k_begin
+                          && p.next.kind != k_at);
+
+        if (!n && !isname)
+            n = patternparam (&lets);
+        else if (!n)
         {
             uint32_t at = p.now.pos;
             bool ismut = accept (k_mut);
@@ -520,6 +547,14 @@ function (bool isconst, bool ismacro)
 
     if (!accept (k_semi))
         rest[1] = readblock ();
+
+    if (lets.n && !rest[1])
+        fail (pos, "a parameter with a pattern needs a body");
+
+    if (lets.n)
+        N (rest[1])->a = concat (listof (lets.at, lets.n), N (rest[1])->a);
+
+    vecdrop (&lets);
 
     node_t n = addnode (n_fn, isopen, pos, s, params, l, listof (rest, 3));
 

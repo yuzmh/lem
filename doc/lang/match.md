@@ -227,5 +227,18 @@ fn apart() {
 }
 ```
 
+A parameter of a function can be such a pattern, too:
+
+```rust
+fn area((w, h): (u32, u32)) -> u32 {
+    w * h
+}
+
+#[test]
+fn parameter() {
+    assert!(area((2, 3)) == 6);
+}
+```
+
 What `..` leaves out ends with the value. A type with `impl Drop` cannot be taken apart. An arm with
 a condition cannot move its value, as the condition may fail; borrow it, or test it in the arm.

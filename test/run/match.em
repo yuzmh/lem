@@ -262,3 +262,18 @@ fn texts() {
     assert!("one \
              two" == "one two");
 }
+
+struct Size {
+    w: u32,
+    h: u32,
+}
+
+fn area(Size { w, h }: Size, (a, b): (u32, u32), _: bool, [x, .., mut y]: [u32; 3]) -> u32 {
+    y += 1;
+    w * h + a * b + x + y
+}
+
+#[test]
+fn parameters() {
+    assert!(area(Size { w: 2, h: 3 }, (4, 5), true, [1, 9, 2]) == 30);
+}
