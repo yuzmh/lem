@@ -210,10 +210,17 @@ removeone (const char *path, const struct stat *info, int kind, struct FTW *f)
 bool
 removetree (const char *path, uint64_t *files, uint64_t *bytes)
 {
+    struct stat s;
+
     gonefiles = gonebytes = 0;
 
-    bool good = !nftw (path, removeone, 32, FTW_DEPTH | FTW_PHYS | FTW_MOUNT)
-                || errno == ENOENT;
+    if (lstat (path, &s))
+        return errno == ENOENT;
+
+    /* On macOS, `nftw` only takes folders.  */
+    bool good = S_ISDIR (s.st_mode) ? !nftw (path, removeone, 32,
+                                             FTW_DEPTH | FTW_PHYS | FTW_MOUNT)
+                                    : !removeone (path, &s, FTW_F, NULL);
 
     *files += gonefiles;
     *bytes += gonebytes;

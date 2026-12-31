@@ -95,7 +95,14 @@ fn hints() {
     assert!(sum(&[1, 2, 3]) == 6 && sum(&[]) == 1 && odd(9) == 4);
 }
 
+#[when(!apple)]
 #[name("lem_other"), weak, section(".text.lem")]
+fn named() -> u32 {
+    7
+}
+
+#[when(apple)]
+#[name("lem_other"), weak, section("__TEXT,__lem")]
 fn named() -> u32 {
     7
 }

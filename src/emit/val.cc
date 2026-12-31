@@ -155,15 +155,20 @@ repeat (emitter_t &e, GlobalVariable *g, const blob_t *x, uint64_t n)
     BasicBlock *from = b.GetInsertBlock ();
     BasicBlock *body = BasicBlock::Create (e.c, "", f);
     BasicBlock *end = BasicBlock::Create (e.c, "", f);
-    Comdat *only = e.m.getOrInsertComdat (g->getName ());
     APInt bits (n * 8, 0);
 
     for (uint64_t i = n; i-- > 0;)
         bits = (bits << (n > 1 ? 8 : 0))
                | APInt (n * 8, static_cast<const uint8_t *> (x->at)[i]);
 
-    g->setComdat (only);
-    f->setComdat (only);
+    /* Elsewhere it runs once for each part of the program that has it, which
+       gives the same bytes.  */
+    if (e.m.getTargetTriple ().supportsCOMDAT ())
+    {
+        g->setComdat (e.m.getOrInsertComdat (g->getName ()));
+        f->setComdat (g->getComdat ());
+    }
+
     f->setVisibility (GlobalValue::HiddenVisibility);
     f->setDoesNotThrow ();
     b.CreateBr (body);

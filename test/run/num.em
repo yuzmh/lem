@@ -62,10 +62,16 @@ fn half(x: f16) -> f16 {
     x / 2.0
 }
 
+// A compiler on a Mac with ARM cannot compute with f128: see doc/limits.md.
+#[when(!(apple && arch == "aarch64"))]
+#[test]
+fn wide_quotient() {
+    assert!((1.0f128 / 3.0) as f64 == 1.0 / 3.0);
+}
+
 #[test]
 fn widths() {
     assert!(half(3.0) == 1.5);
-    assert!((1.0f128 / 3.0) as f64 == 1.0 / 3.0);
     assert!(0.1f32 as f64 != 0.1);
     assert!(7.5 % 2.0 == 1.5);
     assert!(-(1.5) < 0.0);
@@ -78,8 +84,10 @@ fn widest() {
     assert!(1.0f80 / 3.0 != 0.333);
 }
 
+#[when(!(apple && arch == "aarch64"))]
 const THIRD: f128 = 1.0 / 3.0;
 
+#[when(!(apple && arch == "aarch64"))]
 #[test]
 fn constant() {
     let x: f128 = 3.0;

@@ -278,6 +278,10 @@ checkattrs (list_t attrs, node_t n)
                 if (N (y)->kind != n_text)
                     fail (N (y)->pos, "a text is expected");
 
+        if (name == name_section && target.format == f_macho
+            && !strchr (textof (N (itemof (x->b, 0))->a), ','))
+            fail (x->pos, "for this system, write `segment,section`");
+
         if (name == name_op && N (itemof (x->b, 0))->kind != n_name)
             fail (x->pos, "write the name of an operator, such as `add`");
 
