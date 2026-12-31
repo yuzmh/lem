@@ -1,57 +1,10 @@
 // The terminal, on a target with a library for C.
 
 use core::{fmt::Write, ptr};
+use sys::host;
 
 extern "C" {
     fn fflush(file: *mut u8) -> i32;
-}
-
-// Each system has its own names for the output and that for errors.
-#[when(!(os == "netbsd" || os == "openbsd" || os == "solaris" || os == "aix"))]
-extern "C" {
-    fn fwrite(from: *const u8, size: usize, n: usize, file: *mut u8) -> usize;
-
-    #[when(os == "windows")]
-    fn __acrt_iob_func(file: u32) -> *mut u8;
-
-    #[when(apple || os == "freebsd" || os == "dragonfly")]
-    #[name("__stdoutp")]
-    static stdout: *mut u8;
-
-    #[when(apple || os == "freebsd" || os == "dragonfly")]
-    #[name("__stderrp")]
-    static stderr: *mut u8;
-
-    #[when(!(apple || os == "windows" || os == "freebsd" || os == "dragonfly"))]
-    static stdout: *mut u8;
-
-    #[when(!(apple || os == "windows" || os == "freebsd" || os == "dragonfly"))]
-    static stderr: *mut u8;
-}
-
-#[when(os == "windows")]
-fn send(file: u32, text: &[u8]) {
-    #[unsafe(ffi)]
-    fwrite(text as *const u8, 1, text.len(), __acrt_iob_func(file));
-}
-
-#[when(!(os == "windows" || os == "netbsd" || os == "openbsd" || os == "solaris" || os == "aix"))]
-#[inline]
-fn send(file: u32, text: &[u8]) {
-    #[unsafe(ffi)]
-    fwrite(text as *const u8, 1, text.len(), if file == 1 { stdout } else { stderr });
-}
-
-// These only have macros of C for them.
-#[when(os == "netbsd" || os == "openbsd" || os == "solaris" || os == "aix")]
-extern "C" {
-    fn write(file: u32, from: *const u8, size: usize) -> isize;
-}
-
-#[when(os == "netbsd" || os == "openbsd" || os == "solaris" || os == "aix")]
-fn send(file: u32, text: &[u8]) {
-    #[unsafe(ffi)]
-    write(file, text as *const u8, text.len());
 }
 
 // A file of C: 1 is the output, which sends a line at a time to a terminal and larger parts
@@ -70,7 +23,7 @@ impl Out {
 impl Write for Out {
     #[inline]
     fn write(&mut self, text: &str) {
-        send(self.file, text.bytes());
+        host::send(self.file, text.bytes());
     }
 }
 

@@ -14,7 +14,6 @@ pub use windows as host;
 pub use wasi as host;
 
 extern "C" {
-    fn strerror(code: i32) -> *const u8;
     fn strlen(text: *const u8) -> usize;
 }
 
@@ -23,12 +22,12 @@ extern "C" {
 pub struct Error(i32);
 
 impl Error {
-    pub const MISSING: Error = Error(2);
+    pub const MISSING: Error = Error(host::MISSING);
     // A signal came between, so the same can be tried again.
-    pub const AGAIN: Error = Error(4);
-    pub const DENIED: Error = Error(13);
-    pub const EXISTS: Error = Error(17);
-    pub const INVALID: Error = Error(22);
+    pub const AGAIN: Error = Error(host::AGAIN);
+    pub const DENIED: Error = Error(host::DENIED);
+    pub const EXISTS: Error = Error(host::EXISTS);
+    pub const INVALID: Error = Error(host::INVALID);
 
     pub const fn new(code: i32) -> Self {
         Self(code)
@@ -47,9 +46,41 @@ impl Error {
 
 impl Debug for Error {
     fn debug<W: Write>(&self, to: &mut W) {
-        #[unsafe(mem, ffi)]
-        to.write(&*copied(strerror(self.0)));
+        to.write(&*host::message(self.0));
     }
+}
+
+// What a path leads to. `Other` is a device, a pipe or a socket.
+#[derive(Clone, Copy, Equal, Debug)]
+pub enum Kind {
+    File,
+    Folder,
+    Link,
+    Other,
+}
+
+// What the system knows of a file or a folder. Times are nanoseconds since 1970.
+#[derive(Clone, Copy)]
+pub struct Info {
+    pub size: u64,
+    pub modified: u64,
+    pub accessed: u64,
+    pub kind: Kind,
+    pub writable: bool,
+    // Only systems like Unix have these: the permissions, and where the file is.
+    mode: u32,
+    dev: u64,
+    ino: u64,
+}
+
+// What a file is opened for: to read, to write anew or behind what is there, or to make one that
+// was not there, which only its owner can read.
+#[derive(Clone, Copy, Equal)]
+pub enum How {
+    Read,
+    Create,
+    Append,
+    New,
 }
 
 // `text` with a zero behind it. One inside would hide the rest from C.

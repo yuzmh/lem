@@ -2,7 +2,7 @@
 [cask]
 name = std
 version = 0.1.0
-late = env file math net proc rand sys thread time
+late = dir env file math net path proc rand sys thread time
 
 [feat]
 enable = f16 f80 f128 float
