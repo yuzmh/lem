@@ -54,7 +54,7 @@ bitsof (val_t v, type_t to, uint32_t pos)
 static val_t
 extent (val_t v, bool issize, uint32_t pos)
 {
-    uint32_t p = deref (placeof (keep (v, pos)));
+    uint32_t p = deref (inplace (v, pos));
     const typeinfo_t *x = layout (placetype (p));
 
     if (x->kind == t_dyn)
@@ -91,7 +91,7 @@ device (bool isget, type_t t, const val_t *v, uint32_t pos)
 
     stmt_t s = { .kind = s_atomic,
                  .op = isget ? at_peek : at_poke,
-                 .place = deref (placeof (keep (v[0], pos))),
+                 .place = deref (inplace (v[0], pos)),
                  .a = isget ? 0 : v[1].o };
 
     if (isget)
@@ -119,13 +119,12 @@ atomicof (enum native q, type_t t, type_t result, const val_t *v, uint32_t pos)
 
     /* The value or both stand between the address and the order.  */
     int n = op == at_load || op == at_fence ? 0 : op == at_cas ? 2 : 1;
-    stmt_t s
-        = { .kind = s_atomic,
-            .op = op,
-            .place = op == at_fence ? 0 : deref (placeof (keep (v[0], pos))),
-            .a = n ? v[1].o : 0,
-            .b = n == 2 ? v[2].o : 0,
-            .list = operands (v + (op == at_fence ? 0 : n + 1), 1) };
+    stmt_t s = { .kind = s_atomic,
+                 .op = op,
+                 .place = op == at_fence ? 0 : deref (inplace (v[0], pos)),
+                 .a = n ? v[1].o : 0,
+                 .b = n == 2 ? v[2].o : 0,
+                 .list = operands (v + (op == at_fence ? 0 : n + 1), 1) };
 
     if (op != at_store && op != at_fence)
         return give (s, result, pos);
@@ -231,8 +230,8 @@ callnative (decl_t d, type_t of, type_t result, val_t *v, uint32_t pos)
         if (T (t)->kind != t_enum)
             fail (pos, "only an enum has a tag");
 
-        return castto (readtagof (deref (placeof (keep (v[0], pos))), t, pos),
-                       result, pos);
+        return castto (readtagof (deref (inplace (v[0], pos)), t, pos), result,
+                       pos);
 
     case q_bits:
         return bitsof (coerce (v[0], baseof (v[0].t), pos), result, pos);
@@ -260,7 +259,7 @@ callnative (decl_t d, type_t of, type_t result, val_t *v, uint32_t pos)
         if (T (of)->kind == t_dyn)
             dropobject (v[0], pos);
         else if (layout (of)->isdrop)
-            put (s_drop, pos)->place = deref (placeof (keep (v[0], pos)));
+            put (s_drop, pos)->place = deref (inplace (v[0], pos));
 
         return nothing;
 

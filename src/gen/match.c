@@ -379,7 +379,7 @@ test (node_t n, uint32_t place, uint32_t no)
         {
             type_t of = baseof (t);
             uint32_t tag = tagin (place, x->pos);
-            val_t is = { opnd (v_copy, placeof (tag)), tagof (of) };
+            val_t is = copyof (tag);
 
             if (countof (T (of)->fields) > 1)
                 only (isvariant (is, of, l.variant, x->pos), no, x->pos);
@@ -541,9 +541,9 @@ restof (uint32_t place, uint64_t first, uint64_t n, uint32_t pos)
 
     val_t all = give ((stmt_t){ .kind = s_fill, .op = 1 }, t, pos);
     struct count c = countfrom (0, n, pos);
-    val_t now = { opnd (v_copy, placeof (c.at)), ty_usize };
     uint32_t from = keep (
-        operate (o_add, now, number (ty_usize, first), ty_usize, pos), pos);
+        operate (o_add, copyof (c.at), number (ty_usize, first), ty_usize, pos),
+        pos);
 
     storeto (stepto (again (indexof (all.o)), p_index, c.at, of),
              taken (stepto (place, p_index, from, of)), pos);
@@ -739,15 +739,7 @@ takeapart (node_t n, uint32_t place, uint32_t pos)
 {
     bool ismoved = ismoving (n, placetype (place));
 
-    if (ismoved)
-    {
-        uint32_t l = keep (loadfrom (place, pos), pos);
-
-        M->locals.at[l].isapart = true;
-        place = placeof (l);
-    }
-
-    bindall (n, place, ismoved);
+    bindall (n, ismoved ? apart (place, pos) : place, ismoved);
 }
 
 /* Rows of patterns, for values of several types at once.  */

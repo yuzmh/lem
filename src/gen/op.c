@@ -65,7 +65,7 @@ coerce (val_t v, type_t want, uint32_t pos)
 
         refined (want, l, 1, pos);
 
-        return (val_t){ opnd (v_copy, placeof (l)), want };
+        return (val_t){ copyof (l).o, want };
     }
 
     if (from->kind == t_ref && to->kind == t_ref && (from->ismut || !to->ismut))
@@ -88,7 +88,7 @@ coerce (val_t v, type_t want, uint32_t pos)
         /* What is behind `*x` can stand for it.  */
         if (x->kind != t_ref && methodfor (baseof (from->of), r_deref))
         {
-            uint32_t p = through (deref (placeof (keep (v, pos))), pos);
+            uint32_t p = through (deref (inplace (v, pos)), pos);
 
             if (to->ismut)
                 needsmut (p, pos);
@@ -99,7 +99,7 @@ coerce (val_t v, type_t want, uint32_t pos)
         /* A reference to a reference can be read through both.  */
         if (x->kind == t_ref && !to->ismut)
         {
-            uint32_t p = deref (deref (placeof (keep (v, pos))));
+            uint32_t p = deref (deref (inplace (v, pos)));
 
             return coerce (refto (p, false, pos), want, pos);
         }
@@ -161,7 +161,7 @@ behindref (val_t v, uint32_t pos)
             || (T (of)->kind != t_ref && T (baseof (of))->kind > t_float))
             return v;
 
-        v = loadfrom (deref (placeof (keep (v, pos))), pos);
+        v = loadfrom (deref (inplace (v, pos)), pos);
     }
 }
 
@@ -188,8 +188,8 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
            && !isunsized (T (T (b.t)->of)->kind) && layout (T (a.t)->of)->iscopy
            && layout (T (b.t)->of)->iscopy)
     {
-        a = loadfrom (deref (placeof (keep (a, pos))), pos);
-        b = loadfrom (deref (placeof (keep (b, pos))), pos);
+        a = loadfrom (deref (inplace (a, pos)), pos);
+        b = loadfrom (deref (inplace (b, pos)), pos);
         a = coerce (a, baseof (a.t), pos);
         b = coerce (b, baseof (b.t), pos);
     }
@@ -235,7 +235,7 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
         val_t sides[2] = { a, b };
 
         for (int i = 0; i < 2; i++)
-            sides[i] = readtagof (placeof (keep (sides[i], pos)), a.t, pos);
+            sides[i] = readtagof (inplace (sides[i], pos), a.t, pos);
 
         return operate (op, sides[0], sides[1], ty_bool, pos);
     }
@@ -296,7 +296,7 @@ logic (node_t n)
     jump (end);
     g->cur = end;
 
-    return (val_t){ opnd (v_copy, placeof (l)), ty_bool };
+    return copyof (l);
 }
 
 void
@@ -393,9 +393,8 @@ overloaded (op_t op, uint32_t p, node_t right, type_t want, uint32_t pos)
     if (isorder)
     {
         /* The numbers of Less, Same and Greater are 0, 1 and 2.  */
-        val_t tag
-            = give ((stmt_t){ .kind = s_tag, .place = placeof (keep (v, pos)) },
-                    ty_u8, pos);
+        val_t tag = give ((stmt_t){ .kind = s_tag, .place = inplace (v, pos) },
+                          ty_u8, pos);
 
         return operate (op, tag, number (ty_u8, 1), ty_bool, pos);
     }
@@ -413,7 +412,12 @@ isplace (node_t n)
            || (kind == n_name && findname (n));
 }
 
-/* Return the value of the operator N.  */
+type_t
+rightof (op_t op, node_t n, type_t left)
+{
+    return (op == o_shl || op == o_shr) && !isopen (n) ? 0 : baseof (left);
+}
+
 val_t
 operator (node_t n, type_t want)
 {
@@ -435,7 +439,6 @@ operator (node_t n, type_t want)
     }
     else
     {
-        bool isshift = x->op == o_shl || x->op == o_shr;
         uint32_t p = 0;
 
         if (isplace (x->a))
@@ -447,7 +450,7 @@ operator (node_t n, type_t want)
             uint8_t kind = T (baseof (a.t))->kind;
 
             if (kind > t_float && kind != t_ptr && !isempty (a.t))
-                p = placeof (keep (a, x->pos));
+                p = inplace (a, x->pos);
         }
 
         if (p && placetype (p))
@@ -464,7 +467,7 @@ operator (node_t n, type_t want)
         if (!isquiet (x->b))
             a = hold (a, x->pos);
 
-        b = expr (x->b, isshift && !isopen (x->b) ? 0 : baseof (a.t));
+        b = expr (x->b, rightof ((op_t)x->op, x->b, a.t));
     }
 
     return binary ((op_t)x->op, a, b, x->pos);
@@ -504,8 +507,8 @@ negate (node_t n, type_t want)
 
     if (T (baseof (a.t))->kind > t_float)
     {
-        val_t v = overloaded ((op_t)x->op, placeof (keep (a, x->pos)), 0, want,
-                              x->pos);
+        val_t v
+            = overloaded ((op_t)x->op, inplace (a, x->pos), 0, want, x->pos);
 
         if (v.t)
             return v;
@@ -595,7 +598,7 @@ cast (node_t n)
                     fail (x->pos, "a variant of `%s` has values",
                           typetext (v.t));
 
-            v = readtagof (placeof (keep (v, x->pos)), v.t, x->pos);
+            v = readtagof (inplace (v, x->pos), v.t, x->pos);
             good = true;
         }
 

@@ -272,9 +272,8 @@ tableword (uint32_t p, uint32_t i, uint32_t pos)
 
     at = give ((stmt_t){ .kind = s_offset, .a = at.o, .b = n.o }, at.t, pos);
 
-    uint32_t from
-        = deref (M->places.at[indexof (at.o)].n ? placeof (keep (at, pos))
-                                                : indexof (at.o));
+    uint32_t from = deref (M->places.at[indexof (at.o)].n ? inplace (at, pos)
+                                                          : indexof (at.o));
 
     return loadfrom (from, pos);
 }
@@ -282,11 +281,11 @@ tableword (uint32_t p, uint32_t i, uint32_t pos)
 void
 dropobject (val_t at, uint32_t pos)
 {
-    uint32_t object = placeof (keep (at, pos));
+    uint32_t object = inplace (at, pos);
     uint32_t yes = addblock (M), end = addblock (M);
-    val_t f = { opnd (v_copy,
-                      placeof (keep (tableword (deref (object), 0, pos), pos))),
-                ty_usize };
+    val_t f
+        = { opnd (v_copy, inplace (tableword (deref (object), 0, pos), pos)),
+            ty_usize };
 
     branch (operate (o_ne, f, number (ty_usize, 0), ty_bool, pos), yes, end);
     g->cur = yes;

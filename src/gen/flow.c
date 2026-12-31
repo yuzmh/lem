@@ -4,7 +4,6 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "gen/gen.h"
-#include <stdlib.h>
 #include <string.h>
 
 /* Statements and blocks.  */
@@ -15,7 +14,7 @@ static void
 letelse (node_t n, type_t t)
 {
     const tree_t *x = N (n);
-    uint32_t p = t ? placeof (keep (exprto (x->c, t), x->pos)) : place (x->c);
+    uint32_t p = t ? inplace (exprto (x->c, t), x->pos) : place (x->c);
     uint32_t no = addblock (M);
 
     test (x->a, again (p), no);
@@ -529,23 +528,23 @@ count (node_t n, val_t low, val_t high, bool isupto, uint32_t list, bool ismut)
     M->locals.at[at].ismut = true;
 
     struct hints hints = openloop (x->d, head, next, end);
-    val_t now = { opnd (v_copy, placeof (at)), t };
 
-    branch (operate (isupto ? o_le : o_lt, now, high, ty_bool, pos), body, end);
+    branch (operate (isupto ? o_le : o_lt, copyof (at), high, ty_bool, pos),
+            body, end);
     g->cur = body;
     enter ();
+
+    val_t now = copyof (at);
 
     if (list)
     {
         /* The length is that of the loop, so there is nothing to check.  */
         uint32_t i = temp (t, pos), p = deref (placeof (list));
 
-        storeto (placeof (i), (val_t){ opnd (v_copy, placeof (at)), t }, pos);
+        storeto (placeof (i), now, pos);
         p = stepto (p, p_index, i, T (placetype (p))->of);
         now = refto (p, ismut, pos);
     }
-    else
-        now.o = opnd (v_copy, placeof (at));
 
     if (name->kind == n_bind)
     {
@@ -558,7 +557,7 @@ count (node_t n, val_t low, val_t high, bool isupto, uint32_t list, bool ismut)
         bindname (name->a, name->mark, l);
     }
     else if (iscertain (x->a, now.t))
-        bindall (x->a, placeof (keep (now, pos)), false);
+        bindall (x->a, inplace (now, pos), false);
     else
         fail (name->pos, "this pattern does not cover all values");
 
@@ -572,16 +571,13 @@ count (node_t n, val_t low, val_t high, bool isupto, uint32_t list, bool ismut)
         /* The last number may be the largest of its type.  */
         uint32_t more = addblock (M);
 
-        now.t = t;
-        now.o = opnd (v_copy, placeof (at));
-        branch (operate (o_lt, now, high, ty_bool, pos), more, end);
+        branch (operate (o_lt, copyof (at), high, ty_bool, pos), more, end);
         g->cur = more;
     }
 
-    now = (val_t){ opnd (v_copy, placeof (at)), t };
-
     /* This cannot overflow, as it is below HIGH.  */
-    storeto (placeof (at), operate (o_add, now, number (t, 1), t, pos), pos);
+    now = operate (o_add, copyof (at), number (t, 1), t, pos);
+    storeto (placeof (at), now, pos);
     repeat (head, hints);
     g->cur = end;
     g->loops.n--;
@@ -636,14 +632,9 @@ iterate (node_t n, uint32_t object, decl_t d)
 
     bool ismoved = ismoving (x->a, of);
 
-    if (ismoved)
-    {
-        l = keep (loadfrom (placeof (l), pos), pos);
-        M->locals.at[l].isapart = true;
-    }
+    uint32_t p = ismoved ? apart (placeof (l), pos) : placeof (l);
 
-    bindall (x->a,
-             stepto (stepto (placeof (l), p_variant, 0, parts), p_field, 0, of),
+    bindall (x->a, stepto (stepto (p, p_variant, 0, parts), p_field, 0, of),
              ismoved);
     exprto (x->c, ty_unit);
     quit (pos);
@@ -715,7 +706,7 @@ forloop (node_t n)
         if (ismut)
             needsmut (inner, pos);
 
-        p = placeof (keep (refto (inner, ismut, pos), pos));
+        p = inplace (refto (inner, ismut, pos), pos);
         t = baseof (placetype (p));
         kind = T (t)->kind == t_ref ? T (T (t)->of)->kind : 0;
     }
@@ -968,92 +959,21 @@ attempt (node_t n)
     return v;
 }
 
-/* Return the type of the place N, or 0 if it is not simple.  HAS gets whether a
-   function `index` is on the way to it.  */
-static type_t
-looksat (node_t n, bool *has)
+/* Return the place that the assignment N is for.  If a function `index` or
+   `deref` is called on the way to it, its one that can change borrows all of
+   its object.  So the new value has to come first: then this forgets the place,
+   sets VALUE to a name for the value, and makes the place again.  */
+static uint32_t
+placefor (const tree_t *x, node_t *value)
 {
-    const tree_t *x = N (n);
-    type_t t = 0;
-
-    if (x->kind == n_name)
-    {
-        uint32_t l = findname (n);
-
-        return l ? placetype (namedby (l)) : 0;
-    }
-
-    if (x->kind != n_field && x->kind != n_deref && x->kind != n_index)
-        return 0;
-
-    t = looksat (x->a, has);
-
-    if (!t)
-        return 0;
-
-    if (x->kind == n_deref)
-    {
-        uint8_t kind = T (baseof (t))->kind;
-
-        *has |= kind != t_ref && kind != t_ptr;
-
-        return *has ? 0 : T (baseof (t))->of;
-    }
-
-    while (T (baseof (t))->kind == t_ref)
-        t = T (baseof (t))->of;
-
-    const typeinfo_t *y = T (baseof (t));
-
-    if (x->kind == n_index)
-    {
-        *has |= y->kind != t_array && y->kind != t_slice;
-
-        return *has ? 0 : y->of;
-    }
-
-    if (y->kind == t_tuple)
-        return atoi (textof (x->b)) < (int)countof (y->args)
-                   ? itemof (y->args, atoi (textof (x->b)))
-                   : 0;
-
-    int i = y->kind == t_struct ? memberof (y->decl, x->b) : -1;
-
-    *has |= i < 0 && methodfor (baseof (t), r_deref);
-
-    return i < 0 ? 0 : itemof (layout (baseof (t))->fields, i);
-}
-
-/* Return the type of the place N if a function `index` or `deref` is called on
-   the way to it, or 0.  Nothing of this runs.  */
-static type_t
-callsindex (node_t n)
-{
-    bool has = false;
-
-    if (looksat (n, &has) && !has)
-        return 0;
-
-    if (!has)
-    {
-        for (node_t x = n; !has && x;)
-        {
-            uint8_t kind = N (x)->kind;
-
-            has = kind == n_index || kind == n_deref;
-            x = kind == n_field || kind == n_deref ? N (x)->a : 0;
-        }
-
-        if (!has)
-            return 0;
-    }
-
-    /* The place is made only for its type, and then all is as before.  */
     uint32_t block = g->cur, stmts = M->blocks.at[block].stmts.n;
     uint32_t owned = g->owned.n, vars = g->vars.n, before = g->indexed.n;
-    uint32_t blocks = M->blocks.n;
-    uint32_t to = place (n);
-    type_t t = g->indexed.n > before ? placetype (to) : 0;
+    uint32_t blocks = M->blocks.n, to = place (x->a);
+
+    if (g->indexed.n == before)
+        return to;
+
+    type_t t = placetype (to);
 
     M->blocks.at[block].stmts.n = stmts;
     M->blocks.at[block].end = 0;
@@ -1063,124 +983,104 @@ callsindex (node_t n)
     g->vars.n = vars;
     g->indexed.n = before;
 
-    return t;
+    bool isnumber = T (baseof (t))->kind <= t_float;
+    val_t v = x->op ? expr (x->b, isnumber ? baseof (t) : 0) : exprto (x->b, t);
+    sym_t name = symof ("new value");
+
+    bindname (name, 0, keep (v, x->pos));
+    *value = addnode (n_name, 0, pos_ (x->b), name, 0, 0, 0);
+    to = place (x->a);
+    needsmut (to, x->pos);
+
+    return to;
 }
 
 /* Assign.  */
 val_t
 set (node_t n)
 {
+    static const val_t done = { 0, ty_unit };
     const tree_t *x = N (n);
-    val_t v;
-    uint32_t to;
+    uint32_t pos = x->pos;
     uint8_t kind = N (x->a)->kind;
+    node_t value = x->b;
 
     if (kind != n_name && kind != n_field && kind != n_index && kind != n_deref
         && kind != n_with && kind != n_macro)
-        fail (x->pos, "there is no place here that a value can go to");
+        fail (pos, "there is no place here that a value can go to");
 
-    type_t of = callsindex (x->a);
-
-    if (of)
+    if (!x->op && iswild (x->a))
     {
-        /* The function `indexmut` borrows all of its object, so the new value
-           comes first.  */
-        bool isnumber = T (baseof (of))->kind <= t_float;
-        sym_t name = symof ("new value");
-        uint32_t l = keep (x->op ? expr (x->b, isnumber ? baseof (of) : 0)
-                                 : exprto (x->b, of),
-                           x->pos);
+        val_t v = expr (value, 0);
 
-        bindname (name, 0, l);
-        n = addnode (n_set, x->op, x->pos, x->a,
-                     addnode (n_name, 0, pos_ (x->b), name, 0, 0, 0), 0, 0);
-        x = N (n);
+        if (v.o && kindof (v.o) == v_move)
+            keep (v, pos);
+
+        return done;
     }
+
+    uint32_t to = placefor (x, &value);
+    type_t t = placetype (to);
+    val_t v;
 
     if (x->op)
     {
-        to = place (x->a);
-
-        if (of)
-            needsmut (to, x->pos);
-
-        type_t self = placetype (to);
-        decl_t d
-            = x->op > o_shr + 1 ? 0 : methodfor (self, r_assign + x->op - 1);
+        op_t op = (op_t)(x->op - 1);
+        decl_t d = op > o_shr ? 0 : methodfor (t, r_assign + op);
 
         if (d)
         {
-            needsmut (to, x->pos);
-            call (d, self, 0, to, listof (&x->b, 1), 0, x->pos);
+            needsmut (to, pos);
+            call (d, t, 0, to, listof (&value, 1), 0, pos);
 
-            return (val_t){ 0, ty_unit };
+            return done;
         }
 
-        val_t now = overloaded ((op_t)(x->op - 1), again (to), x->b, 0, x->pos);
+        v = overloaded (op, again (to), value, 0, pos);
 
         /* The function took the old value if it cannot be copied.  */
-        if (now.t)
+        if (v.t)
         {
-            now = coerce (now, placetype (to), x->pos);
-            needsmut (to, x->pos);
-            storeto (again (to), now, x->pos);
-            guard (to, false, x->pos);
+            v = coerce (v, t, pos);
+            needsmut (to, pos);
+            storeto (again (to), v, pos);
+            guard (to, false, pos);
 
-            return (val_t){ 0, ty_unit };
+            return done;
         }
 
-        now = loadfrom (again (to), x->pos);
+        v = loadfrom (again (to), pos);
 
-        if (!isquiet (x->b))
-            now = hold (now, x->pos);
+        if (!isquiet (value))
+            v = hold (v, pos);
 
-        bool isshift = x->op - 1 == o_shl || x->op - 1 == o_shr;
-
-        v = binary ((op_t)(x->op - 1), now,
-                    expr (x->b, isshift && !isopen (x->b) ? 0 : baseof (now.t)),
-                    x->pos);
-        v = coerce (v, placetype (to), x->pos);
+        v = coerce (binary (op, v, expr (value, rightof (op, value, v.t)), pos),
+                    t, pos);
     }
-    else if (N (x->a)->kind == n_name && N (x->a)->a == name__)
+    else
     {
-        v = expr (x->b, 0);
-
-        if (v.o && kindof (v.o) == v_move)
-            keep (v, x->pos);
-
-        return (val_t){ 0, ty_unit };
-    }
-    else if (isquiet (x->a))
-    {
-        to = place (x->a);
-        v = exprto (x->b, placetype (to));
+        v = exprto (value, t);
 
         /* The first value tells the type of a name without one.  */
-        if (!placetype (to) && v.t != ty_never)
+        if (!t && v.t != ty_never)
         {
             M->locals.at[M->places.at[to].local].type = v.t;
             M->places.at[to].type = v.t;
         }
-    }
-    else
-    {
-        to = place (x->a);
 
-        if (of)
-            needsmut (to, x->pos);
-
-        v = hold (exprto (x->b, placetype (to)), x->pos);
+        if (!isquiet (x->a))
+            v = hold (v, pos);
     }
 
     /* The first value of a name that is not `mut` is checked in own.c.  */
     if (M->places.at[to].n || !M->locals.at[M->places.at[to].local].islate)
-        needsmut (to, x->pos);
+        needsmut (to, pos);
 
     if (placetype (to) && layout (placetype (to))->isdrop)
-        add ((stmt_t){ .kind = s_drop, .op = 1, .place = again (to) }, x->pos);
+        add ((stmt_t){ .kind = s_drop, .op = 1, .place = again (to) }, pos);
 
-    storeto (again (to), v, x->pos);
-    guard (to, false, x->pos);
+    storeto (again (to), v, pos);
+    guard (to, false, pos);
 
-    return (val_t){ 0, ty_unit };
+    return done;
 }

@@ -255,6 +255,10 @@ void ensurethat (val_t v, uint8_t why, opnd_t text, uint32_t pos);
    if no function does this.  RIGHT is 0 if OP only has one side.  */
 val_t overloaded (op_t op, uint32_t p, node_t right, type_t want, uint32_t pos);
 
+/* Return the best type for N, the right side of OP, whose left one is a LEFT,
+   or 0 if it can have another one.  */
+type_t rightof (op_t op, node_t n, type_t left);
+
 /* Return the value of the operator N.  */
 val_t operator(node_t n, type_t want);
 
@@ -489,8 +493,16 @@ val_t taken (uint32_t place);
 /* Set PLACE, which has no value that must be dropped.  */
 void storeto (uint32_t place, val_t v, uint32_t pos);
 
-/* Return a new local with V.  */
+/* Return a new local with V, and its place.  */
 uint32_t keep (val_t v, uint32_t pos);
+uint32_t inplace (val_t v, uint32_t pos);
+
+/* Return the value of the local L, which can be copied.  */
+val_t copyof (uint32_t l);
+
+/* Move the value in PLACE to a new one that is taken apart, so what is left of
+   it is dropped in parts, and return this place.  */
+uint32_t apart (uint32_t place, uint32_t pos);
 
 /* Return a reference to PLACE.  */
 val_t refto (uint32_t place, bool ismut, uint32_t pos);

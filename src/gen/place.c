@@ -462,7 +462,7 @@ place (node_t n)
         uint32_t p = 0;
         val_t v = with (n, 0, &p);
 
-        return p ? p : placeof (keep (v, x->pos));
+        return p ? p : inplace (v, x->pos);
     }
 
     case n_deref:
@@ -487,5 +487,5 @@ place (node_t n)
     }
     }
 
-    return placeof (keep (expr (n, 0), x->pos));
+    return inplace (expr (n, 0), x->pos);
 }

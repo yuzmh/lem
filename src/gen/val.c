@@ -228,7 +228,7 @@ give (stmt_t s, type_t t, uint32_t pos)
     s.dst = placeof (l);
     add (s, pos);
 
-    return (val_t){ opnd (v_copy, placeof (l)), t };
+    return copyof (l);
 }
 
 void
@@ -302,6 +302,28 @@ keep (val_t v, uint32_t pos)
     storeto (placeof (l), v, pos);
 
     return l;
+}
+
+uint32_t
+inplace (val_t v, uint32_t pos)
+{
+    return placeof (keep (v, pos));
+}
+
+val_t
+copyof (uint32_t l)
+{
+    return (val_t){ opnd (v_copy, placeof (l)), M->locals.at[l].type };
+}
+
+uint32_t
+apart (uint32_t place, uint32_t pos)
+{
+    uint32_t l = keep (loadfrom (place, pos), pos);
+
+    M->locals.at[l].isapart = true;
+
+    return placeof (l);
 }
 
 /* Return V so that nothing that runs later changes it.  */

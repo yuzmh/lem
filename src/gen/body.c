@@ -85,13 +85,12 @@ countfrom (uint64_t from, uint64_t to, uint32_t pos)
 {
     struct count c = { temp (ty_usize, pos), addblock (M), addblock (M) };
     uint32_t body = addblock (M);
-    val_t now = { opnd (v_copy, placeof (c.at)), ty_usize };
 
     storeto (placeof (c.at), number (ty_usize, from), pos);
     jump (c.head);
     g->cur = c.head;
-    branch (operate (o_lt, now, number (ty_usize, to), ty_bool, pos), body,
-            c.end);
+    branch (operate (o_lt, copyof (c.at), number (ty_usize, to), ty_bool, pos),
+            body, c.end);
     g->cur = body;
 
     return c;
@@ -100,10 +99,10 @@ countfrom (uint64_t from, uint64_t to, uint32_t pos)
 void
 countnext (struct count c, uint32_t pos)
 {
-    val_t now = { opnd (v_copy, placeof (c.at)), ty_usize };
+    val_t one = number (ty_usize, 1);
 
-    storeto (placeof (c.at),
-             operate (o_add, now, number (ty_usize, 1), ty_usize, pos), pos);
+    storeto (placeof (c.at), operate (o_add, copyof (c.at), one, ty_usize, pos),
+             pos);
     jump (c.head);
     g->cur = c.end;
 }

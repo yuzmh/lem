@@ -124,7 +124,7 @@ staticplace (decl_t d, uint32_t pos)
     if (D (d)->isextern)
         needsunsafe (d, "using", pos);
 
-    return deref (placeof (keep (staticof (d), pos)));
+    return deref (inplace (staticof (d), pos));
 }
 
 /* Return the argument in <> that the name N stands for, or NULL.  */
@@ -455,8 +455,7 @@ value (node_t n, type_t want)
             && !findname (x->a))
             isnew = !itemat (x->a, &g->env, n_static);
 
-        uint32_t p
-            = isnew ? placeof (keep (expr (x->a, of), pos)) : place (x->a);
+        uint32_t p = isnew ? inplace (expr (x->a, of), pos) : place (x->a);
 
         if (of && T (placetype (p))->isopen && T (of)->kind == t_int)
             settype (placetype (p), of);

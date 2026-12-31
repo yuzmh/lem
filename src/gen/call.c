@@ -47,13 +47,7 @@ fillup (decl_t d, uint32_t place, val_t *v, uint32_t pos)
               typetext (t));
 
     if (ismoved)
-    {
-        /* The rest of it ends here.  */
-        uint32_t l = keep (loadfrom (place, pos), pos);
-
-        M->locals.at[l].isapart = true;
-        place = placeof (l);
-    }
+        place = apart (place, pos);
 
     each (of, x->fields)
     {
@@ -694,7 +688,7 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
 
             val_t v = ownconst (f, t, pos);
 
-            return iscall ? callvalue (placeof (keep (v, pos)), list, pos) : v;
+            return iscall ? callvalue (inplace (v, pos), list, pos) : v;
         }
 
         if (!f || isnamed || D (f)->kind != n_fn)
@@ -716,7 +710,7 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
 
     if (iscall && !isnamed
         && (D (d)->kind == n_const || D (d)->kind == n_static))
-        return callvalue (placeof (keep (expr (path, 0), pos)), list, pos);
+        return callvalue (inplace (expr (path, 0), pos), list, pos);
 
     if (D (d)->native && !iscall)
         fail (x->pos, "a function of the compiler can only be called");
