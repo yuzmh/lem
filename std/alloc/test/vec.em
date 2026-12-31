@@ -164,7 +164,7 @@ fn large_alignments() {
 fn past_the_end() {
     let v = list!(1);
 
-    v[1];
+    v[core::mem::keep(1)];
 }
 
 #[test(panic)]

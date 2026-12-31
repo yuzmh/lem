@@ -35,19 +35,37 @@ struct fact
     uint32_t before[2]; /* The facts before it about A and B.  */
 };
 
+/* A place, and the expression of what is in it.  */
+struct held
+{
+    uint32_t place, is;
+};
+
+/* A part of a list.  */
+struct span
+{
+    uint32_t at, n;
+};
+
 struct prover
 {
     inst_t inst;
     mir_t *m;
     vec (struct shown) all;
     vec (struct fact) facts;
-    map_t known;          /* Expressions by hash.  */
-    nums_t of;            /* The expression of each local, or 0.  */
-    vec (stmt_t *) sets;  /* The statement that sets each value.  */
-    vec (stmt_t *) makes; /* For a reference to a new struct, its parts.  */
-    uint32_t dead;        /* The facts here contradict one another.  */
-    uint32_t steps;       /* What is left of the time for one condition.  */
-    bool isstrict;        /* No check may stay.  */
+    map_t known;              /* Expressions by hash.  */
+    nums_t of;                /* The expression of each local, or 0.  */
+    vec (stmt_t *) sets;      /* The statement that sets each value.  */
+    vec (stmt_t *) makes;     /* For a reference to a new struct, its parts.  */
+    vec (struct held) memory; /* What each block knew at its end.  */
+    struct span *ends;        /* Where that is.  */
+    struct span held;         /* The same for this block.  */
+    bool hasraw;              /* A reference became a pointer.  */
+    bool isnow;         /* What is looked at reads memory as it is here, */
+    const stmt_t *here; /* at this statement.  */
+    uint32_t dead;      /* The facts here contradict one another.  */
+    uint32_t steps;     /* What is left of the time for one condition.  */
+    bool isstrict;      /* No check may stay.  */
     bool isahead; /* What is looked at is from another turn of a loop, so the
                      facts here tell nothing about it.  */
 };
@@ -81,6 +99,16 @@ bool combine (op_t op, const wide_t a[2], const wide_t b[2], wide_t *low,
 
 /* Return the expression A op B of the type T.  */
 uint32_t binof (op_t op, uint32_t a, uint32_t b, type_t t, bool isexact);
+
+/* Begin with what memory holds where block B starts.  */
+void memstart (uint32_t b);
+
+/* Return where the expression of what is in PLACE here belongs, which is 0 if
+   it is not known yet, or NULL if there is no room for it.  */
+uint32_t *memof (uint32_t place);
+
+/* Note what S does to memory.  */
+void memafter (const stmt_t *s);
 
 /* Return the statement that sets the local L, or NULL.  */
 const stmt_t *setof (uint32_t l);

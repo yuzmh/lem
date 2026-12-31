@@ -229,6 +229,19 @@ makerof (const block_t *x, uint32_t i)
     return NULL;
 }
 
+/* Note in DATA if O reads memory.  */
+static void
+seememory (mir_t *m, opnd_t *o, void *data)
+{
+    if (kindof (*o) != v_copy && kindof (*o) != v_move)
+        return;
+
+    const place_t *p = m->places.at + indexof (*o);
+
+    if (p->n || !m->locals.at[p->local].isvalue)
+        *(bool *)data = true;
+}
+
 /* Walk the block B, and then all that it dominates.  */
 static void
 walk (uint32_t b, const uint32_t *child, const uint32_t *next)
@@ -244,10 +257,22 @@ walk (uint32_t b, const uint32_t *child, const uint32_t *next)
             learn (exprof (from->cond), from->to[0] == b);
     }
 
+    memstart (b);
+
     eachstmt (s, x)
     {
+        bool isreading = false;
+
+        v.isnow = true;
+        v.here = s;
+        eachopnd (v.m, s, seememory, &isreading);
+
         if (s->check == x_open || s->check == x_far)
             trycheck (s);
+
+        /* What is read from memory is only known here.  */
+        if (isreading && s->dst && setof (v.m->places.at[s->dst].local) == s)
+            localof (v.m->places.at[s->dst].local);
 
         /* What is known of a division is kept, so it may only depend on what
            holds here, and not on what holds where it is used first.  */
@@ -260,7 +285,16 @@ walk (uint32_t b, const uint32_t *child, const uint32_t *next)
             learn (exprof (s->a), true);
         else if (s->kind == s_bound)
             pushfact (o_lt, exprof (s->a), exprof (s->b));
+
+        memafter (s);
+        v.isnow = false;
     }
+
+    /* Others run until a generator goes on.  */
+    if (x->end == e_yield)
+        v.held.n = 0;
+
+    v.ends[b] = v.held;
 
     for (uint32_t c = child[b]; c; c = next[c])
         walk (c, child, next);
@@ -281,7 +315,9 @@ prove (inst_t i)
     v.m = m;
     v.inst = i;
     v.dead = 0;
-    v.isahead = false;
+    v.isahead = v.isnow = v.hasraw = false;
+    v.memory.n = 0;
+    v.ends = zeros (m->blocks.n, sizeof *v.ends);
     v.isstrict = d && attrof (D (d)->attrs, "no_panic");
     v.all.n = v.facts.n = v.of.n = v.sets.n = v.makes.n = 0;
     push (&v.all, (struct shown){ 0 });
@@ -314,6 +350,11 @@ prove (inst_t i)
             stmt_t *s = x->stmts.at + j;
 
             isneeded |= s->check == x_open || s->check == x_far;
+            v.hasraw |= s->kind == s_addr
+                        || (s->kind == s_cast
+                            && T (baseof (opndtype (m, s->a)))->kind == t_ref
+                            && T (baseof (m->places.at[s->dst].type))->kind
+                                   == t_ptr);
 
             if (s->dst && !m->places.at[s->dst].n)
             {
@@ -323,9 +364,16 @@ prove (inst_t i)
         }
     }
 
+    uint32_t nplaces = m->places.n, nprojs = m->projs.n;
+
     if (isneeded)
         walk (1, child, next);
 
+    /* Nobody else needs those that were only compared.  */
+    m->places.n = nplaces;
+    m->projs.n = nprojs;
+
     done (child);
+    done (v.ends);
     done (next);
 }

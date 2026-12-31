@@ -404,7 +404,14 @@ localof (uint32_t l)
     if (!v.of.at[l])
     {
         const stmt_t *s = setof (l);
+        bool before = v.isnow;
+
+        /* Another statement read memory as it was there.  */
+        v.isnow &= s == v.here;
+
         uint32_t e = s ? computed (s, l) : anyof (v.m->locals.at[l].type);
+
+        v.isnow = before;
 
         v.of.at[l] = e;
     }
@@ -415,7 +422,7 @@ localof (uint32_t l)
 /* Return the expression of what is in PLACE.  Nobody changes what is behind a
    shared reference, so equal places there have equal values.  */
 static uint32_t
-loaded (uint32_t place)
+constantly (uint32_t place)
 {
     place_t p = v.m->places.at[place];
     type_t t = v.m->locals.at[p.local].type;
@@ -427,8 +434,19 @@ loaded (uint32_t place)
     const stmt_t *made = v.makes.at[p.local];
 
     if (made && p.n == 2 && v.m->projs.at[p.first + 1].kind == p_field)
-        return exprof (
+    {
+        /* That was read where the struct was made.  */
+        bool before = v.isnow;
+
+        v.isnow = false;
+
+        uint32_t e = exprof (
             v.m->lists.at[made->list + 1 + v.m->projs.at[p.first + 1].a]);
+
+        v.isnow = before;
+
+        return e;
+    }
 
     uint64_t hash = localof (p.local);
 
@@ -459,6 +477,32 @@ loaded (uint32_t place)
 
     if (!*at)
         *at = anyof (p.type);
+
+    return *at;
+}
+
+/* Return the expression of what is in PLACE here.  */
+static uint32_t
+loaded (uint32_t place)
+{
+    uint32_t *at
+        = v.isnow && !v.isahead && isscalar (v.m->places.at[place].type)
+              ? memof (place)
+              : NULL;
+
+    if (!at)
+        return constantly (place);
+
+    if (!*at)
+    {
+        /* This can make the list longer, and so move it.  */
+        uint32_t e = constantly (place);
+
+        if ((at = memof (place)))
+            *at = e;
+
+        return e;
+    }
 
     return *at;
 }
