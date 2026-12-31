@@ -93,10 +93,10 @@ The first table compiles a made-up program of 1000 functions, the same in each l
 
 | ms                              | lem | clang | rustc |
 | ------------------------------- | --: | ----: | ----: |
-| only look for errors            |  17 |    47 |   299 |
-| debug build                     |  56 |   178 |   485 |
-| optimized build                 | 299 |  1723 |  2490 |
-| optimized, one function changed | 201 |       |       |
+| only look for errors            |  17 |    46 |   291 |
+| debug build                     |  51 |   182 |   497 |
+| optimized build                 | 320 |  1656 |  2361 |
+| optimized, one function changed | 195 |       |       |
 | nothing changed                 |   1 |       |       |
 
 The C program is one file, so clang only uses one thread. `lem` uses all twelve, and so does `rustc`
@@ -107,14 +107,14 @@ symbols:
 
 | ms, and KB                 |     lem |    clang |     rustc |
 | -------------------------- | ------: | -------: | --------: |
-| `body`: planets            | 191 / 8 | 168 / 18 | 166 / 283 |
-| `hash`: a table            | 155 / 3 | 151 / 14 | 155 / 279 |
-| `mat`: products            | 215 / 6 | 213 / 14 | 215 / 282 |
-| `parse`: a text of numbers | 327 / 4 | 318 / 14 | 331 / 280 |
-| `sha`: SHA-256             | 244 / 4 | 243 / 14 | 250 / 280 |
-| `sieve`: primes            | 140 / 3 | 137 / 14 | 130 / 279 |
-| `sort`                     | 222 / 4 | 220 / 14 | 222 / 280 |
-| `tree`: many small values  | 144 / 3 | 146 / 14 | 203 / 279 |
+| `body`: planets            | 190 / 7 | 167 / 18 | 165 / 283 |
+| `hash`: a table            | 150 / 3 | 145 / 14 | 149 / 279 |
+| `mat`: products            | 205 / 5 | 207 / 14 | 206 / 282 |
+| `parse`: a text of numbers | 327 / 4 | 317 / 14 | 329 / 280 |
+| `sha`: SHA-256             | 241 / 4 | 240 / 14 | 248 / 280 |
+| `sieve`: primes            | 134 / 3 | 131 / 14 | 129 / 279 |
+| `sort`                     | 221 / 4 | 220 / 14 | 221 / 280 |
+| `tree`: many small values  | 142 / 3 | 147 / 14 | 203 / 279 |
 
 All three use LLVM, so the differences are small. LEM is slowest at `body`, where LLVM finds fewer
 vectors. clang with `-ffp-contract=off`, which has the rules of LEM for floats, needs as many
