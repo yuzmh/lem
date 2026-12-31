@@ -429,10 +429,19 @@ enum effect
 enum
 {
     st_new,
+    st_made, /* It has MIR, and nothing is checked.  */
     st_work,
     st_owned, /* Its moves and borrows are checked.  */
     st_done,
     st_bad
+};
+
+/* Whether callers of a function know what it does with loans.  */
+enum
+{
+    su_none,
+    su_open, /* It has MIR that tells.  */
+    su_known
 };
 
 /* Whether callers get a copy of a function.  */
@@ -489,6 +498,7 @@ struct inst
     uint32_t pos;   /* Where the first one that wants it is.  */
     uint8_t form;
     uint8_t state;
+    uint8_t summary; /* Whether LENDS and STORES are known.  */
     uint8_t effects;
     uint8_t part; /* Which function of its generator this is.  */
     uint8_t inlining;

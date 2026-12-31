@@ -49,8 +49,8 @@ The body of a function is now part of its interface. If `second` returned `a` in
 `a = 3` above would become an error, at a place that did not change. Read such an error as: "the
 function you call may borrow this now".
 
-A function that calls itself, or a call through a [function value](closures.md) or a
-[trait object](objects.md), may borrow from all parameters, since the compiler cannot look.
+A call through a [function value](closures.md) or a [trait object](objects.md) may borrow from all
+parameters, since the compiler cannot look.
 
 ## Returning a local
 

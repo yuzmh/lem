@@ -8,9 +8,8 @@ version 0.1.0, the first one. What it can do is shown in the [tour](tour/index.m
 - **It may still change.** Before 1.0, a new version may stop accepting an old program, and there is
   no switch that keeps the old meaning.
 - **No lifetimes to write means a price.** What the result of a function borrows follows from its
-  body, so a change there can break its callers. A function that calls itself, and a call through
-  a function value or a trait object, may borrow from all parameters. See [What functions
-  return](tour/returns.md#the-price).
+  body, so a change there can break its callers. A call through a function value or a trait object
+  may borrow from all parameters. See [What functions return](tour/returns.md#the-price).
 - **No `async` or `await`.** [Tasks](tour/tasks.md) are generators, and there is no executor.
 - **No unions.** An `enum` or [`__bits`](ref/native.md) does most of what they are used for.
 - **A macro sees trees, not types.** See [what macros cannot

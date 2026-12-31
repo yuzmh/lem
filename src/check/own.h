@@ -61,8 +61,11 @@ struct owner
 /* Check all loans of I, and find what its result borrows.  */
 void borrows (struct borrower *o, inst_t i);
 
-/* Return what F does with loans.  One that calls itself, or that nobody knows,
-   may do all that its types allow.  */
+/* Forget what O found.  */
+void borrowsend (struct borrower *o);
+
+/* Return what F does with loans, or NULL if nobody knows it: then it may do all
+   that its types allow.  */
 const instinfo_t *summaryof (inst_t f);
 
 /* Return the smallest part with PLACE in it, and whether it is all of it, or

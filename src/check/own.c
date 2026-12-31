@@ -473,12 +473,5 @@ own (inst_t i)
     done (o.places);
     done (o.sets);
     done (o.flags);
-
-    done (b.holder);
-    done (b.memory);
-    done (b.lent);
-    done (b.first);
-    done (b.held);
-    done (b.live);
-    vecdrop (&b.loans);
+    borrowsend (&b);
 }

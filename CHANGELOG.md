@@ -12,6 +12,7 @@
 - `&` of a macro, a block, an `if` or a `match` can become a reference to a part, as in
   `f(&text!("a"))` for a `&str`.
 - The trait `Send` tells what other threads can have. Each `static` has to have it.
+- A function that calls itself borrows what it returns or stores, and no longer from all parameters.
 - What comes out of a list of references, as with `pop`, no longer borrows the list.
 - `a.0.1` is a part of a part, and `..=` works in slices and as a value.
 - `fn f(x: impl Trait)` is short for `fn f<T: Trait>(x: T)`.
@@ -32,6 +33,12 @@
 - `core::form` has columns, `hex` and `bin`, and `std::fixed` a number of digits.
 - `format!` is `fmt!`, and the functions of `core::iter` are those of the trait `Iter`.
 - Floats are written without a library for C, and lists have `iter()`.
+
+### The tools
+
+- Programs in `dev` are faster, as structs and enums that nobody needs as a whole are taken apart.
+- `min` and `max` no longer fail for a `match` whose comparisons are used again, and no profile
+  fails for `x = x` in some loops.
 
 ## 0.1.0
 

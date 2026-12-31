@@ -81,7 +81,8 @@ Two questions are asked at each statement:
   later.
 
 The loans of parameters that reach the result, or something behind a `&mut`, are the summary for the
-callers. A function that calls itself gets a summary with all of them.
+callers. Functions that call one another begin with a summary that does nothing, and are followed
+again until none of them does more than its summary says.
 
 Generators are changed to state machines here, when it is known which variables live across a
 `yield`.
@@ -99,8 +100,8 @@ i < n            from the loop
 
 so `i < a.len()` follows, and the check of the index goes away.
 
-The prover also keeps a short list of what memory holds, such as the value of `self.len`. A write
-takes out what it could change, and a call takes out nearly all.
+What memory holds, such as `self.len`, is a value as well: `gvn` runs before the proofs and keeps a
+short list of it. A write takes out what it could change, and a call takes out nearly all.
 
 A condition is tried with ranges, then with chains of facts, and then with Z3. Z3 only gets
 conditions that somebody wrote, and those in `#[no_panic]`. Its limit is in its own steps, so that
@@ -111,19 +112,20 @@ and then through the calls until nothing changes.
 
 ## 5. Passes
 
-The passes on MIR make it smaller before LLVM sees it. They run in each profile but `raw`, and pay
-twice: less code for LLVM, and better programs without LLVM. They only remove, join and move what is
-there, and never what a program can notice:
+The passes on MIR make it smaller before LLVM sees it. They pay twice: less code for LLVM, and
+better programs without LLVM. They only remove, join and move what is there, and never what a
+program can notice. All but `move` run in each profile, so that each proves the same:
 
-| Pass     | What it does                                           |
-| -------- | ------------------------------------------------------ |
-| `cfg`    | joins blocks, and removes those that nothing reaches   |
-| `move`   | builds a struct where it goes, and not elsewhere first |
-| `ssa`    | sets each value only once                              |
-| `gvn`    | finds what was computed already                        |
-| `dce`    | removes what nobody reads                              |
-| `inline` | copies small functions into their callers              |
-| `yield`  | makes generators into state machines                   |
+| Pass     | What it does                                                    |
+| -------- | --------------------------------------------------------------- |
+| `cfg`    | joins blocks, and takes shorter ways through choices it knows   |
+| `move`   | builds a struct where it goes, and not elsewhere first          |
+| `unpack` | takes structs and enums apart that nobody needs as a whole      |
+| `ssa`    | sets each value only once                                       |
+| `gvn`    | finds what was computed, or read from memory, already           |
+| `dce`    | removes what nobody reads                                       |
+| `inline` | copies small functions into their callers                       |
+| `yield`  | makes generators into state machines                            |
 
 Once its loans are checked, a function needs nothing more of the others. So `ssa`, the proofs and
 what follows run on all threads. An error waits until all are done, and errors come in the order of
@@ -143,6 +145,7 @@ cache](../tool/cache.md) has a file with this name, the unit is done.
 The rest is LLVM, with one thread for each unit. In the profiles `min` and `max`, units become
 bitcode first, and are optimized together when they are linked. LEM tells it what references
 promise: that nothing else reaches the memory behind a `&mut`, and that nobody writes behind a `&`.
+It also hears what the proofs know of numbers: that a sum fits, or that a value is not below zero.
 The [profile](../tool/prof.md) chooses the passes, and whether units are optimized together.
 
 LLD links the units, with the library for C if the target has one. It is a library as well, so no

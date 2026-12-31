@@ -373,7 +373,7 @@ ensure (inst_t i, uint8_t state)
 
     /* What is wrong with a function of another cask for these types is an error
        where somebody asks for it.  */
-    if (from == st_new && f->decl)
+    if (from < st_work && f->decl)
         holder = isours (f->decl) ? NULL : outer ? outer : &error;
 
     if (!trapped (&t))
@@ -391,7 +391,7 @@ ensure (inst_t i, uint8_t state)
             note (error.pos, "in `%s`", f->name);
         }
 
-        if (from == st_new && f->decl && !holder)
+        if (from < st_work && f->decl && !holder)
             tellmacro (f->decl);
 
         untrap (&t);
@@ -406,6 +406,10 @@ ensure (inst_t i, uint8_t state)
     depth++;
     f->state = st_work;
 
+    /* What a generator does was checked in its body.  */
+    bool isstep = f->part == g_next
+                  || (f->form == i_glue && T (f->glue)->kind == t_gen);
+
     if (from == st_new)
     {
         /* That of a closure came with it.  */
@@ -414,9 +418,15 @@ ensure (inst_t i, uint8_t state)
 
         flow (f->mir);
 
-        /* What a generator does was checked in its body.  */
-        if (f->part != g_next
-            && !(f->form == i_glue && T (f->glue)->kind == t_gen))
+        f->summary = isstep ? su_known : su_open;
+        f->state = st_made;
+    }
+
+    if (from < st_work && state > st_made)
+    {
+        f->state = st_work;
+
+        if (!isstep)
             own (i);
 
         inlines (i);

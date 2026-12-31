@@ -143,16 +143,23 @@ gather (mir_t *m, opnd_t *o, void *data)
         loansof (x->o, x->set, indexof (*o), false, x->to);
 }
 
+static void settle (inst_t i);
+
 const instinfo_t *
 summaryof (inst_t f)
 {
     if (!f)
         return NULL;
 
-    if (F (f)->state < st_owned)
+    if (F (f)->state < st_owned && F (f)->summary != su_known)
         ensure (f, st_owned);
 
-    return F (f)->state == st_work ? NULL : F (f);
+    /* It waits for the one that asks.  */
+    if (F (f)->state == st_work && F (f)->summary == su_open)
+        settle (f);
+
+    return F (f)->state >= st_owned || F (f)->summary == su_known ? F (f)
+                                                                  : NULL;
 }
 
 /* Add the loans NEW to all that the loans ROW are for.  */
@@ -682,11 +689,13 @@ sources (const struct borrower *o, const uint64_t *row, bool isgiven,
     }
 }
 
-/* Add to LIST that the memory of parameter I gets loans of those in FROM.  */
-static void
+/* Add to LIST that the memory of parameter I gets loans of those in FROM.
+   Return whether that is new.  */
+static bool
 merge (nums_t *list, uint32_t i, const uint64_t from[2])
 {
     uint32_t at = 0;
+    bool isnew = false;
 
     while (at < list->n && list->at[at] != i)
         at += 5;
@@ -700,7 +709,14 @@ merge (nums_t *list, uint32_t i, const uint64_t from[2])
     }
 
     for (int k = 0; k < 4; k++)
-        list->at[at + 1 + k] |= from[k / 2] >> (k % 2 * 32);
+    {
+        uint32_t *to = list->at + at + 1 + k, before = *to;
+
+        *to |= from[k / 2] >> (k % 2 * 32);
+        isnew |= *to != before;
+    }
+
+    return isnew;
 }
 
 /* Fail if a reference to a local is needed after the block N, which ends with
@@ -783,36 +799,84 @@ livethrough (void *data, uint32_t n, uint64_t *live)
         backward (&l, b->stmts.at + j);
 }
 
-/* Find who holds and reads what, check all accesses, and find what the result
-   of INST borrows.  */
+/* Find who holds what at the start of each block of INST.  */
 static void
-check (struct borrower *o, inst_t inst)
+follow (struct borrower *o, inst_t inst)
 {
     mir_t *m = o->m;
     uint32_t w = o->lwidth = o->loans.n / 64 + 1;
     size_t row = (size_t)w * o->nholders;
-    uint32_t hw = o->hwidth = o->nholders / 64 + 1;
 
     if (row * m->blocks.n > UINT64_C (1) << 28)
         fail (F (inst)->decl ? N (D (F (inst)->decl)->node)->pos : 0,
               "this function has too many references; split it");
 
     o->held = zeros (row * m->blocks.n, sizeof *o->held);
-    o->live = zeros ((size_t)hw * m->blocks.n, sizeof *o->live);
-
-    uint64_t *set = zeros (row, sizeof *set), live[hw];
 
     for (uint32_t i = 1; i <= o->nparams; i++)
         if (o->holder[i])
             put1 (heldby (o->held + row, o, o->holder[i] - 1), whole (i));
 
     solve (m, o->held, row, false, loansthrough, o);
+}
+
+/* A caller goes on where the block B ends and SET holds: add what it gets then
+   to what is known of INST.  */
+static void
+handout (const struct borrower *o, inst_t inst, const block_t *b,
+         const uint64_t *set)
+{
+    instinfo_t *f = F (inst);
+    nums_t stores = { 0 };
+    bool isnew = false;
+
+    if (b->end != e_return && b->end != e_yield)
+        return;
+
+    if (o->holder[0])
+    {
+        const uint64_t *got = heldby (set, o, o->holder[0] - 1);
+
+        sources (o, got, has (got, 0) && onlygiven (inst), f->lends);
+    }
+
+    each (x, f->stores)
+        push (&stores, x);
+
+    for (uint32_t i = 1; i <= o->nparams; i++)
+    {
+        uint64_t from[2] = { 0, 0 };
+
+        if (!o->memory[i])
+            continue;
+
+        sources (o, heldby (set, o, o->memory[i] - 1), false, from);
+
+        if (from[0] || from[1])
+            isnew |= merge (&stores, i - 1, from);
+    }
+
+    if (isnew)
+        f->stores = listof (stores.at, stores.n);
+    vecdrop (&stores);
+}
+
+/* Find who holds and reads what, check all accesses, and find what the result
+   of INST borrows.  */
+static void
+check (struct borrower *o, inst_t inst)
+{
+    mir_t *m = o->m;
+
+    follow (o, inst);
+
+    size_t row = (size_t)o->lwidth * o->nholders;
+    uint32_t hw = o->hwidth = o->nholders / 64 + 1;
+    uint64_t *set = zeros (row, sizeof *set), live[hw];
 
     /* The same backwards, for what is read later.  */
+    o->live = zeros ((size_t)hw * m->blocks.n, sizeof *o->live);
     solve (m, o->live, hw, true, livethrough, o);
-
-    uint64_t lends[2] = { 0, 0 };
-    nums_t stores = { 0 };
 
     eachblock (n, m)
     {
@@ -855,34 +919,9 @@ check (struct borrower *o, inst_t inst)
         if (b->end == e_yield)
             staysput (o, set, n);
 
-        if (b->end != e_return && b->end != e_yield)
-            continue;
-
-        if (o->holder[0])
-        {
-            const uint64_t *got = heldby (set, o, o->holder[0] - 1);
-
-            sources (o, got, has (got, 0) && onlygiven (inst), lends);
-        }
-
-        for (uint32_t i = 1; i <= o->nparams; i++)
-        {
-            uint64_t from[2] = { 0, 0 };
-
-            if (!o->memory[i])
-                continue;
-
-            sources (o, heldby (set, o, o->memory[i] - 1), false, from);
-
-            if (from[0] || from[1])
-                merge (&stores, i - 1, from);
-        }
+        handout (o, inst, b, set);
     }
 
-    F (inst)->lends[0] = lends[0];
-    F (inst)->lends[1] = lends[1];
-    F (inst)->stores = listof (stores.at, stores.n);
-    vecdrop (&stores);
     done (set);
 }
 
@@ -927,8 +966,9 @@ number (struct borrower *o)
     }
 }
 
-void
-borrows (struct borrower *o, inst_t inst)
+/* Begin to look at INST.  Return false if it has nothing to do with loans.  */
+static bool
+begin (struct borrower *o, inst_t inst)
 {
     mir_t *m = o->m = F (inst)->mir;
 
@@ -940,11 +980,138 @@ borrows (struct borrower *o, inst_t inst)
             o->holder[l] = ++o->nholders;
 
     if (!o->nholders)
-        return;
+        return false;
 
     number (o);
 
     /* Without a loan or a way to hand one on, nothing can be wrong.  */
-    if (o->loans.n > firstloan (o) || o->holder[0] || o->isstoring)
+    return o->loans.n > firstloan (o) || o->holder[0] || o->isstoring;
+}
+
+void
+borrows (struct borrower *o, inst_t inst)
+{
+    if (begin (o, inst))
         check (o, inst);
+
+    F (inst)->summary = su_known;
+}
+
+void
+borrowsend (struct borrower *o)
+{
+    done (o->holder);
+    done (o->memory);
+    done (o->lent);
+    done (o->first);
+    done (o->held);
+    done (o->live);
+    vecdrop (&o->loans);
+}
+
+/* Functions that call themselves.
+
+   What such a function does with loans depends on itself.  So all functions
+   that call one another begin with a summary that does nothing, and each is
+   followed again until none of them does more than its summary says.  A call
+   that comes back has gone through them a number of times, and by induction
+   over this number, the summary holds for it.  The checks come later, once for
+   each function, with what was found here.  */
+
+struct circle
+{
+    map_t number; /* When each function was found, from 1 on.  */
+    nums_t open;  /* Those whose circle is not complete, in this order.  */
+    uint32_t count;
+};
+
+/* Follow the loans through I once.  Return whether its summary grew.  */
+static bool
+grows (inst_t i)
+{
+    instinfo_t *f = F (i);
+    const mir_t *m = f->mir;
+    const uint64_t lends[2] = { f->lends[0], f->lends[1] };
+    list_t stores = f->stores;
+    struct borrower o = { 0 };
+
+    if (begin (&o, i))
+    {
+        follow (&o, i);
+
+        size_t row = (size_t)o.lwidth * o.nholders;
+        uint64_t *set = zeros (row, sizeof *set);
+
+        eachblock (n, m)
+        {
+            memcpy (set, o.held + n * row, row * sizeof *set);
+            loansthrough (&o, n, set);
+            handout (&o, i, m->blocks.at + n, set);
+        }
+
+        done (set);
+    }
+
+    borrowsend (&o);
+
+    return f->lends[0] != lends[0] || f->lends[1] != lends[1]
+           || f->stores != stores;
+}
+
+/* Find all that I calls, and then the summaries of those that call I again.
+   Return the number of the first function that one of them calls.  */
+static uint32_t
+visit (struct circle *c, inst_t i)
+{
+    const mir_t *m = F (i)->mir;
+    uint32_t own = ++c->count, first = own, at = c->open.n;
+
+    *mapat (&c->number, i) = own;
+    push (&c->open, i);
+
+    eachblock (n, m)
+        eachstmt (s, m->blocks.at + n)
+        {
+            if (s->kind != s_call || !s->fn)
+                continue;
+
+            ensure (s->fn, st_made);
+
+            if (F (s->fn)->summary != su_open)
+                continue;
+
+            uint32_t next = mapget (&c->number, s->fn);
+
+            next = next ? next : visit (c, s->fn);
+            first = next < first ? next : first;
+        }
+
+    if (first < own)
+        return first;
+
+    for (uint32_t k = at; k < c->open.n; k++)
+        F (c->open.at[k])->summary = su_known;
+
+    for (bool isnew = true; isnew;)
+    {
+        isnew = false;
+
+        for (uint32_t k = at; k < c->open.n; k++)
+            isnew |= grows (c->open.at[k]);
+    }
+
+    c->open.n = at;
+
+    return own;
+}
+
+/* Find the summary of I and of all that it needs for that.  */
+static void
+settle (inst_t i)
+{
+    struct circle c = { 0 };
+
+    visit (&c, i);
+    mapdrop (&c.number);
+    vecdrop (&c.open);
 }

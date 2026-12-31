@@ -250,7 +250,7 @@ smallof (inst_t i)
 
     /* Its turn may come later, but it has to be complete to be known.  An error
        in it is none of its caller.  */
-    if (F (i)->state == st_new && depth < mostdeep)
+    if (F (i)->state < st_work && depth < mostdeep)
     {
         depth++;
 
