@@ -32,10 +32,10 @@ The first version.
 
 - [`core`](doc/lang/core.md) is what the language needs, and can be replaced: attributes tell the
   compiler what its items are for.
-- [`std`](doc/lang/std.md) is for targets with a library for C: the terminal, floats as texts,
-  sorting, and texts in parts.
-- [`alloc`](doc/lang/alloc.md) has `Vec`, `String`, `Box`, `Rc` and `Arena`. A program can choose
-  what gives it memory.
+- [`std`](doc/lang/std.md) is for targets with a library for C: the terminal, floats as texts, and
+  the lines of a text.
+- [`alloc`](doc/lang/alloc.md) has `Vec`, `Str`, `Map`, `Set`, `Deque`, `Box`, `Rc` and `Arena`.
+  A program can choose what gives it memory.
 
 **The tool**
 

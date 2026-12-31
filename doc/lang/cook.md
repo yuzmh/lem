@@ -7,29 +7,22 @@ Complete programs to copy and change. Each block compiles without the others.
 This program reads what is piped into it, and prints how often each word is there:
 
 ```rust
-use alloc::{String, Vec};
+use alloc::{Map, Str, Vec};
 
 extern "C" {
     fn read(file: i32, to: *mut u8, size: usize) -> isize;
 }
 
-struct Entry {
-    word: String,
-    count: u32,
-}
-
-fn count(all: &mut Vec<Entry>, word: &str) {
-    for e in &mut *all {
-        if *e.word == *word {
-            e.count += 1;
-            return;
+fn count(all: &mut Map<Str, u32>, text: &str) {
+    for w in text.words() {
+        // A `Str` is only made for a word that is new.
+        if let Some(n) = all.get_mut(w) {
+            *n += 1;
+            continue;
         }
-    }
 
-    all.push(Entry {
-        word: String::from(word),
-        count: 1,
-    });
+        all.put(Str::from(w), 1);
+    }
 }
 
 fn input() -> Vec<u8> {
@@ -50,24 +43,27 @@ fn input() -> Vec<u8> {
 
 fn main() -> i32 {
     let bytes = input();
-    let mut all = Vec::<Entry>::new();
+    let mut all = Map::<Str, u32>::new();
 
     match core::utf8::check(&bytes) {
-        Some(text) => {
-            for w in text.words() {
-                count(&mut all, w);
-            }
-        },
+        Some(text) => count(&mut all, text),
         None => {
             eprintln!("this is no text");
             return 1;
         },
     }
 
-    all.sort_by(|a, b| a.count > b.count);
+    // The most frequent first.
+    let mut sorted = Vec::<(u32, &str)>::new();
 
-    for e in &all {
-        println!(e.count, " ", e.word);
+    for (word, n) in all.iter() {
+        sorted.push((*n, word));
+    }
+
+    sorted.sort_by(|a, b| a.0 > b.0);
+
+    for e in &sorted {
+        println!(e.0, " ", e.1);
     }
 
     0
@@ -75,13 +71,10 @@ fn main() -> i32 {
 
 #[test]
 fn counts() {
-    let mut all = Vec::<Entry>::new();
+    let mut all = Map::<Str, u32>::new();
 
-    for w in "a b a".words() {
-        count(&mut all, w);
-    }
-
-    assert!(all.len() == 2 && all[0].count == 2);
+    count(&mut all, "a b a");
+    assert!(all.len() == 2 && all.get("a") == Some(&2));
 }
 ```
 

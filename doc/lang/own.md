@@ -9,9 +9,9 @@ end.
 Giving a value to somebody else _moves_ it. The old owner has nothing then:
 
 ```lem
-fn eat(b: Buffer) {}
+fn eat(b: Buf) {}
 
-fn again(b: Buffer) {
+fn again(b: Buf) {
     eat(b);
     eat(b); // error: `b` has no value here
 }
@@ -24,22 +24,22 @@ A field can be moved out of a variable. The others stay, and end with it, but th
 used as a whole until the field has a new value:
 
 ```rust
-use alloc::string::String;
+use alloc::str::Str;
 
 struct Page {
-    title: String,
-    text: String,
+    title: Str,
+    text: Str,
 }
 
-fn title(p: Page) -> String {
+fn title(p: Page) -> Str {
     p.title
 }
 
 #[test]
 fn moved() {
     let p = Page {
-        title: String::from("LEM"),
-        text: String::from("A language"),
+        title: Str::from("LEM"),
+        text: Str::from("A language"),
     };
 
     assert!(title(p).len() == 3);

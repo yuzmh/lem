@@ -243,11 +243,11 @@ It takes no memory from the heap. More in [Generators and tasks](lang/gen.md).
 The cask `alloc` has lists, texts and more. A program has it as soon as it names it:
 
 ```rust
-use alloc::{format, list};
+use alloc::{format, vec};
 
 #[test]
 fn heap() {
-    let mut v = list!(3u32, 1, 2);
+    let mut v = vec!(3u32, 1, 2);
 
     v.push(9);
     v.sort();

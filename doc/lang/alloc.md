@@ -3,36 +3,39 @@
 The cask `alloc` has the types whose size is only known at run time. It is a [standard
 cask](core.md) and needs no line in `cask.lem`: a program has it as soon as it names it.
 
-| Type      | What it is                                                 |
-| --------- | ---------------------------------------------------------- |
-| `Vec<T>`  | a list that grows                                          |
-| `String`  | a text that grows                                          |
-| `Box<T>`  | one value on the heap, also as a `Box<dyn Trait>`          |
-| `Rc<T>`   | a value with several owners                                |
-| `Arena`   | many values that end together                              |
-| `Heap<N>` | an allocator over `N` bytes, for programs without a system |
+| Type        | What it is                                                 |
+| ----------- | ---------------------------------------------------------- |
+| `Vec<T>`    | a list that grows                                          |
+| `Str`       | a text that grows                                          |
+| `Map<K, V>` | a hash table of keys with values                           |
+| `Set<T>`    | a hash table of values                                     |
+| `Deque<T>`  | a queue that grows at both ends                            |
+| `Box<T>`    | one value on the heap, also as a `Box<dyn Trait>`          |
+| `Rc<T>`     | a value with several owners                                |
+| `Arena`     | many values that end together                              |
+| `Heap<N>`   | an allocator over `N` bytes, for programs without a system |
 
 Each gives its memory back when it ends. If there is no memory left, the program ends.
 
-`Box`, `Rc`, `Vec` and `String` stand for what is in them: fields and functions of the value are
+`Box`, `Rc`, `Vec` and `Str` stand for what is in them: fields and functions of the value are
 there, and a `&Vec<T>` is a `&[T]` where one is wanted.
 
 ## Lists
 
 ```rust
-use alloc::{list, Vec};
+use alloc::{vec, Vec};
 
 #[test]
 fn lists() {
-    let mut v = list!(3u32, 1, 2);
+    let mut v = vec!(3u32, 1, 2);
 
     v.push(4);
     v.extend(&[5, 6]);
     v.sort();
     v[0] = 10;
-    v.retain(|x| *x % 2 == 0);
+    v.keep(|x| *x % 2 == 0);
 
-    assert!(*v == [10, 2, 4, 6] && v.contains(&4));
+    assert!(*v == [10, 2, 4, 6] && v.has(&4));
     same!(v.pop(), Some(6));
 
     let mut sum = 0;
@@ -50,35 +53,37 @@ fn made() {
     let squares = Vec::from(core::iter::map(0..4, |x| x * x));
 
     empty.reserve(100);
-    assert!(empty.is_empty() && *squares == [0, 1, 4, 9]);
+    assert!(empty.empty() && *squares == [0, 1, 4, 9]);
 }
 ```
 
-| Of a `Vec<T>` |                                                                                                       |
-| ------------- | ----------------------------------------------------------------------------------------------------- |
-| makes one     | `Vec::<T>::new()`, `Vec::with(n)` with room for `n`, `Vec::of([a, b])`, `Vec::from(g)`, `list!(a, b)` |
-| adds          | `push insert extend`                                                                                  |
-| removes       | `pop remove swap_remove truncate clear retain`                                                        |
-| gives away    | `each()`, a generator of the elements                                                                 |
-| memory        | `capacity reserve shrink`                                                                             |
+| Of a `Vec<T>` |                                                                       |
+| ------------- | --------------------------------------------------------------------- |
+| makes one     | `Vec::<T>::new()`, `with(n)`, `of([a, b])`, `repeat(x, n)`, `from(g)` |
+| adds          | `push insert extend`                                                  |
+| removes       | `pop remove take trunc clear keep dedup`                              |
+| gives away    | `each()`, a generator of the elements                                 |
+| memory        | `cap reserve shrink`                                                  |
 
-All that [slices](core.md#slices) can do, a list can do, and with [`std`](std.md#sorting) it sorts.
+`vec!(a, b)` is a `Vec` with these values, and `with(n)` one with room for `n`. `take(i)` removes
+the value at `i` and puts the last one there, which is faster than `remove(i)`. All that
+[slices](core.md#slices) can do, a list can do, also sorting.
 A list of references needs nothing special: `v` borrows [what it
 holds](own.md#references-in-containers).
 
 ## Texts
 
 ```rust
-use alloc::{format, String};
+use alloc::{format, Str};
 
 #[test]
 fn texts() {
-    let mut s = String::from("a");
+    let mut s = Str::from("a");
 
     s += " text";
     s.push('!');
     writeln!(&mut s, 1 + 1);
-    assert!(*s == *"a text!2\n" && s.trim().ends_with("2"));
+    assert!(*s == *"a text!2\n" && s.trim().ends("2"));
 
     let t = format!("n = ", 5, ", ", true);
 
@@ -87,7 +92,67 @@ fn texts() {
 ```
 
 `*s` is the `str` in it, and all [functions of texts](core.md#texts-and-numbers) work on `s`. There
-are also `push`, which adds one character, `truncate` and `clear`.
+are also `push`, which adds one character, `trunc` and `clear`, and `Str::join(parts, ", ")`, which
+joins the texts of a slice or of a generator.
+
+## Maps and sets
+
+```rust
+use alloc::{Map, Set, Str};
+
+#[test]
+fn maps() {
+    let mut ages = Map::<Str, u32>::new();
+
+    ages.put(Str::from("ada"), 36);
+    *ages.or_put(Str::from("alan"), 40) += 1;
+
+    // A `Str` can be looked up by a text.
+    same!(ages.get("ada"), Some(&36));
+    same!(ages.remove("alan"), Some(41));
+    assert!(ages.len() == 1 && !ages.has("alan"));
+
+    let mut seen = Set::<u32>::new();
+
+    assert!(seen.add(3) && !seen.add(3) && seen.has(&3u32));
+}
+```
+
+| Of a `Map<K, V>` |                                                   |
+| ---------------- | ------------------------------------------------- |
+| makes one        | `new`, `with(n)` with room for `n` keys           |
+| adds, changes    | `put or_put get_mut reserve`                      |
+| asks             | `get has len empty`                               |
+| removes          | `remove clear`                                    |
+| goes through     | `iter keys values`, which are generators |
+
+A `Set<T>` has `new with from add has remove clear len empty reserve iter`. The keys need `Hash` and
+`Equal`. Their order is not the order in which they came.
+
+`get`, `has` and `remove` take a reference to the key, or to what the key stands for, as a `str` for
+a `Str`. A number then has to say its type, as `get(&3u32)`.
+
+## Queues
+
+A `Deque` adds and takes at both ends, and `q[i]` is the value `i` places behind the front:
+
+```rust
+use alloc::Deque;
+
+#[test]
+fn queues() {
+    let mut q = Deque::<u32>::new();
+
+    q.push(2);
+    q.push_front(1);
+    q.push(3);
+    assert!(q.len() == 3 && q[0] == 1);
+    same!(q.pop_front(), Some(1));
+    same!(q.pop(), Some(3));
+}
+```
+
+It also has `new with first last get get_mut iter clear reserve len empty`.
 
 ## One value
 
@@ -132,10 +197,10 @@ fn shared() {
     let mut a = Rc::new(5u32);
     let b = a.clone();
 
-    assert!(*b == 5 && a.owners() == 2 && a.is_same(&b));
+    assert!(*b == 5 && a.owners() == 2 && a.same(&b));
 
     // Nobody changes what others see.
-    assert!(a.get_mut().is_none());
+    assert!(a.get_mut().none());
 }
 ```
 
@@ -189,7 +254,7 @@ All memory of these types comes from one `static` with `#[global]`. With a libra
 in the casks that it uses:
 
 ```rust
-use alloc::{list, Alloc, Libc};
+use alloc::{vec, Alloc, Libc};
 
 struct Counting {
     inner: Libc,
@@ -216,7 +281,7 @@ static COUNTING: Counting = Counting {
 
 #[test]
 fn counted() {
-    let v = list!(1u32, 2, 3);
+    let v = vec!(1u32, 2, 3);
 
     same!(COUNTING.now.load(), 12);
 }
