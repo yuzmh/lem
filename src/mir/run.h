@@ -29,9 +29,8 @@ struct frame
 };
 
 /* Return the address or length at AT, and write one there.  They have the size
-   that they have in the program, so for one of 32 bits, all that a reference
-   can lead to is below 4 GB: see `room`.  One of 16 bits has the numbers of its
-   addresses there, which begin behind the largest length.  */
+   that they have in the program.  With fewer than 64 bits, the numbers of
+   addresses are there, which begin behind the largest length.  */
 uint64_t readword (const void *at);
 void writeword (void *to, uint64_t n);
 

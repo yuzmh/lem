@@ -28,7 +28,7 @@
 void *
 pages (size_t size)
 {
-    void *at = mapmemory (0, mostitems * size, true);
+    void *at = mapmemory (mostitems * size, true);
 
     if (!at)
         die ("there are no addresses for a table");
@@ -38,28 +38,11 @@ pages (size_t size)
     return at;
 }
 
-/* Return SIZE new bytes of zeros from the system, below 4 GB if there is room.
-   Constants of a program for 32 bits have the addresses of this memory while
-   they are computed, and only half of one fits there.  */
+/* Return SIZE new bytes of zeros from the system.  */
 static void *
-below (size_t size, bool islazy)
+fresh (size_t size, bool islazy)
 {
-    /* Whole chunks have addresses of their own, which stay aligned.  */
-    static uintptr_t nexts[] = { 0x10000000, 0x50000000 };
-    static const uintptr_t ends[] = { 0x50000000, 0x70000000 };
-    int i = size % chunk != 0;
-
-    size = (size + 0xffff) & ~(size_t)0xffff;
-
-    uintptr_t want = __atomic_fetch_add (&nexts[i], size, __ATOMIC_RELAXED);
-
-    if (want + size > ends[i])
-    {
-        __atomic_fetch_sub (&nexts[i], size, __ATOMIC_RELAXED);
-        want = 0;
-    }
-
-    void *at = mapmemory (want, size, islazy);
+    void *at = mapmemory (size, islazy);
 
     if (!at)
         die ("there is no memory");
@@ -70,7 +53,7 @@ below (size_t size, bool islazy)
 void *
 room (size_t size)
 {
-    return below (size, true);
+    return fresh (size, true);
 }
 
 /* What each thread takes memory from.  Blocks of a list or a map have a power
@@ -94,9 +77,9 @@ take (size_t size)
         bool isalone = size > chunk / 4;
 
         if (isalone)
-            return below (size, false);
+            return fresh (size, false);
 
-        char *at = below (chunk, false);
+        char *at = fresh (chunk, false);
 
         /* All of a chunk is used soon, so it comes as one large page, or else
            all at once.  Small programs only need a part of the first one. */

@@ -56,13 +56,12 @@ hoststart (const char *name)
 }
 
 void *
-mapmemory (uintptr_t want, size_t size, bool islazy)
+mapmemory (size_t size, bool islazy)
 {
     DWORD how = islazy ? MEM_RESERVE : MEM_RESERVE | MEM_COMMIT;
     DWORD access = islazy ? PAGE_NOACCESS : PAGE_READWRITE;
-    void *at = VirtualAlloc ((void *)want, size, how, access);
 
-    return at || !want ? at : VirtualAlloc (NULL, size, how, access);
+    return VirtualAlloc (NULL, size, how, access);
 }
 
 void

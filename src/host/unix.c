@@ -37,9 +37,9 @@ hoststart (const char *name)
 }
 
 void *
-mapmemory (uintptr_t want, size_t size, bool islazy)
+mapmemory (size_t size, bool islazy)
 {
-    void *at = mmap ((void *)want, size, PROT_READ | PROT_WRITE,
+    void *at = mmap (NULL, size, PROT_READ | PROT_WRITE,
                      MAP_PRIVATE | MAP_ANONYMOUS | (islazy ? MAP_NORESERVE : 0),
                      -1, 0);
 

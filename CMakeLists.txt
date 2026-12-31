@@ -176,6 +176,11 @@ if(LEM_EMIT)
                          -Wno-unused-parameter)
   target_link_libraries(lemgen PRIVATE lem ${LEM_LLD} ${LEM_LIBLLVM})
   set(LEM_EMITTED_TARGET lemgen)
+
+  # LLD is not in a DLL there, and needs these itself.
+  if(WIN32)
+    target_link_libraries(lemgen PRIVATE z zstd)
+  endif()
 endif()
 
 install(TARGETS lem RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

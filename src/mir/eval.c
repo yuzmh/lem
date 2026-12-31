@@ -119,7 +119,7 @@ load_ (const struct frame *f, opnd_t o, void *to)
     }
 }
 
-/* The addresses of a program of 16 bits.  */
+/* The addresses of a program with fewer bits than this computer.  */
 static vec (uint64_t) fars;
 static map_t farat;
 
@@ -137,13 +137,13 @@ readword (const void *at)
 
     memcpy (&n, at, target.word);
 
-    return target.word == 2 && n > mostsize ? fars.at[n - mostsize - 1] : n;
+    return n > mostsize ? fars.at[n - mostsize - 1] : n;
 }
 
 void
 writeword (void *to, uint64_t n)
 {
-    if (target.word == 2 && n > mostsize)
+    if (target.word < 8 && n > mostsize)
     {
         uint32_t *i = mapat (&farat, n);
 

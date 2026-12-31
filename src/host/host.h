@@ -83,9 +83,9 @@ void hoststart (const char *name);
 
 /* Memory.  */
 
-/* Return SIZE bytes of zeros, at WANT if that is free, or NULL.  With ISLAZY,
-   only the pages that are used take memory.  */
-void *mapmemory (uintptr_t want, size_t size, bool islazy);
+/* Return SIZE bytes of zeros, or NULL.  With ISLAZY, only the pages that are
+   used take memory.  */
+void *mapmemory (size_t size, bool islazy);
 
 /* Say how the memory at AT is used: soon and all of it with ISUSED, and else
    only a part of it.  */

@@ -232,8 +232,9 @@ signof (f128_t x, f128_t y)
     return __builtin_signbit (x) != __builtin_signbit (y) ? -x : x;
 }
 
-/* Return the whole number that Q asks for, which is next to X.  */
-static f128_t
+/* Return the whole number that Q asks for, which is next to X.  In line, clang
+   would convert an f16 at once, by a function that macOS lacks.  */
+static __attribute__ ((noinline)) f128_t
 whole (int q, f128_t x)
 {
     /* From here on all are whole, and so are infinity and what is no
