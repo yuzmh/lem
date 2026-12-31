@@ -42,7 +42,11 @@ commands for the other stages.
 
 The lexer is made by re2c, and the parser is written by hand. It never looks at more than two
 tokens, and stops at the first error of a file, so that nothing is guessed. The bodies of generic
-functions and macros are only parsed at first.
+functions and macros are only parsed at first. The bodies of functions in other casks are not even
+that: the lexer looks for their end, and the parser comes when somebody calls them.
+
+The names that the compiler knows, such as `self` and `inline`, are the first in the table of names
+and have fixed numbers. So the compiler never compares texts to find one.
 
 ## 2. Names, types and MIR
 
@@ -120,6 +124,10 @@ there, and never what a program can notice:
 | `dce`    | removes what nobody reads                              |
 | `inline` | copies small functions into their callers              |
 | `yield`  | makes generators into state machines                   |
+
+Once its loans are checked, a function needs nothing more of the others. So `ssa`, the proofs and
+what follows run on all threads. An error waits until all are done, and errors come in the order of
+the functions, whichever thread was first.
 
 ## 6. Units and keys
 

@@ -4,7 +4,7 @@
 
 # LEM
 
-**A systems language that proves what it can, and checks the rest.**
+**A systems language that compiles fast, makes fast programs, and proves what it can.**
 
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Version 0.1](https://img.shields.io/badge/version-0.1-blue)](CHANGELOG.md)
@@ -42,13 +42,41 @@ fn main() {
 }
 ```
 
+
 `#[no_panic]` is a proof: nothing in `price` can overflow or stop the program, because a `Percent`
-is never more than 100. Write 200 there, and this does not compile. No lifetimes, no collector, and
-no overflow without notice.
+is never more than 100. Write 200 there, and this does not compile.
 
-## Borrow without lifetimes
+- **It compiles fast.** 1000 functions are checked in 16 ms and built in 51 ms.
+- **Its programs are fast.** They are about as fast as those of clang and rustc, and take 3 to 7 KB.
+- **It is safe.** No freed memory, no index that is out of bounds, no overflow without notice, no
+  value that changes while others read it, and no collector.
+- **It is one program.** `lem` builds, tests, measures and links, for all processors of LLVM, and
+  starts no other program to do so.
 
-The compiler reads what a function returns, and tells the callers. There is nothing to annotate:
+## Is this not Rust?
+
+It looks like Rust, and has its owners, borrows, traits and patterns. These are the differences:
+
+|                  | Rust                                        | LEM                                                                                    |
+| ---------------- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Lifetimes        | written where they cannot be left out       | [none](doc/lang/own.md): the compiler reads what a function returns, and tells callers |
+| Overflow         | checked in debug builds, wraps in others    | checked in all builds; [`+%`](doc/lang/value.md) wraps, and needs no `wrapping_add`    |
+| Conditions       | comments and `assert!`                      | [`where`, `#[pre]`, `#[post]`, `#[inv]`](doc/lang/cond.md): proven, or checked         |
+| Panics           | any function may                            | `#[no_panic]` is a proof, as are [`#[pure]` and `#[no_alloc]`](doc/lang/effect.md)     |
+| `unsafe`         | allows all of it at once                    | [`#[unsafe(mem)]`, `ffi` or `asm`](doc/lang/effect.md#unsafe): one thing at a time     |
+| Macros           | `macro_rules!`, and crates that make tokens | [functions](doc/lang/macro.md) in LEM that take trees and return trees                 |
+| Closures         | `move` where it is needed                   | no `move`: it [follows](doc/lang/fn.md) from the body                                  |
+| Tasks            | `async`, `await` and `Pin`                  | [`gen` and `yield`](doc/lang/gen.md), for values and for tasks                         |
+| The core library | tied to its compiler                        | [a cask like others](doc/lang/core.md): attributes say what is for `+`, `for` or `?`   |
+| The linker       | another program, and often a compiler for C | in `lem`, as are the code generators                                                   |
+
+There is a price. What a function borrows is a part of its body, so a change there can break its
+callers. And LEM is young: it has no files, threads or network of its own, no registry of casks, and
+few users to ask.
+
+## No lifetimes
+
+There is nothing to annotate. The callers know that the result borrows from `a` and `b`:
 
 ```rust
 fn longest(a: &str, b: &str) -> &str {
@@ -65,10 +93,10 @@ fn borrows() {
 }
 ```
 
-## Say what must be true
+## Conditions that hold
 
-Conditions are proven while you compile. What cannot be proven is checked when it runs, and never
-just believed:
+What must be true is proven while you compile. What cannot be proven is checked when it runs, and
+never just believed:
 
 ```rust
 #[pre(low <= high && high <= a.len())]
@@ -91,9 +119,9 @@ fn counts() {
 }
 ```
 
-## Write macros as functions
+## Macros are functions
 
-A macro takes trees and returns trees. It is hygienic, runs in the compiler, and is written in LEM:
+They are hygienic, run in the compiler, and are written in LEM:
 
 ```rust
 macro most(list: [Expr]) -> Expr {
@@ -114,10 +142,9 @@ fn picks() {
 }
 ```
 
-## Pause a function
+## Functions that pause
 
-A `gen` gives one value after another, and takes no memory from the heap. Tasks are made of the
-same:
+A `gen` gives one value after another, and takes no memory from the heap:
 
 ```rust
 fn fibonacci() -> gen<u64> {
@@ -150,43 +177,16 @@ fn stops() {
 }
 ```
 
-## Make the language yours
+## Fast to build, fast to run
 
-Operators, loops, `?` and the allocator are not hidden in the compiler. An attribute says what a
-declaration is for, so a program can have its own `core`:
+| ms for 1000 functions |     lem | clang | rustc |
+| --------------------- | ------: | ----: | ----: |
+| check                 |  **16** |    49 |   315 |
+| debug build           |  **51** |   183 |   500 |
+| optimized build       | **670** |  1660 |  2850 |
 
-```rust
-#[derive(Copy, Equal, Debug)]
-struct Money {
-    cents: i64,
-}
-
-impl Add for Money {
-    fn add(self, other: Money) -> Money {
-        Money {
-            cents: self.cents + other.cents,
-        }
-    }
-}
-
-impl Order for Money {
-    fn order(&self, other: &Money) -> Ordering {
-        self.cents <=> other.cents
-    }
-}
-
-#[test]
-fn adds() {
-    let a = Money { cents: 250 } + Money { cents: 50 };
-
-    assert!(a > Money { cents: 299 });
-}
-```
-
-## Build in milliseconds
-
-One command builds, runs, tests and measures. It has a cache, workspaces and LTO, knows all targets
-of LLVM, and needs no other program to build:
+Seven of eight [benchmarks](doc/tool/perf.md#measurements) run within some 5 % of the same program
+in C. A cask has one short file, and `lem add` puts more casks into it:
 
 ```ini
 # cask.lem
@@ -200,15 +200,6 @@ json = https://example.org/json.git v1.2.0
 [profile max]
 cpu = x86-64-v3
 ```
-
-| ms for 1000 functions |     lem | clang | rustc |
-| --------------------- | ------: | ----: | ----: |
-| check                 |  **16** |    49 |   315 |
-| debug build           |  **51** |   183 |   500 |
-| optimized build       | **670** |  1660 |  2850 |
-
-The programs are about as fast as those of clang, within some 5 % in seven of eight
-[benchmarks](doc/tool/perf.md#measurements), and take 3 to 7 KB.
 
 ## Try it
 

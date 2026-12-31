@@ -22,6 +22,8 @@ The first version.
   `+%=`, `-%=` and `*%=`, which wrap.
 - [Generators](doc/lang/gen.md) with `gen<T>`, `yield` and `yield each`. Tasks are made of them.
 - `atomic<T>` with all orders, `asm!`, and `peek` and `poke` for the memory of a device.
+- [Functions of the compiler](doc/lang/ref.md#functions-of-the-compiler), such as `__clz`, `__size` and
+  `__sqrt`, which are there without a cask.
 - [Macros](doc/lang/macro.md) for expressions, items, attributes and derives, in one system.
 - `#[when(...)]` for code that depends on the target, the profile or a value from the command line.
 - [Attributes](doc/lang/attr.md) for layout, speed, linking and warnings. The fields of a struct are
@@ -39,7 +41,7 @@ The first version.
 
 **The tool**
 
-- `lem new`, `build`, `run`, `check`, `test`, `bench`, `update`, `clean` and `prune`.
+- `lem new`, `add`, `build`, `run`, `check`, `test`, `bench`, `update`, `clean` and `prune`.
 - [Casks](doc/tool/cask.md) with `cask.lem`, dependencies from Git with exact versions in
   `cask.lock`, and workspaces.
 - The [profiles](doc/tool/prof.md) `raw`, `dev`, `min` and `max`, and LTO, thin or full.

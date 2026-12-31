@@ -79,26 +79,39 @@
   color: #0b6e7f;
 }
 
-.highlight .nf,
-.highlight .nb {
+.highlight .nf {
   color: #2456b3;
 }
 
+/* Functions of the compiler, macros and what they fill in. */
+.highlight .nb,
 .highlight .fm,
 .highlight .nv {
   color: #7a3fb0;
 }
 
-.highlight .nd {
+.highlight .nd,
+.highlight .nl {
   color: #946200;
+}
+
+.highlight .nn {
+  color: #6a5a34;
+}
+
+.highlight .o {
+  color: #8a4b2f;
 }
 
 .highlight .s,
 .highlight .s1,
 .highlight .s2,
-.highlight .sc,
-.highlight .se {
+.highlight .sc {
   color: #3f6d0c;
+}
+
+.highlight .se {
+  color: #b34700;
 }
 
 .highlight .m,

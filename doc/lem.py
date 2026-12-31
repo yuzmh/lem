@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 Blocks marked `lem` get them, and those marked `rust` too: that is what GitHub
 knows, and what the tests compile."""
 
-from pygments.lexer import RegexLexer, bygroups, words
+from pygments.lexer import RegexLexer, bygroups, include, words
 from pygments.lexers._mapping import LEXERS
 from pygments.token import (Comment, Keyword, Name, Number, Operator,
                             Punctuation, String, Whitespace)
@@ -28,12 +28,16 @@ class LemLexer(RegexLexer):
 
     tokens = {
         "root": [
+            (r"#!?\[", Name.Decorator, "attribute"),
+            include("code"),
+            (r"[][(){}]", Punctuation),
+        ],
+        "code": [
             (r"\s+", Whitespace),
             (r"//.*", Comment.Single),
             (r"/\*", Comment.Multiline, "comment"),
-            (r"#!?\[", Name.Decorator, "attribute"),
             (r'r(#*)"(.|\n)*?"\1', String),
-            (r'b?"(\\.|[^"\\])*"', String),
+            (r'b?"', String, "text"),
             (r"b?'(\\[^']+|[^'\\])'", String.Char),
             (r"'\w+", Name.Label),
             (r"0[xob][0-9a-fA-F_]+([iu](8|16|32|64|128|size))?", Number),
@@ -41,17 +45,26 @@ class LemLexer(RegexLexer):
              Number),
             (r"(fn|macro)(\s+)(\w+)",
              bygroups(Keyword, Whitespace, Name.Function)),
+            (r"(mod)(\s+)(\w+)",
+             bygroups(Keyword, Whitespace, Name.Namespace)),
             (words(KEYWORDS, r"\b", r"\b"), Keyword),
             (words(NATIVE, r"\b", r"\b"), Keyword.Type),
             (r"(true|false|self|Self)\b", Keyword.Constant),
+            (r"__\w+", Name.Builtin),
             (r"\w+!(?!=)", Name.Function.Magic),
             (r"\$\w*", Name.Variable),
             (r"[A-Z][A-Z0-9_]+\b", Name.Constant),
             (r"[A-Z]\w*", Name.Class),
+            (r"[a-z_]\w*(?=::[^<])", Name.Namespace),
             (r"[a-z_]\w*(?=\(|::<)", Name.Function),
             (r"\w+", Name),
             (r"[-+*/%&|^!=<>?~@]+", Operator),
-            (r"[][(){}.,;:]", Punctuation),
+            (r"[.,;:]", Punctuation),
+        ],
+        "text": [
+            (r'[^"\\]+', String),
+            (r"\\(x[0-9a-fA-F]{2}|u\{\w+\}|.|\n)", String.Escape),
+            (r'"', String, "#pop"),
         ],
         "comment": [
             (r"[^*/]+", Comment.Multiline),
@@ -59,12 +72,21 @@ class LemLexer(RegexLexer):
             (r"\*/", Comment.Multiline, "#pop"),
             (r"[*/]", Comment.Multiline),
         ],
-        # Brackets inside an attribute belong to it.
+        # The names of attributes stand out, and what is in them is code.
         "attribute": [
-            (r'"(\\.|[^"\\])*"', String),
-            (r"\[", Name.Decorator, "#push"),
+            (r"(\s*)(\w+)", bygroups(Whitespace, Name.Decorator), "values"),
+            (r",", Punctuation),
             (r"\]", Name.Decorator, "#pop"),
-            (r'[^]["]+', Name.Decorator),
+        ],
+        "values": [
+            (r"[(\[]", Punctuation, "nested"),
+            (r"(?=[],])", Whitespace, "#pop"),
+            include("code"),
+        ],
+        "nested": [
+            (r"[(\[{]", Punctuation, "#push"),
+            (r"[])}]", Punctuation, "#pop"),
+            include("code"),
         ],
     }
 

@@ -73,6 +73,16 @@ threads wait for the largest one. After a change of one function it is 0.13, 0.3
 with one place for key and value, and hashes of words made a check 28 % faster. A `lem` that GCC
 orders by its own runs, from `cmake --build build -t fast`, is another 12 % faster.
 
+**The passes after the loans run on all threads.** They are 42 % of the instructions of a check, and
+each needs one function only. A check of 135 000 lines takes 117 ms in place of 143 ms. With one
+thread, all is done for a function at once, as its memory is still in the cache then.
+
+**Functions of the compiler are declared as text.** `src/item/native.h` has a line for each, such as
+`__clz`, with its types as LEM. The compiler reads these lines like any other file, so there is no
+second way to check a call. LLVM has an instruction or a function of its own for each of them.
+
+**No `fma` among them.** Processors without the instruction would need the library for math of C.
+
 **What a function stores within one value counts, too.** A value can have a `&mut` to one variable
 and a reference to another one, and a function can store the second through the first. So its caller
 learns this like what it stores for its other parameters. A function cannot store a reference to a
