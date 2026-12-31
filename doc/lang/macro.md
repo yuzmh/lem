@@ -216,6 +216,14 @@ These make trees from what a macro knows:
 | `ident(s)`  | a name, such as `side`                       |
 | `error(s)`  | no tree: the call is an error with this text |
 
+An `Expr` that is a text in quotes can be read as well:
+
+| Call         | Result                                                         |
+| ------------ | -------------------------------------------------------------- |
+| `x.istext()` | whether it is one                                              |
+| `x.text()`   | what is in it, and an empty text if it is none                 |
+| `text(a, b)` | a new one with both, so a macro can join texts before they run |
+
 Note the difference between `text` and `ident`: with `f.name()` being `side`,
 `self.${ident(f.name())}` reads the field, and `${text(f.name())}` is the text `"side"`.
 

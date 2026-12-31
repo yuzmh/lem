@@ -125,7 +125,7 @@ Those at the top bind the strongest. Operators of one row go from left to right.
 | `g.next()`                          | the next value of a generator, an `Option`                            |
 | `atomic::fence(order)`              | orders memory; see [Atomics](atomic.md)                               |
 | `assert!(c)`                        | ends the program if `c` is false                                      |
-| `panic!()`                          | ends the program                                                      |
+| `panic!()`, `panic!("why")`         | ends the program                                                      |
 | `asm!("...", ...)`                  | [instructions](asm.md). Needs `asm`.                                  |
 
 | Of `atomic<T>`  |                                         |

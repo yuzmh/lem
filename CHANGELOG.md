@@ -23,6 +23,9 @@ This will be version 0.2.0.
 - Constants that cannot be copied can fill an array: `[ZERO; 4]`.
 - `p.peek()` and `p.poke(x)` read and write the memory of a device, and LLVM leaves none out.
 - `%` of floats needs no library for C. A function with `#[rem]` in `core` does it.
+- `panic!("why")` and `assert!(x, "why")`, and a function with `#[panic]` that says what a failed
+  check does.
+- The cask `std`, which has what needs a system. `core` is only what the language needs.
 - A total of a loop over a slice or a range has no check if it cannot get too large.
 - The documentation is made for Read the Docs, with colors for LEM.
 - [Workspaces](doc/tool/cask.md#workspaces): several casks with one cache, one `cask.lock` and

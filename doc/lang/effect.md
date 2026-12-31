@@ -115,7 +115,8 @@ fn callers() {
 ```
 
 All other rules hold in unsafe code, too: types, owners, borrows, and checks for overflows and
-indices.
+indices. The compiler relies on them: what a parameter with `&mut` refers to is only reached
+through that parameter, and not through a pointer that lies somewhere in memory.
 
 ## Pointers
 

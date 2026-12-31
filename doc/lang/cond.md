@@ -183,6 +183,50 @@ Without the `if`, the error is "nothing proves that an index out of bounds never
 
 An `assert!` does not help: it is a check itself.
 
+## What a failed check does
+
+A check that fails writes its place and its reason to the output for errors, and ends the program
+with `abort`. `panic!` and `assert!` can bring a reason, which is a text that is written there:
+
+```rust
+#[inline(never)]
+fn half(n: u32) -> u32 {
+    assert!(n % 2 == 0, "an odd number has no half");
+    n / 2
+}
+
+#[test(panic)]
+fn odd() {
+    half(core::mem::keep(3));
+}
+
+#[test(panic)]
+fn never_there() {
+    panic!("nobody comes here");
+}
+```
+
+A program can do something else instead, with one function that has `#[panic]`. It gets all of the
+text, such as `src/main.em:5:12: an odd number has no half` and the end of the line:
+
+```rust
+#[panic]
+fn stop(why: &str) {
+    eprint!("sorry: ", why);
+}
+
+fn main() {
+    println!("no check fails here");
+}
+```
+
+- This is the way to write to a log, to blink a light or to restart a device without a system.
+- The function may have the result `never`. If it returns, the program ends as before.
+- A check that fails inside of it ends the program at once, so it cannot run twice.
+- Without a library for C, nothing is written if there is no such function. The processor stops with
+  an instruction for that.
+- `lem test` does not use it: a test always ends in the same way.
+
 ## How a proof works
 
 The compiler walks through the function and collects facts: branches that led to a place, checks
@@ -196,8 +240,8 @@ Z3 has a limit that is counted in its own steps and not in time. So each compute
 answer, and answers are kept in the [cache](../tool/cache.md).
 
 Facts are about values that do not change. After a loop, only the condition of the loop and what
-does not depend on it is known. Memory behind a `&mut` is unknown after a call that may have changed
-it.
+does not depend on it is known. Memory is followed from one statement to the next, so `self.len` is
+the same until something can have written to it, such as a call.
 
 `lem check -c` lists the checks that stay:
 

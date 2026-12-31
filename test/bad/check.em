@@ -141,3 +141,7 @@ fn total_from(a: &[u8], from: u64) -> u64 {
 
     n
 }
+
+fn why(text: &str) {
+    panic!(text); //! this has to be a text
+}
