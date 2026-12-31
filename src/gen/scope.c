@@ -32,7 +32,6 @@ branch (val_t v, uint32_t yes, uint32_t no)
         b->end = e_stop;
 }
 
-/* Go on in a block that nothing reaches.  */
 void
 stop (uint8_t end)
 {
