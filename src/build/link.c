@@ -415,6 +415,9 @@ coff (const char *texts, const nums_t *libraries)
                                               : "i386pe");
     addsmall ();
 
+    /* The same text gives the same bytes, at any time.  */
+    arg ("--no-insert-timestamp");
+
     if (options.output == out_dyn)
     {
         arg ("-shared");

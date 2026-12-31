@@ -51,8 +51,8 @@
 
 ### The tools
 
-- The compiler is made to build on macOS, FreeBSD, NetBSD, OpenBSD, musl and Windows with MinGW, and
-  no longer only on Linux with glibc. It links programs for its own system with the SDK of macOS and
+- The compiler runs on macOS, Windows with MinGW and FreeBSD, and no longer only on Linux. It is
+  made for musl, NetBSD and OpenBSD too, where nobody has tried it. It links programs for its own system with the SDK of macOS and
   the libraries of MinGW.
 - `-DLEM_EMIT=OFF` builds a `lem` without LLVM, which only looks for errors.
 - A proof that needs Z3 says that its library cannot be loaded, and no longer that it cannot be

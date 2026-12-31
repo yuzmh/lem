@@ -18,7 +18,7 @@ costs nothing.
 [Get started](start.md){ .md-button .md-button--primary }
 [Take the tour](tour/index.md){ .md-button }
 
-LEM is available for Linux. We are working on other systems.
+LEM runs on Linux, macOS, Windows and FreeBSD.
 { .home-small }
 
 </div>

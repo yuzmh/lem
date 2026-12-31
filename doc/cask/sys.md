@@ -87,9 +87,10 @@ On Windows, a reason that C has no number for has that of Windows below zero.
 | System                    | What is there                                                  |
 | ------------------------- | -------------------------------------------------------------- |
 | Linux                     | all, tested on x86-64 and x86                                  |
-| Windows                   | all, tested on x86-64 under Wine                               |
+| Windows, FreeBSD          | all, tested on x86-64                                          |
+| macOS                     | all, tested on ARM                                             |
 | WebAssembly with WASI     | all but `proc`, tested on 32 bits                              |
-| macOS, BSD, Solaris, etc. | compiles, not tested                                           |
+| other BSDs, Solaris, etc. | compiles, not tested                                           |
 | Android                   | compiles, not tested; `info`, `copy` and `dir` need version 11 |
 
 Next: [Time and dates](time.md).

@@ -10,9 +10,10 @@ if(NOT WIN32)
   expect("the index is 5, and the length 2")
 endif()
 
+# On Windows, gdb does not find who called `abort`.
 find_program(GDB gdb)
 
-if(NOT GDB)
+if(NOT GDB OR WIN32)
   return()
 endif()
 

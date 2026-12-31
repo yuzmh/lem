@@ -31,13 +31,12 @@ a program that uses files, folders, the environment or other programs does not l
 
 ## The tools
 
-- **The compiler is only tried well on Linux** on x86-64, with glibc. Its part for Windows without
-  LLVM was tried with wine, and the builds for macOS, FreeBSD and Windows are only checked by the
-  jobs of CI. Those for musl, NetBSD and OpenBSD were not tried. It builds programs for [many
-  systems](tool/target.md), and not all of them have been tested.
+- **The compiler is tested** on Linux with glibc, macOS on ARM, Windows with MinGW and FreeBSD, for
+  each change. It is made for musl, NetBSD and OpenBSD too, but was never tried there. It builds
+  programs for [many systems](tool/target.md), and not all of them have been tested.
 - **A Mac with an ARM processor** cannot compute with `f80` or `f128` in constants and macros, as
-  its compiler for C has no such floats. Constants of a target of 32 bits that take memory fail
-  there, as the system gives none below 4 GB.
+  its compiler for C has no such floats.
+- **On Windows**, an index out of bounds is reported without its value and the length.
 - **OpenBSD** limits the memory of a process, and `lem` asks for much of it at once. Raise the
   limit with `ulimit -d` if it says that there are no addresses for a table.
 - **No registry of casks.** A dependency is a folder or a Git repository.

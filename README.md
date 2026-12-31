@@ -165,10 +165,9 @@ Version 0.1.0 is the first one. The language of the [tour](doc/tour/index.md), t
 [standard casks](doc/cask/index.md) and the [tool](doc/tool/index.md) work, and the examples of
 the documentation run as tests.
 
-It is young, and the language may still change. The casks have nothing for files, threads or the
-network, so these come from C. There is no formatter, no language server and no registry of casks,
-and the compiler is only tried well on Linux. [What LEM does not do yet](doc/limits.md) has the
-whole list.
+It is young, and the language may still change. It runs on Linux, macOS, Windows and
+FreeBSD, whose tests run for each change. There is no formatter, no language server and no registry
+of casks. [What LEM does not do yet](doc/limits.md) has the whole list.
 
 ## Try it
 
