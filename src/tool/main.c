@@ -265,7 +265,7 @@ compile (void *data)
         setoptions (cask);
     }
 
-    cacheopen (outside);
+    cacheopen (cachepath);
     setstamp ();
     keyadd (&stamp, main, strlen (main));
 
@@ -601,9 +601,9 @@ makecask (void)
 static void
 makesmall (void)
 {
-    if (exists (outside "/last"))
+    if (exists (cachepath))
     {
-        cacheopen (outside);
+        cacheopen (cachepath);
         openlock ();
         cacheprune ();
         prunecasks ();

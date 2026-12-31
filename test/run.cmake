@@ -28,9 +28,10 @@ else()
   set(NOTHING /dev/null)
 endif()
 
-# What `lem` calls its flags and the folder that it writes.
+# What `lem` calls its flags and the folders that it writes.
 set(MAX -o max)
 set(OUT out)
+set(KEPT ${OUT}/.cache)
 
 if(NOT DEFINED ENV{ASAN_OPTIONS})
   set(ENV{ASAN_OPTIONS} detect_leaks=0:use_sigaltstack=0)

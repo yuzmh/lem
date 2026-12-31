@@ -1,6 +1,6 @@
 # `lem prune` keeps what the programs that are there are made of.
 function(objects name)
-  file(GLOB all "${WORK}/app/${OUT}/obj/*")
+  file(GLOB all "${WORK}/app/${KEPT}/obj/*")
   list(LENGTH all count)
   set(${name} ${count} PARENT_SCOPE)
 endfunction()

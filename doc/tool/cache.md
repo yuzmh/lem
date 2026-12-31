@@ -2,18 +2,18 @@
 
 On this page: what `lem` keeps between builds, and how to remove it.
 
-`lem` keeps what took long to make in the folder `out/` of the cask, beside the programs:
+`lem` keeps what took long to make in the folder `out/.cache/` of the cask:
 
-| Folder       | What it has                     | Why                                          |
-| ------------ | ------------------------------- | -------------------------------------------- |
-| `out/obj/`   | object files                    | LLVM takes most of the time of a build       |
-| `out/proof/` | answers of proofs               | Z3 is only asked once about a condition      |
-| `out/cask/`  | sources of dependencies         | those from Git, at the commit of `cask.lock` |
-| `out/last/`  | what each program was made from | nothing is read again if nothing changed     |
-| `out/lto/`   | what the linker keeps           | [LTO](prof.md#lto) takes long                |
+| Folder   | What it has                     | Why                                          |
+| -------- | ------------------------------- | -------------------------------------------- |
+| `obj/`   | object files                    | LLVM takes most of the time of a build       |
+| `proof/` | answers of proofs               | Z3 is only asked once about a condition      |
+| `cask/`  | sources of dependencies         | those from Git, at the commit of `cask.lock` |
+| `last/`  | what each program was made from | nothing is read again if nothing changed     |
+| `lto/`   | what the linker keeps           | [LTO](prof.md#lto) takes long                |
 
-All of `out/` can be deleted at any time, and `lem clean` does that. The next build is slower then,
-and makes the same programs.
+The folder can be deleted at any time, and `lem clean` removes all of `out/`. The next build is
+slower then, and makes the same programs.
 
 ## Make it smaller
 
@@ -55,9 +55,9 @@ nothing again.
 
 ## In CI
 
-Keep `out/` between two runs to save time. Keys do not depend on the path or the time, so it can be
-copied to another folder or computer with the same `lem`. Only builds with `-g` need the same path,
-which debuggers look for.
+Keep `out/.cache/` between two runs to save time. Keys do not depend on the path or the time, so it
+can be copied to another folder or computer with the same `lem`. Only builds with `-g` need the same
+path, which debuggers look for.
 
 Each file has a hash of its bytes in its name. One that is damaged, such as after a computer has
 stopped in the middle of a build, is made again.

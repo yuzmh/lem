@@ -94,8 +94,9 @@ extern struct args args;
 void readargs (int argc, char **argv);
 
 /* The folder for all that can be made again: programs, in a folder for each
-   profile, and the cache beside them.  */
+   profile, and the cache.  */
 #define outside "out"
+#define cachepath outside "/.cache"
 
 /* What the profiles are if nothing changes them.  */
 extern const struct profile plain[l_max + 1];

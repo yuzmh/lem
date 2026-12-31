@@ -84,7 +84,7 @@ LLVM makes vectors of simple loops alone. If it does not:
 | use `-o dev` or `-o raw` for tests             | LLVM takes most of the time of a build      |
 | divide large files into modules                | functions of a module are compiled together |
 | use `&dyn` for large functions with many types | each set of types is compiled               |
-| keep `out/`                                    | it has all that did not change              |
+| keep `out/.cache/`                             | it has all that did not change              |
 
 `-t` shows where the time goes.
 
