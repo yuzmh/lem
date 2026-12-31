@@ -5,6 +5,7 @@
 
 #include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/TargetParser/Host.h"
 #include <pthread.h>
@@ -44,11 +45,36 @@ look ()
                      x.str ().c_str (), target.arch, target.name);
 }
 
+/* Give LLVM the options that somebody has for it.  */
+static void
+setllvm ()
+{
+    std::string text = llvmoptions ();
+    SmallVector<StringRef> all;
+    std::vector<std::string> words = { "lem" };
+    std::vector<const char *> list;
+
+    SplitString (text, all);
+
+    for (StringRef x : all)
+        words.push_back (x.str ());
+
+    for (auto &x : words)
+        list.push_back (x.c_str ());
+
+    if (list.size () > 1
+        && !cl::ParseCommandLineOptions (list.size (), list.data (), "",
+                                         &errs ()))
+        die ("LLVM does not know these options");
+}
+
 /* Find the processor.  */
 static void
 start ()
 {
     std::string error;
+
+    setllvm ();
 
     if (target.ishost)
     {
@@ -65,7 +91,11 @@ start ()
         InitializeAllAsmParsers ();
     }
 
-    cpu.triple = Triple (target.triple);
+    cpu.triple = Triple (machine.triple ? machine.triple : target.triple);
+
+    if (cpu.triple.getArch () != Triple (target.triple).getArch ())
+        die ("the triple `%s` is not one for %s", machine.triple, target.arch);
+
     cpu.target = TargetRegistry::lookupTarget (cpu.triple, error);
 
     if (!cpu.target)
@@ -117,6 +147,8 @@ newmachine ()
         how.FloatABIType
             = *machine.floats == 'h' ? FloatABI::Hard : FloatABI::Soft;
 
+    how.EmitAddrsig = says (machine.icf, "safe");
+
     /* The libraries for C of today do not look at the older section.  */
     how.UseInitArray = true;
 
@@ -143,7 +175,89 @@ newmachine ()
         : options.level == l_min ? CodeGenOptLevel::Default
                                  : CodeGenOptLevel::None));
 
+    if (tm->createDataLayout ().getPointerSize () != target.word)
+        die ("addresses of `%s` have another size",
+             cpu.triple.str ().c_str ());
+
     return tm;
+}
+
+void
+aim (Module &m, TargetMachine &tm)
+{
+    const char *guard = machine.guard;
+    bool isarm = target.object == EM_AARCH64;
+
+    m.setTargetTriple (tm.getTargetTriple ());
+    m.setDataLayout (tm.createDataLayout ());
+
+    /* The linker makes the code of some, and only knows this.  */
+    if (machine.code && tm.getCodeModel () != CodeModel::Small)
+        m.setCodeModel (tm.getCodeModel ());
+
+    if (*target.calls)
+        m.addModuleFlag (Module::Error, "target-abi",
+                         MDString::get (m.getContext (), target.calls));
+
+    if (!guard || *guard == 'n')
+        return;
+
+    if (!isarm && !target.isx86)
+        die ("%s has nothing for the setting `guard`", target.arch);
+
+    if (*guard != 'r')
+        m.addModuleFlag (
+            Module::Min,
+            isarm ? "branch-target-enforcement" : "cf-protection-branch", 1);
+
+    if (*guard != 'b')
+        m.addModuleFlag (Module::Min,
+                         isarm ? "sign-return-address" : "cf-protection-return",
+                         1);
+}
+
+/* Give F what the settings say of its code.  */
+static void
+setcode (Function &f)
+{
+    /* What interrupts a program without a system writes below its stack.  */
+    if (machine.redzone
+            ? *machine.redzone == 'n'
+            : !strcmp (target.os, "none") || says (machine.code, "kernel"))
+        f.addFnAttr (Attribute::NoRedZone);
+
+    if (const char *frame = machine.frame)
+        f.addFnAttr ("frame-pointer", *frame == 'c' ? "non-leaf" : frame);
+    else if (options.isdebug && options.level <= l_dev)
+        f.addFnAttr ("frame-pointer", "all");
+
+    if (const char *unwind = machine.unwind)
+        f.setUWTableKind (*unwind == 's'   ? UWTableKind::Sync
+                          : *unwind == 'a' ? UWTableKind::Async
+                                           : UWTableKind::None);
+
+    if (const char *canary = machine.canary; canary && *canary != 'n')
+        f.addFnAttr (*canary == 'a' ? Attribute::StackProtectReq
+                                    : Attribute::StackProtectStrong);
+
+    if (machine.align)
+        f.setAlignment (Align (atoi (machine.align)));
+
+    if (machine.vector && *machine.vector != 'n')
+        f.addFnAttr ("prefer-vector-width", machine.vector);
+
+    if (const char *guard = machine.guard;
+        guard && target.object == EM_AARCH64 && *guard != 'n')
+    {
+        if (*guard != 'r')
+            f.addFnAttr ("branch-target-enforcement");
+
+        if (*guard != 'b')
+        {
+            f.addFnAttr ("sign-return-address", "non-leaf");
+            f.addFnAttr ("sign-return-address-key", "a_key");
+        }
+    }
 }
 
 void
@@ -176,8 +290,7 @@ setattributes (Module &m)
             f.addFnAttr (Attribute::MinSize);
         }
 
-        if (options.isdebug && options.level <= l_dev)
-            f.addFnAttr ("frame-pointer", "all");
+        setcode (f);
     }
 }
 

@@ -246,6 +246,26 @@ frameof (void)
                                               : &gnu;
 }
 
+/* Add the words of LIST, each behind FLAG if there is one.  */
+static void
+addwords (const char *flag, const char *list)
+{
+    for (; *(list += strspn (list, " ")); list += strcspn (list, " "))
+    {
+        if (flag)
+            push (&args, flag);
+
+        arg ("%.*s", (int)strcspn (list, " "), list);
+    }
+}
+
+/* Return VALUE, or what is USUAL if nobody has set it.  */
+static const char *
+orusual (const char *value, const char *usual)
+{
+    return value ? value : usual;
+}
+
 /* Add the object files of the program, with TEXTS, and the libraries ALL that
    it names.  */
 static void
@@ -270,20 +290,24 @@ static void
 addsmall (void)
 {
     bool issmall = options.level > l_dev;
+    const char *strip
+        = orusual (machine.strip, issmall && !options.isdebug ? "all" : "none");
 
-    arg ("--gc-sections");
+    if (!says (machine.gc, "no"))
+        arg ("--gc-sections");
+
     arg (issmall ? "-O2" : "-O0");
 
-    if (issmall && target.format != f_wasm)
-        arg ("--icf=all");
+    if (target.format != f_wasm)
+        arg ("--icf=%s", orusual (machine.icf, issmall ? "all" : "none"));
 
-    if (issmall && !options.isdebug)
-        arg ("-s");
+    if (*strip != 'n')
+        arg (*strip == 'a' ? "-s" : "-S");
 
     /* All addresses are known when the program starts, so there is no code that
        finds them later, and nobody can change them.  */
-    if (issmall && target.format == f_elf && target.haslibc)
-        pair ("-z", "now");
+    if (target.format == f_elf && target.haslibc && (issmall || machine.bind))
+        pair ("-z", orusual (machine.bind, "now"));
 }
 
 /* Add the arguments for ELF.  */
@@ -300,7 +324,7 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
     else if (isstatic)
         arg ("-static");
     else
-        arg ("-pie");
+        arg (says (machine.reloc, "static") ? "-no-pie" : "-pie");
 
     arg ("--as-needed");
     addsmall ();
@@ -324,6 +348,15 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
 
     if (machine.stack)
         pair ("-z", print ("stack-size=%s", machine.stack));
+
+    if (machine.id)
+        arg ("--build-id=%s", machine.id);
+
+    if (machine.soname)
+        pair ("-soname", machine.soname);
+
+    if (machine.rpath)
+        pair ("-rpath", machine.rpath);
 
     if (isexe && !isstatic)
         pair ("-dynamic-linker", loader ());
@@ -415,12 +448,14 @@ macho (const char *texts, const nums_t *libraries)
 
     if (options.level > l_dev)
     {
-        arg ("-dead_strip");
-        arg ("--icf=safe");
+        if (!says (machine.gc, "no"))
+            arg ("-dead_strip");
+
+        arg ("--icf=%s", orusual (machine.icf, "safe"));
         arg ("-O2");
 
-        if (!options.isdebug)
-            arg ("-x");
+        if (!options.isdebug && !says (machine.strip, "none"))
+            arg (says (machine.strip, "debug") ? "-S" : "-x");
     }
 
     addparts (texts, libraries);
@@ -518,6 +553,19 @@ needshelp (const nums_t *all)
     return false;
 }
 
+/* End if a setting is only for the linker of another format.  */
+static void
+looksettings (void)
+{
+    static const char *const names[]
+        = { "script", "entry", "loader", "bind", "id", "soname", "rpath" };
+
+    for (size_t i = 0; target.format != f_elf && i < countin (names); i++)
+        if (*valueat (&machine, settingfor (names[i])))
+            die ("the linker for %s has no setting `%s`", target.name,
+                 names[i]);
+}
+
 bool
 linkall (const char *path, const nums_t *libraries, const char *texts,
          bool ishelped)
@@ -538,6 +586,7 @@ linkall (const char *path, const nums_t *libraries, const char *texts,
     }
     else
     {
+        looksettings ();
         arg ("%s", linkers[target.format % 4]);
 
         if (target.format == f_wasm && target.word == 8)
@@ -558,6 +607,11 @@ linkall (const char *path, const nums_t *libraries, const char *texts,
 
         if (options.lto)
             addlto ();
+
+        addwords ("-mllvm", llvmoptions ());
+
+        if (machine.args)
+            addwords (NULL, machine.args);
 
         arg ("--threads=%u", options.jobs > 8 ? 8 : options.jobs);
         pair ("-o", new);

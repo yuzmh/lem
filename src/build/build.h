@@ -134,6 +134,9 @@ extern lemkey_t stamp;
 extern const char *stdplace;
 void setstamp (void);
 
+/* Return whether the first of the N functions in ROOTS starts a program.  */
+bool isprogram (const inst_t *roots, uint32_t n);
+
 /* Build the functions in ROOTS as the program PATH, with these LIBRARIES.  */
 bool build (const inst_t *roots, uint32_t n, const char *path,
             const nums_t *libraries);

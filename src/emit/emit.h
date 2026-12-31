@@ -198,6 +198,9 @@ void debugstatic (emitter_t &e, decl_t i, GlobalVariable *g);
 /* Return a new target machine for programs, or end.  */
 std::unique_ptr<TargetMachine> newmachine ();
 
+/* Set what M is for.  */
+void aim (Module &m, TargetMachine &tm);
+
 /* Give each function in M what the passes have to know of the processor.  */
 void setattributes (Module &m);
 

@@ -513,18 +513,6 @@ addtexts (Module &m, const texts_t *t)
     }
 }
 
-/* Set what M is for.  */
-static void
-aim (Module &m, TargetMachine &tm)
-{
-    m.setTargetTriple (tm.getTargetTriple ());
-    m.setDataLayout (tm.createDataLayout ());
-
-    if (*target.calls)
-        m.addModuleFlag (Module::Error, "target-abi",
-                         MDString::get (m.getContext (), target.calls));
-}
-
 extern "C" void
 lem_texts (const texts_t *t, char **out, size_t *size)
 {

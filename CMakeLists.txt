@@ -6,6 +6,7 @@
 #   cmake --workflow --preset release    configure, build and test
 #   cmake --build build -t format        the layout of the C code
 #   cmake --build build -t bench         measurements against clang and rustc
+#   cmake --build build -t fast          a faster compiler, in build/fast
 
 cmake_minimum_required(VERSION 3.25)
 project(Lem VERSION 0.2.0 LANGUAGES C CXX
@@ -16,6 +17,7 @@ set(CMAKE_C_STANDARD 17)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(LEM_SANITIZE "Check the memory of the compiler" OFF)
+set(LEM_PROFILE "" CACHE STRING "`make` or `use` what is known of its runs")
 set(LEM_STD "" CACHE STRING "The repository with the standard casks")
 
 include(GNUInstallDirs)
@@ -67,6 +69,20 @@ target_compile_definitions(lem PRIVATE _GNU_SOURCE LEM_LLVM="${LEM_LLVM_FILE}"
 target_link_libraries(lem PRIVATE m ${CMAKE_DL_LIBS})
 set_target_properties(lem PROPERTIES ENABLE_EXPORTS ON
                       INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+
+# GCC orders the code by what runs of the compiler have shown.
+if(LEM_PROFILE STREQUAL make)
+  target_compile_options(lem PRIVATE -fprofile-generate -fprofile-update=atomic)
+  target_link_options(lem PRIVATE -fprofile-generate)
+elseif(LEM_PROFILE STREQUAL use)
+  target_compile_options(lem PRIVATE -fprofile-use -fprofile-correction
+                         -Wno-missing-profile)
+endif()
+
+add_custom_target(fast
+  COMMAND ${CMAKE_COMMAND} -DFROM=${PROJECT_SOURCE_DIR}
+          -DTO=${CMAKE_BINARY_DIR}/fast -DSTD=${LEM_STD}
+          -P "${PROJECT_SOURCE_DIR}/test/fast.cmake" VERBATIM)
 
 # The compiler looks for the standard casks beside it first.
 file(CREATE_LINK "${PROJECT_SOURCE_DIR}/std" "${CMAKE_BINARY_DIR}/std" SYMBOLIC)

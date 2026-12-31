@@ -115,6 +115,13 @@ remember (const char *known, const lemkey_t *key, const char *path,
 }
 
 bool
+isprogram (const inst_t *roots, uint32_t n)
+{
+    return options.run != run_main
+           || (n && !strcmp (textof (D (F (roots[0])->decl)->name), "main"));
+}
+
+bool
 build (const inst_t *roots, uint32_t n, const char *path,
        const nums_t *libraries)
 {
@@ -205,8 +212,8 @@ build (const inst_t *roots, uint32_t n, const char *path,
 
         if (!i)
         {
-            j->u.hasmain
-                = target.haslibc && (options.output == out_exe || !isobject);
+            j->u.hasmain = target.haslibc && isprogram (roots, n)
+                           && (options.output == out_exe || !isobject);
             j->u.roots = roots;
             j->u.nroots = n;
 

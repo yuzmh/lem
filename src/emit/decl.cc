@@ -231,7 +231,9 @@ declare (emitter_t &e, inst_t i)
     if (target.isunix)
         f->addFnAttr ("probe-stack", "inline-asm");
 
-    f->setUnnamedAddr (GlobalValue::UnnamedAddr::Global);
+    /* Nobody compares addresses, unless a setting says so.  */
+    if (!x->istaken || !machine.icf || says (machine.icf, "all"))
+        f->setUnnamedAddr (GlobalValue::UnnamedAddr::Global);
 
     if (!isown)
     {

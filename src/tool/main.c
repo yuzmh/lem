@@ -341,9 +341,6 @@ compile (void *data)
     if (!ischeck && !errors)
     {
         static const nums_t none;
-        bool ismain
-            = roots.n
-              && !strcmp (textof (D (F (roots.at[0])->decl)->name), "main");
 
         if (options.run != run_main && !roots.n)
         {
@@ -352,7 +349,7 @@ compile (void *data)
             return NULL;
         }
 
-        if (options.output == out_exe && options.run == run_main && !ismain
+        if (options.output == out_exe && !isprogram (roots.at, roots.n)
             && target.haslibc)
             die ("%s has no function `main`", main);
 

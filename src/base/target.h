@@ -70,7 +70,10 @@ struct machine
 {
     const char *cpu, *tune, *with, *without;
     const char *abi, *floats, *code, *reloc, *system;
+    const char *guard, *canary, *frame, *redzone, *unwind, *align, *vector;
+    const char *llvm, *triple;
     const char *stack, *script, *entry, *loader;
+    const char *icf, *gc, *strip, *bind, *id, *soname, *rpath, *args;
 };
 
 extern struct machine machine;
@@ -93,6 +96,12 @@ bool isgood (const struct setting *s, const char *value);
 
 /* Return where the value of S in the machine M is.  */
 #define valueat(m, s) ((const char **)((char *)(m) + (s)->at))
+
+/* Return whether the setting VALUE is there, and is TEXT.  */
+bool says (const char *value, const char *text);
+
+/* Return the options for LLVM itself, with spaces between them.  */
+const char *llvmoptions (void);
 
 /* Return whether the name ABI is for floats in software.  */
 bool endssoft (const char *abi);

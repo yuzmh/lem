@@ -216,10 +216,35 @@ const struct setting settings[] = {
       at (reloc) },
     { "system", NULL, "the oldest version of the system, such as 14.0",
       at (system) },
+    { "guard", "none branch return full", "what the processor checks of jumps",
+      at (guard) },
+    { "canary", "none strong all", "which functions watch their stack",
+      at (canary) },
+    { "frame", "none calls all", "which functions keep a frame pointer",
+      at (frame) },
+    { "redzone", "yes no", "whether data can lie below the stack",
+      at (redzone) },
+    { "unwind", "none sync async", "tables to walk up the stack", at (unwind) },
+    { "align", "1 2 4 8 16 32 64 128 256", "where functions start",
+      at (align) },
+    { "vector", "none 128 256 512", "the bits of the vectors that LLVM makes",
+      at (vector) },
+    { "llvm", NULL, "options for LLVM, such as -inline-threshold=500",
+      at (llvm) },
+    { "triple", NULL, "what LLVM calls the target", at (triple) },
     { "stack", NULL, "the bytes of the stack", at (stack) },
     { "script", NULL, "a script for the linker", at (script) },
     { "entry", NULL, "the function that the system starts", at (entry) },
     { "loader", NULL, "what loads the program and its libraries", at (loader) },
+    { "icf", "none safe all", "which functions with the same code become one",
+      at (icf) },
+    { "gc", "yes no", "whether what nobody uses is left out", at (gc) },
+    { "strip", "none debug all", "which names are left out", at (strip) },
+    { "bind", "lazy now", "when functions of libraries are found", at (bind) },
+    { "id", "none fast sha1 uuid", "a number that names the build", at (id) },
+    { "soname", NULL, "the name that a library has for programs", at (soname) },
+    { "rpath", NULL, "where the program looks for its libraries", at (rpath) },
+    { "args", NULL, "arguments for the linker", at (args) },
     { 0 },
 };
 
@@ -260,6 +285,21 @@ bool
 isgood (const struct setting *s, const char *value)
 {
     return s->choices ? *value && hasword (s->choices, value) : *value;
+}
+
+bool
+says (const char *value, const char *text)
+{
+    return value && !strcmp (value, text);
+}
+
+const char *
+llvmoptions (void)
+{
+    return print ("%s%s", machine.llvm ? machine.llvm : "",
+                  says (machine.vector, "none")
+                      ? " -vectorize-loops=false -vectorize-slp=false"
+                      : "");
 }
 
 /* Names.  */
@@ -362,6 +402,10 @@ environment (const struct arch *a, const struct os *x, const char *abi)
 
     if (!a->object)
         return "";
+
+    /* Without this, LLVM gives it addresses of 64 bits.  */
+    if (!strcmp (a->name, "aarch64_32"))
+        return "-gnu_ilp32";
 
     if (!x->archs)
         return isarm ? strncmp (a->name, "arm", 3) ? "-eabi" : "-eabihf"
