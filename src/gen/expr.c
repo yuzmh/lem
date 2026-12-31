@@ -428,9 +428,6 @@ value (node_t n, type_t want)
     case n_quote:
         return quote (n);
 
-    case n_splice:
-        fail (pos, "`$` only has a meaning in a quotation");
-
     case n_field:
     case n_index:
     case n_deref:
@@ -535,10 +532,6 @@ value (node_t n, type_t want)
     case n_with:
         return with (n, want, NULL);
 
-    case n_let:
-        let (n);
-        return (val_t){ 0, ty_unit };
-
     case n_if:
         return choose (n, want);
 
@@ -573,10 +566,6 @@ value (node_t n, type_t want)
 
         return (val_t){ 0, ty_never };
     }
-
-    case n_is:
-        fail (pos, "`let` as a condition belongs into `if`, `while` or an "
-                   "arm");
     }
 
     fail (pos, "this is not a value");

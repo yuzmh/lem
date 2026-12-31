@@ -634,6 +634,34 @@ limitsof (type_t t, wide_t *low, wide_t *high)
     *high = T (t)->kind == t_bool ? 1 : typemax (t);
 }
 
+/* The types whose layout is in work, and how many errors there were before.  */
+struct begun
+{
+    type_t t;
+    uint32_t errors;
+};
+
+static vec (struct begun) begun;
+
+/* Fail, as the layout of T needs itself.  */
+static _Noreturn void
+endless (type_t t)
+{
+    const typeinfo_t *x = T (t);
+
+    /* An error in it left it in this state, and is all there is to say.  */
+    for (uint32_t i = begun.n; i-- > 0;)
+        if (begun.at[i].t == t && begun.at[i].errors != errors)
+            leave ();
+
+    if (x->kind == t_gen)
+        fail (N (D (F (gens.at[x->value].make)->decl)->node)->pos,
+              "a generator cannot contain itself");
+
+    fail (N (D (x->decl)->node)->pos, "`%s` contains itself; use a pointer",
+          typetext (t));
+}
+
 typeinfo_t *
 layout (type_t number)
 {
@@ -642,14 +670,12 @@ layout (type_t number)
     if (t->state == 2)
         return t;
 
-    if (t->state == 1 && t->kind == t_gen)
-        fail (N (D (F (gens.at[t->value].make)->decl)->node)->pos,
-              "a generator cannot contain itself");
-
     if (t->state == 1)
-        fail (N (D (t->decl)->node)->pos, "`%s` contains itself; use a pointer",
-              typetext (number));
+        endless (number);
 
+    uint32_t level = begun.n;
+
+    push (&begun, (struct begun){ number, errors });
     t->state = 1;
     t->align = 1;
     t->iscopy = true;
@@ -788,6 +814,7 @@ layout (type_t number)
 
     t->size = roundup (t->size, t->align);
     t->state = 2;
+    begun.n = level;
 
     return t;
 }
