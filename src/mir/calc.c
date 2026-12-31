@@ -223,40 +223,77 @@ foldmath (enum native q, type_t t, uwide_t a, uwide_t b)
                                            : (uwide_t)typemax (t);
 }
 
+/* Functions of math for the widest float.  Only one library for C has these. */
+
+/* Return X with the sign of Y.  */
+static f128_t
+signof (f128_t x, f128_t y)
+{
+    return __builtin_signbit (x) != __builtin_signbit (y) ? -x : x;
+}
+
+/* Return the whole number that Q asks for, which is next to X.  */
+static f128_t
+whole (int q, f128_t x)
+{
+    /* From here on all are whole, and so are infinity and what is no
+       number.  */
+    f128_t most = (f128_t)((uwide_t)1 << 112);
+
+    if (!(x < most && x > -most))
+        return x;
+
+    wide_t n = (wide_t)x;
+    f128_t rest = x - (f128_t)n, half = rest < 0 ? -rest : rest;
+
+    if ((q == q_floor && rest < 0) || (q == q_round && half >= 0.5 && rest < 0)
+        || (q == q_even && rest < 0 && (half > 0.5 || (half == 0.5 && n & 1))))
+        n--;
+    else if ((q == q_ceil && rest > 0)
+             || (q == q_round && half >= 0.5 && rest > 0)
+             || (q == q_even && rest > 0
+                 && (half > 0.5 || (half == 0.5 && n & 1))))
+        n++;
+
+    return signof ((f128_t)n, x);
+}
+
+/* Return what is left of X after the whole times of Y, which is exact.  */
+static f128_t
+leftof (f128_t x, f128_t y)
+{
+    f128_t a = signof (x, 1), b = signof (y, 1);
+
+    if (!(a - a == 0) || !(b > 0))
+        return (x * y) / (x * y);
+
+    f128_t step = b;
+
+    while (step <= a / 2)
+        step *= 2;
+
+    for (; step >= b; step /= 2)
+        if (a >= step)
+            a -= step;
+
+    return signof (a, x);
+}
+
 void
 computemath (const stmt_t *s, type_t t, const void *a, const void *b, void *to)
 {
-    eachfloat (
-        t, real x; real y; memcpy (&x, a, sizeof x); memcpy (&y, b, sizeof y);
+    eachfloat (t, real x; real y; memcpy (&x, a, sizeof x);
+               memcpy (&y, b, sizeof y);
 
-        /* A float as f64 has the same integers around it, and f32 the same
-           root.  */
-        switch (s->op) {
-            case q_abs:
-                x = (real)fabsf128 (x);
-                break;
-            case q_sign:
-                x = (real)copysignf128 (x, y);
-                break;
-            case q_sqrt:
-                x = (real)sqrt ((double)x);
-                break;
-            case q_floor:
-                x = (real)floorf128 (x);
-                break;
-            case q_ceil:
-                x = (real)ceilf128 (x);
-                break;
-            case q_trunc:
-                x = (real)truncf128 (x);
-                break;
-            case q_round:
-                x = (real)roundf128 (x);
-                break;
-            case q_even:
-                x = (real)roundevenf128 (x);
-                break;
-        } memcpy (to, &x, T (t)->bits / 8));
+               /* A float as f64 has the same integers around it, and f32 the
+                  same root.  */
+               if (s->op == q_abs) x = (real)signof (x, 1);
+               else if (s->op == q_sign) x = (real)signof (x, y);
+               else if (s->op == q_sqrt) x = (real)sqrt ((double)x);
+               else if (s->op >= q_floor && s->op <= q_even) x
+               = (real)whole (s->op, x);
+
+               memcpy (to, &x, T (t)->bits / 8));
 }
 
 void
@@ -286,7 +323,7 @@ computefloat (op_t op, type_t t, const void *a, const void *b, void *to)
                      : op == o_sub ? x - y
                      : op == o_mul ? x * y
                      : op == o_div ? x / y
-                                   : (real)fmodf128 (x, y);
+                                   : (real)leftof (x, y);
 
             memcpy (to, &v, T (t)->bits / 8);
             return;
