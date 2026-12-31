@@ -75,7 +75,6 @@ istemp (uint32_t place)
            && !M->locals.at[p->local].isparam;
 }
 
-/* Return whether T has no bytes that a statement would have to move.  */
 bool
 isempty (type_t t)
 {
@@ -116,7 +115,6 @@ opennumber (type_t t, uwide_t bits, uint32_t pos)
     };
 }
 
-/* Return PLACE behind the reference that it has.  */
 uint32_t
 deref (uint32_t place)
 {
@@ -394,7 +392,6 @@ isfixed (uint32_t place)
     return !p->n && !l->ismut && !l->islate && isscalar (l->type);
 }
 
-/* Return V so that nothing that runs later changes it.  */
 val_t
 hold (val_t v, uint32_t pos)
 {
@@ -407,7 +404,6 @@ hold (val_t v, uint32_t pos)
     return taken (placeof (l));
 }
 
-/* Return whether N only reads, so that its order does not matter.  */
 bool
 isquiet (node_t n)
 {
@@ -435,7 +431,6 @@ isquiet (node_t n)
     return false;
 }
 
-/* Return whether N is a number without a type.  */
 bool
 isopen (node_t n)
 {

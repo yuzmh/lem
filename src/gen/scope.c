@@ -85,7 +85,6 @@ quit (uint32_t pos)
     g->owned.n = g->scopes.at[--g->scopes.n];
 }
 
-/* End the scope at END, but keep V, which is at POS.  */
 val_t
 quitwith (val_t v, uint32_t pos, uint32_t end)
 {
@@ -112,7 +111,6 @@ bindname (sym_t name, uint32_t mark, uint32_t local)
     push (&g->vars, (struct var){ name, mark, local });
 }
 
-/* Return the local for the name N, or 0.  */
 uint32_t
 findname (node_t n)
 {

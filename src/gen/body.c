@@ -7,7 +7,6 @@
 
 /* Functions.  */
 
-/* Begin the function I, whose result is a T.  */
 struct gen *
 begin (inst_t i, env_t e, type_t t)
 {
@@ -32,7 +31,6 @@ begin (inst_t i, env_t e, type_t t)
     return g;
 }
 
-/* Give all numbers without a type an end, now that all their uses are known. */
 void
 closetypes (void)
 {
@@ -64,7 +62,6 @@ closetypes (void)
     }
 }
 
-/* Forget the function in work.  */
 void
 finish (void)
 {

@@ -6,7 +6,6 @@
 #include "gen/gen.h"
 #include <string.h>
 
-/* Return a new T of the parts V.  VARIANT is that of an enum.  */
 val_t
 make (type_t t, uint32_t variant, const val_t *v, uint32_t count, uint32_t pos)
 {
@@ -214,7 +213,6 @@ askpre (env_t e, list_t attrs, list_t params, val_t *v, uint32_t *locals,
     back (o);
 }
 
-/* Call function I with the values V.  */
 val_t
 callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
 {
@@ -447,7 +445,6 @@ choose_ (decl_t d, type_t self, bool isobject, list_t *args, type_t want,
     return c.f[0].d;
 }
 
-/* Call D with the trees ARGS.  OBJECT is the place before the dot, or 0.  */
 val_t
 call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
       type_t want, uint32_t pos)
@@ -575,8 +572,6 @@ variantof (node_t n, type_t t)
     return i;
 }
 
-/* Return the value of the call N, or of a path without arguments.  LIST is
-   what it gets, and ISNAMED tells whether these are fields.  */
 val_t
 apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
        uint32_t pos)
@@ -755,7 +750,6 @@ callpointer (uint32_t p, type_t t, const tree_t *x, val_t *v)
     return true;
 }
 
-/* Return the value of `object.name (arguments)`.  */
 val_t
 callmethod (node_t n, type_t want)
 {

@@ -11,7 +11,6 @@
 
 struct parser p;
 
-/* Return a list of the parts since START, and forget them.  */
 list_t
 since (uint32_t start)
 {
@@ -22,7 +21,6 @@ since (uint32_t start)
     return l;
 }
 
-/* Move to the next token.  */
 void
 nexttoken (void)
 {
@@ -31,7 +29,6 @@ nexttoken (void)
     p.next = lex (&p.cursor, p.base, p.pos);
 }
 
-/* Return the text of the token T.  */
 const char *
 tokentext (tok_t t)
 {
@@ -41,7 +38,6 @@ tokentext (tok_t t)
     return print ("`%.*s`", (int)(t.end - t.pos), p.base + (t.pos - p.pos));
 }
 
-/* Fail because WANT is missing.  */
 void
 missing (const char *want)
 {
@@ -51,7 +47,6 @@ missing (const char *want)
     fail (p.now.pos, "expected %s before %s", want, tokentext (p.now));
 }
 
-/* Return whether the token is KIND, and pass it if it is.  */
 bool
 accept (uint8_t kind)
 {
@@ -63,7 +58,6 @@ accept (uint8_t kind)
     return true;
 }
 
-/* Pass a token of KIND, which is written as WANT.  */
 void
 expect (uint8_t kind, const char *want)
 {
@@ -104,7 +98,6 @@ readsplice (void)
     return n;
 }
 
-/* Pass a name and return it.  WHAT tells what it is for.  */
 sym_t
 readname (const char *what)
 {
@@ -129,7 +122,6 @@ splice (void)
     return addnode (n_splice, 0, pos, readsplice (), 0, 0, 0);
 }
 
-/* Return whether the token is this NAME.  */
 bool
 isword (sym_t name)
 {
@@ -149,7 +141,6 @@ closeangle (void)
         expect (k_gt, "`>`");
 }
 
-/* Go one level deeper.  */
 void
 deeper (void)
 {
@@ -199,7 +190,6 @@ readref (node_t (*of) (void))
     return addnode (n_ref, ismut, pos, of (), 0, 0, 0);
 }
 
-/* Return the arguments up to `>`: types, or numbers.  */
 list_t
 readargs_ (void)
 {
@@ -237,7 +227,6 @@ readargs_ (void)
     return since (start);
 }
 
-/* Return a path.  In an expression, arguments need `::` before them.  */
 node_t
 readpath (bool istype)
 {
@@ -281,7 +270,6 @@ readpath (bool istype)
 
 /* Items.  */
 
-/* Return the attributes here: `#[...]`, or `#![...]` for inner ones.  */
 list_t
 readattrs (bool isinner)
 {

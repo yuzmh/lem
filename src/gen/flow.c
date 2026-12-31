@@ -31,7 +31,6 @@ letelse (node_t n, type_t t)
     takeapart (x->a, p, x->pos);
 }
 
-/* Declare the names of a let.  */
 void
 let (node_t n)
 {
@@ -98,8 +97,6 @@ let (node_t n)
     bindall (x->a, placeof (l), ismoved);
 }
 
-/* Run what is behind the attributes of N.  If ISPLACE is not NULL, it gets a
-   place if there is one.  */
 val_t
 with (node_t n, type_t want, uint32_t *isplace)
 {
@@ -823,7 +820,6 @@ yield (node_t n)
     return (val_t){ 0, ty_unit };
 }
 
-/* Leave the function with V.  */
 void
 leavewith (val_t v, uint32_t pos)
 {
@@ -887,7 +883,6 @@ aserror (val_t v, type_t t, uint32_t pos)
     return callinst (instof (d, t, implargs (d, t)), &v, 1, pos);
 }
 
-/* Return what the first variant of N has, or leave with its second one.  */
 val_t
 attempt (node_t n)
 {
@@ -991,7 +986,6 @@ placefor (const tree_t *x, node_t *value)
     return to;
 }
 
-/* Assign.  */
 val_t
 set (node_t n)
 {

@@ -11,7 +11,6 @@
 
 struct works w;
 
-/* Load the library that knows LLVM.  */
 void
 startllvm (void)
 {
@@ -56,7 +55,6 @@ iscached (void)
     return options.output < out_asm;
 }
 
-/* Make object files until there are no more to make.  */
 void *
 work (void *data)
 {

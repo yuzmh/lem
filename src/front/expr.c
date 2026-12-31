@@ -11,7 +11,6 @@
 static node_t readbinary (int level);
 static node_t behind (node_t n, int level);
 
-/* Return values with commas between them, up to the token END.  */
 list_t
 readvalues (uint8_t end, const char *want)
 {

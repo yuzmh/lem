@@ -181,8 +181,6 @@ signwith (inst_t i, uint32_t n)
     return listof (sign, n + 1);
 }
 
-/* Return the types of the parameters of T and that of its result, or 0 if it
-   cannot be called.  */
 list_t
 signof (type_t t)
 {

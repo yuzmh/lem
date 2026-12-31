@@ -254,7 +254,6 @@ saying (list_t args, uint32_t i)
     return expr (itemof (args, i), 0).o;
 }
 
-/* Return the value of `name!(arguments)`.  */
 val_t
 macro (node_t n, type_t want)
 {

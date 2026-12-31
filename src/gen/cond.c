@@ -63,8 +63,6 @@ require (node_t n)
          x->pos);
 }
 
-/* Let names mean what they do in E, until `back`.  Errors are those of POS, as
-   whoever has to keep a condition is there.  */
 struct outside
 inside (env_t e, uint8_t mode, uint8_t why, uint32_t pos)
 {
@@ -95,7 +93,6 @@ back (struct outside o)
     g->why = o.why;
 }
 
-/* Check or assume all conditions of the attribute NAME.  */
 void
 requireall (list_t attrs, sym_t name)
 {
@@ -105,7 +102,6 @@ requireall (list_t attrs, sym_t name)
                 require (x);
 }
 
-/* Check or assume that LOCAL fits the refinement T.  */
 void
 refined (type_t t, uint32_t local, uint8_t mode, uint32_t pos)
 {
@@ -118,14 +114,12 @@ refined (type_t t, uint32_t local, uint8_t mode, uint32_t pos)
     back (o);
 }
 
-/* Return whether T is a struct with an invariant.  */
 bool
 hasinv (type_t t)
 {
     return T (t)->kind == t_struct && attrof (D (T (t)->decl)->attrs, name_inv);
 }
 
-/* Check or assume the invariant of the struct in PLACE.  */
 void
 invariant (uint32_t place, uint8_t mode, uint32_t pos)
 {
@@ -159,8 +153,6 @@ mentions (node_t n, void *data)
            || anypart (n, mentions, data);
 }
 
-/* For each struct with an invariant around PLACE whose invariant reads this
-   field: check it, or fail if PLACE is to be borrowed.  */
 void
 guard (uint32_t place, bool isborrow, uint32_t pos)
 {

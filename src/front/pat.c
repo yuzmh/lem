@@ -107,8 +107,6 @@ readtype (void)
 
 /* Patterns.  */
 
-/* Return `name: X`, or only `name`, up to the token END.  X is a value or a
-   pattern.  OPEN gets whether the list ends with `..`.  */
 list_t
 inits (bool ispattern, bool *open)
 {
@@ -180,7 +178,6 @@ inits (bool ispattern, bool *open)
     return since (start);
 }
 
-/* Return a number, a text or a word in a pattern.  */
 node_t
 readliteral (void)
 {

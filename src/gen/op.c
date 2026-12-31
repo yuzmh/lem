@@ -126,7 +126,6 @@ exprto (node_t n, type_t want)
 
 /* Operators.  */
 
-/* Add DST = A op B and return DST.  */
 val_t
 operate (op_t op, val_t a, val_t b, type_t t, uint32_t pos)
 {
@@ -134,7 +133,6 @@ operate (op_t op, val_t a, val_t b, type_t t, uint32_t pos)
                  pos);
 }
 
-/* End the program unless V holds, and say TEXT if that is not 0.  */
 void
 ensurethat (val_t v, uint8_t why, opnd_t text, uint32_t pos)
 {
@@ -350,8 +348,6 @@ operatorof (op_t op, type_t t)
     return d;
 }
 
-/* Return OP for the T in PLACE and the tree RIGHT, or a value without a type if
-   no function does this.  */
 val_t
 overloaded (op_t op, uint32_t p, node_t right, type_t want, uint32_t pos)
 {
@@ -471,7 +467,6 @@ operator (node_t n, type_t want)
     return binary ((op_t)x->op, a, b, x->pos);
 }
 
-/* Return the negative of A, or its opposite.  */
 val_t
 negate (node_t n, type_t want)
 {
@@ -536,7 +531,6 @@ negate (node_t n, type_t want)
     return give (s, a.t, x->pos);
 }
 
-/* Return the value of N as another type.  */
 val_t
 cast (node_t n)
 {

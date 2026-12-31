@@ -13,7 +13,6 @@ struct keying
     const mir_t *m;
 };
 
-/* Add what a caller of I sees to K.  */
 void
 keyhead (lemkey_t *k, inst_t i)
 {
@@ -275,7 +274,6 @@ keynames (lemkey_t *k, type_t t)
         keytext (k, partname (t, -1, i_f));
 }
 
-/* Set the key of function I to a hash of all that LLVM sees of it.  */
 void
 keyof_ (inst_t i)
 {

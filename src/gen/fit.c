@@ -34,8 +34,6 @@ inferbounds (list_t bounds, type_t t, decl_t d, uint32_t *args)
     }
 }
 
-/* Set the names in <> of D that the type T for the tree N tells.  ARGS has
-   those that are known.  */
 void
 infer (node_t n, type_t t, decl_t d, uint32_t *args)
 {
@@ -223,7 +221,6 @@ fittrait (struct fit *f)
         f->args[i->nhead + i_a] = a;
 }
 
-/* Return the list of the arguments in <>, or fail if one is unknown.  */
 list_t
 allknown (struct fit *f, uint32_t pos)
 {

@@ -254,7 +254,7 @@ void invariant (uint32_t place, uint8_t mode, uint32_t pos);
 /* Add DST = A op B and return DST.  */
 val_t operate (op_t op, val_t a, val_t b, type_t t, uint32_t pos);
 
-/* End the program unless V holds.  */
+/* End the program unless V holds, and say TEXT if that is not 0.  */
 void ensurethat (val_t v, uint8_t why, opnd_t text, uint32_t pos);
 
 /* Return OP for what is in PLACE and the tree RIGHT, or a value without a type

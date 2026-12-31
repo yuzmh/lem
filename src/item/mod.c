@@ -53,7 +53,6 @@ static struct
 /* The call of a macro whose items are added, or 0.  */
 static uint32_t making;
 
-/* Return a new declaration in MOD for the tree N.  */
 decl_t
 adddecl (decl_t mod, node_t n, sym_t name)
 {
@@ -404,7 +403,6 @@ sees (decl_t from, decl_t mod)
     return from;
 }
 
-/* Return the first module of the program or the dependency around MOD.  */
 decl_t
 rootof (decl_t mod)
 {

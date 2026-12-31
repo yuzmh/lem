@@ -9,7 +9,6 @@
 
 /* Places.  */
 
-/* Return PLACE behind all its references.  */
 uint32_t
 derefall (uint32_t place)
 {
@@ -19,7 +18,6 @@ derefall (uint32_t place)
     return place;
 }
 
-/* Return the length of the array or the slice in PLACE.  */
 val_t
 lengthof (uint32_t place, uint32_t pos)
 {
@@ -235,7 +233,6 @@ indexed (uint32_t place, type_t t, node_t n, uint32_t pos)
     return behind (d, t, place, listof (&n, 1), pos);
 }
 
-/* Fail unless PLACE can change.  */
 void
 needsmut (uint32_t place, uint32_t pos)
 {
@@ -418,7 +415,6 @@ needsunsafe (decl_t d, const char *doing, uint32_t pos)
         needscap (caps, print ("%s `%s`", doing, textof (D (d)->name)), pos);
 }
 
-/* Allow the unsafe capabilities SET here, if the attributes grant them.  */
 void
 needscap (uint32_t set, const char *what, uint32_t pos)
 {
