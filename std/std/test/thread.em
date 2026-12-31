@@ -1,5 +1,5 @@
 use alloc::{Str, Vec};
-use std::thread;
+use std::thread::{self, Channel, Lock, Once};
 
 fn sum(all: &[u64]) -> u64 {
     if all.len() < 1000 {
@@ -55,4 +55,119 @@ fn results_borrow_what_the_function_does() {
     let (first, last) = thread::both(|| &words[0], || &words[1]);
 
     assert!(*all[1] == *"b" && **first == *"a" && **last == *"b");
+}
+
+#[test]
+fn one_at_a_time() {
+    let total = Lock::new(0u64);
+
+    thread::each(16, |_| for _ in 0..10000 { *total.lock() += 1; });
+    same!(*total.lock(), 160000);
+}
+
+#[test]
+fn a_turn_ends_with_the_guard() {
+    let all = Lock::new(Vec::new());
+
+    {
+        let mut turn = all.lock();
+
+        turn.push(1);
+        assert!(all.try_lock().none());
+    }
+
+    assert!(all.try_lock().some());
+    same!(all.lock().len(), 1);
+}
+
+#[test]
+fn threads_wait_for_one_that_takes_long() {
+    let n = Lock::new(0);
+
+    thread::both(
+        || {
+            let mut turn = n.lock();
+
+            std::time::sleep(20 * std::time::MS);
+            *turn += 1;
+        },
+        || thread::each(4, |_| *n.lock() += 1),
+    );
+
+    same!(*n.lock(), 5);
+}
+
+static MADE: Atomic<u32> = Atomic::new(0);
+static NAME: Once<Str> = Once::new();
+
+#[test]
+fn made_once() {
+    let all = thread::each(16, |_| NAME.get(|| {
+        MADE.add(1, Relaxed);
+        std::time::sleep(std::time::MS);
+        Str::from("lemon")
+    }).len());
+
+    assert!(all.iter().all(|n| *n == 5));
+    same!(MADE.load(Relaxed), 1);
+}
+
+#[test]
+fn every_value_arrives_once() {
+    let jobs = Channel::new();
+    let done = Channel::new();
+
+    thread::both(
+        || {
+            thread::each(8, |_| while let Some(n) = jobs.recv() {
+                done.send(n);
+            });
+            done.close();
+        },
+        || {
+            for n in 0..10000u64 {
+                assert!(jobs.send(n));
+            }
+
+            jobs.close();
+        },
+    );
+
+    let (mut total, mut count) = (0u64, 0);
+
+    while let Some(n) = done.recv() {
+        total += n;
+        count += 1;
+    }
+
+    assert!(total == 49995000 && count == 10000);
+}
+
+#[test]
+fn one_sender_keeps_its_order() {
+    let c = Channel::new();
+
+    thread::both(
+        || for n in 0..1000u32 {
+            c.send(n);
+
+            if n % 100 == 0 {
+                std::time::sleep(std::time::MS);
+            }
+        },
+        || for want in 0..1000 {
+            same!(c.recv().get(), want);
+        },
+    );
+}
+
+#[test]
+fn a_closed_channel() {
+    let c = Channel::new();
+
+    assert!(c.send(Str::from("a")));
+    c.close();
+    assert!(!c.send(Str::from("b")));
+    same!(&*c.recv().get(), "a");
+    assert!(c.recv().none() && c.recv().none());
 }
