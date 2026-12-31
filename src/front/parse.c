@@ -71,24 +71,8 @@ expect (uint8_t kind, const char *want)
         missing (want);
 }
 
-/* Pass a name and return it.  WHAT tells what it is for.  */
-sym_t
-readname (const char *what)
-{
-    sym_t s = p.now.value;
-
-    if (p.now.kind == k_dollar)
-        return splicedname (readsplice ());
-
-    if (p.now.kind != k_name)
-        missing (what);
-
-    nexttoken ();
-
-    return s;
-}
-
-node_t
+/* Pass the `$x` or `${ x }` here, and return the tree of x.  */
+static node_t
 readsplice (void)
 {
     uint32_t pos = p.now.pos;
@@ -118,6 +102,23 @@ readsplice (void)
     nexttoken ();
 
     return n;
+}
+
+/* Pass a name and return it.  WHAT tells what it is for.  */
+sym_t
+readname (const char *what)
+{
+    sym_t s = p.now.value;
+
+    if (p.now.kind == k_dollar)
+        return splicedname (readsplice ());
+
+    if (p.now.kind != k_name)
+        missing (what);
+
+    nexttoken ();
+
+    return s;
 }
 
 node_t
@@ -156,6 +157,48 @@ deeper (void)
         fail (p.now.pos, "this is nested too deeply");
 }
 
+bool
+readseq (node_t (*read) (void), uint8_t end, const char *want)
+{
+    bool iscomma = false;
+
+    while (p.now.kind != end)
+    {
+        node_t n = read ();
+
+        push (&p.stack, n);
+        iscomma = accept (k_comma);
+
+        if (!iscomma)
+            break;
+    }
+
+    expect (end, want);
+
+    return iscomma;
+}
+
+node_t
+readref (node_t (*of) (void))
+{
+    uint32_t pos = p.now.pos;
+    bool ismut = false;
+
+    /* `&&` is two references.  */
+    if (p.now.kind == k_both)
+    {
+        p.now.kind = k_and;
+        p.now.pos++;
+    }
+    else
+    {
+        nexttoken ();
+        ismut = accept (k_mut);
+    }
+
+    return addnode (n_ref, ismut, pos, of (), 0, 0, 0);
+}
+
 /* Return the arguments up to `>`: types, or numbers.  */
 list_t
 readargs_ (void)
@@ -170,15 +213,7 @@ readargs_ (void)
             n = readblock ();
         else if (p.now.kind == k_int || p.now.kind == k_true
                  || p.now.kind == k_false)
-        {
-            bool istrue = p.now.kind == k_true;
-
-            n = p.now.kind == k_int
-                    ? addnode (n_int, 0, p.now.pos, p.now.value, p.now.suffix,
-                               0, 0)
-                    : addnode (n_bool, 0, p.now.pos, istrue, 0, 0, 0);
-            nexttoken ();
-        }
+            n = readliteral ();
         else
             n = readtype ();
 

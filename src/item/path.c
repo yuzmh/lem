@@ -149,7 +149,7 @@ treekind (node_t n)
 {
     static const char *const names[] = { "Expr", "Type", "Item", "Items" };
 
-    if (n && N (n)->kind == n_name && !N (n)->b && !N (n)->c)
+    if (n && isident (n))
         for (int i = 0; i < 4; i++)
             if (!strcmp (textof (N (n)->a), names[i]))
                 return i + 1;
@@ -397,24 +397,16 @@ resolve (node_t n, const env_t *e)
     }
 
     case n_tuple:
+    case n_sign:
     {
         uint32_t count = countof (x->a), parts[count + 1];
 
         for (uint32_t i = 0; i < count; i++)
             parts[i] = resolve (itemof (x->a, i), e);
 
-        t = typetuple (listof (parts, count));
-        break;
-    }
+        list_t l = listof (parts, count);
 
-    case n_sign:
-    {
-        uint32_t count = countof (x->a), parts[count];
-
-        for (uint32_t i = 0; i < count; i++)
-            parts[i] = resolve (itemof (x->a, i), e);
-
-        t = typefn (listof (parts, count));
+        t = x->kind == n_tuple ? typetuple (l) : typefn (l);
         break;
     }
 

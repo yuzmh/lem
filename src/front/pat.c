@@ -18,21 +18,9 @@ readtype (void)
     switch (p.now.kind)
     {
     case k_both:
-        /* Two references.  */
-        p.now.kind = k_and;
-        p.now.pos++;
-        n = addnode (n_ref, 0, pos, readtype (), 0, 0, 0);
-        break;
-
     case k_and:
-    {
-        nexttoken ();
-
-        bool ismut = accept (k_mut);
-
-        n = addnode (n_ref, ismut, pos, readtype (), 0, 0, 0);
+        n = readref (readtype);
         break;
-    }
 
     case k_mul:
     {
@@ -62,19 +50,10 @@ readtype (void)
     case k_open:
     {
         uint32_t start = p.stack.n;
-        bool iscomma = true;
 
         nexttoken ();
 
-        while (p.now.kind != k_close && iscomma)
-        {
-            node_t part = readtype ();
-
-            push (&p.stack, part);
-            iscomma = accept (k_comma);
-        }
-
-        expect (k_close, "`)`");
+        bool iscomma = readseq (readtype, k_close, "`)`");
 
         if (p.stack.n == start + 1 && !iscomma)
             n = p.stack.at[--p.stack.n];
@@ -90,18 +69,7 @@ readtype (void)
 
         nexttoken ();
         expect (k_open, "`(`");
-
-        while (p.now.kind != k_close)
-        {
-            node_t part = readtype ();
-
-            push (&p.stack, part);
-
-            if (!accept (k_comma))
-                break;
-        }
-
-        expect (k_close, "`)`");
+        readseq (readtype, k_close, "`)`");
         n = accept (k_arrow) ? readtype ()
                              : addnode (n_tuple, 0, pos, 0, 0, 0, 0);
         push (&p.stack, n);
@@ -248,17 +216,7 @@ onepattern (void)
 
         if (accept (k_open))
         {
-            while (p.now.kind != k_close)
-            {
-                node_t part = readpattern ();
-
-                push (&p.stack, part);
-
-                if (!accept (k_comma))
-                    break;
-            }
-
-            expect (k_close, "`)`");
+            readseq (readpattern, k_close, "`)`");
 
             return addnode (n_part, 0, pos, n, since (start), 0, 0);
         }
@@ -287,18 +245,7 @@ onepattern (void)
 
     case k_open:
         nexttoken ();
-
-        while (p.now.kind != k_close)
-        {
-            node_t part = readpattern ();
-
-            push (&p.stack, part);
-
-            if (!accept (k_comma))
-                break;
-        }
-
-        expect (k_close, "`)`");
+        readseq (readpattern, k_close, "`)`");
 
         return addnode (n_tuple, 0, pos, since (start), 0, 0, 0);
 

@@ -49,9 +49,6 @@ void expect (uint8_t kind, const char *want);
 /* Pass a name and return it.  WHAT tells what it is for.  */
 sym_t readname (const char *what);
 
-/* Pass the `$x` or `${ x }` here, and return the tree of x.  */
-node_t readsplice (void);
-
 /* Pass what follows `$` and return a tree that stands for it.  */
 node_t splice (void);
 
@@ -60,6 +57,13 @@ bool isword (const char *text);
 
 /* Go one level deeper.  */
 void deeper (void);
+
+/* Push what READ returns until the token END, which is written as WANT, with
+   commas between.  Return whether a comma came last.  */
+bool readseq (node_t (*read) (void), uint8_t end, const char *want);
+
+/* Return the reference to what OF reads, behind `&`, `&mut` or `&&`.  */
+node_t readref (node_t (*of) (void));
 
 /* Return the arguments up to `>`: types, or numbers.  */
 list_t readargs_ (void);

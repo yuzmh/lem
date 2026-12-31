@@ -77,7 +77,8 @@ address (const struct frame *f, uint32_t place, uint32_t less)
     return at;
 }
 
-void
+/* Write the value of O to TO.  */
+static void
 load_ (const struct frame *f, opnd_t o, void *to)
 {
     if (!o)

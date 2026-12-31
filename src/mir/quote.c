@@ -75,16 +75,15 @@ treeof (const struct frame *f, const stmt_t *s, void *to)
     else if (s->op != tr_number)
         n = integer (f, s->a);
 
-    if (istext || s->op == tr_number || s->op == tr_add)
-        ;
-    else if (!n && s->op != tr_istext)
-        fail (running.pos, "there is no tree here");
-    else if (s->op == tr_istext || s->op == tr_said)
-        ;
-    else if (!n
-             || (N (n)->kind < n_attr && N (n)->kind != n_items
-                 && N (n)->kind != n_block))
-        fail (running.pos, "this tree is no item, and no part of one");
+    if (!istext && s->op != tr_number && s->op != tr_add && s->op != tr_istext)
+    {
+        if (!n)
+            fail (running.pos, "there is no tree here");
+
+        if (s->op != tr_said && N (n)->kind < n_attr && N (n)->kind != n_items
+            && N (n)->kind != n_block)
+            fail (running.pos, "this tree is no item, and no part of one");
+    }
 
     const tree_t *x = n ? N (n) : NULL;
     node_t made = 0;
@@ -153,15 +152,9 @@ treeof (const struct frame *f, const stmt_t *s, void *to)
 
     case tr_add:
     {
-        nums_t all = { 0 };
-        node_t both[] = { n, integer (f, s->b) };
+        list_t all = concat (partsoftree (n), partsoftree (integer (f, s->b)));
 
-        for (int i = 0; i < 2; i++)
-            each (y, partsoftree (both[i]))
-                push (&all, y);
-
-        made = addnode (n_items, 0, x->pos, listof (all.at, all.n), 0, 0, 0);
-        vecdrop (&all);
+        made = addnode (n_items, 0, x->pos, all, 0, 0, 0);
         break;
     }
 
@@ -199,14 +192,14 @@ treeof (const struct frame *f, const stmt_t *s, void *to)
         else if (x->kind == n_struct || x->kind == n_enum)
         {
             /* The item with the names that it has in <>.  */
-            nums_t all = { 0 };
+            uint32_t names[countof (x->b) + 1];
 
             each (g, x->b)
-                push (&all, addnode (n_name, 0, x->pos, N (g)->a, 0, 0, 0));
+                names[i_g] = addnode (n_name, 0, x->pos, N (g)->a, 0, 0, 0);
 
-            made = addnode (n_name, 0, x->pos, x->a, listof (all.at, all.n), 0,
+            made = addnode (n_name, 0, x->pos, x->a,
+                            listof (names, countof (x->b)), 0,
                             expansions.at[running.mark].mark);
-            vecdrop (&all);
         }
         else
             fail (running.pos, "this has no type");
@@ -258,7 +251,7 @@ expand (inst_t i, list_t args, uint32_t pos, uint32_t mark, bool isitem)
     uint32_t before = running.mark;
 
     expansions.at[expansions.n]
-        = (struct expansion){ f->decl, pos, mark, before, 0, isitem };
+        = (struct expansion){ f->decl, pos, mark, 0, isitem };
     running.mark = expansions.n++;
 
     trap_t t;

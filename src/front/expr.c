@@ -488,20 +488,11 @@ primary (void)
 
     case k_open:
     {
-        bool iscomma = true;
-
         nexttoken ();
         p.nonew = false;
 
-        while (p.now.kind != k_close && iscomma)
-        {
-            node_t n = readexpr ();
+        bool iscomma = readseq (readexpr, k_close, "`)`");
 
-            push (&p.stack, n);
-            iscomma = accept (k_comma);
-        }
-
-        expect (k_close, "`)`");
         p.nonew = nonew;
 
         if (p.stack.n == start + 1 && !iscomma)
@@ -515,20 +506,16 @@ primary (void)
         nexttoken ();
         p.nonew = false;
 
-        if (accept (k_right))
-        {
-            p.nonew = nonew;
-            return addnode (n_array, 0, pos, 0, 0, 0, 0);
-        }
+        bool isempty = accept (k_right);
+        node_t n
+            = isempty ? addnode (n_array, 0, pos, 0, 0, 0, 0) : readexpr ();
 
-        node_t n = readexpr ();
-
-        if (accept (k_semi))
+        if (!isempty && accept (k_semi))
         {
             n = addnode (n_repeat, 0, pos, n, readexpr (), 0, 0);
             expect (k_right, "`]`");
         }
-        else
+        else if (!isempty)
         {
             push (&p.stack, n);
 
@@ -832,20 +819,9 @@ unary (void)
         break;
 
     case k_both:
-        p.now.kind = k_and;
-        p.now.pos++;
-        n = addnode (n_ref, 0, pos, unary (), 0, 0, 0);
-        break;
-
     case k_and:
-    {
-        nexttoken ();
-
-        bool ismut = accept (k_mut);
-
-        n = addnode (n_ref, ismut, pos, unary (), 0, 0, 0);
+        n = readref (unary);
         break;
-    }
 
     default:
         n = postfix (primary ());

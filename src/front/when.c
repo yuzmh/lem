@@ -20,36 +20,37 @@ settingof (const char *name)
         if (!strcmp (textof (options.defines.at[i - 2]), name))
             return textof (options.defines.at[i - 1]);
 
-    if (!strcmp (name, "target"))
-        return target.name;
+#define yes(c) ((c) ? "true" : NULL)
 
-    if (!strcmp (name, "os"))
-        return target.os;
+    const struct
+    {
+        const char *name, *text;
+    } all[] = {
+        { "target", target.name },
+        { "os", target.os },
+        { "arch", target.arch },
+        { "abi", target.abi },
+        { "word", target.word == 8   ? "64"
+                  : target.word == 4 ? "32"
+                                     : "16" },
+        { "cpu", machine.cpu ? machine.cpu : target.cpu },
+        { "profile", levels[options.level] },
+        { "test", yes (options.run == run_test) },
+        { "bench", yes (options.run == run_bench) },
+        { "debug", yes (options.isdebug) },
+        { "unix", yes (target.isunix) },
+        { "libc", yes (target.haslibc) },
+        { "root", yes (target.hasroot) },
+        { target.isbig ? "big" : "little", "true" },
+    };
 
-    if (!strcmp (name, "arch"))
-        return target.arch;
+#undef yes
 
-    if (!strcmp (name, "abi"))
-        return target.abi;
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++)
+        if (!strcmp (all[i].name, name))
+            return all[i].text;
 
-    if (!strcmp (name, "word"))
-        return target.word == 8 ? "64" : target.word == 4 ? "32" : "16";
-
-    if (!strcmp (name, "cpu"))
-        return machine.cpu ? machine.cpu : target.cpu;
-
-    if (!strcmp (name, "profile"))
-        return levels[options.level];
-
-    bool istrue = (!strcmp (name, "test") && options.run == run_test)
-                  || (!strcmp (name, "bench") && options.run == run_bench)
-                  || (!strcmp (name, "debug") && options.isdebug)
-                  || (!strcmp (name, "unix") && target.isunix)
-                  || (!strcmp (name, "libc") && target.haslibc)
-                  || (!strcmp (name, "root") && target.hasroot)
-                  || !strcmp (name, target.isbig ? "big" : "little");
-
-    return istrue ? "true" : NULL;
+    return NULL;
 }
 
 /* Return the only name in N.  */
@@ -58,7 +59,7 @@ onename (node_t n)
 {
     const tree_t *x = N (n);
 
-    if (x->kind != n_name || x->b || x->c)
+    if (!isident (n))
         fail (x->pos, "expected a name, such as `os` or `test`");
 
     return textof (x->a);

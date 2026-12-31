@@ -115,13 +115,6 @@ compute (const stmt_t *s, type_t t, uwide_t a, uwide_t b, void *to)
                 : layout (t)->size);
 }
 
-/* Return the rest of X / Y, with the sign of X.  */
-static _Float128
-rest (_Float128 x, _Float128 y)
-{
-    return fmodf128 (x, y);
-}
-
 void
 computefloat (op_t op, type_t t, const void *a, const void *b, void *to)
 {
@@ -135,7 +128,7 @@ computefloat (op_t op, type_t t, const void *a, const void *b, void *to)
                      : op == o_sub ? x - y
                      : op == o_mul ? x * y
                      : op == o_div ? x / y
-                                   : (real)rest (x, y);
+                                   : (real)fmodf128 (x, y);
 
             memcpy (to, &v, T (t)->bits / 8);
             return;

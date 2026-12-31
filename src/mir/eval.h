@@ -29,8 +29,7 @@ struct expansion
 {
     decl_t macro;
     uint32_t pos;
-    uint32_t mark; /* Where the names of its call are from.  */
-    uint32_t before;
+    uint32_t mark;  /* Where the names of its call are from.  */
     uint32_t outer; /* The one that made the call of this one.  */
     bool isitem;
 };

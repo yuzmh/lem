@@ -197,14 +197,21 @@ static const struct
     { "weak", w_fn | w_static, 0, 0 },
 };
 
+/* Return the number of the attribute NAME in `known`, or -1.  */
+static int
+findattr (const char *name)
+{
+    for (size_t i = 0; i < sizeof known / sizeof *known; i++)
+        if (!strcmp (known[i].name, name))
+            return i;
+
+    return -1;
+}
+
 bool
 isattr (sym_t name)
 {
-    for (size_t i = 0; i < sizeof known / sizeof *known; i++)
-        if (!strcmp (known[i].name, textof (name)))
-            return true;
-
-    return false;
+    return findattr (textof (name)) >= 0;
 }
 
 /* Return where the tree N has its attributes.  */
@@ -255,12 +262,9 @@ checkattrs (list_t attrs, node_t n)
     {
         const tree_t *x = N (a);
         const char *name = textof (x->a);
-        size_t i = 0, count = sizeof known / sizeof *known;
+        int i = findattr (name);
 
-        while (i < count && strcmp (known[i].name, name))
-            i++;
-
-        if (i == count)
+        if (i < 0)
             fail (x->pos, "there is no attribute `%s`", name);
 
         if (!(known[i].where & where))

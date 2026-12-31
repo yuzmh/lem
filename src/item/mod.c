@@ -20,6 +20,7 @@ map_t symbols, methods, impls, roots;
 /* Modules.  */
 
 static void collect (decl_t mod, list_t items);
+static void collectone (decl_t mod, node_t n);
 static void settle (void);
 static void loadall (decl_t d);
 
@@ -67,10 +68,9 @@ readmodule (decl_t d, const char *path)
         items = parse (f, &attrs);
         checkattrs (attrs, 0);
         D (d)->feats = scoped (D (d)->feats, attrs);
-        untrap (&t);
     }
-    else
-        untrap (&t);
+
+    untrap (&t);
 
     collect (d, items);
 
@@ -694,148 +694,147 @@ makeitems (decl_t d, list_t args)
     settle ();
 }
 
+/* Add the name of the item N to MOD, or keep it for later.  */
+static void
+additem (decl_t mod, node_t n)
+{
+    tree_t *x = N (n);
+    feats_t feats = D (mod)->feats;
+
+    /* `quote { name!(...); }` is a block with a statement.  */
+    if (x->kind == n_block && !x->b)
+    {
+        each (s, x->a)
+            collectone (mod, N (s)->kind == n_do ? N (s)->a : s);
+
+        return;
+    }
+
+    if (x->kind == n_macro)
+    {
+        later (mod, n, 0, false);
+        return;
+    }
+
+    if (x->kind < n_fn)
+        fail (x->pos, "an item is expected here");
+
+    /* The first attribute that is a macro gets the item without it.  */
+    node_t own = 0;
+
+    each (a, x->attrs)
+        if (!own && !isattr (N (a)->a))
+            own = a;
+
+    if (own)
+    {
+        uint32_t rest[countof (x->attrs)], count = 0;
+
+        each (a, x->attrs)
+            if (a != own)
+                rest[count++] = a;
+
+        x->attrs = listof (rest, count);
+        later (mod, n, own, false);
+        return;
+    }
+
+    checkattrs (x->attrs, n);
+
+    if (x->kind == n_impl)
+        push (&heads, (struct making){ mod, n, 0, making, false });
+    else if (x->kind == n_extern)
+        each (f, x->a)
+        {
+            decl_t d = adddecl (mod, f, N (f)->a);
+
+            if (N (f)->b || itemof (N (f)->d, 1))
+                fail (N (f)->pos, "a function of another language has "
+                                  "neither <> nor a body");
+
+            checkattrs (N (f)->attrs, f);
+            D (d)->isextern = true;
+            D (d)->feats = scoped (feats, N (f)->attrs);
+            *mapat (&symbols, both (mod, N (f)->a)) = d;
+        }
+    else if (x->kind == n_mod && !x->a)
+        collect (mod, x->b);
+    else
+    {
+        sym_t name = x->kind == n_use ? x->b
+                     : x->ismacro     ? macroname (x->a)
+                                      : x->a;
+        uint32_t *at = mapat (&symbols, both (mod, name));
+
+        if (*at)
+            fail (x->pos, "there already is a `%s` here", textof (name));
+
+        if (typeby (name))
+            fail (x->pos, "`%s` is a native type", textof (name));
+
+        if (x->kind == n_fn && x->op)
+            fail (x->pos, "only a function in `extern \"C\"` has `...`");
+
+        decl_t d = adddecl (mod, n, x->ismacro ? x->a : name);
+
+        *at = d;
+
+        D (d)->feats = scoped (feats, x->attrs);
+
+        if (x->kind == n_fn || x->kind == n_struct || x->kind == n_enum
+            || x->kind == n_type)
+            D (d)->generics = x->b;
+
+        if (D (d)->generics)
+            needs (D (d)->feats, bit (i_generic), x->pos);
+
+        if (x->kind == n_mod)
+        {
+            if (D (mod)->folder)
+                D (d)->folder = print ("%s/%s", D (mod)->folder, textof (name));
+
+            collect (d, x->b);
+        }
+
+        addroles (d);
+
+        if (x->kind == n_struct || x->kind == n_enum)
+        {
+            each (a, x->attrs)
+                if (!strcmp (textof (N (a)->a), "derive"))
+                    each (y, N (a)->b)
+                        later (mod, n, y, true);
+
+            each (m, x->c)
+            {
+                uint32_t *place = mapat (&D (d)->numbers, N (m)->a);
+
+                if (*place)
+                    fail (N (m)->pos, "there already is a `%s`",
+                          textof (N (m)->a));
+
+                *place = i_m + 1;
+            }
+        }
+    }
+}
+
+/* Add the item N to MOD.  An error in it leaves the others.  */
+static void
+collectone (decl_t mod, node_t n)
+{
+    trap_t t;
+
+    if (trapped (&t))
+        additem (mod, n);
+
+    untrap (&t);
+}
+
 /* Add the names of ITEMS to MOD.  What else they mean waits for `settle`.  */
 static void
 collect (decl_t mod, list_t items)
 {
     each (n, items)
-    {
-        trap_t t;
-
-        if (!trapped (&t))
-        {
-            untrap (&t);
-            continue;
-        }
-
-        tree_t *x = N (n);
-        feats_t feats = D (mod)->feats;
-
-        /* `quote { name!(...); }` is a block with a statement.  */
-        if (x->kind == n_block && !x->b)
-        {
-            nums_t all = { 0 };
-
-            each (s, x->a)
-                push (&all, N (s)->kind == n_do ? N (s)->a : s);
-
-            collect (mod, listof (all.at, all.n));
-            vecdrop (&all);
-            untrap (&t);
-            continue;
-        }
-
-        if (x->kind == n_macro)
-        {
-            later (mod, n, 0, false);
-            untrap (&t);
-            continue;
-        }
-
-        if (x->kind < n_fn)
-            fail (x->pos, "an item is expected here");
-
-        /* The first attribute that is a macro gets the item without it.  */
-        node_t own = 0;
-
-        each (a, x->attrs)
-            if (!own && !isattr (N (a)->a))
-                own = a;
-
-        if (own)
-        {
-            nums_t all = { 0 };
-
-            each (a, x->attrs)
-                if (a != own)
-                    push (&all, a);
-
-            x->attrs = listof (all.at, all.n);
-            vecdrop (&all);
-            later (mod, n, own, false);
-            untrap (&t);
-            continue;
-        }
-
-        checkattrs (x->attrs, n);
-
-        if (x->kind == n_impl)
-            push (&heads, (struct making){ mod, n, 0, making, false });
-        else if (x->kind == n_extern)
-            each (f, x->a)
-            {
-                decl_t d = adddecl (mod, f, N (f)->a);
-
-                if (N (f)->b || itemof (N (f)->d, 1))
-                    fail (N (f)->pos, "a function of another language has "
-                                      "neither <> nor a body");
-
-                checkattrs (N (f)->attrs, f);
-                D (d)->isextern = true;
-                D (d)->feats = scoped (feats, N (f)->attrs);
-                *mapat (&symbols, both (mod, N (f)->a)) = d;
-            }
-        else if (x->kind == n_mod && !x->a)
-            collect (mod, x->b);
-        else
-        {
-            sym_t name = x->kind == n_use ? x->b
-                         : x->ismacro     ? macroname (x->a)
-                                          : x->a;
-            uint32_t *at = mapat (&symbols, both (mod, name));
-
-            if (*at)
-                fail (x->pos, "there already is a `%s` here", textof (name));
-
-            if (typeby (name))
-                fail (x->pos, "`%s` is a native type", textof (name));
-
-            if (x->kind == n_fn && x->op)
-                fail (x->pos, "only a function in `extern \"C\"` has `...`");
-
-            decl_t d = adddecl (mod, n, x->ismacro ? x->a : name);
-
-            *at = d;
-
-            D (d)->feats = scoped (feats, x->attrs);
-
-            if (x->kind == n_fn || x->kind == n_struct || x->kind == n_enum
-                || x->kind == n_type)
-                D (d)->generics = x->b;
-
-            if (D (d)->generics)
-                needs (D (d)->feats, bit (i_generic), x->pos);
-
-            if (x->kind == n_mod)
-            {
-                if (D (mod)->folder)
-                    D (d)->folder
-                        = print ("%s/%s", D (mod)->folder, textof (name));
-
-                collect (d, x->b);
-            }
-
-            addroles (d);
-
-            if (x->kind == n_struct || x->kind == n_enum)
-                each (a, x->attrs)
-                    if (!strcmp (textof (N (a)->a), "derive"))
-                        each (y, N (a)->b)
-                            later (mod, n, y, true);
-
-            if (x->kind == n_struct || x->kind == n_enum)
-                each (m, x->c)
-                {
-                    uint32_t *place = mapat (&D (d)->numbers, N (m)->a);
-
-                    if (*place)
-                        fail (N (m)->pos, "there already is a `%s`",
-                              textof (N (m)->a));
-
-                    *place = i_m + 1;
-                }
-        }
-
-        untrap (&t);
-    }
+        collectone (mod, n);
 }

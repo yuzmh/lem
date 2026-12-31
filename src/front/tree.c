@@ -35,16 +35,36 @@ listof (const uint32_t *at, uint32_t n)
     return l;
 }
 
+list_t
+concat (list_t a, list_t b)
+{
+    uint32_t n = countof (a) + countof (b);
+
+    if (!n)
+        return 0;
+
+    list_t l = lists.n;
+
+    lists.at[l] = n;
+    memcpy (&itemof (l, 0), &itemof (a, 0), countof (a) * sizeof (uint32_t));
+    memcpy (&itemof (l, countof (a)), &itemof (b, 0),
+            countof (b) * sizeof (uint32_t));
+    lists.n += n + 1;
+
+    return l;
+}
+
+/* How many words each kind of tree takes: two, and one for each field.  */
+static const uint8_t sizes[] = { 2,
+#define x(name, fields) sizeof fields + 1,
+                                 treekinds (x)
+#undef x
+};
+
 /* Return a new tree of KIND, which has no parts yet.  */
 static node_t
 newnode (uint8_t kind)
 {
-    static uint8_t sizes[sizeof shapes / sizeof *shapes];
-
-    if (!sizes[n_name])
-        for (size_t i = 0; i < sizeof sizes; i++)
-            sizes[i] = 2 + strlen (shapes[i]);
-
     node_t n = nodes.n;
 
 #ifdef __SANITIZE_ADDRESS__
@@ -94,15 +114,20 @@ static node_t aspattern (node_t n);
 static list_t
 patterns (list_t l)
 {
-    nums_t all = { 0 };
+    list_t all = concat (l, 0);
 
-    each (y, l)
-        push (&all, aspattern (y));
+    each (y, all)
+        itemof (all, i_y) = aspattern (y);
 
-    l = listof (all.at, all.n);
-    vecdrop (&all);
+    return all;
+}
 
-    return l;
+bool
+isident (node_t n)
+{
+    const tree_t *x = N (n);
+
+    return x->kind == n_name && !x->b && !x->c;
 }
 
 bool
@@ -226,7 +251,7 @@ copy (node_t n, const struct copier *c)
 
             const tree_t *y = N (from);
 
-            if (old->kind == n_bind && (y->kind != n_name || y->b || y->c))
+            if (old->kind == n_bind && !isident (from))
             {
                 struct copier plain = { 0, c->splice, c->data };
 
@@ -241,7 +266,7 @@ copy (node_t n, const struct copier *c)
                 continue;
             }
 
-            if (y->kind != n_name || y->b || y->c)
+            if (!isident (from))
                 fail (old->pos, "a name is expected here");
 
             /* It already knows where it is from.  */
@@ -265,7 +290,7 @@ copy (node_t n, const struct copier *c)
     tree_t *new = N (to);
 
     memcpy (new, old, offsetof (tree_t, a));
-    memcpy (&new->a, fields, strlen (shape) * sizeof *fields);
+    memcpy (&new->a, fields, (sizes[old->kind] - 2) * sizeof *fields);
 
     return to;
 }

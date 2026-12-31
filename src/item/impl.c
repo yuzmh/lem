@@ -98,8 +98,8 @@ addimpl (decl_t mod, node_t n)
     uint32_t many = 0;
 
     /* These words mean many types, unless something has the name.  */
-    if (N (head)->kind == n_name && !N (head)->b && !N (head)->c
-        && !typeby (N (head)->a) && !pathof (head, &e, &rest, NULL))
+    if (isident (head) && !typeby (N (head)->a)
+        && !pathof (head, &e, &rest, NULL))
         many = manyof (textof (N (head)->a));
 
     if (N (head)->kind == n_name && !many)
@@ -113,21 +113,19 @@ addimpl (decl_t mod, node_t n)
     if (N (head)->kind == n_tuple && countof (N (head)->a))
     {
         /* `impl Show for (A, B)`, for all types A and B.  */
-        nums_t names = { 0 };
+        uint32_t count = countof (N (head)->a), names[count];
 
-        many = many_tuple + countof (N (head)->a);
+        many = many_tuple + count;
 
         each (x, N (head)->a)
         {
-            if (N (x)->kind != n_name || N (x)->b || N (x)->c)
+            if (!isident (x))
                 fail (N (x)->pos, "a new name for this part is expected");
 
-            push (&names,
-                  addnode (n_generic, 0, N (x)->pos, N (x)->a, 0, 0, 0));
+            names[i_x] = addnode (n_generic, 0, N (x)->pos, N (x)->a, 0, 0, 0);
         }
 
-        generics = listof (names.at, names.n);
-        vecdrop (&names);
+        generics = listof (names, count);
     }
 
     if (N (head)->kind == n_repeat)
@@ -135,8 +133,7 @@ addimpl (decl_t mod, node_t n)
         /* `impl Show for [T; N]`, for all types T and lengths N.  */
         node_t of = N (head)->a, n_ = N (head)->b;
 
-        if (N (of)->kind != n_name || N (of)->b || N (of)->c
-            || N (n_)->kind != n_name || N (n_)->b || N (n_)->c)
+        if (!isident (of) || !isident (n_))
             fail (N (head)->pos, "new names for the type and the length are "
                                  "expected");
 
@@ -154,7 +151,7 @@ addimpl (decl_t mod, node_t n)
         /* `impl [T]`, for the slices of all types T.  */
         node_t of = N (head)->a;
 
-        if (N (of)->kind != n_name || N (of)->b || N (of)->c)
+        if (!isident (of))
             fail (N (of)->pos, "a new name for the elements is expected");
 
         node_t x = addnode (n_generic, 0, pos, N (of)->a, 0, 0, 0);
@@ -173,27 +170,26 @@ addimpl (decl_t mod, node_t n)
     if (d)
     {
         /* The names in <> of the type get their meaning here.  */
-        nums_t names = { 0 };
         list_t params = D (d)->generics;
 
         if (countof (params) != countof (N (head)->b))
             fail (N (head)->pos, "`%s` has %u parameters in <>",
                   textof (D (d)->name), countof (params));
 
+        uint32_t names[countof (params) + 1];
+
         for (uint32_t i = 0; i < countof (params); i++)
         {
-            const tree_t *x = N (itemof (N (head)->b, i));
-            const tree_t *old = N (itemof (params, i));
+            node_t of = itemof (N (head)->b, i);
+            const tree_t *x = N (of), *old = N (itemof (params, i));
 
-            if (x->kind != n_name || x->b || x->c || typeby (x->a))
+            if (!isident (of) || typeby (x->a))
                 fail (x->pos, "a new name for this parameter is expected");
 
-            push (&names,
-                  addnode (n_generic, 0, x->pos, x->a, old->b, old->c, 0));
+            names[i] = addnode (n_generic, 0, x->pos, x->a, old->b, old->c, 0);
         }
 
-        generics = listof (names.at, names.n);
-        vecdrop (&names);
+        generics = listof (names, countof (params));
     }
 
     /* `std` is a part of `core` that needs a system.  */
@@ -265,7 +261,6 @@ addimpl (decl_t mod, node_t n)
         decl_t f = adddecl (isown ? mod : D (trait)->mod, x, N (x)->a);
         declinfo_t *info = D (f);
         uint32_t *at = mapat (&methods, both (key, N (x)->a));
-        nums_t names = { 0 };
 
         checkattrs (info->attrs, x);
 
@@ -282,14 +277,7 @@ addimpl (decl_t mod, node_t n)
         info->feats = scoped (D (info->mod)->feats, info->attrs);
         info->nimpl = countof (generics);
 
-        each (g, generics)
-            push (&names, g);
-
-        each (g, N (x)->b)
-            push (&names, g);
-
-        info->generics = listof (names.at, names.n);
-        vecdrop (&names);
+        info->generics = concat (generics, N (x)->b);
 
         if (!itemof (N (x)->d, 1))
             fail (N (x)->pos, "this function has no body");

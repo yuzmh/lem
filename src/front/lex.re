@@ -6,8 +6,6 @@
    Each text has a zero behind it, so no rule has to ask for the end.  */
 
 #include "lem.h"
-#include <stdlib.h>
-#include <string.h>
 
 __typeof__ (ints) ints;
 
