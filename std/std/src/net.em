@@ -120,7 +120,7 @@ impl Listener {
 
         checked(
             #[unsafe(ffi)]
-            getsockname((self.0).0, &mut at as *mut u8, &mut size as *mut u32),
+            getsockname(self.0.0, &mut at as *mut u8, &mut size as *mut u32),
         )?;
         Ok((at[2] as u16) << 8 | at[3] as u16)
     }
@@ -129,7 +129,7 @@ impl Listener {
     pub fn accept(&self) -> Result<Tcp, Error> {
         let file = again(
             || #[unsafe(ffi)]
-            accept4((self.0).0, ptr::null_mut::<u8>(), ptr::null_mut::<u32>(), OWN),
+            accept4(self.0.0, ptr::null_mut::<u8>(), ptr::null_mut::<u32>(), OWN),
         )?;
 
         Ok(Tcp(file))

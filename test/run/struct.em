@@ -75,3 +75,11 @@ fn enums() {
     assert!(c != Color::Red);
     assert!(Color::Green as u8 == 5);
 }
+
+#[test]
+fn parts_of_parts() {
+    let mut a = (1, ((2, 3.5), 4));
+
+    a.1.0.0 += 5;
+    assert!(a.1.0.0 == 7 && a.1.0.1 == 3.5 && a.1.1 == 4);
+}

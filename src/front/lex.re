@@ -277,6 +277,13 @@ again:
     digits "." digits ([eE] [+-]? digits)? ("f" [0-9]+)?
     | digits [eE] [+-]? digits ("f" [0-9]+)? | digits "f" [0-9]+
     {
+        /* `a.0.1` has two fields and no float; `0..0.1` has one.  */
+        if (start - base > 1 && start[-1] == '.' && start[-2] != '.')
+        {
+            YYCURSOR = start + strspn (start, "0123456789");
+            end (integer (start, YYCURSOR, at (start)));
+        }
+
         end (decimal (start, YYCURSOR, at (start)));
     }
 
