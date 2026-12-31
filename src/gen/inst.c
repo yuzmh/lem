@@ -276,6 +276,9 @@ ensure (inst_t i, uint8_t state)
 
     if (state == st_done)
     {
+        if (options.level > l_raw)
+            places (f->mir);
+
         ssa (f->mir);
         findvalues (f->mir);
         prove (i);

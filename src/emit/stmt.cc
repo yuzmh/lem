@@ -232,6 +232,29 @@ gettag (emitter_t &e, type_t t, Value *at)
     return e.b.CreateSelect (isother, v, number (s->big));
 }
 
+/* Return whether O is what part I of S will be, so that it is there already. */
+static bool
+isthere (const mir_t *m, const stmt_t *s, uint32_t i, opnd_t o)
+{
+    if (kindof (o) == v_const)
+        return false;
+
+    const place_t *a = m->places.at + s->dst, *b = m->places.at + indexof (o);
+    bool isenum = types.at[baseof (a->type)].kind == t_enum;
+
+    if (a->local != b->local || b->n != a->n + isenum + 1)
+        return false;
+
+    const proj_t *p = m->projs.at + a->first, *q = m->projs.at + b->first;
+
+    for (uint32_t k = 0; k < a->n; k++)
+        if (p[k].kind != q[k].kind || p[k].a != q[k].a)
+            return false;
+
+    return (!isenum || (q[a->n].kind == p_variant && q[a->n].a == s->op))
+           && q[b->n - 1].kind == p_field && q[b->n - 1].a == i;
+}
+
 /* Write the parts of S.  */
 static void
 make (emitter_t &e, const stmt_t *s)
@@ -268,7 +291,7 @@ make (emitter_t &e, const stmt_t *s)
         type_t of = x->kind == t_array ? x->of : itemof (x->fields, i);
         const typeinfo_t *y = layout (of);
 
-        if (!y->size || !list[i + 1])
+        if (!y->size || !list[i + 1] || isthere (e.mir, s, i, list[i + 1]))
             continue;
 
         Value *to = offset (
@@ -530,13 +553,23 @@ statement (emitter_t &e, const stmt_t *s)
     {
         const typeinfo_t *of
             = layout (types.at[baseof (opndtype (m, s->a))].of);
+        Type *ptr = e.b.getPtrTy ();
         Value *n = operand (e, m->lists.at[s->list + 1]);
         MaybeAlign align (of->align);
 
         /* No area has more bytes than a word can count.  */
-        e.b.CreateMemMove (
-            operand (e, s->b), align, operand (e, s->a), align,
-            e.b.CreateMul (n, wordof (e, of->size), "", true, true));
+        n = e.b.CreateMul (n, wordof (e, of->size), "", true, true);
+
+        /* The fast way of LLVM to make code only knows the function.  */
+        if (options.level > l_dev || !target.haslibc)
+            e.b.CreateMemMove (operand (e, s->b), align, operand (e, s->a),
+                               align, n);
+        else
+            e.b.CreateCall (
+                e.m.getOrInsertFunction (
+                    "memmove",
+                    FunctionType::get (ptr, { ptr, ptr, e.word }, false)),
+                { operand (e, s->b), operand (e, s->a), n });
         break;
     }
 

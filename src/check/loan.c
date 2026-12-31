@@ -480,26 +480,28 @@ accesses (const struct checking *c, uint32_t place, enum access how)
     const struct owner *o = c->o;
     const mir_t *m = o->m;
 
-    for (uint32_t i = firstloan (o); i < o->loans.n; i++)
+    for (uint32_t i = o->lent[m->places.at[place].local]; i; i = o->next.at[i])
     {
         const stmt_t *l = o->loans.at + i;
 
         if ((how == w_read && !l->op) || !touches (m, place, l))
             continue;
 
-        for (uint32_t h = 0; h < o->nholders; h++)
-        {
-            if (h + 1 == c->skip || !has (c->live, h)
-                || !has (heldby (c->set, o, h), i))
-                continue;
+        for (uint32_t k = 0; k < o->hwidth; k++)
+            for (uint64_t left = c->live[k]; left; left &= left - 1)
+            {
+                uint32_t h = k * 64 + __builtin_ctzll (left);
 
-            report (c->pos, "%s cannot %s, because it is borrowed%s",
-                    nameof (m, m->places.at[place].local), words[how],
-                    l->op ? " with &mut" : "");
-            note (l->pos, "it is borrowed here, and the reference is still "
-                          "used later");
-            leave ();
-        }
+                if (h + 1 == c->skip || !has (heldby (c->set, o, h), i))
+                    continue;
+
+                report (c->pos, "%s cannot %s, because it is borrowed%s",
+                        nameof (m, m->places.at[place].local), words[how],
+                        l->op ? " with &mut" : "");
+                note (l->pos, "it is borrowed here, and the reference is still "
+                              "used later");
+                leave ();
+            }
     }
 }
 
@@ -644,7 +646,12 @@ borrows (struct owner *o)
             o->memory[i] = ++o->nholders;
 
     for (uint32_t i = 0; i < firstloan (o); i++)
+    {
         push (&o->loans, (stmt_t){ 0 });
+        push (&o->next, 0);
+    }
+
+    o->lent = zeros (m->locals.n, sizeof *o->lent);
 
     eachblock (n, m)
     {
@@ -659,6 +666,11 @@ borrows (struct owner *o)
                 continue;
 
             *mapat (&o->loanof, (uint64_t)n << 32 | j) = o->loans.n;
+
+            uint32_t *first = o->lent + m->places.at[s->place].local;
+
+            push (&o->next, *first);
+            *first = o->loans.n;
             push (&o->loans, *s);
         }
     }

@@ -174,10 +174,11 @@ renameopnd (mir_t *m, opnd_t *o, void *data)
 {
     if (kindof (*o) == v_copy || kindof (*o) == v_move)
     {
+        uint32_t old = m->places.at[indexof (*o)].local;
         uint32_t p = renameplace (data, indexof (*o));
 
         /* Without a value, nothing uses the result.  */
-        *o = m->places.at[p].local ? opnd (kindof (*o), p) : 0;
+        *o = !old || m->places.at[p].local ? opnd (kindof (*o), p) : 0;
     }
 }
 

@@ -194,7 +194,9 @@ choose (emitter_t &e, uint32_t b)
         next = x->to[1];
     }
 
-    if (cases.size () < 3 || (is_contained (to, next) && hasphis (m, next)))
+    /* The fast way of LLVM to make code knows no switches.  */
+    if (cases.size () < (options.level > l_dev ? 3 : 8)
+        || (is_contained (to, next) && hasphis (m, next)))
         return false;
 
     /* What is left of the first comparison is unused.  */

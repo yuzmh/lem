@@ -17,6 +17,9 @@ extern "C"
    is small itself.  */
 void inlines (inst_t i);
 
+/* Build large values where they are needed, and not elsewhere first.  */
+void places (mir_t *m);
+
 /* Set each scalar without an address only once.  */
 void ssa (mir_t *m);
 

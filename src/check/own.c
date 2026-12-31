@@ -362,7 +362,9 @@ own (inst_t i)
     done (o.flags);
     done (o.holder);
     done (o.memory);
+    done (o.lent);
     vecdrop (&o.loans);
+    vecdrop (&o.next);
     done (o.held);
     done (o.live);
     mapdrop (&o.loanof);

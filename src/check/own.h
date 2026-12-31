@@ -32,6 +32,8 @@ struct owner
     uint32_t *memory; /* The same for the memory behind each parameter.  */
     uint32_t nholders, hwidth;
     vec (stmt_t) loans;
+    uint32_t *lent; /* The last loan of each local, or 0, */
+    nums_t next;    /* and for each loan the one before it.  */
     uint32_t nparams, lwidth;
     uint64_t *held; /* For each block, the loans of each holder.  */
     uint64_t *live; /* For each block, who is read after its start.  */
