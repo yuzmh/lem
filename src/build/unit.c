@@ -110,7 +110,7 @@ onthreads (unsigned n, size_t stack, void *(*run) (void *))
 /* Units have about this many functions if LLVM runs no passes, and if it
    does.  */
 #define fewfunctions 48
-#define manyfunctions 64
+#define manyfunctions 32
 
 /* Return the module that function I belongs to.  */
 static decl_t
@@ -237,7 +237,7 @@ divide (nums_t *all, const inst_t *roots, uint32_t n)
     decl_t home = 0;
 
     /* A program of a few functions is optimized best, and fastest, as one.  */
-    if (iswhole () || (options.level > l_dev && all->n <= manyfunctions / 2))
+    if (iswhole () || (options.level > l_dev && all->n <= manyfunctions))
         many = 0;
 
     qsort (all->at, all->n, sizeof *all->at, compare);
@@ -251,8 +251,8 @@ divide (nums_t *all, const inst_t *roots, uint32_t n)
 
         if (!j
             || (many
-                && (mod != home || j->own.n >= many * 4
-                    || (j->own.n >= many / 4 && hash % many == 0))))
+                && (mod != home || j->own.n >= many * 3 / 2
+                    || (j->own.n >= many / 2 && hash % (many / 2) == 0))))
         {
             push (&w.jobs, (struct job){ 0 });
             j = w.jobs.at + w.jobs.n - 1;

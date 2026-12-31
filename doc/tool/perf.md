@@ -89,15 +89,16 @@ LLVM makes vectors of simple loops alone. If it does not:
 ## Measurements
 
 Measured with `cmake --build build -t bench` on a Ryzen 5 5500, with clang 23.1.7 and rustc 1.101.
-The first table compiles a made-up program of 1000 functions, the same in each language:
+The first table compiles a made-up program of 1000 functions, the same in each language, of which
+ten call one another in a row:
 
 | ms                              | lem | clang | rustc |
 | ------------------------------- | --: | ----: | ----: |
-| only look for errors            |  15 |    46 |   301 |
-| debug build                     |  61 |   176 |   507 |
-| optimized build                 | 397 |  1722 |  2438 |
-| optimized, one function changed | 200 |       |       |
-| nothing changed                 |   1 |       |       |
+| only look for errors            |  16 |    49 |   315 |
+| debug build                     |  51 |   183 |   500 |
+| optimized build                 | 670 |  1660 |  2850 |
+| optimized, one function changed | 130 |       |       |
+| nothing changed                 |   2 |       |       |
 
 The C program is one file, so clang only uses one thread. `lem` uses all twelve, and so does `rustc`
 where it can: an optimized build is one unit for it here, for the fastest program.

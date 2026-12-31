@@ -123,7 +123,7 @@ there, and never what a program can notice:
 
 ## 6. Units and keys
 
-The functions of a module are divided into units of about 64, by a hash of their names. So a
+The functions of a module are divided into units of about 32, by a hash of their names. So a
 function stays in its unit when others come and go. A unit gets copies of small functions of other
 units, at most three calls deep. A program of up to 32 functions is one unit in `min` and `max`.
 

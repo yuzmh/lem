@@ -77,12 +77,12 @@ def run(folder):
 
 
 def build(work, count=1000):
-    """Each function of the made-up program loops over a slice and calls the one before."""
+    """Each function of the made-up program loops over a slice. Ten call one another in a row."""
     folder = pathlib.Path(work)
     lem, c = ["struct Item { a: u32 }"], ["#include <stdint.h>\ntypedef struct { uint32_t a; } I;"]
 
     for i in range(count):
-        more = f" + g{i - 1}(x, a, k / 2)" if i else ""
+        more = f" + g{i - 1}(x, a, k / 2)" if i % 10 else ""
         lem.append(f"fn g{i}(x: &Item, a: &[u32], k: u32) -> u64 {{\n    let mut s = 0u64;\n"
                    "    for v in a { let v = *v ^ x.a; s += (v % 1000) as u64; }\n"
                    f"    if k == 0 {{ return s; }}\n    s{more}\n}}")
@@ -91,9 +91,15 @@ def build(work, count=1000):
                  "    for (int j = 0; j < 3; j++) { uint32_t v = a[j] ^ x->a; s += v % 1000; }\n"
                  f"    if (k == 0) return s;\n    return s{more};\n}}")
 
-    lem.append(f"fn main() {{ g{count - 1}(&Item {{ a: 1 }}, &[1, 2, 3], 5); }}")
-    c.append(f"int main(void) {{ I x = {{1}}; uint32_t a[3] = {{1}}; g{count - 1}(&x, a, 5); }}")
-    texts = {"em": "\n".join(lem), "rs": "\n".join(lem), "c": "\n".join(c)}
+    calls = range(9, count, 10)
+    lem += ["fn main() {", "    let mut s = 0u64;",
+            "    let (x, a) = (Item { a: 1 }, [1u32, 2, 3]);",
+            *(f"    s ^= g{i}(&x, &a, {i});" for i in calls), "    println!(s);", "}"]
+    c += ["#include <stdio.h>", "int main(void) {", "    uint64_t s = 0;", "    I x = {1};",
+          "    uint32_t a[3] = {1, 2, 3};", *(f"    s ^= g{i}(&x, a, {i});" for i in calls),
+          '    printf("%lu\\n", s);', "}"]
+    texts = {"em": "\n".join(lem), "c": "\n".join(c)}
+    texts["rs"] = texts["em"].replace("println!(", 'println!("{}", ')
 
     for end, text in texts.items():
         (folder / f"big.{end}").write_text(text + "\n")

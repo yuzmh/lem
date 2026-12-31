@@ -65,8 +65,18 @@ generator made that 325 ms. The programs are slower for it, by 11 to 135 % in th
 benchmarks, but they are run once and changed again. `O3` takes 16 % longer than `O2`, and
 `lem build` is for programs that are used more often than they are built.
 
-**64 functions in a unit.** For 2000 functions with `O2`: 512 take 1.54 s, 256 take 1.14 s, 128 take
-1.14 s and 64 take 0.99 s, which also needs the least memory.
+**32 functions in a unit.** For 1000 functions, of which ten call one another in a row, units of 16
+to 48 take 0.67 s. Those of 32 to 96 take 0.73 s, and those of 16 to 256 take 0.90 s, as many threads
+wait for the largest one. After a change of one function it is 0.13, 0.32 and 0.68 s.
+
+**Functions are checked for loans only if they can borrow.** This and memory in large pages, maps
+with one place for key and value, and hashes of words made a check 28 % faster. A `lem` that GCC
+orders by its own runs, from `cmake --build build -t fast`, is another 12 % faster.
+
+**What a function stores within one value counts, too.** A value can have a `&mut` to one variable
+and a reference to another one, and a function can store the second through the first. So its caller
+learns this like what it stores for its other parameters. A function cannot store a reference to a
+parameter in this parameter itself, as nobody could move or change that value any more.
 
 **Copies of small functions end after three calls.** Without an end, a chain of 2000 calls was
 copied to all units, and an optimized build took 4.2 s instead of 1.5 s.
