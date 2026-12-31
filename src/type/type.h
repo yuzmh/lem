@@ -29,7 +29,8 @@ enum feature
 
 #define bit(i) (1u << (i))
 #define f_unsafe (bit (i_mem) | bit (i_ffi) | bit (i_asm))
-#define f_default (~(bit (i_f16) | bit (i_f80) | bit (i_f128)))
+#define f_all (bit (numfeatures) - 1)
+#define f_default (f_all & ~(bit (i_f16) | bit (i_f80) | bit (i_f128)))
 
 enum
 {
@@ -41,8 +42,8 @@ enum
 /* What a scope may use, and what no scope inside it can turn on again.  */
 struct feats
 {
-    uint32_t on, locked;
-    uint32_t unused; /* What to do about what nobody uses.  */
+    uint16_t on, locked;
+    uint16_t unused; /* What to do about what nobody uses.  */
 };
 
 typedef struct feats feats_t;
@@ -77,37 +78,52 @@ enum kind
 /* Values of these have no known size, so they are behind a reference.  */
 #define isunsized(kind) ((kind) >= t_slice && (kind) <= t_dyn)
 
+/* A type takes one line of the cache.  */
 struct type
 {
     uint8_t kind;
-    bool ismut;    /* For references and pointers.  */
-    bool isopen;   /* It stands for the integer type OF.  */
-    bool issigned; /* For integers, and for values.  */
     uint8_t state; /* Of the layout: 0 unknown, 1 in work, 2 known, 3 for
                       a closure whose parts are not known yet.  */
-    uint16_t bits;
-    bool iscopy, isdrop; /* From here on, the layout.  */
-    bool hasref;         /* It has a reference somewhere in it.  */
-    bool hasatomic;      /* It has an atomic somewhere in it.  */
-    bool ispacked;       /* Its fields have no gaps, and any address.  */
-    bool haslink;        /* It has a reference or a function in it.  */
-    bool isown;          /* It has a function `drop` of its own.  */
-    uint8_t borrows;     /* Of `borrowing`: 0 unknown, 1 no, 2 yes.  */
-    uint8_t keeps;       /* The same of `keepsown`.  */
-    uint32_t align;
+    uint8_t bits;
+    uint8_t borrows; /* Of `borrowing`: 0 unknown, 1 no, 2 yes.  */
+    uint8_t keeps;   /* The same of `keepsown`.  */
+
+    bool ismut : 1;     /* For references and pointers.  */
+    bool isopen : 1;    /* It stands for the integer type OF.  */
+    bool issigned : 1;  /* For integers, and for values.  */
+    bool iscopy : 1;    /* From here on, the layout.  */
+    bool isdrop : 1;    /* Something happens at its end.  */
+    bool hasref : 1;    /* It has a reference somewhere in it.  */
+    bool hasatomic : 1; /* It has an atomic somewhere in it.  */
+    bool haslink : 1;   /* It has a reference or a function in it.  */
+    bool ispacked : 1;  /* Its fields have no gaps, and any address.  */
+    bool isown : 1;     /* It has a function `drop` of its own.  */
+
+    uint16_t feats; /* The features that it needs.  */
+    uint16_t align;
+    type_t of; /* The element, or what a reference points to.  */
     uint64_t size;
-    uint64_t value; /* The length of an array, or a value.  For a refinement,
-                       the number of its limits, or 0.  */
-    uint64_t hash;  /* The same in all runs.  */
-    uint32_t feats; /* The features that it needs.  */
-    type_t of;      /* The element, or what a reference points to.  */
+    uint64_t hash; /* The same in all runs.  */
+
+    union
+    {
+        /* The length of an array, or a value.  For a refinement, the number of
+           its limits, or 0.  */
+        uint64_t value;
+
+        /* Of an enum.  */
+        struct
+        {
+            list_t numbers; /* Of the variants, as `tag` tells them.  */
+            uint32_t tagat; /* Where the number of a variant is.  */
+        };
+    };
+
+    uint32_t niche; /* Of an enum: its place in `niches`, or 0.  */
     decl_t decl;
-    list_t args;    /* Arguments in <>, or the parts of a tuple.  */
-    list_t fields;  /* Types: of the fields, or of the parts of variants.  */
-    list_t places;  /* Their offsets.  */
-    list_t numbers; /* Of the variants, as `tag` tells them.  */
-    uint32_t tagat; /* Where the number of a variant is.  */
-    uint32_t niche; /* Its place in `niches`, or 0.  */
+    list_t args;   /* Arguments in <>, or the parts of a tuple.  */
+    list_t fields; /* Types: of the fields, or of the parts of variants.  */
+    list_t places; /* Their offsets.  */
 };
 
 typedef struct type typeinfo_t;

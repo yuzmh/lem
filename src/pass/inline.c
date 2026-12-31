@@ -31,7 +31,7 @@ issmall (inst_t i)
                                              : smallsize;
     uint32_t count = 0;
 
-    if (f->isextern || f->isweak || f->glue || (!f->decl && !f->isfun)
+    if (f->isextern || f->isweak || f->form == i_glue || (!f->decl && !f->isfun)
         || m->order.n > most / 3 + 1)
         return false;
 

@@ -800,7 +800,7 @@ prepare (inst_t i)
     mir_t *m = F (i)->mir;
     struct program *p = m->program = take (sizeof *p);
     uint64_t size = 0;
-    bool isglue = F (i)->glue != 0;
+    bool isglue = F (i)->form == i_glue;
 
     p->slots = take (m->locals.n * sizeof *p->slots);
     p->constants = take ((size_t)m->constants.n * 16);
@@ -1041,8 +1041,9 @@ call (inst_t i, void *const *args, void *result)
 
     const struct program *p = m->program;
     size_t used = running.used;
-    struct frame f = { m, running.stack + ((running.used + 63) & ~(size_t)63),
-                       F (i)->glue != 0, F (i)->decl && !isours (F (i)->decl) };
+    struct frame f
+        = { m, running.stack + ((running.used + 63) & ~(size_t)63),
+            F (i)->form == i_glue, F (i)->decl && !isours (F (i)->decl) };
     char *const base[2] = { f.at, p->constants };
 
     running.used = f.at - running.stack + p->frame;

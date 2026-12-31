@@ -260,6 +260,7 @@ guarded (inst_t i)
                                  .params = F (i)->params,
                                  .result = F (i)->result,
                                  .env = F (i)->env,
+                                 .form = i_calls,
                                  .calls = i };
     }
 
@@ -566,6 +567,7 @@ finishfun (struct fun *f, const type_t *params, type_t result, uint32_t pos)
 
     *F (i) = (instinfo_t){ .name = f->name,
                            .env = g->env,
+                           .form = i_expr,
                            .expr = f->node,
                            .isfun = true,
                            .inlining = in_hint,

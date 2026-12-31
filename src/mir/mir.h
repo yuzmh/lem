@@ -433,6 +433,17 @@ enum
     in_never
 };
 
+/* What the body of a function is.  */
+enum
+{
+    i_declared, /* That of DECL.  */
+    i_glue,     /* The end of a GLUE.  */
+    i_calls,    /* It only checks what the function CALLS asks for.  */
+    i_object,   /* It calls the function in the OBJECT that its first parameter
+                   points to.  */
+    i_expr      /* The value EXPR in ENV.  */
+};
+
 struct inst
 {
     const char *name;
@@ -446,32 +457,39 @@ struct inst
     uint64_t lends[2]; /* What the result may borrow from.  */
     list_t stores; /* What gets stored: a parameter whose memory gets loans, and
                       the halves of the two sets where they come from.  */
-    env_t env;
     decl_t decl;
+    env_t env;
     type_t self;
     list_t args;
-    type_t glue; /* The function that drops this type.  */
-    node_t expr; /* Without a declaration: this value in this environment.  */
     list_t params;
     type_t result;
+
+    /* As FORM says.  */
+    union
+    {
+        type_t glue;
+        inst_t calls;
+        type_t object;
+        node_t expr;
+    };
+
     uint32_t unit;
+    uint32_t maker; /* Of a generator, or 0.  */
+    uint32_t pos;   /* Where the first one that wants it is.  */
+    uint8_t form;
     uint8_t state;
     uint8_t effects;
-    uint32_t maker; /* Of a generator, or 0.  */
-    uint8_t part;   /* Which of its functions this is.  */
-    inst_t calls;   /* It only checks what this function asks for.  */
-    type_t object;  /* It calls the function in the T that its first parameter
-                       points to.  */
-    bool isextern;
+    uint8_t part; /* Which function of its generator this is.  */
     uint8_t inlining;
-    bool isnamed;  /* Its name is for the linker, and as in C.  */
-    bool isweak;   /* Another one may replace it.  */
-    bool isfun;    /* It is that of a closure.  */
-    bool istaken;  /* Something has its address.  */
-    bool isused;   /* It runs in the program, and not only in lem.  */
-    bool isshared; /* Other units call it.  */
-    bool istried;  /* Only a trial wanted it so far.  */
-    uint32_t pos;  /* Where the first one that wants it is.  */
+
+    bool isextern : 1;
+    bool isnamed : 1;  /* Its name is for the linker, and as in C.  */
+    bool isweak : 1;   /* Another one may replace it.  */
+    bool isfun : 1;    /* It is that of a closure.  */
+    bool istaken : 1;  /* Something has its address.  */
+    bool isused : 1;   /* It runs in the program, and not only in lem.  */
+    bool isshared : 1; /* Other units call it.  */
+    bool istried : 1;  /* Only a trial wanted it so far.  */
 };
 
 typedef struct inst instinfo_t;

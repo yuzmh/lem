@@ -18,14 +18,37 @@ extern "C"
 
 struct decl
 {
-    uint8_t kind;  /* That of the tree.  */
-    uint8_t state; /* Of a constant: 0 unknown, 1 in work, 2 known.  */
-    bool ispub, isextern;
-    bool isnamed;   /* Something uses it.  */
-    bool ismany;    /* Of a function: its impl is for many types.  */
-    bool isblock;   /* Of a module: a block, which sees what is around it.  */
-    bool iscopy;    /* Of a type: it is copied, and not moved.  */
+    /* What only one kind of declarations has.  */
+    union
+    {
+        decl_t target;      /* What a use stands for.  */
+        const char *folder; /* Of a module: where the modules in it are.  */
+        map_t numbers;      /* The members of a struct or enum, plus 1.  */
+
+        /* Of a constant or a static.  */
+        struct
+        {
+            type_t type;
+            uint32_t blob; /* Its value.  */
+        };
+    };
+
+    uint8_t kind;   /* That of the tree.  */
+    uint8_t state;  /* Of a constant: 0 unknown, 1 in work, 2 known.  */
     uint8_t native; /* The function of the compiler that it is, or 0.  */
+
+    bool ispub : 1;
+    bool isextern : 1;
+    bool isnamed : 1; /* Something uses it.  */
+    bool ismany : 1;  /* Of a function: its impl is for many types.  */
+    bool isblock : 1; /* Of a module: a block, which sees what is around it.  */
+    bool iscopy : 1;  /* Of a type: it is copied, and not moved.  */
+
+    /* How many of the GENERICS belong to the impl: the names of its type, and
+       then those of its trait if the body is there.  */
+    uint16_t nimpl;
+    uint16_t nhead; /* How many are the names of the type.  */
+    feats_t feats;
     sym_t name;
     node_t node;
     decl_t mod;  /* The module, or 0 for a root.  */
@@ -34,20 +57,10 @@ struct decl
     decl_t home;
     list_t attrs;
     list_t generics; /* Trees of what is in <>, first that of the impl.  */
-    uint32_t
-        nimpl;      /* How many of these belong to the impl: the names of its
-                       type, and then those of its trait if the body is there. */
-    uint32_t nhead; /* How many are the names of the type.  */
-    decl_t of;      /* The declaration of the impl.  */
-    decl_t next;    /* The same in an impl of this trait with other <>.  */
-    feats_t feats;
-    decl_t target;      /* What a use stands for.  */
-    type_t type;        /* Of a constant.  */
-    uint32_t blob;      /* The value of a constant.  */
-    const char *folder; /* Of a module: where the modules in it are.  */
-    uint32_t from;      /* The call of a macro that made it, or 0.  */
-    map_t numbers;      /* The members of a struct or enum, plus 1.  */
-    decl_t trait;       /* Of a function: the trait that its impl is for.  */
+    decl_t of;       /* The declaration of the impl.  */
+    decl_t next;     /* The same in an impl of this trait with other <>.  */
+    decl_t trait;    /* Of a function: the trait that its impl is for.  */
+    uint32_t from;   /* The call of a macro that made it, or 0.  */
 };
 
 typedef struct decl declinfo_t;

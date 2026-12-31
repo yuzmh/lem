@@ -95,6 +95,7 @@ throughof (type_t t, type_t sign)
         .params = listof (params, n),
         .result = itemof (parts, n - 1),
         .env = g->env,
+        .form = i_object,
         .object = t,
         .istaken = true,
     };

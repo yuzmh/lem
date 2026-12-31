@@ -116,9 +116,7 @@ onthreads (unsigned n, size_t stack, void *(*run) (void *))
 static decl_t
 homeof (inst_t i)
 {
-    decl_t d = F (i)->decl             ? F (i)->decl
-               : T (F (i)->glue)->decl ? T (F (i)->glue)->decl
-                                       : 0;
+    decl_t d = F (i)->form == i_glue ? T (F (i)->glue)->decl : F (i)->decl;
 
     return d ? D (d)->mod : F (i)->env.mod ? F (i)->env.mod : 1;
 }
@@ -127,9 +125,9 @@ homeof (inst_t i)
 static uint32_t
 whereis (const instinfo_t *i)
 {
-    return i->decl   ? N (D (i->decl)->node)->pos
-           : i->expr ? N (i->expr)->pos
-                     : 0;
+    return i->decl             ? N (D (i->decl)->node)->pos
+           : i->form == i_expr ? N (i->expr)->pos
+                               : 0;
 }
 
 /* Compare the places of two functions in the sources, and then their names.  */

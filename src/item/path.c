@@ -9,6 +9,9 @@
 int
 memberof (decl_t d, sym_t name)
 {
+    if (D (d)->kind != n_struct && D (d)->kind != n_enum)
+        return -1;
+
     return (int)mapget (&D (d)->numbers, name) - 1;
 }
 

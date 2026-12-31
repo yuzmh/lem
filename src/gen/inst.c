@@ -273,7 +273,8 @@ glueof (type_t t)
     inst_t i = *at = insts.n++;
     uint32_t p = typeptr (t, true);
 
-    *F (i) = (instinfo_t){ .glue = t,
+    *F (i) = (instinfo_t){ .form = i_glue,
+                           .glue = t,
                            .params = listof (&p, 1),
                            .result = ty_unit,
                            .name = print ("drop %s", typetext (t)) };
@@ -355,7 +356,8 @@ ensure (inst_t i, uint8_t state)
         flow (f->mir);
 
         /* What a generator does was checked in its body.  */
-        if (f->part != g_next && !(f->glue && T (f->glue)->kind == t_gen))
+        if (f->part != g_next
+            && !(f->form == i_glue && T (f->glue)->kind == t_gen))
             own (i);
 
         inlines (i);
@@ -378,8 +380,9 @@ blobof (node_t n, type_t t, const env_t *e)
 {
     inst_t i = insts.n++;
 
-    *F (i)
-        = (instinfo_t){ .expr = n, .env = *e, .result = t, .name = "constant" };
+    *F (i) = (instinfo_t){
+        .form = i_expr, .expr = n, .env = *e, .result = t, .name = "constant"
+    };
 
     const typeinfo_t *x = layout (t);
     void *to = take (x->size + 16);

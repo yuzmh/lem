@@ -123,7 +123,7 @@ static void
 makeglue (inst_t i)
 {
     type_t t = F (i)->glue;
-    env_t e = { .feats = { ~0u, 0, u_allow }, .mod = 1 };
+    env_t e = { .feats = { f_all, 0, u_allow }, .mod = 1 };
 
     begin (i, e, ty_unit);
     g->granted = f_unsafe;
@@ -288,6 +288,7 @@ triedmain (inst_t i)
 
     *F (all) = (instinfo_t){
         .decl = d,
+        .form = i_expr,
         .expr = addnode (n_match, 0, pos, run, listof (arms, 2), 0, 0),
         .env = { .mod = D (d)->mod, .feats = D (d)->feats },
         .result = ty_i32,
@@ -412,21 +413,21 @@ bodyof (inst_t i)
 {
     instinfo_t *f = F (i);
 
-    if (f->glue && T (f->glue)->kind == t_gen)
+    if (f->form == i_glue && T (f->glue)->kind == t_gen)
         makestep (i, T (f->glue)->value, true);
-    else if (f->glue)
+    else if (f->form == i_glue)
         makeglue (i);
     else if (f->maker && f->part == g_next)
         makestep (i, f->maker, false);
     else
     {
-        if (f->calls)
+        if (f->form == i_calls)
             forward (i);
-        else if (f->object)
+        else if (f->form == i_object)
             callthrough (i);
         else if (f->maker && f->part == g_make)
             start (i);
-        else if (f->expr)
+        else if (f->form == i_expr)
             whole (i);
         else
             declared (i);
