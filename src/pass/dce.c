@@ -53,9 +53,11 @@ isuseless (const mir_t *m, const stmt_t *s, const struct uses *c)
         return false;
 
     uint32_t l = m->places.at[s->dst].local;
+    const local_t *x = m->locals.at + l;
 
-    /* A reference to it would be a use.  */
-    return l && !c->of[l] && !isoutside (m, s->dst, 0);
+    /* A reference to it would be a use.  A debugger wants to see it.  */
+    return l && !c->of[l] && !isoutside (m, s->dst, 0)
+           && (x->isvalue || !x->name || !options.isdebug);
 }
 
 /* Return whether statement K of B compares something for an assumption that

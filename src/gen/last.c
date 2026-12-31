@@ -29,12 +29,11 @@ complete (inst_t i)
 {
     instinfo_t *f = F (i);
 
+    unpack (f->mir);
+    shortcut (f->mir);
+
     if (options.level > l_raw)
-    {
-        unpack (f->mir);
-        shortcut (f->mir);
         places (f->mir);
-    }
 
     ssa (f->mir);
     findvalues (f->mir);
