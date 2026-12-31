@@ -163,7 +163,7 @@ clear (struct writer *w, uint32_t local)
 
 /* LOCAL gets something.  One of our own has nothing before that.  */
 static void
-gets (struct writer *w, uint32_t local)
+assigns (struct writer *w, uint32_t local)
 {
     uint32_t bit = local < ours (w, 0) ? 0 : 1u << (local - ours (w, 0));
 
@@ -178,7 +178,7 @@ static void
 carry (struct writer *w, const char *how, uint32_t from, uint32_t place,
        uint32_t end, uint32_t to)
 {
-    gets (w, to);
+    assigns (w, to);
     fprintf (w->to, "%s %u", how, from);
 
     if (place)
@@ -206,7 +206,7 @@ looks (struct writer *w, uint32_t place, bool iswrite)
 static void
 others (struct writer *w, uint32_t local)
 {
-    gets (w, local);
+    assigns (w, local);
     fprintf (w->to, "outer %u 0\n", local);
 }
 
@@ -284,8 +284,8 @@ calling (struct writer *w, const stmt_t *s)
 
     if (isneeded)
     {
-        gets (w, lent);
-        gets (w, ours (w, l_new));
+        assigns (w, lent);
+        assigns (w, ours (w, l_new));
         fprintf (w->to, "hand %u\ngive %u\n", lent, ours (w, l_new));
     }
 }
@@ -379,7 +379,7 @@ statement (struct writer *w, stmt_t *s)
             w->why = "a reference to a reference";
         else
         {
-            gets (w, ours (w, l_new));
+            assigns (w, ours (w, l_new));
             fprintf (w->to, "borrow %c", s->op == 1 ? 'w' : 'r');
             writeplace (w, s->place, &a);
             fprintf (w->to, " %u %u\n", w->loan++, ours (w, l_new));
@@ -564,21 +564,29 @@ void
 certify (const struct owner *o, const struct borrower *b, inst_t i)
 {
     static FILE *file;
-    char *text;
-    size_t size;
     struct writer w = { .o = o, .b = b, .m = o->m };
 
     if (!file && !(file = fopen (options.proof, "w")))
         fail (0, "cannot write `%s`", options.proof);
 
-    w.to = open_memstream (&text, &size);
+    /* Only the end says whether all of the text is right.  */
+    if (!(w.to = scratch ()))
+        die ("there is no temporary file");
+
     function (&w, F (i));
-    fclose (w.to);
 
     if (w.why)
         fprintf (file, "skip %s: %s\n", F (i)->name, w.why);
     else
-        fprintf (file, "fn %s\n%send\n", F (i)->name, text);
+    {
+        fprintf (file, "fn %s\n", F (i)->name);
+        rewind (w.to);
 
-    free (text);
+        for (int c; (c = getc (w.to)) != EOF;)
+            putc (c, file);
+
+        fputs ("end\n", file);
+    }
+
+    fclose (w.to);
 }
