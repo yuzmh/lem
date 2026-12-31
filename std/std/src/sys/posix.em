@@ -141,7 +141,7 @@ pub fn copy(from: &str, to: &str) -> Result<(), Error> {
 
 // The folder for files that do not stay.
 pub fn temp_dir() -> Str {
-    var("TMPDIR").or_else(|| Str::from(host::TEMP))
+    var("TMPDIR").filter(|x| !x.empty()).or_else(|| Str::from(host::TEMP))
 }
 
 // Folders.

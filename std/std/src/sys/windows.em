@@ -191,7 +191,7 @@ struct Attributes {
 
 pub fn open(path: &str, how: How) -> Result<i32, Error> {
     let path = wide(path)?;
-    // `_O_BINARY`, and without `_O_NOINHERIT` for no file.
+    // `_O_BINARY` and `_O_NOINHERIT`.
     let flags: i32 = 0x8080
         | match how {
             How::Read => 0,

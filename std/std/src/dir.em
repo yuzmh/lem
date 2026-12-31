@@ -131,5 +131,5 @@ impl Drop for Temp {
 }
 
 pub fn temp() -> Result<Temp, Error> {
-    Ok(Temp { path: file::unused(|path| host::make(path, true))? })
+    Ok(Temp { path: sys::unused(|path| host::make(path, true))? })
 }

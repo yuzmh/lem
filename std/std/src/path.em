@@ -65,8 +65,14 @@ pub fn join(path: &str, more: &str) -> Str {
     }
 
     if low == 1 {
-        // On Windows, it stays on the drive.
-        let mut all = Str::from(if host::DRIVES { path.sub(0, root(path).min(2)) } else { "" });
+        // On Windows, it stays on the drive or the share.
+        let mut end = root(path);
+
+        while end > 0 && issep(path.bytes()[end - 1]) {
+            end -= 1;
+        }
+
+        let mut all = Str::from(path.sub(0, end));
 
         all += more;
         return all;

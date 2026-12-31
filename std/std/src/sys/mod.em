@@ -1,7 +1,7 @@
 // What depends on the system. `host` is the file for the one of this build, and all others have the
 // same functions in theirs, so no other module asks which system it is.
 
-use alloc::Str;
+use alloc::{fmt, Str};
 use core::{fmt::Write, utf8};
 
 #[when(unix)]
@@ -117,4 +117,24 @@ pub fn again<T, F: fn() -> T>(f: F) -> Result<T, Error> {
             return result;
         }
     }
+}
+
+// A path in the folder for files that do not stay, where `make` has made something that was not
+// there.
+pub fn unused<F: fn(&str) -> Result<(), Error>>(make: F) -> Result<Str, Error> {
+    let mut n = time::now();
+
+    for i in 0..100 {
+        let dir = host::temp_dir();
+        let sep = if dir.ends(host::SEP) || dir.ends("/") { "" } else { host::SEP };
+        let path = fmt!(&*dir, sep, "lem-", n);
+
+        match make(&path) {
+            Ok(_) => return Ok(path),
+            Err(why) if why == Error::EXISTS => n = n *% 6364136223846793005 +% 1,
+            Err(why) => return Err(why),
+        }
+    }
+
+    Err(Error::EXISTS)
 }

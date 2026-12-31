@@ -1,6 +1,6 @@
 // Files, which are read and written in large parts, and what is known of them.
 
-use alloc::{fmt, Str, Vec};
+use alloc::{Str, Vec};
 use core::{fmt::Write, ptr, utf8};
 use sys::{host, Error, How};
 
@@ -445,30 +445,10 @@ impl Drop for Temp {
 }
 
 pub fn temp() -> Result<Temp, Error> {
-    let path = unused(|path| {
+    let path = sys::unused(|path| {
         host::shut(host::open(path, How::New)?);
         Ok(())
     })?;
 
     Ok(Temp { path })
-}
-
-// A path in the folder for files that do not stay, where `make` has made something that was not
-// there.
-pub fn unused<F: fn(&str) -> Result<(), Error>>(make: F) -> Result<Str, Error> {
-    let mut n = time::now();
-
-    for i in 0..100 {
-        let dir = host::temp_dir();
-        let sep = if dir.ends(host::SEP) || dir.ends("/") { "" } else { host::SEP };
-        let path = fmt!(&*dir, sep, "lem-", n);
-
-        match make(&path) {
-            Ok(_) => return Ok(path),
-            Err(why) if why == Error::EXISTS => n = n *% 6364136223846793005 +% 1,
-            Err(why) => return Err(why),
-        }
-    }
-
-    Err(Error::EXISTS)
 }

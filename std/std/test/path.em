@@ -69,6 +69,7 @@ fn drives() {
     same!(path::name("C:"), "");
     same!(&*path::join("C:", "a"), "C:a");
     same!(&*path::join("C:\\x", "\\a"), "C:\\a");
+    same!(&*path::join("\\\\s\\h\\x", "\\a"), "\\\\s\\h\\a");
     same!(&*path::join("C:\\x", "D:a"), "D:a");
     same!(&*path::full("C:/a/b/../c").get(), "C:\\a\\c");
     same!(&*path::full("\\\\server\\share\\a\\..\\b").get(), "\\\\server\\share\\b");

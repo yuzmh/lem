@@ -4,7 +4,11 @@ use std::{env, file, sys::Error};
 fn arguments() {
     let all = env::args();
 
-    assert!(all.len() >= 1 && file::exists(&all[0]));
+    assert!(all.len() >= 1);
+
+    // WebAssembly only reaches the folders that it is given.
+    #[when(os != "wasi")]
+    assert!(file::exists(&all[0]));
 }
 
 #[test]
