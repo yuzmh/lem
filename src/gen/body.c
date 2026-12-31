@@ -79,6 +79,28 @@ finish (void)
     giveback (old, sizeof *old);
 }
 
+void
+dropsome (uint32_t place, uint64_t from, uint64_t to, uint32_t pos)
+{
+    uint32_t at = temp (ty_usize, pos), head = addblock (M);
+    uint32_t body = addblock (M), end = addblock (M);
+    val_t now = { opnd (v_copy, placeof (at)), ty_usize };
+
+    storeto (placeof (at), number (ty_usize, from), pos);
+    jump (head);
+    g->cur = head;
+    branch (operate (o_lt, now, number (ty_usize, to), ty_bool, pos), body,
+            end);
+    g->cur = body;
+    put (s_drop, pos)->place
+        = stepto (place, p_index, at, T (baseof (placetype (place)))->of);
+    now.o = opnd (v_copy, placeof (at));
+    storeto (placeof (at),
+             operate (o_add, now, number (ty_usize, 1), ty_usize, pos), pos);
+    jump (head);
+    g->cur = end;
+}
+
 /* Make the function that drops what its parameter points to.  */
 static void
 makeglue (inst_t i)
@@ -136,28 +158,7 @@ makeglue (inst_t i)
     }
 
     if (x->kind == t_array && x->value)
-    {
-        /* All elements, one after another.  */
-        uint32_t at = temp (ty_usize, 0), head = addblock (M);
-        uint32_t body = addblock (M), end = addblock (M);
-
-        storeto (placeof (at), number (ty_usize, 0), 0);
-        jump (head);
-        g->cur = head;
-
-        val_t now = { opnd (v_copy, placeof (at)), ty_usize };
-
-        branch (operate (o_lt, now, number (ty_usize, x->value), ty_bool, 0),
-                body, end);
-        g->cur = body;
-
-        put (s_drop, 0)->place = stepto (target (), p_index, at, x->of);
-        now.o = opnd (v_copy, placeof (at));
-        storeto (placeof (at),
-                 operate (o_add, now, number (ty_usize, 1), ty_usize, 0), 0);
-        jump (head);
-        g->cur = end;
-    }
+        dropsome (target (), 0, x->value, 0);
 
 #undef target
 

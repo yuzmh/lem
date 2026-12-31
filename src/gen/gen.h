@@ -181,6 +181,13 @@ val_t opennumber (type_t t, uwide_t bits, uint32_t pos);
 /* Return PLACE behind the reference that it has.  */
 uint32_t deref (uint32_t place);
 
+/* Drop the elements FROM to TO, which is not one of them, of the array in
+   PLACE, one after another.  */
+void dropsome (uint32_t place, uint64_t from, uint64_t to, uint32_t pos);
+
+/* Return the place that the name of the local L stands for.  */
+uint32_t namedby (uint32_t l);
+
 /* Return V so that nothing that runs later changes it.  */
 val_t hold (val_t v, uint32_t pos);
 

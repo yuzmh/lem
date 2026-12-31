@@ -23,6 +23,8 @@ This will be version 0.2.0.
   takes all that `for` can go through.
 - Patterns for lists, as `[first, .., last]` and `[x, rest @ ..]`, names for a whole value, as
   `n @ 1..5`, ranges without an end, and names in patterns with `|`.
+- An arm with a condition can move its value: `Some(v) if v.len() > 3 => v`. Patterns can also move
+  the elements of an array.
 - Patterns as parameters: `fn area(Size { w, h }: Size)`.
 - `let ... else`, and `let` in conditions with `&&`.
 - Labels for loops and blocks: `'a: loop`, `break 'a x`, `continue 'a`.

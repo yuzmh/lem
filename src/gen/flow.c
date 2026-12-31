@@ -1011,7 +1011,7 @@ looksat (node_t n, bool *has)
     {
         uint32_t l = findname (n);
 
-        return l ? M->locals.at[l].type : 0;
+        return l ? placetype (namedby (l)) : 0;
     }
 
     if (x->kind != n_field && x->kind != n_deref && x->kind != n_index)

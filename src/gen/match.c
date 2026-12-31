@@ -438,6 +438,15 @@ hasnames (node_t n, type_t t)
     return false;
 }
 
+/* How the names of a pattern get their values.  */
+enum
+{
+    m_take,
+    m_ref,  /* As references, behind one.  */
+    m_mut,  /* The same with `mut`.  */
+    m_alias /* They stand for the place itself, which nothing takes yet.  */
+};
+
 /* Let the name in N stand for the value in PLACE, or for a reference to it as
    MODE says.  */
 static void
@@ -447,11 +456,14 @@ bindone (node_t n, uint32_t place, int mode)
     const tree_t *x = N (n);
     val_t v;
 
-    if (mode == 2)
+    if (mode == m_alias && layout (t)->iscopy)
+        mode = m_take;
+
+    if (mode == m_mut)
         guard (place, true, x->pos);
 
     if (mode)
-        v = refto (place, mode == 2, x->pos);
+        v = refto (place, mode == m_mut, x->pos);
     else if (t == ty_unit)
         v = (val_t){ 0, t };
     else
@@ -460,8 +472,9 @@ bindone (node_t n, uint32_t place, int mode)
     uint32_t to = temp (v.t, x->pos);
 
     storeto (placeof (to), v, x->pos);
-    g->m->locals.at[to].name = x->a;
-    g->m->locals.at[to].ismut = x->op;
+    M->locals.at[to].name = x->a;
+    M->locals.at[to].ismut = x->op;
+    M->locals.at[to].isalias = mode == m_alias;
     bindname (x->a, x->mark, to);
 }
 
@@ -476,7 +489,7 @@ bindrest (const struct look *l, uint32_t place, int mode)
         fail (x->pos,
               "the rest is a part of the array; borrow this to name it");
 
-    if (mode == 2)
+    if (mode == m_mut)
         guard (place, true, x->pos);
 
     uint32_t first = keep (number (ty_usize, l->rest), x->pos);
@@ -486,12 +499,13 @@ bindrest (const struct look *l, uint32_t place, int mode)
     M->locals.at[first].list = l->pattern;
     place = stepto (again (place), p_index, first, of);
 
-    val_t v[] = { refto (place, mode == 2, x->pos), len };
+    val_t v[] = { refto (place, mode == m_mut, x->pos), len };
 
     v[1] = hold (len, x->pos);
 
-    uint32_t to = keep (
-        make (typeref (typeslice (of), mode == 2), 0, v, 2, x->pos), x->pos);
+    uint32_t to
+        = keep (make (typeref (typeslice (of), mode == m_mut), 0, v, 2, x->pos),
+                x->pos);
 
     M->locals.at[to].name = x->a;
     M->locals.at[to].ismut = x->op;
@@ -549,8 +563,7 @@ bindsome (node_t n, uint32_t place, bool ismoved, int mode)
     }
 }
 
-/* Set the names in N.  MODE is 1 behind a reference, and 2 behind one with
-   `mut`.  */
+/* Set the names in N as MODE says.  */
 static void
 bindto (node_t n, uint32_t place, bool ismoved, int mode)
 {
@@ -590,9 +603,9 @@ bindto (node_t n, uint32_t place, bool ismoved, int mode)
 
     case a_ref:
     {
-        int next = T (baseof (t))->ismut && mode != 1 ? 2 : 1;
+        bool ismut = T (baseof (t))->ismut && (!mode || mode == m_mut);
 
-        bindto (n, deref (place), false, next);
+        bindto (n, deref (place), false, ismut ? m_mut : m_ref);
         break;
     }
 
@@ -608,18 +621,20 @@ bindto (node_t n, uint32_t place, bool ismoved, int mode)
         break;
 
     case a_list:
-        if (!mode && ismoving (n, t))
-            fail (x->pos,
-                  "the elements of a `%s` cannot be moved out of it; "
-                  "borrow it",
-                  typetext (t));
+        isdrop = isdrop && !ismoving (n, t);
+        ismoved = ismoved && !isdrop;
 
         for (uint32_t i = 0; i < l.n; i++)
-            if (hasnames (l.inner[i], itemof (l.types, i)))
-                bindto (l.inner[i], part (&l, again (place), i), false, mode);
+            if (ismoved || hasnames (l.inner[i], itemof (l.types, i)))
+                bindto (l.inner[i], part (&l, again (place), i), ismoved, mode);
 
         if (l.name)
             bindrest (&l, again (place), mode);
+
+        /* What `..` leaves out.  */
+        if (ismoved && l.rest >= 0 && layout (t)->isdrop)
+            dropsome (again (place), l.rest,
+                      T (baseof (t))->value - (l.n - l.rest), x->pos);
 
         if (isdrop)
             put (s_drop, x->pos)->place = place;
@@ -637,7 +652,7 @@ bindto (node_t n, uint32_t place, bool ismoved, int mode)
 void
 bindall (node_t n, uint32_t place, bool ismoved)
 {
-    bindto (n, place, ismoved, 0);
+    bindto (n, place, ismoved, m_take);
 }
 
 void
@@ -964,6 +979,45 @@ iscertain (node_t n, type_t t)
     return good;
 }
 
+/* Go to NO unless the condition of the arm Y holds.  If it moves the value in
+   PLACE, its names stand for the parts of this until then.  */
+static void
+whether (const tree_t *y, uint32_t place, bool ismoved, uint32_t no)
+{
+    uint32_t yes = addblock (M), held = 0;
+
+    if (ismoved)
+        held = keep (refto (again (place), false, y->pos), y->pos);
+
+    bindto (y->a, again (place), false, ismoved ? m_alias : m_take);
+    cond (y->b, yes, no);
+    g->cur = yes;
+
+    /* This use keeps the condition from changing what the arm takes.  */
+    if (ismoved)
+        keep (loadfrom (placeof (held), y->pos), y->pos);
+}
+
+/* Move the value in PLACE, a T, to the arm Y, which takes it apart.  */
+static void
+takearm (const tree_t *y, uint32_t place, type_t t)
+{
+    uint32_t whole = addlocal (M, t, 0, y->pos), n = g->vars.n;
+
+    storeto (placeof (whole), loadfrom (again (place), y->pos), y->pos);
+    M->locals.at[whole].isapart = true;
+    bindall (y->a, placeof (whole), true);
+
+    /* Whether a name is used counts for both of its locals.  */
+    for (uint32_t i = n; y->b && i < g->vars.n; i++)
+    {
+        local_t *old = M->locals.at + g->vars.at[i - (g->vars.n - n)].local;
+
+        M->locals.at[g->vars.at[i].local].isread |= old->isread;
+        old->isread = true;
+    }
+}
+
 val_t
 match (node_t n, type_t want)
 {
@@ -982,7 +1036,7 @@ match (node_t n, type_t want)
     each (arm, x->b)
     {
         const tree_t *y = N (arm);
-        uint32_t next = addblock (m), from = again (p);
+        uint32_t next = addblock (m);
 
         enter ();
         g->tag = tag;
@@ -995,38 +1049,24 @@ match (node_t n, type_t want)
 
         bool ismoved = ismoving (y->a, of);
 
-        if (ismoved)
-        {
-            if (y->b)
-                fail (y->pos, "an arm with a condition cannot move the value; "
-                              "match on a reference");
-
-            /* The arm owns the value, and takes it apart.  */
-            uint32_t whole = addlocal (m, of, 0, y->pos);
-            val_t v = loadfrom (again (p), y->pos);
-
-            storeto (placeof (whole), v, y->pos);
-            m->locals.at[whole].isapart = true;
-            from = placeof (whole);
-        }
-
-        bindall (y->a, from, ismoved);
-
         if (y->b)
         {
-            uint32_t yes = addblock (m);
+            whether (y, p, ismoved, next);
 
             /* A condition may change the value.  */
             tag = 0;
-
-            cond (y->b, yes, next);
-            g->cur = yes;
         }
         else
         {
+            if (!ismoved)
+                bindall (y->a, again (p), false);
+
             push (&r.cells, y->a);
             r.n++;
         }
+
+        if (ismoved)
+            takearm (y, p, of);
 
         meet (expr (y->c, t), &l, &t, x->pos, pos_ (y->c));
         quit (y->pos);

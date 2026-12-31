@@ -148,7 +148,7 @@ named (node_t n, type_t want)
     uint32_t l = findname (n);
 
     if (l)
-        return loadfrom (placeof (l), x->pos);
+        return loadfrom (namedby (l), x->pos);
 
     const typeinfo_t *t = argument (n);
 

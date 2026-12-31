@@ -341,6 +341,7 @@ outername (node_t n)
     uint32_t to = addlocal (M, l.type, l.name, l.pos);
 
     M->locals.at[to].ismut = l.ismut || l.islate;
+    M->locals.at[to].isalias = l.isalias;
     push (&f->all, (struct taken){ outer, to, by_copy, false });
 
     return to;

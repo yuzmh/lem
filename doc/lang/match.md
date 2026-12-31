@@ -99,8 +99,8 @@ fn lists() {
 }
 ```
 
-The names are for different elements, so all of them can change at once. The elements of an array
-that cannot be copied stay in it: borrow it, and the names are references.
+The names are for different elements, so all of them can change at once. `let [a, b] = all` moves
+elements that cannot be copied out of the array.
 
 ## Behind a reference
 
@@ -240,5 +240,21 @@ fn parameter() {
 }
 ```
 
-What `..` leaves out ends with the value. A type with `impl Drop` cannot be taken apart. An arm with
-a condition cannot move its value, as the condition may fail; borrow it, or test it in the arm.
+What `..` leaves out ends with the value. A type with `impl Drop` cannot be taken apart. In an arm
+with a condition, the condition can only look at the names, and they move once it holds:
+
+```rust
+use alloc::vec::Vec;
+
+fn longer(v: Option<Vec<u8>>, n: usize) -> Vec<u8> {
+    match v {
+        Some(v) if v.len() > n => v,
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn conditions() {
+    assert!(longer(None, 0).len() == 0);
+}
+```

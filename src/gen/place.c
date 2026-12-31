@@ -425,7 +425,7 @@ place (node_t n)
         uint32_t l = findname (n);
 
         if (l)
-            return placeof (l);
+            return namedby (l);
 
         sym_t rest;
         decl_t d = pathof (n, &g->env, &rest, NULL);

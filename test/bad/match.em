@@ -78,7 +78,8 @@ fn rest(s: [u32; 3]) {
 }
 
 fn owners(s: [Owner; 2]) {
-    let [a, b] = s; //! cannot be moved out of it
+    let [a, b] = s;
+    let c = s; //! `s` has no value here
 }
 
 fn halves(s: &mut [u32]) {

@@ -107,6 +107,12 @@ deref (uint32_t place)
     return stepto (place, p_deref, 0, T (baseof (placetype (place)))->of);
 }
 
+uint32_t
+namedby (uint32_t l)
+{
+    return M->locals.at[l].isalias ? deref (placeof (l)) : placeof (l);
+}
+
 val_t
 refto (uint32_t place, bool ismut, uint32_t pos)
 {

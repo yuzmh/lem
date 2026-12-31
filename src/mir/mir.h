@@ -91,6 +91,7 @@ struct local
     bool isborrowed; /* Something has its address.  */
     bool isapart;    /* It is moved in parts, so nobody drops it.  */
     bool islate;     /* It gets its first value after its declaration.  */
+    bool isalias;    /* Its name stands for what it refers to.  */
     bool isvalue;    /* After `ssa`: it is set once and has no address.  */
 };
 
