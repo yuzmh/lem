@@ -23,6 +23,9 @@
    each four bytes of the source.  */
 #define mostitems (UINT64_C (1) << 28)
 
+/* The bytes that an arena grows by: a large page of most processors.  */
+#define chunk ((size_t)2 << 20)
+
 void *
 pages (size_t size)
 {
@@ -32,11 +35,11 @@ pages (size_t size)
     if (at == MAP_FAILED)
         die ("there are no addresses for a table");
 
+    /* To clear a large page takes longer than to check a small program.  */
+    madvise (at, chunk, MADV_NOHUGEPAGE);
+
     return at;
 }
-
-/* The bytes that an arena grows by: a large page of most processors.  */
-#define chunk ((size_t)2 << 20)
 
 /* Return SIZE new bytes of zeros from the system, below 4 GB if there is room.
    Constants of a program for 32 bits have the addresses of this memory while
