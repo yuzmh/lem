@@ -655,12 +655,9 @@ endless (type_t t)
 }
 
 typeinfo_t *
-layout (type_t number)
+newlayout (type_t number)
 {
     typeinfo_t *t = T (number);
-
-    if (t->state == 2)
-        return t;
 
     if (t->state == 1)
         endless (number);

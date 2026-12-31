@@ -213,7 +213,7 @@ findkey (const map_t *m, uint64_t key)
 {
     uint32_t i = (key * 0x9e3779b97f4a7c15u >> 32) & (m->cap - 1);
 
-    while (m->keys[i] && m->keys[i] != key)
+    while (m->at[i].key && m->at[i].key != key)
         i = (i + 1) & (m->cap - 1);
 
     return i;
@@ -227,44 +227,34 @@ mapat (map_t *m, uint64_t key)
         map_t old = *m;
 
         m->cap = old.cap ? old.cap * 2 : 64;
-        m->keys = lend (m->cap * sizeof *m->keys);
-        m->values = lend (m->cap * sizeof *m->values);
+        m->at = lend (m->cap * sizeof *m->at);
 
         for (uint32_t i = 0; i < old.cap; i++)
-            if (old.keys[i])
-            {
-                uint32_t at = findkey (m, old.keys[i]);
-
-                m->keys[at] = old.keys[i];
-                m->values[at] = old.values[i];
-            }
+            if (old.at[i].key)
+                m->at[findkey (m, old.at[i].key)] = old.at[i];
 
         mapdrop (&old);
     }
 
-    uint32_t i = findkey (m, key);
+    struct slot *s = m->at + findkey (m, key);
 
-    if (!m->keys[i])
-    {
-        m->keys[i] = key;
-        m->n++;
-    }
+    m->n += !s->key;
+    s->key = key;
 
-    return m->values + i;
+    return &s->value;
 }
 
 void
 mapdrop (map_t *m)
 {
-    giveback (m->keys, m->cap * sizeof *m->keys);
-    giveback (m->values, m->cap * sizeof *m->values);
+    giveback (m->at, m->cap * sizeof *m->at);
     *m = (map_t){ 0 };
 }
 
 uint32_t
 mapget (const map_t *m, uint64_t key)
 {
-    return m->cap ? m->values[findkey (m, key)] : 0;
+    return m->cap ? m->at[findkey (m, key)].value : 0;
 }
 
 /* Hashes.  */

@@ -7,13 +7,15 @@
 
 /* Effects.  */
 
-/* A call: the function it is in, and the one it is of.  */
+/* A call: the function it is in, the one it is of, and the next call of that.
+ */
 struct edge
 {
     inst_t from, to;
+    uint32_t next;
 };
 
-typedef vec (struct edge) edges_t;
+static vec (struct edge) calls;
 
 /* Note in DATA if O is behind a reference or a pointer.  */
 static void
@@ -23,9 +25,8 @@ seeread (mir_t *m, opnd_t *o, void *data)
         *(bool *)data = true;
 }
 
-/* Return what function I does itself, and add its calls to CALLS.  */
-static uint8_t
-owneffects (inst_t i, edges_t *calls)
+void
+owneffects (inst_t i)
 {
     mir_t *m = F (i)->mir;
     uint8_t all = 0;
@@ -56,7 +57,7 @@ owneffects (inst_t i, edges_t *calls)
                 all |= ef_write;
 
             if (s->fn && s->fn != last)
-                push (calls, (struct edge){ i, last = s->fn });
+                push (&calls, (struct edge){ i, last = s->fn, 0 });
             else if (s->fn)
                 continue;
             else if (s->kind == s_call || s->kind == s_asm)
@@ -67,7 +68,7 @@ owneffects (inst_t i, edges_t *calls)
     }
 
     /* One that replaces it may do anything.  */
-    return F (i)->isweak ? ef_all : isreading ? all | ef_read : all;
+    F (i)->effects |= F (i)->isweak ? ef_all : isreading ? all | ef_read : all;
 }
 
 /* Fail if an attribute of I promises something else.  */
@@ -125,28 +126,38 @@ promises (inst_t i)
 void
 effects (void)
 {
-    edges_t calls = { 0 };
+    uint32_t *last = zeros (insts.n, sizeof *last);
+    nums_t work = { 0 };
 
-    /* Functions mostly have larger numbers than those that call them.  */
-    for (inst_t i = insts.n; i-- > 1;)
-        if (F (i)->state == st_done && F (i)->mir)
-            F (i)->effects |= owneffects (i, &calls);
-
-    for (bool isnew = true; isnew;)
+    for (uint32_t k = 0; k < calls.n; k++)
     {
-        isnew = false;
+        calls.at[k].next = last[calls.at[k].to];
+        last[calls.at[k].to] = k + 1;
+    }
 
-        for (uint32_t k = 0; k < calls.n; k++)
+    for (inst_t i = 1; i < insts.n; i++)
+        if (F (i)->effects && last[i])
+            push (&work, i);
+
+    /* What a function does, all that call it do.  */
+    while (work.n)
+    {
+        inst_t to = work.at[--work.n];
+
+        for (uint32_t k = last[to]; k; k = calls.at[k - 1].next)
         {
-            instinfo_t *f = F (calls.at[k].from);
-            uint8_t all = f->effects | F (calls.at[k].to)->effects;
+            inst_t from = calls.at[k - 1].from;
+            uint8_t all = F (from)->effects | F (to)->effects;
 
-            isnew |= all != f->effects;
-            f->effects = all;
+            if (all != F (from)->effects)
+                push (&work, from);
+
+            F (from)->effects = all;
         }
     }
 
-    vecdrop (&calls);
+    vecdrop (&work);
+    done (last);
 
     for (inst_t i = 1; i < insts.n; i++)
         if (F (i)->state == st_done && F (i)->mir)

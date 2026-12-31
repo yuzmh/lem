@@ -319,6 +319,7 @@ ensure (inst_t i, uint8_t state)
         findvalues (f->mir);
         prove (i);
         sweep (f->mir);
+        owneffects (i);
         f->state = st_done;
     }
 

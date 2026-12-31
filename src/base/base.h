@@ -99,8 +99,12 @@ void *grow (void *list, uint32_t *cap, size_t size);
 /* A map from numbers other than 0 to numbers.  */
 struct map
 {
-    uint64_t *keys;
-    uint32_t *values;
+    struct slot
+    {
+        uint64_t key;
+        uint32_t value;
+    } *at;
+
     uint32_t n, cap;
 };
 

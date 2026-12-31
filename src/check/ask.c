@@ -278,10 +278,10 @@ proveclose (void)
     uint32_t n = 0;
 
     for (uint32_t i = 0; i < answers.cap; i++)
-        if (answers.keys[i])
+        if (answers.at[i].key)
         {
-            all[n++] = answers.keys[i];
-            all[n++] = answers.values[i];
+            all[n++] = answers.at[i].key;
+            all[n++] = answers.at[i].value;
         }
 
     char *new = cachesave (toolkey (), "proof", all, (size_t)n * 8);

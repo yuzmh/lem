@@ -219,8 +219,14 @@ type_t typefun (sym_t name, uint32_t i, list_t parts, type_t old);
 /* Return the native type called NAME, or 0.  */
 type_t typeby (sym_t name);
 
-/* Return T with its layout.  */
-typeinfo_t *layout (type_t t);
+/* Return T with its layout, which `newlayout` finds the first time.  */
+typeinfo_t *newlayout (type_t t);
+
+static inline typeinfo_t *
+layout (type_t t)
+{
+    return T (t)->state == 2 ? T (t) : newlayout (t);
+}
 
 /* Set LOW and HIGH to the numbers that a T, an integer type, can have, as far
    as its conditions compare it with numbers.  */
