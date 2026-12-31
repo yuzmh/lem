@@ -37,6 +37,10 @@ impl Str {
 
     // The same, with a sign in place of each byte that is wrong.
     pub fn lossy(bytes: &[u8]) -> Self {
+        if let Some(text) = utf8::check(bytes) {
+            return Self::from(text);
+        }
+
         let mut s = Self::with(bytes.len());
         let mut at = 0usize;
 
