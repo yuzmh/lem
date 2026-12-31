@@ -1,0 +1,4 @@
+# Values as JSON, and JSON as values.
+[cask]
+name = json
+version = 0.1.0
