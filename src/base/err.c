@@ -147,12 +147,15 @@ fail (uint32_t pos, const char *format, ...)
 void
 die (const char *format, ...)
 {
+    char text[8192] = "lem: ";
+    size_t n = strlen (text);
     va_list args;
 
-    fputs ("lem: ", stderr);
     va_start (args, format);
-    vfprintf (stderr, format, args);
+    vsnprintf (text + n, sizeof text - n - 1, format, args);
     va_end (args);
-    fputc ('\n', stderr);
+
+    /* In one piece, as others can write there at the same time.  */
+    fputs (strcat (text, "\n"), stderr);
     endnow (1);
 }
