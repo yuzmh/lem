@@ -136,29 +136,73 @@ addnamed (const char *name)
     return true;
 }
 
+/* Return whether P says where the standard cask NAME comes from, and set FOLDER
+   to its place, or to NULL if there is to be none.  */
+static bool
+choose (const cask_t *p, const char *name, bool isnew, const char **folder)
+{
+    for (uint32_t i = 0; p && i < p->depends.n; i++)
+    {
+        const struct depend *d = p->depends.at + i;
+
+        if (strcmp (d->name, name))
+            continue;
+
+        bool isnone = !d->want && !strcmp (d->from, "none");
+
+        *folder = isnone ? NULL : folderof (d, p->folder, isnew);
+
+        return true;
+    }
+
+    return false;
+}
+
 void
 addcore (const cask_t *p, bool isnew)
 {
-    const struct depend *d = NULL;
+    const char *folder;
 
     addstd = addnamed;
 
     if (p && !strcmp (p->name, "core"))
     {
-        corehere ();
+        basehere ("core");
 
         return;
     }
 
-    for (uint32_t i = 0; p && i < p->depends.n; i++)
-        if (!strcmp (p->depends.at[i].name, "core"))
-            d = p->depends.at + i;
-
-    if (options.isalone || (d && !d->want && !strcmp (d->from, "none")))
+    if (options.isalone)
         return;
 
-    const char *folder
-        = d ? folderof (d, p->folder, isnew) : print ("%s/core", stdfolder ());
+    if (!choose (p, "core", isnew, &folder))
+        folder = print ("%s/core", stdfolder ());
 
-    coreadd (joined (folder, "src"), readcask (folder)->feats);
+    if (folder)
+        coreadd (joined (folder, "src"), readcask (folder)->feats);
+}
+
+void
+addstandard (const cask_t *p, bool isnew)
+{
+    const char *folder;
+
+    if (options.isalone || !target.haslibc)
+        return;
+
+    if (p && !strcmp (p->name, "std"))
+    {
+        basehere ("std");
+
+        return;
+    }
+
+    /* It needs what `core` has, so another one also chooses this.  */
+    if (!choose (p, "std", isnew, &folder))
+        folder = choose (p, "core", false, &folder)
+                     ? NULL
+                     : print ("%s/std", stdfolder ());
+
+    if (folder)
+        stdadd (joined (folder, "src"), readcask (folder)->feats);
 }

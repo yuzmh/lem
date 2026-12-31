@@ -78,9 +78,10 @@ findpath (node_t n, const env_t *e, sym_t *rest, node_t *owner)
         if (!d && x->mark && expansions.at[x->mark].isitem)
             d = lookup (e->mod, x->a);
 
-        /* The names of core need no `use`, and all others come first.  */
+        /* The names of the standard casks need no `use`, and all others come
+         * first.  */
         if (!d)
-            return lookup (coremod, x->a);
+            return ambient (x->a, mod);
 
         mention (d, x->pos);
 

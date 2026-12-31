@@ -17,9 +17,3 @@ pub use op::{
 pub use option::Option;
 pub use parse::Parse;
 pub use result::Result;
-
-#[when(libc)]
-pub use check::{dbg, differ, same};
-
-#[when(libc)]
-pub use out::{eprint, eprintln, print, println};

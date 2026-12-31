@@ -1,9 +1,6 @@
 // The terminal, on a target with a library for C.
 
-#[when(libc)]
-use mem::unset;
-#[when(libc)]
-use ptr;
+use core::{fmt::Write, mem::unset, ptr};
 
 #[when(libc && os != "windows")]
 extern "C" {
@@ -37,7 +34,6 @@ fn write_some(file: i32, text: &[u8]) -> isize {
 }
 
 // Sends all bytes, or as many as the system takes.
-#[when(libc)]
 pub fn send(file: i32, text: &[u8]) {
     let mut at = 0usize;
 
@@ -54,7 +50,6 @@ pub fn send(file: i32, text: &[u8]) {
 
 // A file of the system, which gets texts in pieces of up to 256 bytes. `flush` sends what is
 // left.
-#[when(libc)]
 #[inv(self.n <= 256)]
 pub struct Output {
     file: i32,
@@ -62,7 +57,6 @@ pub struct Output {
     all: [u8; 256],
 }
 
-#[when(libc)]
 impl Output {
     #[inline]
     pub fn new(file: i32) -> Output {
@@ -79,7 +73,6 @@ impl Output {
     }
 }
 
-#[when(libc)]
 impl Write for Output {
     fn write(&mut self, text: &[u8]) {
         if text.len() > 256 - self.n {
@@ -98,14 +91,12 @@ impl Write for Output {
 }
 
 // Returns the code that writes the text `x` to `to`, if there is one.
-#[when(libc)]
 const fn put(x: Expr) -> Expr {
     if x.text().len() == 0 { quote { () } } else { quote { to.write($x.bytes()) } }
 }
 
 // Returns the code that writes all of `all` and then `end` to `file`. Texts that follow one
 // another become one, and one alone needs no `Output`.
-#[when(libc)]
 const fn written(file: Expr, end: Expr, all: &[Expr]) -> Expr {
     let mut body = quote { () };
     let mut said = text("");
@@ -152,22 +143,18 @@ const fn written(file: Expr, end: Expr, all: &[Expr]) -> Expr {
 
 // Write all arguments, one behind the other: to the output, or to that for errors, and with an
 // end of the line or without.
-#[when(libc)]
 pub macro print(all: [Expr]) -> Expr {
     written(quote { 1 }, quote { "" }, all)
 }
 
-#[when(libc)]
 pub macro println(all: [Expr]) -> Expr {
     written(quote { 1 }, quote { "\n" }, all)
 }
 
-#[when(libc)]
 pub macro eprint(all: [Expr]) -> Expr {
     written(quote { 2 }, quote { "" }, all)
 }
 
-#[when(libc)]
 pub macro eprintln(all: [Expr]) -> Expr {
     written(quote { 2 }, quote { "\n" }, all)
 }

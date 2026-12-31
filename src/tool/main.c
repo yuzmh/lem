@@ -309,7 +309,12 @@ compile (void *data)
     if (cask)
         openlock ();
 
+    bool iscore = cask && !strcmp (cask->name, "core");
+
     addcore (cask, false);
+
+    if (!iscore)
+        addstandard (cask, false);
 
     if (cask)
     {
@@ -319,6 +324,10 @@ compile (void *data)
 
     double ready = now ();
     decl_t root = load (main, NULL, feats, cask);
+
+    /* Only the tests of `core` use `std`.  */
+    if (iscore)
+        addstandard (cask, false);
 
     if (cask && (ischeck || options.run == run_test))
         loadmore (cask, "test", root);

@@ -31,18 +31,6 @@ impl Option<T> {
         }
     }
 
-    // The same, but says `why` first.
-    #[when(libc)]
-    pub fn expect(self, why: &str) -> T {
-        match self {
-            Some(x) => x,
-            None => {
-                eprintln!(why);
-                panic!()
-            },
-        }
-    }
-
     pub const fn or(self, other: T) -> T {
         match self {
             Some(x) => x,

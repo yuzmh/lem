@@ -279,8 +279,8 @@ gather (const cask_t *p, bool isnew, needs_t *list)
     {
         const struct depend *d = p->depends.at + i;
 
-        /* One program has one of these, and `addcore` takes that.  */
-        if (!strcmp (d->name, "core"))
+        /* One program has one of these, and home.c takes them.  */
+        if (!strcmp (d->name, "core") || !strcmp (d->name, "std"))
         {
             if (isnew && strcmp (d->from, "none"))
                 folderof (d, p->folder, true);

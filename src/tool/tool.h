@@ -146,6 +146,9 @@ const char *download (const struct depend *d, const char *want, const char *to);
    nothing.  With ISNEW, a new commit is taken.  */
 void addcore (const cask_t *p, bool isnew);
 
+/* Add `std` for the cask P, if the target has a library for C.  */
+void addstandard (const cask_t *p, bool isnew);
+
 /* Return the folder of D, which the cask in FOLDER needs.  */
 const char *folderof (const struct depend *d, const char *folder, bool isnew);
 

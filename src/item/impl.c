@@ -196,6 +196,9 @@ addimpl (decl_t mod, node_t n)
         vecdrop (&names);
     }
 
+    /* `std` is a part of `core` that needs a system.  */
+    bool isbase = iscore (mod) || rootof (mod) == stdmod;
+
     if (N (n)->b)
     {
         trait = pathof (N (n)->b, &e, &rest, NULL);
@@ -217,17 +220,18 @@ addimpl (decl_t mod, node_t n)
 
         *at = n;
 
-        if (many && !iscore (mod) && rootof (D (trait)->mod) != rootof (mod))
+        if (many && !isbase && rootof (D (trait)->mod) != rootof (mod))
             fail (pos, "only the cask of a trait can have an impl for many "
                        "types");
 
-        if (D (trait)->mod != mod && (!d || D (d)->mod != mod) && !many)
+        if (D (trait)->mod != mod && (!d || D (d)->mod != mod) && !many
+            && !(isbase && iscore (trait)))
             fail (pos, "an impl is in the module of the type or the trait");
     }
 
     if (!trait
-        && (d ? D (d)->mod != mod
-              : (many || D (rootof (mod))->isextern) && !iscore (mod)))
+        && (d ? D (d)->mod != mod && !(isbase && iscore (d))
+              : (many || D (rootof (mod))->isextern) && !isbase))
         fail (pos, "this impl belongs into the module of the type");
 
     uint32_t key = many ? many : typekey (native, d);

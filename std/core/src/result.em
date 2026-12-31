@@ -30,18 +30,6 @@ impl Result<T, E> {
         }
     }
 
-    // The same, but says `why` and what was wrong first.
-    #[when(libc)]
-    pub fn expect(self, why: &str) -> T {
-        match self {
-            Ok(x) => x,
-            Err(e) => {
-                eprintln!(why, ": ", e);
-                panic!()
-            },
-        }
-    }
-
     // Returns what is wrong, or ends the program if nothing is.
     pub const fn get_err(self) -> E {
         match self {

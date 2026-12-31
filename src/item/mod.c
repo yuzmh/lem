@@ -115,13 +115,17 @@ findmodule (decl_t mod, sym_t name)
 }
 
 decl_t coremod;
+decl_t stdmod;
 bool (*addstd) (const char *name);
-static bool ishere;
+static decl_t *base; /* Which of them the program is, or NULL.  */
+static sym_t basename_;
 
 void
-corehere (void)
+basehere (const char *name)
 {
-    ishere = true;
+    base = !strcmp (name, "core") ? &coremod : &stdmod;
+    *base = 0;
+    basename_ = symof (name);
 }
 
 /* Return a new first module for the cask NAME in FOLDER.  */
@@ -139,15 +143,16 @@ newroot (const char *name, const char *folder, feats_t feats)
     return d;
 }
 
-void
-coreadd (const char *folder, feats_t feats)
+/* Read the cask whose first module is D.  */
+static void
+readroot (decl_t d)
 {
-    decl_t d = coremod = newroot ("core", folder, feats);
+    const char *path = print ("%s/lib.em", D (d)->folder);
 
     walking++;
 
-    if (!readmodule (d, print ("%s/lib.em", folder)))
-        die ("cannot read %s/lib.em", folder);
+    if (!readmodule (d, path))
+        die ("cannot read %s", path);
 
     loadall (d);
     walking--;
@@ -155,15 +160,29 @@ coreadd (const char *folder, feats_t feats)
 }
 
 void
+coreadd (const char *folder, feats_t feats)
+{
+    readroot (coremod = newroot ("core", folder, feats));
+}
+
+void
+stdadd (const char *folder, feats_t feats)
+{
+    readroot (stdmod = newroot ("std", folder, feats));
+}
+
+void
 rootadd (const char *name, const char *folder, feats_t feats)
 {
-    decl_t d = newroot (name, folder, feats);
+    readroot (newroot (name, folder, feats));
+}
 
-    walking++;
-    readmodule (d, print ("%s/lib.em", folder));
-    loadall (d);
-    walking--;
-    settle ();
+decl_t
+ambient (sym_t name, decl_t mod)
+{
+    decl_t d = lookup (coremod, name);
+
+    return d || !stdmod || rootof (mod) == coremod ? d : lookup (stdmod, name);
 }
 
 /* Compare two names of files.  */
@@ -244,11 +263,8 @@ load (const char *path, const char *name, feats_t feats, bool isall)
     D (d)->folder = slash ? print ("%.*s", (int)(slash - path), path) : ".";
     D (d)->feats = feats;
 
-    if (ishere && !coremod)
-    {
-        coremod = d;
-        *mapat (&roots, symof ("core")) = d;
-    }
+    if (base && !*base)
+        *base = *mapat (&roots, basename_) = d;
 
     walking++;
 
@@ -316,11 +332,10 @@ beginof (sym_t name, decl_t mod, uint32_t pos)
     if (to)
         return to;
 
-    /* What the cask itself has comes before `core` and what else is standard.
-     */
+    /* What the cask itself has comes before what is standard.  */
     if (!lookup (first, name) && !findmodule (first, name))
     {
-        to = lookup (coremod, name);
+        to = ambient (name, mod);
 
         if (to)
             return to;
@@ -454,6 +469,9 @@ macroof (node_t n, decl_t from)
             d = macroin (from, x->a);
 
         d = d ? d : macroin (coremod, x->a);
+
+        if (!d && stdmod && rootof (mod) != coremod)
+            d = macroin (stdmod, x->a);
     }
 
     mention (d, x->pos);

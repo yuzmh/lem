@@ -49,7 +49,7 @@ foreach(kind cask target)
 endforeach()
 
 # The standard casks.
-foreach(name core alloc)
+foreach(name core alloc std)
   lem_test(std.${name} std "${PROJECT_SOURCE_DIR}/std/${name}")
 endforeach()
 
