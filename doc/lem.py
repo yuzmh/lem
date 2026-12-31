@@ -13,7 +13,7 @@ from pygments.token import (Comment, Keyword, Name, Number, Operator,
 
 __all__ = ["LemLexer"]
 
-KEYWORDS = """as break const continue dyn else enum extern fn for gen if impl in let
+KEYWORDS = """as break const continue dyn else enum extern fn for if impl in let
     loop macro match mod mut pub quote return static struct trait type use where
     while yield""".split()
 
@@ -47,6 +47,7 @@ class LemLexer(RegexLexer):
              bygroups(Keyword, Whitespace, Name.Function)),
             (r"(mod)(\s+)(\w+)",
              bygroups(Keyword, Whitespace, Name.Namespace)),
+            (r"(yield)(\s+)(each)\b", bygroups(Keyword, Whitespace, Keyword)),
             (words(KEYWORDS, r"\b", r"\b"), Keyword),
             (words(NATIVE, r"\b", r"\b"), Keyword.Type),
             (r"(true|false|self|Self)\b", Keyword.Constant),
