@@ -33,6 +33,28 @@ fn primes() {
 
 Neither can change. For memory that changes, make a `static` with an [`Atomic`](atomics.md).
 
+If only one thread is there, as on a bare processor, `static mut` is memory that can be assigned.
+Nobody checks who else uses it, so each use needs `#[unsafe(mem)]`:
+
+```rust
+static mut TICKS: u32 = 0;
+
+#[unsafe(mem)]
+fn tick() -> u32 {
+    #[unsafe(mem)]
+    {
+        TICKS += 1;
+        TICKS
+    }
+}
+
+#[test]
+fn ticks() {
+    #[unsafe(mem)]
+    assert!(tick() == 1 && tick() == 2);
+}
+```
+
 ## const fn
 
 A `const fn` can run in the compiler as well as in the program. It may have loops, structs and calls

@@ -104,3 +104,13 @@ trait Scale {
 }
 
 impl Scale for Holder {}
+
+// What a block cannot have.
+fn in_a_block(p: *const u32) {
+    #![unsafe(mem)] //! `unsafe` has no meaning here
+    p.read();
+}
+
+fn unknown_in_a_block() {
+    #![nonsense] //! there is no attribute `nonsense`
+}

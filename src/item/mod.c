@@ -928,8 +928,13 @@ additem (decl_t mod, node_t n)
         each (f, x->a)
         {
             decl_t d = adddecl (mod, f, N (f)->a);
-
             bool isstatic = N (f)->kind == n_static;
+
+            D (d)->isextern = true;
+
+            if (isstatic && N (f)->op)
+                fail (N (f)->pos, "a static of another language needs no "
+                                  "`mut`, as it can always change");
 
             if (isstatic ? N (f)->c : N (f)->b || itemof (N (f)->d, 1))
                 fail (N (f)->pos, isstatic
@@ -939,7 +944,6 @@ additem (decl_t mod, node_t n)
                                         "neither <> nor a body");
 
             checkattrs (N (f)->attrs, f);
-            D (d)->isextern = true;
             D (d)->feats = scoped (feats, N (f)->attrs);
             *mapat (&symbols, both (mod, N (f)->a)) = d;
         }

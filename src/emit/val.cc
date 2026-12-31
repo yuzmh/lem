@@ -219,7 +219,7 @@ staticof (emitter_t &e, decl_t d)
         data = ConstantAggregateZero::get (data->getType ());
 
     /* Each unit has a copy, and the linker keeps one.  */
-    bool isfree = layout (decls.at[d].type)->hasatomic;
+    bool isfree = layout (decls.at[d].type)->hasatomic || isvariable (d);
     auto *g = new GlobalVariable (e.m, data->getType (), !period && !isfree,
                                   GlobalValue::LinkOnceODRLinkage, data, name);
 

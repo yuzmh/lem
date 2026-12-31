@@ -17,6 +17,7 @@
 | `trait T<U>: A { type V; const N: u32; }`       | with a parameter, a type, a constant           |
 | `type T<N: usize> = U where self < N;`          | a name for a type, with a condition or without |
 | `const N: T = x;`, `static N: T = x;`           | [constants](../tour/consts.md)                 |
+| `static mut N: T = x;`                          | memory that can change; `unsafe(mem)` to use   |
 | `macro m(x: Expr) -> Expr { }`                  | a [macro](../tour/macros.md)                   |
 | `mod m { }`                                     | a module                                       |
 | `use a::b;`, `use a::{b, c as d};`              | names of other modules                         |

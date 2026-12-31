@@ -258,7 +258,7 @@ extern const char *const signs[];
     x (type, "slnnl")   /* name, <>, type, condition; in a trait, op is 1 and  \
                            the bounds are in place of <> */                    \
     x (const, "snn_l")  /* name, type, value */                                \
-    x (static, "snn_l")                                                        \
+    x (static, "snn_l") /* op is 1 for mut */                                  \
     x (use, "ns__l")    /* path, new name */                                   \
     x (mod, "sl__l")    /* name, items */                                      \
     x (extern, "l___l")

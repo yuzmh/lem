@@ -217,6 +217,7 @@ block (node_t n, type_t want)
     node_t last = 0;
     type_t dropped = 0;
 
+    checkattrs (x->c, 0);
     g->env.feats = scoped (feats, x->c);
 
     if (x->op)

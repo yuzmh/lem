@@ -219,6 +219,12 @@ bareof (sym_t name, decl_t mod)
 }
 
 bool
+isvariable (decl_t d)
+{
+    return D (d)->isextern || N (D (d)->node)->op;
+}
+
+bool
 iscore (decl_t d)
 {
     return coremod && rootof (d) == coremod;

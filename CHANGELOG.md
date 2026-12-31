@@ -6,9 +6,11 @@
 
 - An `impl` can be for one choice of a generic type, as `impl Pair<u8>` or `impl Show for Pair<u8>`.
 - `dyn mut fn(u32)` is an object whose calls can change what it took, as in `Box<dyn mut fn()>`.
+- `static mut` is a static that can be assigned. Each use needs `#[unsafe(mem)]`.
 - `enable` and the like on an `impl` or an `extern` block count for what is in it, and those of a
   trait no longer count for its impls.
 - A pattern `Name::word { x }` for a struct `Name` is an error.
+- An attribute as `#![name]` in a block that does not exist or has no meaning there is an error.
 - A condition of a trait can name parameters of the type `()`.
 
 ## 0.1.0

@@ -889,6 +889,7 @@ itemwith (list_t attrs, uint8_t only)
     case k_const:
     case k_static:
     {
+        bool ismut = kind == k_static && accept (k_mut);
         sym_t s = readname ("the name of a constant");
 
         expect (k_colon, "`:`");
@@ -902,7 +903,7 @@ itemwith (list_t attrs, uint8_t only)
         if (!isbare)
             expect (k_set, "`=`");
 
-        n = addnode (kind == k_const ? n_const : n_static, 0, pos, s, t,
+        n = addnode (kind == k_const ? n_const : n_static, ismut, pos, s, t,
                      isbare ? 0 : readexpr (), 0);
         expect (k_semi, "`;`");
         break;

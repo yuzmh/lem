@@ -104,6 +104,10 @@ extern bool (*addstd) (sym_t name);
    somebody works on that.  */
 void basehere (sym_t name);
 
+/* Return whether the static D can change at any time, and is used through a
+   pointer: with `mut`, or as one of another language.  */
+bool isvariable (decl_t d);
+
 /* Return whether D is in `core`.  */
 bool iscore (decl_t d);
 

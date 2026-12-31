@@ -189,6 +189,7 @@ keyopnd (mir_t *m, opnd_t *o, void *data)
 
             keytext (x->k, declpath (c->a));
             keynum (x->k, blobs.at[valueof (c->a)].align);
+            keynum (x->k, isvariable (c->a));
 
             each (a, attrs)
             {

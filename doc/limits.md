@@ -15,7 +15,6 @@ version 0.1.0, the first one. What it can do is shown in the [tour](tour/index.m
   to ask for a width, a number of digits after the point, or another base.
 - **No `impl Trait` as a parameter.** Write `fn f<T: Trait>(x: T)`.
 - **No `..=` in a slice.** `a[..=2]` is an error. Write `a[..3]`.
-- **No statics that can be assigned.** Use an [`Atomic`](tour/atomics.md).
 - **No `async` or `await`.** [Tasks](tour/tasks.md) are generators, and there is no executor.
 - **No unions.** An `enum` or [`__bits`](ref/native.md) does most of what they are used for.
 - **A macro sees trees, not types.** See [what macros cannot

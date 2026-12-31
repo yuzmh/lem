@@ -108,9 +108,8 @@ staticof (decl_t d)
 {
     valueof (d);
 
-    /* Another language can change its own at any time.  */
-    type_t t = D (d)->isextern ? typeptr (D (d)->type, true)
-                               : typeref (D (d)->type, false);
+    type_t t = isvariable (d) ? typeptr (D (d)->type, true)
+                              : typeref (D (d)->type, false);
 
     M->haslinks |= layout (D (d)->type)->haslink;
 
@@ -122,6 +121,8 @@ staticplace (decl_t d, uint32_t pos)
 {
     if (D (d)->isextern)
         needsunsafe (d, "using", pos);
+    else if (isvariable (d))
+        needscap (bit (i_mem), "using a static with `mut`", pos);
 
     return deref (inplace (staticof (d), pos));
 }
