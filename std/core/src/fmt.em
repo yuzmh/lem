@@ -114,24 +114,29 @@ impl Debug for scalar {
     }
 }
 
+// Writes the values of a list or a set, with commas between them.
+pub fn listed<W: Write, G>(to: &mut W, open: &str, all: G, close: &str) {
+    let mut before = "";
+
+    to.write(open);
+
+    for x in all {
+        to.write(before);
+        x.debug(to);
+        before = ", ";
+    }
+
+    to.write(close);
+}
+
 impl Debug for list {
     fn debug<W: Write>(&self, to: &mut W) {
-        to.write("[");
-
-        for i in 0..self.len() {
-            if i > 0 {
-                to.write(", ");
-            }
-
-            self[i].debug(to);
-        }
-
-        to.write("]");
+        listed(to, "[", self, "]");
     }
 }
 
 // Writes the digits of `n` to the end of `text`, and returns where they begin.
-fn digits(text: &mut [u8; 21], n: u64) -> usize {
+pub fn digits(text: &mut [u8; 21], n: u64) -> usize {
     let mut left = n;
     let mut at = 21usize;
 

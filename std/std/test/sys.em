@@ -1,4 +1,4 @@
-use alloc::{format, Str, Vec};
+use alloc::{fmt, Str, Vec};
 use std::{
     env, file,
     file::File,
@@ -12,7 +12,7 @@ use std::{
 
 // A folder of its own for each test.
 fn place(name: &str) -> Str {
-    let path = format!("out/", name, ".", time::unix());
+    let path = fmt!("out/", name, ".", time::unix());
 
     file::folder(&path).get();
     path
@@ -21,7 +21,7 @@ fn place(name: &str) -> Str {
 #[test]
 fn files() {
     let here = place("files");
-    let path = format!(&*here, "/a.txt");
+    let path = fmt!(&*here, "/a.txt");
 
     file::write(&path, "one\r\ntwo\n\nlast".bytes()).get();
     assert!(file::exists(&path));
@@ -46,7 +46,7 @@ fn files() {
         f.flush().get();
     }
 
-    let other = format!(&*here, "/b.txt");
+    let other = fmt!(&*here, "/b.txt");
 
     file::rename(&path, &other).get();
     same!(file::read(&other).get().len(), 20);
@@ -63,7 +63,7 @@ fn files() {
 #[test]
 fn large() {
     let here = place("large");
-    let path = format!(&*here, "/x");
+    let path = fmt!(&*here, "/x");
 
     file::write(&path, &Vec::repeat(7u8, 100000)).get();
     same!(file::read(&path).get().len(), 100000);
@@ -75,7 +75,7 @@ fn large() {
 fn errors() {
     same!(File::open("out/there/is/none").error(), Some(Error::MISSING));
     same!(file::read("a\0b").error(), Some(Error::INVALID));
-    same!(&*format!(Error::MISSING), "No such file or directory");
+    same!(&*fmt!(Error::MISSING), "No such file or directory");
 }
 
 #[test]
@@ -150,7 +150,7 @@ fn numbers() {
 #[when(os == "linux")]
 fn connections() {
     let server = Listener::new("127.0.0.1:0").get();
-    let place = format!("127.0.0.1:", server.port().get());
+    let place = fmt!("127.0.0.1:", server.port().get());
     let mut client = Tcp::new(&place).get();
     let mut other = server.accept().get();
     let mut to = [0u8; 16];

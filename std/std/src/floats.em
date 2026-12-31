@@ -1,4 +1,4 @@
-// Floats as texts, and from texts, by the library for C.
+// Floats from texts, and with a number of digits, by the library for C.
 
 use core::{fmt::Write, ptr};
 
@@ -9,119 +9,7 @@ extern "C" {
     fn strtof(from: *const u8, end: *mut *mut u8) -> f32;
 }
 
-// Writes the shortest text that reads back as `x`, which is an `f32` if `single`: without an
-// exponent from 0.0001 to below 1e21.
-fn shortest<W: Write>(to: &mut W, x: f64, single: bool) {
-    if !x.finite() {
-        to.write(if x.nan() { "nan" } else if x < 0.0 { "-inf" } else { "inf" });
-        return;
-    }
-
-    // Below the smallest normal number, fewer digits can be enough. Above it, a text of up to
-    // 6 digits of an `f32`, or 15 of an `f64`, comes back with the zeros behind it.
-    let small = x.abs() < if single { 1.1754943508222875e-38 } else { 2.2250738585072014e-308 };
-    let mut n = if small { 0i32 } else if single { 5 } else { 14 };
-    // `-d.ddde+XX` and a zero.
-    let mut all = [0u8; 32];
-
-    loop {
-        let at = &all as *const u8;
-        let same = #[unsafe(ffi)]
-        {
-            snprintf(&mut all as *mut u8, 32, "%.*e\0" as *const u8, n, x);
-
-            if single {
-                strtof(at, ptr::null_mut::<*mut u8>()) as f64 == x
-            } else {
-                strtod(at, ptr::null_mut::<*mut u8>()) == x
-            }
-        };
-
-        if same || n == 16 {
-            break;
-        }
-
-        n += 1;
-    }
-
-    // Take the digits without the zeros at their end, and the exponent.
-    let mut digits = [0u8; 20];
-    let mut count = 0usize;
-    let mut at = (all[0] == '-') as usize;
-
-    while all[at] != 'e' {
-        if all[at].digit() {
-            digits[count] = all[at];
-            count += 1;
-        }
-
-        at += 1;
-    }
-
-    while count > 1 && digits[count - 1] == '0' {
-        count -= 1;
-    }
-
-    let e = at;
-    let mut first = 0i32;
-
-    at += 2;
-
-    while all[at] != 0 {
-        first = first * 10 + (all[at] - '0') as i32;
-        at += 1;
-    }
-
-    if all[e + 1] == '-' {
-        first = 0 - first;
-    }
-
-    // With an exponent, the point is behind the first digit.
-    let exponent = first < -4 || first >= 21;
-    let point = if exponent { 0 } else { first };
-    let mut out = [0u8; 48];
-    let mut size = 0usize;
-
-    if all[0] == '-' {
-        out[0] = '-';
-        size = 1;
-    }
-
-    // The digit `i` is the one of `10^(point - i)`, so there are zeros around those that count.
-    for i in point.min(0)..(count as i32).max(point + 1) {
-        if i == point + 1 {
-            out[size] = '.';
-            size += 1;
-        }
-
-        out[size] = if i >= 0 && i < count as i32 { digits[i as usize] } else { '0' };
-        size += 1;
-    }
-
-    if exponent {
-        for i in e..at {
-            out[size] = all[i];
-            size += 1;
-        }
-    }
-
-    #[unsafe(mem)]
-    to.write(__text(&out[..size]));
-}
-
-impl Debug for f32 {
-    fn debug<W: Write>(&self, to: &mut W) {
-        shortest(to, *self as f64, true);
-    }
-}
-
-// An `f16` is exact as an `f64`. An `f80` or `f128` is rounded to one first.
-impl Debug for float {
-    fn debug<W: Write>(&self, to: &mut W) {
-        shortest(to, *self as f64, false);
-    }
-}
-
+// A float with a number of digits.
 pub struct Fixed {
     value: f64,
     digits: i32,
@@ -136,29 +24,65 @@ pub fn fixed<T>(x: T, digits: u32) -> Fixed {
 impl Debug for Fixed {
     fn debug<W: Write>(&self, to: &mut W) {
         // The largest number has 309 digits before the point.
-        let mut all = [0u8; 384];
+        let mut all = #[unsafe(mem)] __unset::<[u8; 384]>();
         let n = #[unsafe(ffi)]
-        snprintf(&mut all as *mut u8, 384, "%.*f\0" as *const u8, self.digits, self.value);
+        snprintf(&mut all as *mut u8, 384, "%.*f\0" as *const u8, self.digits, self.value)
+            as usize;
 
-        to.write(#[unsafe(mem)] __text(&all[..n as usize]));
+        // C writes the point of its locale.
+        if self.digits > 0 && self.value.finite() {
+            all[n - 1 - self.digits as usize] = '.';
+        }
+
+        to.write(#[unsafe(mem)] __text(&all[..n]));
     }
 }
 
 // Longest text for C: no digit after the 768th changes which float is the closest one.
 const LONG: usize = 800;
 
-fn is_word(text: &[u8], word: &str) -> bool {
-    if text.len() != word.len() {
-        return false;
+const TENS: [f64; 16] = [
+    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+];
+
+// The value of up to 15 digits with a point. Both numbers of the division are exact, so its
+// result is the closest float.
+fn simple(text: &str) -> Option<f64> {
+    let all = text.strip_start("-").or(text).bytes();
+    let mut n = 0u64;
+    let mut behind = 0usize;
+    let mut point = 0usize;
+
+    let size = all.len() - all.has(&'.') as usize;
+
+    if size == 0 || size > 15 {
+        return None;
     }
 
-    for i in 0..text.len() {
-        if text[i].lc() != word.bytes()[i] {
-            return false;
+    for c in all {
+        if c.digit() {
+            n = n * 10 + (*c - '0') as u64;
+            behind += point;
+        } else if *c == '.' && point == 0 {
+            point = 1;
+        } else {
+            return None;
         }
     }
 
-    true
+    let x = n as f64 / TENS[behind];
+
+    Some(if all.len() < text.len() { -x } else { x })
+}
+
+fn is_word(text: &[u8], word: &str) -> bool {
+    let mut same = text.len() == word.len();
+
+    for i in 0..text.len().min(word.len()) {
+        same = same && text[i].lc() == word.bytes()[i];
+    }
+
+    same
 }
 
 // Checks the syntax of `text`, and writes it for C: without a point, so that the locale of C
@@ -281,6 +205,10 @@ impl Parse for f32 {
 
 impl Parse for f64 {
     fn parse(text: &str) -> Option<f64> {
+        if let Some(x) = simple(text) {
+            return Some(x);
+        }
+
         // `for_c` sets all that C reads, up to the zero.
         let mut all = #[unsafe(mem)] __unset::<[u8; LONG]>();
 

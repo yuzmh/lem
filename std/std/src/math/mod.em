@@ -1,4 +1,4 @@
-// The cask `math`: functions of floats, by the library for C.
+// Sines, logarithms and powers, by the library for C.
 //
 // An `f32` is computed as one, and all others as an `f64`. All angles are in radians.
 

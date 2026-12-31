@@ -37,7 +37,7 @@ fn fractions_are_as_short_as_they_can_be() {
 fn large_and_small_numbers_have_an_exponent() {
     assert!(shows(1e20, "100000000000000000000"));
     assert!(shows(1e21, "1e+21") && shows(1e300, "1e+300"));
-    assert!(shows(0.00001, "1e-05") && shows(1.5e-7, "1.5e-07"));
+    assert!(shows(0.00001, "1e-5") && shows(1.5e-7, "1.5e-7"));
 }
 
 #[test]

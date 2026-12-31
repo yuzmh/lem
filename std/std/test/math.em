@@ -1,4 +1,4 @@
-use math::{asin, atan2, cbrt, cos, exp, exp_m1, hypot, ln, ln_1p, log10, log2, pow, sin, tan};
+use std::math::{asin, atan2, cbrt, cos, exp, exp_m1, hypot, ln, ln_1p, log10, log2, pow, sin, tan};
 
 fn close(x: f64, want: f64) -> bool {
     (x - want).abs() <= 1e-12 * want.abs().max(1.0)

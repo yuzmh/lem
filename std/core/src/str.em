@@ -44,7 +44,19 @@ impl str {
 
     // The position of the first place where `what` is.
     pub fn find(&self, what: &str) -> Option<usize> {
-        find_from(self.bytes(), what.bytes(), 0)
+        let (all, what) = (self.bytes(), what.bytes());
+
+        if what.len() == 0 {
+            return Some(0);
+        }
+
+        let mut at = utf8::byte(all, what[0], 0)?;
+
+        while !all[at..].starts(what) {
+            at = utf8::byte(all, what[0], at + 1)?;
+        }
+
+        Some(at)
     }
 
     pub fn has(&self, what: &str) -> bool {
@@ -61,19 +73,11 @@ impl str {
 
     // The rest behind `with`, if the text begins with it.
     pub fn strip_start(&self, with: &str) -> Option<&str> {
-        if !self.starts(with) {
-            return None;
-        }
-
-        Some(self.sub(with.len(), self.len()))
+        if self.starts(with) { Some(self.sub(with.len(), self.len())) } else { None }
     }
 
     pub fn strip_end(&self, with: &str) -> Option<&str> {
-        if !self.ends(with) {
-            return None;
-        }
-
-        Some(self.sub(0, self.len() - with.len()))
+        if self.ends(with) { Some(self.sub(0, self.len() - with.len())) } else { None }
     }
 
     // What is before and behind the first `at`.
@@ -94,6 +98,18 @@ impl str {
         }
 
         yield rest;
+    }
+
+    // The lines, without their ends. An end of the last line begins no new one.
+    pub fn lines(&self) -> impl Iter<&str> {
+        let mut rest: &str = self;
+
+        while !rest.empty() {
+            let (line, next) = rest.cut("\n").or((rest, ""));
+
+            yield line.strip_end("\r").or(line);
+            rest = next;
+        }
     }
 
     // The parts without whitespace of ASCII.
@@ -141,23 +157,4 @@ impl str {
     pub fn trim(&self) -> &str {
         self.trim_start().trim_end()
     }
-}
-
-// The first place from `from` on where `what` is in `all`.
-fn find_from(all: &[u8], what: &[u8], from: usize) -> Option<usize> {
-    if what.len() == 0 {
-        return Some(from);
-    }
-
-    if what.len() > all.len() {
-        return None;
-    }
-
-    for at in from..all.len() - what.len() + 1 {
-        if all[at] == what[0] && all[at..at + what.len()] == *what {
-            return Some(at);
-        }
-    }
-
-    None
 }

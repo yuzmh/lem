@@ -39,6 +39,34 @@ pub const fn word(bytes: &[u8], at: usize) -> u64 {
         | (b[7] as u64) << 56
 }
 
+// The first place from `from` on where the byte `c` is.
+pub fn byte(all: &[u8], c: u8, from: usize) -> Option<usize> {
+    let ones = 0x0101010101010101u64;
+    let mut at = from;
+
+    while at + 8 <= all.len() {
+        // A byte that is equal becomes 0, and only from the lowest such one on is a bit set here.
+        let x = word(all, at) ^ c as u64 *% ones;
+        let found = x -% ones & !x & ones << 7;
+
+        if found != 0 {
+            return Some(at + found.ctz() as usize / 8);
+        }
+
+        at += 8;
+    }
+
+    while at < all.len() {
+        if all[at] == c {
+            return Some(at);
+        }
+
+        at += 1;
+    }
+
+    None
+}
+
 // The character that begins at `at`, and how many bytes it takes. `None` if the bytes there are
 // not a character in UTF-8.
 #[pre(at < bytes.len())]
@@ -49,21 +77,9 @@ pub const fn decode(bytes: &[u8], at: usize) -> Option<(u32, usize)> {
         return Some((lead, 1));
     }
 
-    let size: usize = if lead >= 0xf0 {
-        4
-    } else if lead >= 0xe0 {
-        3
-    } else {
-        2
-    };
+    let size = 2 + (lead >= 0xe0) as usize + (lead >= 0xf0) as usize;
     // The smallest character that needs this many bytes.
-    let least: u32 = if size == 4 {
-        0x10000
-    } else if size == 3 {
-        0x800
-    } else {
-        0x80
-    };
+    let least: u32 = if size == 4 { 0x10000 } else if size == 3 { 0x800 } else { 0x80 };
 
     if lead < 0xc0 || lead >= 0xf8 || bytes.len() - at < size {
         return None;
