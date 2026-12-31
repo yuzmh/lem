@@ -131,29 +131,29 @@ static decl_t nativemod;
 
 decl_t coremod;
 decl_t stdmod;
-bool (*addstd) (const char *name);
+bool (*addstd) (sym_t name);
 static decl_t *base; /* Which of them the program is, or NULL.  */
 static sym_t basename_;
 
 void
-basehere (const char *name)
+basehere (sym_t name)
 {
-    base = !strcmp (name, "core") ? &coremod : &stdmod;
+    base = name == name_core ? &coremod : &stdmod;
     *base = 0;
-    basename_ = symof (name);
+    basename_ = name;
 }
 
 /* Return a new first module for the cask NAME in FOLDER.  */
 static decl_t
-newroot (const char *name, const char *folder, feats_t feats)
+newroot (sym_t name, const char *folder, feats_t feats)
 {
-    decl_t d = adddecl (0, 0, symof (name));
+    decl_t d = adddecl (0, 0, name);
 
     D (d)->folder = folder;
     D (d)->feats = feats;
     D (d)->feats.unused = u_allow;
     D (d)->isextern = true;
-    *mapat (&roots, symof (name)) = d;
+    *mapat (&roots, name) = d;
 
     return d;
 }
@@ -177,17 +177,17 @@ readroot (decl_t d)
 void
 coreadd (const char *folder, feats_t feats)
 {
-    readroot (coremod = newroot ("core", folder, feats));
+    readroot (coremod = newroot (name_core, folder, feats));
 }
 
 void
 stdadd (const char *folder, feats_t feats)
 {
-    readroot (stdmod = newroot ("std", folder, feats));
+    readroot (stdmod = newroot (name_std, folder, feats));
 }
 
 void
-rootadd (const char *name, const char *folder, feats_t feats)
+rootadd (sym_t name, const char *folder, feats_t feats)
 {
     readroot (newroot (name, folder, feats));
 }
@@ -208,7 +208,7 @@ nativeadd (feats_t feats)
     static const char all[] = natives (onenative);
 #undef onenative
 
-    nativemod = newroot ("", NULL, feats);
+    nativemod = newroot (symof (""), NULL, feats);
 
     decl_t first = decls.n;
 
@@ -386,7 +386,7 @@ beginof (sym_t name, decl_t mod, uint32_t pos)
         if (to)
             return to;
 
-        if (addstd && addstd (textof (name)))
+        if (addstd && addstd (name))
             return mapget (&roots, name);
     }
 

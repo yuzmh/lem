@@ -123,7 +123,11 @@ enum
     s_libc = 1,
     s_unix = 2,
     s_windows = 4,
-    s_apple = 8
+    s_apple = 8,
+    s_linux = 16,
+    s_freebsd = 32,
+    s_wasi = 64,
+    s_bare = 128
 };
 
 /* The systems: their names, the processors that they run on, and their ABIs,
@@ -141,7 +145,7 @@ static const struct os
       "hexagon csky arc xtensa ve",
       "gnu musl android ohos gnusf muslsf gnux32 muslx32 gnun32 musln32 "
       "gnuilp32",
-      s_libc | s_unix, f_elf },
+      s_libc | s_unix | s_linux, f_elf },
     { "windows", "pc-windows", "x86_64 x86 aarch64 thumb", "gnu msvc cygwin",
       s_libc | s_windows, f_coff },
     { "uefi", "unknown-windows", "x86_64 x86 aarch64 thumb", "", 0, f_coff },
@@ -161,7 +165,7 @@ static const struct os
 
     { "freebsd", "unknown-freebsd",
       "x86_64 x86 aarch64 arm riscv64 powerpc64le powerpc64 powerpc sparc64",
-      "", s_libc | s_unix, f_elf },
+      "", s_libc | s_unix | s_freebsd, f_elf },
     { "netbsd", "unknown-netbsd",
       "x86_64 x86 aarch64 aarch64_be arm armeb riscv64 riscv32 powerpc "
       "mips64el "
@@ -198,10 +202,10 @@ static const struct os
     { "ps4", "scei-ps4", "x86_64", "", s_libc | s_unix, f_elf },
     { "ps5", "sie-ps5", "x86_64", "", s_libc | s_unix, f_elf },
 
-    { "wasi", "unknown-wasi", "wasm32 wasm64", "", s_libc, f_wasm },
+    { "wasi", "unknown-wasi", "wasm32 wasm64", "", s_libc | s_wasi, f_wasm },
     { "emscripten", "unknown-emscripten", "wasm32 wasm64", "", s_libc | s_unix,
       f_wasm },
-    { "none", "unknown-none", NULL, " ilp32", 0, f_elf },
+    { "none", "unknown-none", NULL, " ilp32", s_bare, f_elf },
 };
 
 /* What an ABI has.  */
@@ -541,6 +545,10 @@ settarget (const char *name)
         .isandroid = y->has & b_android,
         .isunix = x->has & s_unix,
         .iswindows = x->has & s_windows,
+        .islinux = x->has & s_linux,
+        .isfreebsd = x->has & s_freebsd,
+        .iswasi = x->has & s_wasi,
+        .isbare = x->has & s_bare,
     };
 
     target.ishost = !strcmp (target.name, LEM_HOST);

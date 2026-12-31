@@ -145,9 +145,9 @@ setmachine (struct machine *x, const char *key, const char *value, uint32_t pos)
 
 /* A key that a section does not have.  */
 static _Noreturn void
-nokey (const char *section, const char *key, const char *keys, uint32_t pos)
+nokey (const char *section, sym_t key, const char *keys, uint32_t pos)
 {
-    fail (pos, "[%s] has no key `%s`; use %s", section, key, keys);
+    fail (pos, "[%s] has no key `%s`; use %s", section, textof (key), keys);
 }
 
 /* The profile of the section, if it is one.  */
@@ -156,16 +156,16 @@ static int level;
 /* The functions below set what KEY means in one section of P.  */
 
 static void
-setcask (cask_t *p, const char *key, char *value, uint32_t pos)
+setcask (cask_t *p, sym_t key, char *value, uint32_t pos)
 {
-    if (!strcmp (key, "version"))
+    if (key == name_version)
         p->version = value;
-    else if (strcmp (key, "name"))
+    else if (key != name_name)
         nokey ("cask", key, "name or version", pos);
     else if (!isname (value))
         fail (pos, "a name has small letters, digits and _");
     else
-        p->name = value;
+        p->name = symof (value);
 }
 
 /* Add the casks in the folders that PATTERN means to the workspace P.  */
@@ -201,11 +201,11 @@ addmembers (cask_t *p, const char *pattern, uint32_t pos)
 }
 
 static void
-setwork (cask_t *p, const char *key, char *value, uint32_t pos)
+setwork (cask_t *p, sym_t key, char *value, uint32_t pos)
 {
-    if (!strcmp (key, "version"))
+    if (key == name_version)
         p->common = value;
-    else if (strcmp (key, "casks"))
+    else if (key != name_casks)
         nokey ("work", key, "casks or version", pos);
     else
         for (char *x; (x = word (&value));)
@@ -213,26 +213,23 @@ setwork (cask_t *p, const char *key, char *value, uint32_t pos)
 }
 
 static void
-setbuild (cask_t *p, const char *key, char *value, uint32_t pos)
+setbuild (cask_t *p, sym_t key, char *value, uint32_t pos)
 {
-    if (!strcmp (key, "target"))
+    if (key == name_target)
         p->target = value;
-    else if (!strcmp (key, "link"))
+    else if (key == name_link)
         for (char *x; (x = word (&value));)
             push (&p->libraries, symof (x));
-    else if (strcmp (key, "profile"))
+    else if (key != name_profile)
         nokey ("build", key, "profile, target or link", pos);
     else if ((p->level = oneof (value, levels, l_max + 1)) < 0)
         fail (pos, "there is no profile `%s`; use raw, dev, min or max", value);
 }
 
 static void
-setfeat (cask_t *p, const char *key, char *value, uint32_t pos)
+setfeat (cask_t *p, sym_t key, char *value, uint32_t pos)
 {
-    static const char *const keys[] = { "enable", "disable", "forbid" };
-    int which = oneof (key, keys, 3);
-
-    if (which < 0)
+    if (key != name_enable && key != name_disable && key != name_forbid)
         nokey ("feat", key, "enable, disable or forbid", pos);
 
     for (char *x; (x = word (&value));)
@@ -243,12 +240,12 @@ setfeat (cask_t *p, const char *key, char *value, uint32_t pos)
         if (!one)
             fail (pos, "there is no feature `%s`", x);
 
-        if (which == 0)
+        if (key == name_enable)
             p->feats.on |= one;
         else
             p->feats.on &= ~one;
 
-        if (which == 2)
+        if (key == name_forbid)
             p->feats.locked |= one;
     }
 
@@ -257,27 +254,27 @@ setfeat (cask_t *p, const char *key, char *value, uint32_t pos)
 }
 
 static void
-setdep (cask_t *p, const char *key, char *value, uint32_t pos)
+setdep (cask_t *p, sym_t key, char *value, uint32_t pos)
 {
     char *from = word (&value), *want = word (&value);
 
     if (word (&value))
         fail (pos, "write a folder, `work`, or an address and a version");
 
-    push (&p->depends, (struct depend){ key, from, want, pos });
+    push (&p->depends, (struct depend){ key, symof (from), want, pos });
 }
 
 static void
-setprofile (cask_t *p, const char *key, char *value, uint32_t pos)
+setprofile (cask_t *p, sym_t key, char *value, uint32_t pos)
 {
     struct profile *x = p->profiles + level;
 
-    if (setmachine (&x->machine, key, value, pos))
+    if (setmachine (&x->machine, textof (key), value, pos))
         return;
 
-    if (!strcmp (key, "debug"))
+    if (key == name_debug)
         x->isdebug = isyes (value, pos);
-    else if (strcmp (key, "lto"))
+    else if (key != name_lto)
         nokey (print ("profile %s", levels[level]), key,
                "lto, debug, or a setting such as cpu", pos);
     else
@@ -292,16 +289,16 @@ setprofile (cask_t *p, const char *key, char *value, uint32_t pos)
 }
 
 static void
-setgoal (cask_t *p, const char *key, char *value, uint32_t pos)
+setgoal (cask_t *p, sym_t key, char *value, uint32_t pos)
 {
     struct goal *x = &p->goals.at[p->goals.n - 1];
 
-    if (setmachine (&x->machine, key, value, pos))
+    if (setmachine (&x->machine, textof (key), value, pos))
         return;
 
-    if (!strcmp (key, "root"))
+    if (key == name_root)
         x->root = value;
-    else if (!strcmp (key, "run"))
+    else if (key == name_run)
         x->run = value;
     else
         nokey (print ("target %s", x->name), key,
@@ -311,14 +308,14 @@ setgoal (cask_t *p, const char *key, char *value, uint32_t pos)
 /* The sections.  Those with a name of their own have it behind a space.  */
 static const struct section
 {
-    const char *name;
+    sym_t name;
     bool isnamed;
-    void (*set) (cask_t *p, const char *key, char *value, uint32_t pos);
+    void (*set) (cask_t *p, sym_t key, char *value, uint32_t pos);
 } sections[] = {
-    { "cask", false, setcask },   { "work", false, setwork },
-    { "build", false, setbuild }, { "feat", false, setfeat },
-    { "dep", false, setdep },     { "profile", true, setprofile },
-    { "target", true, setgoal },  { 0 },
+    { name_cask, false, setcask },   { name_work, false, setwork },
+    { name_build, false, setbuild }, { name_feat, false, setfeat },
+    { name_dep, false, setdep },     { name_profile, true, setprofile },
+    { name_target, true, setgoal },  { 0 },
 };
 
 /* Begin the section that LINE names, and return it.  */
@@ -334,7 +331,7 @@ opensection (cask_t *p, char *line, uint32_t pos)
     char *own = word (&rest);
     const struct section *s = sections;
 
-    while (s->name && (!name || strcmp (s->name, name)))
+    while (s->name && (!name || s->name != symof (name)))
         s++;
 
     if (!s->name)
@@ -344,7 +341,7 @@ opensection (cask_t *p, char *line, uint32_t pos)
               name ? name : "");
 
     if (s->isnamed != (own != NULL) || word (&rest))
-        fail (pos, "write this section as `[%s%s]`", s->name,
+        fail (pos, "write this section as `[%s%s]`", textof (s->name),
               s->isnamed ? " NAME" : "");
 
     if (s->set == setwork)
@@ -428,19 +425,18 @@ parsecask (const char *folder, const cask_t *w)
         if (!sign)
             fail (pos, "write `key = value`");
 
-        char *key = trimmed (line, sign),
-             *value = trimmed (sign + 1, line + strlen (line));
+        sym_t key = symof (trimmed (line, sign));
+        char *value = trimmed (sign + 1, line + strlen (line));
 
         if (!section)
             fail (pos, "`%s` stands before the first section, such as [cask]",
-                  key);
+                  textof (key));
 
         if (!*value)
-            fail (pos, "`%s` has no value", key);
+            fail (pos, "`%s` has no value", textof (key));
 
         /* Files are named as seen from this one.  */
-        if (section->isnamed
-            && (!strcmp (key, "script") || !strcmp (key, "root")))
+        if (section->isnamed && (key == name_script || key == name_root))
             value = print ("%s", joined (folder, value));
 
         section->set (p, key, value, pos);

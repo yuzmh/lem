@@ -76,7 +76,7 @@ systemfile (const char *name)
 
     /* A system for two sizes of addresses has a second folder.  */
     if (!options.root && !target.ishost && target.object == EM_386
-        && !strcmp (LEM_ARCH, "x86_64") && !strcmp (target.os, "linux"))
+        && !strcmp (LEM_ARCH, "x86_64") && target.islinux)
     {
         const char *path = findfile (print ("/usr/lib32/%s", name));
 
@@ -202,7 +202,7 @@ loader (void)
         return target.word == 8 ? "/system/bin/linker64" : "/system/bin/linker";
 
     /* Linux has one for each processor, and other systems for all.  */
-    const char *name = strcmp (target.os, "linux") ? target.os : target.arch;
+    const char *name = target.islinux ? target.arch : target.os;
 
     for (size_t i = 0; i < countin (all); i++)
         if (!strcmp (all[i].name, name))
@@ -231,11 +231,11 @@ frameof (void)
         others
         = { { "crt0.o", "crti.o", "crtbegin.o" }, { "crtend.o", "crtn.o" } };
 
-    return !strcmp (target.os, "freebsd") ? &freebsd
-           : strcmp (target.os, "linux")  ? &others
-           : target.ismusl                ? &musl
-           : target.isandroid             ? &android
-                                          : &gnu;
+    return target.isfreebsd   ? &freebsd
+           : !target.islinux  ? &others
+           : target.ismusl    ? &musl
+           : target.isandroid ? &android
+                              : &gnu;
 }
 
 /* Add the words of LIST, each behind FLAG if there is one.  */
@@ -329,7 +329,7 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
         pair ("-z", "nosectionheader");
 
     /* No system maps such a program by pages, unless a script says so.  */
-    if (!strcmp (target.os, "none") && isexe && !machine.script)
+    if (target.isbare && isexe && !machine.script)
         arg ("-n");
 
     if (machine.script)

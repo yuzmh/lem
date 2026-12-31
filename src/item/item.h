@@ -73,7 +73,7 @@ extern table (declinfo_t) decls;
    added with `rootadd` before.  Return the first module, whose paths begin with
    NAME if this is not NULL.  With ISALL, all files beside it belong to it.  */
 decl_t load (const char *path, const char *name, feats_t feats, bool isall);
-void rootadd (const char *name, const char *folder, feats_t feats);
+void rootadd (sym_t name, const char *folder, feats_t feats);
 
 /* The first module of `core`, or 0 without one.  Its names need no `use`.  */
 extern decl_t coremod, stdmod;
@@ -90,11 +90,11 @@ decl_t ambient (sym_t name, decl_t mod);
 
 /* Add the standard cask NAME with `rootadd` when a path names it, and return
    whether there is one.  */
-extern bool (*addstd) (const char *name);
+extern bool (*addstd) (sym_t name);
 
 /* Let the program itself be the cask NAME, `core` or `std`, as it is when
    somebody works on that.  */
-void basehere (const char *name);
+void basehere (sym_t name);
 
 /* Return whether D is in `core`.  */
 bool iscore (decl_t d);

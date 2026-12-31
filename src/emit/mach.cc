@@ -153,7 +153,7 @@ newmachine ()
     how.UseInitArray = true;
 
     /* Without a system, a program lies where the linker puts it.  */
-    bool isfree = !strcmp (target.os, "none");
+    bool isfree = target.isbare;
     bool isfixed = machine.reloc ? *machine.reloc == 's'
                                  : isfree || target.format == f_wasm;
     std::optional<CodeModel::Model> model;
@@ -220,9 +220,8 @@ static void
 setcode (Function &f)
 {
     /* What interrupts a program without a system writes below its stack.  */
-    if (machine.redzone
-            ? *machine.redzone == 'n'
-            : !strcmp (target.os, "none") || says (machine.code, "kernel"))
+    if (machine.redzone ? *machine.redzone == 'n'
+                        : target.isbare || says (machine.code, "kernel"))
         f.addFnAttr (Attribute::NoRedZone);
 
     if (const char *frame = machine.frame)

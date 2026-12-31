@@ -35,7 +35,8 @@ static void
 getstd (const char *from, const char *home, const char *to)
 {
     const char *new = print ("%s/%s.%d", home, LEM_VERSION, getpid ());
-    struct depend d = { .name = "std", .from = from, .want = "v" LEM_VERSION };
+    struct depend d
+        = { .name = name_std, .from = symof (from), .want = "v" LEM_VERSION };
 
     makefolder (home);
     removeall (new);
@@ -107,12 +108,12 @@ stdfolder (void)
 
 /* Add the standard cask NAME, which something names.  */
 static bool
-addnamed (const char *name)
+addnamed (sym_t name)
 {
-    if (strcmp (name, "alloc"))
+    if (name != name_alloc)
         return false;
 
-    const char *folder = print ("%s/%s", stdfolder (), name);
+    const char *folder = print ("%s/%s", stdfolder (), textof (name));
 
     rootadd (name, joined (folder, "src"), readcask (folder)->feats);
 
@@ -122,16 +123,16 @@ addnamed (const char *name)
 /* Return whether P says where the standard cask NAME comes from, and set FOLDER
    to its place, or to NULL if there is to be none.  */
 static bool
-choose (const cask_t *p, const char *name, bool isnew, const char **folder)
+choose (const cask_t *p, sym_t name, bool isnew, const char **folder)
 {
     for (uint32_t i = 0; p && i < p->depends.n; i++)
     {
         const struct depend *d = p->depends.at + i;
 
-        if (strcmp (d->name, name))
+        if (d->name != name)
             continue;
 
-        bool isnone = !d->want && !strcmp (d->from, "none");
+        bool isnone = !d->want && d->from == name_none;
 
         *folder = isnone ? NULL : folderof (d, p->folder, isnew);
 
@@ -148,9 +149,9 @@ addcore (const cask_t *p, bool isnew)
 
     addstd = addnamed;
 
-    if (p && !strcmp (p->name, "core"))
+    if (p && p->name == name_core)
     {
-        basehere ("core");
+        basehere (name_core);
 
         return;
     }
@@ -158,7 +159,7 @@ addcore (const cask_t *p, bool isnew)
     if (options.isalone)
         return;
 
-    if (!choose (p, "core", isnew, &folder))
+    if (!choose (p, name_core, isnew, &folder))
         folder = print ("%s/core", stdfolder ());
 
     if (folder)
@@ -173,16 +174,16 @@ addstandard (const cask_t *p, bool isnew)
     if (options.isalone || !target.haslibc)
         return;
 
-    if (p && !strcmp (p->name, "std"))
+    if (p && p->name == name_std)
     {
-        basehere ("std");
+        basehere (name_std);
 
         return;
     }
 
     /* It needs what `core` has, so another one also chooses this.  */
-    if (!choose (p, "std", isnew, &folder))
-        folder = choose (p, "core", false, &folder)
+    if (!choose (p, name_std, isnew, &folder))
+        folder = choose (p, name_core, false, &folder)
                      ? NULL
                      : print ("%s/std", stdfolder ());
 

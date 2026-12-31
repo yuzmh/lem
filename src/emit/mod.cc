@@ -325,10 +325,9 @@ makemain (emitter_t &e)
 {
     Type *i32 = e.b.getInt32Ty (), *i64 = e.b.getInt64Ty ();
     Type *ptr = e.b.getPtrTy ();
-    bool iswasi = !strcmp (target.os, "wasi");
-    auto *f = Function::Create (FunctionType::get (i32, { i32, ptr }, false),
-                                Function::ExternalLinkage,
-                                iswasi ? "__main_argc_argv" : "main", e.m);
+    auto *f = Function::Create (
+        FunctionType::get (i32, { i32, ptr }, false), Function::ExternalLinkage,
+        target.iswasi ? "__main_argc_argv" : "main", e.m);
 
     e.b.SetInsertPoint (BasicBlock::Create (e.c, "", f));
 

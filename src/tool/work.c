@@ -113,23 +113,23 @@ readcask (const char *folder)
 }
 
 const cask_t *
-caskof (const cask_t *w, const char *name)
+caskof (const cask_t *w, sym_t name)
 {
     const cask_t *found = NULL;
 
-    if (w->name && !strcmp (w->name, name))
+    if (w->name == name)
         found = w;
 
     for (uint32_t i = 0; i < w->members.n; i++)
     {
         const cask_t *p = readcask (w->members.at[i]);
 
-        if (strcmp (p->name, name))
+        if (p->name != name)
             continue;
 
         if (found)
             die ("%s and %s have casks called `%s`", found->folder, p->folder,
-                 name);
+                 textof (name));
 
         found = p;
     }
@@ -243,7 +243,7 @@ folderof (const struct depend *d, const char *folder, bool isnew)
 {
     const cask_t *w = readcask (folder)->work;
 
-    if (!d->want && !strcmp (d->from, "work"))
+    if (!d->want && d->from == name_work)
     {
         if (!w)
             fail (d->pos, "this cask belongs to no workspace");
@@ -254,15 +254,16 @@ folderof (const struct depend *d, const char *folder, bool isnew)
             return p->folder;
 
         for (uint32_t i = 0; i < w->depends.n; i++)
-            if (!strcmp (w->depends.at[i].name, d->name)
-                && strcmp (w->depends.at[i].from, "work"))
+            if (w->depends.at[i].name == d->name
+                && w->depends.at[i].from != name_work)
                 return folderof (w->depends.at + i, w->folder, isnew);
 
         fail (d->pos, "the workspace has no cask `%s`, and none in its [dep]",
-              d->name);
+              textof (d->name));
     }
 
-    const char *to = d->want ? fetch (d, isnew) : joined (folder, d->from);
+    const char *to
+        = d->want ? fetch (d, isnew) : joined (folder, textof (d->from));
 
     /* A repository or a folder can have several casks.  */
     if (haswork (to))
@@ -278,7 +279,7 @@ folderof (const struct depend *d, const char *folder, bool isnew)
 /* A cask that the program needs.  */
 struct need
 {
-    const char *name; /* What others call it.  */
+    sym_t name; /* What others call it.  */
     const cask_t *cask;
     bool isdone; /* All that it needs is there.  */
 };
@@ -298,9 +299,9 @@ gather (const cask_t *p, bool isnew, needs_t *list)
         const struct depend *d = p->depends.at + i;
 
         /* One program has one of these, and home.c takes them.  */
-        if (!strcmp (d->name, "core") || !strcmp (d->name, "std"))
+        if (d->name == name_core || d->name == name_std)
         {
-            if (isnew && strcmp (d->from, "none"))
+            if (isnew && d->from != name_none)
                 folderof (d, p->folder, true);
 
             continue;
@@ -317,11 +318,12 @@ gather (const cask_t *p, bool isnew, needs_t *list)
             if (isit && !y->isdone)
                 fail (d->pos, "casks need one another in a circle");
 
-            if (strcmp (y->name, d->name))
+            if (y->name != d->name)
                 continue;
 
             if (!isit)
-                fail (d->pos, "two casks called `%s` are needed", d->name);
+                fail (d->pos, "two casks called `%s` are needed",
+                      textof (d->name));
 
             isknown = true;
         }
@@ -343,7 +345,7 @@ adddepends (const cask_t *p, bool isnew)
 {
     needs_t list = { 0 };
 
-    push (&list.all, (struct need){ "", p, false });
+    push (&list.all, (struct need){ 0, p, false });
     gather (p, isnew, &list);
 
     for (uint32_t i = 0; i < list.order.n; i++)
@@ -368,7 +370,7 @@ updateall (const cask_t *p)
         const cask_t *x = i ? readcask (w->members.at[i - 1]) : w;
 
         list.all.n = list.order.n = 0;
-        push (&list.all, (struct need){ "", x, false });
+        push (&list.all, (struct need){ 0, x, false });
         gather (x, true, &list);
     }
 
@@ -379,13 +381,13 @@ updateall (const cask_t *p)
 void
 printtree (const cask_t *p, int depth)
 {
-    printf ("%*s%s %s\n", depth * 2, "", p->name, p->version);
+    printf ("%*s%s %s\n", depth * 2, "", textof (p->name), p->version);
 
     if (depth > 32)
         die ("casks need one another in a circle");
 
     for (uint32_t i = 0; i < p->depends.n; i++)
-        if (strcmp (p->depends.at[i].from, "none"))
+        if (p->depends.at[i].from != name_none)
             printtree (
                 readcask (folderof (p->depends.at + i, p->folder, false)),
                 depth + 1);

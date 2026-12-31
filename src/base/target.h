@@ -58,7 +58,8 @@ struct target
     bool haslibc;       /* There is a library for C.  */
     bool ismusl, isandroid;
     bool isunix;
-    bool iswindows;
+    bool iswindows, islinux, isfreebsd, iswasi;
+    bool isbare; /* There is no system.  */
 };
 
 typedef struct target target_t;

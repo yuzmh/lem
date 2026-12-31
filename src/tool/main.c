@@ -256,7 +256,7 @@ compile (void *data)
     else
     {
         main = joined (cask->folder, "src/main.em");
-        name = cask->name;
+        name = textof (cask->name);
         feats = cask->feats;
 
         if (access (main, R_OK))
@@ -291,7 +291,7 @@ compile (void *data)
     if (cask)
         openlock ();
 
-    bool iscore = cask && !strcmp (cask->name, "core");
+    bool iscore = cask && cask->name == name_core;
 
     addcore (cask, false);
 
@@ -432,8 +432,8 @@ choose (const cask_t *here)
 
     if (args.only)
     {
-        const cask_t *x = w ? caskof (w, args.only)
-                          : !strcmp (here->name, args.only) ? here
+        const cask_t *x = w ? caskof (w, symof (args.only))
+                          : here->name == symof (args.only) ? here
                                                             : NULL;
 
         if (!x)
@@ -470,8 +470,8 @@ choose (const cask_t *here)
         if (!access (joined (all.at[i]->folder, "src/main.em"), R_OK))
         {
             push (&programs, all.at[i]);
-            names
-                = print ("%s%s%s", names, *names ? ", " : "", all.at[i]->name);
+            names = print ("%s%s%s", names, *names ? ", " : "",
+                           textof (all.at[i]->name));
         }
 
     if (programs.n > 1)
@@ -517,7 +517,7 @@ workall (const cask_t *here)
         int status;
 
         if (options.run != run_main && !options.isquiet)
-            printf ("%s%s:\n", i ? "\n" : "", all.at[i]->name);
+            printf ("%s%s:\n", i ? "\n" : "", textof (all.at[i]->name));
 
         fflush (NULL);
 

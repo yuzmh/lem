@@ -39,12 +39,17 @@
     x (end) x (error) x (given) x (ident) x (in) x (inout) x (int) x (list)    \
     x (main) x (memory) x (never) x (new) x (number) x (out) x (quote)         \
     x (result) x (scalar) x (Self) x (self) x (start) x (unused) x (usize)     \
-    x (value) x (when) x (range)
+    x (value) x (when) x (range)                                               \
+    /* The keys of cask.lem, and what `when` can ask for.  */                  \
+    x (cask) x (casks) x (work) x (build) x (feat) x (dep) x (profile)         \
+    x (version) x (link) x (debug) x (lto) x (root) x (run) x (script) x (std) \
+    x (core) x (none) x (os) x (arch) x (abi) x (word) x (cpu) x (unix)        \
+    x (apple) x (libc) x (big) x (little) x (has)
 /* clang-format on */
 
 enum word
 {
-    name_none,
+    name_unset,
 #define oneword(name) name_##name,
     words (oneword)
 #undef oneword

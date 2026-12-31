@@ -16,7 +16,7 @@ loadmore (const cask_t *p, const char *kind, decl_t root)
     int n = scandir (folder, &files, NULL, alphasort);
 
     push (&probes, folder);
-    rootname (p->name, root);
+    rootname (textof (p->name), root);
 
     for (int i = 0; i < n; i++)
     {

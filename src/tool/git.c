@@ -19,7 +19,8 @@
 
 struct lock
 {
-    const char *name, *from, *want, *commit;
+    sym_t name, from;
+    const char *want, *commit;
     bool isused;
 };
 
@@ -63,8 +64,8 @@ openlock (void)
             || strspn (part[3], "0123456789abcdef") != 40)
             die (lockpath " is damaged; `lem update` writes it again");
 
-        push (&locks,
-              (struct lock){ part[0], part[1], part[2], part[3], false });
+        push (&locks, (struct lock){ symof (part[0]), symof (part[1]), part[2],
+                                     part[3], false });
     }
 }
 
@@ -72,8 +73,8 @@ openlock (void)
 static int
 compare (const void *a, const void *b)
 {
-    return strcmp (((const struct lock *)a)->name,
-                   ((const struct lock *)b)->name);
+    return strcmp (textof (((const struct lock *)a)->name),
+                   textof (((const struct lock *)b)->name));
 }
 
 void
@@ -97,8 +98,8 @@ closelock (bool isall)
         if (isall && !l->isused)
             continue;
 
-        text = print ("%s%s %s %s %s\n", text, l->name, l->from, l->want,
-                      l->commit);
+        text = print ("%s%s %s %s %s\n", text, textof (l->name),
+                      textof (l->from), l->want, l->commit);
         n++;
     }
 
@@ -140,7 +141,7 @@ failed (const struct depend *d, const char *folder)
     const git_error *e = git.error_last ();
 
     removeall (folder);
-    fail (d->pos, "cannot get `%s`: %s", d->name,
+    fail (d->pos, "cannot get `%s`: %s", textof (d->name),
           e ? e->message : "Git does not say why");
 }
 
@@ -157,9 +158,10 @@ download (const struct depend *d, const char *want, const char *folder)
     how.checkout_strategy = GIT_CHECKOUT_FORCE;
 
     if (!options.isquiet)
-        fprintf (stderr, "getting %s %s from %s\n", d->name, d->want, d->from);
+        fprintf (stderr, "getting %s %s from %s\n", textof (d->name), d->want,
+                 textof (d->from));
 
-    if (git.clone (&r, d->from, folder, NULL))
+    if (git.clone (&r, textof (d->from), folder, NULL))
         failed (d, folder);
 
     /* A branch of the other side is not one here.  */
@@ -182,9 +184,9 @@ download (const struct depend *d, const char *want, const char *folder)
 
 /* Return the folder for the commit of the cask NAME.  */
 static const char *
-placeof (const char *name, const char *commit)
+placeof (sym_t name, const char *commit)
 {
-    return print (hidden "/cask/%s-%.16s", name, commit);
+    return print (hidden "/cask/%s-%.16s", textof (name), commit);
 }
 
 void
@@ -210,8 +212,7 @@ fetch (const struct depend *d, bool isnew)
     struct lock *l = NULL;
 
     for (uint32_t i = 0; i < locks.n && !l; i++)
-        if (!strcmp (locks.at[i].name, d->name)
-            && !strcmp (locks.at[i].from, d->from)
+        if (locks.at[i].name == d->name && locks.at[i].from == d->from
             && !strcmp (locks.at[i].want, d->want))
             l = locks.at + i;
 
@@ -225,7 +226,7 @@ fetch (const struct depend *d, bool isnew)
             return folder;
     }
 
-    const char *new = print (hidden "/cask/%s.%d", d->name, getpid ());
+    const char *new = print (hidden "/cask/%s.%d", textof (d->name), getpid ());
 
     makefolder (hidden "/cask");
     removeall (new);
@@ -235,7 +236,7 @@ fetch (const struct depend *d, bool isnew)
     const char *folder = placeof (d->name, commit);
 
     if (isknown && strcmp (commit, l->commit))
-        fail (d->pos, "`%s` is not what " lockpath " says", d->name);
+        fail (d->pos, "`%s` is not what " lockpath " says", textof (d->name));
 
     if (rename (new, folder))
         removeall (new);

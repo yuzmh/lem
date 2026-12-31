@@ -93,37 +93,39 @@ void
 adddep (const cask_t *p)
 {
     const char *path = joined (p->folder, "cask.lem");
-    struct depend d = { .name = args.name, .from = args.file };
+    struct depend d = { .name = args.name ? symof (args.name) : 0,
+                        .from = symof (args.file) };
 
     /* A name alone is a cask of the workspace.  */
-    if (p->work && isname (d.from) && caskof (p->work, d.from))
+    if (p->work && isname (args.file) && caskof (p->work, d.from))
     {
         d.name = d.name ? d.name : d.from;
-        d.from = "work";
+        d.from = name_work;
     }
-    else if (strchr (d.from, ':') || args.version)
+    else if (strchr (args.file, ':') || args.version)
     {
-        d.name = d.name ? d.name : lastof (d.from);
+        d.name = d.name ? d.name : symof (lastof (args.file));
         d.want = args.version ? args.version : "HEAD";
     }
     else
     {
-        d.from = between (fullpath (p->folder), fullpath (fromuser (d.from)));
+        d.from = symof (
+            between (fullpath (p->folder), fullpath (fromuser (args.file))));
 
         if (!d.name)
-            d.name = readcask (joined (p->folder, d.from))->name;
+            d.name = readcask (joined (p->folder, textof (d.from)))->name;
     }
 
-    if (!d.name || !isname (d.name))
+    if (!d.name || !isname (textof (d.name)))
         die ("`%s` cannot be the name of a cask; `-n` gives another one",
-             d.name ? d.name : args.file);
+             d.name ? textof (d.name) : args.file);
 
     for (uint32_t i = 0; i < p->depends.n; i++)
-        if (!strcmp (p->depends.at[i].name, d.name))
-            die ("%s has a `%s` already", path, d.name);
+        if (p->depends.at[i].name == d.name)
+            die ("%s has a `%s` already", path, textof (d.name));
 
-    if (strpbrk (d.from, " \t#"))
-        die ("%s cannot have the path `%s`", path, d.from);
+    if (strpbrk (textof (d.from), " \t#"))
+        die ("%s cannot have the path `%s`", path, textof (d.from));
 
     /* It has to be there before anything is written.  */
     openlock ();
@@ -135,8 +137,8 @@ adddep (const cask_t *p)
 
     size_t size;
     const char *text = readall (path, &size);
-    const char *line = print ("%s = %s%s%s", d.name, d.from, d.want ? " " : "",
-                              d.want ? d.want : "");
+    const char *line = print ("%s = %s%s%s", textof (d.name), textof (d.from),
+                              d.want ? " " : "", d.want ? d.want : "");
 
     text = withline (text ? text : "", line);
 

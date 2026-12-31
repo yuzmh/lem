@@ -13,49 +13,67 @@ const char *const levels[] = { "raw", "dev", "min", "max" };
 
 /* Return the text that NAME has, or NULL if nothing sets it.  */
 static const char *
-settingof (const char *name)
+settingof (sym_t name)
 {
     /* The last -d of a name counts.  */
     for (uint32_t i = options.defines.n; i > 0; i -= 2)
-        if (!strcmp (textof (options.defines.at[i - 2]), name))
+        if (options.defines.at[i - 2] == name)
             return textof (options.defines.at[i - 1]);
 
-#define yes(c) ((c) ? "true" : NULL)
+    bool is;
 
-    const struct
+    switch (name)
     {
-        const char *name, *text;
-    } all[] = {
-        { "target", target.name },
-        { "os", target.os },
-        { "arch", target.arch },
-        { "abi", target.abi },
-        { "word", target.word == 8   ? "64"
-                  : target.word == 4 ? "32"
-                                     : "16" },
-        { "cpu", machine.cpu ? machine.cpu : target.cpu },
-        { "profile", levels[options.level] },
-        { "test", yes (options.run == run_test) },
-        { "bench", yes (options.run == run_bench) },
-        { "debug", yes (options.isdebug) },
-        { "unix", yes (target.isunix) },
-        { "apple", yes (target.format == f_macho) },
-        { "libc", yes (target.haslibc) },
-        { "root", yes (target.hasroot) },
-        { target.isbig ? "big" : "little", "true" },
-    };
+    case name_target:
+        return target.name;
+    case name_os:
+        return target.os;
+    case name_arch:
+        return target.arch;
+    case name_abi:
+        return target.abi;
+    case name_word:
+        return target.word == 8 ? "64" : target.word == 4 ? "32" : "16";
+    case name_cpu:
+        return machine.cpu ? machine.cpu : target.cpu;
+    case name_profile:
+        return levels[options.level];
+    case name_test:
+        is = options.run == run_test;
+        break;
+    case name_bench:
+        is = options.run == run_bench;
+        break;
+    case name_debug:
+        is = options.isdebug;
+        break;
+    case name_unix:
+        is = target.isunix;
+        break;
+    case name_apple:
+        is = target.format == f_macho;
+        break;
+    case name_libc:
+        is = target.haslibc;
+        break;
+    case name_root:
+        is = target.hasroot;
+        break;
+    case name_big:
+        is = target.isbig;
+        break;
+    case name_little:
+        is = !target.isbig;
+        break;
+    default:
+        is = false;
+    }
 
-#undef yes
-
-    for (size_t i = 0; i < sizeof all / sizeof *all; i++)
-        if (!strcmp (all[i].name, name))
-            return all[i].text;
-
-    return NULL;
+    return is ? "true" : NULL;
 }
 
 /* Return the only name in N.  */
-static const char *
+static sym_t
 onename (node_t n)
 {
     const tree_t *x = N (n);
@@ -63,7 +81,7 @@ onename (node_t n)
     if (!isident (n))
         fail (x->pos, "expected a name, such as `os` or `test`");
 
-    return textof (x->a);
+    return x->a;
 }
 
 /* Return whether the processor of the build has the feature NAME.  */
@@ -93,9 +111,8 @@ isgiven (node_t n)
     if (x->kind == n_un && x->op == o_not)
         return !isgiven (x->a);
 
-    if (x->kind == n_call && !strcmp (onename (x->a), "has")
-        && countof (x->b) == 1)
-        return hasset (onename (itemof (x->b, 0)), x->pos);
+    if (x->kind == n_call && onename (x->a) == name_has && countof (x->b) == 1)
+        return hasset (textof (onename (itemof (x->b, 0))), x->pos);
 
     if (x->kind != n_bin)
     {

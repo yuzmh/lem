@@ -11,8 +11,8 @@
 /* A cask that this one needs.  */
 struct depend
 {
-    const char *name;
-    const char *from; /* A folder, `work`, or the address of a repository.  */
+    sym_t name;
+    sym_t from;       /* A folder, `work`, or the address of a repository.  */
     const char *want; /* A tag, a branch or a commit, for a repository. */
     uint32_t pos;
 };
@@ -39,8 +39,9 @@ typedef struct cask cask_t;
 struct cask
 {
     const char *folder;
-    const char *name, *version; /* The name is NULL if there is only [work].  */
-    int level;                  /* Of `run` and `test`, or -1.  */
+    sym_t name; /* It is 0 if there is only [work].  */
+    const char *version;
+    int level; /* Of `run` and `test`, or -1.  */
     nums_t libraries;
     feats_t feats;
     vec (struct depend) depends;
@@ -136,7 +137,7 @@ const char *fromuser (const char *path);
 void goback (void);
 
 /* Return the cask NAME of the workspace W, or NULL.  */
-const cask_t *caskof (const cask_t *w, const char *name);
+const cask_t *caskof (const cask_t *w, sym_t name);
 
 /* Make sure that the workspace W has the new cask at the full path FOLDER.  */
 void joinwork (const cask_t *w, const char *folder);
