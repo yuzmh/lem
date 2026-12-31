@@ -103,6 +103,7 @@ fn calls_panic() {
     may_end(3);
 }
 
+#[inline(never)]
 fn may_end(x: u32) {
     assert!(x == 3);
 }

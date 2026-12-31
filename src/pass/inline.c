@@ -19,6 +19,9 @@
 #define mostgrowth 2000
 #define mostalways 20000
 
+/* How many calls deep functions are made complete for their callers.  */
+#define mostdeep 100
+
 /* Return whether function I is small enough for others.  */
 static bool
 issmall (inst_t i)
@@ -238,6 +241,29 @@ insert (mir_t *m, uint32_t b, uint32_t k, const mir_t *from, inst_t f)
     push (&m->blocks, rest);
 }
 
+/* Return the MIR that callers of I get, or NULL if it is not small.  */
+static const mir_t *
+smallof (inst_t i)
+{
+    static uint32_t depth;
+    trap_t t;
+
+    /* Its turn may come later, but it has to be complete to be known.  An error
+       in it is none of its caller.  */
+    if (F (i)->state == st_new && depth < mostdeep)
+    {
+        depth++;
+
+        if (trapped (&t))
+            ensure (i, st_owned);
+
+        untrap (&t);
+        depth--;
+    }
+
+    return F (i)->small;
+}
+
 void
 inlines (inst_t i)
 {
@@ -256,8 +282,9 @@ inlines (inst_t i)
         for (uint32_t k = 0; k < m->blocks.at[at].stmts.n; k++)
         {
             const stmt_t *s = m->blocks.at[at].stmts.at + k;
-            const mir_t *small
-                = s->kind == s_call && s->fn != i ? F (s->fn)->small : NULL;
+            const mir_t *small = s->kind == s_call && s->fn && s->fn != i
+                                     ? smallof (s->fn)
+                                     : NULL;
 
             if (!small
                 || growth > (F (s->fn)->inlining == in_always ? mostalways

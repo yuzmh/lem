@@ -54,7 +54,15 @@ struct emitter
     Value *over = nullptr;         /* The last result that may not fit.  */
     uint32_t check = 0;            /* The number of the check in work.  */
     SmallPtrSet<Value *, 4> loose; /* Addresses in packed structs.  */
-    debug_t *d = nullptr;          /* With -g, what debug.cc knows.  */
+
+    struct
+    {
+        Value *at = nullptr, *i = nullptr, *is = nullptr;
+        uint64_t size = 0;
+    } elements[4]; /* The last ones that places led to, */
+
+    unsigned nelements = 0; /* and how many there were.  */
+    debug_t *d = nullptr;   /* With -g, what debug.cc knows.  */
 
     emitter (const unit_t *u, LLVMContext &c, Module &m)
         : u (u), c (c), m (m), b (c), word (b.getIntNTy (target.word * 8))
@@ -136,6 +144,9 @@ ConstantInt *wordof (emitter_t &e, uint64_t n);
    has SIZE bytes.  */
 Value *offset (emitter_t &e, Value *at, uint64_t n);
 Value *element (emitter_t &e, uint64_t size, Value *at, Value *i);
+
+/* Return the same, which may be an address that this block has already.  */
+Value *sameelement (emitter_t &e, uint64_t size, Value *at, Value *i);
 
 /* Call the function NAME of a library or of the compiler with ARGS, and return
    its result of the type OF.  */

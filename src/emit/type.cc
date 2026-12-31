@@ -522,6 +522,24 @@ element (emitter_t &e, uint64_t size, Value *at, Value *i)
         GEPNoWrapFlags::inBounds () | GEPNoWrapFlags::noUnsignedWrap ());
 }
 
+Value *
+sameelement (emitter_t &e, uint64_t size, Value *at, Value *i)
+{
+    for (auto &x : e.elements)
+        if (x.at == at && x.i == i && x.size == size
+            && cast<Instruction> (x.is)->getParent () == e.b.GetInsertBlock ())
+            return x.is;
+
+    Value *is = element (e, size, at, i);
+
+    /* What is made of constants only is no instruction.  */
+    if (isa<Instruction> (is))
+        e.elements[e.nelements++ % std::size (e.elements)]
+            = { at, i, is, size };
+
+    return is;
+}
+
 CallInst *
 callto (emitter_t &e, const char *name, Type *of, ArrayRef<Value *> args)
 {

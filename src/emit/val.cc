@@ -367,7 +367,7 @@ address (emitter_t &e, uint32_t place, uint32_t less)
                                   : loadfrom (e, l->type, e.locals[x.a]);
 
             t = y->of;
-            at = element (e, layout (t)->size, at, n);
+            at = sameelement (e, layout (t)->size, at, n);
             break;
         }
 
