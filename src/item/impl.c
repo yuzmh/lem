@@ -18,6 +18,7 @@ enum
     many_list,
     many_array,
     many_slice,
+    many_gen,
     many_tuple = 1u << 29 /* And the number of its parts.  */
 };
 
@@ -30,6 +31,7 @@ manyof (sym_t name)
            : name == name_int    ? many_int
            : name == name_float  ? many_float
            : name == name_list   ? many_list
+           : name == name_gen    ? many_gen
                                  : 0;
 }
 
@@ -42,6 +44,9 @@ headargs (decl_t d, type_t t)
 
     if (!D (d)->nhead)
         return 0;
+
+    if (x->kind == t_gen)
+        return listof (&x->of, 1);
 
     if (x->kind != t_array && x->kind != t_slice)
         return listof (&itemof (x->args, 0), countof (x->args));
@@ -151,12 +156,13 @@ typekey (type_t t, decl_t d)
     if (T (t)->kind == t_tuple && t != ty_unit)
         return many_tuple + countof (T (t)->args);
 
+    if (T (t)->kind == t_gen)
+        return many_gen;
+
     return d ? d : t <= ty_last ? t | 1u << 31 : 0;
 }
 
-/* Return whether N, an item of a trait or an impl, only says what others have
-   to give.  */
-static bool
+bool
 isbare (node_t n)
 {
     const tree_t *x = N (n);
@@ -217,13 +223,17 @@ static list_t
 headnames (node_t n, decl_t d, decl_t mod, uint32_t *many)
 {
     const tree_t *x = N (n);
-    list_t from = d ? x->b : x->kind == n_tuple ? x->a : 0;
+    list_t from = d || *many ? x->b : x->kind == n_tuple ? x->a : 0;
     list_t olds = d ? D (d)->generics : 0;
     uint32_t count = countof (from), names[count + 2];
 
     if (d && countof (olds) != count)
         fail (x->pos, "`%s` has %u parameters in <>", textof (D (d)->name),
               countof (olds));
+
+    if (*many && count != (*many == many_gen))
+        fail (x->pos, "`%s` has %u parameters in <>", textof (x->a),
+              *many == many_gen);
 
     each (y, from)
         names[i_y] = newname (y, d ? itemof (olds, i_y) : 0, mod);
@@ -265,7 +275,7 @@ addimpl (decl_t mod, node_t n)
             d = pathof (head, &e, &rest, NULL);
 
         /* These words mean many types, unless something has the name.  */
-        if (!native && isident (head) && (!d || D (d)->kind == n_mod)
+        if (!native && !N (head)->c && (!d || D (d)->kind == n_mod)
             && (many = manyof (N (head)->a)))
             d = rest = 0;
     }
@@ -275,7 +285,7 @@ addimpl (decl_t mod, node_t n)
             && D (d)->kind != n_type))
         fail (N (head)->pos, "only named types have functions");
 
-    list_t generics = native || many ? 0 : headnames (head, d, mod, &many);
+    list_t generics = native ? 0 : headnames (head, d, mod, &many);
 
     if (!native && !many && !d)
         fail (N (head)->pos, "only named types have functions");
@@ -747,6 +757,10 @@ givenby (type_t t)
     if (x->kind == t_ref
         && (T (x->of)->kind == t_slice || T (x->of)->kind == t_array))
         return typeref (T (x->of)->of, x->ismut);
+
+    /* What gives values can be borrowed for some of them.  */
+    if (x->kind == t_ref && x->ismut)
+        return givenby (x->of);
 
     decl_t d = methodfor (t, r_next);
 

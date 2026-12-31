@@ -7,6 +7,8 @@
 - An `impl` can be for one choice of a generic type, as `impl Pair<u8>` or `impl Show for Pair<u8>`.
 - `dyn mut fn(u32)` is an object whose calls can change what it took, as in `Box<dyn mut fn()>`.
 - `static mut` is a static that can be assigned. Each use needs `#[unsafe(mem)]`.
+- Generators have all functions of the trait `Iter`, as in `(0..9).map(f).sum()`, and `for` goes
+  through `&mut g`. A trait with `op` can have functions with a body besides its own one.
 - `enable` and the like on an `impl` or an `extern` block count for what is in it, and those of a
   trait no longer count for its impls.
 - A pattern `Name::word { x }` for a struct `Name` is an error.

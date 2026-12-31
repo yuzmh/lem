@@ -93,7 +93,154 @@ pub trait DerefMut {
 }
 
 // The values of a `for`, one after another, up to the first `None`.
+//
+// What returns a generator computes nothing before somebody asks, and takes no memory.
 #[op(next)]
 pub trait Iter<T> {
     fn next(&mut self) -> Option<T>;
+
+    fn map<U, F: fn(T) -> U>(self, f: F) -> impl Iter<U> {
+        for x in self {
+            yield f(x);
+        }
+    }
+
+    // The values that `fits` is true for.
+    fn filter<F: fn(&T) -> bool>(self, fits: F) -> impl Iter<T> {
+        for x in self {
+            if fits(&x) {
+                yield x;
+            }
+        }
+    }
+
+    // The values up to the first one that `fits` is false for.
+    fn until<F: fn(&T) -> bool>(self, stop: F) -> impl Iter<T> {
+        for x in self {
+            if stop(&x) {
+                return;
+            }
+
+            yield x;
+        }
+    }
+
+    // The first `n` values.
+    fn take(self, n: usize) -> impl Iter<T> {
+        let mut all = self;
+
+        for _ in 0..n {
+            match all.next() {
+                Some(x) => yield x,
+                None => return,
+            }
+        }
+    }
+
+    // All but the first `n` values.
+    fn skip(self, n: usize) -> impl Iter<T> {
+        let mut left = n;
+
+        for x in self {
+            if left > 0 {
+                left -= 1;
+            } else {
+                yield x;
+            }
+        }
+    }
+
+    // Each value behind its number, from 0 on.
+    fn index(self) -> impl Iter<(usize, T)> {
+        let mut n = 0usize;
+
+        for x in self {
+            yield (n, x);
+            n += 1;
+        }
+    }
+
+    // The values of two, as long as both have one.
+    fn zip<U, G: Iter<U>>(self, other: G) -> impl Iter<(T, U)> {
+        let mut others = values(other);
+
+        for x in self {
+            match others.next() {
+                Some(y) => yield (x, y),
+                None => return,
+            }
+        }
+    }
+
+    // The values of this, and then those of `other`.
+    fn chain<G: Iter<T>>(self, other: G) -> impl Iter<T> {
+        yield each self;
+        yield each other;
+    }
+
+    // Combines all values with what was combined before, beginning with `first`.
+    fn fold<A, F: fn(A, T) -> A>(self, first: A, f: F) -> A {
+        let mut so = first;
+
+        for x in self {
+            so = f(so, x);
+        }
+
+        so
+    }
+
+    fn sum(self) -> T {
+        let mut total = T::default();
+
+        for x in self {
+            total += x;
+        }
+
+        total
+    }
+
+    // How many there are.
+    fn count(self) -> usize {
+        let mut n = 0usize;
+
+        for _ in self {
+            n += 1;
+        }
+
+        n
+    }
+
+    // Stops at the first value that fits.
+    fn any<F: fn(T) -> bool>(self, fits: F) -> bool {
+        for x in self {
+            if fits(x) {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    // Stops at the first value that does not fit.
+    fn all<F: fn(T) -> bool>(self, fits: F) -> bool {
+        for x in self {
+            if !fits(x) {
+                return false;
+            }
+        }
+
+        true
+    }
+}
+
+// The values of what `for` can take, such as a borrowed list.
+fn values<T, G: Iter<T>>(all: G) -> impl Iter<T> {
+    yield each all;
+}
+
+// What a function gives that has a `yield`.
+impl Iter<T> for gen<T> {
+    fn next(&mut self) -> Option<T> {
+        self.next()
+    }
 }

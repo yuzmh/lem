@@ -33,9 +33,6 @@ The [standard casks](cask/index.md) are small. There is nothing for:
 
 Take these from C; see [Calling C](tour/ffi.md). Such code needs `#[unsafe(ffi)]`.
 
-There is also no chain of methods on generators as in `a.map(f).filter(g)`. Write
-[`iter::map(a, f)`](cask/iter.md), or a `for` loop.
-
 ## The tools
 
 - **The compiler runs on Linux only.** It builds programs for [many systems](tool/target.md), and

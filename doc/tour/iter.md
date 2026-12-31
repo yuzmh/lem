@@ -182,8 +182,20 @@ The parentheses keep `{` from being read as the body of the loop.
 
 ## Functions over generators
 
-The bound `G: Iter<T>` takes anything that `for` can go through. The cask `core` has
-[`map`, `filter`, `sum`](../cask/iter.md) and others built this way.
+What implements `Iter<T>`, as each generator and each range, also has the functions with a body of
+this trait. Those that give a generator compute nothing before somebody asks.
+
+```rust
+#[test]
+fn odd_squares() {
+    let sum = (0..6).filter(|x| *x % 2 == 1).map(|x| x * x).sum();
+
+    assert!(sum == 35);
+}
+```
+
+The bound `G: Iter<T>` takes anything that `for` can go through: a borrowed list too, and `&mut g`,
+which leaves the values that nobody took in `g`.
 
 ```rust
 fn biggest<G: Iter<u32>>(all: G) -> u32 {

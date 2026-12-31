@@ -793,6 +793,10 @@ callmethod (node_t n, type_t want)
     for (;;)
     {
         type_t t = fixed (placetype (p));
+
+        if (T (t)->kind == t_gen && text == name_next && !countof (x->c))
+            return callnext (p, x->pos);
+
         decl_t d = methodof (t, x->b);
 
         if (!d && T (t)->kind == t_refine)
@@ -838,9 +842,6 @@ callmethod (node_t n, type_t want)
             return callobject (p, x->b, x->c, x->pos);
 
         val_t v;
-
-        if (y->kind == t_gen && text == name_next && !countof (x->c))
-            return callnext (p, x->pos);
 
         if (t == ty_tree)
             return asktree (p, x->b, x->c, x->pos);

@@ -12,7 +12,7 @@
 /* clang-format off */
 #define words(x)                                                               \
     /* What native types can do, and trees in macros.  */                      \
-    x (len) x (bytes) x (at) x (read) x (write) x (next)     \
+    x (len) x (bytes) x (at) x (read) x (write) x (next)                       \
     x (add) x (sub) x (and) x (or) x (xor) x (min) x (max) x (name)            \
     x (isenum) x (count) x (field) x (type) x (text) x (istext)                \
     /* The kinds of trees.  */                                                 \
@@ -20,7 +20,7 @@
     /* The attributes.  */                                                     \
     x (align) x (alloc) x (atomic) x (allow) x (bare) x (bench) x (cold)       \
     x (copy) x (deny) x (deprecated) x (derive) x (disable) x (drop) x (dyn)   \
-    x (enable) x (expose) x (forbid) x (global) x (hot) x (inline) x (late) \
+    x (enable) x (expose) x (forbid) x (global) x (hot) x (inline) x (late)    \
     x (inv) x (likely) x (must_use) x (no_alloc) x (no_panic) x (op)           \
     x (open) x (packed) x (panic) x (post) x (pre) x (pure) x (rem) x (repr)   \
     x (section) x (target) x (test) x (try) x (tuple) x (unlikely)             \
@@ -38,8 +38,8 @@
     x (_) x (always) x (any) x (assert) x (C) x (c) x (clobber) x (each)       \
     x (end) x (error) x (given) x (ident) x (in) x (inout) x (int) x (list)    \
     x (main) x (memory) x (never) x (new) x (number) x (out) x (quote)         \
-    x (result) x (scalar) x (Self) x (self) x (start) x (unused) x (usize)     \
-    x (value) x (when) x (range)                                               \
+    x (result) x (scalar) x (gen) x (Self) x (self) x (start) x (unused)       \
+    x (usize) x (value) x (when) x (range)                                     \
     /* The keys of cask.lem, and what `when` can ask for.  */                  \
     x (cask) x (casks) x (work) x (build) x (feat) x (dep) x (profile)         \
     x (version) x (link) x (debug) x (lto) x (root) x (run) x (script) x (std) \

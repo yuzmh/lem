@@ -38,4 +38,8 @@ void makeitems (decl_t d, list_t args);
 /* The same as `lookup`, but without what is around the block MOD.  */
 decl_t lookupin (decl_t mod, sym_t name);
 
+/* Return whether N, an item of a trait or an impl, only says what others have
+   to give.  */
+bool isbare (node_t n);
+
 #endif /* LEM_PART_H */

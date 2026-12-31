@@ -73,6 +73,23 @@ isusual (decl_t d)
     return trait && rootof (D (d)->mod) == rootof (D (trait)->mod);
 }
 
+/* Fail if the trait D does not begin with COUNT functions that others give, or
+   has more of them.  With these, it can also have some with a body.  */
+static void
+checkcount (decl_t d, uint32_t count, uint32_t pos)
+{
+    list_t all = N (D (d)->node)->c;
+    bool isgood = count ? countof (all) >= count : !countof (all);
+
+    each (x, all)
+        isgood &= isbare (x) == (i_x < count);
+
+    if (!isgood)
+        fail (pos, "this trait has to have %s",
+              count ? "one function without a body, which is the first"
+                    : "no functions");
+}
+
 void
 addroles (decl_t d)
 {
@@ -103,10 +120,8 @@ addroles (decl_t d)
         if (D (d)->kind != known[r].kind)
             fail (pos, "`%s` has no meaning here", textof (name));
 
-        if (known[r].kind == n_trait && known[r].count != anycount
-            && countof (N (D (d)->node)->c) != known[r].count)
-            fail (pos, "this trait has to have %s",
-                  known[r].count ? "one function" : "no functions");
+        if (known[r].kind == n_trait && known[r].count != anycount)
+            checkcount (d, known[r].count, pos);
 
         /* The one in the cask of the trait is only there until the program has
            its own.  */

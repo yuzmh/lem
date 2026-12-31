@@ -723,11 +723,15 @@ forloop (node_t n)
         return done;
     }
 
+    bool isborrowed = T (t)->kind == t_ref && T (t)->ismut;
+
+    t = isborrowed ? T (t)->of : t;
+
     decl_t d = T (t)->kind == t_gen ? 0 : methodfor (t, r_next);
 
     if (!d && T (t)->kind != t_gen)
         fail (pos_ (x->b), "`%s` cannot be the values of a loop%s",
-              typetext (t),
+              typetext (baseof (placetype (p))),
               kind || T (t)->kind != t_array ? "" : "; borrow it");
 
     uint32_t l = keep (loadfrom (p, pos), pos);
@@ -736,7 +740,7 @@ forloop (node_t n)
         fail (pos, "this cannot be the values of a loop");
 
     M->locals.at[l].ismut = true;
-    iterate (n, placeof (l), d);
+    iterate (n, isborrowed ? deref (placeof (l)) : placeof (l), d);
     quit (pos);
 
     return done;
