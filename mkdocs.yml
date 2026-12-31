@@ -1,5 +1,8 @@
 site_name: LEM
-site_description: A systems language that proves what it can, and checks the rest
+site_description: A systems language that compiles fast, makes fast programs, and proves what it can
+site_url: https://yuzmh.github.io/lem/
+repo_url: https://github.com/yuzmh/lem
+edit_uri: edit/main/doc/
 docs_dir: doc
 site_dir: build/doc
 strict: true
