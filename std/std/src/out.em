@@ -1,11 +1,10 @@
-// The terminal, on a target with a library for C.
+// Printing, and what is typed. The terminal and pipes are the output, and errors have their own.
 
-use core::{fmt::Write, ptr};
-use sys::host;
+use alloc::{Str, Vec};
+use core::fmt::Write;
+use os::io;
 
-extern "C" {
-    fn fflush(file: *mut u8) -> i32;
-}
+pub use os::io::flush;
 
 // A file of C: 1 is the output, which sends a line at a time to a terminal and larger parts
 // elsewhere, and 2 is that for errors, which sends all at once.
@@ -23,14 +22,8 @@ impl Out {
 impl Write for Out {
     #[inline]
     fn write(&mut self, text: &str) {
-        host::send(self.file, text.bytes());
+        io::send(self.file, text.bytes());
     }
-}
-
-// Sends what the library for C still keeps, such as a question without an end of the line.
-pub fn flush() {
-    #[unsafe(ffi)]
-    fflush(ptr::null_mut::<u8>());
 }
 
 // Returns the code that writes the text `x` to `to`, if there is one.
@@ -91,4 +84,36 @@ pub macro eprint(all: [Expr]) -> Expr {
 
 pub macro eprintln(all: [Expr]) -> Expr {
     written(quote { Out::new(2) }, quote { "\n" }, all)
+}
+
+// The next line of the input without its end, or `None` behind the last one. What was printed is
+// sent first, so that a question is there before the answer. The library for C keeps what comes
+// behind the line for the next call.
+pub fn input() -> Result<Option<Str>, Error> {
+    let mut line = Vec::new();
+
+    flush();
+
+    loop {
+        let c = io::getchar();
+
+        if c < 0 && line.empty() {
+            return Ok(None);
+        }
+
+        if c < 0 || c == 10 {
+            break;
+        }
+
+        line.push(c as u8);
+    }
+
+    if line.last() == Some(&'\r') {
+        line.pop();
+    }
+
+    match Str::check(line) {
+        Some(text) => Ok(Some(text)),
+        None => Err(Error::INVALID),
+    }
 }

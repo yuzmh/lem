@@ -1,26 +1,83 @@
 // Clocks and dates. All times are nanoseconds, and `MS` and `SEC` say how many a longer one has.
 // Dates are in UTC, and the calendar is that of Gregory, also before it began.
 
+use alloc::{fmt, Str};
 use core::fmt::Write;
-use sys::host::time as host;
+use core::form::digits;
+
+// `now` counts from some moment, to measure how long something takes, `unix` from the first of
+// January 1970 in Greenwich, and `sleep` does nothing for so long, or a little longer.
+pub use os::time::{now, sleep, unix};
 
 pub const US: u64 = 1000;
 pub const MS: u64 = 1000000;
 pub const SEC: u64 = 1000000000;
 
-// The nanoseconds since some moment, to measure how long something takes.
-pub fn now() -> u64 {
-    host::now()
+// A length of time, to show: `println!(Span(t.elapsed()))` writes such as `1.25s`, `3ms` or
+// `2h05m`. Below a minute it has up to three digits behind the point.
+#[derive(Copy, Equal, Order)]
+pub struct Span(pub u64);
+
+impl Debug for Span {
+    fn debug<W: Write>(&self, to: &mut W) {
+        let n = self.0;
+
+        if n >= 3600 * SEC {
+            write!(to, n / (3600 * SEC), "h", digits(n / (60 * SEC) % 60, 10, 2), "m");
+        } else if n >= 60 * SEC {
+            write!(to, n / (60 * SEC), "m", digits(n / SEC % 60, 10, 2), "s");
+        } else {
+            let (unit, name) = if n >= SEC {
+                (SEC, "s")
+            } else if n >= MS {
+                (MS, "ms")
+            } else if n >= US {
+                (US, "us")
+            } else {
+                (1, "ns")
+            };
+            let mut part = n % unit * 1000 / unit;
+            let mut width = 3usize;
+
+            (n / unit).debug(to);
+
+            if part > 0 {
+                while part % 10 == 0 {
+                    part /= 10;
+                    width -= 1;
+                }
+
+                write!(to, ".", digits(part, 10, width));
+            }
+
+            to.write(name);
+        }
+    }
 }
 
-// The nanoseconds since the first of January 1970, in Greenwich.
-pub fn unix() -> u64 {
-    host::unix()
+// Measures how long something takes, by `now`.
+#[derive(Clone, Copy)]
+pub struct Timer {
+    from: u64,
 }
 
-// Does nothing for so many nanoseconds, or a little longer.
-pub fn sleep(nanos: u64) {
-    host::sleep(nanos)
+impl Timer {
+    // Starts now.
+    pub fn new() -> Timer {
+        Timer { from: now() }
+    }
+
+    // The nanoseconds since it started.
+    pub fn elapsed(&self) -> u64 {
+        now() - self.from
+    }
+
+    // The same, and it starts again.
+    pub fn lap(&mut self) -> u64 {
+        let at = now();
+
+        at - replace(&mut self.from, at)
+    }
 }
 
 const DAY: u64 = 86400 * SEC;
@@ -73,6 +130,62 @@ impl Date {
             second: (secs % 60) as u8,
             nanos: (unix % SEC) as u32,
         }
+    }
+
+    // The date and time of now.
+    pub fn now() -> Date {
+        Date::at(unix())
+    }
+
+    // The same moment `n` days later, or earlier for a negative `n`, or `None` for a date before 1970
+    // or too late for 64 bits.
+    pub fn add_days(&self, n: i64) -> Option<Date> {
+        let at = self.unix()?;
+        let (step, far) = __mul_over(n.abs() as u64, DAY);
+        let (at, over) = if n < 0 { __sub_over(at, step) } else { __add_over(at, step) };
+
+        if far || over { None } else { Some(Date::at(at)) }
+    }
+
+    // The day of the year, from 1 on.
+    pub fn day_of_year(&self) -> u32 {
+        let first = Date { month: 1, day: 1, ..*self };
+
+        (self.days() - first.days()) as u32 + 1
+    }
+
+    // The text of the date by a pattern: `%Y` `%m` `%d` `%H` `%M` `%S` are the year, month, day,
+    // hour, minute and second with leading zeros, `%j` the day of the year, `%a` the first three
+    // letters of the weekday, and `%%` a `%`. Other signs stay as they are.
+    pub fn format(&self, pattern: &str) -> Str {
+        let mut all = Str::with(pattern.len() + 16);
+        let mut rest: &str = pattern;
+
+        while let Some((plain, code)) = rest.cut("%") {
+            all += plain;
+
+            let c = if code.empty() { 0u8 } else { code.bytes()[0] };
+
+            rest = match c {
+                'Y' | 'm' | 'd' | 'H' | 'M' | 'S' | 'j' | 'a' | '%' => code.sub(1, code.len()),
+                _ => code,
+            };
+
+            match c {
+                'Y' => write!(&mut all, digits(self.year, 10, 4)),
+                'm' => write!(&mut all, digits(self.month, 10, 2)),
+                'd' => write!(&mut all, digits(self.day, 10, 2)),
+                'H' => write!(&mut all, digits(self.hour, 10, 2)),
+                'M' => write!(&mut all, digits(self.minute, 10, 2)),
+                'S' => write!(&mut all, digits(self.second, 10, 2)),
+                'j' => write!(&mut all, digits(self.day_of_year(), 10, 3)),
+                'a' => all += &*fmt!(self.weekday()).sub(0, 3),
+                _ => all += "%",
+            }
+        }
+
+        all += rest;
+        all
     }
 
     // The nanoseconds since 1970, or `None` if there is no such date, or if it is before 1970 or
@@ -136,7 +249,7 @@ impl Date {
 }
 
 // The last `len` digits of `n`, at `to[at..]`.
-fn digits(to: &mut [u8], at: usize, len: usize, n: u32) {
+fn figures(to: &mut [u8], at: usize, len: usize, n: u32) {
     let mut left = n;
 
     for i in 0..len {
@@ -166,12 +279,12 @@ impl Debug for Date {
         let mut text = [0u8; 30];
         let mut end = 19;
 
-        digits(&mut text, 0, 4, self.year % 10000);
-        digits(&mut text, 5, 2, self.month as u32);
-        digits(&mut text, 8, 2, self.day as u32);
-        digits(&mut text, 11, 2, self.hour as u32);
-        digits(&mut text, 14, 2, self.minute as u32);
-        digits(&mut text, 17, 2, self.second as u32);
+        figures(&mut text, 0, 4, self.year % 10000);
+        figures(&mut text, 5, 2, self.month as u32);
+        figures(&mut text, 8, 2, self.day as u32);
+        figures(&mut text, 11, 2, self.hour as u32);
+        figures(&mut text, 14, 2, self.minute as u32);
+        figures(&mut text, 17, 2, self.second as u32);
         text[4] = '-';
         text[7] = '-';
         text[10] = 'T';
@@ -181,7 +294,7 @@ impl Debug for Date {
         // The fraction of a second, without the zeros at its end.
         if self.nanos > 0 {
             text[19] = '.';
-            digits(&mut text, 20, 9, self.nanos);
+            figures(&mut text, 20, 9, self.nanos);
             end = 29;
 
             while text[end - 1] == '0' {

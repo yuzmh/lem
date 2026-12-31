@@ -1,8 +1,9 @@
-# What programs on a system use without a `use`: the terminal, and all that needs a library for C.
+# What programs on a system use without a `use`: the terminal, files, programs, threads and the
+# network. All that asks the system is in the cask `os`.
 [cask]
 name = std
 version = 0.1.0
-late = dir env file math net path proc rand sys term thread time
+late = command dir env file io math net path proc rand sync term thread time
 
 [feat]
 enable = f16 f80 f128 float

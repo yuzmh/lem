@@ -1,4 +1,4 @@
-use std::{env, file, sys::Error};
+use std::{env, file, Error};
 
 #[test]
 fn arguments() {

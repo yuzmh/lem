@@ -1,10 +1,10 @@
 // Random numbers.
 
-use sys::{host::rand as host, Error};
+use os::{rand as native, Error};
 
 // Fills `to` with bytes that nobody can guess, such as for a key.
 pub fn secret(to: &mut [u8]) -> Result<(), Error> {
-    host::random(to)
+    native::random(to)
 }
 
 // Numbers for games, tests and simulations (xoshiro256++). They are fast, and can be guessed.
@@ -94,6 +94,50 @@ impl Rand {
     // A number from 0 to below 1.
     pub fn float(&mut self) -> f64 {
         (self.next() >> 11) as f64 / 9007199254740992.0
+    }
+
+    // `true` with the chance `p`: never for 0, always for 1.
+    pub fn chance(&mut self, p: f64) -> bool {
+        self.float() < p
+    }
+
+    // A number of the normal distribution with the middle `mean` and the deviation `sd`.
+    pub fn normal(&mut self, mean: f64, sd: f64) -> f64 {
+        // A point in a circle, by the method of Marsaglia.
+        loop {
+            let x = 2.0 * self.float() - 1.0;
+            let y = 2.0 * self.float() - 1.0;
+            let r = x * x + y * y;
+
+            if r > 0.0 && r < 1.0 {
+                return mean + sd * x * (-2.0 * math::ln(r) / r).sqrt();
+            }
+        }
+    }
+
+    // An index into `weights`, each with a chance by its weight, or `None` if none is above 0.
+    pub fn weighted(&mut self, weights: &[f64]) -> Option<usize> {
+        let mut all = 0.0f64;
+
+        for x in weights {
+            all += x.max(0.0);
+        }
+
+        let mut left = self.float() * all;
+        let mut found = None;
+
+        for i in 0..weights.len() {
+            if weights[i] > 0.0 {
+                found = Some(i);
+                left -= weights[i];
+
+                if left < 0.0 {
+                    break;
+                }
+            }
+        }
+
+        found
     }
 
     // Puts the values into any order.

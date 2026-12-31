@@ -1,5 +1,5 @@
 use alloc::{fmt, Str, Vec};
-use std::{dir, file, path, sys::Error};
+use std::{dir, file, path, Error};
 
 #[test]
 fn folders() {

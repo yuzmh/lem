@@ -1,5 +1,5 @@
 use alloc::{fmt, Str, Vec};
-use std::{dir, file, file::File, path, sys::Error, time};
+use std::{dir, file, file::File, path, Error, time};
 
 #[test]
 fn whole() {
@@ -114,13 +114,13 @@ fn blocks() {
     let mut got = Vec::new();
 
     for size in &[1usize, 16384, 7, 40000, 40000, 40000] {
-        let n = f.read(&mut to[..*size]).get();
+        let n = f.fill(&mut to[..*size]).get();
 
         got.extend(&to[..n]);
     }
 
     assert!(got[..] == all[..]);
-    same!(f.read(&mut to).get(), 0);
+    same!(f.fill(&mut to).get(), 0);
 }
 
 #[test]
@@ -143,7 +143,7 @@ fn mixed() {
     let mut f = File::open(&path).get();
     let mut to = [0u8; 2];
 
-    same!(f.read(&mut to).get(), 2);
+    same!(f.fill(&mut to).get(), 2);
     write!(&mut f, "x");
     assert!(f.flush().err());
 

@@ -1,5 +1,5 @@
 use alloc::{Rc, Vec};
-use std::thread::{self, Channel, Lock, Once};
+use std::{sync::{Channel, Lock, Once}, thread};
 
 fn shared_count() {
     let a = Rc::new(1);

@@ -3,7 +3,7 @@
 #![when(os != "wasi")]
 
 use alloc::{fmt, Str, Vec};
-use std::{dir, env, file, file::File, path, proc::Command, sys::Error, time};
+use std::{dir, env, file, file::File, path, proc::Command, Error, time};
 
 // Acts as the other program, if the environment says so.
 fn helper() {
@@ -25,7 +25,7 @@ fn helper() {
             println!("0123456789012345678901234567890123456789");
         }
 
-        env::exit(File::input().rest().get().len() as i32 % 100);
+        proc::exit(File::input().rest().get().len() as i32 % 100);
     } else if &*role == "env" {
         println!(&*env::var("LEM_A").or_default(), ",", &*env::var("LEM_B").or_default());
         println!(env::var("PATH").some());
@@ -37,10 +37,10 @@ fn helper() {
         time::sleep(100 * time::MS);
         file::write(&env::var("LEM_A").get(), "done".bytes()).get();
     } else {
-        env::exit(3);
+        proc::exit(3);
     }
 
-    env::exit(0);
+    proc::exit(0);
 }
 
 fn me(role: &str) -> Command {

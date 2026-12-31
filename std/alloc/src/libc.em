@@ -4,16 +4,10 @@ use core::{mem::align_up, ptr};
 use heap::moved;
 
 #[when(libc)]
-pub struct Libc {}
+use os::heap as c;
 
 #[when(libc)]
-extern "C" {
-    fn malloc(size: usize) -> *mut u8;
-    fn realloc(at: *mut u8, size: usize) -> *mut u8;
-
-    #[name("free")]
-    fn release(at: *mut u8);
-}
+pub struct Libc {}
 
 // What `malloc` aligns all memory to.
 #[when(libc)]
@@ -28,16 +22,16 @@ impl Alloc for Libc {
         }
 
         #[unsafe(ffi)]
-        malloc(size)
+        c::malloc(size)
     }
 
     #[inline]
     fn free(&self, at: *mut u8, size: usize, align: usize) {
         #[unsafe(mem, ffi)]
         if align > USUAL {
-            release((at as *mut *mut u8).at(0 -% 1).read());
+            c::free((at as *mut *mut u8).at(0 -% 1).read());
         } else {
-            release(at);
+            c::free(at);
         }
     }
 
@@ -49,7 +43,7 @@ impl Alloc for Libc {
         }
 
         #[unsafe(ffi)]
-        realloc(at, new)
+        c::realloc(at, new)
     }
 }
 
@@ -63,7 +57,7 @@ fn aligned(size: usize, align: usize) -> *mut u8 {
         return ptr::null_mut::<u8>();
     }
 
-    let all = #[unsafe(ffi)] malloc(size + more);
+    let all = #[unsafe(ffi)] c::malloc(size + more);
 
     if all as usize == 0 {
         return all;

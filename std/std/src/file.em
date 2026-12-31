@@ -1,343 +1,109 @@
-// Files, which are read and written in large parts, and what is known of them.
+// Files: read or written as a whole, or step by step as a `File`.
 
 use alloc::{Str, Vec};
-use core::{fmt::Write, ptr, utf8};
-use sys::{host::file as host, Error, How};
+use core::fmt::Write;
+use io::{Buffered, Stream};
+use os::{file as native, Error};
 
-pub use sys::{Info, Kind};
+pub use os::file::{copy, exists, link, remove, rename, set_readonly, symlink, Info, Kind};
 
-extern "C" {
-    fn malloc(size: usize) -> *mut u8;
-    fn realloc(at: *mut u8, size: usize) -> *mut u8;
-    fn free(at: *mut u8);
-    fn memchr(at: *const u8, byte: i32, size: usize) -> *const u8;
-}
-
-// The bytes that a file keeps to read ahead, or before it writes them.
-const PART: usize = 16384;
-
-pub struct File {
-    // The number of the system.
-    file: i32,
+// The number that the system has for an open file.
+pub struct Handle {
+    at: i32,
     // The input of the program stays open.
     owned: bool,
-    // Room for `cap` bytes, which C gives: `PART`, or more for a long line. Those from `at` to
-    // `end` have been read and not taken yet, or are still to be written. It is taken when it is
-    // first needed.
-    buf: *mut u8,
-    cap: usize,
-    at: usize,
-    end: usize,
-    writes: bool,
-    // The first byte that could not be written is told by `flush` too.
-    wrong: Option<Error>,
+}
+
+impl Stream for Handle {
+    #[inline]
+    fn read(&mut self, to: &mut [u8]) -> Result<usize, Error> {
+        native::read(self.at, to)
+    }
+
+    #[inline]
+    fn write_some(&mut self, from: &[u8]) -> Result<usize, Error> {
+        native::write(self.at, from)
+    }
+
+    fn back(&mut self, n: usize) -> bool {
+        native::seek(self.at, 0 - n as i64, 1).ok()
+    }
+}
+
+impl Drop for Handle {
+    fn drop(&mut self) {
+        if self.owned {
+            native::close(self.at);
+        }
+    }
+}
+
+// A file that is read or written step by step. It is `Buffered`, so it has `line`, `rest`, `fill`,
+// `put` and `flush`, and `write!` works on it.
+pub struct File {
+    all: Buffered<Handle>,
+}
+
+impl Deref for File {
+    #[inline]
+    fn deref(&self) -> &Buffered<Handle> {
+        &self.all
+    }
+}
+
+impl DerefMut for File {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut Buffered<Handle> {
+        &mut self.all
+    }
 }
 
 impl File {
-    fn new(file: i32, owned: bool) -> Self {
-        let buf = ptr::null_mut::<u8>();
-
-        Self { file, owned, buf, cap: 0, at: 0, end: 0, writes: false, wrong: None }
+    fn of(at: i32, owned: bool) -> Self {
+        Self { all: Buffered::new(Handle { at, owned }) }
     }
 
-    fn with(path: &str, how: How) -> Result<Self, Error> {
-        Ok(Self::new(host::open(path, how)?, true))
+    fn with(path: &str, how: native::How) -> Result<Self, Error> {
+        Ok(Self::of(native::open(path, how)?, true))
     }
 
     // Opens a file to read it.
     pub fn open(path: &str) -> Result<Self, Error> {
-        Self::with(path, How::Read)
+        Self::with(path, native::How::Read)
     }
 
     // Opens an empty file to write it. What it had is gone.
     pub fn create(path: &str) -> Result<Self, Error> {
-        Self::with(path, How::Create)
+        Self::with(path, native::How::Create)
     }
 
     // Opens a file to write behind what it has.
     pub fn append(path: &str) -> Result<Self, Error> {
-        Self::with(path, How::Append)
+        Self::with(path, native::How::Append)
     }
 
     // What is typed, or what another program sends. It is read ahead, so keep one for as long as
     // the program reads it.
     pub fn input() -> Self {
-        Self::new(host::input(), false)
-    }
-
-    fn room(&mut self) {
-        if self.cap == 0 {
-            self.grow(PART);
-        }
-    }
-
-    fn grow(&mut self, cap: usize) {
-        #[unsafe(ffi)]
-        let buf = realloc(self.buf, cap);
-
-        // Without memory the program ends, as with `alloc`.
-        assert!(buf as usize != 0);
-        self.buf = buf;
-        self.cap = cap;
-    }
-
-    // The bytes from `from` to before `to`.
-    #[pre(from <= to && to <= self.cap)]
-    fn kept(&self, from: usize, to: usize) -> &[u8] {
-        #[unsafe(mem)]
-        __slice(self.buf.at(from), to - from)
-    }
-
-    // Keeps `bytes` behind those that are kept.
-    #[inline]
-    #[pre(bytes.len() <= self.cap - self.end)]
-    fn keep(&mut self, bytes: &[u8]) {
-        #[unsafe(mem)]
-        __copy(bytes as *const u8, self.buf.at(self.end), bytes.len());
-        self.end += bytes.len();
-    }
-
-    // Gets ready to read: what was written is sent first.
-    fn reading(&mut self) -> Result<(), Error> {
-        if self.writes {
-            self.send()?;
-            self.writes = false;
-        }
-
-        self.room();
-        Ok(())
-    }
-
-    // Gets ready to write: the system goes back to what was not taken.
-    fn writing(&mut self) -> Result<(), Error> {
-        if !self.writes {
-            self.back()?;
-            self.writes = true;
-        }
-
-        self.room();
-        Ok(())
-    }
-
-    fn back(&mut self) -> Result<(), Error> {
-        if self.at < self.end {
-            host::seek(self.file, 0 - (self.end - self.at) as i64, 1)?;
-        }
-
-        self.at = 0;
-        self.end = 0;
-        Ok(())
-    }
-
-    // Reads more behind what is kept, and returns how many bytes. 0 means the end.
-    fn more(&mut self) -> Result<usize, Error> {
-        if self.at > 0 {
-            let left = self.end - self.at;
-
-            #[unsafe(mem)]
-            __copy(self.buf.at(self.at), self.buf, left);
-            self.at = 0;
-            self.end = left;
-        }
-
-        if self.end == self.cap {
-            self.grow(self.cap * 2);
-        }
-
-        #[unsafe(mem)]
-        let free = __slice_mut(self.buf.at(self.end), self.cap - self.end);
-        let n = host::read(self.file, free)?;
-
-        self.end += n;
-        Ok(n)
-    }
-
-    // Reads up to `to.len()` bytes, and returns how many there were. Fewer are the last ones.
-    #[inline]
-    pub fn read(&mut self, to: &mut [u8]) -> Result<usize, Error> {
-        let n = to.len();
-
-        if !self.writes && n <= self.end - self.at {
-            to.set(self.kept(self.at, self.at + n));
-            self.at += n;
-            return Ok(n);
-        }
-
-        self.read_slow(to)
-    }
-
-    fn read_slow(&mut self, to: &mut [u8]) -> Result<usize, Error> {
-        self.reading()?;
-
-        let mut n = 0usize;
-
-        while n < to.len() {
-            if self.at < self.end {
-                let k = (self.end - self.at).min(to.len() - n);
-
-                to[n..n + k].set(self.kept(self.at, self.at + k));
-                self.at += k;
-                n += k;
-            } else if to.len() - n >= PART {
-                // Large parts go there at once.
-                let k = host::read(self.file, &mut to[n..])?;
-
-                if k == 0 {
-                    break;
-                }
-
-                n += k;
-            } else {
-                self.at = 0;
-                self.end = 0;
-
-                if self.more()? == 0 {
-                    break;
-                }
-            }
-        }
-
-        Ok(n)
-    }
-
-    // All that is left.
-    pub fn rest(&mut self) -> Result<Vec<u8>, Error> {
-        self.reading()?;
-
-        let mut all = Vec::new();
-
-        all.extend(self.kept(self.at, self.end));
-        self.at = 0;
-        self.end = 0;
-
-        drain(self.file, &mut all)?;
-        Ok(all)
-    }
-
-    // The next line without its end, or `None` behind the last one.
-    pub fn line(&mut self) -> Result<Option<&str>, Error> {
-        self.reading()?;
-
-        // Where the search for the end of the line goes on.
-        let mut seen = self.at;
-        let (from, mut to, next) = loop {
-            #[unsafe(ffi)]
-            let found = memchr(self.buf.at(seen), 10, self.end - seen);
-
-            if found as usize != 0 {
-                let to = found as usize - self.buf as usize;
-
-                break (self.at, to, to + 1);
-            }
-
-            // What is kept moves to the front.
-            seen = self.end - self.at;
-
-            if self.more()? == 0 {
-                if self.at == self.end {
-                    return Ok(None);
-                }
-
-                break (self.at, self.end, self.end);
-            }
-        };
-
-        self.at = next;
-
-        let line = self.kept(from, to);
-
-        if to > from && line[to - from - 1] == '\r' {
-            to -= 1;
-        }
-
-        match utf8::check(&line[..to - from]) {
-            Some(text) => Ok(Some(text)),
-            None => Err(Error::INVALID),
-        }
-    }
-
-    // Writes all of `bytes`.
-    #[inline]
-    pub fn put(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        if self.writes && bytes.len() < self.cap - self.end {
-            self.keep(bytes);
-            return Ok(());
-        }
-
-        self.put_slow(bytes)
-    }
-
-    fn put_slow(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        self.writing()?;
-
-        if bytes.len() >= self.cap - self.end {
-            self.send()?;
-        }
-
-        if bytes.len() < self.cap {
-            self.keep(bytes);
-            return Ok(());
-        }
-
-        self.all(bytes)
-    }
-
-    // Gives `bytes` to the system, and remembers if it fails.
-    fn all(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        let result = give(self.file, bytes);
-
-        if let Err(why) = result {
-            self.wrong = Some(why);
-        }
-
-        result
-    }
-
-    // Sends what is kept to be written.
-    fn send(&mut self) -> Result<(), Error> {
-        let n = self.end;
-
-        self.end = 0;
-
-        // Nothing changes these bytes while they are written.
-        #[unsafe(mem)]
-        let bytes = __slice(self.buf as *const u8, n);
-
-        self.all(bytes)
-    }
-
-    // Sends what is still kept, and tells whether all until now was written.
-    pub fn flush(&mut self) -> Result<(), Error> {
-        if self.writes {
-            self.send()?;
-        }
-
-        match self.wrong {
-            Some(why) => Err(why),
-            None => Ok(()),
-        }
+        Self::of(native::input(), false)
     }
 
     // Goes to the byte `at`.
     pub fn seek(&mut self, at: usize) -> Result<(), Error> {
-        self.flush()?;
-        self.at = 0;
-        self.end = 0;
-        self.writes = false;
-        host::seek(self.file, at as i64, 0)?;
+        self.all.reset()?;
+        native::seek(self.all.stream().at, at as i64, 0)?;
         Ok(())
     }
 
     // The bytes of the file.
     pub fn size(&mut self) -> Result<usize, Error> {
-        if self.writes {
-            self.flush()?;
-        }
+        self.all.flush()?;
 
-        let at = host::seek(self.file, 0, 1)?;
-        let size = host::seek(self.file, 0, 2)?;
+        let file = self.all.stream().at;
+        let at = native::seek(file, 0, 1)?;
+        let size = native::seek(file, 0, 2)?;
 
-        host::seek(self.file, at as i64, 0)?;
+        native::seek(file, at as i64, 0)?;
         Ok(size as usize)
     }
 }
@@ -346,59 +112,17 @@ impl File {
 impl Write for File {
     #[inline]
     fn write(&mut self, text: &str) {
-        let _ = self.put(text.bytes());
-    }
-}
-
-impl Drop for File {
-    fn drop(&mut self) {
-        if self.owned {
-            let _ = self.flush();
-
-            host::shut(self.file);
-        } else {
-            // Another one gets what was not taken, if the input is a file.
-            let _ = self.back();
-        }
-
-        #[unsafe(ffi)]
-        free(self.buf);
-    }
-}
-
-// Writes all of `bytes`.
-fn give(file: i32, bytes: &[u8]) -> Result<(), Error> {
-    let mut at = 0usize;
-
-    while at < bytes.len() {
-        at += host::write(file, &bytes[at..])?;
-    }
-
-    Ok(())
-}
-
-// Adds all that is left in `file` to `to`.
-pub fn drain(file: i32, to: &mut Vec<u8>) -> Result<(), Error> {
-    let mut part = [0u8; 65536];
-
-    loop {
-        let n = host::read(file, &mut part)?;
-
-        if n == 0 {
-            return Ok(());
-        }
-
-        to.extend(&part[..n]);
+        self.all.write(text);
     }
 }
 
 // The bytes of a whole file.
 pub fn read(path: &str) -> Result<Vec<u8>, Error> {
-    let file = host::open(path, How::Read)?;
+    let file = native::open(path, native::How::Read)?;
     let mut all = Vec::new();
-    let result = drain(file, &mut all);
+    let result = native::drain(file, &mut all);
 
-    host::shut(file);
+    native::close(file);
     result.map(|_| all)
 }
 
@@ -410,38 +134,44 @@ pub fn text(path: &str) -> Result<Str, Error> {
     }
 }
 
-// Makes a file with these bytes, in place of one that was there.
-pub fn write(path: &str, bytes: &[u8]) -> Result<(), Error> {
-    let file = host::open(path, How::Create)?;
-    let result = give(file, bytes);
+// The lines of a file, without their ends. An error is the last thing it gives.
+pub fn lines(path: &str) -> impl Iter<Result<Str, Error>> {
+    match File::open(path) {
+        Ok(mut file) => loop {
+            match file.line() {
+                Ok(Some(line)) => yield Ok(Str::from(line)),
+                Ok(None) => return,
+                Err(why) => {
+                    yield Err(why);
+                    return;
+                },
+            }
+        },
+        Err(why) => yield Err(why),
+    }
+}
 
-    host::shut(file);
+fn whole(path: &str, bytes: &[u8], how: native::How) -> Result<(), Error> {
+    let file = native::open(path, how)?;
+    let result = native::write_all(file, bytes);
+
+    native::close(file);
     result
 }
 
-// Removes a file, a link or an empty folder.
-pub fn remove(path: &str) -> Result<(), Error> {
-    host::remove(path)
+// Makes a file with these bytes, in place of one that was there.
+pub fn write(path: &str, bytes: &[u8]) -> Result<(), Error> {
+    whole(path, bytes, native::How::Create)
 }
 
-// Gives a file or a folder another name. A file with that name is replaced.
-pub fn rename(from: &str, to: &str) -> Result<(), Error> {
-    host::rename(from, to)
-}
-
-// Whether there is a file or a folder.
-pub fn exists(path: &str) -> bool {
-    host::exists(path)
-}
-
-// Gives a file a second time with the name `to`, with the same permissions.
-pub fn copy(from: &str, to: &str) -> Result<(), Error> {
-    host::copy(from, to)
+// Adds bytes behind what a file has, and makes it if there is none.
+pub fn append(path: &str, bytes: &[u8]) -> Result<(), Error> {
+    whole(path, bytes, native::How::Append)
 }
 
 // What is known of a file or a folder. A link is told of itself, not of what it leads to.
 pub fn info(path: &str) -> Result<Info, Error> {
-    host::stat(path, false)
+    native::info(path, false)
 }
 
 // A new empty file that only its owner can read, which is removed at its end.
@@ -457,15 +187,10 @@ impl Deref for Temp {
 
 impl Drop for Temp {
     fn drop(&mut self) {
-        let _ = host::remove(&self.path);
+        let _ = native::remove(&self.path);
     }
 }
 
 pub fn temp() -> Result<Temp, Error> {
-    let path = sys::unused(|path| {
-        host::shut(host::open(path, How::New)?);
-        Ok(())
-    })?;
-
-    Ok(Temp { path })
+    Ok(Temp { path: os::temp::new_file()? })
 }

@@ -259,6 +259,24 @@ impl Vec<T> {
         self.len +%= n;
     }
 
+    // Makes the list `n` long: more values are copies of `x`, and those too many end.
+    pub fn resize(&mut self, n: usize, x: T) {
+        if n <= self.len {
+            return self.trunc(n);
+        }
+
+        self.reserve(n - self.len);
+
+        let to = #[unsafe(mem)] self.at.at(0);
+
+        for i in self.len..n {
+            #[unsafe(mem)]
+            to.at(i).write(T::clone(&x));
+        }
+
+        self.len = n;
+    }
+
     // Moves the values out, one after another.
     pub fn each(self) -> Each<T> {
         let mut all = self;

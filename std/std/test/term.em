@@ -15,7 +15,7 @@ fn a_size_only_for_a_terminal() {
 
 #[test]
 fn colors_only_for_a_terminal() {
-    let red = term::color("lemon", Style::Red);
+    let red = term::style("lemon", Style::Red);
 
     if term::tty(1) {
         assert!(*red == "lemon" || *red == "\x1b[31mlemon\x1b[0m");

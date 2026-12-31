@@ -19,6 +19,7 @@ endif()
 take(core net/std/core)
 take(alloc net/std/alloc)
 take(std net/std/std)
+take(os net/std/os)
 lem(. 0 -v)
 string(REGEX REPLACE "^[^ ]+ ([^ \n]+).*" "\\1" version "${out}")
 

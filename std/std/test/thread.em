@@ -1,5 +1,5 @@
 use alloc::{Str, Vec};
-use std::thread::{self, Channel, Lock, Once};
+use std::{sync::{Channel, Lock, Once}, thread};
 
 fn sum(all: &[u64]) -> u64 {
     if all.len() < 1000 {

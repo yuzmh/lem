@@ -2,10 +2,10 @@
 // here asks what there is, except `full`, which needs the current folder.
 
 use alloc::{Str, Vec};
-use sys::{host::file as host, Error};
+use os::{file as native, Error};
 
 pub fn issep(c: u8) -> bool {
-    host::issep(c)
+    native::issep(c)
 }
 
 // How many bytes name the root: `/`, and on Windows also `C:`, `C:\` or `\\server\share\`.
@@ -13,7 +13,7 @@ fn root(path: &str) -> usize {
     let all = path.bytes();
     let n = all.len();
 
-    if host::DRIVES {
+    if native::DRIVES {
         if n >= 2 && all[1] == ':' && all[0].alpha() {
             return if n > 2 && issep(all[2]) { 3 } else { 2 };
         }
@@ -56,6 +56,42 @@ fn last(path: &str) -> (usize, usize) {
     (start, end)
 }
 
+// The names that the path is made of, without the root and without separators.
+pub fn parts(path: &str) -> impl Iter<&str> {
+    let mut start = root(path);
+
+    for i in start..path.len() + 1 {
+        if i < path.len() && !issep(path.bytes()[i]) {
+            continue;
+        }
+
+        if i > start {
+            yield path.sub(start, i);
+        }
+
+        start = i + 1;
+    }
+}
+
+// The path with `ext` as the ending of its last name, or without one if `ext` is empty. A path
+// without a name stays as it is.
+pub fn with_ext(path: &str, ext: &str) -> Str {
+    let (start, end) = last(path);
+
+    if start == end || path.sub(start, end) == ".." {
+        return Str::from(path);
+    }
+
+    let mut all = Str::from(path.sub(0, start + dot(path.sub(start, end))));
+
+    if !ext.empty() {
+        all += ".";
+        all += ext;
+    }
+
+    all
+}
+
 // `more` in the folder `path`, or `more` itself if it starts at a root.
 pub fn join(path: &str, more: &str) -> Str {
     let low = root(more);
@@ -82,7 +118,7 @@ pub fn join(path: &str, more: &str) -> Str {
     let bare = root(path) == path.len() && path.ends(":");
 
     if !more.empty() && !issep(path.bytes()[path.len() - 1]) && !bare {
-        all += host::SEP;
+        all += native::SEP;
     }
 
     all += more;
@@ -149,23 +185,14 @@ pub fn parent(path: &str) -> &str {
 // The path from the root without `.` and `..`, which are read as texts: a link before `..` is
 // not followed.
 pub fn full(path: &str) -> Result<Str, Error> {
-    let all = host::absolute(path)?;
+    let all = native::absolute(path)?;
     let low = root(&all);
     let mut names: Vec<&str> = Vec::new();
-    let mut start = low;
 
-    for i in low..all.len() + 1 {
-        if i < all.len() && !issep(all.bytes()[i]) {
-            continue;
-        }
-
-        let part = all.sub(start, i);
-
-        start = i + 1;
-
+    for part in parts(&all) {
         if part == ".." {
             names.pop();
-        } else if !part.empty() && part != "." {
+        } else if part != "." {
             names.push(part);
         }
     }
@@ -173,9 +200,9 @@ pub fn full(path: &str) -> Result<Str, Error> {
     let mut out = Str::with(all.len());
 
     for c in all.sub(0, low).chars() {
-        out.push(if c < 0x80 && issep(c as u8) { host::SEP.bytes()[0] as u32 } else { c });
+        out.push(if c < 0x80 && issep(c as u8) { native::SEP.bytes()[0] as u32 } else { c });
     }
 
-    out += &Str::join(&names, host::SEP);
+    out += &Str::join(&names, native::SEP);
     Ok(out)
 }
