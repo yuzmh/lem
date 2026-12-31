@@ -1,4 +1,4 @@
-use alloc::{Arc, Bits, Deque, Map, Priority, Rc, Set, Str, Tree, Vec, Weak};
+use alloc::{Arc, Bits, Box, Deque, Map, Priority, Rc, Set, Str, Tree, Vec, Weak};
 
 #[test]
 fn ranges_of_a_vec() {
@@ -44,14 +44,14 @@ fn texts() {
     same!(s.pop(), Some('d' as u32));
     same!(s.remove(1), 'é' as u32);
     s.insert(1, "e");
-    same!(&*s, "hello wörl");
-    same!(&*s.drain(5, 7), " w");
-    same!(&*s, "helloörl");
-    same!(&*s.replace("l", "LL"), "heLLLLoörLL");
-    same!(&*s.upper(), "HELLOöRL");
-    same!(&*Str::from("AbC").lower(), "abc");
-    same!(&*Str::from("ab").repeat(3), "ababab");
-    same!(&*Str::lossy(&[65, 0xff, 66]), "A\u{fffd}B");
+    same!(s, "hello wörl");
+    same!(s.drain(5, 7), " w");
+    same!(s, "helloörl");
+    same!(s.replace("l", "LL"), "heLLLLoörLL");
+    same!(s.upper(), "HELLOöRL");
+    same!(Str::from("AbC").lower(), "abc");
+    same!(Str::from("ab").repeat(3), "ababab");
+    same!(Str::lossy(&[65, 0xff, 66]), "A\u{fffd}B");
     same!("a.b.c".rfind("."), Some(3));
     same!("a.b.c".rcut("."), Some(("a.b", "c")));
     same!("abc".rfind("x"), None);
@@ -259,4 +259,41 @@ fn shared_between_threads() {
 
     same!(a + b as u64, 5050);
     same!(all.owners(), 1);
+}
+
+#[derive(Clone, Equal, Order)]
+struct Named {
+    name: Str,
+    tags: Vec<u8>,
+}
+
+fn alike<T: Equal>(a: &T, b: &T) -> bool {
+    *a == *b
+}
+
+// An owner compares with another one, and with what is in it.
+#[test]
+fn owners_and_what_is_in_them() {
+    let name = Str::from("b");
+    let mut tags: Vec<u8> = Vec::new();
+
+    tags.extend(&[1, 2]);
+    assert!(name == "b" && name != "a" && name < "c" && name == name.clone());
+    assert!(tags == [1, 2] && tags != [1] && tags < [2] && tags == tags.clone());
+    assert!(Box::new(5) == 5 && Box::new(5) == Box::new(5) && Rc::new(5) != 6);
+    assert!(alike(&name, &name) && alike(&tags, &tags));
+    same!(name, "b");
+    same!(name, Str::from("b"));
+
+    let found = match &name {
+        "a" => 1,
+        "b" => 2,
+        _ => 3,
+    };
+
+    same!(found, 2);
+
+    let a = Named { name, tags };
+
+    assert!(a == a.clone() && a <= a.clone());
 }

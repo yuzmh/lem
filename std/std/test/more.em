@@ -19,7 +19,7 @@ fn lines_and_appending() {
     }
 
     same!(all.len(), 2);
-    same!(&*all[1], "two");
+    same!(all[1], "two");
     assert!(file::lines(&path::join(&here, "none")).next().get().error() == Some(Error::MISSING));
 }
 
@@ -36,7 +36,7 @@ fn reading_and_writing_in_turn() {
         let mut to = File::create(&copy).get();
 
         same!(io::copy(&mut *f, &mut *to).get(), 14);
-        same!(&*file::text(&copy).get(), "one\ntwo\nthree\n");
+        same!(file::text(&copy).get(), "one\ntwo\nthree\n");
     }
 }
 
@@ -63,7 +63,7 @@ fn second_names() {
     file::write(&a, "x".bytes()).get();
     file::link(&a, &b).get();
     file::write(&a, "xy".bytes()).get();
-    same!(&*file::text(&b).get(), "xy");
+    same!(file::text(&b).get(), "xy");
 
     file::set_readonly(&a, true).get();
     same!(file::info(&a).get().writable, root());
@@ -79,17 +79,17 @@ fn symbolic_links() {
 
     file::write(&a, "x".bytes()).get();
     file::symlink("a", &path::join(&here, "b")).get();
-    same!(&*file::text(&path::join(&here, "b")).get(), "x");
+    same!(file::text(&path::join(&here, "b")).get(), "x");
     assert!(file::info(&path::join(&here, "b")).get().kind == file::Kind::Link);
 }
 
 #[test]
 fn parts_of_paths() {
     assert!(*Vec::from(path::parts("/a//b/c/")) == ["a", "b", "c"]);
-    same!(&*path::with_ext("a/b.tar.gz", "zip"), "a/b.tar.zip");
-    same!(&*path::with_ext("a/b", "c"), "a/b.c");
-    same!(&*path::with_ext("a/b.c", ""), "a/b");
-    same!(&*path::with_ext("/", "c"), "/");
+    same!(path::with_ext("a/b.tar.gz", "zip"), "a/b.tar.zip");
+    same!(path::with_ext("a/b", "c"), "a/b.c");
+    same!(path::with_ext("a/b.c", ""), "a/b");
+    same!(path::with_ext("/", "c"), "/");
 }
 
 #[test]
@@ -111,10 +111,10 @@ fn lengths_of_time() {
 fn days() {
     let date = "2026-12-31T21:04:05Z".parse::<Date>().get();
 
-    same!(&*fmt!(date.add_days(1).get()), "2027-01-01T21:04:05Z");
+    same!(fmt!(date.add_days(1).get()), "2027-01-01T21:04:05Z");
     same!(date.add_days(-365).get().year, 2025);
     same!(date.day_of_year(), 365);
-    same!(&*date.format("%a %d/%m/%Y %H:%M:%S %j 100%% %q %"), "Thu 31/12/2026 21:04:05 365 100% %q %");
+    same!(date.format("%a %d/%m/%Y %H:%M:%S %j 100%% %q %"), "Thu 31/12/2026 21:04:05 365 100% %q %");
     assert!(date.add_days(-30000).none());
 }
 

@@ -151,4 +151,4 @@ impl Drop for Weak<T> {
     }
 }
 
-inside!(Rc<T>);
+inside!(Rc<T>, T);

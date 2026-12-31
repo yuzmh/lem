@@ -222,7 +222,7 @@ impl Default for Str {
     }
 }
 
-inside!(Str);
+inside!(Str, str);
 
 // All arguments, one behind the other, as a `Str`.
 pub macro fmt(all: [Expr]) -> Expr {

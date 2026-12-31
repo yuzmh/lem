@@ -77,6 +77,35 @@ fn newer() {
 }
 ```
 
+An impl can take another type, if a reference to the own type becomes one to it by `Deref`. So a
+`Vec<u8>` compares with a list, as in `v == [1, 2]`, and still with another `Vec<u8>`:
+
+```rust
+#[derive(Debug)]
+struct Meters {
+    n: u32,
+}
+
+impl Deref for Meters {
+    fn deref(&self) -> &u32 {
+        &self.n
+    }
+}
+
+impl Equal for Meters {
+    fn equal(&self, other: &u32) -> bool {
+        self.n == *other
+    }
+}
+
+#[test]
+fn compares() {
+    let (a, b) = (Meters { n: 5 }, Meters { n: 6 });
+
+    assert!(a == 5 && a != 6 && a != b);
+}
+```
+
 `Order` compares the fields in the order in which they are written.
 
 ## <=>

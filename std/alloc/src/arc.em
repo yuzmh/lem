@@ -78,4 +78,4 @@ impl Drop for Arc<T> {
     }
 }
 
-inside!(Arc<T>);
+inside!(Arc<T>, T);

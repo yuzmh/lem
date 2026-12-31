@@ -179,7 +179,7 @@ impl Date {
                 'M' => write!(&mut all, digits(self.minute, 10, 2)),
                 'S' => write!(&mut all, digits(self.second, 10, 2)),
                 'j' => write!(&mut all, digits(self.day_of_year(), 10, 3)),
-                'a' => all += &*fmt!(self.weekday()).sub(0, 3),
+                'a' => all += fmt!(self.weekday()).sub(0, 3),
                 _ => all += "%",
             }
         }

@@ -231,7 +231,7 @@ impl Folder {
 
                 let name = copied(entry.at(at::NAME));
 
-                if &*name == "." || &*name == ".." {
+                if name == "." || name == ".." {
                     continue;
                 }
 

@@ -18,14 +18,14 @@ fn clocks() {
 
 #[test]
 fn known_dates() {
-    same!(&*text(&Date::at(0)), "1970-01-01T00:00:00Z");
-    same!(&*text(&Date::at(1798751054 * SEC)), "2026-12-31T21:04:14Z");
-    same!(&*text(&Date::at(951827696 * SEC)), "2000-02-29T12:34:56Z");
-    same!(&*text(&Date::at(4107542400 * SEC - 1)), "2100-02-28T23:59:59.999999999Z");
-    same!(&*text(&Date::at(4107542400 * SEC)), "2100-03-01T00:00:00Z");
-    same!(&*text(&Date::at(SEC / 2)), "1970-01-01T00:00:00.5Z");
-    same!(&*text(&Date::at(1000)), "1970-01-01T00:00:00.000001Z");
-    same!(&*text(&Date::at(u64::MAX)), "2554-07-21T23:34:33.709551615Z");
+    same!(text(&Date::at(0)), "1970-01-01T00:00:00Z");
+    same!(text(&Date::at(1798751054 * SEC)), "2026-12-31T21:04:14Z");
+    same!(text(&Date::at(951827696 * SEC)), "2000-02-29T12:34:56Z");
+    same!(text(&Date::at(4107542400 * SEC - 1)), "2100-02-28T23:59:59.999999999Z");
+    same!(text(&Date::at(4107542400 * SEC)), "2100-03-01T00:00:00Z");
+    same!(text(&Date::at(SEC / 2)), "1970-01-01T00:00:00.5Z");
+    same!(text(&Date::at(1000)), "1970-01-01T00:00:00.000001Z");
+    same!(text(&Date::at(u64::MAX)), "2554-07-21T23:34:33.709551615Z");
 }
 
 #[test]

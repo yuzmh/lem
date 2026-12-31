@@ -10,7 +10,7 @@ fn main() -> Result<(), std::Error> {
     let hello = path::join(&folder, "hello.txt");
 
     file::write(&hello, "Hello\n".bytes())?;
-    print!(&*file::text(&hello)?);
+    print!(file::text(&hello)?);
     Ok(())
 }
 ```
@@ -49,7 +49,7 @@ fn main() -> Result<(), std::Error> {
     file::append(&list, "two\n".bytes())?;
 
     for line in file::lines(&list) {
-        println!("got ", &*line?);
+        println!("got ", line?);
     }
 
     Ok(())
@@ -84,7 +84,7 @@ fn second_names() {
     file::write(&a, "x".bytes()).get();
     file::link(&a, &b).get();
     file::write(&a, "xy".bytes()).get();
-    same!(&*file::text(&b).get(), "xy");
+    same!(file::text(&b).get(), "xy");
 
     file::set_readonly(&a, true).get();
     file::set_readonly(&a, false).get();
@@ -155,7 +155,7 @@ fn main() -> Result<(), std::Error> {
     let mut from = File::open(&log)?;
 
     from.seek(8)?;
-    println!(&*alloc::Str::lossy(&from.rest()?).trim());
+    println!(alloc::Str::lossy(&from.rest()?).trim());
     Ok(())
 }
 ```

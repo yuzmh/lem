@@ -20,6 +20,6 @@ fn colors_only_for_a_terminal() {
     if term::tty(1) {
         assert!(*red == "lemon" || *red == "\x1b[31mlemon\x1b[0m");
     } else {
-        same!(&*red, "lemon");
+        same!(red, "lemon");
     }
 }

@@ -9,31 +9,31 @@ use std::{dir, env, file, file::File, path, proc, proc::Cmd, Error, time};
 fn helper() {
     let Some(role) = env::var("LEM_ROLE") else { return };
 
-    if &*role == "args" {
+    if role == "args" {
         for word in &env::args()[3..] {
-            println!("<", &**word, ">");
+            println!("<", word, ">");
         }
-    } else if &*role == "cat" {
+    } else if role == "cat" {
         let mut input = File::input();
 
         while let Some(line) = input.line().get() {
             println!(line);
         }
-    } else if &*role == "large" {
+    } else if role == "large" {
         // Much output before the input is read.
         for i in 0..20000u32 {
             println!("0123456789012345678901234567890123456789");
         }
 
         proc::exit(File::input().rest().get().len() as i32 % 100);
-    } else if &*role == "env" {
-        println!(&*env::var("LEM_A").or_default(), ",", &*env::var("LEM_B").or_default());
+    } else if role == "env" {
+        println!(env::var("LEM_A").or_default(), ",", env::var("LEM_B").or_default());
         println!(env::var("PATH").some());
-    } else if &*role == "dir" {
-        println!(&*path::name(&dir::here().get()));
-    } else if &*role == "sleep" {
+    } else if role == "dir" {
+        println!(path::name(&dir::here().get()));
+    } else if role == "sleep" {
         time::sleep(20 * time::SEC);
-    } else if &*role == "write" {
+    } else if role == "write" {
         time::sleep(100 * time::MS);
         file::write(&env::var("LEM_A").get(), "done".bytes()).get();
     } else {
@@ -107,8 +107,8 @@ fn codes() {
 fn input() {
     helper();
 
-    same!(&*said(&me("cat").input("one\ntwo\n".bytes())), "one\ntwo\n");
-    same!(&*said(&me("cat").input("".bytes())), "");
+    same!(said(&me("cat").input("one\ntwo\n".bytes())), "one\ntwo\n");
+    same!(said(&me("cat").input("".bytes())), "");
 
     // More than a pipe holds in both ways.
     let all = Vec::repeat('x' as u8, 300042);
@@ -124,7 +124,7 @@ fn environment() {
 
     let cmd = me("env").env("LEM_A", "1").env("LEM_B", "d\u{e9}").env("LEM_A", "2");
 
-    same!(&*said(&cmd), "2,d\u{e9}\ntrue\n");
+    same!(said(&cmd), "2,d\u{e9}\ntrue\n");
     same!(me("env").env("a=b", "").run().error(), Some(Error::INVALID));
 }
 
@@ -174,6 +174,6 @@ fn programs_side_by_side() {
     let said = proc::pipeline(&all).get();
 
     same!(said.code, 0);
-    same!(&*Str::lossy(&said.bytes), "A\nB\n");
+    same!(Str::lossy(&said.bytes), "A\nB\n");
     assert!(proc::id() > 0);
 }

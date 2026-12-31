@@ -97,4 +97,4 @@ impl Default for Box<T> {
     }
 }
 
-inside!(Box<T>);
+inside!(Box<T>, T);

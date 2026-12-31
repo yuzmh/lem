@@ -34,7 +34,7 @@ impl Json {
 
         if let Object(all) = self {
             for (key, value) in all {
-                if &**key == name {
+                if *key == name {
                     found = Some(value);
                 }
             }

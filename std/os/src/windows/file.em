@@ -359,7 +359,7 @@ impl Folder {
                 }
             }
 
-            if &*name != "." && &*name != ".." {
+            if name != "." && name != ".." {
                 return Ok(Some((name, kind)));
             }
         }

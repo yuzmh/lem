@@ -8,7 +8,7 @@ use std::env;
 fn main() {
     let all = env::args();
 
-    println!(all.len(), " words, the first is ", &*all[0]);
+    println!(all.len(), " words, the first is ", all[0]);
 }
 ```
 
@@ -54,7 +54,7 @@ fn main() {
     let mut names: alloc::Vec<Str> = alloc::Vec::new();
 
     for word in &env::args()[1..] {
-        if &**word == "-l" {
+        if *word == "-l" {
             loud = true;
         } else {
             names.push(word.clone());

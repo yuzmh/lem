@@ -55,9 +55,9 @@ fn absolute() {
 #[test]
 #[when(unix)]
 fn roots() {
-    same!(&*path::full("/a/../../b/.").get(), "/b");
-    same!(&*path::full("//").get(), "/");
-    same!(&*path::join("a", "b\\c"), "a/b\\c");
+    same!(path::full("/a/../../b/.").get(), "/b");
+    same!(path::full("//").get(), "/");
+    same!(path::join("a", "b\\c"), "a/b\\c");
 }
 
 #[test]
@@ -67,11 +67,11 @@ fn drives() {
     same!(path::parent("C:\\a"), "C:\\");
     same!(path::parent("C:\\"), "");
     same!(path::name("C:"), "");
-    same!(&*path::join("C:", "a"), "C:a");
-    same!(&*path::join("C:\\x", "\\a"), "C:\\a");
-    same!(&*path::join("\\\\s\\h\\x", "\\a"), "\\\\s\\h\\a");
-    same!(&*path::join("C:\\x", "D:a"), "D:a");
-    same!(&*path::full("C:/a/b/../c").get(), "C:\\a\\c");
-    same!(&*path::full("\\\\server\\share\\a\\..\\b").get(), "\\\\server\\share\\b");
+    same!(path::join("C:", "a"), "C:a");
+    same!(path::join("C:\\x", "\\a"), "C:\\a");
+    same!(path::join("\\\\s\\h\\x", "\\a"), "\\\\s\\h\\a");
+    same!(path::join("C:\\x", "D:a"), "D:a");
+    same!(path::full("C:/a/b/../c").get(), "C:\\a\\c");
+    same!(path::full("\\\\server\\share\\a\\..\\b").get(), "\\\\server\\share\\b");
     same!(path::name("\\\\server\\share"), "");
 }

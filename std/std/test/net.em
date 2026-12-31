@@ -157,7 +157,7 @@ fn names_have_addresses() {
     let all = net::lookup("localhost").expect("this computer");
 
     assert!(all.iter().any(|x| **x == *"127.0.0.1" || **x == *"::1"));
-    same!(&*net::lookup("127.0.0.1").get()[0], "127.0.0.1");
+    same!(net::lookup("127.0.0.1").get()[0], "127.0.0.1");
     assert!(net::lookup("no.such.name.invalid").err());
     assert!(net::lookup("a\0b").err());
 }

@@ -6,7 +6,7 @@ Ask whether there is a terminal, and use its colors, size and cursor. They are i
 use std::term::{self, Style};
 
 fn main() {
-    println!(&*term::style("done", Style::Green));
+    println!(term::style("done", Style::Green));
 }
 ```
 

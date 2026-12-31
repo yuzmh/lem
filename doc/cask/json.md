@@ -42,7 +42,7 @@ fn writing() {
     let list = Json::List(vec!(Json::Null, Json::Bool(true), Json::Number(1.5)));
     let all = Json::Object(vec!((Str::from("a"), list)));
 
-    same!(&*fmt!(all), "{\"a\":[null,true,1.5]}");
+    same!(fmt!(all), "{\"a\":[null,true,1.5]}");
 }
 ```
 

@@ -425,4 +425,4 @@ impl Default for Vec<T> {
     }
 }
 
-inside!(Vec<T>);
+inside!(Vec<T>, [T]);

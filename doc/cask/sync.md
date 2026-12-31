@@ -93,8 +93,8 @@ static NAME: Once<Str> = Once::new();
 
 #[test]
 fn made_once() {
-    same!(&**NAME.get(|| Str::from("lemon")), "lemon");
-    same!(&**NAME.get(|| Str::from("lime")), "lemon");
+    same!(*NAME.get(|| Str::from("lemon")), "lemon");
+    same!(*NAME.get(|| Str::from("lime")), "lemon");
 }
 ```
 

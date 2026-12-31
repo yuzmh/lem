@@ -10,7 +10,7 @@ fn whole() {
     assert!(!file::exists(&a));
     file::write(&a, "one\r\ntwo\n\nlast".bytes()).get();
     assert!(file::exists(&a));
-    same!(&*file::text(&a).get(), "one\r\ntwo\n\nlast");
+    same!(file::text(&a).get(), "one\r\ntwo\n\nlast");
 
     file::rename(&a, &b).get();
     assert!(!file::exists(&a));
@@ -19,7 +19,7 @@ fn whole() {
     // A file with the new name is replaced.
     file::write(&a, "new".bytes()).get();
     file::rename(&a, &b).get();
-    same!(&*file::text(&b).get(), "new");
+    same!(file::text(&b).get(), "new");
 
     file::remove(&b).get();
     assert!(!file::exists(&b));
@@ -137,7 +137,7 @@ fn mixed() {
         f.flush().get();
     }
 
-    same!(&*file::text(&path).get(), "0123456789ab");
+    same!(file::text(&path).get(), "0123456789ab");
 
     // A file that was opened to be read cannot be written, which `flush` tells.
     let mut f = File::open(&path).get();
@@ -155,7 +155,7 @@ fn mixed() {
     same!(f.size().get(), 6);
     f.seek(0).get();
     f.flush().get();
-    same!(&*file::text(&path).get(), "abXYef");
+    same!(file::text(&path).get(), "abXYef");
 }
 
 #[test]
@@ -218,7 +218,7 @@ fn texts_that_are_not_ascii() {
     let a = path::join(&here, "d\u{e9}j\u{e0} \u{2603} \u{1f34b}.txt");
 
     file::write(&a, "x".bytes()).get();
-    same!(&*file::text(&a).get(), "x");
+    same!(file::text(&a).get(), "x");
 
     let names = dir::list(&here).get();
 
@@ -230,5 +230,5 @@ fn errors() {
     same!(File::open("out/there/is/none").error(), Some(Error::MISSING));
     same!(file::read("a\0b").error(), Some(Error::INVALID));
     assert!(!file::exists("a\0b"));
-    same!(&*fmt!(Error::MISSING), "No such file or directory");
+    same!(fmt!(Error::MISSING), "No such file or directory");
 }

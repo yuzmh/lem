@@ -31,8 +31,8 @@ fn parts() {
 use std::path;
 
 fn main() {
-    println!(&*path::join("docs", "guide.md"));
-    println!(&*path::with_ext("docs/guide.md", "html"));
+    println!(path::join("docs", "guide.md"));
+    println!(path::with_ext("docs/guide.md", "html"));
 
     for part in path::parts("/usr/local/lib") {
         println!(part);

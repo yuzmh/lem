@@ -168,6 +168,6 @@ fn a_closed_channel() {
     assert!(c.send(Str::from("a")));
     c.close();
     assert!(!c.send(Str::from("b")));
-    same!(&*c.recv().get(), "a");
+    same!(c.recv().get(), "a");
     assert!(c.recv().none() && c.recv().none());
 }

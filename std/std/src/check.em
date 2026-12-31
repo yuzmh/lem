@@ -6,12 +6,23 @@ pub const fn alike<T>(first: &T, second: &T) -> &T {
     second
 }
 
+// `x` to compare with `left`. A text needs no hint, as a `Str` compares with it.
+const fn beside(x: Expr) -> Expr {
+    if x.istext() {
+        quote { &$x }
+    } else {
+        quote { alike(left, &$x) }
+    }
+}
+
 // Ends the program if two values differ, and shows both.
 pub macro same(a: Expr, b: Expr) -> Expr {
+    let right = beside(b);
+
     quote {
         {
             let left = &$a;
-            let right = alike(left, &$b);
+            let right = $right;
 
             if *left != *right {
                 eprintln!("same! failed, left: ", left, ", right: ", right);
@@ -23,10 +34,12 @@ pub macro same(a: Expr, b: Expr) -> Expr {
 
 // Ends the program if two values are equal, and shows them.
 pub macro differ(a: Expr, b: Expr) -> Expr {
+    let right = beside(b);
+
     quote {
         {
             let left = &$a;
-            let right = alike(left, &$b);
+            let right = $right;
 
             if *left == *right {
                 eprintln!("differ! failed, both: ", left);

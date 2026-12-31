@@ -12,7 +12,7 @@ fn main() -> Result<(), std::Error> {
     file::write(&path::join(&top, "c"), "".bytes())?;
 
     for name in &dir::list(&top)? {
-        println!(&**name);
+        println!(name);
     }
 
     Ok(())

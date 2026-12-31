@@ -47,7 +47,7 @@ fn main() -> Result<(), std::Error> {
     print!("name? ");
 
     while let Some(name) = input()? {
-        println!("hello, ", &*name);
+        println!("hello, ", name);
     }
 
     Ok(())

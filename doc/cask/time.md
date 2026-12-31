@@ -44,8 +44,8 @@ use std::time::{Span, SEC};
 
 #[test]
 fn spans() {
-    same!(&*fmt!(Span(1_500)), "1.5us");
-    same!(&*fmt!(Span(3_900 * SEC)), "1h05m");
+    same!(fmt!(Span(1_500)), "1.5us");
+    same!(fmt!(Span(3_900 * SEC)), "1h05m");
 }
 ```
 
@@ -75,7 +75,7 @@ fn main() {
 
     println!(date);
     println!(date.add_days(1).get());
-    println!(&*date.format("%a %d/%m/%Y, day %j"));
+    println!(date.format("%a %d/%m/%Y, day %j"));
     assert!("2026-12-31T21:04:14Z".parse::<Date>() == Some(date));
     assert!(date.weekday() == Weekday::Thursday);
 }

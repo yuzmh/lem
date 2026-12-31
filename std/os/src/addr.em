@@ -57,7 +57,7 @@ pub fn text(at: &[u8], whole: bool) -> Result<Str, Error> {
     let six = name.bytes().has(&':');
     let mut all = Str::from(if six { "[" } else { "" });
 
-    all += &*name;
+    all += &name;
     all += if six { "]:" } else { ":" };
     all += &*#[unsafe(mem)] c::copied(&port as *const u8);
     Ok(all)

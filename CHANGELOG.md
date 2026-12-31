@@ -29,6 +29,8 @@
 
 ### The casks
 
+- `Str`, `Vec`, `Box`, `Rc` and `Arc` compare with what is in them, as `name == "a"`, `v == [1, 2]`
+  and `match &name { "a" => 1, _ => 2 }`. `same!(name, "a")` needs no `&*` any more.
 - The calls of the system are a cask of their own, [`os`](doc/cask/os.md), in place of
   `std::sys`. It is the only cask that calls C. `std::Error` is `os::Error`, and `env::exit` is
   `proc::exit`, `term::color` is `term::style`, and `Lock`, `Once` and `Channel` are in

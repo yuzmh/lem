@@ -30,14 +30,16 @@ impl Ordering {
     }
 }
 
-// `==` and `!=`.
+// `==` and `!=`. An impl can take another type, as `Str` does with a `&str`.
 #[op(eq)]
+#[open]
 pub trait Equal {
     fn equal(&self, other: &Self) -> bool;
 }
 
 // All of `<`, `<=`, `>`, `>=` and `<=>`, and `==` for types without `Equal`.
 #[op(cmp)]
+#[open]
 pub trait Order {
     fn order(&self, other: &Self) -> Ordering;
 }

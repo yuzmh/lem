@@ -19,9 +19,9 @@ fn variables() {
     #[unsafe(mem)]
     {
         env::set("LEM_TEST", "d\u{e9}j\u{e0} = \u{1f34b}").get();
-        same!(&*env::var("LEM_TEST").get(), "d\u{e9}j\u{e0} = \u{1f34b}");
+        same!(env::var("LEM_TEST").get(), "d\u{e9}j\u{e0} = \u{1f34b}");
         env::set("LEM_TEST", "").get();
-        same!(&*env::var("LEM_TEST").get(), "");
+        same!(env::var("LEM_TEST").get(), "");
         env::set("LEM_TEST", "2").get();
         same!(env::set("a=b", "c").error(), Some(Error::INVALID));
         same!(env::set("", "c").error(), Some(Error::INVALID));

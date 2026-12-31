@@ -11,13 +11,17 @@ fn grows() {
 
     s += " text";
     s.push('!');
-    assert!(*s == *"a text!" && s.len() == 7);
+    assert!(s == "a text!" && s.len() == 7);
 }
 ```
 
 A `&str` is a view of a text that exists; a `Str` owns its text. `*s` is the `str` in it, and every
 [function of texts](text.md) works on a `Str`: `find`, `rfind`, `split`, `trim`, `lines`, `cut`,
 `rcut`, `parse` and more. A text is UTF-8, and positions are bytes.
+
+A `Str` becomes a `&str` where one is wanted, as in `let x: &str = &s`, and it compares with one:
+`s == "a"`, `s < "b"` and `match &s { "a" => 1, _ => 2 }`. The text stands on the right. `&*s` is
+the `&str` where nothing tells what is wanted.
 
 ## Making one
 
@@ -34,8 +38,8 @@ A `&str` is a view of a text that exists; a `Str` owns its text. `*s` is the `st
 use alloc::{fmt, Str};
 
 fn main() {
-    println!(&*fmt!("n = ", 5, ", ", true));
-    println!(&*Str::join(&["a", "b", "c"], "/"));
+    println!(fmt!("n = ", 5, ", ", true));
+    println!(Str::join(&["a", "b", "c"], "/"));
 }
 ```
 
@@ -72,9 +76,9 @@ fn main() {
     let mut s = Str::from("Hello wörld");
 
     s.insert(5, ",");
-    println!(&*s.replace("l", "L"));
-    println!(&*s.upper());
-    println!(s.pop(), " ", &*s);
+    println!(s.replace("l", "L"));
+    println!(s.upper());
+    println!(s.pop(), " ", s);
 }
 ```
 

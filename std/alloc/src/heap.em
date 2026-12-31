@@ -2,18 +2,19 @@
 
 use core::ptr;
 
-// `Box`, `Rc`, `Vec` and `Str` compare, hash and show as what is in them.
-pub macro inside(t: Type) -> Items {
+// `Box`, `Rc`, `Vec` and `Str` compare, hash and show as the `of` in them. They also compare with
+// one, as `name == "a"` for a `Str`: a reference to the whole becomes one to what is in it.
+pub macro inside(t: Type, of: Type) -> Items {
     quote {
         impl Equal for $t {
-            fn equal(&self, other: &Self) -> bool {
-                **self == **other
+            fn equal(&self, other: &$of) -> bool {
+                **self == *other
             }
         }
 
         impl Order for $t {
-            fn order(&self, other: &Self) -> Ordering {
-                **self <=> **other
+            fn order(&self, other: &$of) -> Ordering {
+                **self <=> *other
             }
         }
 
