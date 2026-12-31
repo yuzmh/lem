@@ -514,48 +514,6 @@ arrangenamed (typeinfo_t *t, type_t number)
               "a packed struct cannot have fields that are dropped");
 }
 
-/* Look for references in T, whose types so far are in SEEN.  */
-static bool
-search (type_t t, nums_t *seen)
-{
-    const typeinfo_t *x = layout (t);
-
-    if (x->hasref || x->borrows || x->kind == t_dyn)
-        return x->hasref || x->borrows != 1;
-
-    for (uint32_t i = 0; i < seen->n; i++)
-        if (seen->at[i] == t)
-            return false;
-
-    push (seen, t);
-
-    if (x->kind == t_ptr || x->kind == t_array || x->kind == t_slice
-        || x->kind == t_refine)
-        return search (x->of, seen);
-
-    each (f, x->fields)
-        if (search (f, seen))
-            return true;
-
-    return false;
-}
-
-bool
-borrowing (type_t t)
-{
-    typeinfo_t *x = layout (t);
-
-    if (!x->borrows)
-    {
-        nums_t seen = { 0 };
-
-        x->borrows = search (t, &seen) ? 2 : 1;
-        vecdrop (&seen);
-    }
-
-    return x->borrows == 2;
-}
-
 /* Add T and all types that are in it to ALL, with ISFAR also those behind
    references.  */
 static void
@@ -575,6 +533,28 @@ collect (type_t t, bool isfar, nums_t *all)
 
     each (f, x->fields)
         collect (f, isfar, all);
+}
+
+bool
+borrowing (type_t t)
+{
+    typeinfo_t *x = layout (t);
+
+    if (!x->borrows)
+    {
+        nums_t all = { 0 };
+        bool is = false;
+
+        collect (t, false, &all);
+
+        for (uint32_t i = 0; i < all.n; i++)
+            is |= T (all.at[i])->hasref || T (all.at[i])->kind == t_dyn;
+
+        x->borrows = is ? 2 : 1;
+        vecdrop (&all);
+    }
+
+    return x->borrows == 2;
 }
 
 bool
