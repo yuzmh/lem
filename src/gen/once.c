@@ -36,6 +36,7 @@ static struct
 } o;
 
 static void visit (node_t n);
+static bool visitpart (node_t n, void *data);
 
 static void
 know (sym_t name, uint32_t mark, struct seen as)
@@ -328,50 +329,29 @@ parts (const tree_t *x)
                   textof (N (i)->a));
 }
 
-/* Bind the names of the pattern N, for values of the type AS.  */
-static void
-pattern (node_t n, struct seen as)
+/* Bind the names of the pattern N, for values of the type in DATA, or of one
+   that is not known.  This never ends a walk.  */
+static bool
+pattern (node_t n, void *data)
 {
-    if (!n)
-        return;
-
+    static const struct seen nothing;
+    const struct seen *as = data;
     const tree_t *x = N (n);
 
-    switch (x->kind)
-    {
-    case n_bind:
-        know (x->a, x->mark, as);
-        pattern (x->b, as);
-        break;
-
-    case n_part:
+    if (x->kind == n_bind)
+        know (x->a, x->mark, as ? *as : nothing);
+    else if (x->kind == n_part)
         path (x->a, (int)countof (x->b));
-        each (p, x->b)
-            pattern (p, (struct seen){ 0, 0 });
-        break;
-
-    case n_fields:
+    else if (x->kind == n_fields)
         parts (x);
 
-        each (f, x->b)
-            pattern (N (f)->b, (struct seen){ 0, 0 });
-        break;
+    if (x->kind == n_part || x->kind == n_fields)
+        each (p, x->b)
+            pattern (p, NULL);
+    else
+        anypart (n, pattern, x->kind == n_bind ? data : NULL);
 
-    case n_tuple:
-    case n_array:
-    case n_alt:
-        each (p, x->a)
-            pattern (p, (struct seen){ 0, 0 });
-        break;
-
-    case n_ref:
-        pattern (x->a, as);
-        break;
-
-    case n_with:
-        pattern (x->b, as);
-        break;
-    }
+    return false;
 }
 
 /* Let the names in N that mean nothing be variables, as a macro that gets them
@@ -426,7 +406,8 @@ visit (node_t n)
 {
     static const struct seen nothing;
 
-    if (!n)
+    /* Items are checked on their own.  */
+    if (!n || N (n)->kind >= n_fn)
         return;
 
     const tree_t *x = N (n);
@@ -436,26 +417,6 @@ visit (node_t n)
     {
     case n_name:
         path (n, -1);
-        break;
-
-    case n_un:
-    case n_ref:
-    case n_deref:
-    case n_try:
-    case n_break:
-    case n_return:
-    case n_yield:
-    case n_repeat:
-    case n_loop:
-        visit (x->a);
-        break;
-
-    case n_bin:
-    case n_set:
-    case n_index:
-    case n_range:
-        visit (x->a);
-        visit (x->b);
         break;
 
     case n_cast:
@@ -511,12 +472,6 @@ visit (node_t n)
             visit (N (i)->b);
         break;
 
-    case n_tuple:
-    case n_array:
-        each (a, x->a)
-            visit (a);
-        break;
-
     case n_block:
     {
         decl_t mod = o.env.mod;
@@ -541,7 +496,7 @@ visit (node_t n)
 
     case n_is:
         visit (x->b);
-        pattern (x->a, nothing);
+        pattern (x->a, NULL);
         break;
 
     case n_while:
@@ -552,7 +507,7 @@ visit (node_t n)
 
     case n_for:
         visit (x->b);
-        pattern (x->a, nothing);
+        pattern (x->a, NULL);
         visit (x->c);
         o.vars.n = outer;
         break;
@@ -567,7 +522,7 @@ visit (node_t n)
             if (N (a)->kind != n_arm)
                 continue;
 
-            pattern (N (a)->a, nothing);
+            pattern (N (a)->a, NULL);
             visit (N (a)->b);
             visit (N (a)->c);
             o.vars.n = before;
@@ -578,7 +533,7 @@ visit (node_t n)
         each (p, x->a)
         {
             type (N (p)->b);
-            pattern (N (p)->a, (struct seen){ N (p)->b, o.d });
+            pattern (N (p)->a, &(struct seen){ N (p)->b, o.d });
         }
 
         type (x->b);
@@ -604,10 +559,23 @@ visit (node_t n)
                          : x->c ? seenof (x->c)
                                 : nothing;
 
-        pattern (x->a, as);
+        pattern (x->a, &as);
         break;
     }
+
+    default:
+        anypart (n, visitpart, NULL);
     }
+}
+
+/* The same for a walk, which this never ends.  */
+static bool
+visitpart (node_t n, void *data)
+{
+    (void)data;
+    visit (n);
+
+    return false;
 }
 
 /* Check that all in BOUNDS are traits.  */
