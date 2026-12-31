@@ -1,12 +1,12 @@
 /* gen.h - What the files of this folder share.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_GEN_H
-#define LEM_GEN_H
+#ifndef MELO_GEN_H
+#define MELO_GEN_H
 
-#include "lem.h"
+#include "melo.h"
 
 /* An operand with its type.  Values without bytes have no operand.  */
 struct val
@@ -640,4 +640,4 @@ void passall (list_t args, list_t sign, uint32_t first, val_t *v);
 val_t indirect (opnd_t what, bool isobject, val_t *v, uint32_t count,
                 type_t result, uint32_t pos);
 
-#endif /* LEM_GEN_H */
+#endif /* MELO_GEN_H */

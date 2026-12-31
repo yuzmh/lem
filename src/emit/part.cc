@@ -1,6 +1,6 @@
 /* part.cc - The part of LLVM that makes code for the target.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    LLVM has a part for each kind of processor, and each part has functions that

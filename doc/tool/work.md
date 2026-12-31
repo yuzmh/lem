@@ -4,18 +4,18 @@ On this page: several casks in one folder that build together.
 
 ## Make one
 
-`lem new -w shop` makes a workspace, and `lem new` in its folder adds casks to it:
+`melo new -w shop` makes a workspace, and `melo new` in its folder adds casks to it:
 
 ```text
 shop/
-  cask.lem         the workspace
+  cask.melo         the workspace
   cask.lock        the commits for all casks
-  front/           a cask, with its cask.lem
+  front/           a cask, with its cask.melo
   lib/prices/      another one
   out/             programs and the cache of all casks
 ```
 
-The `cask.lem` of the workspace has the section `[work]`:
+The `cask.melo` of the workspace has the section `[work]`:
 
 ```ini
 [work]
@@ -32,7 +32,7 @@ json = https://example.org/json.git v1.2.0
 cpu = x86-64-v3
 ```
 
-`casks` lists folders. A pattern such as `lib/*` takes every folder that has a `cask.lem`. The file
+`casks` lists folders. A pattern such as `lib/*` takes every folder that has a `cask.melo`. The file
 may also have a `[cask]`, and is then a cask of the workspace itself.
 
 ## Shared settings
@@ -64,6 +64,6 @@ the same version.
 | `update -l`              | all casks                                     | this cask         |
 | `update prune clean`     | the whole workspace                           | the same          |
 
-`-k NAME` chooses one cask from anywhere: `lem run -k front`.
+`-k NAME` chooses one cask from anywhere: `melo run -k front`.
 
 Next: [Profiles](prof.md).

@@ -1,9 +1,9 @@
 /* err.c - Errors.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#include "lem.h"
+#include "melo.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -147,7 +147,7 @@ fail (uint32_t pos, const char *format, ...)
 void
 die (const char *format, ...)
 {
-    char text[8192] = "lem: ";
+    char text[8192] = "melo: ";
     size_t n = strlen (text);
     va_list args;
 

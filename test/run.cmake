@@ -1,11 +1,11 @@
 # run.cmake - Runs one test in an empty folder.
 #
-# Part of the LEM project, under the MIT License.
+# Part of the Melo project, under the MIT License.
 # SPDX-License-Identifier: MIT
 #
-#   cmake -DLEM=<lem> -DWORK=<folder> -DKIND=<kind> -DFILE=<path> -P run.cmake
+#   cmake -DMELO=<melo> -DWORK=<folder> -DKIND=<kind> -DFILE=<path> -P run.cmake
 #
-# EMULATOR runs `lem` if it is built for another system, and PYTHON is for the
+# EMULATOR runs `melo` if it is built for another system, and PYTHON is for the
 # tests that need it.
 #
 # KIND is one of:
@@ -28,7 +28,7 @@ else()
   set(NOTHING /dev/null)
 endif()
 
-# What `lem` calls its flags and the folders that it writes.
+# What `melo` calls its flags and the folders that it writes.
 set(MAX -o max)
 set(OUT out)
 set(KEPT ${OUT}/.cache)
@@ -44,16 +44,16 @@ file(MAKE_DIRECTORY "${WORK}")
 string(REGEX REPLACE "^/" "" URL "${WORK}")
 set(URL "file:///${URL}")
 
-# lem(<folder> <status> <args>...) runs lem in <folder> of WORK. It has to end
+# melo(<folder> <status> <args>...) runs melo in <folder> of WORK. It has to end
 # with <status>, and what it writes is in `out`.
-function(lem folder status)
-  execute_process(COMMAND ${EMULATOR} "${LEM}" ${ARGN}
+function(melo folder status)
+  execute_process(COMMAND ${EMULATOR} "${MELO}" ${ARGN}
                   WORKING_DIRECTORY "${WORK}/${folder}" INPUT_FILE ${NOTHING}
                   RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE out
                   TIMEOUT 100)
 
   if(NOT code STREQUAL status)
-    message(FATAL_ERROR "lem ${ARGN}: ${code}, not ${status}\n${out}")
+    message(FATAL_ERROR "melo ${ARGN}: ${code}, not ${status}\n${out}")
   endif()
 
   set(out "${out}" PARENT_SCOPE)
@@ -80,7 +80,7 @@ endfunction()
 # In FILE, a comment `//! text` stands behind each line with an error, and the
 # error has this text. There must be no other errors.
 function(bad)
-  execute_process(COMMAND ${EMULATOR} "${LEM}" check "${FILE}"
+  execute_process(COMMAND ${EMULATOR} "${MELO}" check "${FILE}"
                   WORKING_DIRECTORY "${WORK}"
                   RESULT_VARIABLE code ERROR_VARIABLE errors TIMEOUT 100)
   file(READ "${FILE}" source)
@@ -152,7 +152,7 @@ function(doc)
     string(FIND "${page}" "```" end)
     string(SUBSTRING "${page}" 0 ${end} code)
     math(EXPR number "${number} + 1")
-    file(WRITE "${WORK}/${number}/example${number}.em" "${code}")
+    file(WRITE "${WORK}/${number}/example${number}.me" "${code}")
 
     if(code MATCHES "#\\[test")
       set(how test)
@@ -162,39 +162,39 @@ function(doc)
       set(how run)
     endif()
 
-    lem(${number} 0 ${how} example${number}.em)
+    melo(${number} 0 ${how} example${number}.me)
   endwhile()
 endfunction()
 
-# Copies the folder FILE to WORK, without what `lem` wrote there.
+# Copies the folder FILE to WORK, without what `melo` wrote there.
 function(copy)
   file(COPY "${FILE}/" DESTINATION "${WORK}"
        PATTERN ${OUT} EXCLUDE)
 endfunction()
 
 if(KIND STREQUAL "run")
-  lem(. 0 test "${FILE}")
+  melo(. 0 test "${FILE}")
 elseif(KIND STREQUAL "check")
-  lem(. 0 check "${FILE}")
+  melo(. 0 check "${FILE}")
 elseif(KIND STREQUAL "max")
-  lem(. 0 test "${FILE}" ${MAX})
+  melo(. 0 test "${FILE}" ${MAX})
 elseif(KIND STREQUAL "bad")
   bad()
 elseif(KIND STREQUAL "doc")
   doc()
 elseif(KIND STREQUAL "std")
   copy()
-  lem(. 0 check -w)
-  lem(. 0 test)
-  lem(. 0 test ${MAX})
+  melo(. 0 check -w)
+  melo(. 0 test)
+  melo(. 0 test ${MAX})
 elseif(KIND STREQUAL "proof")
-  file(GLOB programs "${FILE}/*.em")
-  # This one is only right with `lem test`.
-  list(FILTER programs EXCLUDE REGEX "/when.em$")
+  file(GLOB programs "${FILE}/*.me")
+  # This one is only right with `melo test`.
+  list(FILTER programs EXCLUDE REGEX "/when.me$")
 
   foreach(program ${programs})
     get_filename_component(name "${program}" NAME_WE)
-    lem(. 0 check -p "${name}.txt" "${program}")
+    melo(. 0 check -p "${name}.txt" "${program}")
   endforeach()
 
   file(GLOB texts "${WORK}/*.txt")

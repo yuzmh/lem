@@ -1,10 +1,10 @@
 /* build.h - Options, the cache, units and the linker.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_BUILD_H
-#define LEM_BUILD_H
+#ifndef MELO_BUILD_H
+#define MELO_BUILD_H
 
 #include "mir/mir.h"
 
@@ -93,22 +93,22 @@ void removeothers (const char *folder, const map_t *kept);
    bytes.  All of it can be made again.  CACHEOPEN sets the folder.  */
 void cacheopen (const char *folder);
 
-/* The folder for what lem knows of earlier builds.  */
+/* The folder for what melo knows of earlier builds.  */
 extern const char *statedir;
 
 /* Return the bytes for KEY and their SIZE, or NULL.  A damaged file is none. If
    PATH is not NULL, it gets the path.  */
-char *cacheload (lemkey_t key, const char *kind, size_t *size, char **path);
+char *cacheload (melokey_t key, const char *kind, size_t *size, char **path);
 
 /* Return the path for KEY, or NULL.  */
-char *cachefind (lemkey_t key, const char *kind);
+char *cachefind (melokey_t key, const char *kind);
 
 /* Write the file for KEY and return its path, or NULL if that fails.  */
-char *cachesave (lemkey_t key, const char *kind, const void *bytes,
+char *cachesave (melokey_t key, const char *kind, const void *bytes,
                  size_t size);
 
 /* Return what says which compiler this is, with the libraries it uses.  */
-lemkey_t toolkey (void);
+melokey_t toolkey (void);
 
 /* Remove what nobody has needed for long, and the oldest if it is too much.  */
 void cacheclean (void);
@@ -121,7 +121,7 @@ void cacheprune (void);
 char *statepath (const char *path, bool isread);
 
 /* The version of the compiler and the options, for all keys.  */
-extern lemkey_t stamp;
+extern melokey_t stamp;
 
 /* The folder of the standard casks, or NULL if the program needs none.  */
 extern const char *stdplace;
@@ -195,4 +195,4 @@ typedef bool (*pack_t) (const char *path, const char *const *paths, size_t n);
 }
 #endif
 
-#endif /* LEM_BUILD_H */
+#endif /* MELO_BUILD_H */

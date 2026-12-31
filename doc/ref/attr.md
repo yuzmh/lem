@@ -106,12 +106,12 @@ fn hints() {
 
 ## Linking
 
-| Attribute      | On                  | Meaning                                                                  |
-| -------------- | ------------------- | ------------------------------------------------------------------------ |
-| `expose`       | functions, `static` | others can call it, by its own name; see [C](../tour/ffi.md#c-calls-lem) |
-| `name("x")`    | functions, `static` | its name for the linker                                                  |
-| `section("x")` | functions, `static` | the section it is in, on macOS with its segment: `"__TEXT,__x"`          |
-| `weak`         | functions, `static` | another one with the same name replaces it                               |
+| Attribute      | On                  | Meaning                                                                   |
+| -------------- | ------------------- | ------------------------------------------------------------------------- |
+| `expose`       | functions, `static` | others can call it, by its own name; see [C](../tour/ffi.md#c-calls-melo) |
+| `name("x")`    | functions, `static` | its name for the linker                                                   |
+| `section("x")` | functions, `static` | the section it is in, on macOS with its segment: `"__TEXT,__x"`           |
+| `weak`         | functions, `static` | another one with the same name replaces it                                |
 
 ## Messages
 
@@ -120,14 +120,14 @@ fn hints() {
 | `deprecated("text")` | items     | using it is a warning with this text |
 | `allow(unused)`      | any scope | no warnings about what nobody uses   |
 
-`lem -w` makes errors of all warnings.
+`melo -w` makes errors of all warnings.
 
 ## target
 
 A build is for one processor, which `-a` or [`cpu`](machine.md) names. `target` allows more
 instructions for one function:
 
-```lem
+```melo
 #[target(avx2)]
 fn fast(a: &[f32]) -> f32 { ... }
 ```

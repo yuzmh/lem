@@ -1,17 +1,17 @@
-"""lem.py - Teaches MkDocs the colors of LEM.
+"""melo.py - Teaches MkDocs the colors of Melo.
 
-Part of the LEM project, under the MIT License.
+Part of the Melo project, under the MIT License.
 SPDX-License-Identifier: MIT
 
 Blocks marked `rust` get them, which is what GitHub knows and the tests compile,
-and those marked `lem`, which nobody compiles."""
+and those marked `melo`, which nobody compiles."""
 
 from pygments.lexer import RegexLexer, bygroups, include, words
 from pygments.lexers._mapping import LEXERS
 from pygments.token import (Comment, Keyword, Name, Number, Operator,
                             Punctuation, String, Whitespace)
 
-__all__ = ["LemLexer"]
+__all__ = ["MeloLexer"]
 
 KEYWORDS = """as break const continue dyn else enum extern fn for if impl in let
     loop macro match mod mut pub quote return static struct trait type use where
@@ -21,10 +21,10 @@ NATIVE = """bool u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize f16 f32 f64
     f128 str never""".split()
 
 
-class LemLexer(RegexLexer):
-    name = "LEM"
-    aliases = ["lem", "rust"]
-    filenames = ["*.em"]
+class MeloLexer(RegexLexer):
+    name = "Melo"
+    aliases = ["melo", "rust"]
+    filenames = ["*.me"]
 
     tokens = {
         "root": [
@@ -100,7 +100,7 @@ class LemLexer(RegexLexer):
 def on_config(config):
     """Put the lexer where Pygments looks for them. MkDocs calls this."""
     LEXERS.pop("RustLexer", None)
-    LEXERS["LemLexer"] = (__name__, LemLexer.name, tuple(LemLexer.aliases),
-                          tuple(LemLexer.filenames), ())
+    LEXERS["MeloLexer"] = (__name__, MeloLexer.name, tuple(MeloLexer.aliases),
+                          tuple(MeloLexer.filenames), ())
 
     return config

@@ -1,6 +1,6 @@
 /* quote.c - Runs macros, and what they do with trees.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "mir/run.h"

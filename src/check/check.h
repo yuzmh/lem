@@ -1,10 +1,10 @@
 /* check.h - Moves, borrows, proofs and effects.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_CHECK_H
-#define LEM_CHECK_H
+#ifndef MELO_CHECK_H
+#define MELO_CHECK_H
 
 #include "mir/mir.h"
 
@@ -52,4 +52,4 @@ void effects (void);
 }
 #endif
 
-#endif /* LEM_CHECK_H */
+#endif /* MELO_CHECK_H */

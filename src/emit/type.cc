@@ -1,6 +1,6 @@
 /* type.cc - Types and memory.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "emit/emit.h"

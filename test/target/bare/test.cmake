@@ -1,8 +1,8 @@
 # What the command line says of the processor and the program.
 
-# Compiles main.em to text, which has to have WANT.
+# Compiles main.me to text, which has to have WANT.
 function(text want)
-  lem(. 0 build -b asm ${MAX} -p main.s ${ARGN} main.em)
+  melo(. 0 build -b asm ${MAX} -p main.s ${ARGN} main.me)
   file(READ "${WORK}/main.s" out)
   expect("${want}")
 endfunction()
@@ -15,8 +15,8 @@ text("$42, %eax" -x linux/x86_64 -s with=sse4.2)
 text("muldf3" -x linux/x86_64 -s float=soft)
 
 # A kernel, at the place that a script says.
-lem(. 0 build -x none/x86_64 -s code=kernel -s reloc=static -s script=kernel.ld -s entry=thrice
-    -p kernel main.em)
+melo(. 0 build -x none/x86_64 -s code=kernel -s reloc=static -s script=kernel.ld -s entry=thrice
+    -p kernel main.me)
 file(READ "${WORK}/kernel" head LIMIT 32 HEX)
 
 if(NOT head MATCHES "[0-9a-f][0-9a-f]00200000000000$")
@@ -24,22 +24,22 @@ if(NOT head MATCHES "[0-9a-f][0-9a-f]00200000000000$")
 endif()
 
 # Results of other targets have a folder of their own.
-lem(. 0 build -b obj ${MAX} -x none/x86_64 main.em)
+melo(. 0 build -b obj ${MAX} -x none/x86_64 main.me)
 
 if(NOT EXISTS "${WORK}/${OUT}/max/none-x86_64/main.o")
   message(FATAL_ERROR "there is no object file")
 endif()
 
-lem(. 1 build -x linux/x86_64 -a nothing main.em)
+melo(. 1 build -x linux/x86_64 -a nothing main.me)
 expect("there is no processor `nothing` for x86_64" "-x linux/x86_64")
-lem(. 1 build -x linux/x86_64 -i nothing main.em)
+melo(. 1 build -x linux/x86_64 -i nothing main.me)
 expect("there is no feature `nothing` for x86_64")
-lem(. 1 build -s code=far main.em)
+melo(. 1 build -s code=far main.me)
 expect("`code` is one of: tiny small kernel medium large")
-lem(. 1 build -x x86_64-linux-gnu main.em)
+melo(. 1 build -x x86_64-linux-gnu main.me)
 expect("there is no target `x86_64-linux-gnu`" "os/arch-abi")
 
-lem(. 0 build -x none/thumb -a list)
+melo(. 0 build -x none/thumb -a list)
 expect("cortex-m4")
-lem(. 0 build -x linux/x86_64 -i list -a x86-64-v3)
+melo(. 0 build -x linux/x86_64 -i list -a x86-64-v3)
 expect("avx2                             * ")

@@ -1,4 +1,4 @@
-# cask.lem
+# cask.melo
 
 How the file is written is on the page of [casks](../tool/cask.md). These are all sections and keys.
 An unknown one is an error.

@@ -2,8 +2,8 @@
 
 # Compiles FILE to text, which has WANT, and does not have it without a setting.
 function(changes file want)
-  lem(. 0 build -b asm ${MAX} -x linux/x86_64 -p plain.s ${file})
-  lem(. 0 build -b asm ${MAX} -x linux/x86_64 -p main.s ${ARGN} ${file})
+  melo(. 0 build -b asm ${MAX} -x linux/x86_64 -p plain.s ${file})
+  melo(. 0 build -b asm ${MAX} -x linux/x86_64 -p main.s ${ARGN} ${file})
   file(READ "${WORK}/plain.s" plain)
   file(READ "${WORK}/main.s" out)
   expect("${want}")
@@ -13,16 +13,16 @@ function(changes file want)
   endif()
 endfunction()
 
-changes(main.em "endbr64" -s guard=branch)
-changes(main.em "%rsp, %rbp" -s frame=all)
-changes(main.em "cfi_def_cfa" -s unwind=async)
-changes(main.em "__stack_chk_fail" -s canary=all)
-changes(main.em "p2align\t6" -s align=64)
-changes(sum.em "ymm" -a x86-64-v3 -s vector=256)
-changes(sum.em "zmm" -a x86-64-v4 -s vector=512)
+changes(main.me "endbr64" -s guard=branch)
+changes(main.me "%rsp, %rbp" -s frame=all)
+changes(main.me "cfi_def_cfa" -s unwind=async)
+changes(main.me "__stack_chk_fail" -s canary=all)
+changes(main.me "p2align\t6" -s align=64)
+changes(sum.me "ymm" -a x86-64-v3 -s vector=256)
+changes(sum.me "zmm" -a x86-64-v4 -s vector=512)
 
 # Without vectors, each number is added alone.
-lem(. 0 build -b asm ${MAX} -x linux/x86_64 -p main.s -s vector=none sum.em)
+melo(. 0 build -b asm ${MAX} -x linux/x86_64 -p main.s -s vector=none sum.me)
 file(READ "${WORK}/main.s" out)
 
 if(out MATCHES "xmm")
@@ -34,7 +34,7 @@ if(out MATCHES "main:")
   message(FATAL_ERROR "there is a function `main`:\n${out}")
 endif()
 
-lem(. 0 build -b asm ${MAX} -x linux/aarch64 -p main.s -s guard=full main.em)
+melo(. 0 build -b asm ${MAX} -x linux/aarch64 -p main.s -s guard=full main.me)
 file(READ "${WORK}/main.s" out)
 expect("hint\t#25" "hint\t#34")
 
@@ -49,16 +49,16 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 foreach(flag IN LISTS flags)
-  lem(. 0 run ${MAX} -s ${flag} main.em)
+  melo(. 0 run ${MAX} -s ${flag} main.me)
   expect("88")
 endforeach()
 
-lem(. 0 run -l full -s vector=none -s llvm=-unroll-count=2 main.em)
+melo(. 0 run -l full -s vector=none -s llvm=-unroll-count=2 main.me)
 expect("88")
 
 # Mistakes.
 function(refused want)
-  lem(. 1 build ${MAX} ${ARGN} main.em)
+  melo(. 1 build ${MAX} ${ARGN} main.me)
   expect("${want}")
 endfunction()
 
@@ -68,5 +68,5 @@ refused("have another size" -b obj -x linux/x86_64 -s triple=x86_64-pc-linux-gnu
 refused("does not know these options" -s llvm=-nonsense)
 refused("unknown argument" -s args=--nonsense)
 refused("`icf` is one of: none safe all" -s icf=some)
-lem(. 1 build ${MAX} -x none/wasm32 -b dyn -s rpath=/opt sum.em)
+melo(. 1 build ${MAX} -x none/wasm32 -b dyn -s rpath=/opt sum.me)
 expect("no setting `rpath`")

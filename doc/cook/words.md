@@ -8,7 +8,7 @@ first. It shows how to read input, which `std` does not do yet.
 A [`Map`](../cask/maps.md) has a number for each word. A `Str` owns its text, so a `Str` is made
 only for a new word; `get_mut` finds an old one by the `&str` that `words` gives.
 
-```lem
+```melo
 fn count(all: &mut Map<Str, u32>, text: &str) {
     for w in text.words() {
         if let Some(n) = all.get_mut(w) {
@@ -26,7 +26,7 @@ fn count(all: &mut Map<Str, u32>, text: &str) {
 `read` is a function of C that fills a buffer and returns how many bytes it put there, or 0 at the
 end. Calling it needs `#[unsafe(ffi)]`; see [Calling C](../tour/ffi.md).
 
-```lem
+```melo
 extern "C" {
     fn read(file: i32, to: *mut u8, size: usize) -> isize;
 }
@@ -119,5 +119,5 @@ fn counts() {
 the map, so the map lives as long as the list.
 
 ```sh
-lem run words.em < notes.txt
+melo run words.me < notes.txt
 ```

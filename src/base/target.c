@@ -1,6 +1,6 @@
 /* target.c - The processors and systems that programs can be for.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    A name is the system, the processor, and how functions call one another
@@ -11,7 +11,7 @@
    All that depends on a target is in the tables of this file, or asks for the
    members of `target`.  */
 
-#include "lem.h"
+#include "melo.h"
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -29,7 +29,7 @@ enum
     a_coff = 16  /* And this one for those with the files of Windows.  */
 };
 
-/* The names of LEM and of LLVM, the part of LLVM that knows it, the usual
+/* The names of Melo and of LLVM, the part of LLVM that knows it, the usual
    processor with its features, its ABI for LLVM, its number in ELF, the bytes
    of an address, those of an atomic, and what else it has.  The first line of a
    name that suits the system counts.  */
@@ -554,7 +554,7 @@ settarget (const char *name)
         .isbare = x->has & s_bare,
     };
 
-    target.ishost = !strcmp (target.name, LEM_HOST);
+    target.ishost = !strcmp (target.name, MELO_HOST);
 }
 
 void
@@ -577,7 +577,8 @@ printtargets (void)
 
                 if (abiof (x, a, abi, n))
                     printf ("%s%s\n", name,
-                            strcmp (name, LEM_HOST) ? "" : "  (this computer)");
+                            strcmp (name, MELO_HOST) ? ""
+                                                     : "  (this computer)");
 
                 abi += n;
 

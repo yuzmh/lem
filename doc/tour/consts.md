@@ -85,7 +85,7 @@ It cannot go through a pointer, call C, use assembly, or touch a `static` that c
 
 What would end the program is an error, at the place where it happened.
 
-```lem
+```melo
 const fn add(a: u8, b: u8) -> u8 {
     a + b // error: this overflows while the program is compiled
 }
@@ -100,7 +100,7 @@ fn main() {}
 A computation may take 50 million steps, 64 MB of memory and 1000 calls inside each other. The
 limits are counted, not timed, so every computer gives the same result.
 
-```lem
+```melo
 const fn spin() -> u32 {
     let mut n = 0u32;
 

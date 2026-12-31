@@ -10,9 +10,9 @@ use json::Json;
 
 #[test]
 fn reading() {
-    let x = Json::read("{\"name\": \"lem\", \"sizes\": [1, 2.5]}").get();
+    let x = Json::read("{\"name\": \"melo\", \"sizes\": [1, 2.5]}").get();
 
-    same!(x.get("name").get().text(), Some("lem"));
+    same!(x.get("name").get().text(), Some("melo"));
     same!(x.get("sizes").get().at(1).get().number(), Some(2.5));
     same!(Json::read("[1,]").error().get().at, 3);
 }

@@ -1,13 +1,13 @@
 /* word.h - The names that mean something to the compiler.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    They are the first ones, so each has a number that C knows, and to compare
    two names compares two numbers.  */
 
-#ifndef LEM_WORD_H
-#define LEM_WORD_H
+#ifndef MELO_WORD_H
+#define MELO_WORD_H
 
 /* clang-format off */
 #define words(x)                                                               \
@@ -38,9 +38,9 @@
     x (_) x (always) x (any) x (assert) x (C) x (c) x (clobber) x (each)       \
     x (end) x (error) x (given) x (ident) x (in) x (inout) x (int) x (list)    \
     x (main) x (memory) x (never) x (new) x (number) x (out) x (quote)         \
-    x (result) x (scalar) x (gen) x (send) x (Self) x (self) x (start) x (unused)       \
-    x (usize) x (value) x (when) x (range)                                     \
-    /* The keys of cask.lem, and what `when` can ask for.  */                  \
+    x (result) x (scalar) x (gen) x (send) x (Self) x (self) x (start)         \
+    x (unused) x (usize) x (value) x (when) x (range)                          \
+    /* The keys of cask.melo, and what `when` can ask for.  */                 \
     x (cask) x (casks) x (work) x (build) x (feat) x (dep) x (profile)         \
     x (version) x (link) x (debug) x (lto) x (root) x (run) x (script) x (std) \
     x (core) x (none) x (os) x (arch) x (abi) x (word) x (cpu) x (unix)        \
@@ -55,4 +55,4 @@ enum word
 #undef oneword
 };
 
-#endif /* LEM_WORD_H */
+#endif /* MELO_WORD_H */

@@ -31,9 +31,9 @@ use std::env;
 #[test]
 fn variables() {
     #[unsafe(mem)]
-    env::set("LEM_COLOR", "green").get();
-    same!(env::var("LEM_COLOR").map(|x| &*x == "green"), Some(true));
-    assert!(env::var("LEM_NOT_THERE").none());
+    env::set("MELO_COLOR", "green").get();
+    same!(env::var("MELO_COLOR").map(|x| &*x == "green"), Some(true));
+    assert!(env::var("MELO_NOT_THERE").none());
 }
 ```
 

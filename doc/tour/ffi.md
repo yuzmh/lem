@@ -1,8 +1,8 @@
 # Calling C
 
-On this page: calling functions of C, giving C functions of LEM, and libraries.
+On this page: calling functions of C, giving C functions of Melo, and libraries.
 
-## LEM calls C
+## Melo calls C
 
 `extern "C"` declares functions of C. A call needs `#[unsafe(ffi)]`.
 
@@ -20,15 +20,15 @@ fn length() {
 }
 ```
 
-A text of LEM has no zero at the end, so put `\0` into it, and convert it to a pointer.
+A text of Melo has no zero at the end, so put `\0` into it, and convert it to a pointer.
 
 The compiler believes the declaration. A wrong type is a mistake that nobody finds. `...` at the
 end of the parameters is for functions like `printf`, and `#[name("x")]` calls the function `x`
-while LEM calls it by another name.
+while Melo calls it by another name.
 
 ## Types
 
-| LEM                          | C                                              |
+| Melo                         | C                                              |
 | ---------------------------- | ---------------------------------------------- |
 | `i8` to `i64`, `u8` to `u64` | `int8_t` to `int64_t`, `uint8_t` to `uint64_t` |
 | `i32`                        | `int`                                          |
@@ -112,7 +112,7 @@ fn has_environment() {
 
 ## Memory of C
 
-What C returns has no owner in LEM. Put it into a struct with [`Drop`](drop.md), and let only its
+What C returns has no owner in Melo. Put it into a struct with [`Drop`](drop.md), and let only its
 functions touch the pointer. Most programs need not do this: [`alloc`](../cask/index.md) has lists
 and texts.
 
@@ -148,34 +148,34 @@ fn main() {
 ## Libraries
 
 The program is linked with the library for C, if its [target](../tool/target.md) has one. Name
-others in `cask.lem`; `link = z m` is `-lz -lm`.
+others in `cask.melo`; `link = z m` is `-lz -lm`.
 
 ```ini
 [build]
 link = z m
 ```
 
-## C calls LEM
+## C calls Melo
 
 `#[expose]` keeps the name of a function so that C can call it. It cannot have parameters in `<>`.
 
 ```rust
 #[expose]
-fn lem_add(a: i32, b: i32) -> i32 {
+fn melo_add(a: i32, b: i32) -> i32 {
     a +% b
 }
 
 #[test]
 fn exposed() {
-    assert!(lem_add(2, 3) == 5);
+    assert!(melo_add(2, 3) == 5);
 }
 ```
 
 ```sh
-lem build -b lib        # an archive; -b dyn is a shared library, -b obj an object file
+melo build -b lib        # an archive; -b dyn is a shared library, -b obj an object file
 ```
 
-In C, declare `int32_t lem_add (int32_t a, int32_t b);`. A panic in it ends the whole program, so
+In C, declare `int32_t melo_add (int32_t a, int32_t b);`. A panic in it ends the whole program, so
 [`#[no_panic]`](proofs.md) is a good idea.
 
 `"C"` is the only language here. Others that speak C, such as Rust or Zig, can be called the same

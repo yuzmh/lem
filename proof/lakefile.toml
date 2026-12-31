@@ -1,8 +1,8 @@
 name = "proof"
-defaultTargets = ["Lem", "audit"]
+defaultTargets = ["Melo", "audit"]
 
 [[lean_lib]]
-name = "Lem"
+name = "Melo"
 
 [[lean_exe]]
 name = "audit"

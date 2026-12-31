@@ -1,6 +1,6 @@
 /* learn.c - Types that only a later use tells.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.
 
    `Vec::new ()` or `|x| x + 1` may say too little for a type.  Then the body of

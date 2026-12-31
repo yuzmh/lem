@@ -9,7 +9,7 @@ pub fn unused<F: fn(&str) -> Result<(), Error>>(make: F) -> Result<Str, Error> {
     for i in 0..100 {
         let dir = file::temp_dir();
         let sep = if dir.ends(file::SEP) || dir.ends("/") { "" } else { file::SEP };
-        let path = fmt!(dir, sep, "lem-", n);
+        let path = fmt!(dir, sep, "melo-", n);
 
         match make(&path) {
             Ok(_) => return Ok(path),

@@ -1,6 +1,6 @@
 /* total.c - Sums in loops that never get too large.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    A loop over a slice has no more turns than the slice has elements, and those

@@ -1,11 +1,11 @@
 /* lex.re - Tokens, with re2c.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    Each text has a zero behind it, so no rule has to ask for the end.  */
 
-#include "lem.h"
+#include "melo.h"
 #include <string.h>
 
 __typeof__ (ints) ints;

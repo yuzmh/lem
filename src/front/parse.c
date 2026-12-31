@@ -1,6 +1,6 @@
 /* parse.c - Items, and what the parts of the parser share.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    The parser never needs more than two tokens.  The first error ends the file,
@@ -42,7 +42,7 @@ void
 missing (const char *want)
 {
     if (p.now.kind == k_bad)
-        fail (p.now.pos, "this is not a token of LEM");
+        fail (p.now.pos, "this is not a token of Melo");
 
     fail (p.now.pos, "expected %s before %s", want, tokentext (p.now));
 }

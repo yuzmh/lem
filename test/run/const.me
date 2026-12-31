@@ -12,7 +12,7 @@ const fn power(base: u64, n: u32) -> u64 {
 
 const BIG: u64 = power(3, 20);
 const TABLE: [u8; 4] = squares();
-const NAME: &str = "lem";
+const NAME: &str = "melo";
 static PRIMES: [u32; 5] = [2, 3, 5, 7, 11];
 
 const fn squares() -> [u8; 4] {
@@ -29,7 +29,7 @@ const fn squares() -> [u8; 4] {
 fn constants() {
     assert!(BIG == 3486784401);
     assert!(TABLE[3] == 9);
-    assert!(NAME.len() == 3);
+    assert!(NAME.len() == 4);
     assert!(PRIMES[4] == 11);
 
     let a = [0u8; power(2, 5) as usize];

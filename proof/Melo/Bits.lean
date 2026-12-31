@@ -1,13 +1,13 @@
 /- Bits.lean - Facts on the sets of the checker.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT -/
 
-import Lem.Check
+import Melo.Check
 
 /-! What the sets of the checker mean. -/
 
-namespace Lem
+namespace Melo
 
 theorem bit_one (a x : Nat) : (1 <<< a).testBit x = decide (a = x) := by
   rw [Nat.one_shiftLeft, Nat.testBit_two_pow]
@@ -99,4 +99,4 @@ theorem lives_bit {cs : Array Claim} {next : List Nat} {i x : Nat} {c : Claim} (
   rw [fold_or, Bool.or_eq_true, List.any_eq_true]
   exact .inr ⟨i, h, by simp [liveAt, hc, m]⟩
 
-end Lem
+end Melo

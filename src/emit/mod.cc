@@ -1,6 +1,6 @@
 /* mod.cc - Whole units, from MIR to an object file.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "llvm/Bitcode/BitcodeWriterPass.h"
@@ -530,7 +530,7 @@ addtexts (Module &m, const texts_t *t)
 }
 
 extern "C" void
-lem_texts (const texts_t *t, char **out, size_t *size)
+melo_texts (const texts_t *t, char **out, size_t *size)
 {
     LLVMContext c;
     Module m ("texts", c);
@@ -545,10 +545,10 @@ lem_texts (const texts_t *t, char **out, size_t *size)
 }
 
 extern "C" void
-lem_emit (const unit_t *u, char **out, size_t *size)
+melo_emit (const unit_t *u, char **out, size_t *size)
 {
     LLVMContext c;
-    Module m ("lem", c);
+    Module m ("melo", c);
     auto tm = newmachine ();
     bool istext = options.output == out_asm || options.output == out_llvm;
 

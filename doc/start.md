@@ -1,44 +1,44 @@
 # First program
 
 On this page you make a program, run it, change it, and test it. It needs an
-[installed](install.md) `lem`.
+[installed](install.md) `melo`.
 
 ## Make a cask
 
-A _cask_ is a folder with a program or a library in it. `lem new` makes one:
+A _cask_ is a folder with a program or a library in it. `melo new` makes one:
 
 ```sh
-lem new hello
+melo new hello
 cd hello
 ```
 
-The folder has a file `cask.lem` with the name of the cask, and the program in `src/main.em`. The
+The folder has a file `cask.melo` with the name of the cask, and the program in `src/main.me`. The
 other files are a first test and a first measurement:
 
 ```text
 hello/
-  cask.lem
-  src/main.em
-  test/all.em
-  bench/all.em
+  cask.melo
+  src/main.me
+  test/all.me
+  bench/all.me
   .gitignore
 ```
 
 ## Run it
 
-`src/main.em` holds this:
+`src/main.me` holds this:
 
 ```rust
 fn main() {
-    println!("Hello from LEM");
+    println!("Hello from Melo");
 }
 ```
 
 ```sh
-lem run
+melo run
 ```
 
-`lem run` compiles the program and starts it. A program begins at the function `main`. `println!`
+`melo run` compiles the program and starts it. A program begins at the function `main`. `println!`
 writes its arguments and ends the line. The `!` says that it is a _macro_, which may take any number
 of arguments.
 
@@ -65,7 +65,7 @@ last value of the body is the result.
 Put a `;` behind `width * height`, and run again:
 
 ```text
-src/main.em:2:11: error: expected `u32`, but the `;` behind this drops it
+src/main.me:2:11: error: expected `u32`, but the `;` behind this drops it
 ```
 
 With the `;`, the value is thrown away, and the body has no result.
@@ -87,7 +87,7 @@ fn small_areas() {
 ```
 
 ```sh
-lem test
+melo test
 ```
 
 ```text
@@ -97,18 +97,18 @@ ok     test/all::works
 ```
 
 `assert!` ends the program if its condition is false, and the test fails then. `test/all::works` is
-the test that `lem new` wrote.
+the test that `melo new` wrote.
 
 ## Build it
 
 ```sh
-lem build
+melo build
 ./out/max/hello
 ```
 
-`lem build` makes a program that is optimized for speed. `lem run` and `lem test` skip the
+`melo build` makes a program that is optimized for speed. `melo run` and `melo test` skip the
 optimizer, so that they are quick. [Profiles](tool/prof.md) says more.
 
-A small program also works without a cask. Save it as `hello.em` and type `lem run hello.em`.
+A small program also works without a cask. Save it as `hello.me` and type `melo run hello.me`.
 
 Next: [the tour](tour/index.md), which goes through the language one idea at a time.

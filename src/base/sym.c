@@ -1,10 +1,10 @@
 /* sym.c - Short names for the linker.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   A symbol is `_L`, then `_` and a letter if it is no function, and then the
-   name in LEM in two steps:
+   A symbol is `_M`, then `_` and a letter if it is no function, and then the
+   name in Melo in two steps:
 
    1. Each part of the name gets a letter: `u32` is `m`, `&mut ` is `Q`, and any
       word its length and itself.  Nothing stands for `::` between two words,
@@ -213,7 +213,7 @@ mangled (char kind, const char *name)
     }
 
     push (&starts, all.n);
-    addbytes (&to, "_L_", kind ? 3 : 2);
+    addbytes (&to, "_M_", kind ? 3 : 2);
 
     if (kind)
         push (&to, kind);
@@ -403,7 +403,7 @@ demangled (const char *symbol)
     const char *at = symbol + 2;
     char kind = 0;
 
-    if (strncmp (symbol, "_L", 2))
+    if (strncmp (symbol, "_M", 2))
         return NULL;
 
     if (*at == '_' && at[1])
@@ -462,7 +462,7 @@ done:
     const char *of = kind == 's'   ? "static "
                      : kind == 't' ? "table of "
                      : kind == 'p' ? "places of "
-                     : kind == 'x' ? "lem "
+                     : kind == 'x' ? "melo "
                                    : NULL;
 
     return !text || !kind ? text : of ? print ("%s%s", of, text) : NULL;

@@ -1,6 +1,6 @@
 # Decisions
 
-Why LEM is as it is, with the measurements behind it. All numbers are from a Ryzen 5 5500 with 12
+Why Melo is as it is, with the measurements behind it. All numbers are from a Ryzen 5 5500 with 12
 threads, Linux, and LLVM 23.1.7.
 
 ## The language
@@ -28,13 +28,13 @@ operators, drops or loops is hidden in the compiler.
 names `alloc` is enough to have it, and a missing allocator is one clear error.
 
 **Products and sums of floats are not joined.** C may compute `a * b + c` with one rounding, which
-gives other results on other processors. In LEM a program gives the same ones everywhere.
+gives other results on other processors. In Melo a program gives the same ones everywhere.
 
 **The library for C is linked, and little of it is used.** `alloc` takes `malloc`, and `core` prints
-with `write`. All else is written in LEM, also the texts of floats and square roots, so results do
+with `write`. All else is written in Melo, also the texts of floats and square roots, so results do
 not depend on the system. `none` has no such library, and gets an allocator over a static.
 
-**No vectors of their own.** LLVM makes them from loops. A type for them was in LEM once, and was
+**No vectors of their own.** LLVM makes them from loops. A type for them was in Melo once, and was
 more to maintain than it was worth.
 
 ## The compiler
@@ -45,7 +45,7 @@ that checks also writes.
 **No MLIR.** One language with one level of optimization gains nothing from it.
 
 **LLVM and Z3 are loaded when they are needed.** Linked, they cost 6.5 ms and 3.3 ms at each start,
-also for `lem check`. libgit2 follows the same rule.
+also for `melo check`. libgit2 follows the same rule.
 
 **Z3 gets integers, not bit vectors.** A warm query takes 0.06 ms against 0.5 ms. Ranges prove that
 a number fits before it is one.
@@ -67,14 +67,14 @@ most 104. The names in full had 31 and 181. It takes no time that could be measu
 000 lines is built in 106 ms with `-o dev`. Two cheap passes of LLVM and the level 1 of its code
 generator made that 325 ms. The programs are slower for it, by 11 to 135 % in three of the
 benchmarks, but they are run once and changed again. `O3` takes 16 % longer than `O2`, and
-`lem build` is for programs that are used more often than they are built.
+`melo build` is for programs that are used more often than they are built.
 
 **32 functions in a unit.** For 1000 functions, of which ten call one another in a row, units of 16
 to 48 take 0.67 s. Those of 32 to 96 take 0.73 s, and those of 16 to 256 take 0.90 s, as many
 threads wait for the largest one. After a change of one function it is 0.13, 0.32 and 0.68 s.
 
 **Functions are checked for loans only if they can borrow.** This and memory in large pages, maps
-with one place for key and value, and hashes of words made a check 28 % faster. A `lem` that GCC
+with one place for key and value, and hashes of words made a check 28 % faster. A `melo` that GCC
 orders by its own runs, from `cmake --build build -t fast`, is another 12 % faster.
 
 **The passes after the loans run on all threads.** They are 42 % of the instructions of a check, and
@@ -82,7 +82,7 @@ each needs one function only. A check of 135 000 lines takes 117 ms in place of 
 thread, all is done for a function at once, as its memory is still in the cache then.
 
 **Functions of the compiler are declared as text.** `src/item/native.h` has a line for each, such as
-`__clz`, with its types as LEM. The compiler reads these lines like any other file, so there is no
+`__clz`, with its types as Melo. The compiler reads these lines like any other file, so there is no
 second way to check a call. LLVM has an instruction or a function of its own for each of them.
 
 **No `fma` among them.** Processors without the instruction would need the library for math of C.
@@ -113,7 +113,7 @@ be left out would cost as much, and could be wrong.
 
 ## Casks
 
-**A format of its own for `cask.lem`.** Version 0.1 used attributes in a file of LEM. That needed
+**A format of its own for `cask.melo`.** Version 0.1 used attributes in a file of Melo. That needed
 quotes, brackets and a compiler to read it. Now each line is a key and a value, which any script can
 read and write.
 
@@ -129,9 +129,9 @@ the names of LLVM says nothing. One table in `src/base/target.c` has all facts a
 another one those about systems.
 
 **Features are not a part of the name.** They belong to one processor, and there are hundreds. LLVM
-has the lists of them, so `-a list`, `-i list` and `has(...)` ask it, and LEM keeps none.
+has the lists of them, so `-a list`, `-i list` and `has(...)` ask it, and Melo keeps none.
 
-**A target can be there before LEM can link for it.** An object file is of use already, and other
+**A target can be there before Melo can link for it.** An object file is of use already, and other
 tools can link it.
 
 **The machine for constants uses the memory layout of the target.** So a constant for a processor

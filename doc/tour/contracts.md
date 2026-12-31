@@ -21,7 +21,7 @@ fn divides() {
 Inside `div`, `b != 0` is known, so the division needs no check. A call that can never be right is
 an error:
 
-```lem
+```melo
 #[pre(b != 0)]
 fn div(a: u32, b: u32) -> u32 {
     a / b
@@ -107,7 +107,7 @@ fn spans() {
 `size` cannot go below zero, so it needs no check. The invariant is checked when a value is made,
 and after each assignment to a field in the condition:
 
-```lem
+```melo
 #[inv(self.low <= self.high)]
 struct Span {
     low: u32,

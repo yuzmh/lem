@@ -1,12 +1,12 @@
 /* tool.h - What the files of this folder share.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_TOOL_H
-#define LEM_TOOL_H
+#ifndef MELO_TOOL_H
+#define MELO_TOOL_H
 
-#include "lem.h"
+#include "melo.h"
 
 /* A cask that this one needs.  */
 struct depend
@@ -35,7 +35,7 @@ struct goal
 
 typedef struct cask cask_t;
 
-/* What a file cask.lem says.  */
+/* What a file cask.melo says.  */
 struct cask
 {
     const char *folder;
@@ -56,7 +56,7 @@ struct cask
     const char *common;         /* The version that these can take.  */
 };
 
-/* What `lem` can do.  */
+/* What `melo` can do.  */
 enum action
 {
     c_new,
@@ -113,7 +113,7 @@ int oneof (const char *text, const char *const *names, int n);
 bool setmachine (struct machine *x, const char *key, const char *value,
                  uint32_t pos);
 
-/* Return the file cask.lem in FOLDER, with what its workspace says.  */
+/* Return the file cask.melo in FOLDER, with what its workspace says.  */
 const cask_t *readcask (const char *folder);
 
 /* Read that file for the first time.  W is its workspace, or NULL.  */
@@ -214,4 +214,4 @@ void loadmore (const cask_t *p, const char *kind, decl_t root);
    program begins with.  */
 nums_t checkall (decl_t root, const char *filter);
 
-#endif /* LEM_TOOL_H */
+#endif /* MELO_TOOL_H */

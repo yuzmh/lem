@@ -1,6 +1,6 @@
 /* eval.c - Runs MIR in the compiler, for constants and macros.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    Values lie in memory as they do in the program, so a reference is an address.

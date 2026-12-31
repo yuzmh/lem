@@ -1,7 +1,7 @@
 # std
 
 `std` is what a program has on a system with a library for C, without a `use` or a line in
-`cask.lem`. It adds printing, checks and floats to the types of [`core`](core.md), and has the
+`cask.melo`. It adds printing, checks and floats to the types of [`core`](core.md), and has the
 modules to work with the system.
 
 ```rust

@@ -1,12 +1,12 @@
 /* run.h - What the files share that run MIR.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_RUN_H
-#define LEM_RUN_H
+#ifndef MELO_RUN_H
+#define MELO_RUN_H
 
-#include "lem.h"
+#include "melo.h"
 #include <string.h>
 
 /* What runs now.  */
@@ -90,4 +90,4 @@ void treeof (const struct frame *f, const stmt_t *s, void *to);
 /* Write the tree that the quotation S makes to TO.  */
 void quoteof (const struct frame *f, const stmt_t *s, void *to);
 
-#endif /* LEM_RUN_H */
+#endif /* MELO_RUN_H */

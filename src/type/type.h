@@ -1,10 +1,10 @@
 /* type.h - Types and their layout.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_TYPE_H
-#define LEM_TYPE_H
+#ifndef MELO_TYPE_H
+#define MELO_TYPE_H
 
 #include "front/tree.h"
 
@@ -297,4 +297,4 @@ uwide_t wrap (type_t t, uwide_t v);
 }
 #endif
 
-#endif /* LEM_TYPE_H */
+#endif /* MELO_TYPE_H */

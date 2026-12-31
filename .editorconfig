@@ -12,7 +12,7 @@ trim_trailing_whitespace = true
 [*.{c,cc,h,re}]
 max_line_length = 80
 
-[*.{em,md,py}]
+[*.{me,md,py}]
 max_line_length = 100
 
 [{CMakeLists.txt,*.cmake,*.json,*.yml}]

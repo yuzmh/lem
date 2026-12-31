@@ -1,11 +1,11 @@
 /- Path.lean - Paths inside a value.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT -/
 
 /-! Paths inside a value, and when two of them can have memory in common. -/
 
-namespace Lem
+namespace Melo
 
 /-- One step into a value: a field, or some element of an array or slice. -/
 inductive Step
@@ -51,4 +51,4 @@ theorem meets_below {a p q : Path} (h : meets (a ++ p) (a ++ q) = true) : meets 
   | nil => simpa using h
   | cons s a ih => cases s <;> simp_all [meets]
 
-end Lem
+end Melo

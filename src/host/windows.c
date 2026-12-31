@@ -1,9 +1,9 @@
 /* windows.c - Windows, with MinGW.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   `lem.rc` tells Windows that all texts of this program are UTF-8, so the
+   `melo.rc` tells Windows that all texts of this program are UTF-8, so the
    functions for bytes take any name.  */
 
 #include "host/host.h"
@@ -208,7 +208,7 @@ scratch (void)
 
     /* `D` removes it when it is closed, and `N` keeps it from children.  */
     if (!GetTempPathA (sizeof folder, folder)
-        || !GetTempFileNameA (folder, "lem", 0, path))
+        || !GetTempFileNameA (folder, "melo", 0, path))
         return NULL;
 
     return fopen (path, "w+bDN");
@@ -514,7 +514,7 @@ systemroot (void)
     if (root[0])
         return root;
 
-    /* Or the toolchain that `lem` is in, or where MSYS2 puts it.  */
+    /* Or the toolchain that `melo` is in, or where MSYS2 puts it.  */
     if (named && *named)
         snprintf (root, sizeof root, "%s", named);
     else if (own)

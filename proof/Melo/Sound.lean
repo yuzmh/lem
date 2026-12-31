@@ -1,15 +1,15 @@
 /- Sound.lean - What stays true while a function runs.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT -/
 
-import Lem.Tree
-import Lem.Bits
+import Melo.Tree
+import Melo.Bits
 
 /-! The checker is right: what it accepts never uses a broken reference, nor a value that is not
 there. The proof keeps `Inv`, which ties the claims to the state, over each operation. -/
 
-namespace Lem
+namespace Melo
 
 variable {t : Array Loan} {s : State} {R : Array Nat} {L P : Nat}
 
@@ -367,4 +367,4 @@ theorem Lives.add (B : Base t s) (V : Lives R L s) {R' : Array Nat}
 
 end add
 
-end Lem
+end Melo

@@ -1,10 +1,10 @@
 /* item.h - Modules, declarations, features and attributes.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_ITEM_H
-#define LEM_ITEM_H
+#ifndef MELO_ITEM_H
+#define MELO_ITEM_H
 
 #include "item/native.h"
 #include "type/type.h"
@@ -384,4 +384,4 @@ extern const char *const featnames[numfeatures];
 }
 #endif
 
-#endif /* LEM_ITEM_H */
+#endif /* MELO_ITEM_H */

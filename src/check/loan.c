@@ -1,6 +1,6 @@
 /* loan.c - Checks what references borrow.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "check/own.h"

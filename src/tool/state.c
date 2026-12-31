@@ -1,6 +1,6 @@
 /* state.c - Whether something has changed since the last build.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    For each file that was read or looked for, this keeps its size, its time and

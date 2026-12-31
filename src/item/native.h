@@ -1,14 +1,14 @@
 /* native.h - The functions that every program has: `__size`, `__clz`.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    They do what no function can, or what a processor does in one instruction.
-   Each has a number, its attributes, and how it is written in LEM; `nativeadd`
+   Each has a number, its attributes, and how it is written in Melo; `nativeadd`
    reads these texts as any other file.  gen/native.c makes MIR of them.  */
 
-#ifndef LEM_NATIVE_H
-#define LEM_NATIVE_H
+#ifndef MELO_NATIVE_H
+#define MELO_NATIVE_H
 
 /* What stands before those that only unsafe code can call.  */
 #define q_mem "#[unsafe(mem)] "
@@ -110,4 +110,4 @@ enum native
 #undef onenative
 };
 
-#endif /* LEM_NATIVE_H */
+#endif /* MELO_NATIVE_H */

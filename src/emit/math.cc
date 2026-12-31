@@ -1,6 +1,6 @@
 /* math.cc - The functions of the compiler that a processor has: `__clz`.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    LLVM knows each of them.  Where a processor has none for a float, it would

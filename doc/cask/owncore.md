@@ -31,7 +31,7 @@ first ten.
 
 This is the whole trait for `+`:
 
-```lem
+```melo
 #[op(add)]
 #[open]
 pub trait Add {
@@ -41,7 +41,7 @@ pub trait Add {
 
 ## Replacing it
 
-Copy the folder `std/core` of LEM, change it, and name it in `cask.lem`:
+Copy the folder `std/core` of Melo, change it, and name it in `cask.melo`:
 
 ```ini
 [dep]
@@ -56,8 +56,8 @@ same way, for `std` too. Give yours another name if it is not meant to.
 
 ## Where the casks are
 
-`lem` looks for the standard casks in the folder `std` beside it, in `share/lem/std` of an
-installation, and in `~/.lem/VERSION`. If they are nowhere, it reads them once from the Git
-repository in the variable `LEM_STD`. `LEM_HOME` names another folder than `~/.lem`.
+`melo` looks for the standard casks in the folder `std` beside it, in `share/melo/std` of an
+installation, and in `~/.melo/VERSION`. If they are nowhere, it reads them once from the Git
+repository in the variable `MELO_STD`. `MELO_HOME` names another folder than `~/.melo`.
 
 Next: [Cookbook](../cook/index.md).

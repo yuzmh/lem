@@ -38,7 +38,7 @@ the end of it. A thread that asks for a lock while it has it waits for ever.
 
 The guard stays in its thread, and what it gives cannot be used after it:
 
-```lem
+```melo
 use std::sync::Lock;
 
 fn main() {

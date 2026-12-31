@@ -1,6 +1,6 @@
 /* key.c - Hashes of what LLVM sees of a function.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "build/unit.h"
@@ -9,12 +9,12 @@
 
 struct keying
 {
-    lemkey_t *k;
+    melokey_t *k;
     const mir_t *m;
 };
 
 void
-keyhead (lemkey_t *k, inst_t i)
+keyhead (melokey_t *k, inst_t i)
 {
     const instinfo_t *f = F (i);
 
@@ -57,7 +57,7 @@ keyhead (lemkey_t *k, inst_t i)
 
 /* Add the table number I to K.  */
 static void
-keytable (lemkey_t *k, uint32_t i)
+keytable (melokey_t *k, uint32_t i)
 {
     keynum (k, T (tables.at[i].type)->hash);
 
@@ -78,7 +78,7 @@ keytable (lemkey_t *k, uint32_t i)
 
 /* Add the T at AT to K, with all that it leads to.  */
 static void
-keybytes (lemkey_t *k, type_t t, const char *at)
+keybytes (melokey_t *k, type_t t, const char *at)
 {
     addrs_t addrs = { 0 };
     uint64_t done = 0;
@@ -214,7 +214,7 @@ keyopnd (mir_t *m, opnd_t *o, void *data)
 
 /* Add the layout of T to K, as the code uses it.  */
 static void
-keylayout (lemkey_t *k, type_t t)
+keylayout (melokey_t *k, type_t t)
 {
     const typeinfo_t *x = layout (t);
 
@@ -242,7 +242,7 @@ keylayout (lemkey_t *k, type_t t)
 
 /* Add the line at POS to K.  */
 static void
-keypos (lemkey_t *k, uint32_t pos)
+keypos (melokey_t *k, uint32_t pos)
 {
     uint32_t line, column;
 
@@ -258,7 +258,7 @@ keypos (lemkey_t *k, uint32_t pos)
 
 /* Add the names of the parts of T to K.  */
 static void
-keynames (lemkey_t *k, type_t t)
+keynames (melokey_t *k, type_t t)
 {
     const typeinfo_t *x = layout (t);
 
@@ -279,7 +279,7 @@ keyof_ (inst_t i)
 {
     instinfo_t *f = F (i);
     mir_t *m = f->mir;
-    lemkey_t *k = &f->key;
+    melokey_t *k = &f->key;
     struct keying x = { k, m };
 
     keyhead (k, i);

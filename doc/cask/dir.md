@@ -51,7 +51,7 @@ fn main() -> Result<(), std::Error> {
     let top = dir::temp()?;
 
     dir::make(&path::join(&top, "src"))?;
-    file::write(&path::join(&top, "src/main.em"), "".bytes())?;
+    file::write(&path::join(&top, "src/main.me"), "".bytes())?;
 
     for entry in dir::walk(&top) {
         let entry = entry?;
@@ -65,7 +65,7 @@ fn main() -> Result<(), std::Error> {
 
 ```text
 src true
-main.em false
+main.me false
 ```
 
 ## The current folder

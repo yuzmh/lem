@@ -1,10 +1,10 @@
 /* base.h - Memory, maps, hashes, names, sources and errors.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_BASE_H
-#define LEM_BASE_H
+#ifndef MELO_BASE_H
+#define MELO_BASE_H
 
 #include "base/word.h"
 #include "host/host.h"
@@ -139,18 +139,18 @@ struct key
     uint64_t a, b;
 };
 
-typedef struct key lemkey_t; /* 128 bits, which name a file of the cache.  */
+typedef struct key melokey_t; /* 128 bits, which name a file of the cache.  */
 
 /* Return a hash of SIZE bytes that begins with SEED.  */
 uint64_t hashof (const void *bytes, size_t size, uint64_t seed);
 
 /* Add SIZE bytes, or the number N, to K.  */
-void keyadd (lemkey_t *k, const void *bytes, size_t size);
-void keynum (lemkey_t *k, uint64_t n);
+void keyadd (melokey_t *k, const void *bytes, size_t size);
+void keynum (melokey_t *k, uint64_t n);
 
 /* Add TEXT, or that of the name S, to K.  */
-void keytext (lemkey_t *k, const char *text);
-void keysym (lemkey_t *k, sym_t s);
+void keytext (melokey_t *k, const char *text);
+void keysym (melokey_t *k, sym_t s);
 
 /* Names.  */
 
@@ -255,7 +255,7 @@ extern __thread struct wrong *holder;
    for what the compiler makes.  */
 char *mangled (char kind, const char *name);
 
-/* Return what SYMBOL stands for, or NULL if it is none of LEM.  */
+/* Return what SYMBOL stands for, or NULL if it is none of Melo.  */
 char *demangled (const char *symbol);
 
 /* Run what follows, and then `untrap`.  This is false after an error.  The
@@ -268,4 +268,4 @@ char *demangled (const char *symbol);
 }
 #endif
 
-#endif /* LEM_BASE_H */
+#endif /* MELO_BASE_H */

@@ -1,6 +1,6 @@
 /* cert.c - Writes down why moves and borrows are right.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    A small checker, whose rules are proven, reads this again: see proof/.  So a

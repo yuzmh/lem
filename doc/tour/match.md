@@ -28,7 +28,7 @@ fn names() {
 The arms have to cover every possible value. That way, a new variant cannot be forgotten: each
 `match` that lacks it becomes an error.
 
-```lem
+```melo
 enum Color {
     Red,
     Green,

@@ -59,8 +59,8 @@ fn both() {
 }
 ```
 
-This loop is a small _executor_. LEM has none of its own, and no `async` or `await`. A real one asks
-the system which files are ready before it calls `next`.
+This loop is a small _executor_. Melo has none of its own, and no `async` or `await`. A real one
+asks the system which files are ready before it calls `next`.
 
 The state of a task is a struct that the compiler builds: the variables that live across a `yield`,
 and where to go on. It needs no heap.

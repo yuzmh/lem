@@ -22,7 +22,7 @@ Each `let` makes a _variable_. `area` is computed once, when the line is reached
 
 A name that was not made with `let mut` cannot change. That keeps surprises out of long functions:
 
-```lem
+```melo
 fn main() {
     let x = 1;
 
@@ -69,7 +69,7 @@ next page has all the numbers.
 
 A value that does not fit is an error before the program runs:
 
-```lem
+```melo
 fn main() {
     let x: u8 = 300; // error: this number is not a `u8`
 }

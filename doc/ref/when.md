@@ -41,19 +41,19 @@ fn chosen() {
 | `unix`, `libc`  | whether the system is like Unix, and has a library for C                                         |
 | `profile`       | the [profile](../tool/prof.md), such as `"max"`                                                  |
 | `debug`         | whether the program has information for debuggers                                                |
-| `test`, `bench` | whether this is a build for `lem test`, or for `lem bench`                                       |
+| `test`, `bench` | whether this is a build for `melo test`, or for `melo bench`                                     |
 | `root`          | whether the processor has an instruction for square roots                                        |
 | `has(f)`        | whether the processor of the build has this [feature](../tool/target.md#processors-and-features) |
 | others          | what the command line gives with `-d NAME=VALUE`, as a text                                      |
 
 They are joined with `==`, `!=`, `&&`, `||` and `!`. This program is for a server or a desktop:
 
-```lem
+```melo
 #[when(kind == "server")]
 fn threads() -> u32 { 64 }
 ```
 
 ```sh
-lem build -d kind=server
+melo build -d kind=server
 ```
 

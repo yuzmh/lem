@@ -1,6 +1,6 @@
 /* sure.c - Tells LLVM what the proofs know of numbers.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    LLVM finds ranges as well, but it does not know what a contract, a refined

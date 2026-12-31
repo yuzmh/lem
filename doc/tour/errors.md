@@ -116,7 +116,7 @@ fn chained() {
 
 `?` works with `Option` too. The function has to return the same kind of type:
 
-```lem
+```melo
 fn f(x: Option<u32>) -> u32 {
     x? + 1 // error: `?` leaves with a `core::option::Option<u32>`, but the function returns `u32`
 }

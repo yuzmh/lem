@@ -1,9 +1,9 @@
 /* dce.c - Removes what nobody needs.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#include "lem.h"
+#include "melo.h"
 
 void
 countplace (const mir_t *m, uint32_t place, struct uses *c, bool isread)

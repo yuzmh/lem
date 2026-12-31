@@ -1,6 +1,6 @@
-/* lem.h - All that the parts of the compiler share.
+/* melo.h - All that the parts of the compiler share.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    One process compiles one program, so the state is global.  Each folder only
@@ -24,8 +24,8 @@
    Trees, types and declarations are numbers: places in tables that never move,
    where 0 is none.  */
 
-#ifndef LEM_H
-#define LEM_H
+#ifndef MELO_H
+#define MELO_H
 
 #include "base/base.h"
 #include "base/target.h"
@@ -38,4 +38,4 @@
 #include "pass/pass.h"
 #include "type/type.h"
 
-#endif /* LEM_H */
+#endif /* MELO_H */

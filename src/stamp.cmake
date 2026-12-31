@@ -1,6 +1,6 @@
 # stamp.cmake - Writes a number of the sources to OUT.
 #
-# Part of the LEM project, under the MIT License.
+# Part of the Melo project, under the MIT License.
 # SPDX-License-Identifier: MIT
 #
 #   cmake -DOUT=<header> -DMADE=<text> -P stamp.cmake -- <files>...
@@ -20,4 +20,4 @@ foreach(i RANGE ${CMAKE_ARGC})
 endforeach()
 
 string(SHA1 sum "${all}")
-file(WRITE "${OUT}" "#define LEM_STAMP \"${sum}\"\n")
+file(WRITE "${OUT}" "#define MELO_STAMP \"${sum}\"\n")

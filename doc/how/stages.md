@@ -4,12 +4,12 @@ A program passes through these stages. The _front end_ is all before LLVM. It ru
 time, since it takes about 1 ms for 1000 lines.
 
 ```text
-file.em
+file.me
   -> tokens
   -> tree          the structure of the source
   -> MIR           simple statements in a graph of blocks, with types
   -> checked MIR   drops are placed, borrows are right, conditions proven
-  -> smaller MIR   the passes of LEM
+  -> smaller MIR   the passes of Melo
   -> units         groups of functions, each with a key
   -> LLVM          machine code, or a file from the cache
   -> LLD           a program
@@ -35,7 +35,7 @@ fn works() {
 }
 ```
 
-`lem check -m FILE` prints the MIR, and [Debugging](../tool/debug.md#look-at-the-code) has the
+`melo check -m FILE` prints the MIR, and [Debugging](../tool/debug.md#look-at-the-code) has the
 commands for the other stages.
 
 ## 1. Tokens and trees
@@ -128,7 +128,7 @@ program can notice:
 | `yield`  | makes generators into state machines                          |
 
 `move`, `unpack` and `dce` only make better programs. They come after the proofs, so that each
-profile proves the same, and `lem check` leaves them out. If they find something, `ssa` and `gvn`
+profile proves the same, and `melo check` leaves them out. If they find something, `ssa` and `gvn`
 run once more.
 
 Once its loans are checked, a function needs nothing more of the others. So `ssa`, the proofs and
@@ -141,13 +141,13 @@ The functions of a module are divided into units of about 32, by a hash of their
 function stays in its unit when others come and go. A unit gets copies of small functions of other
 units, at most three calls deep. A program of up to 32 functions is one unit in `min` and `max`.
 
-The key of a unit is a hash of its MIR, of the flags, and of `lem` and LLVM themselves. If [the
+The key of a unit is a hash of its MIR, of the flags, and of `melo` and LLVM themselves. If [the
 cache](../tool/cache.md) has a file with this name, the unit is done.
 
 ## 7. Machine code
 
 The rest is LLVM, with one thread for each unit. In the profiles `min` and `max`, units become
-bitcode first, and are optimized together when they are linked. LEM tells it what references
+bitcode first, and are optimized together when they are linked. Melo tells it what references
 promise: that nothing else reaches the memory behind a `&mut`, and that nobody writes behind a `&`.
 It also hears what the proofs know of numbers: that a sum fits, or that a value is not below zero.
 The [profile](../tool/prof.md) chooses the passes, and whether units are optimized together.
@@ -185,7 +185,7 @@ each function, and none follows from another.
 | `src/emit`  | from MIR to LLVM, the processor, and LLD                                               |
 | `src/tool`  | the commands, casks and tests                                                          |
 
-What the folders share is in `src/lem.h`. The [standard casks](../cask/index.md) are in `std/`.
+What the folders share is in `src/melo.h`. The [standard casks](../cask/index.md) are in `std/`.
 LLVM, Z3 and libgit2 are loaded when something needs them.
 
 Only `src/host` includes headers of a system. `host.h` says what the others can ask for: memory,

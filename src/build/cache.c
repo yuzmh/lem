@@ -1,6 +1,6 @@
 /* cache.c - The cache.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    A file is named by a hash of all that it was made from, so it is never old.
@@ -16,7 +16,7 @@
 
 #include "stamp.h"
 
-lemkey_t stamp;
+melokey_t stamp;
 
 static const char *cachedir;
 const char *statedir;
@@ -155,7 +155,7 @@ readnames (size_t k)
 }
 
 char *
-cacheload (lemkey_t key, const char *kind, size_t *size, char **path)
+cacheload (melokey_t key, const char *kind, size_t *size, char **path)
 {
     size_t k = numberof_ (kind);
 
@@ -200,7 +200,7 @@ cacheload (lemkey_t key, const char *kind, size_t *size, char **path)
 }
 
 char *
-cachefind (lemkey_t key, const char *kind)
+cachefind (melokey_t key, const char *kind)
 {
     char *path = NULL;
     size_t size;
@@ -211,7 +211,7 @@ cachefind (lemkey_t key, const char *kind)
 }
 
 char *
-cachesave (lemkey_t key, const char *kind, const void *bytes, size_t size)
+cachesave (melokey_t key, const char *kind, const void *bytes, size_t size)
 {
     if (!cachedir)
         return NULL;
@@ -351,7 +351,7 @@ ownfolder (void)
     const char *path = ownpath ();
 
     if (!path)
-        die ("cannot find the folder of lem");
+        die ("cannot find the folder of melo");
 
     return folder = print ("%.*s", (int)(strrchr (path, '/') - path), path);
 }
@@ -364,11 +364,11 @@ ownfile (const char *name)
     return exists (near) ? near : print ("%s/../lib/%s", ownfolder (), name);
 }
 
-/* Add the library at PATH to K, or the one beside `lem` with its name.  To read
-   all of it would take longer than all else, so its size and its time have to
-   do.  */
+/* Add the library at PATH to K, or the one beside `melo` with its name.  To
+   read all of it would take longer than all else, so its size and its time have
+   to do.  */
 static void
-addtool (lemkey_t *k, const char *path)
+addtool (melokey_t *k, const char *path)
 {
     const char *near = print ("%s/%s", ownfolder (), tailof (path));
     struct info info;
@@ -380,17 +380,17 @@ addtool (lemkey_t *k, const char *path)
     }
 }
 
-lemkey_t
+melokey_t
 toolkey (void)
 {
-    static lemkey_t key;
+    static melokey_t key;
 
     if (!key.a)
     {
         /* CMake makes it of the sources of the compiler.  */
-        keytext (&key, LEM_STAMP);
-        addtool (&key, LEM_LLVM);
-        addtool (&key, LEM_Z3);
+        keytext (&key, MELO_STAMP);
+        addtool (&key, MELO_LLVM);
+        addtool (&key, MELO_Z3);
     }
 
     return key;

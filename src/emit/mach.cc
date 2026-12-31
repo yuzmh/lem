@@ -1,6 +1,6 @@
 /* mach.cc - The processor that programs are for, as LLVM knows it.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "llvm/MC/MCSubtargetInfo.h"
@@ -48,7 +48,7 @@ setllvm ()
 {
     std::string text = llvmoptions ();
     SmallVector<StringRef> all;
-    std::vector<std::string> words = { "lem" };
+    std::vector<std::string> words = { "melo" };
     std::vector<const char *> list;
 
     SplitString (text, all);
@@ -278,7 +278,7 @@ setattributes (Module &m)
     }
 }
 
-/* Return whether A and B are the same name.  A name of LEM has no `.` or `-`,
+/* Return whether A and B are the same name.  A name of Melo has no `.` or `-`,
    so `sse4_2` is `sse4.2`.  */
 static bool
 issame (StringRef a, StringRef b)
@@ -294,7 +294,7 @@ issame (StringRef a, StringRef b)
 }
 
 extern "C" int
-lem_has (const char *name)
+melo_has (const char *name)
 {
     auto tm = newmachine ();
     const MCSubtargetInfo &info = tm->getMCSubtargetInfo ();
@@ -307,7 +307,7 @@ lem_has (const char *name)
 }
 
 extern "C" void
-lem_list (bool iscpus)
+melo_list (bool iscpus)
 {
     auto tm = newmachine ();
     const MCSubtargetInfo &info = tm->getMCSubtargetInfo ();

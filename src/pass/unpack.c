@@ -1,6 +1,6 @@
 /* unpack.c - Looks through references, and takes structs apart.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    What `self.len` or the `next` of a loop does is known here, as small
@@ -9,9 +9,9 @@
    lets places behind a reference name what it refers to.  A local that is only
    used part by part then becomes one local for each part, and one for the
    number of its variant.  These are values for `ssa`, which are cheaper than
-   memory.  It runs after the proofs, which `lem check` makes without it.  */
+   memory.  It runs after the proofs, which `melo check` makes without it.  */
 
-#include "lem.h"
+#include "melo.h"
 
 /* More parts than this stay together.  */
 #define mostparts 12

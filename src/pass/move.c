@@ -1,6 +1,6 @@
 /* move.c - Builds values where they are needed.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    A struct is first made in a place of its own, and then moved: into a
@@ -12,7 +12,7 @@
    other is still needed.  Whoever has an address is needed until it is moved or
    ends, as nobody follows the address here.  */
 
-#include "lem.h"
+#include "melo.h"
 #include <string.h>
 
 /* More locals than this are not looked at, in one function.  */

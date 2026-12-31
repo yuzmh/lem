@@ -84,7 +84,7 @@ fn owned() {
 A function of the trait that has parameters in `<>`, has no `self`, or returns `impl Trait` cannot
 be called on an object:
 
-```lem
+```melo
 trait Area {
     fn dup<T>(&self, x: T) {}
 }

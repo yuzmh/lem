@@ -1,9 +1,9 @@
 /* debug.cc - What debuggers read: lines, functions, variables and types.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   The language in it is Rust, as debuggers know no LEM.  Its types are almost
+   The language in it is Rust, as debuggers know no Melo.  Its types are almost
    the same, so they print enums with their values, and slices with a length.
 
    Only what a function uses gets a description, and each type once for each
@@ -72,7 +72,7 @@ debugstart (emitter_t &e)
 
     e.d->unit = e.d->b.createCompileUnit (
         DISourceLanguageName (dwarf::DW_LANG_Rust),
-        fileof (*e.d, posof (first), &line, &column), "lem",
+        fileof (*e.d, posof (first), &line, &column), "melo",
         options.level > l_dev, "", 0, "", DICompileUnit::FullDebug, 0, true,
         false, DICompileUnit::DebugNameTableKind::None);
 }

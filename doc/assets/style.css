@@ -101,7 +101,7 @@
   border-bottom: 2px solid var(--line);
 }
 
-/* What the lexer of LEM tells apart, beyond what the theme has colors for. */
+/* What the lexer of Melo tells apart, beyond what the theme has colors for. */
 .highlight :is(.kt, .nc, .na) {
   color: var(--type);
 }

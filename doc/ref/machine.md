@@ -1,7 +1,7 @@
 # Settings of the machine
 
 `-s KEY=VALUE` changes a setting, and can be given several times. The same keys go into
-`[profile NAME]` and `[target NAME]` in [`cask.lem`](cask.md). `-s list` shows them.
+`[profile NAME]` and `[target NAME]` in [`cask.melo`](cask.md). `-s list` shows them.
 
 ## Processor and system
 
@@ -48,23 +48,23 @@
 | `rpath`  | a folder              | where the program looks for libraries      |
 
 - `guard` uses CET on x86, and BTI and PAC on AArch64. Older processors run the same program without
-  the checks. It covers code of LEM; the libraries need it, too.
+  the checks. It covers code of Melo; the libraries need it, too.
 - `icf=all` can give two functions one address. With `safe`, those whose address is used keep their
   own.
 - `redzone` is `no` for `none` and `code=kernel`, as an interrupt writes there.
 - The last seven are for ELF, but `stack` is also for WebAssembly.
-- `llvm` and `args` go to LLVM and LLD as they are, with spaces between them. LEM promises nothing
+- `llvm` and `args` go to LLVM and LLD as they are, with spaces between them. Melo promises nothing
   about them, and an option of LLVM can break a program.
 
 ```sh
-lem build -a x86-64-v4 -s vector=512 -s align=64
-lem build -s guard=full -s canary=strong -s id=sha1
-lem build -s "llvm=-inline-threshold=500 -unroll-count=4" -s "args=-z separate-code"
+melo build -a x86-64-v4 -s vector=512 -s align=64
+melo build -s guard=full -s canary=strong -s id=sha1
+melo build -s "llvm=-inline-threshold=500 -unroll-count=4" -s "args=-z separate-code"
 ```
 
 A kernel, for example:
 
 ```sh
-lem build -x none/x86_64 -s code=kernel -s reloc=static -s script=kernel.ld -s entry=start
+melo build -x none/x86_64 -s code=kernel -s reloc=static -s script=kernel.ld -s entry=start
 ```
 

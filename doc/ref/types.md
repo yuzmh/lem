@@ -2,7 +2,7 @@
 
 ## Reserved words
 
-```lem
+```melo
 as break const continue else enum extern false fn for if impl in let loop macro match mod mut pub
 return static struct trait true type use where while yield
 ```

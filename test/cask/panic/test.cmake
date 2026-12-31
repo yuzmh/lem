@@ -2,7 +2,7 @@
 foreach(level raw dev min max)
   # stops(<text> <flags>...) builds the program and looks at how it ends.
   function(stops text)
-    lem(. 0 build -o ${level} ${ARGN})
+    melo(. 0 build -o ${level} ${ARGN})
     execute_process(COMMAND "${WORK}/${OUT}/${level}/panic" RESULT_VARIABLE code
                     OUTPUT_VARIABLE before ERROR_VARIABLE out)
 
@@ -21,8 +21,8 @@ foreach(level raw dev min max)
     endif()
   endfunction()
 
-  stops("src/main.em:14:8: this index is out of bounds")
-  stops("src/main.em:13:5: seven is not good" -d seven=yes)
-  stops("src/main.em:14:8: this index is out of bounds" -d twice=yes)
-  stops("src/main.em:24:13: this call breaks a condition of the function" -d object=yes)
+  stops("src/main.me:14:8: this index is out of bounds")
+  stops("src/main.me:13:5: seven is not good" -d seven=yes)
+  stops("src/main.me:14:8: this index is out of bounds" -d twice=yes)
+  stops("src/main.me:24:13: this call breaks a condition of the function" -d object=yes)
 endforeach()

@@ -1,6 +1,6 @@
 /* native.c - The functions of the compiler: `__size`, `__clz`.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    item/native.h has their types.  What a processor computes from numbers stays

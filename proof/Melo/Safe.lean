@@ -1,13 +1,13 @@
 /- Safe.lean - The result.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT -/
 
-import Lem.Keep
+import Melo.Keep
 
 /-! What the checker accepts is safe: `safe` is the result of all this. -/
 
-namespace Lem
+namespace Melo
 
 set_option linter.unusedVariables false
 
@@ -286,8 +286,8 @@ theorem safe (ok : check p t cs = true) {c : Config} (r : Reach p c) : ¬ Wrong 
   | go _ g ih => exact fits_go ok ih g
 
 /- Nothing is taken for granted but what all of Lean uses. -/
-/-- info: 'Lem.safe' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Melo.safe' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms safe
 
-end Lem
+end Melo

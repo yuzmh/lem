@@ -1,10 +1,10 @@
 /* pass.h - What works on MIR.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_PASS_H
-#define LEM_PASS_H
+#ifndef MELO_PASS_H
+#define MELO_PASS_H
 
 #include "mir/mir.h"
 
@@ -80,4 +80,4 @@ void sweep (mir_t *m);
 }
 #endif
 
-#endif /* LEM_PASS_H */
+#endif /* MELO_PASS_H */

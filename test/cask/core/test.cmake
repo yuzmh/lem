@@ -2,13 +2,13 @@
 set(std "${ROOT}/std")
 
 function(take name to)
-  file(COPY "${std}/${name}/src" "${std}/${name}/cask.lem"
+  file(COPY "${std}/${name}/src" "${std}/${name}/cask.melo"
        DESTINATION "${WORK}/${to}")
 endfunction()
 
 take(core mine)
-file(APPEND "${WORK}/mine/src/mem.em" "pub fn special() -> i32 { 42 }\n")
-lem(own 42 run)
+file(APPEND "${WORK}/mine/src/mem.me" "pub fn special() -> i32 { 42 }\n")
+melo(own 42 run)
 
 find_program(GIT git)
 
@@ -20,7 +20,7 @@ take(core net/std/core)
 take(alloc net/std/alloc)
 take(std net/std/std)
 take(os net/std/os)
-lem(. 0 -v)
+melo(. 0 -v)
 string(REGEX REPLACE "^[^ ]+ ([^ \n]+).*" "\\1" version "${out}")
 
 foreach(command "init;-qb;main" "add;-A" "commit;-qm;x" "tag;v${version}")
@@ -28,16 +28,16 @@ foreach(command "init;-qb;main" "add;-A" "commit;-qm;x" "tag;v${version}")
                   -c user.email=t@t ${command} COMMAND_ERROR_IS_FATAL ANY)
 endforeach()
 
-set(ENV{LEM_STD} "${URL}/net")
-set(ENV{LEM_HOME} "${WORK}/home")
-lem(far 7 run)
+set(ENV{MELO_STD} "${URL}/net")
+set(ENV{MELO_HOME} "${WORK}/home")
+melo(far 7 run)
 
-if(NOT EXISTS "${WORK}/home/${version}/core/cask.lem")
-  message(FATAL_ERROR "`core` was not kept in LEM_HOME")
+if(NOT EXISTS "${WORK}/home/${version}/core/cask.melo")
+  message(FATAL_ERROR "`core` was not kept in MELO_HOME")
 endif()
 
 # Now it is here, and the net is not needed.
 file(REMOVE_RECURSE "${WORK}/net")
-file(WRITE "${WORK}/far/src/main.em"
+file(WRITE "${WORK}/far/src/main.me"
      "fn main() -> i32 { alloc::Box::new(8).into() }\n")
-lem(far 8 run)
+melo(far 8 run)

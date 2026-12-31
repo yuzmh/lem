@@ -1,5 +1,5 @@
-# Makes an object file for each target that `lem` knows.
-lem(. 0 build -x list)
+# Makes an object file for each target that `melo` knows.
+melo(. 0 build -x list)
 string(REGEX MATCHALL "[a-z0-9]+/[a-z0-9_-]+" targets "${out}")
 list(LENGTH targets count)
 
@@ -17,7 +17,7 @@ while(targets)
 
   foreach(target ${some})
     string(MAKE_C_IDENTIFIER "${target}" file)
-    list(APPEND commands COMMAND "${LEM}" build -b obj ${MAX} -q -x ${target} -p ${file} sum.em)
+    list(APPEND commands COMMAND "${MELO}" build -b obj ${MAX} -q -x ${target} -p ${file} sum.me)
   endforeach()
 
   execute_process(${commands} WORKING_DIRECTORY "${WORK}" RESULTS_VARIABLE codes

@@ -1,8 +1,8 @@
-# Working on LEM
+# Working on Melo
 
-LEM is a systems language, and this is its compiler. It checks owners, borrows and conditions on its
-own form of a program, MIR, and makes machine code with LLVM. It is only for processors, and has no
-vectors of its own.
+Melo is a systems language, and this is its compiler. It checks owners, borrows and conditions on
+its own form of a program, MIR, and makes machine code with LLVM. It is only for processors, and has
+no vectors of its own.
 
 @CONTRIBUTING.md has the commands, the folders and the rules for every change. [How it
 works](doc/how/stages.md) explains the stages, and [Decisions](doc/how/why.md) why they are so; read
@@ -20,20 +20,20 @@ them before you change a pass. This file only adds what these leave out.
 
 ## Looking into a program
 
-- `lem check -m FILE` prints the MIR, and `lem build -b llvm` the code for LLVM.
-- `lem -d` reads symbols, as in `nm FILE | lem -d`.
-- `lem check -c` shows the checks that stay, and `-t` the time of each step.
+- `melo check -m FILE` prints the MIR, and `melo build -b llvm` the code for LLVM.
+- `melo -d` reads symbols, as in `nm FILE | melo -d`.
+- `melo check -c` shows the checks that stay, and `-t` the time of each step.
 
 ## Decisions
 
 - An optimization stays only while a measurement shows that it pays. Delete one that does not.
 - Use what LLVM already has before you write a pass.
-- LEM uses the latest LLVM and supports no older one.
-- LEM starts no other program to build one. What it needs is a library, and is loaded when it is
+- Melo uses the latest LLVM and supports no older one.
+- Melo starts no other program to build one. What it needs is a library, and is loaded when it is
   used.
-- `core` needs no library for C, and `std` uses it. `core` takes no memory, and `alloc` only takes it
-  from the static with `#[global]`. The compiler knows none of them by name: what it needs of them
-  has an attribute in `src/item/role.c`.
+- `core` needs no library for C, and `std` uses it. `core` takes no memory, and `alloc` only takes
+  it from the static with `#[global]`. The compiler knows none of them by name: what it needs of
+  them has an attribute in `src/item/role.c`.
 - Facts about processors and systems are in `src/base/target.c`, and nowhere else.
 - The language is not stable before 1.0. Rename or remove things directly: change the tests and
   `doc/`, and leave no old way behind.

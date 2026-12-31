@@ -1,13 +1,13 @@
 /* last.c - The passes at the end, on all threads.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    Once the borrows of a function are checked, nothing else about it depends on
    other functions.  So `ssa`, the proofs and what follows run for many of them
    at once.  They change the MIR of their function, and share three things: the
    layouts of types, which have a lock, the answers of Z3, which have another
-   one, and errors, which wait until all threads are done.  So what `lem` says
+   one, and errors, which wait until all threads are done.  So what `melo` says
    does not depend on which thread was first.  */
 
 #include "gen/gen.h"
@@ -53,7 +53,7 @@ complete (inst_t i)
     prove (i);
 
     /* This comes after the proofs, so that they are the same in each profile
-       and for `lem check`, which does not need the rest.  */
+       and for `melo check`, which does not need the rest.  */
     if (options.output != out_none)
         improve (f->mir);
 

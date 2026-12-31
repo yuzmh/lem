@@ -2,8 +2,8 @@
 
 On this page: the names every program has, and `Option` and `Result`.
 
-`core` is what a program has without a line in `cask.lem`. It is written in LEM, takes no memory and
-needs no library for C.
+`core` is what a program has without a line in `cask.melo`. It is written in Melo, takes no memory
+and needs no library for C.
 
 ## Names without a use
 

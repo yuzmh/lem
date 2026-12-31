@@ -111,7 +111,7 @@ If the compiler can see that the divisor is zero, it is an error: `this divides 
 
 Both sides of an operator have the same type. Nothing is converted behind your back.
 
-```lem
+```melo
 fn main() {
     let a = 1u8;
     let b = 2u16;

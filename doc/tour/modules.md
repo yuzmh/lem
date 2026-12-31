@@ -8,22 +8,22 @@ Each file is a module, and its place gives the name. Nothing declares it.
 
 | File               | Module               |
 | ------------------ | -------------------- |
-| `src/main.em`      | the program          |
-| `src/lib.em`       | what other casks see |
-| `src/shapes.em`    | `shapes`             |
-| `src/math/area.em` | `math::area`         |
-| `src/math/mod.em`  | `math`               |
+| `src/main.me`      | the program          |
+| `src/lib.me`       | what other casks see |
+| `src/shapes.me`    | `shapes`             |
+| `src/math/area.me` | `math::area`         |
+| `src/math/mod.me`  | `math`               |
 
-A folder `src/math/` is a module too. Its own items are in `mod.em` inside it, or in the file
-`src/math.em` beside it. Both may be missing, and having both is an error. That file names the
+A folder `src/math/` is a module too. Its own items are in `mod.me` inside it, or in the file
+`src/math.me` beside it. Both may be missing, and having both is an error. That file names the
 others in the folder directly: `area::circle` is enough there.
 
 ## Using another module
 
 `use` brings a name into the module. Without it, write the whole path.
 
-```lem
-use shapes::Square;          // from src/shapes.em
+```melo
+use shapes::Square;          // from src/shapes.me
 use math::area::{self, circle as disk};
 ```
 
@@ -64,7 +64,7 @@ fn modules() {
 An item, a field or a function is visible in its own module and in the modules inside it. `pub`
 makes it visible to everyone.
 
-```lem
+```melo
 mod shapes {
     pub fn area() {}
 
@@ -79,7 +79,7 @@ fn main() {
 Fields are private too. A struct with a private field cannot be made outside its module, so its
 functions decide what goes into it:
 
-```lem
+```melo
 mod shapes {
     pub struct Square {
         side: u32,
@@ -100,9 +100,9 @@ name wins, so a new name in `core` breaks nothing.
 
 ## Which files are read
 
-`lem build` and `lem run` read the modules that the program names. `lem check` and `lem test` read
-every file in `src/`, so a file that nobody uses is still checked, and its tests run.
+`melo build` and `melo run` read the modules that the program names. `melo check` and `melo test`
+read every file in `src/`, so a file that nobody uses is still checked, and its tests run.
 
-Other casks are named in [`cask.lem`](../tool/dep.md).
+Other casks are named in [`cask.melo`](../tool/dep.md).
 
 Next: [Refinements](refine.md).

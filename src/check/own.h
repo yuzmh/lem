@@ -1,12 +1,12 @@
 /* own.h - What the checks of moves and of borrows find.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_OWN_H
-#define LEM_OWN_H
+#ifndef MELO_OWN_H
+#define MELO_OWN_H
 
-#include "lem.h"
+#include "melo.h"
 
 struct loan
 {
@@ -75,4 +75,4 @@ const struct part *partof (const struct owner *o, uint32_t place, bool *isall);
 /* Write down why the moves and borrows of I are right, for proof/.  */
 void certify (const struct owner *o, const struct borrower *b, inst_t i);
 
-#endif /* LEM_OWN_H */
+#endif /* MELO_OWN_H */

@@ -1,6 +1,6 @@
 /* text.c - The texts of failed checks.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    A text has the line of its check.  If units had these, one more line at the
@@ -118,7 +118,7 @@ textsof (const nums_t *all)
 char *
 writetexts (const texts_t *t)
 {
-    lemkey_t key = stamp;
+    melokey_t key = stamp;
 
     keyadd (&key, t->data.at, t->data.n);
 

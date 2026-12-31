@@ -1,6 +1,6 @@
 /* match.c - Patterns.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    A pattern is a name, a value, or one way to make its type, with patterns for

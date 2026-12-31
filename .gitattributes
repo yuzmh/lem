@@ -1,6 +1,6 @@
 * text=auto eol=lf
-*.em linguist-language=Rust
-*.lem linguist-language=INI
+*.me linguist-language=Rust
+*.melo linguist-language=INI
 *.lock linguist-language=INI
 *.h linguist-language=C
 *.re linguist-language=C

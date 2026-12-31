@@ -1,6 +1,6 @@
 /* yield.c - Makes state machines of generators.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    The body of a generator is checked as any function.  Each `yield` ends a
@@ -11,7 +11,7 @@
    What lives over a `yield` moves into the generator, whose first field tells
    where to go on.  All else stays a local, so LLVM keeps it in registers.  */
 
-#include "lem.h"
+#include "melo.h"
 
 __typeof__ (gens) gens;
 

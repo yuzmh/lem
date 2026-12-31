@@ -1,7 +1,7 @@
-# Mistakes in `cask.lem`, and what it forbids.
+# Mistakes in `cask.melo`, and what it forbids.
 function(refused text what)
-  file(WRITE "${WORK}/cask.lem" "${text}")
-  lem(. 1 check)
+  file(WRITE "${WORK}/cask.melo" "${text}")
+  melo(. 1 check)
   expect("${what}")
 endfunction()
 

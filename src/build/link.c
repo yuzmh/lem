@@ -1,6 +1,6 @@
 /* link.c - Makes the arguments of the linker.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    A program needs the library for C, and the few instructions with which this
@@ -76,7 +76,7 @@ systemfile (const char *name)
 
     /* A system for two sizes of addresses has a second folder.  */
     if (!options.root && !target.ishost && target.object == em_386
-        && !strcmp (LEM_ARCH, "x86_64") && target.islinux)
+        && !strcmp (MELO_ARCH, "x86_64") && target.islinux)
     {
         const char *path = findfile (print ("/usr/lib32/%s", name));
 
@@ -614,7 +614,7 @@ linkall (const char *path, const nums_t *libraries, const char *texts,
         else if (target.format == f_macho)
             macho (texts, libraries);
         else if (target.format != f_wasm)
-            die ("LEM cannot link programs for %s yet; -b obj makes an object "
+            die ("Melo cannot link programs for %s yet; -b obj makes an object "
                  "file",
                  target.name);
         else

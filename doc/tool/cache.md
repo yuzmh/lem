@@ -1,8 +1,8 @@
 # Cache
 
-On this page: what `lem` keeps between builds, and how to remove it.
+On this page: what `melo` keeps between builds, and how to remove it.
 
-`lem` keeps what took long to make in the folder `out/.cache/` of the cask:
+`melo` keeps what took long to make in the folder `out/.cache/` of the cask:
 
 | Folder   | What it has                     | Why                                          |
 | -------- | ------------------------------- | -------------------------------------------- |
@@ -12,12 +12,12 @@ On this page: what `lem` keeps between builds, and how to remove it.
 | `last/`  | what each program was made from | nothing is read again if nothing changed     |
 | `lto/`   | what the linker keeps           | [LTO](prof.md#lto) takes long                |
 
-The folder can be deleted at any time, and `lem clean` removes all of `out/`. The next build is
+The folder can be deleted at any time, and `melo clean` removes all of `out/`. The next build is
 slower then, and makes the same programs.
 
 ## Make it smaller
 
-`lem prune` removes only what is of no use any more, and says how much that was:
+`melo prune` removes only what is of no use any more, and says how much that was:
 
 - object files that are in none of the programs that are there, such as those of an older source;
 - sources of dependencies that `cask.lock` does not name;
@@ -34,20 +34,20 @@ depends on:
 
 - the functions in it, and those that it copies from other units;
 - the profile, the processor and the other flags;
-- `lem` itself, LLVM and Z3.
+- `melo` itself, LLVM and Z3.
 
 A unit whose key is there already is not compiled. So nothing has to be tracked, and a file that is
 too old cannot be used by mistake. A change that does not matter, such as a comment, compiles
 nothing.
 
-If no file has changed at all, not even one that was looked for and missing, `lem` does nothing.
+If no file has changed at all, not even one that was looked for and missing, `melo` does nothing.
 
 ## Look at it
 
 `-t` shows how many units came from the cache, and what took long:
 
 ```sh
-lem build -t
+melo build -t
 ```
 
 Each profile and each set of flags has keys of its own. Changing between two of them compiles
@@ -56,12 +56,12 @@ nothing again.
 ## In CI
 
 Keep `out/.cache/` between two runs to save time. Keys do not depend on the path or the time, so it
-can be copied to another folder or computer with the same `lem`. Only builds with `-g` need the same
-path, which debuggers look for.
+can be copied to another folder or computer with the same `melo`. Only builds with `-g` need the
+same path, which debuggers look for.
 
 Each file has a hash of its bytes in its name. One that is damaged, such as after a computer has
 stopped in the middle of a build, is made again.
 
-If you suspect the cache, compare: a build after `lem clean` has the same bytes as one before.
+If you suspect the cache, compare: a build after `melo clean` has the same bytes as one before.
 
 Next: [Debugging](debug.md).

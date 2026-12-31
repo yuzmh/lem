@@ -1,17 +1,17 @@
 /* unit.h - What the files of this folder share.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_UNIT_H
-#define LEM_UNIT_H
+#ifndef MELO_UNIT_H
+#define MELO_UNIT_H
 
-#include "lem.h"
+#include "melo.h"
 
 struct job
 {
     unit_t u;
-    lemkey_t key;
+    melokey_t key;
     nums_t own, seen;
     char *path;
     bool isdone;
@@ -21,7 +21,7 @@ struct job
    of all that it was linked from.  */
 struct made
 {
-    lemkey_t key;
+    melokey_t key;
     uint64_t sum; /* Of its bytes.  */
 };
 
@@ -43,7 +43,7 @@ extern struct works w;
 const char *ownfile (const char *name);
 
 /* Add what a caller of I sees to K.  */
-void keyhead (lemkey_t *k, inst_t i);
+void keyhead (melokey_t *k, inst_t i);
 
 /* Set the key of function I to a hash of all that LLVM sees of it.  */
 void keyof_ (inst_t i);
@@ -75,4 +75,4 @@ bool needshelp (const nums_t *all);
 bool linkall (const char *path, const nums_t *libraries, const char *texts,
               bool ishelped);
 
-#endif /* LEM_UNIT_H */
+#endif /* MELO_UNIT_H */

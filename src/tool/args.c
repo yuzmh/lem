@@ -1,6 +1,6 @@
 /* args.c - The command line, and its help.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    One table has the commands, and one the flags.  Each flag says which commands
@@ -143,9 +143,9 @@ static void
 usage (FILE *to, int c)
 {
     if (c < 0)
-        fprintf (to, "Usage: lem COMMAND [FLAGS]\n");
+        fprintf (to, "Usage: melo COMMAND [FLAGS]\n");
     else
-        fprintf (to, "Usage: lem %s%s%s%s\n", commands[c].name,
+        fprintf (to, "Usage: melo %s%s%s%s\n", commands[c].name,
                  c == c_clean || c == c_prune ? "" : " [FLAGS]",
                  *commands[c].argument ? " " : "", commands[c].argument);
 }
@@ -161,9 +161,9 @@ line (const char *name, const char *what)
 static _Noreturn void
 wrong (int c, const char *text)
 {
-    fprintf (stderr, "lem: %s\n\n", text);
+    fprintf (stderr, "melo: %s\n\n", text);
     usage (stderr, c);
-    fprintf (stderr, "`lem %s%s-h` explains it.\n",
+    fprintf (stderr, "`melo %s%s-h` explains it.\n",
              c < 0 ? "" : commands[c].name, c < 0 ? "" : " ");
     endnow (1);
 }
@@ -223,7 +223,7 @@ help (int c)
 {
     if (c < 0)
     {
-        printf ("LEM " LEM_VERSION ", a systems language\n\n");
+        printf ("Melo " MELO_VERSION ", a systems language\n\n");
         usage (stdout, c);
         printf ("\nCommands:\n");
 
@@ -240,11 +240,11 @@ help (int c)
         printf ("\nFlags:\n");
         line ("-h", "this help, or that of a command");
         line ("-v", "the version");
-        line ("-d", "read a text, and write the names in it as in LEM");
+        line ("-d", "read a text, and write the names in it as in Melo");
         endnow (0);
     }
 
-    printf ("lem %s: %s\n\n", commands[c].name, commands[c].what);
+    printf ("melo %s: %s\n\n", commands[c].name, commands[c].what);
     usage (stdout, c);
 
     const char *group = NULL;
@@ -394,7 +394,7 @@ writeword (chars_t *word)
     push (word, 0);
 
     /* Some systems write one more `_` before each symbol.  */
-    const char *name = demangled (word->at + !strncmp (word->at, "__L", 3));
+    const char *name = demangled (word->at + !strncmp (word->at, "__M", 3));
 
     fputs (name ? name : word->at, stdout);
     word->n = 0;
@@ -434,7 +434,7 @@ readargs (int argc, char **argv)
 
     if (!strcmp (argv[1], "-v"))
     {
-        puts ("lem " LEM_VERSION);
+        puts ("melo " MELO_VERSION);
         endnow (0);
     }
 

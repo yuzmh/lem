@@ -37,7 +37,7 @@ fn small_floats() {
 `f16`, `f80` and `f128` are off until something enables them. All other features are on. The list is
 in the [reference](../ref/features.md).
 
-```lem
+```melo
 #[forbid(float)]
 fn f() {
     let x = 1.5; // error: `float` is forbidden here
@@ -51,7 +51,7 @@ fn main() {}
 What is forbidden stays so for code that comes from elsewhere: a macro that expands to it, or a
 generic function that is used with such a type.
 
-```lem
+```melo
 #![forbid(float)]
 
 fn half(x: f32) -> f32 { // error: `float` is forbidden here
@@ -61,7 +61,7 @@ fn half(x: f32) -> f32 { // error: `float` is forbidden here
 fn main() {}
 ```
 
-For a whole cask, `cask.lem` has the keys [`enable` and `forbid`](../ref/cask.md). A dependency
-has its own `cask.lem`, so your choice does not reach into it.
+For a whole cask, `cask.melo` has the keys [`enable` and `forbid`](../ref/cask.md). A dependency
+has its own `cask.melo`, so your choice does not reach into it.
 
 Next: [Constants](consts.md).

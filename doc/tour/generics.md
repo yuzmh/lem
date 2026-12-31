@@ -123,7 +123,7 @@ fn sums() {
 
 A list of `bool` has no function `sum`. Two of these cannot give the same thing to one type:
 
-```lem
+```melo
 impl List<u8, N> {
     fn len(&self) -> usize { // error: the type already has a function `len`
         0
@@ -162,7 +162,7 @@ A generic function is checked where it is written, and again for every set of ty
 with. An error about a type, such as a missing operator, points into the function, and a note shows
 the call that led there.
 
-```lem
+```melo
 struct P;
 
 fn larger<T>(a: T, b: T) -> T {

@@ -1,12 +1,12 @@
 /* parse.h - What the parts of the parser share.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_PARSE_H
-#define LEM_PARSE_H
+#ifndef MELO_PARSE_H
+#define MELO_PARSE_H
 
-#include "lem.h"
+#include "melo.h"
 
 /* The state of the parser: two tokens, and the text behind them.  */
 struct parser
@@ -129,4 +129,4 @@ node_t readexpr (void);
 
 node_t readblock (void);
 
-#endif /* LEM_PARSE_H */
+#endif /* MELO_PARSE_H */

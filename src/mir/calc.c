@@ -1,6 +1,6 @@
 /* calc.c - Computes with numbers in the compiler.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "mir/run.h"

@@ -1,9 +1,9 @@
 /- Machine.lean - What a function does with references.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT -/
 
-import Lem.Path
+import Melo.Path
 
 /-! The machine: what a function does with references.
 
@@ -12,7 +12,7 @@ reference has the memory that it points to and the references that it was made t
 memory breaks all references to it that the access did not go through, if it writes or if they are
 `&mut`. A program is wrong if it uses a broken reference. -/
 
-namespace Lem
+namespace Melo
 
 /-- Memory: that of a local, or some of the caller or behind a pointer. -/
 inductive Region
@@ -206,4 +206,4 @@ def Wrong (c : Config) : Prop :=
   ∃ o ops, c.ops = o :: ops ∧ ((∃ i, Uses c.state o i ∧ c.state.broken i) ∨
     Lacks c.state o ∨ Hides c.state o)
 
-end Lem
+end Melo

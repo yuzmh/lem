@@ -1,10 +1,10 @@
 /* mir.h - Functions as blocks of statements, and functions with known types.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_MIR_H
-#define LEM_MIR_H
+#ifndef MELO_MIR_H
+#define MELO_MIR_H
 
 #include "item/item.h"
 
@@ -476,7 +476,7 @@ struct inst
     const char *symbol; /* For the linker, once it is in a unit.  */
     mir_t *mir;
     mir_t *small; /* A copy for those that call it, if it is small.  */
-    lemkey_t key;
+    melokey_t key;
     /* What a caller has to know of loans, as sets of parameters.  Two sets
        belong together: the parameters themselves, and only what is behind them.
      */
@@ -514,7 +514,7 @@ struct inst
     bool isweak : 1;   /* Another one may replace it.  */
     bool isfun : 1;    /* It is that of a closure.  */
     bool istaken : 1;  /* Something has its address.  */
-    bool isused : 1;   /* It runs in the program, and not only in lem.  */
+    bool isused : 1;   /* It runs in the program, and not only in melo.  */
     bool isshared : 1; /* Other units call it.  */
     bool istried : 1;  /* Only a trial wanted it so far.  */
 };
@@ -714,4 +714,4 @@ void flow (mir_t *m);
 }
 #endif
 
-#endif /* LEM_MIR_H */
+#endif /* MELO_MIR_H */

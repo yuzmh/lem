@@ -28,7 +28,7 @@ The braces are needed, even around one statement.
 ## Blocks have values
 
 A block has the value of its last expression, if no `;` follows it. So `if` can give a value
-to a variable, and LEM needs no `a ? b : c`.
+to a variable, and Melo needs no `a ? b : c`.
 
 ```rust
 #[test]
@@ -42,7 +42,7 @@ fn value() {
 
 Both ways have to give the same type:
 
-```lem
+```melo
 fn main() {
     let x = if true { 1 } else { "one" }; // error: expected `i32`, but this is `&str`
 }

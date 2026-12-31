@@ -1,13 +1,13 @@
 /* type.c - Types.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    Equal types have the same number, so comparing two is comparing numbers.
    Layouts are found when somebody asks, as a struct may contain a pointer to
    itself.  */
 
-#include "lem.h"
+#include "melo.h"
 #include <string.h>
 
 __typeof__ (types) types;

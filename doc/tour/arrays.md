@@ -40,7 +40,7 @@ fn repeated() {
 
 An index that is too large never reads other memory. If the compiler knows it, it is an error:
 
-```lem
+```melo
 fn main() {
     let a = [1, 2, 3];
 
@@ -48,12 +48,12 @@ fn main() {
 }
 ```
 
-Else the program ends at that line. With `lem run` and `lem test`, the output shows the two
+Else the program ends at that line. With `melo run` and `melo test`, the output shows the two
 numbers:
 
 ```text
 the index is 5, and the length 2
-idx.em:2:6: this index is out of bounds
+idx.me:2:6: this index is out of bounds
 ```
 
 ## Slices
@@ -120,7 +120,7 @@ fn double() {
 
 A loop needs the `&`:
 
-```lem
+```melo
 fn main() {
     for x in [1, 2, 3] {} // error: `[i32; 3]` cannot be the values of a loop; borrow it
 }

@@ -18,7 +18,7 @@ costs nothing.
 [Get started](start.md){ .md-button .md-button--primary }
 [Take the tour](tour/index.md){ .md-button }
 
-LEM runs on Linux, macOS, Windows and FreeBSD.
+Melo runs on Linux, macOS, Windows and FreeBSD.
 { .home-small }
 
 </div>
@@ -68,7 +68,7 @@ LEM runs on Linux, macOS, Windows and FreeBSD.
 
 === "Wrong"
 
-    ```lem
+    ```melo
     type Percent = u8 where self <= 100;
 
     #[no_panic]

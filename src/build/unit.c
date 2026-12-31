@@ -1,6 +1,6 @@
 /* unit.c - Divides functions into units, and compiles these.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "build/unit.h"
@@ -15,20 +15,20 @@ startllvm (void)
     if (w.emit)
         return;
 
-    void *library = openlibrary (ownfile ("liblemgen" modulesuffix));
+    void *library = openlibrary (ownfile ("libmelogen" modulesuffix));
 
     if (!library)
         die ("cannot load LLVM: %s", libraryerror ());
 
-    w.emit = (emit_t)symbolof (library, "lem_emit");
-    w.texts = (write_t)symbolof (library, "lem_texts");
-    w.link = (link_t)symbolof (library, "lem_link");
-    w.pack = (pack_t)symbolof (library, "lem_pack");
-    w.has = (has_t)symbolof (library, "lem_has");
-    w.show = (show_t)symbolof (library, "lem_list");
+    w.emit = (emit_t)symbolof (library, "melo_emit");
+    w.texts = (write_t)symbolof (library, "melo_texts");
+    w.link = (link_t)symbolof (library, "melo_link");
+    w.pack = (pack_t)symbolof (library, "melo_pack");
+    w.has = (has_t)symbolof (library, "melo_has");
+    w.show = (show_t)symbolof (library, "melo_list");
 
     if (!w.emit || !w.texts || !w.link || !w.pack || !w.has || !w.show)
-        die ("liblemgen is damaged");
+        die ("libmelogen is damaged");
 }
 
 int

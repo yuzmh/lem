@@ -1,6 +1,6 @@
 /* inline.c - Puts small functions into those that call them.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    This runs behind the checks of moves and borrows, and before `ssa`.  So the
@@ -8,7 +8,7 @@
    function keeps a copy of its MIR for this, as its own goes on to later
    passes.  */
 
-#include "lem.h"
+#include "melo.h"
 
 /* What a function has at most to be small, and with #[inline].  */
 #define smallsize 14

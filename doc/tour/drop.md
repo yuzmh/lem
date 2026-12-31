@@ -77,9 +77,9 @@ This prints `gone 1` first, then `after`.
 
 ## What does not run
 
-A value that was moved away does not end where it was. When it may have been moved, LEM remembers at
-run time whether to drop it. A new value for a variable ends the old one first. A program that ends
-by a panic stops at once, and no `drop` runs.
+A value that was moved away does not end where it was. When it may have been moved, Melo remembers
+at run time whether to drop it. A new value for a variable ends the old one first. A program that
+ends by a panic stops at once, and no `drop` runs.
 
 A type with `Drop` cannot be [copied](moves.md#copies), and its fields cannot be moved out of it.
 

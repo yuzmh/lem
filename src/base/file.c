@@ -1,9 +1,9 @@
 /* file.c - Sources, and files on the disk.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#include "lem.h"
+#include "melo.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

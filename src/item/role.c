@@ -1,6 +1,6 @@
 /* role.c - Which declarations the compiler itself uses.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    The compiler knows no name of `core`.  An attribute there says what a

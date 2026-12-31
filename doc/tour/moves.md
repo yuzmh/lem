@@ -5,7 +5,8 @@ On this page: who owns a value, what a _move_ is, and which values are copied in
 ## One owner
 
 Each value has one _owner_: a variable, a field, or an element of an array. The value ends when its
-owner does. This happens at a place known when you compile, so LEM needs no collector and no `free`.
+owner does. This happens at a place known when you compile, so Melo needs no collector and no
+`free`.
 
 To see why this matters, take a text that lives on the heap, a `Str`. Its memory has to be given
 back exactly once.
@@ -28,7 +29,7 @@ fn main() {
 Passing the value to a function, or giving it to another variable, _moves_ it. The old name has
 nothing after that. So two names never give the same memory back.
 
-```lem
+```melo
 use alloc::Str;
 
 fn eat(s: Str) {}
@@ -48,7 +49,7 @@ The message says that `name` was already moved by the first call.
 The compiler follows every way. If a value was moved on only one of them, using it afterwards is an
 error too.
 
-```lem
+```melo
 use alloc::Str;
 
 fn eat(s: Str) {}
@@ -168,12 +169,12 @@ struct Page {
 #[test]
 fn part() {
     let page = Page {
-        title: Str::from("LEM"),
+        title: Str::from("Melo"),
         lines: 3,
     };
     let title = page.title;
 
-    assert!(title.len() == 3 && page.lines == 3);
+    assert!(title.len() == 4 && page.lines == 3);
 }
 ```
 

@@ -1,6 +1,6 @@
 /* build.c - Makes a program.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    Up to its MIR, a program is checked as a whole each time, which takes less
@@ -77,7 +77,7 @@ sumofprogram (const char *path)
 
 /* Return whether KNOWN says that the program at PATH has the key KEY.  */
 static bool
-issame (const char *known, const lemkey_t *key, const char *path)
+issame (const char *known, const melokey_t *key, const char *path)
 {
     size_t size;
     char *text = readall (known, &size);
@@ -94,7 +94,7 @@ issame (const char *known, const lemkey_t *key, const char *path)
 
 /* Write to KNOWN what the program at PATH with the key KEY was made from.  */
 static void
-remember (const char *known, const lemkey_t *key, const char *path,
+remember (const char *known, const melokey_t *key, const char *path,
           const char *texts)
 {
     struct made new = { *key, sumofprogram (path) };
@@ -183,7 +183,7 @@ build (const inst_t *roots, uint32_t n, const char *path,
     bool isobject = options.output < out_asm;
     texts_t marks = textsof (&all);
     char *texts = iswhole () ? NULL : writetexts (&marks);
-    lemkey_t whole = stamp;
+    melokey_t whole = stamp;
     uint32_t left = 0;
 
     if (texts)
@@ -202,12 +202,12 @@ build (const inst_t *roots, uint32_t n, const char *path,
                          .nseen = j->seen.n };
 
         for (uint32_t k = 0; k < j->own.n; k++)
-            keyadd (&j->key, &F (j->own.at[k])->key, sizeof (lemkey_t));
+            keyadd (&j->key, &F (j->own.at[k])->key, sizeof (melokey_t));
 
         keynum (&j->key, j->own.n);
 
         for (uint32_t k = 0; k < j->seen.n; k++)
-            keyadd (&j->key, &F (j->seen.at[k])->key, sizeof (lemkey_t));
+            keyadd (&j->key, &F (j->seen.at[k])->key, sizeof (melokey_t));
 
         if (!i)
         {

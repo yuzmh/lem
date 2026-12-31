@@ -1,12 +1,12 @@
 # Symbols
 
-A _symbol_ is the name that a linker, a profiler or an object file sees. Those of LEM are short, and
-have only letters, digits and `_`:
+A _symbol_ is the name that a linker, a profiler or an object file sees. Those of Melo are short,
+and have only letters, digits and `_`:
 
-| In LEM                                   | Symbol                             |
+| In Melo                                  | Symbol                             |
 | ---------------------------------------- | ---------------------------------- |
-| `twice`                                  | `_L5twice`                         |
-| `core::sort::quick<u32, [u32]::sort{0}>` | `_L4core4sort5quickIm_SmEB51KV0EE` |
+| `twice`                                  | `_M5twice`                         |
+| `core::sort::quick<u32, [u32]::sort{0}>` | `_M4core4sort5quickIm_SmEB51KV0EE` |
 | `drop alloc::vec::Vec<u8>`               | `_LJ5alloc3vec3VecIhE`             |
 
 Each name has one symbol, and each symbol one name. There is no hash and no number of a build in it,
@@ -15,19 +15,19 @@ so the same source always gives the same symbols. `main` and functions with `#[e
 
 ## Read them
 
-`lem -d` copies a text, and writes the names in it as in LEM:
+`melo -d` copies a text, and writes the names in it as in Melo:
 
 ```sh
-nm app | lem -d
-perf script | lem -d
-lem build -b asm -p /dev/stdout tool.em | lem -d
+nm app | melo -d
+perf script | melo -d
+melo build -b asm -p /dev/stdout tool.me | melo -d
 ```
 
 Debuggers do not need it, as `-g` tells them the names.
 
 ## How they are made
 
-After `_L`, each part of the name has a short form:
+After `_M`, each part of the name has a short form:
 
 | Form                 | Meaning                                                                        |
 | -------------------- | ------------------------------------------------------------------------------ |
@@ -41,7 +41,7 @@ After `_L`, each part of the name has a short form:
 | `B` and two digits   | what is there already: from which place on, and how long it is, less 4         |
 | `C` and three digits | the same, with two digits for the place                                        |
 
-Digits of `B` and `C` are `0-9a-zA-Z`. Places count from behind `_L`, as if nothing were left out.
+Digits of `B` and `C` are `0-9a-zA-Z`. Places count from behind `_M`, as if nothing were left out.
 
 | Letters       | Meaning                                                 |
 | ------------- | ------------------------------------------------------- |
@@ -55,5 +55,5 @@ Digits of `B` and `C` are `0-9a-zA-Z`. Places count from behind `_L`, as if noth
 | `_ N Y M G U` | `, `, `::`, `->`, `/`, `of`, `as`                       |
 | `J L H`       | `drop`, `next of`, `checked`: functions of the compiler |
 
-What is no function has one more letter: `_L_s` is a static, `_L_t` a table for `dyn`, `_L_p` the
-places of failed checks, and `_L_x` something that the compiler adds.
+What is no function has one more letter: `_M_s` is a static, `_M_t` a table for `dyn`, `_M_p` the
+places of failed checks, and `_M_x` something that the compiler adds.

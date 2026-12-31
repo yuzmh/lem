@@ -5,18 +5,18 @@ On this page: how much work goes into a fast program, and how much into a fast b
 A profile says how much work goes into a fast program, and how much into a fast build. Each has a
 folder of its own in `out/`:
 
-| Flag     | What it does                        | For                                       |
-| -------- | ----------------------------------- | ----------------------------------------- |
-| `-o raw` | no optimization at all              | looking at the code as it was written     |
-| `-o dev` | the passes of LEM, and none of LLVM | `run` and `test`, which use it by default |
-| `-o min` | `Oz` and thin LTO                   | small programs                            |
-| `-o max` | `O3` and thin LTO                   | `build`, which uses it by default         |
+| Flag     | What it does                         | For                                       |
+| -------- | ------------------------------------ | ----------------------------------------- |
+| `-o raw` | no optimization at all               | looking at the code as it was written     |
+| `-o dev` | the passes of Melo, and none of LLVM | `run` and `test`, which use it by default |
+| `-o min` | `Oz` and thin LTO                    | small programs                            |
+| `-o max` | `O3` and thin LTO                    | `build`, which uses it by default         |
 
 ```sh
-lem run              # dev
-lem run -o max       # as fast as a build
-lem build            # max, to out/max/
-lem build -o min     # to out/min/
+melo run              # dev
+melo run -o max       # as fast as a build
+melo build            # max, to out/max/
+melo build -o min     # to out/min/
 ```
 
 ## What stays the same
@@ -40,11 +40,11 @@ x86-64:
 | `-a x86-64-v4` | those with AVX-512                             |
 | `-a native`    | this one, and those that have all that it has. |
 
-`lem build -a list` shows all others, such as `znver3` or `cortex-a72`. `-i` adds features and `-u`
+`melo build -a list` shows all others, such as `znver3` or `cortex-a72`. `-i` adds features and `-u`
 removes some: [Processors and features](target.md#processors-and-features). A program with
 instructions that a processor does not have is stopped by the system.
 
-For the last bit of speed on this computer, use `lem build -a native -l full`.
+For the last bit of speed on this computer, use `melo build -a native -l full`.
 
 ## LTO
 
@@ -57,14 +57,14 @@ optimization_ (LTO) then looks across them:
 | `-l thin` | units take what they need from each other, still at the same time       |
 | `-l full` | all units become one. The most thorough, and the slowest.               |
 
-A program that is small enough for one part needs none, so LEM leaves it out there.
+A program that is small enough for one part needs none, so Melo leaves it out there.
 
-LTO is a part of LEM and LLVM, and needs no other linker. It works across casks, but not into
+LTO is a part of Melo and LLVM, and needs no other linker. It works across casks, but not into
 libraries of C.
 
 ## Change a profile
 
-A section in `cask.lem` (see [its keys](../ref/cask.md#profiles-and-targets)) changes a profile for
+A section in `cask.melo` (see [its keys](../ref/cask.md#profiles-and-targets)) changes a profile for
 a cask, and a flag changes it for one build:
 
 ```ini
@@ -76,7 +76,7 @@ cpu = x86-64-v3
 ```
 
 ```sh
-lem build -l none -g
+melo build -l none -g
 ```
 
 Next: [Targets](target.md).

@@ -1,13 +1,13 @@
 /- Keep.lean - Each operation keeps that.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT -/
 
-import Lem.Sound
+import Melo.Sound
 
 /-! Each operation that the checker allows keeps the invariant. -/
 
-namespace Lem
+namespace Melo
 
 variable {t : Array Loan} {s s' : State} {k : Known} {live : Nat}
 
@@ -430,4 +430,4 @@ theorem keep_give {d R P L} (I : Inv t R P L s)
         rw [ref_old lj] at er m ⊢
         exact Q.apart u j h hj b er m n
 
-end Lem
+end Melo

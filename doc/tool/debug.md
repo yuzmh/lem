@@ -30,7 +30,7 @@ A failed check ends the program with the signal `SIGABRT`, and says where it was
 
 ```text
 the index is 5, and the length 2
-src/main.em:7:16: this index is out of bounds
+src/main.me:7:16: this index is out of bounds
 ```
 
 The profiles `raw` and `dev` tell the index and the length, too.
@@ -40,7 +40,7 @@ The profiles `raw` and `dev` tell the index and the length, too.
 `-g` adds information in the format DWARF. GDB and LLDB read it:
 
 ```sh
-lem build -o raw -g
+melo build -o raw -g
 gdb out/raw/app
 ```
 
@@ -49,24 +49,24 @@ with its elements, a text, and a [generator](../tour/iter.md) with the variables
 
 ```text
 (gdb) bt
-#4  show (s=..., all=..., i=5) at src/main.em:7
-#5  main () at src/main.em:10
+#4  show (s=..., all=..., i=5) at src/main.me:7
+#5  main () at src/main.me:10
 (gdb) info args
 s = Shape::Box{w: 3, name: "abc"}
 all = &[u32] [7, 8]
 ```
 
-Expressions are written as in LEM, such as `print *p` or `print all.length`. To the debugger the
-language is Rust, since none knows LEM.
+Expressions are written as in Melo, such as `print *p` or `print all.length`. To the debugger the
+language is Rust, since none knows Melo.
 
 - With `raw` and `dev`, each variable can be read at any time in its scope.
 - With the other profiles, a variable that the optimizer removed is `<optimized out>`, and the order
   of lines changes. This is still enough for a stack, and for `perf`:
 
 ```sh
-lem build -g
+melo build -g
 perf record out/max/app
-perf script | lem -d
+perf script | melo -d
 perf report
 ```
 
@@ -99,14 +99,14 @@ fn prints() {
 
 The stages of the compiler can be printed as text:
 
-| Command             | What it shows                                      |
-| ------------------- | -------------------------------------------------- |
-| `lem check -c`      | each check that stays for run time, with its place |
-| `lem check -m`      | MIR as it was checked, with all drops              |
-| `lem build -b mir`  | MIR after its passes                               |
-| `lem build -b llvm` | the code for LLVM                                  |
-| `lem build -b asm`  | the machine code                                   |
-| `lem build -t`      | the time of each step                              |
+| Command              | What it shows                                      |
+| -------------------- | -------------------------------------------------- |
+| `melo check -c`      | each check that stays for run time, with its place |
+| `melo check -m`      | MIR as it was checked, with all drops              |
+| `melo build -b mir`  | MIR after its passes                               |
+| `melo build -b llvm` | the code for LLVM                                  |
+| `melo build -b asm`  | the machine code                                   |
+| `melo build -t`      | the time of each step                              |
 
 [How it works](../how/stages.md) explains the stages.
 

@@ -1,12 +1,12 @@
 /* prove.h - What the parts of the prover share.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_PROVE_H
-#define LEM_PROVE_H
+#ifndef MELO_PROVE_H
+#define MELO_PROVE_H
 
-#include "lem.h"
+#include "melo.h"
 
 /* Expressions.  Equal ones have the same number.  As nobody changes a value,
    an expression means the same wherever its parts are known.  */
@@ -123,4 +123,4 @@ void besure (stmt_t *s);
 /* Return whether Z3 proves `a op b`, now or in an earlier run.  */
 bool byz3 (uint8_t op, uint32_t a, uint32_t b);
 
-#endif /* LEM_PROVE_H */
+#endif /* MELO_PROVE_H */

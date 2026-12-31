@@ -1,9 +1,9 @@
 /* mod.c - Modules, and the declarations in them.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   The folders of a program are its modules: `math::vec` is in math/vec.em next
+   The folders of a program are its modules: `math::vec` is in math/vec.me next
    to the first file.  A module is read when a path goes through it, so what
    nobody names costs nothing.  */
 
@@ -105,7 +105,7 @@ readmodule (decl_t d, const char *path)
 }
 
 /* Return module NAME in the folder of MOD, or 0.  It is a file, or a folder
-   whose own items are in a file beside it, or in `mod.em` inside.  */
+   whose own items are in a file beside it, or in `mod.me` inside.  */
 static decl_t
 findmodule (decl_t mod, sym_t name)
 {
@@ -116,7 +116,7 @@ findmodule (decl_t mod, sym_t name)
         return 0;
 
     char *inner = print ("%s/%s", folder, textof (name));
-    char *path = print ("%s.em", inner), *within = print ("%s/mod.em", inner);
+    char *path = print ("%s.me", inner), *within = print ("%s/mod.me", inner);
     bool isfile = lookat (path, &info) && info.isfile;
     bool isfolder = lookat (inner, &info) && info.isfolder;
 
@@ -193,7 +193,7 @@ newroot (sym_t name, const char *folder, feats_t feats)
 static void
 readroot (decl_t d, const nums_t *late)
 {
-    const char *path = print ("%s/lib.em", D (d)->folder);
+    const char *path = print ("%s/lib.me", D (d)->folder);
     typeof (waiting) others = waiting;
     uint32_t from = making;
 
@@ -295,7 +295,7 @@ loadall (decl_t d, const nums_t *late)
         const char *dot = strrchr (name, '.');
         size_t n = dot ? (size_t)(dot - name) : strlen (name);
 
-        if (!n || (dot && strcmp (dot, ".em")))
+        if (!n || (dot && strcmp (dot, ".me")))
             continue;
 
         /* These are the module of the folder itself.  */

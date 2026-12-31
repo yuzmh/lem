@@ -1,13 +1,13 @@
 /- Tree.lean - Facts on references.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT -/
 
-import Lem.Check
+import Melo.Check
 
 /-! Facts on references and those that they were made through. -/
 
-namespace Lem
+namespace Melo
 
 variable {s : State}
 
@@ -72,4 +72,4 @@ theorem Tree.top (T : Tree s) {j} (h : j < s.next) :
 theorem Tree.notin (T : Tree s) {i j} (h : i < s.next) (lt : i < j) : j ∉ (s.ref i).chain :=
   fun m => absurd (T.up h m).1 (by omega)
 
-end Lem
+end Melo

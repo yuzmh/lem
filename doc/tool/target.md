@@ -2,12 +2,12 @@
 
 On this page: building for another system or processor.
 
-`lem` builds for the computer that it runs on. `-x` chooses another one:
+`melo` builds for the computer that it runs on. `-x` chooses another one:
 
 ```sh
-lem build -x linux/aarch64
-lem build -x windows/x86_64
-lem build -x none/thumb -a cortex-m4 -b lib
+melo build -x linux/aarch64
+melo build -x windows/x86_64
+melo build -x none/thumb -a cortex-m4 -b lib
 ```
 
 The result is in `out/PROFILE/TARGET/`, such as `out/max/linux-aarch64-gnu/`.
@@ -45,8 +45,8 @@ The processors are all those of LLVM that are not for graphics:
 | for `none` | `avr msp430 bpf bpfeb lanai xcore`                                |
 | virtual    | `wasm32 wasm64`                                                   |
 
-`lem build -x list` shows all names that fit together. LLVM is often built without `arc`, `csky`,
-`m68k` and `xtensa`, and then `lem` says so.
+`melo build -x list` shows all names that fit together. LLVM is often built without `arc`, `csky`,
+`m68k` and `xtensa`, and then `melo` says so.
 
 ## Processors and features
 
@@ -54,16 +54,16 @@ The name of a target never says which instructions a processor has. Two flags ch
 third one removes some:
 
 ```sh
-lem build -a x86-64-v3 -i aes,sha        # this processor, and these too
-lem build -a native -u avx512f           # this computer, without these
-lem build -x linux/riscv64 -i v,zba,zbb
+melo build -a x86-64-v3 -i aes,sha        # this processor, and these too
+melo build -a native -u avx512f           # this computer, without these
+melo build -x linux/riscv64 -i v,zba,zbb
 ```
 
 Two commands list what LLVM knows. The features that are used have a `*`:
 
 ```sh
-lem build -x linux/aarch64 -a list
-lem build -x linux/aarch64 -a cortex-a72 -i list
+melo build -x linux/aarch64 -a list
+melo build -x linux/aarch64 -a cortex-a72 -i list
 ```
 
 ## Other settings
@@ -74,32 +74,33 @@ lem build -x linux/aarch64 -a cortex-a72 -i list
 
 ## What it takes
 
-LEM has the code generators of all processors and the linkers of all systems in it. Only the library
-for C of the target is not: `-r` names the folder that has it, as in `/usr/aarch64-linux-gnu`.
+Melo has the code generators of all processors and the linkers of all systems in it. Only the
+library for C of the target is not: `-r` names the folder that has it, as in
+`/usr/aarch64-linux-gnu`.
 
-| Target              | What is needed for a program                                                             |
-| ------------------- | ---------------------------------------------------------------------------------------- |
-| Linux, BSD, Android | a folder with its library for C                                                          |
-| `windows/*-gnu`     | the libraries of MinGW-w64                                                               |
-| `windows/*-msvc`    | the libraries of Visual Studio, which LEM does not link with: build `-b obj` or `-b lib` |
-| the ones of Apple   | the SDK                                                                                  |
-| `none`              | nothing, but see below for small processors                                              |
+| Target              | What is needed for a program                                                              |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| Linux, BSD, Android | a folder with its library for C                                                           |
+| `windows/*-gnu`     | the libraries of MinGW-w64                                                                |
+| `windows/*-msvc`    | the libraries of Visual Studio, which Melo does not link with: build `-b obj` or `-b lib` |
+| the ones of Apple   | the SDK                                                                                   |
+| `none`              | nothing, but see below for small processors                                               |
 
-`-b obj` and `-b lib` never need a folder. They are what other systems need for now: LEM makes
+`-b obj` and `-b lib` never need a folder. They are what other systems need for now: Melo makes
 object files for all of them, but only knows how to link programs for Linux, Windows with MinGW,
 Apple, BSD, WASI and `none`. `none/xcore` only has `-b asm`.
 
 Some small processors cannot divide, or multiply numbers of 64 bits. LLVM calls functions for that,
-which are in `libclang_rt.builtins.a` or `libgcc.a` of their toolchain. LEM finds the first one in
-the folder of `-r`, and `link` in `cask.lem` can name either.
+which are in `libclang_rt.builtins.a` or `libgcc.a` of their toolchain. Melo finds the first one in
+the folder of `-r`, and `link` in `cask.melo` can name either.
 
-`lem run` and `lem test` start programs of another target with what `-e` names:
+`melo run` and `melo test` start programs of another target with what `-e` names:
 
 ```sh
-lem test -x linux/riscv64 -r /usr/riscv64-linux-gnu -e qemu-riscv64
+melo test -x linux/riscv64 -r /usr/riscv64-linux-gnu -e qemu-riscv64
 ```
 
-## In cask.lem
+## In cask.melo
 
 A section saves the flags of a target. It has `root`, `run`, and all settings of the machine.
 `target` is the one to build for without `-x`:
@@ -140,7 +141,7 @@ fn words() {
 
 ## What is tested
 
-The tests of LEM run on x86-64, and in emulators for 17 processors with Linux. Object files are
+The tests of Melo run on x86-64, and in emulators for 17 processors with Linux. Object files are
 built for each target. Programs for `windows/x86_64-gnu` and `none/wasm32` are run, too. Programs
 for Apple, Android, BSD, WASI and real microcontrollers have not been tested yet.
 

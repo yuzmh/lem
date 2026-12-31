@@ -1,8 +1,8 @@
-site_name: LEM
+site_name: Melo
 site_description: A systems language that compiles fast, makes fast programs, and proves what it can
-site_url: https://yuzmh.github.io/lem/
-repo_url: https://github.com/yuzmh/lem
-repo_name: yuzmh/lem
+site_url: https://yuzmh.github.io/melo/
+repo_url: https://github.com/yuzmh/melo
+repo_name: yuzmh/melo
 edit_uri: edit/main/doc/
 docs_dir: doc
 site_dir: build/doc
@@ -13,7 +13,7 @@ validation:
   anchors: warn
 
 exclude_docs: |
-  /lem.py
+  /melo.py
   /req.txt
   __pycache__
 
@@ -51,7 +51,7 @@ theme:
     - toc.follow
 
 hooks:
-  - doc/lem.py
+  - doc/melo.py
 
 extra_css:
   - assets/style.css
@@ -82,7 +82,7 @@ nav:
       - Home: index.md
       - Install: install.md
       - First program: start.md
-      - What LEM does not do yet: limits.md
+      - What Melo does not do yet: limits.md
       - FAQ: faq.md
   - Tour:
       - tour/index.md
@@ -193,7 +193,7 @@ nav:
       - Names of when: ref/when.md
       - Functions of the compiler: ref/native.md
       - Flags: ref/flags.md
-      - cask.lem: ref/cask.md
+      - cask.melo: ref/cask.md
       - Settings of the machine: ref/machine.md
   - Internals:
       - how/stages.md

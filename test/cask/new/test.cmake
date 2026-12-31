@@ -1,15 +1,15 @@
 # What `new` makes works at once.
-lem(. 0 new one)
-lem(. 0 new two -l)
+melo(. 0 new one)
+melo(. 0 new two -l)
 
 foreach(name one two)
-  lem(${name} 0 check)
-  lem(${name} 0 test)
+  melo(${name} 0 check)
+  melo(${name} 0 test)
   expect("0 failed")
-  lem(${name} 0 bench)
+  melo(${name} 0 bench)
   expect("bench/all::" "%")
 endforeach()
 
-lem(one 0 run)
-lem(two 0 test)
+melo(one 0 run)
+melo(two 0 test)
 expect("test/all::doubles")

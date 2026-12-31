@@ -1,6 +1,6 @@
 /* git.c - Casks from Git repositories, and the file cask.lock.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    A line of cask.lock is `name address version commit`.  A commit is a hash
@@ -69,7 +69,7 @@ openlock (void)
 
         if (n < 4 || rest || strlen (part[3]) != 40
             || strspn (part[3], "0123456789abcdef") != 40)
-            die (lockpath " is damaged; `lem update` writes it again");
+            die (lockpath " is damaged; `melo update` writes it again");
 
         push (&locks, (struct lock){ symof (part[0]), symof (part[1]), part[2],
                                      part[3], false });
@@ -87,7 +87,7 @@ compare (const void *a, const void *b)
 void
 closelock (bool isall)
 {
-    char *text = "# lem writes this file.\n";
+    char *text = "# melo writes this file.\n";
     uint32_t n = 0;
 
     for (uint32_t i = 0; i < locks.n; i++)

@@ -27,32 +27,32 @@ joined: `-gt`. `bench` has all flags of `test` but `-p`. `-h` behind a command e
 
 These belong to one command:
 
-| Command      | Flag         | Meaning                                                    |
-| ------------ | ------------ | ---------------------------------------------------------- |
-| `add`        | `-n NAME`    | what the source calls it                                   |
-| `add`        | `-t VERSION` | a tag, a branch or a commit                                |
-| `new`        | `-l`         | makes a library                                            |
-| `new`        | `-w`         | makes a [workspace](../tool/work.md)                       |
-| `test bench` | `-f TEXT`    | only those with `TEXT` in their name                       |
-| `test`       | `-p`         | shows what good tests print, too                           |
-| `check`      | `-c`         | shows the checks that stay for run time                    |
-| `check`      | `-m`         | shows the [code of LEM](../tool/debug.md#look-at-the-code) |
-| `check`      | `-p FILE`    | writes [why borrows are right](../how/proof.md)            |
-| `update`     | `-l`         | only lists the casks that this one needs, and theirs       |
+| Command      | Flag         | Meaning                                                     |
+| ------------ | ------------ | ----------------------------------------------------------- |
+| `add`        | `-n NAME`    | what the source calls it                                    |
+| `add`        | `-t VERSION` | a tag, a branch or a commit                                 |
+| `new`        | `-l`         | makes a library                                             |
+| `new`        | `-w`         | makes a [workspace](../tool/work.md)                        |
+| `test bench` | `-f TEXT`    | only those with `TEXT` in their name                        |
+| `test`       | `-p`         | shows what good tests print, too                            |
+| `check`      | `-c`         | shows the checks that stay for run time                     |
+| `check`      | `-m`         | shows the [code of Melo](../tool/debug.md#look-at-the-code) |
+| `check`      | `-p FILE`    | writes [why borrows are right](../how/proof.md)             |
+| `update`     | `-l`         | only lists the casks that this one needs, and theirs        |
 
-`list` shows what there is for `-x`, `-a`, `-i` and `-s`, such as `lem build -x list`. A flag wins
-over `cask.lem`, and `cask.lem` over what a profile says.
+`list` shows what there is for `-x`, `-a`, `-i` and `-s`, such as `melo build -x list`. A flag wins
+over `cask.melo`, and `cask.melo` over what a profile says.
 
 ## What to build
 
-| Kind      | Result                                               |
-| --------- | ---------------------------------------------------- |
-| `-b exe`  | a program; the default                               |
-| `-b lib`  | an archive for other linkers                         |
-| `-b dyn`  | a shared library                                     |
-| `-b obj`  | an object file                                       |
-| `-b asm`  | the machine code as text                             |
-| `-b llvm` | the code for LLVM as text                            |
-| `-b mir`  | the code of LEM between the source and LLVM, as text |
+| Kind      | Result                                                |
+| --------- | ----------------------------------------------------- |
+| `-b exe`  | a program; the default                                |
+| `-b lib`  | an archive for other linkers                          |
+| `-b dyn`  | a shared library                                      |
+| `-b obj`  | an object file                                        |
+| `-b asm`  | the machine code as text                              |
+| `-b llvm` | the code for LLVM as text                             |
+| `-b mir`  | the code of Melo between the source and LLVM, as text |
 
-Libraries have the functions with [`#[expose]`](../tour/ffi.md#c-calls-lem).
+Libraries have the functions with [`#[expose]`](../tour/ffi.md#c-calls-melo).

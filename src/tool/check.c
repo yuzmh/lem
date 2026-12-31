@@ -1,6 +1,6 @@
 /* check.c - Checks all declarations.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "tool/tool.h"
@@ -28,7 +28,7 @@ loadmore (const cask_t *p, const char *kind, decl_t root)
     {
         const char *dot = strrchr (name, '.');
 
-        if (dot && dot != name && !strcmp (dot, ".em"))
+        if (dot && dot != name && !strcmp (dot, ".me"))
             push (&files, print ("%s", name));
     }
 
@@ -184,7 +184,7 @@ checkall (decl_t root, const char *filter)
     /* No function may get lost without a word.  */
     for (inst_t i = 1; i < insts.n && !errors; i++)
         if (F (i)->state == st_bad && !F (i)->istried && !F (i)->isfun)
-            report (F (i)->pos, "`%s` has a mistake that `lem` cannot name",
+            report (F (i)->pos, "`%s` has a mistake that `melo` cannot name",
                     F (i)->name);
 
     for (decl_t d = 1; d < decls.n && !errors; d++)

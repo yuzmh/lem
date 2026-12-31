@@ -1,9 +1,9 @@
 /* mem.c - Memory, maps and hashes.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#include "lem.h"
+#include "melo.h"
 #include <string.h>
 
 /* Memory.  */
@@ -302,27 +302,27 @@ hashof (const void *bytes, size_t size, uint64_t seed)
 }
 
 void
-keyadd (lemkey_t *k, const void *bytes, size_t size)
+keyadd (melokey_t *k, const void *bytes, size_t size)
 {
     k->a = hashof (bytes, size, k->a);
     k->b = hashof (bytes, size, k->b ^ 0x589965cc75374cc3u);
 }
 
 void
-keynum (lemkey_t *k, uint64_t n)
+keynum (melokey_t *k, uint64_t n)
 {
     k->a = mix (k->a ^ 0xe7037ed1a0b428dbu, n ^ 0x8ebc6af09c88c6e3u);
     k->b = mix (k->b ^ 0x589965cc75374cc3u, n ^ 0x1d8e4e27c47d124fu) + n;
 }
 
 void
-keytext (lemkey_t *k, const char *text)
+keytext (melokey_t *k, const char *text)
 {
     keyadd (k, text, strlen (text));
 }
 
 void
-keysym (lemkey_t *k, sym_t s)
+keysym (melokey_t *k, sym_t s)
 {
     keyadd (k, textof (s), lenof (s));
 }

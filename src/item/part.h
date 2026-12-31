@@ -1,12 +1,12 @@
 /* part.h - What the files of this folder share.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_PART_H
-#define LEM_PART_H
+#ifndef MELO_PART_H
+#define MELO_PART_H
 
-#include "lem.h"
+#include "melo.h"
 
 /* Functions of impls by type and name, and impls by trait and type.  */
 extern map_t methods, impls;
@@ -26,7 +26,7 @@ decl_t beginof (sym_t name, decl_t mod, uint32_t pos);
 /* Return D, or the static of the program in place of one with `global`.  */
 decl_t currentof (decl_t d);
 
-/* Return whether NAME is an attribute of LEM.  */
+/* Return whether NAME is an attribute of Melo.  */
 bool isattr (sym_t name);
 
 /* Add the functions of the impl N in MOD.  */
@@ -42,4 +42,4 @@ decl_t lookupin (decl_t mod, sym_t name);
    to give.  */
 bool isbare (node_t n);
 
-#endif /* LEM_PART_H */
+#endif /* MELO_PART_H */

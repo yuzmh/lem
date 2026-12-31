@@ -33,7 +33,7 @@ fn pointer() {
 `*const T` and `*mut T` are pointers: addresses without any check. Making one is safe; using it is
 not:
 
-```lem
+```melo
 fn main() {
     let x = 1u32;
     let p = &x as *const u32;
@@ -93,7 +93,7 @@ pointer.
 
 ## Forbidding it
 
-`#![forbid(unsafe)]` at the top of a file, or `forbid = unsafe` in `cask.lem`, turns all three off,
+`#![forbid(unsafe)]` at the top of a file, or `forbid = unsafe` in `cask.melo`, turns all three off,
 also for macros. See [features](features.md).
 
 Next: [Features](features.md).

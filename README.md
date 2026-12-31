@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="doc/assets/slice.svg" alt="The logo of LEM, a slice of lemon" width="144">
+<img src="doc/assets/slice.svg" alt="The logo of Melo, a slice of lemon" width="144">
 
-# LEM
+# Melo
 
 **A systems language that compiles fast, makes fast programs, and proves what it can.**
 
@@ -13,7 +13,7 @@
 
 [Install](doc/install.md) | [First program](doc/start.md) | [Tour](doc/tour/index.md) |
 [Casks](doc/tool/cask.md) | [How it works](doc/how/stages.md) |
-[Documentation](https://yuzmh.github.io/lem/)
+[Documentation](https://yuzmh.github.io/melo/)
 
 </div>
 
@@ -47,11 +47,11 @@ This prints `Full costs 1999` and `Less(25) costs 1499`. `#[no_panic]` is a proo
 `price` can overflow or stop the program, because a `Percent` is never more than 100. Write
 `Offer::Less(200)`, and the program does not compile: `this value does not fit its type`.
 
-- **It compiles fast.** `lem check` needs no machine code, and builds keep what did not change.
+- **It compiles fast.** `melo check` needs no machine code, and builds keep what did not change.
 - **Its programs are fast and small.** LLVM makes them, about as fast as those of clang and rustc.
 - **It is safe.** Outside `#[unsafe]` code there is no freed memory, no index out of bounds, no
   overflow without notice and no value that changes while others read it. There is no collector.
-- **It is one program.** `lem` builds, tests, measures and links, also for
+- **It is one program.** `melo` builds, tests, measures and links, also for
   [other systems](doc/tool/target.md), and takes casks from Git.
 
 ## Is this not Rust?
@@ -59,7 +59,7 @@ This prints `Full costs 1999` and `Less(25) costs 1499`. `#[no_panic]` is a proo
 It looks like Rust, and has its owners, borrows, traits and patterns. A Rust program does not
 compile as it is. These are the main differences:
 
-|            | Rust                        | LEM                                         |
+|            | Rust                        | Melo                                        |
 | ---------- | --------------------------- | ------------------------------------------- |
 | Lifetimes  | written where needed        | [none][returns]: read from the body         |
 | Overflow   | wraps in release builds     | [checked in all builds][num]; `+%` wraps    |
@@ -70,7 +70,7 @@ compile as it is. These are the main differences:
 | Closures   | `move` where needed         | [no `move`][clos]: the body decides         |
 | Tasks      | `async` and `await`         | [`yield`][tasks]; no executor comes with it |
 | `core`     | tied to its compiler        | [a cask like others][core]                  |
-| Linking    | another program             | in `lem`, with LLD                          |
+| Linking    | another program             | in `melo`, with LLD                         |
 
 [returns]: doc/tour/returns.md
 [num]: doc/tour/numbers.md
@@ -103,10 +103,10 @@ fn borrows() {
 And it tells the callers. Here `b` is a text that is changed while the result is still in use:
 
 ```text
-longest.em:12:7: error: `b` cannot change, because it is borrowed
+longest.me:12:7: error: `b` cannot change, because it is borrowed
    12 |     b += "ade";
       |       ^
-longest.em:10:25: note: it is borrowed here, and the reference is still used later
+longest.me:10:25: note: it is borrowed here, and the reference is still used later
    10 |     let r = longest(&a, &b);
       |                         ^
 ```
@@ -148,13 +148,13 @@ fn stops() {
 
 ## Fast to build, fast to run
 
-| ms for 1000 functions |     lem | clang | rustc |
-| --------------------- | ------: | ----: | ----: |
-| only look for errors  |  **16** |    49 |   315 |
-| debug build           |  **51** |   183 |   500 |
-| optimized build       | **670** |  1660 |  2850 |
+| ms for 1000 functions | melo    | clang | rustc |
+| --------------------- | ------- | ----- | ----- |
+| only look for errors  | **16**  | 49    | 315   |
+| debug build           | **51**  | 183   | 500   |
+| optimized build       | **670** | 1660  | 2850  |
 
-In [eight benchmarks](doc/tool/perf.md#measurements), optimized programs of LEM take 3 to 7 KB
+In [eight benchmarks](doc/tool/perf.md#measurements), optimized programs of Melo take 3 to 7 KB
 without symbols. Seven run within 5 % of the same program in C built by clang, and one is 14 %
 slower. All numbers are from a Ryzen 5 5500 with 12 threads, with clang 23.1.7 and rustc 1.101. The
 C program of the first table is one file, so clang uses one thread there.
@@ -167,17 +167,17 @@ the documentation run as tests.
 
 It is young, and the language may still change. It runs on Linux, macOS, Windows and
 FreeBSD, whose tests run for each change. There is no formatter, no language server and no registry
-of casks. [What LEM does not do yet](doc/limits.md) has the whole list.
+of casks. [What Melo does not do yet](doc/limits.md) has the whole list.
 
 ## Try it
 
-LEM is built from its source. [Install](doc/install.md) lists what it needs, such as LLVM 23. In
+Melo is built from its source. [Install](doc/install.md) lists what it needs, such as LLVM 23. In
 the folder of the source:
 
 ```sh
 cmake --workflow --preset release
-build/lem new hello
-cd hello && ../build/lem run
+build/melo new hello
+cd hello && ../build/melo run
 ```
 
 [Contributions](CONTRIBUTING.md) are welcome.

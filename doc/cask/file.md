@@ -71,7 +71,8 @@ got two
 
 A `link` is another name, so a change through one shows through the other, and the file stays until
 both are removed. `symlink` keeps the text of `target`: a relative one is read from the folder of
-the link. `set_readonly` does not stop the root of a Unix. On Windows, making a symlink needs the developer mode or the rights of an administrator.
+the link. `set_readonly` does not stop the root of a Unix. On Windows, making a symlink needs the
+developer mode or the rights of an administrator.
 
 ```rust
 use std::{dir, file, path};

@@ -97,7 +97,7 @@ nothing.
 A parameter of the type `fn(T) -> U` instead takes only functions and closures that use nothing
 around them:
 
-```lem
+```melo
 fn apply(f: fn(u32) -> u32) -> u32 {
     f(1)
 }

@@ -1,14 +1,14 @@
 /* home.c - Where the standard casks are.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   The compiler has no part of LEM in it.  `core`, `alloc` and what else is
+   The compiler has no part of Melo in it.  `core`, `alloc` and what else is
    standard are casks, each in a folder:
 
-   1. the one that `cask.lem` names, with `core = ...` under `[dep]`,
-   2. `std/core` beside the compiler, or in `share/lem` of its installation,
-   3. `~/.lem/VERSION/core`, for which LEM_HOME can name another folder.
+   1. the one that `cask.melo` names, with `core = ...` under `[dep]`,
+   2. `std/core` beside the compiler, or in `share/melo` of its installation,
+   3. `~/.melo/VERSION/core`, for which MELO_HOME can name another folder.
 
    What is in none of them is read from the net, once for each version.  Every
    program has `core`, and the others when a path names them.  */
@@ -18,24 +18,24 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef LEM_STD
-#define LEM_STD ""
+#ifndef MELO_STD
+#define MELO_STD ""
 #endif
 
 /* Return whether FOLDER has a cask.  */
 static bool
 iscask (const char *folder)
 {
-    return exists (print ("%s/cask.lem", folder));
+    return exists (print ("%s/cask.melo", folder));
 }
 
 /* Read the standard casks from the address FROM to the new folder TO.  */
 static void
 getstd (const char *from, const char *home, const char *to)
 {
-    const char *new = print ("%s/%s.%ld", home, LEM_VERSION, processid ());
+    const char *new = print ("%s/%s.%ld", home, MELO_VERSION, processid ());
     struct depend d
-        = { .name = name_std, .from = symof (from), .want = "v" LEM_VERSION };
+        = { .name = name_std, .from = symof (from), .want = "v" MELO_VERSION };
 
     makefolder (home);
     removeall (new);
@@ -63,7 +63,7 @@ getstd (const char *from, const char *home, const char *to)
 static const char *
 stdfolder (void)
 {
-    const char *from = getenv ("LEM_STD"), *own = getenv ("LEM_HOME");
+    const char *from = getenv ("MELO_STD"), *own = getenv ("MELO_HOME");
     const char *home = homefolder ();
 
     if (stdplace)
@@ -73,7 +73,7 @@ stdfolder (void)
     if (!from || !*from)
     {
         static const char *const places[]
-            = { "std", "../std", "../share/lem/std" };
+            = { "std", "../std", "../share/melo/std" };
         for (size_t i = 0; i < countin (places); i++)
         {
             const char *path = print ("%s/%s", ownfolder (), places[i]);
@@ -82,22 +82,23 @@ stdfolder (void)
                 return stdplace = path;
         }
 
-        from = LEM_STD;
+        from = MELO_STD;
     }
 
     if (!own && !home)
-        die ("there is neither HOME nor LEM_HOME, so nothing says where `core` "
-             "is");
+        die (
+            "there is neither HOME nor MELO_HOME, so nothing says where `core` "
+            "is");
 
-    own = own ? own : print ("%s/.lem", home);
+    own = own ? own : print ("%s/.melo", home);
 
-    const char *to = print ("%s/%s", own, LEM_VERSION);
+    const char *to = print ("%s/%s", own, MELO_VERSION);
 
     if (iscask (print ("%s/core", to)))
         return stdplace = to;
 
     if (!*from)
-        die ("there is no `core` in %s; set LEM_STD to the address of a "
+        die ("there is no `core` in %s; set MELO_STD to the address of a "
              "repository that has it",
              to);
 

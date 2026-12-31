@@ -7,7 +7,7 @@ A queue of fixed size uses an array as a circle: after the last place comes the 
 `from` is where the oldest element is, and `len` how many there are. `Below<N>` is a
 [refinement](../tour/refine.md): a `usize` below `N`, so `from` is always a valid place.
 
-```lem
+```melo
 type Below<N: usize> = usize where self < N;
 
 struct Ring<T, N: usize> {

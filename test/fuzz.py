@@ -1,10 +1,10 @@
 """fuzz.py - Looks for programs that the compiler does not survive.
 
-Part of the LEM project, under the MIT License.
+Part of the Melo project, under the MIT License.
 SPDX-License-Identifier: MIT
 
-    fuzz.py LEM break SECONDS [SEED]    change the tests at random, and check them
-    fuzz.py LEM compare COUNT [SEED]    make programs that compute, and compare results
+    fuzz.py Melo break SECONDS [SEED]    change the tests at random, and check them
+    fuzz.py Melo compare COUNT [SEED]    make programs that compute, and compare results
 
 `break` needs a compiler with sanitizers. An error in the program is fine, but a crash is not.
 `compare` runs each expression in the compiler, in a debug and in a release build, and
@@ -43,7 +43,7 @@ def write(path, text):
 
 
 def keep(text, what):
-    return write(os.path.join(tempfile.gettempdir(), f"lem-{what}-{abs(hash(text)):x}.em"), text)
+    return write(os.path.join(tempfile.gettempdir(), f"melo-{what}-{abs(hash(text)):x}.me"), text)
 
 
 def change(rnd, texts):
@@ -84,11 +84,11 @@ def resident(pid):
         return 0
 
 
-def survives(lem, path):
+def survives(melo, path):
     """Return what went wrong if the compiler did not survive PATH."""
     end = time.time() + 30
 
-    with subprocess.Popen([lem, "check", path], cwd=os.path.dirname(path),
+    with subprocess.Popen([melo, "check", path], cwd=os.path.dirname(path),
                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as run:
         while True:
             try:
@@ -109,14 +109,14 @@ def survives(lem, path):
     return err.decode(errors="replace")[:1500] or f"exit {run.returncode}"
 
 
-def break_(lem, seconds, seed):
+def break_(melo, seconds, seed):
     # A file with the memory of each crash would take longer than the crash.
     if resource:
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
     # The constant LOOP runs until the compiler stops it, which takes too long here.
     texts = [re.sub(r"const LOOP.*\n.*forever.*", "", open(f, encoding="utf-8").read())
-             for f in sorted(glob.glob(f"{HERE}/run/*.em") + glob.glob(f"{HERE}/bad/*.em"))]
+             for f in sorted(glob.glob(f"{HERE}/run/*.me") + glob.glob(f"{HERE}/bad/*.me"))]
     rnd = random.Random(seed)
     end = time.time() + seconds
     count, found = 0, {}
@@ -126,9 +126,9 @@ def break_(lem, seconds, seed):
     ) as pool:
         while time.time() < end:
             batch = [change(rnd, texts) for _ in range(100)]
-            paths = [write(f"{folder}/f{i}.em", text) for i, text in enumerate(batch)]
+            paths = [write(f"{folder}/f{i}.me", text) for i, text in enumerate(batch)]
 
-            for text, bad in zip(batch, pool.map(lambda p: survives(lem, p), paths)):
+            for text, bad in zip(batch, pool.map(lambda p: survives(melo, p), paths)):
                 count += 1
 
                 if bad:
@@ -172,7 +172,7 @@ def divide(x, y, t, rest):
 
 
 def tree(rnd, t, names, depth):
-    """Return an expression of the type T, in LEM and in Python."""
+    """Return an expression of the type T, in Melo and in Python."""
     bits = KINDS[t][1]
 
     if depth == 0 or rnd.random() < 0.15:
@@ -280,22 +280,22 @@ def make(rnd, i):
     ]
 
 
-def compare(lem, count, seed):
+def compare(melo, count, seed):
     """Check COUNT expressions, many of them in one program."""
     rnd = random.Random(seed)
     parts = [make(rnd, i) for i in range(count)]
     bad = False
 
     def run(folder, *args):
-        return subprocess.run([lem, *args], cwd=folder, capture_output=True, text=True)
+        return subprocess.run([melo, *args], cwd=folder, capture_output=True, text=True)
 
     with tempfile.TemporaryDirectory() as folder:
         # A part that always fails is an error, and that is right. So leave these out.
         while True:
             text = "".join(f"{line}\n" for part in parts for line in part)
-            path = write(f"{folder}/compare.em", text)
+            path = write(f"{folder}/compare.me", text)
             errors = run(folder, "check", path).stderr
-            wrong = {int(n) for n in re.findall(r"em:(\d+):\d+: error: this \w+", errors)}
+            wrong = {int(n) for n in re.findall(r"me:(\d+):\d+: error: this \w+", errors)}
 
             if not wrong:
                 break
@@ -317,6 +317,6 @@ def compare(lem, count, seed):
 
 
 os.environ.setdefault("ASAN_OPTIONS", "detect_leaks=0:use_sigaltstack=0")
-lem, how, size = os.path.abspath(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+melo, how, size = os.path.abspath(sys.argv[1]), sys.argv[2], int(sys.argv[3])
 seed = int(sys.argv[4]) if len(sys.argv) > 4 else 1
-sys.exit((break_ if how == "break" else compare)(lem, size, seed))
+sys.exit((break_ if how == "break" else compare)(melo, size, seed))

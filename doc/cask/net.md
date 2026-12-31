@@ -152,7 +152,7 @@ What has no room in the array of `recv` is lost. `limit` works as for `Tcp`.
 The network is that of the system: the sockets of Unix, and `ws2_32` on Windows, which a program
 loads when it first needs it. It is tested on Linux and, with Wine, on Windows. It compiles for
 Apple's systems, the BSDs, Android and Solaris, where it has not run. Haiku needs
-`link = network` in [`cask.lem`](../tool/cask.md). WASI cannot open sockets, so a program that uses
+`link = network` in [`cask.melo`](../tool/cask.md). WASI cannot open sockets, so a program that uses
 `std::net` does not compile for it.
 
 An error of the sockets of Windows is a number of Winsock, which may print without a text.

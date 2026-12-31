@@ -1,6 +1,6 @@
 /* once.c - What can be checked in a generic function where it is defined.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    A generic function becomes code for each set of types, and is checked there.

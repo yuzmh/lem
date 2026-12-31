@@ -1,12 +1,12 @@
 # CMakeLists.txt - The tests.
 #
-# Part of the LEM project, under the MIT License.
+# Part of the Melo project, under the MIT License.
 # SPDX-License-Identifier: MIT
 
 # Each test has a folder of its own, which run.cmake empties first.
-function(lem_test name kind file)
+function(melo_test name kind file)
   add_test(NAME ${name}
-           COMMAND ${CMAKE_COMMAND} -DLEM=$<TARGET_FILE:lem> -DKIND=${kind}
+           COMMAND ${CMAKE_COMMAND} -DMELO=$<TARGET_FILE:melo> -DKIND=${kind}
                    "-DFILE=${file}"
                    "-DEMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}"
                    "-DPYTHON=${Python_EXECUTABLE}"
@@ -16,22 +16,22 @@ function(lem_test name kind file)
   set_tests_properties(${name} PROPERTIES TIMEOUT 200)
 endfunction()
 
-file(GLOB RUN CONFIGURE_DEPENDS run/*.em)
-file(GLOB BAD CONFIGURE_DEPENDS bad/*.em)
+file(GLOB RUN CONFIGURE_DEPENDS run/*.me)
+file(GLOB BAD CONFIGURE_DEPENDS bad/*.me)
 
 # Without what makes machine code, the errors are left, and what runs in the
-# compiler.  `attr` asks LLVM for features, and `when` needs `lem test`.
-if(NOT LEM_EMIT)
-  list(FILTER RUN EXCLUDE REGEX "/(attr|when)\\.em$")
+# compiler.  `attr` asks LLVM for features, and `when` needs `melo test`.
+if(NOT MELO_EMIT)
+  list(FILTER RUN EXCLUDE REGEX "/(attr|when)\\.me$")
 
   foreach(file ${RUN})
     cmake_path(GET file STEM name)
-    lem_test(check.${name} check "${file}")
+    melo_test(check.${name} check "${file}")
   endforeach()
 
   foreach(file ${BAD})
     cmake_path(GET file STEM name)
-    lem_test(bad.${name} bad "${file}")
+    melo_test(bad.${name} bad "${file}")
   endforeach()
 
   return()
@@ -39,13 +39,13 @@ endif()
 
 foreach(file ${RUN})
   cmake_path(GET file STEM name)
-  lem_test(run.${name} run "${file}")
-  lem_test(max.${name} max "${file}")
+  melo_test(run.${name} run "${file}")
+  melo_test(max.${name} max "${file}")
 endforeach()
 
 foreach(file ${BAD})
   cmake_path(GET file STEM name)
-  lem_test(bad.${name} bad "${file}")
+  melo_test(bad.${name} bad "${file}")
 endforeach()
 
 file(GLOB_RECURSE PAGES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/doc/*.md")
@@ -55,7 +55,7 @@ foreach(file "${PROJECT_SOURCE_DIR}/README.md" ${PAGES})
 
   if(text MATCHES "```rust")
     file(RELATIVE_PATH name "${PROJECT_SOURCE_DIR}" "${file}")
-    lem_test(${name} doc "${file}")
+    melo_test(${name} doc "${file}")
   endif()
 endforeach()
 
@@ -65,47 +65,47 @@ foreach(kind cask target)
 
   foreach(folder ${folders})
     cmake_path(GET folder FILENAME name)
-    lem_test(${kind}.${name} cask "${folder}")
+    melo_test(${kind}.${name} cask "${folder}")
   endforeach()
 endforeach()
 
 # The standard casks.
-file(GLOB folders CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/std/*/cask.lem")
+file(GLOB folders CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/std/*/cask.melo")
 
 foreach(file ${folders})
   cmake_path(GET file PARENT_PATH folder)
   cmake_path(GET folder FILENAME name)
-  lem_test(std.${name} std "${folder}")
+  melo_test(std.${name} std "${folder}")
 endforeach()
 
 # A few programs made at random; fuzz.py says how to run more.
-function(lem_fuzz name)
+function(melo_fuzz name)
   add_test(NAME fuzz.${name}
            COMMAND Python::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/fuzz.py"
-                   $<TARGET_FILE:lem> ${ARGN})
+                   $<TARGET_FILE:melo> ${ARGN})
   set_tests_properties(fuzz.${name} PROPERTIES TIMEOUT 200)
 endfunction()
 
 foreach(seed 1 2 3 4)
-  lem_fuzz(compare${seed} compare 50 ${seed})
+  melo_fuzz(compare${seed} compare 50 ${seed})
 endforeach()
 
-lem_fuzz(break break 10)
+melo_fuzz(break break 10)
 set_tests_properties(fuzz.break PROPERTIES RUN_SERIAL ON
                      ENVIRONMENT ASAN_OPTIONS=detect_leaks=0:use_sigaltstack=0)
 
 # The proof of the rules for borrows, and what the compiler claims, if Lean is
 # there.
-find_program(LEM_LAKE lake)
+find_program(MELO_LAKE lake)
 
-if(LEM_LAKE)
+if(MELO_LAKE)
   set(proof "${PROJECT_SOURCE_DIR}/proof")
   set(audit "${proof}/.lake/build/bin/audit")
 
-  add_test(NAME proof.rules COMMAND "${LEM_LAKE}" build
+  add_test(NAME proof.rules COMMAND "${MELO_LAKE}" build
            WORKING_DIRECTORY "${proof}")
   add_test(NAME proof.wrong COMMAND "${audit}" "${proof}/test/wrong.txt")
-  lem_test(proof.right proof "${CMAKE_CURRENT_SOURCE_DIR}/run")
+  melo_test(proof.right proof "${CMAKE_CURRENT_SOURCE_DIR}/run")
 
   set_tests_properties(proof.rules PROPERTIES FIXTURES_SETUP proof TIMEOUT 600)
   set_tests_properties(proof.wrong proof.right PROPERTIES FIXTURES_REQUIRED proof)

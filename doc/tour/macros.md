@@ -4,7 +4,7 @@ On this page: functions that run in the compiler and write code.
 
 ## Your first macro
 
-A _macro_ takes pieces of a program as trees, and returns a new tree. It is written in LEM. Use one
+A _macro_ takes pieces of a program as trees, and returns a new tree. It is written in Melo. Use one
 when a function cannot do it, because it needs the expressions themselves.
 
 ```rust
@@ -139,7 +139,7 @@ means where the call is. So a macro cannot reach a variable of the caller that i
 
 `error("text")` stops the macro, with an error at the call. Say what was expected.
 
-```lem
+```melo
 macro one() -> Expr {
     error("give me something"); // error: give me something
     quote { 1 }
@@ -151,7 +151,7 @@ fn main() {
 ```
 
 An error in the code that a macro made shows the place inside `quote`, and a note "in this call of
-the macro". `lem check -m file.em` prints the program after all macros.
+the macro". `melo check -m file.me` prints the program after all macros.
 
 ## What macros cannot do
 

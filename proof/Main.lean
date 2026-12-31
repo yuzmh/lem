@@ -1,14 +1,14 @@
-/- Main.lean - Checks what `lem check -p` wrote.
+/- Main.lean - Checks what `melo check -p` wrote.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT -/
 
-import Lem.Safe
+import Melo.Safe
 
-/-! `audit FILE...` reads what `lem check -p FILE` wrote, and checks each function with the proven
+/-! `audit FILE...` reads what `melo check -p FILE` wrote, and checks each function with the proven
 checker. Reading is not proven, but a mistake in it changes what is checked for all to see. -/
 
-open Lem
+open Melo
 
 structure Body where
   name : String
@@ -110,7 +110,7 @@ def line (f : Body) (words : List String) : Except String Body := do
     | none => .error s!"nobody knows `{" ".intercalate words}`"
 
 def Body.check (f : Body) : Bool :=
-  Lem.check (f.blocks.map fun b => { b with ops := b.ops.reverse }) f.loans f.claims
+  Melo.check (f.blocks.map fun b => { b with ops := b.ops.reverse }) f.loans f.claims
 
 /-- Say what the checker does not accept, for people. -/
 partial def Body.why (f : Body) : String := Id.run do

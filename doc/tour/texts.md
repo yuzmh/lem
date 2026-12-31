@@ -25,7 +25,7 @@ character. A raw text `r"a\b"` has no escapes, and `r#"say "hi""#` can hold quot
 
 A text has no index, since a character can take several bytes:
 
-```lem
+```melo
 fn main() {
     let s = "hello";
 
@@ -59,13 +59,13 @@ fn parts() {
 
 ```rust
 fn main() {
-    let name = "LEM";
+    let name = "Melo";
 
     println!("name: ", name, ", bytes: ", name.len(), ", ", [1, 2]);
 }
 ```
 
-This prints `name: LEM, bytes: 3, [1, 2]`. Numbers, `bool`, texts, arrays and tuples can all be
+This prints `name: Melo, bytes: 3, [1, 2]`. Numbers, `bool`, texts, arrays and tuples can all be
 printed. Your own types need [`Debug`](derives.md).
 
 ## Tuples

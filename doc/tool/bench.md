@@ -2,7 +2,7 @@
 
 On this page: measuring how long a function takes.
 
-A function with `#[bench]` is measured by `lem bench`, which tells how long one call takes. They
+A function with `#[bench]` is measured by `melo bench`, which tells how long one call takes. They
 stand in the folder `bench/`, or next to what they measure:
 
 ```rust
@@ -25,8 +25,8 @@ fn sums() {
 ```
 
 ```sh
-lem bench
-lem bench -f sums -a native
+melo bench
+melo bench -f sums -a native
 ```
 
 `keep(x)` returns `x`, and the optimizer knows nothing about it. So it neither computes the result

@@ -145,7 +145,7 @@ fn values() {
 The block has to end with `return`, `break`, `continue` or `panic!`. Without `else`, a pattern in
 `let` has to fit all values:
 
-```lem
+```melo
 enum E {
     A(u32),
     B,

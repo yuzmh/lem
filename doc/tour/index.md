@@ -1,11 +1,11 @@
 # Tour of the language
 
-The tour goes through LEM from the beginning, one idea on each page or section. Read it in order:
+The tour goes through Melo from the beginning, one idea on each page or section. Read it in order:
 each page only uses what came before. It assumes that you have written programs in some language,
 and nothing about Rust or C.
 
-Every block of code that is colored is a program of its own. Copy it into a file `try.em`, and run
-`lem test try.em` if it has a function with `#[test]`, or `lem run try.em` if it has a `main`. A
+Every block of code that is colored is a program of its own. Copy it into a file `try.me`, and run
+`melo test try.me` if it has a function with `#[test]`, or `melo run try.me` if it has a `main`. A
 test is used in most examples, because `assert!` shows in the code what the values are.
 
 Plain blocks show a part of a program, or code that is **wrong on purpose**. There, a comment

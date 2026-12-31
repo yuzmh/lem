@@ -1,6 +1,6 @@
 /* prove.c - Removes the checks that cannot fail.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    Overflow, bounds, refinements, contracts and assertions all are conditions at

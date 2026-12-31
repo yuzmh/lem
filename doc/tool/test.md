@@ -26,10 +26,10 @@ broken condition.
 ## Run them
 
 ```sh
-lem test              # all of the cask
-lem test file.em      # those of one file and its modules
-lem test -f half      # only those with `half` in their name
-lem test -o max       # optimized, as a build is
+melo test              # all of the cask
+melo test file.me      # those of one file and its modules
+melo test -f half      # only those with `half` in their name
+melo test -o max       # optimized, as a build is
 ```
 
 ```text
@@ -44,7 +44,7 @@ ok     wrong
 - Each test is a process of its own, and several run at the same time. So one that ends badly does
   not disturb others, and none can rely on the order.
 - What a test prints is only shown if it fails.
-- `lem test` ends with 1 if one has failed.
+- `melo test` ends with 1 if one has failed.
 
 Functions that only tests need get `#[when(test)]`:
 

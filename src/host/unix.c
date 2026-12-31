@@ -1,6 +1,6 @@
 /* unix.c - What Linux, macOS and the BSDs have in common.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "host/unix.h"
@@ -102,9 +102,15 @@ bool
 writeall (const char *path, const void *bytes, size_t size)
 {
     char new[4096];
+    struct stat s;
     int fd = -1;
 
-    if (snprintf (new, sizeof new, "%s.XXXXXX", path) < (int)sizeof new)
+    /* A pipe or a terminal stays what it is, as with /dev/stdout.  */
+    bool isfile = stat (path, &s) || S_ISREG (s.st_mode);
+
+    if (!isfile)
+        fd = open (path, O_WRONLY | O_CLOEXEC);
+    else if (snprintf (new, sizeof new, "%s.XXXXXX", path) < (int)sizeof new)
         fd = mkstemp (new);
 
     if (fd < 0)
@@ -122,12 +128,15 @@ writeall (const char *path, const void *bytes, size_t size)
         done += n;
     }
 
-    bool good = !fchmod (fd, 0644);
+    bool good = !isfile || !fchmod (fd, 0644);
 
-    good = !close (fd) && good && done == size && !rename (new, path);
+    good = !close (fd) && good && done == size;
 
-    if (!good)
+    if (isfile && (!good || rename (new, path)))
+    {
         unlink (new);
+        good = false;
+    }
 
     return good;
 }

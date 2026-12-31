@@ -7,7 +7,7 @@ use std::{dir, env, file, file::File, path, proc, proc::Cmd, Error, time};
 
 // Acts as the other program, if the environment says so.
 fn helper() {
-    let Some(role) = env::var("LEM_ROLE") else { return };
+    let Some(role) = env::var("MELO_ROLE") else { return };
 
     if role == "args" {
         for word in &env::args()[3..] {
@@ -27,7 +27,7 @@ fn helper() {
 
         proc::exit(File::input().rest().get().len() as i32 % 100);
     } else if role == "env" {
-        println!(env::var("LEM_A").or_default(), ",", env::var("LEM_B").or_default());
+        println!(env::var("MELO_A").or_default(), ",", env::var("MELO_B").or_default());
         println!(env::var("PATH").some());
     } else if role == "dir" {
         println!(path::name(&dir::here().get()));
@@ -35,7 +35,7 @@ fn helper() {
         time::sleep(20 * time::SEC);
     } else if role == "write" {
         time::sleep(100 * time::MS);
-        file::write(&env::var("LEM_A").get(), "done".bytes()).get();
+        file::write(&env::var("MELO_A").get(), "done".bytes()).get();
     } else {
         proc::exit(3);
     }
@@ -48,7 +48,7 @@ fn me(role: &str) -> Cmd {
     // From the root, since a test runs it in another folder.
     let program = path::full(&args[0]).get();
 
-    Cmd::new(&program).arg(&args[1]).arg("1").env("LEM_ROLE", role)
+    Cmd::new(&program).arg(&args[1]).arg("1").env("MELO_ROLE", role)
 }
 
 // The output without the `\r` of Windows.
@@ -98,8 +98,8 @@ fn codes() {
     helper();
 
     same!(me("fail").run().get(), 3);
-    same!(Cmd::new("lem-has-no-such").run().error(), Some(Error::MISSING));
-    same!(Cmd::new("lem-has-no-such").output().error(), Some(Error::MISSING));
+    same!(Cmd::new("melo-has-no-such").run().error(), Some(Error::MISSING));
+    same!(Cmd::new("melo-has-no-such").output().error(), Some(Error::MISSING));
     same!(me("cat").arg("a\0b").run().error(), Some(Error::INVALID));
 }
 
@@ -122,7 +122,7 @@ fn input() {
 fn environment() {
     helper();
 
-    let cmd = me("env").env("LEM_A", "1").env("LEM_B", "d\u{e9}").env("LEM_A", "2");
+    let cmd = me("env").env("MELO_A", "1").env("MELO_B", "d\u{e9}").env("MELO_A", "2");
 
     same!(said(&cmd), "2,d\u{e9}\ntrue\n");
     same!(me("env").env("a=b", "").run().error(), Some(Error::INVALID));
@@ -155,7 +155,7 @@ fn children() {
     let here = dir::temp().get();
     let mark = path::join(&here, "mark");
 
-    me("write").env("LEM_A", &mark).start().get();
+    me("write").env("MELO_A", &mark).start().get();
 
     while !file::exists(&mark) || file::info(&mark).get().size < 4 {
         assert!(time::now() - start < 15 * time::SEC);

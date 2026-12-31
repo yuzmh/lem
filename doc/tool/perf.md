@@ -2,18 +2,18 @@
 
 On this page: how to make a program, and a build, faster.
 
-`lem build` optimizes with `O3` and across the whole program. This page lists what is left to you,
+`melo build` optimizes with `O3` and across the whole program. This page lists what is left to you,
 in the order that usually pays most.
 
 ## Measure
 
-Use [`lem bench`](bench.md), or `perf` with a build with `-g`. Never measure `lem run`
+Use [`melo bench`](bench.md), or `perf` with a build with `-g`. Never measure `melo run`
 without `-o max`: it is made for fast builds.
 
 ## Checks
 
 Checks for overflows and indices cost little, but one in an inner loop can keep LLVM from using
-vectors. `lem check -c` lists all that stay. To get rid of one:
+vectors. `melo check -c` lists all that stay. To get rid of one:
 
 - Go through the elements with `for x in a`, which has no index.
 - Compare lengths once, before the loop. All later indices follow from that.
@@ -43,15 +43,15 @@ fn dots() {
 
 ## The processor
 
-`-a native`, or `cpu` in `cask.lem`, allows all instructions of a processor. Longer vectors help
+`-a native`, or `cpu` in `cask.melo`, allows all instructions of a processor. Longer vectors help
 loops over many numbers, and nothing else. See [Profiles](prof.md#the-processor).
 
 ## Memory
 
 - What is read together belongs next to each other. An array of structs is good if a loop needs all
   fields, and one array for each field if it needs one of them.
-- LEM orders the fields of a struct to waste no space, and puts the tag of an enum where a field has
-  room for it. `__size::<T>()` tells the result.
+- Melo orders the fields of a struct to waste no space, and puts the tag of an enum where a field
+  has room for it. `__size::<T>()` tells the result.
 - Take small types in large arrays, such as `u32` in place of `usize` for an index.
 - Take memory once, and use it again. An [`Arena`](../cask/arena.md) is faster than many
   small values of their own, and `Vec::with(n)` saves the growing.
@@ -80,7 +80,7 @@ LLVM makes vectors of simple loops alone. If it does not:
 
 | Do                                             | Because                                     |
 | ---------------------------------------------- | ------------------------------------------- |
-| use `lem check` while you write                | it needs no machine code                    |
+| use `melo check` while you write               | it needs no machine code                    |
 | use `-o dev` or `-o raw` for tests             | LLVM takes most of the time of a build      |
 | divide large files into modules                | functions of a module are compiled together |
 | use `&dyn` for large functions with many types | each set of types is compiled               |
@@ -94,21 +94,21 @@ Measured with `cmake --build build -t bench` on a Ryzen 5 5500, with clang 23.1.
 The first table compiles a made-up program of 1000 functions, the same in each language, of which
 ten call one another in a row:
 
-| ms                              | lem | clang | rustc |
-| ------------------------------- | --- | ----- | ----- |
-| only look for errors            | 16  | 49    | 315   |
-| debug build                     | 51  | 183   | 500   |
-| optimized build                 | 670 | 1660  | 2850  |
-| optimized, one function changed | 130 |       |       |
-| nothing changed                 | 2   |       |       |
+| ms                              | melo | clang | rustc |
+| ------------------------------- | ---- | ----- | ----- |
+| only look for errors            | 16   | 49    | 315   |
+| debug build                     | 51   | 183   | 500   |
+| optimized build                 | 670  | 1660  | 2850  |
+| optimized, one function changed | 130  |       |       |
+| nothing changed                 | 2    |       |       |
 
-The C program is one file, so clang only uses one thread. `lem` uses all twelve, and so does `rustc`
-where it can: an optimized build is one unit for it here, for the fastest program.
+The C program is one file, so clang only uses one thread. `melo` uses all twelve, and so does
+`rustc` where it can: an optimized build is one unit for it here, for the fastest program.
 
 These programs do the same work in each language, optimized with `-O3` and LTO. The size is without
 symbols:
 
-| ms, and KB                 | lem     | clang    | rustc     |
+| ms, and KB                 | melo    | clang    | rustc     |
 | -------------------------- | ------- | -------- | --------- |
 | `body`: planets            | 190 / 7 | 167 / 18 | 165 / 283 |
 | `hash`: a table            | 150 / 3 | 145 / 14 | 149 / 279 |
@@ -119,6 +119,6 @@ symbols:
 | `sort`                     | 221 / 4 | 220 / 14 | 221 / 280 |
 | `tree`: many small values  | 142 / 3 | 147 / 14 | 203 / 279 |
 
-All three use LLVM, so the differences are small. LEM is slowest at `body`, where LLVM finds fewer
-vectors. clang with `-ffp-contract=off`, which has the rules of LEM for floats, needs as many
+All three use LLVM, so the differences are small. Melo is slowest at `body`, where LLVM finds fewer
+vectors. clang with `-ffp-contract=off`, which has the rules of Melo for floats, needs as many
 instructions there.

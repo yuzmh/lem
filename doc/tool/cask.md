@@ -3,24 +3,25 @@
 On this page: what a cask is, and the file that describes it. All keys are in the
 [reference](../ref/cask.md).
 
-A _cask_ is a folder with a file `cask.lem`: a program, a library, or both. `lem new app` makes one:
+A _cask_ is a folder with a file `cask.melo`: a program, a library, or both. `melo new app` makes
+one:
 
 ```text
 app/
-  cask.lem         the configuration
-  src/main.em      the program; src/lib.em is what other casks see
-  test/all.em      tests that only see what is public
-  bench/all.em     measurements
-  .gitignore       leaves out what lem writes
+  cask.melo         the configuration
+  src/main.me      the program; src/lib.me is what other casks see
+  test/all.me      tests that only see what is public
+  bench/all.me     measurements
+  .gitignore       leaves out what melo writes
 ```
 
-`lem new .` does the same in the folder where you are. `-l` makes a library, with `src/lib.em` in
-place of `src/main.em`. All commands also work in folders inside a cask.
+`melo new .` does the same in the folder where you are. `-l` makes a library, with `src/lib.me` in
+place of `src/main.me`. All commands also work in folders inside a cask.
 
-`lem` writes `out/`, with a folder for each profile and the [cache](cache.md), and `cask.lock` once
+`melo` writes `out/`, with a folder for each profile and the [cache](cache.md), and `cask.lock` once
 there is a dependency from Git. Put `cask.lock` into Git, and leave `out/` out.
 
-## cask.lem
+## cask.melo
 
 ```ini
 # What this cask is.
@@ -55,7 +56,7 @@ Only `[cask]` with a `name` is needed. An unknown section or key is an error.
 | `[dep]`          | the [casks](dep.md) that this one needs                     |
 | `[feat]`         | the [features](../tour/features.md) that the source may use |
 | `[profile NAME]` | changes a [profile](prof.md#change-a-profile)               |
-| `[target NAME]`  | changes a [target](target.md#in-casklem)                    |
+| `[target NAME]`  | changes a [target](target.md#in-caskmelo)                   |
 | `[work]`         | the casks of a [workspace](work.md)                         |
 
 ## Libraries of C

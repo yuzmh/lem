@@ -1,6 +1,6 @@
 /* fun.c - Functions as values, and closures.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    A closure is a struct of what it takes from around it, and a function that

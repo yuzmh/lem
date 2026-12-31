@@ -1,6 +1,6 @@
 /* obj.c - Objects: a `dyn` trait, or all that can be called alike.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    An object is an address and that of a table.  The table has a head of three

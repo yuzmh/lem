@@ -1,9 +1,9 @@
 /* work.c - Workspaces, and the casks that others need.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   A workspace is a cask.lem with a section [work], which lists the folders of
+   A workspace is a cask.melo with a section [work], which lists the folders of
    its casks.  They share its settings, one cask.lock, one cache, and one folder
    for programs.  All paths are seen from the folder of the workspace, so a file
    has the same name for each cask that uses it.  */
@@ -64,11 +64,11 @@ sectionin (char *text)
     return NULL;
 }
 
-/* Return whether FOLDER has a cask.lem with a workspace.  */
+/* Return whether FOLDER has a cask.melo with a workspace.  */
 static bool
 haswork (const char *folder)
 {
-    const char *path = joined (folder, "cask.lem");
+    const char *path = joined (folder, "cask.melo");
     size_t size;
     char *text = readall (path, &size);
     bool has = sectionin (text);
@@ -146,7 +146,7 @@ findwork (void)
 
     const char *start = print ("%s", path), *mine = start;
 
-    while (mine && !exists (print ("%s/cask.lem", mine)))
+    while (mine && !exists (print ("%s/cask.melo", mine)))
         mine = above (mine);
 
     if (!mine)
@@ -209,7 +209,7 @@ joinwork (const cask_t *w, const char *folder)
     if (!strncmp (folder, root, n) && folder[n] == '/')
         folder += n + 1;
 
-    const char *path = joined (w->folder, "cask.lem");
+    const char *path = joined (w->folder, "cask.melo");
     size_t size;
     char *text = readall (path, &size);
     char *at = sectionin (text);

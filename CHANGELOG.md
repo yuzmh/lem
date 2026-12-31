@@ -2,6 +2,10 @@
 
 ## Not released
 
+The language is now called Melo, and was LEM before. The command is `melo`, sources end with `.me`,
+a cask has the file `cask.melo`, variables begin with `MELO_`, and symbols with `_M`. Nothing reads
+the old names.
+
 ### The language
 
 - An `impl` can be for one choice of a generic type, as `impl Pair<u8>` or `impl Show for Pair<u8>`.
@@ -16,15 +20,15 @@
 - What comes out of a list of references, as with `pop`, no longer borrows the list.
 - `a.0.1` is a part of a part, and `..=` works in slices and as a value.
 - `fn f(x: impl Trait)` is short for `fn f<T: Trait>(x: T)`.
-- A folder of a module can have its own items in `mod.em`, and macros of other files make their items
-  before a `use` looks for them.
+- A folder of a module can have its own items in `mod.me`, and macros of other files make their
+  items before a `use` looks for them.
 - `enable` and the like on an `impl` or an `extern` block count for what is in it, and those of a
   trait no longer count for its impls.
 - A text is a pattern, as in `match word { "run" => 1, _ => 0 }`, and so is a constant of any type
   that has `==`.
 - A pattern `Name::word { x }` for a struct `Name` is an error.
 - An attribute as `#![name]` in a block that does not exist or has no meaning there is an error.
-- `disable`, `deny(unused)` and `hot` are gone: use `forbid`, and `lem -w`.
+- `disable`, `deny(unused)` and `hot` are gone: use `forbid`, and `melo -w`.
 - A condition of a trait can name parameters of the type `()`.
 
 ### The casks
@@ -43,10 +47,10 @@
   `with_ext`; `proc::pipeline` and `proc::id`; `Span`, `Timer`, `Date::add_days` and `format`;
   `Rand::chance`, `normal` and `weighted`; `term::style` and the cursor; `RwLock`, `Barrier`,
   `Channel::bounded` and `try_recv`.
-- `alloc` has [`Arc`](doc/cask/heap.md#arc), `Weak`, the ordered map [`Tree`](doc/cask/maps.md#tree),
-  [`Priority`](doc/cask/deque.md#priority) and `Bits`; `Vec` has `drain`, `splice`, `append`,
-  `resize` and `dedup_by`, `Str` changes and replaces, `Map`, `Set` and `Deque` have more, and
-  `str` has `rfind` and `rcut`.
+- `alloc` has [`Arc`](doc/cask/heap.md#arc), `Weak`, the ordered map
+  [`Tree`](doc/cask/maps.md#tree), [`Priority`](doc/cask/deque.md#priority) and `Bits`; `Vec` has
+  `drain`, `splice`, `append`, `resize` and `dedup_by`, `Str` changes and replaces, `Map`, `Set` and
+  `Deque` have more, and `str` has `rfind` and `rcut`.
 - `std` also works on Windows and, without other programs, on WASI. Paths are UTF-8 everywhere.
 - `File` keeps its own buffer, which reads and writes lines and small parts faster.
   `File::input()` is the standard input.
@@ -70,24 +74,24 @@
 
 ### The tools
 
-- The cache is in `out/.cache/`, and there is no folder `.lem/` in a cask any more. Standard casks
-  from the net go to `~/.lem`, and no longer to `~/.lemlang`. What the old folders have is not read;
-  delete them.
+- `-p` can name a pipe or a terminal, as in `melo build -b asm -p /dev/stdout | melo -d`.
+- The cache is in `out/.cache/`, and a cask has no hidden folder of its own any more. Standard casks
+  from the net go to `~/.melo`.
 - The compiler runs on macOS, Windows with MinGW and FreeBSD, and no longer only on Linux. It is
-  made for musl, NetBSD and OpenBSD too, where nobody has tried it. It links programs for its own system with the SDK of macOS and
-  the libraries of MinGW.
-- `-DLEM_EMIT=OFF` builds a `lem` without LLVM, which only looks for errors.
+  made for musl, NetBSD and OpenBSD too, where nobody has tried it. It links programs for its own
+  system with the SDK of macOS and the libraries of MinGW.
+- `-DMELO_EMIT=OFF` builds a `melo` without LLVM, which only looks for errors.
 - A proof that needs Z3 says that its library cannot be loaded, and no longer that it cannot be
   proven.
 - Programs in `dev` are faster, as they read what they know from memory only once, and structs and
   enums that nobody needs as a whole are taken apart.
-- `lem check` is faster, as it leaves out what only makes better programs.
+- `melo check` is faster, as it leaves out what only makes better programs.
 - `min` and `max` no longer fail for a `match` whose comparisons are used again, and no profile
   fails for `x = x` in some loops.
 
 ## 0.1.0
 
-The first version. [What LEM does not do yet](doc/limits.md) lists what is missing.
+The first version. [What Melo does not do yet](doc/limits.md) lists what is missing.
 
 ### The language
 
@@ -134,15 +138,15 @@ The first version. [What LEM does not do yet](doc/limits.md) lists what is missi
 
 ### The tool
 
-- `lem new`, `add`, `build`, `run`, `check`, `test`, `bench`, `update`, `clean` and `prune`.
-- [Casks](doc/tool/cask.md) with `cask.lem`, dependencies from Git with exact versions in
+- `melo new`, `add`, `build`, `run`, `check`, `test`, `bench`, `update`, `clean` and `prune`.
+- [Casks](doc/tool/cask.md) with `cask.melo`, dependencies from Git with exact versions in
   `cask.lock`, and workspaces.
 - The [profiles](doc/tool/prof.md) `raw`, `dev`, `min` and `max`, and LTO, thin or full.
 - [Targets](doc/tool/target.md) for the processors of LLVM, named as `linux/aarch64-musl`. `-s` has
   thirty settings for the code, LLVM and the linker.
 - A [cache](doc/tool/cache.md) for objects and proofs. It has an end at 1 GB, makes damaged files
   again, and can be copied to another computer.
-- `lem check -p` writes why moves and borrows are right, and a [checker proven in
+- `melo check -p` writes why moves and borrows are right, and a [checker proven in
   Lean](doc/how/proof.md) reads it again.
-- Information for [debuggers](doc/tool/debug.md), short [symbols](doc/how/sym.md), and `lem -d` to
+- Information for [debuggers](doc/tool/debug.md), short [symbols](doc/how/sym.md), and `melo -d` to
   read them.

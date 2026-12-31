@@ -1,9 +1,9 @@
 /* tree.c - The tables of trees, and copies of them.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#include "lem.h"
+#include "melo.h"
 #include <string.h>
 
 #ifdef __SANITIZE_ADDRESS__

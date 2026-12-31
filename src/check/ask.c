@@ -1,6 +1,6 @@
 /* ask.c - Asks Z3, and keeps its answers.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "check/prove.h"
@@ -51,9 +51,9 @@ startz3 (void)
 
     z.library = openshared ("z3", NULL);
 
-    /* The one that `lem` was built with can be where nothing looks.  */
+    /* The one that `melo` was built with can be where nothing looks.  */
     if (!z.library)
-        z.library = openlibrary (LEM_Z3);
+        z.library = openlibrary (MELO_Z3);
 
     if (!z.library)
         die ("this proof needs Z3, whose library cannot be loaded: %s",
@@ -79,7 +79,7 @@ struct question
 {
     nums_t exprs, facts;
     map_t number;
-    lemkey_t key;
+    melokey_t key;
 };
 
 /* Return the number of E in Q, plus 1.  */

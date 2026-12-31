@@ -56,7 +56,7 @@ parameters, since the compiler cannot look.
 
 A value that the function owns ends with the function, so it cannot be returned by reference.
 
-```lem
+```melo
 fn make() -> &u32 {
     let x = 5;
 
@@ -122,7 +122,7 @@ fn stored() {
 After the call, `l` borrows `b` too. So a list of references, `Vec<&T>`, needs nothing special:
 `push` stores its parameter, and the list borrows it from then on.
 
-```lem
+```melo
 use alloc::Vec;
 
 fn main() {

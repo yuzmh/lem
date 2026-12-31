@@ -1,10 +1,10 @@
 /* tree.h - Tokens and trees.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_TREE_H
-#define LEM_TREE_H
+#ifndef MELO_TREE_H
+#define MELO_TREE_H
 
 #include "base/base.h"
 
@@ -352,4 +352,4 @@ bool iswild (node_t n);
 }
 #endif
 
-#endif /* LEM_TREE_H */
+#endif /* MELO_TREE_H */

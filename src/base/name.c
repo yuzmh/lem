@@ -1,9 +1,9 @@
 /* name.c - Names, and printed text.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#include "lem.h"
+#include "melo.h"
 #include <stdio.h>
 #include <string.h>
 

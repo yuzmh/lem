@@ -1,6 +1,6 @@
 /* new.c - Makes the files of new casks and workspaces.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "tool/tool.h"
@@ -17,7 +17,7 @@ writenew (const char *path, const char *text)
         die ("cannot write %s", path);
 }
 
-/* Leave out what `lem` writes to FOLDER, unless there is a .gitignore.  */
+/* Leave out what `melo` writes to FOLDER, unless there is a .gitignore.  */
 static void
 writeignore (const char *folder)
 {
@@ -36,34 +36,34 @@ newcask (const char *folder, const char *name, bool islibrary, bool ismember)
              name);
 
     makefolder (print ("%s/src", folder));
-    writenew (print ("%s/cask.lem", folder),
+    writenew (print ("%s/cask.melo", folder),
               print ("[cask]\nname = %s\nversion = 0.1.0\n\n[dep]\n", name));
 
     if (islibrary)
         writenew (
-            print ("%s/src/lib.em", folder),
+            print ("%s/src/lib.me", folder),
             "// What other casks can use.\n\n"
             "pub fn twice(x: u32) -> u32 {\n    x * 2\n}\n\n"
             "#[test]\nfn doubles() {\n    assert!(twice(21) == 42);\n}\n");
     else
-        writenew (print ("%s/src/main.em", folder),
-                  "fn main() {\n    println!(\"Hello from LEM\");\n}\n");
+        writenew (print ("%s/src/main.me", folder),
+                  "fn main() {\n    println!(\"Hello from Melo\");\n}\n");
 
     makefolder (print ("%s/bench", folder));
-    writenew (print ("%s/bench/all.em", folder),
+    writenew (print ("%s/bench/all.me", folder),
               islibrary
-                  ? print ("// Measured with `lem bench`.\n\n"
+                  ? print ("// Measured with `melo bench`.\n\n"
                            "use core::mem::keep;\nuse %s::twice;\n\n"
                            "#[bench]\nfn doubles() {\n"
                            "    keep(twice(keep(21)));\n}\n",
                            name)
-                  : "// Measured with `lem bench`.\n\n"
+                  : "// Measured with `melo bench`.\n\n"
                     "use core::mem::keep;\n\n#[bench]\nfn sums() {\n"
                     "    let mut sum = 0u64;\n\n"
                     "    for i in 0..keep(1000u64) {\n        sum += i * i;\n"
                     "    }\n\n    keep(sum);\n}\n");
     makefolder (print ("%s/test", folder));
-    writenew (print ("%s/test/all.em", folder),
+    writenew (print ("%s/test/all.me", folder),
               islibrary
                   ? print ("// Tests that only see what is public.\n\n"
                            "use %s::twice;\n\n#[test]\nfn doubles() {\n"
@@ -81,7 +81,7 @@ void
 newwork (const char *folder)
 {
     makefolder (folder);
-    writenew (print ("%s/cask.lem", folder),
+    writenew (print ("%s/cask.melo", folder),
               "# The casks that share this folder.\n"
               "[work]\ncasks = *\nversion = 0.1.0\n\n[dep]\n");
     writeignore (folder);

@@ -25,7 +25,7 @@ fn found() {
 
 The `if` gives the facts that the index needs. Without it:
 
-```lem
+```melo
 #[no_panic]
 fn get(a: &[u8], i: usize) -> u8 {
     a[i] // error: nothing proves that an index out of bounds never happens here
@@ -78,15 +78,15 @@ depend on it is known.
 
 ## Seeing what is left
 
-`lem check -c file.em` lists the checks that stay for run time, with their places. It also lists
+`melo check -c file.me` lists the checks that stay for run time, with their places. It also lists
 those in the standard casks.
 
 ```sh
-lem check -c src/main.em
+melo check -c src/main.me
 ```
 
 ```text
-chk.em:1:36: note: this index is out of bounds, unless this is checked at run time
+chk.me:1:36: note: this index is out of bounds, unless this is checked at run time
 ```
 
 ## What a failed check does
@@ -107,6 +107,6 @@ fn main() {}
 - If it returns, the program ends as before. It may have the result `never`.
 - A check that fails inside it ends the program at once.
 - Without a library for C, nothing is written if there is no such function.
-- `lem test` does not use it.
+- `melo test` does not use it.
 
 Next: [Effects](effects.md).

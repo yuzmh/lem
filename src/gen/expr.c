@@ -1,6 +1,6 @@
 /* expr.c - Constants, names and all other expressions.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "gen/gen.h"

@@ -1,6 +1,6 @@
 /* emit.h - What the files of this folder share.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    MIR already is in SSA, so each statement becomes a few instructions.  Several
@@ -10,8 +10,8 @@
    Numbers and pointers are values, and all else is bytes in memory: the layout
    says where each field is, and LLVM never has to know a struct.  */
 
-#ifndef LEM_EMIT_H
-#define LEM_EMIT_H
+#ifndef MELO_EMIT_H
+#define MELO_EMIT_H
 
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringExtras.h"
@@ -23,17 +23,17 @@
 #include "llvm/Target/TargetMachine.h"
 
 /* This comes last, as its macros have short names.  */
-#include "lem.h"
+#include "melo.h"
 
 using namespace llvm;
 
 typedef struct debug debug_t;
 
 /* The functions that the compiler makes, as `mangled` names them.  */
-#define PANIC "_L_x5panic"
-#define INDEX "_L_x5index"
-#define HALT "_L_x4halt"
-#define STOPS "_L_x5stops"
+#define PANIC "_M_x5panic"
+#define INDEX "_M_x5index"
+#define HALT "_M_x4halt"
+#define STOPS "_M_x5stops"
 
 /* A module in work, and the function in it.  */
 struct emitter
@@ -231,4 +231,4 @@ void setattributes (Module &m);
 /* Make the function I.  */
 void define (emitter_t &e, inst_t i, bool isown);
 
-#endif /* LEM_EMIT_H */
+#endif /* MELO_EMIT_H */

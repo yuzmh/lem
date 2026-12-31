@@ -47,7 +47,7 @@ If the system has no thread left, the work is done without a new one.
 
 Two threads cannot change the same variable, and none can change what another one reads:
 
-```lem
+```melo
 use std::thread;
 
 fn main() {

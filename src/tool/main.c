@@ -1,6 +1,6 @@
 /* main.c - The commands.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "tool/tool.h"
@@ -63,7 +63,7 @@ findtarget (const cask_t *x)
 {
     const char *name = args.target      ? args.target
                        : x && x->target ? x->target
-                                        : LEM_HOST;
+                                        : MELO_HOST;
 
     machine = args.machine;
     settarget (name);
@@ -243,8 +243,8 @@ compile (void *data)
     {
         const char *last = tailof (args.file), *dot = strrchr (last, '.');
 
-        if (!dot || strcmp (dot, ".em"))
-            die ("%s is no .em file", args.file);
+        if (!dot || strcmp (dot, ".me"))
+            die ("%s is no .me file", args.file);
 
         name = print ("%.*s", (int)(dot - last), last);
         main = args.file;
@@ -252,13 +252,13 @@ compile (void *data)
     }
     else
     {
-        main = joined (cask->folder, "src/main.em");
+        main = joined (cask->folder, "src/main.me");
         name = textof (cask->name);
         feats = cask->feats;
 
         if (!exists (main))
         {
-            main = joined (cask->folder, "src/lib.em");
+            main = joined (cask->folder, "src/lib.me");
             p.islibrary = args.command == c_build;
         }
 
@@ -462,7 +462,7 @@ choose (const cask_t *here)
     char *names = "";
 
     for (uint32_t i = 0; i < all.n; i++)
-        if (exists (joined (all.at[i]->folder, "src/main.em")))
+        if (exists (joined (all.at[i]->folder, "src/main.me")))
         {
             push (&programs, all.at[i]);
             names = print ("%s%s%s", names, *names ? ", " : "",
@@ -477,7 +477,7 @@ choose (const cask_t *here)
 
 /* A process compiles one program, so each cask of a workspace gets a new one,
    which reads the same command.  This names its cask.  */
-#define member "LEM_MEMBER"
+#define member "MELO_MEMBER"
 
 /* Run this command again for each cask in ALL, and return the status.  */
 static int
@@ -538,7 +538,7 @@ workall (const cask_t *here)
     }
 
     if (!all.n || !all.at[0])
-        die ("there is no cask for this; `lem new NAME` makes one");
+        die ("there is no cask for this; `melo new NAME` makes one");
 
     args.path = fromuser (args.path);
     options.root = fromuser (options.root);
@@ -570,7 +570,7 @@ showtree (const cask_t *here)
         printtree (readcask (here->members.at[i]), 0);
 }
 
-/* Make the cask or the workspace that `lem new` asks for.  */
+/* Make the cask or the workspace that `melo new` asks for.  */
 static void
 makecask (void)
 {
@@ -655,7 +655,7 @@ run (int argc, char **argv)
         return !removeall (outside);
 
     if ((!args.file || args.command == c_add) && !here)
-        die ("there is no cask.lem; `lem new .` makes one");
+        die ("there is no cask.melo; `melo new .` makes one");
 
     if (args.command == c_add)
         return adddep (here), 0;

@@ -1,14 +1,14 @@
 /* host.h - All that depends on the system that the compiler runs on.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    No other file includes a header of a system, or asks which one this is. Paths
    have `/` between their parts here, also on Windows.  CMake builds `windows.c`
    there, and elsewhere `unix.c` and the file for the rest of the system.  */
 
-#ifndef LEM_HOST_H
-#define LEM_HOST_H
+#ifndef MELO_HOST_H
+#define MELO_HOST_H
 
 #include <setjmp.h>
 #include <stdbool.h>
@@ -23,27 +23,27 @@ extern "C"
 
 /* The computer that this compiler runs on, as the name of a target.  */
 #ifdef __aarch64__
-#define LEM_ARCH "aarch64"
+#define MELO_ARCH "aarch64"
 #else
-#define LEM_ARCH "x86_64"
+#define MELO_ARCH "x86_64"
 #endif
 
 #if defined _WIN32
-#define LEM_HOST "windows/" LEM_ARCH "-gnu"
+#define MELO_HOST "windows/" MELO_ARCH "-gnu"
 #elif defined __APPLE__
-#define LEM_HOST "macos/" LEM_ARCH
+#define MELO_HOST "macos/" MELO_ARCH
 #elif defined __FreeBSD__
-#define LEM_HOST "freebsd/" LEM_ARCH
+#define MELO_HOST "freebsd/" MELO_ARCH
 #elif defined __NetBSD__
-#define LEM_HOST "netbsd/" LEM_ARCH
+#define MELO_HOST "netbsd/" MELO_ARCH
 #elif defined __DragonFly__
-#define LEM_HOST "dragonfly/" LEM_ARCH
+#define MELO_HOST "dragonfly/" MELO_ARCH
 #elif defined __OpenBSD__
-#define LEM_HOST "openbsd/" LEM_ARCH
+#define MELO_HOST "openbsd/" MELO_ARCH
 #elif defined __GLIBC__
-#define LEM_HOST "linux/" LEM_ARCH "-gnu"
+#define MELO_HOST "linux/" MELO_ARCH "-gnu"
 #else
-#define LEM_HOST "linux/" LEM_ARCH "-musl"
+#define MELO_HOST "linux/" MELO_ARCH "-musl"
 #endif
 
 /* How a module that `openlibrary` loads ends, and how many programs `waitfor`
@@ -253,4 +253,4 @@ const char *runinstead (char *const *args);
 }
 #endif
 
-#endif /* LEM_HOST_H */
+#endif /* MELO_HOST_H */

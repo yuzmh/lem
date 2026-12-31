@@ -73,6 +73,6 @@ letters are those of GCC and Clang.
 - [Atomics](atomics.md) and the functions of [numbers](../cask/num.md) already become single
   instructions, on every processor. Try them first.
 
-`forbid = asm` in `cask.lem` keeps assembly out of a cask.
+`forbid = asm` in `cask.melo` keeps assembly out of a cask.
 
 Next: [Calling C](ffi.md).

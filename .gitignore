@@ -5,7 +5,7 @@
 # What Lean builds in proof/
 .lake/
 
-# What `lem` writes, in every cask
+# What `melo` writes, in every cask
 out/
 
 # Python

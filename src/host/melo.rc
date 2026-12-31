@@ -1,6 +1,6 @@
-// lem.rc - Tells Windows that the texts of lem are UTF-8.
+// melo.rc - Tells Windows that the texts of melo are UTF-8.
 //
-// Part of the LEM project, under the MIT License.
+// Part of the Melo project, under the MIT License.
 // SPDX-License-Identifier: MIT
 
 #define manifest 24

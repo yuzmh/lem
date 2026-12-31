@@ -1,6 +1,6 @@
 /* fact.c - Ranges, and chains of facts.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "check/prove.h"

@@ -1,6 +1,6 @@
 /* decl.cc - Declares functions, with all that is known about them.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "emit/emit.h"
@@ -236,9 +236,9 @@ declare (emitter_t &e, inst_t i)
 
     if (!isown)
     {
-        /* Only code of LEM calls it, so it need not do as C does.  What is cold
-           leaves the registers of its caller alone.  Who has the address of a
-           function calls it as in C.  */
+        /* Only code of Melo calls it, so it need not do as C does.  What is
+           cold leaves the registers of its caller alone.  Who has the address
+           of a function calls it as in C.  */
         f->setVisibility (GlobalValue::HiddenVisibility);
         f->setCallingConv (
             x->istaken || options.level <= l_dev ? CallingConv::C

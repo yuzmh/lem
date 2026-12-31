@@ -1,6 +1,6 @@
 # The standard casks
 
-LEM comes with five casks. A cask that no `use` names is not read, so it costs nothing.
+Melo comes with five casks. A cask that no `use` names is not read, so it costs nothing.
 
 ```text
   your program
@@ -35,7 +35,7 @@ fn main() {
 }
 ```
 
-The casks are small; [What LEM does not do yet](../limits.md) lists what is missing.
+The casks are small; [What Melo does not do yet](../limits.md) lists what is missing.
 
 ## Where to look
 

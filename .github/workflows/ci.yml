@@ -1,4 +1,4 @@
-# Builds LEM and runs its tests, in release and with sanitizers, checks the
+# Builds Melo and runs its tests, in release and with sanitizers, checks the
 # layout of the C code, tests another processor with qemu, and builds the
 # documentation. Arch Linux has the latest LLVM. macOS, Windows and FreeBSD
 # build and test it with their own packages.
@@ -45,7 +45,7 @@ jobs:
         run: cmake --build build -t check-format
       - name: Compare random programs
         if: matrix.preset == 'release'
-        run: python3 test/fuzz.py build/lem compare 400 "$GITHUB_RUN_NUMBER"
+        run: python3 test/fuzz.py build/melo compare 400 "$GITHUB_RUN_NUMBER"
       - name: Build the faster compiler
         if: matrix.preset == 'release'
         run: cmake --build build -t fast
@@ -53,7 +53,7 @@ jobs:
         if: matrix.preset == 'debug'
         env:
           ASAN_OPTIONS: detect_leaks=0:use_sigaltstack=0
-        run: python3 test/fuzz.py build/debug/lem break 120 "$GITHUB_RUN_NUMBER"
+        run: python3 test/fuzz.py build/debug/melo break 120 "$GITHUB_RUN_NUMBER"
 
   cross:
     name: Test (aarch64 with qemu)
@@ -72,11 +72,11 @@ jobs:
       - name: Run the tests of the language
         shell: bash
         run: |
-          lem=$PWD/build/lem
+          melo=$PWD/build/melo
           tests=$PWD/test/run
           mkdir "$RUNNER_TEMP/cross" && cd "$RUNNER_TEMP/cross"
-          for file in "$tests"/*.em; do
-            "$lem" test "$file" -x linux/aarch64 -r "$SYSROOT" -e qemu-aarch64
+          for file in "$tests"/*.me; do
+            "$melo" test "$file" -x linux/aarch64 -r "$SYSROOT" -e qemu-aarch64
           done
 
   macos:
@@ -91,7 +91,7 @@ jobs:
         run: |
           have=$("$(brew --prefix llvm)/bin/llvm-config" --version)
           if [ "${have%%.*}" != 23 ]; then
-            echo "::error::LEM needs LLVM 23, and Homebrew has $have"
+            echo "::error::Melo needs LLVM 23, and Homebrew has $have"
             exit 1
           fi
       - run: >
@@ -121,7 +121,7 @@ jobs:
         run: |
           have=$(llvm-config --version)
           if [ "${have%%.*}" != 23 ]; then
-            echo "::error::LEM needs LLVM 23, and MSYS2 has $have"
+            echo "::error::Melo needs LLVM 23, and MSYS2 has $have"
             exit 1
           fi
       - run: cmake --preset release

@@ -1,6 +1,6 @@
-/* add.c - `lem add`, which writes a dependency to cask.lem.
+/* add.c - `melo add`, which writes a dependency to cask.melo.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "tool/tool.h"
@@ -95,7 +95,7 @@ withline (const char *text, const char *line)
 void
 adddep (const cask_t *p)
 {
-    const char *path = joined (p->folder, "cask.lem");
+    const char *path = joined (p->folder, "cask.melo");
     struct depend d = { .name = args.name ? symof (args.name) : 0,
                         .from = symof (args.file) };
 

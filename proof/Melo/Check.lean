@@ -1,15 +1,15 @@
 /- Check.lean - The checker.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT -/
 
-import Lem.Machine
+import Melo.Machine
 
 /-! The checker: it reads what the compiler claims for the start of each block, and looks whether
 this fits. It searches nothing, and so is short. Sets of locals and of loans are numbers, with a bit
 for each. -/
 
-namespace Lem
+namespace Melo
 
 /-- What the compiler claims for the start of a block: the loans of each local, who is read later,
 and which places may have no value. -/
@@ -158,4 +158,4 @@ def check (p : Program) (t : Array Loan) (cs : Array Claim) : Bool :=
     | some b, some c => checkBlock t cs b c
     | _, _ => false
 
-end Lem
+end Melo

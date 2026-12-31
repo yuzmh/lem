@@ -1,6 +1,6 @@
 /* linux.c - What only Linux has.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "host/unix.h"

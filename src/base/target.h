@@ -1,10 +1,10 @@
 /* target.h - What programs are made for.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_TARGET_H
-#define LEM_TARGET_H
+#ifndef MELO_TARGET_H
+#define MELO_TARGET_H
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -57,7 +57,7 @@ enum format
 /* One target, whose name is `os/arch` or `os/arch-abi`.  */
 struct target
 {
-    const char *name, *triple; /* As LEM and as LLVM call it.  */
+    const char *name, *triple; /* As Melo and as LLVM call it.  */
     const char *os, *arch, *abi;
     const char *part;           /* What of LLVM makes its code.  */
     const char *env;            /* What LLVM calls the ABI, or "".  */
@@ -141,4 +141,4 @@ void printtargets (void);
 }
 #endif
 
-#endif /* LEM_TARGET_H */
+#endif /* MELO_TARGET_H */

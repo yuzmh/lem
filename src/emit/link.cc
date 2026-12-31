@@ -1,6 +1,6 @@
 /* link.cc - LLD, and archives.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
 #include "lld/Common/CommonLinkerContext.h"
@@ -15,7 +15,7 @@ LLD_HAS_DRIVER (macho)
 LLD_HAS_DRIVER (wasm)
 
 extern "C" bool
-lem_link (const char *const *args, size_t n)
+melo_link (const char *const *args, size_t n)
 {
     /* LLD itself would choose by the system that it runs on.  */
     auto *link = target.format == f_elf     ? &lld::elf::link
@@ -31,7 +31,7 @@ lem_link (const char *const *args, size_t n)
 }
 
 extern "C" bool
-lem_pack (const char *path, const char *const *paths, size_t n)
+melo_pack (const char *path, const char *const *paths, size_t n)
 {
     std::vector<NewArchiveMember> members;
 

@@ -1,6 +1,6 @@
 /* test.c - Runs tests and benches.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    Each runs in a process of its own, so that one that fails stops no other. The

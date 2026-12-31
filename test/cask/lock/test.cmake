@@ -1,4 +1,4 @@
-# A cask from Git stays at its commit until `lem update`.
+# A cask from Git stays at its commit until `melo update`.
 find_program(GIT git)
 
 if(NOT GIT)
@@ -16,7 +16,7 @@ function(commit)
 endfunction()
 
 function(depend rev)
-  file(WRITE "${WORK}/app/cask.lem"
+  file(WRITE "${WORK}/app/cask.melo"
        "[cask]\nname = app\n\n[dep]\njson = ${URL}/json ${rev}\n")
 endfunction()
 
@@ -25,37 +25,37 @@ commit()
 git(tag v1)
 
 depend(main)
-lem(app 1 run)
+melo(app 1 run)
 file(READ "${WORK}/app/cask.lock" before)
 
-file(WRITE "${WORK}/json/src/lib.em" "pub fn value() -> i32 { 2 }\n")
+file(WRITE "${WORK}/json/src/lib.me" "pub fn value() -> i32 { 2 }\n")
 commit()
-lem(app 0 clean)
-lem(app 1 run)
+melo(app 0 clean)
+melo(app 1 run)
 file(READ "${WORK}/app/cask.lock" after)
 
 if(NOT before STREQUAL after)
-  message(FATAL_ERROR "cask.lock changed without `lem update`")
+  message(FATAL_ERROR "cask.lock changed without `melo update`")
 endif()
 
-lem(app 0 update)
-lem(app 2 run)
+melo(app 0 update)
+melo(app 2 run)
 
 # Only the new commit is needed.
-lem(app 0 prune)
+melo(app 0 prune)
 file(GLOB casks "${WORK}/app/${KEPT}/cask/*")
 list(LENGTH casks count)
 
 if(NOT count EQUAL 1)
-  message(FATAL_ERROR "`lem prune` left ${casks}")
+  message(FATAL_ERROR "`melo prune` left ${casks}")
 endif()
 
-lem(app 2 run)
+melo(app 2 run)
 
 depend(v1)
-lem(app 1 run)
-lem(app 0 update -l)
+melo(app 1 run)
+melo(app 0 update -l)
 expect("json 1.0.0")
 depend(v9)
-lem(app 1 check)
+melo(app 1 check)
 expect("cannot get")

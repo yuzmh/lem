@@ -1,6 +1,6 @@
 /* when.c - What a program is built for: #[when(...)].
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    The parser leaves out what a `when` rules out, so nothing behind it knows of

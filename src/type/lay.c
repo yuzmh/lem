@@ -1,9 +1,9 @@
 /* lay.c - Where the parts of a type are in memory.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#include "lem.h"
+#include "melo.h"
 #include <string.h>
 
 /* Layout.  */

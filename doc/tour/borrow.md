@@ -77,7 +77,7 @@ fn readers() {
 
 Two writers are an error:
 
-```lem
+```melo
 fn main() {
     let mut x = 1;
     let a = &mut x;
@@ -93,7 +93,7 @@ fn main() {
 While someone holds a reference, the owner cannot change the value. The classic case is a list that
 grows: it may move to new memory, and an old reference would point at nothing.
 
-```lem
+```melo
 use alloc::vec;
 
 fn main() {
@@ -112,7 +112,7 @@ The compiler also shows where `v` was borrowed, and that `first` is used later.
 A `&mut` is the only way to its value, and goes along when something that holds it is moved. So
 nothing can be borrowed through it then:
 
-```lem
+```melo
 struct Holder { r: &mut u32 }
 
 fn main() {
@@ -153,7 +153,7 @@ Moving `v.push(3)` above the first `assert!` would break it.
 
 The value has to live as long as the reference is used.
 
-```lem
+```melo
 fn main() {
     let r;
 

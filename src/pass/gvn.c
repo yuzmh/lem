@@ -1,6 +1,6 @@
 /* gvn.c - Finds values that are known, or were computed before.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
    This is a value numbering over the tree of dominators: each computation is
@@ -18,7 +18,7 @@
    parameter with `&mut` points to is reached by nothing else, but by what was
    made of that parameter.  */
 
-#include "lem.h"
+#include "melo.h"
 
 /* The most places whose value is known at the same time, and the most parts of
    a new struct that are.  */

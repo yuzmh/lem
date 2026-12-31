@@ -1,6 +1,6 @@
-# What LEM does not do yet
+# What Melo does not do yet
 
-This page lists what you will miss, so that you can decide before you write much code. LEM is at
+This page lists what you will miss, so that you can decide before you write much code. Melo is at
 version 0.1.0, the first one. What it can do is shown in the [tour](tour/index.md).
 
 ## The language
@@ -37,12 +37,12 @@ a program that uses files, folders, the environment or other programs does not l
 - **A Mac with an ARM processor** cannot compute with `f80` or `f128` in constants and macros, as
   its compiler for C has no such floats.
 - **On Windows**, an index out of bounds is reported without its value and the length.
-- **OpenBSD** limits the memory of a process, and `lem` asks for much of it at once. Raise the
+- **OpenBSD** limits the memory of a process, and `melo` asks for much of it at once. Raise the
   limit with `ulimit -d` if it says that there are no addresses for a table.
 - **No registry of casks.** A dependency is a folder or a Git repository.
 - **No formatter, no language server, no generator of documentation.**
 - **One error for each function** at a time.
-- **Debuggers do not know LEM.** They read it as Rust; see [Debugging](tool/debug.md).
+- **Debuggers do not know Melo.** They read it as Rust; see [Debugging](tool/debug.md).
 
 ## Fixed limits
 
@@ -58,4 +58,4 @@ a program that uses files, folders, the environment or other programs does not l
 | memory of one run in the compiler      | 64 MB      |
 | calls inside one another in a constant | 1000       |
 
-Ideas and reports of mistakes are welcome where the source of LEM is.
+Ideas and reports of mistakes are welcome where the source of Melo is.

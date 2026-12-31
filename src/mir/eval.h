@@ -1,10 +1,10 @@
 /* eval.h - Runs MIR in the compiler.
 
-   Part of the LEM project, under the MIT License.
+   Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#ifndef LEM_EVAL_H
-#define LEM_EVAL_H
+#ifndef MELO_EVAL_H
+#define MELO_EVAL_H
 
 #include "mir/mir.h"
 
@@ -43,4 +43,4 @@ extern table (struct expansion) expansions;
 }
 #endif
 
-#endif /* LEM_EVAL_H */
+#endif /* MELO_EVAL_H */

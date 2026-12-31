@@ -111,7 +111,7 @@ In WebAssembly and on microcontrollers, memory comes from a `Heap`, a static reg
 1 MiB in WebAssembly, 1 KiB with addresses of 16 bits, 64 KiB elsewhere. A program that wants
 another size names one:
 
-```lem
+```melo
 #[global]
 static MEMORY: Heap<4096> = Heap::new();
 ```
