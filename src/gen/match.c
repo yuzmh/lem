@@ -24,13 +24,15 @@ enum shape
 struct look
 {
     uint8_t shape;
-    int variant;   /* -1 for a struct or a tuple.  */
-    type_t parts;  /* The type that has the parts.  */
-    uint32_t n;    /* The number of parts.  */
-    node_t *inner; /* Their patterns, or 0 for those left out.  */
+    int variant;         /* -1 for a struct or a tuple.  */
+    type_t parts;        /* The type that has the parts.  */
+    uint32_t n;          /* The number of parts.  */
+    const node_t *inner; /* Their patterns, or 0 for those left out.  */
     list_t types;
     int rest;             /* Of a list: how many are before the `..`, or -1.  */
     node_t pattern, name; /* The list, and the name of its rest.  */
+    wide_t low, high;     /* The first and the last number that fits, or none
+                             between them if they are not known.  */
 };
 
 /* Return the pattern in N, which can give all of its value a name, too.  */
@@ -50,6 +52,7 @@ looklist (struct look *l, node_t n, type_t t)
     const typeinfo_t *y = T (t);
     list_t all = N (n)->a;
     uint32_t count = countof (all), types_[count + 1];
+    node_t *inner = take ((count + 1) * sizeof *inner);
 
     if (y->kind != t_array && y->kind != t_slice)
         fail (pos_ (n), "this pattern does not fit a `%s`", typetext (t));
@@ -57,7 +60,7 @@ looklist (struct look *l, node_t n, type_t t)
     l->shape = a_list;
     l->rest = -1;
     l->pattern = n;
-    l->inner = take ((count + 1) * sizeof *l->inner);
+    l->inner = inner;
 
     each (x, all)
     {
@@ -66,7 +69,7 @@ looklist (struct look *l, node_t n, type_t t)
         if (e->kind != n_any || !e->op)
         {
             types_[l->n] = y->of;
-            l->inner[l->n++] = x;
+            inner[l->n++] = x;
             continue;
         }
 
@@ -82,6 +85,56 @@ looklist (struct look *l, node_t n, type_t t)
     if (y->kind == t_array
         && (l->rest < 0 ? l->n != y->value : l->n > y->value))
         fail (pos_ (n), "this pattern does not fit a `%s`", typetext (t));
+}
+
+/* Set AT to the number that N is, or return false.  */
+static bool
+isnumber (node_t n, wide_t *at)
+{
+    const tree_t *x = N (n);
+    bool isneg = x->kind == n_un;
+
+    x = isneg ? N (x->a) : x;
+
+    if (x->kind == n_bool)
+        return *at = x->a, true;
+
+    if (x->kind != n_int || ints.at[x->a] >> 64)
+        return false;
+
+    *at = isneg ? -(wide_t)ints.at[x->a] : (wide_t)ints.at[x->a];
+
+    return true;
+}
+
+/* Set L to the numbers of the type T that fit the pattern N.  */
+static void
+looknumber (struct look *l, node_t n, type_t t)
+{
+    const tree_t *x = N (n);
+    wide_t low = typemin (t), high = typemax (t);
+
+    l->shape = a_value;
+    l->low = 1;
+
+    if (x->kind != n_range)
+    {
+        if (isnumber (n, &low))
+            l->low = l->high = low;
+
+        return;
+    }
+
+    if ((x->a && !isnumber (x->a, &low)) || (x->b && !isnumber (x->b, &high)))
+        return;
+
+    high -= x->b && !x->op;
+
+    if (low > high)
+        fail (x->pos, "nothing is in this range");
+
+    l->low = low;
+    l->high = high;
 }
 
 /* Return what the pattern N is for a T, or fail if it cannot be one.  */
@@ -165,20 +218,20 @@ look (node_t n, type_t t)
             l.types = y->fields;
         }
         else if (x->kind == n_bind || (x->kind == n_part && !x->b))
-            return l.shape = a_value, l;
+            return looknumber (&l, n, t), l;
         else
             fail (x->pos, "this pattern does not fit a `%s`", typetext (t));
         break;
 
     default:
-        return l.shape = a_value, l;
+        return looknumber (&l, n, t), l;
     }
 
     l.n = countof (l.types);
-    l.inner = take ((l.n + 1) * sizeof *l.inner);
 
     if (x->kind == n_fields)
     {
+        node_t *inner = take ((l.n + 1) * sizeof *inner);
         const tree_t *of = N (D (y->decl)->node);
         list_t names = variant < 0 ? of->c : N (itemof (of->c, variant))->b;
 
@@ -197,8 +250,10 @@ look (node_t n, type_t t)
                 fail (N (f)->pos, "the field `%s` is private",
                       textof (N (f)->a));
 
-            l.inner[i] = N (f)->b;
+            inner[i] = N (f)->b;
         }
+
+        l.inner = inner;
 
         if (countof (x->b) < l.n && !x->op)
             fail (x->pos, "some fields are missing; end with `..` to leave "
@@ -212,8 +267,7 @@ look (node_t n, type_t t)
             fail (x->pos, "there are %u values here, and not %u", l.n,
                   countof (from));
 
-        each (f, from)
-            l.inner[i_f] = f;
+        l.inner = &itemof (from, 0);
     }
 
     return l;
@@ -305,45 +359,18 @@ tagin (uint32_t place, uint32_t pos)
     return tag;
 }
 
-/* Set AT to the number that the pattern N is, or return false.  */
-static bool
-isnumber (node_t n, wide_t *at)
+/* Go to NO unless the value in PLACE is as OP says to N, if there is one.  */
+static void
+compare (uint32_t place, op_t op, node_t n, uint32_t no, uint32_t pos)
 {
-    const tree_t *x = N (n);
-    bool isneg = x->kind == n_un;
+    type_t of = baseof (placetype (place));
 
-    x = isneg ? N (x->a) : x;
+    if (!n)
+        return;
 
-    if (x->kind != n_int || ints.at[x->a] >> 64)
-        return false;
+    val_t v = loadfrom (again (place), pos);
 
-    *at = isneg ? -(wide_t)ints.at[x->a] : (wide_t)ints.at[x->a];
-
-    return true;
-}
-
-/* Set LOW and HIGH to the first and the last T that fit the pattern N, or
-   return false if this is not known here.  */
-static bool
-span (node_t n, type_t t, wide_t *low, wide_t *high)
-{
-    const tree_t *x = N (n);
-
-    if (x->kind != n_range)
-        return isnumber (n, low) && (*high = *low, true);
-
-    *low = typemin (t);
-    *high = typemax (t);
-
-    if ((x->a && !isnumber (x->a, low)) || (x->b && !isnumber (x->b, high)))
-        return false;
-
-    *high -= x->b && !x->op;
-
-    if (*low > *high)
-        fail (x->pos, "nothing is in this range");
-
-    return true;
+    only (binary (op, v, exprto (n, of), pos), no, pos);
 }
 
 void
@@ -369,62 +396,28 @@ test (node_t n, uint32_t place, uint32_t no)
                            number (ty_usize, l.n), ty_bool, x->pos),
                   no, x->pos);
 
-        for (uint32_t i = 0; i < l.n; i++)
-            if (look (l.inner[i], itemof (l.types, i)).shape != a_all)
-                test (l.inner[i], part (&l, again (place), i), no);
         break;
 
     case a_make:
-        if (l.variant >= 0)
-        {
-            type_t of = baseof (t);
-            uint32_t tag = tagin (place, x->pos);
-            val_t is = copyof (tag);
-
-            if (countof (T (of)->fields) > 1)
-                only (isvariant (is, of, l.variant, x->pos), no, x->pos);
-        }
-
-        for (uint32_t i = 0; i < l.n; i++)
-            if (l.inner[i])
-                test (l.inner[i], part (&l, place, i), no);
+        if (l.variant >= 0 && countof (T (baseof (t))->fields) > 1)
+            only (isvariant (copyof (tagin (place, x->pos)), baseof (t),
+                             l.variant, x->pos),
+                  no, x->pos);
         break;
 
     case a_value:
-    {
-        val_t v = loadfrom (again (place), x->pos);
-        type_t of = baseof (t);
-
         if (x->kind == n_range)
         {
-            wide_t low, high;
-
-            /* This looks whether anything is in it.  */
-            span (n, of, &low, &high);
-
-            if (x->a)
-                only (binary (o_ge, v, exprto (x->a, of), x->pos), no, x->pos);
-
-            v = loadfrom (again (place), x->pos);
-
-            if (x->b)
-                only (
-                    binary (x->op ? o_le : o_lt, v, exprto (x->b, of), x->pos),
-                    no, x->pos);
+            compare (place, o_ge, x->a, no, x->pos);
+            compare (place, x->op ? o_le : o_lt, x->b, no, x->pos);
         }
-        else if (x->kind == n_part)
-            only (binary (o_eq, v, exprto (x->a, of), x->pos), no, x->pos);
         else if (x->kind == n_bind)
-        {
-            node_t name = addnode (n_name, 0, x->pos, x->a, 0, 0, 0);
-
-            N (name)->mark = x->mark;
-            only (binary (o_eq, v, exprto (name, of), x->pos), no, x->pos);
-        }
+            compare (place, o_eq,
+                     addnode (n_name, 0, x->pos, x->a, 0, 0, x->mark), no,
+                     x->pos);
         else
-            only (binary (o_eq, v, exprto (n, of), x->pos), no, x->pos);
+            compare (place, o_eq, x->kind == n_part ? x->a : n, no, x->pos);
         break;
-    }
 
     case a_some:
     {
@@ -446,6 +439,10 @@ test (node_t n, uint32_t place, uint32_t no)
         break;
     }
     }
+
+    for (uint32_t i = 0; i < l.n; i++)
+        if (look (l.inner[i], itemof (l.types, i)).shape != a_all)
+            test (l.inner[i], part (&l, again (place), i), no);
 }
 
 /* Return whether N has names, or with ISMOVING, one that takes a value which
@@ -485,7 +482,7 @@ names (node_t n, type_t t, bool ismoving)
 bool
 ismoving (node_t n, type_t t)
 {
-    return names (n, t, true);
+    return !layout (t)->iscopy && names (n, t, true);
 }
 
 /* How the names of a pattern get their values.  */
@@ -779,50 +776,43 @@ spread (struct rows *to, node_t n, const node_t *row, uint32_t width)
 
 static bool covers (const struct rows *r, const type_t *of);
 
-/* Return whether the rows of R that fit variant I of a T, whose parts have the
-   types in PARTS, cover everything.  If AT is not NULL, it is the number that
-   has to fit.  */
+/* Return whether the rows of R that fit one way to make a value cover
+   everything.  LOOKS tells what their first patterns are, and PARTS has the
+   types of what such a value has: that of variant I, or a list.  If AT is not
+   NULL, it is the number that has to fit.  */
 static bool
-coverspart (const struct rows *r, const type_t *of, type_t t, int i,
-            list_t parts, const wide_t *at)
+coverspart (const struct rows *r, const struct look *looks, const type_t *of,
+            int i, list_t parts, const wide_t *at)
 {
     uint32_t n = countof (parts), width = n + r->width - 1;
     struct rows next = { .width = width };
     type_t inner[width + 1];
 
-    for (uint32_t k = 0; k < n; k++)
-        inner[k] = itemof (parts, k);
-
-    for (uint32_t k = 1; k < r->width; k++)
-        inner[n + k - 1] = of[k];
+    memcpy (inner, &itemof (parts, 0), n * sizeof *inner);
+    memcpy (inner + n, of + 1, (r->width - 1) * sizeof *inner);
 
     for (uint32_t k = 0; k < r->n; k++)
     {
         const node_t *row = r->cells.at + (size_t)k * r->width;
-        struct look l = look (row[0], t);
-        wide_t low, high;
+        const struct look *l = looks + k;
 
-        if (l.shape == a_all)
+        if (l->shape == a_all)
             addrow (&next, NULL, n, row, r->width);
-        else if (l.shape == a_make && l.variant == i)
-            addrow (&next, l.inner, n, row, r->width);
-        else if (l.shape == a_list && (l.rest < 0 ? l.n == n : l.n <= n))
+        else if (l->shape == a_make && l->variant == i)
+            addrow (&next, l->inner, n, row, r->width);
+        else if (l->shape == a_list && (l->rest < 0 ? l->n == n : l->n <= n))
         {
             /* What `..` stands for is there, and fits all.  */
-            uint32_t before = l.rest < 0 ? n : (uint32_t)l.rest;
+            uint32_t before = l->rest < 0 ? n : (uint32_t)l->rest;
+            uint32_t behind = l->n - before;
             node_t all[n + 1];
 
             memset (all, 0, sizeof all);
-            memcpy (all, l.inner, before * sizeof *all);
-            memcpy (all + n - (l.n - before), l.inner + before,
-                    (l.n - before) * sizeof *all);
+            memcpy (all, l->inner, before * sizeof *all);
+            memcpy (all + n - behind, l->inner + before, behind * sizeof *all);
             addrow (&next, all, n, row, r->width);
         }
-        else if (l.shape == a_value && N (row[0])->kind == n_bool
-                 && (int)N (row[0])->a == i)
-            addrow (&next, NULL, 0, row, r->width);
-        else if (l.shape == a_value && at && span (row[0], t, &low, &high)
-                 && low <= *at && *at <= high)
+        else if (l->shape == a_value && at && l->low <= *at && *at <= l->high)
             addrow (&next, NULL, 0, row, r->width);
     }
 
@@ -836,24 +826,25 @@ coverspart (const struct rows *r, const type_t *of, type_t t, int i,
 /* Return whether the rows of R, whose first patterns are lists of a T, cover
    all lengths that it can have.  */
 static bool
-coverslists (const struct rows *r, const type_t *of, type_t t)
+coverslists (const struct rows *r, const struct look *looks, const type_t *of,
+             type_t t)
 {
     uint32_t before = 0, behind = 0, most = 0, from = 0;
     bool isarray = T (t)->kind == t_array;
 
     for (uint32_t k = 0; k < r->n; k++)
     {
-        struct look l = look (r->cells.at[(size_t)k * r->width], t);
+        const struct look *l = looks + k;
 
-        if (l.shape != a_list)
+        if (l->shape != a_list)
             continue;
 
-        if (l.rest < 0)
-            most = l.n + !isarray > most ? l.n + !isarray : most;
+        if (l->rest < 0)
+            most = l->n + !isarray > most ? l->n + !isarray : most;
         else
         {
-            before = (uint32_t)l.rest > before ? (uint32_t)l.rest : before;
-            behind = l.n - l.rest > behind ? l.n - l.rest : behind;
+            before = (uint32_t)l->rest > before ? (uint32_t)l->rest : before;
+            behind = l->n - l->rest > behind ? l->n - l->rest : behind;
         }
     }
 
@@ -869,7 +860,7 @@ coverslists (const struct rows *r, const type_t *of, type_t t)
         types_[i] = T (t)->of;
 
     for (uint32_t n = from; n <= most; n++)
-        if (!coverspart (r, of, t, -2, listof (types_, n), NULL))
+        if (!coverspart (r, looks, of, -2, listof (types_, n), NULL))
             return false;
 
     return true;
@@ -877,35 +868,41 @@ coverslists (const struct rows *r, const type_t *of, type_t t)
 
 /* Return whether the rows of R cover all numbers of the type T.  */
 static bool
-coversnumbers (const struct rows *r, const type_t *of, type_t t)
+coversnumbers (const struct rows *r, const struct look *looks, const type_t *of,
+               type_t t)
 {
+    wide_t low = typemin (t);
+    wide_t high = T (t)->kind == t_bool ? 1 : typemax (t), at = low;
+
     /* Only rows for all numbers are sure to fit.  */
-    if (coverspart (r, of, t, -2, 0, NULL))
+    if (coverspart (r, looks, of, -2, 0, NULL))
         return true;
 
-    if (T (t)->kind != t_int || T (t)->bits > 64)
+    if (T (t)->kind != t_bool && (T (t)->kind != t_int || T (t)->bits > 64))
         return false;
 
-    /* Something changes only where a pattern begins, or behind its end.  */
-    wide_t low = typemin (t), high;
-
-    if (!coverspart (r, of, t, -2, 0, &low))
-        return false;
-
-    for (uint32_t k = 0; k < r->n; k++)
+    while (at <= high)
     {
-        node_t n = r->cells.at[(size_t)k * r->width];
+        wide_t next = high + 1;
 
-        if (look (n, t).shape != a_value || !span (n, t, &low, &high))
-            continue;
-
-        high++;
-
-        if ((low >= typemin (t) && low <= typemax (t)
-             && !coverspart (r, of, t, -2, 0, &low))
-            || (high <= typemax (t) && high >= typemin (t)
-                && !coverspart (r, of, t, -2, 0, &high)))
+        if (!coverspart (r, looks, of, -2, 0, &at))
             return false;
+
+        /* Something changes only where a pattern begins, or behind its end.  */
+        for (uint32_t k = 0; k < r->n; k++)
+        {
+            const struct look *l = looks + k;
+
+            if (l->shape != a_value || l->low > l->high)
+                continue;
+
+            if (l->low > at)
+                next = l->low < next ? l->low : next;
+            else if (l->high >= at)
+                next = l->high + 1 < next ? l->high + 1 : next;
+        }
+
+        at = next;
     }
 
     return true;
@@ -921,7 +918,12 @@ covers (const struct rows *r, const type_t *of)
     /* Several patterns in one are several rows.  */
     struct rows flat = { .width = r->width };
     type_t t = baseof (of[0]);
-    bool isref = false, ismade = false, isbool = false, islist = false, good;
+    uint8_t shape = a_all;
+    bool good = true;
+
+    /* A pattern for a value also fits a reference to it.  */
+    while (T (t)->kind == t_ref)
+        t = baseof (T (t)->of);
 
     for (uint32_t k = 0; k < r->n; k++)
     {
@@ -930,45 +932,34 @@ covers (const struct rows *r, const type_t *of)
         spread (&flat, row[0], row, r->width);
     }
 
+    size_t size = (flat.n + 1) * sizeof (struct look);
+    struct look *looks = lend (size);
+
     for (uint32_t k = 0; k < flat.n; k++)
     {
-        node_t n = flat.cells.at[(size_t)k * r->width];
-        struct look l = look (n, t);
+        looks[k] = look (flat.cells.at[(size_t)k * r->width], t);
 
-        isref |= l.shape == a_ref;
-        ismade |= l.shape == a_make;
-        islist |= l.shape == a_list;
-        isbool |= l.shape == a_value && N (n)->kind == n_bool;
+        /* A constant tells nothing about the parts.  */
+        if (looks[k].shape != a_all && shape != a_make)
+            shape = looks[k].shape;
     }
 
-    if (isref)
-    {
-        type_t inner[r->width];
-
-        memcpy (inner, of, sizeof inner);
-        inner[0] = T (t)->of;
-        good = covers (&flat, inner);
-    }
-    else if (ismade && T (t)->kind == t_enum)
-    {
-        good = true;
-
+    if (shape == a_make && T (t)->kind == t_enum)
         for (uint32_t i = 0; good && i < countof (layout (t)->fields); i++)
-            good = coverspart (&flat, of, t, i,
+            good = coverspart (&flat, looks, of, i,
                                T (itemof (T (t)->fields, i))->args, NULL);
-    }
-    else if (ismade)
+    else if (shape == a_make)
         good = coverspart (
-            &flat, of, t, -1,
+            &flat, looks, of, -1,
             T (t)->kind == t_tuple ? T (t)->args : layout (t)->fields, NULL);
-    else if (islist)
-        good = coverslists (&flat, of, t);
-    else if (isbool)
-        good = coverspart (&flat, of, t, 0, 0, NULL)
-               && coverspart (&flat, of, t, 1, 0, NULL);
+    else if (shape == a_list)
+        good = coverslists (&flat, looks, of, t);
+    else if (shape == a_value)
+        good = coversnumbers (&flat, looks, of, t);
     else
-        good = coversnumbers (&flat, of, t);
+        good = coverspart (&flat, looks, of, -2, 0, NULL);
 
+    giveback (looks, size);
     vecdrop (&flat.cells);
 
     return good;
