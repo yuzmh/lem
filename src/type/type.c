@@ -353,7 +353,7 @@ typenamed (uint8_t kind, decl_t d, list_t args)
 }
 
 type_t
-baseof (type_t t)
+newbase (type_t t)
 {
     t = real (t);
 

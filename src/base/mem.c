@@ -35,26 +35,32 @@ pages (size_t size)
     return at;
 }
 
+/* The bytes that an arena grows by: a large page of most processors.  */
+#define chunk ((size_t)2 << 20)
+
 /* Return SIZE new bytes of zeros from the system, below 4 GB if there is room.
    Constants of a program for 32 bits have the addresses of this memory while
    they are computed, and only half of one fits there.  */
 static void *
 below (size_t size, int flags)
 {
-    static uintptr_t next = 0x10000000;
+    /* Whole chunks have addresses of their own, which stay aligned.  */
+    static uintptr_t nexts[] = { 0x10000000, 0x50000000 };
+    static const uintptr_t ends[] = { 0x50000000, 0x70000000 };
+    int i = size % chunk != 0;
 
     size = (size + 0xffff) & ~(size_t)0xffff;
 
-    uintptr_t want = __atomic_fetch_add (&next, size, __ATOMIC_RELAXED);
+    uintptr_t want = __atomic_fetch_add (&nexts[i], size, __ATOMIC_RELAXED);
     void *at = MAP_FAILED;
 
     flags |= MAP_PRIVATE | MAP_ANONYMOUS;
 
-    if (want + size <= 0x70000000)
+    if (want + size <= ends[i])
         at = mmap ((void *)want, size, PROT_READ | PROT_WRITE,
                    flags | MAP_FIXED_NOREPLACE, -1, 0);
     else
-        __atomic_fetch_sub (&next, size, __ATOMIC_RELAXED);
+        __atomic_fetch_sub (&nexts[i], size, __ATOMIC_RELAXED);
 
     if (at == MAP_FAILED)
         at = mmap (NULL, size, PROT_READ | PROT_WRITE, flags, -1, 0);
@@ -81,9 +87,6 @@ static _Thread_local struct
     void *spare[48];
 } arena;
 
-/* The bytes that an arena grows by.  */
-#define chunk ((size_t)1 << 20)
-
 void *
 take (size_t size)
 {
@@ -97,9 +100,14 @@ take (size_t size)
         if (isalone)
             return below (size, 0);
 
-        /* All of a chunk is used soon, so its pages come at once.  The first
-           one is for small programs, which would wait for them.  */
-        char *at = below (chunk, arena.next ? MAP_POPULATE : 0);
+        char *at = below (chunk, 0);
+
+        /* All of a chunk is used soon, so it comes as one large page, or else
+           all at once.  Only small programs do not need the first one. */
+        madvise (at, chunk, MADV_HUGEPAGE);
+
+        if (arena.next)
+            madvise (at, chunk, MADV_POPULATE_WRITE);
 
         arena.next = at;
         arena.left = chunk;

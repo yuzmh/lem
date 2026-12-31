@@ -235,8 +235,14 @@ void limitsof (type_t t, wide_t *low, wide_t *high);
 /* Return whether a T can have references in it, or behind pointers in it.  */
 bool borrowing (type_t t);
 
-/* Return the type below refinements.  */
-type_t baseof (type_t t);
+/* Return the type below refinements, which `newbase` looks for.  */
+type_t newbase (type_t t);
+
+static inline type_t
+baseof (type_t t)
+{
+    return T (t)->isopen || T (t)->kind == t_refine ? newbase (t) : t;
+}
 
 /* Return the type of a number that nobody gave one.  It stands for an integer
    type that its first use tells: SETTYPE sets it, REAL returns it, or T itself
