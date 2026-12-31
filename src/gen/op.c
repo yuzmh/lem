@@ -79,7 +79,7 @@ coerce (val_t v, type_t want, uint32_t pos)
             return refto (deref (placeof (l)), false, pos);
         }
 
-        if (x->kind == t_array && y->kind == t_slice && x->of == y->of)
+        if (x->kind == t_array && y->kind == t_slice && isalike (x->of, y->of))
             return moved (castto (v, want, pos));
 
         if (toobject (&v, want, pos))

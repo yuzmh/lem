@@ -340,7 +340,8 @@ fixedref (node_t n, type_t t)
 {
     uint8_t kind = N (n)->kind;
 
-    if (!t || g->mode || !isfixed (n))
+    /* A trial can still find another type for it.  */
+    if (!t || g->mode || !isclear (t) || !isfixed (n))
         return (val_t){ 0, 0 };
 
     if (T (t)->kind == t_slice && kind == n_array)

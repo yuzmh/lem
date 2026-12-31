@@ -534,10 +534,6 @@ typeas (struct fun *f, list_t parts)
 {
     uint32_t *at = mapat (&learning->funs, f->node);
 
-    /* Nobody needs the one of the trial before.  */
-    if (*at)
-        F (U (*at)->inst)->state = st_bad;
-
     *at = f->type = typefun (symof (f->name), f->number, parts, *at);
 }
 
@@ -561,7 +557,10 @@ finishfun (struct fun *f, const type_t *params, type_t result, uint32_t pos)
             fail (pos, "a parameter needs a known size");
     }
 
-    inst_t i = insts.n++;
+    /* What was made for the type in a trial calls the function by its number,
+       so that stays, too.  */
+    type_t before = mapget (&learning->funs, f->node);
+    inst_t i = before ? U (before)->inst : insts.n++;
 
     *F (i) = (instinfo_t){ .name = f->name,
                            .env = g->env,

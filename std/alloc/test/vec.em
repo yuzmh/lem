@@ -202,3 +202,27 @@ fn past_the_end() {
 fn too_large() {
     Vec::<u64>::with(!0usize / 2);
 }
+
+#[test]
+fn a_list_tells_no_type_before_the_end() {
+    let mut a = Vec::new();
+
+    a.push(1);
+    assert!(*a == [1]);
+}
+
+#[test]
+fn what_comes_out_does_not_borrow_the_list() {
+    let (a, b) = (1, 2);
+    let mut all = Vec::new();
+
+    all.push(&a);
+    all.push(&b);
+
+    let last = all.pop().get();
+    let first = all.pop().get();
+
+    all.push(last);
+    same!(*first + *last, 3);
+    same!(all.each().map(|x| *x).sum(), 2);
+}
