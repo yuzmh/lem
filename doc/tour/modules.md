@@ -12,9 +12,11 @@ Each file is a module, and its place gives the name. Nothing declares it.
 | `src/lib.em`       | what other casks see |
 | `src/shapes.em`    | `shapes`             |
 | `src/math/area.em` | `math::area`         |
+| `src/math/mod.em`  | `math`               |
 
-A folder `src/math/` is a module too. Its items are those of the file `src/math.em`, which may be
-missing.
+A folder `src/math/` is a module too. Its own items are in `mod.em` inside it, or in the file
+`src/math.em` beside it. Both may be missing, and having both is an error. That file names the
+others in the folder directly: `area::circle` is enough there.
 
 ## Using another module
 

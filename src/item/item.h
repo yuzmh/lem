@@ -42,7 +42,8 @@ struct decl
     bool isnamed : 1; /* Something uses it.  */
     bool ismany : 1;  /* Of a function: its impl is for many types.  */
     bool isblock : 1; /* Of a module: a block, which sees what is around it.  */
-    bool iscopy : 1;  /* Of a type: it is copied, and not moved.  */
+    bool isfolder : 1; /* Of a module: it has a folder with more of them.  */
+    bool iscopy : 1;   /* Of a type: it is copied, and not moved.  */
 
     /* How many of the GENERICS belong to the impl: the names of its type, and
        then those of its trait if the body is there.  */

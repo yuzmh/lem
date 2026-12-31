@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 __typeof__ (decls) decls;
 __typeof__ (probes) probes;
@@ -26,6 +27,7 @@ static map_t symbols, roots;
 static void collect (decl_t mod, list_t items);
 static void collectone (decl_t mod, node_t n);
 static void settle (void);
+static void expanditems (uint32_t i);
 static void loadall (decl_t d, const nums_t *late);
 
 /* Calls of macros that make items.  They wait until all names are known.  */
@@ -106,7 +108,8 @@ readmodule (decl_t d, const char *path)
     return f;
 }
 
-/* Return module NAME in the folder of MOD, or 0.  */
+/* Return module NAME in the folder of MOD, or 0.  It is a file, or a folder
+   whose own items are in a file beside it, or in `mod.em` inside.  */
 static decl_t
 findmodule (decl_t mod, sym_t name)
 {
@@ -117,20 +120,34 @@ findmodule (decl_t mod, sym_t name)
         return 0;
 
     char *inner = print ("%s/%s", folder, textof (name));
-    char *path = print ("%s.em", inner);
+    char *path = print ("%s.em", inner), *within = print ("%s/mod.em", inner);
     bool isfile = !stat (path, &info) && S_ISREG (info.st_mode);
+    bool isfolder = !stat (inner, &info) && S_ISDIR (info.st_mode);
 
     if (!isfile)
-    {
         push (&probes, path);
 
-        if (stat (inner, &info) || !S_ISDIR (info.st_mode))
-            return 0;
+    if (!isfolder)
+        push (&probes, inner);
+
+    if (isfolder && !access (within, F_OK))
+    {
+        if (isfile)
+            die ("%s and %s are both the module `%s`", path, within,
+                 textof (name));
+
+        path = within;
+        isfile = true;
     }
+    else if (isfolder)
+        push (&probes, within);
+    else if (!isfile)
+        return 0;
 
     decl_t d = adddecl (mod, 0, name);
 
     D (d)->folder = inner;
+    D (d)->isfolder = isfolder;
     D (d)->feats = D (mod)->feats;
     *mapat (&symbols, both (mod, name)) = d;
 
@@ -285,10 +302,11 @@ loadall (decl_t d, const nums_t *late)
         if (!n || (dot && strcmp (dot, ".em")))
             continue;
 
-        /* The first files are modules already.  */
-        if (!D (d)->mod && dot
-            && (!strncmp (x->d_name, "main.", 5)
-                || !strncmp (x->d_name, "lib.", 4)))
+        /* These are the module of the folder itself.  */
+        if (dot
+            && (D (d)->mod ? !strncmp (x->d_name, "mod.", 4)
+                           : !strncmp (x->d_name, "main.", 5)
+                                 || !strncmp (x->d_name, "lib.", 4)))
             continue;
 
         push (&found, intern (x->d_name, n));
@@ -413,6 +431,16 @@ beginof (sym_t name, decl_t mod, uint32_t pos)
 
     if (to)
         return to;
+
+    /* The files in the folder of a module are its own names.  */
+    if (D (mod)->isfolder)
+    {
+        to = mapget (&symbols, both (mod, name));
+        to = to ? to : findmodule (mod, name);
+
+        if (to && D (to)->kind == n_mod)
+            return to;
+    }
 
     /* What the cask itself has comes before what is standard.  */
     if (!lookup (first, name) && !findmodule (first, name))
@@ -619,6 +647,32 @@ blockof (node_t n, decl_t mod, sym_t name, feats_t feats, uint32_t from)
     return d;
 }
 
+/* Return whether the macros that wait in the module D make the item NAME.  They
+   are called now, one after another, until one does.  */
+static bool
+makesnow (decl_t d, sym_t name)
+{
+    for (uint32_t i = waiting.call; i < waiting.calls.n; i++)
+    {
+        if (waiting.calls.at[i].mod != d || !waiting.calls.at[i].n)
+            continue;
+
+        uint32_t before = making;
+        trap_t t;
+
+        if (trapped (&t))
+            expanditems (i);
+
+        untrap (&t);
+        making = before;
+
+        if (mapget (&symbols, both (d, name)))
+            return true;
+    }
+
+    return false;
+}
+
 decl_t
 member (decl_t d, sym_t name, decl_t from, uint32_t pos)
 {
@@ -633,6 +687,9 @@ member (decl_t d, sym_t name, decl_t from, uint32_t pos)
     /* Only a macro has the name.  */
     if (!to)
         to = raw = macroin (d, name);
+
+    if (!to && makesnow (d, name))
+        return member (d, name, from, pos);
 
     if (!to)
         fail (pos, "there is no `%s`%s%s", textof (name),
@@ -709,6 +766,13 @@ static void
 expanditems (uint32_t i)
 {
     struct making c = waiting.calls.at[i];
+
+    /* A `use` can have needed it before its turn.  */
+    if (!c.n)
+        return;
+
+    waiting.calls.at[i].n = 0;
+
     const tree_t *x = N (c.n);
     node_t path = x->a, attr = c.attr;
     list_t args = 0;
