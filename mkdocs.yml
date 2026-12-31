@@ -139,6 +139,9 @@ nav:
       - Iterators: cask/iter.md
       - std: cask/std.md
       - Files and the system: cask/sys.md
+      - Time and dates: cask/time.md
+      - Random numbers: cask/rand.md
+      - The terminal: cask/term.md
       - The network: cask/net.md
       - Threads: cask/thread.md
       - Math: cask/math.md

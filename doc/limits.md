@@ -19,13 +19,16 @@ version 0.1.0, the first one. What it can do is shown in the [tour](tour/index.m
 
 The [standard casks](cask/index.md) are small. There is nothing for:
 
-- channels, locks that wait without spinning, and threads that go on by themselves;
-- the network outside of Linux, encryption, and HTTP;
-- dates and time zones;
+- threads that go on by themselves, and channels of a fixed size;
+- sockets on WASI, encryption, and HTTP;
+- time zones;
 - formats other than JSON.
 
 Take these from C; see [Calling C](tour/ffi.md). Such code needs `#[unsafe(ffi)]`. `std` is for
-systems like Unix, and is tested on Linux on x86-64 only.
+systems like Unix and for Windows; it is tested on Linux on x86-64 and x86, and with Wine.
+
+- **A temporary value of a `let` lives to the end of its block**, also when nothing borrows it. A
+  [`Lock`](cask/thread.md#lock) that is taken there stays taken.
 
 ## The tools
 

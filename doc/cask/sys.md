@@ -112,43 +112,10 @@ fn says() {
 }
 ```
 
-## Time
+## Time, random numbers and the terminal
 
-Times are nanoseconds in a `u64`. `time::SEC`, `time::MS` and `time::US` are how many a second, and
-so on, has.
-
-```rust
-use std::time;
-
-#[test]
-fn measured() {
-    let start = time::now();
-
-    time::sleep(2 * time::MS);
-    assert!(time::now() - start >= 2 * time::MS);
-}
-```
-
-`now()` is a clock that nobody sets, to measure with. `unix()` is the time since 1970.
-
-## Random numbers
-
-```rust
-use std::rand::Rand;
-
-#[test]
-fn dice() {
-    let mut rand = Rand::from(7);
-    let n = rand.below(6) + 1;
-
-    assert!(n >= 1 && n <= 6);
-    assert!(rand.float() < 1.0);
-}
-```
-
-`Rand::new()` begins somewhere else each time, and `Rand::from(seed)` gives the same numbers again.
-`shuffle(&mut all)` puts a slice into any order. These numbers can be guessed: for a key or a
-password, use `rand::secret(&mut bytes)`.
+These have pages of their own: [time and dates](time.md), [random numbers](rand.md) and
+[the terminal](term.md).
 
 ## Errors
 
@@ -160,4 +127,4 @@ also stands for a text that is not UTF-8, or a path with a zero in it.
 
 This is for systems like Unix. It compiles for all of them, and is tested on Linux on x86-64.
 
-Next: [The network](net.md).
+Next: [Time and dates](time.md).
