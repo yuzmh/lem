@@ -79,26 +79,42 @@ finish (void)
     giveback (old, sizeof *old);
 }
 
+struct count
+countfrom (uint64_t from, uint64_t to, uint32_t pos)
+{
+    struct count c = { temp (ty_usize, pos), addblock (M), addblock (M) };
+    uint32_t body = addblock (M);
+    val_t now = { opnd (v_copy, placeof (c.at)), ty_usize };
+
+    storeto (placeof (c.at), number (ty_usize, from), pos);
+    jump (c.head);
+    g->cur = c.head;
+    branch (operate (o_lt, now, number (ty_usize, to), ty_bool, pos), body,
+            c.end);
+    g->cur = body;
+
+    return c;
+}
+
+void
+countnext (struct count c, uint32_t pos)
+{
+    val_t now = { opnd (v_copy, placeof (c.at)), ty_usize };
+
+    storeto (placeof (c.at),
+             operate (o_add, now, number (ty_usize, 1), ty_usize, pos), pos);
+    jump (c.head);
+    g->cur = c.end;
+}
+
 void
 dropsome (uint32_t place, uint64_t from, uint64_t to, uint32_t pos)
 {
-    uint32_t at = temp (ty_usize, pos), head = addblock (M);
-    uint32_t body = addblock (M), end = addblock (M);
-    val_t now = { opnd (v_copy, placeof (at)), ty_usize };
+    struct count c = countfrom (from, to, pos);
 
-    storeto (placeof (at), number (ty_usize, from), pos);
-    jump (head);
-    g->cur = head;
-    branch (operate (o_lt, now, number (ty_usize, to), ty_bool, pos), body,
-            end);
-    g->cur = body;
     put (s_drop, pos)->place
-        = stepto (place, p_index, at, T (baseof (placetype (place)))->of);
-    now.o = opnd (v_copy, placeof (at));
-    storeto (placeof (at),
-             operate (o_add, now, number (ty_usize, 1), ty_usize, pos), pos);
-    jump (head);
-    g->cur = end;
+        = stepto (place, p_index, c.at, T (baseof (placetype (place)))->of);
+    countnext (c, pos);
 }
 
 /* Make the function that drops what its parameter points to.  */

@@ -240,7 +240,8 @@ fn parameter() {
 }
 ```
 
-What `..` leaves out ends with the value. A type with `impl Drop` cannot be taken apart. In an arm
+What `..` leaves out ends with the value. The name in `[a, rest @ ..]` stands for an array here, as it
+takes the elements. A type with `impl Drop` cannot be taken apart. In an arm
 with a condition, the condition can only look at the names, and they move once it holds:
 
 ```rust

@@ -73,8 +73,7 @@ issmall (inst_t i)
 static block_t
 bare (block_t b)
 {
-    b.stmts.at = NULL;
-    b.stmts.n = b.stmts.cap = 0;
+    b.stmts = (stmts_t){ 0 };
     b.from.at = NULL;
     b.from.n = b.from.cap = 0;
 

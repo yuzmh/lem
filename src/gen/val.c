@@ -143,6 +143,38 @@ refto (uint32_t place, bool ismut, uint32_t pos)
         give ((stmt_t){ .kind = s_ref, .op = ismut, .place = place }, t, pos));
 }
 
+/* Let PLACE be moved out of the local that it is a part of, or fail.  */
+static void
+splits (uint32_t place, uint32_t pos)
+{
+    const place_t *p = M->places.at + place;
+    type_t t = M->locals.at[p->local].type;
+
+    if (M->locals.at[p->local].isapart)
+        return;
+
+    for (uint32_t i = 0; i < p->n; i++)
+    {
+        proj_t x = M->projs.at[p->first + i];
+
+        if (x.kind != p_field)
+            fail (pos,
+                  "a `%s` cannot be moved out of what contains it; take it "
+                  "apart with a pattern, or borrow it",
+                  typetext (placetype (place)));
+
+        if (layout (baseof (t))->isown)
+            fail (pos,
+                  "a `%s` cannot be taken apart, as it has a function "
+                  "`drop`",
+                  typetext (t));
+
+        t = steptype (t, x);
+    }
+
+    M->issplit = true;
+}
+
 val_t
 loadfrom (uint32_t place, uint32_t pos)
 {
@@ -176,13 +208,8 @@ loadfrom (uint32_t place, uint32_t pos)
         return refto (to, true, pos);
     }
 
-    const place_t *p = M->places.at + place;
-
-    if (p->n && !M->locals.at[p->local].isapart)
-        fail (pos,
-              "a `%s` cannot be moved out of what contains it; take it "
-              "apart with a pattern, or borrow it",
-              typetext (t));
+    if (M->places.at[place].n)
+        splits (place, pos);
 
     return (val_t){ opnd (v_move, place), t };
 }

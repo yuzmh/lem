@@ -68,6 +68,8 @@ This will be version 0.2.0.
   makes damaged files again, and can be copied to another computer.
 - The command `update`, `lem bench` for measurements, and the folders `test/` and `bench/`. `-h`
   explains each command, and `-v` tells the version.
+- A field can be moved out of a variable, as in `let t = page.title;`.
+- `let [a, rest @ ..] = all` also names the rest of an array that it takes.
 
 **Changed**
 

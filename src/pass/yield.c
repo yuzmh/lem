@@ -348,9 +348,7 @@ makestep (inst_t i, uint32_t number, bool isdrop)
             fetchopnd (m, &b->cond, &f);
 
         vecdrop (&b->stmts);
-        b->stmts.at = list.at;
-        b->stmts.n = list.n;
-        b->stmts.cap = list.cap;
+        b->stmts = list;
 
         if (b->end == e_yield && b->isfirst)
         {

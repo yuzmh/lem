@@ -192,6 +192,7 @@ struct stmt
 };
 
 typedef struct stmt stmt_t;
+typedef vec (stmt_t) stmts_t;
 
 enum endkind
 {
@@ -228,7 +229,7 @@ struct hints
 
 struct block
 {
-    vec (stmt_t) stmts;
+    stmts_t stmts;
     nums_t from; /* The blocks before it, after `flow`.  */
     uint32_t to[2];
     opnd_t cond; /* Of an `if`, or after `ssa` what is returned, or 0.  */
@@ -246,8 +247,6 @@ typedef struct block block_t;
 #define waysof(b)                                                              \
     ((b)->end == e_if || (b)->end == e_yield ? 2u : (b)->end == e_goto)
 
-typedef vec (stmt_t) stmts_t;
-
 struct mir
 {
     vec (local_t) locals; /* 0 is the result, then the parameters.  */
@@ -260,6 +259,7 @@ struct mir
     struct program *program; /* What eval.c runs.  */
     uint32_t given; /* Of a generator: a local with all that it gave.  */
     bool haslinks;  /* Constants may have functions in them.  */
+    bool issplit;   /* Fields are moved out of locals.  */
 };
 
 typedef struct mir mir_t;

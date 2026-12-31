@@ -37,7 +37,7 @@ fn first() -> u32 {
 
     at = &mut m;
     at.x = 2;
-    n.x = 3; //! `n` cannot change, because it is borrowed with &mut
+    n.x = 3; //! `n.x` cannot change, because it is borrowed with &mut
     *x
 }
 

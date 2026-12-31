@@ -73,8 +73,9 @@ fn long(s: [u32; 2]) {
     let [a, b, c] = s; //! does not fit
 }
 
-fn rest(s: [u32; 3]) {
-    let [a, r @ ..] = s; //! borrow this to name it
+fn rest(s: [Owner; 3]) {
+    let [a, r @ ..] = s;
+    let c = s; //! `s` has no value here
 }
 
 fn owners(s: [Owner; 2]) {

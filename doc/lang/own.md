@@ -20,8 +20,34 @@ fn again(b: Buffer) {
 The compiler follows all ways through a function. A value that is gone on only one of them "may have
 been moved before", which is an error too. A `mut` variable can get a new value after it was moved.
 
-A value cannot be moved out of a reference, an element or a field. Take it apart with a
-[pattern](match.md#taking-apart), or borrow it.
+A field can be moved out of a variable. The others stay, and end with it, but the variable cannot be
+used as a whole until the field has a new value:
+
+```rust
+use alloc::string::String;
+
+struct Page {
+    title: String,
+    text: String,
+}
+
+fn title(p: Page) -> String {
+    p.title
+}
+
+#[test]
+fn moved() {
+    let p = Page {
+        title: String::from("LEM"),
+        text: String::from("A language"),
+    };
+
+    assert!(title(p).len() == 3);
+}
+```
+
+A value cannot be moved out of a reference, an element, or a type with `impl Drop`. Take an array
+apart with a [pattern](match.md#taking-apart), or borrow the value.
 
 ## Copies
 

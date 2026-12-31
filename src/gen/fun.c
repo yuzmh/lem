@@ -531,9 +531,7 @@ replace (struct fun *f, mir_t *m, uint32_t self)
         push (&begin, first->stmts.at[j]);
 
     vecdrop (&first->stmts);
-    first->stmts.at = begin.at;
-    first->stmts.n = begin.n;
-    first->stmts.cap = begin.cap;
+    first->stmts = begin;
 }
 
 /* Give F its type, whose parts are PARTS.  It is the same in each trial, as

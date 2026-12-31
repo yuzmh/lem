@@ -555,7 +555,7 @@ accesses (const struct checking *c, uint32_t place, enum access how)
                     continue;
 
                 report (c->pos, "%s cannot %s, because it is borrowed%s",
-                        nameof (m, m->places.at[place].local), words[how],
+                        placename (m, place), words[how],
                         l->ismut ? " with &mut" : "");
                 note (l->pos, "it is borrowed here, and the reference is still "
                               "used later");

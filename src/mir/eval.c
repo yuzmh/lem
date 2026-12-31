@@ -455,7 +455,7 @@ run (const struct frame *f, const stmt_t *s)
     {
         uint64_t size = layout (T (t)->of)->size;
 
-        for (uint64_t i = 0; i < T (t)->value; i++)
+        for (uint64_t i = 0; s->a && i < T (t)->value; i++)
             load_ (f, s->a, to + i * size);
         break;
     }

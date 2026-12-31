@@ -22,6 +22,9 @@ void borrows (inst_t i);
 /* Return a name for the local L in an error.  */
 const char *nameof (const mir_t *m, uint32_t l);
 
+/* Return a name for PLACE in an error, as far as it is a field.  */
+const char *placename (const mir_t *m, uint32_t place);
+
 /* What to say when each kind of check fails.  */
 /* Return the text for the failed check S of M: what the program says of it, or
    what is wrong.  */

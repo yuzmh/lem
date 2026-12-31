@@ -50,7 +50,7 @@ fn looped() {
     }
 }
 
-fn field(p: Pair) {
+fn field(p: &mut Pair) {
     eat(p.a); //! cannot be moved out of
 }
 

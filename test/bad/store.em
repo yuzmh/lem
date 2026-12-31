@@ -56,7 +56,7 @@ fn itself() {
     let mut l = List { r: &y, n: 0 };
     let f = l.number();
 
-    l.n = 5; //! `l` cannot change
+    l.n = 5; //! `l.n` cannot change
     assert!(*f == 0);
 }
 

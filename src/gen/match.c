@@ -456,6 +456,17 @@ enum
     m_alias /* They stand for the place itself, which nothing takes yet.  */
 };
 
+/* Give the name in N to the local L.  */
+static void
+nameone (node_t n, uint32_t l)
+{
+    const tree_t *x = N (n);
+
+    M->locals.at[l].name = x->a;
+    M->locals.at[l].ismut = x->op;
+    bindname (x->a, x->mark, l);
+}
+
 /* Let the name in N stand for the value in PLACE, or for a reference to it as
    MODE says.  */
 static void
@@ -481,13 +492,36 @@ bindone (node_t n, uint32_t place, int mode)
     uint32_t to = temp (v.t, x->pos);
 
     storeto (placeof (to), v, x->pos);
-    M->locals.at[to].name = x->a;
-    M->locals.at[to].ismut = x->op;
+    nameone (n, to);
     M->locals.at[to].isalias = mode == m_alias;
-    bindname (x->a, x->mark, to);
 }
 
-/* Let the name of the rest of the list L in PLACE stand for a slice.  */
+/* Return an array of the N elements of the one in PLACE from FIRST on.  */
+static val_t
+restof (uint32_t place, uint64_t first, uint64_t n, uint32_t pos)
+{
+    type_t of = T (baseof (placetype (place)))->of, t = typearray (of, n);
+    uint8_t kind = layout (of)->iscopy ? v_copy : v_move;
+
+    if (!layout (t)->size)
+        return make (t, 0, NULL, 0, pos);
+
+    val_t all = give ((stmt_t){ .kind = s_fill, .op = 1 }, t, pos);
+    struct count c = countfrom (0, n, pos);
+    val_t now = { opnd (v_copy, placeof (c.at)), ty_usize };
+    uint32_t from = keep (
+        operate (o_add, now, number (ty_usize, first), ty_usize, pos), pos);
+
+    storeto (stepto (again (indexof (all.o)), p_index, c.at, of),
+             (val_t){ opnd (kind, stepto (place, p_index, from, of)), of },
+             pos);
+    countnext (c, pos);
+
+    return loadfrom (indexof (all.o), pos);
+}
+
+/* Let the name of the rest of the list L in PLACE stand for a slice, or for an
+   array if this is taken.  */
 static void
 bindrest (const struct look *l, uint32_t place, int mode)
 {
@@ -495,8 +529,14 @@ bindrest (const struct look *l, uint32_t place, int mode)
     type_t of = T (baseof (placetype (place)))->of;
 
     if (!mode)
-        fail (x->pos,
-              "the rest is a part of the array; borrow this to name it");
+    {
+        uint64_t n = T (baseof (placetype (place)))->value - l->n;
+        uint32_t to = temp (typearray (of, n), x->pos);
+
+        storeto (placeof (to), restof (place, l->rest, n, x->pos), x->pos);
+        nameone (l->name, to);
+        return;
+    }
 
     if (mode == m_mut)
         guard (place, true, x->pos);
@@ -516,9 +556,7 @@ bindrest (const struct look *l, uint32_t place, int mode)
         = keep (make (typeref (typeslice (of), mode == m_mut), 0, v, 2, x->pos),
                 x->pos);
 
-    M->locals.at[to].name = x->a;
-    M->locals.at[to].ismut = x->op;
-    bindname (x->a, x->mark, to);
+    nameone (l->name, to);
 }
 
 static void bindto (node_t n, uint32_t place, bool ismoved, int mode);
@@ -641,7 +679,7 @@ bindto (node_t n, uint32_t place, bool ismoved, int mode)
             bindrest (&l, again (place), mode);
 
         /* What `..` leaves out.  */
-        if (ismoved && l.rest >= 0 && layout (t)->isdrop)
+        else if (ismoved && l.rest >= 0 && layout (t)->isdrop)
             dropsome (again (place), l.rest,
                       T (baseof (t))->value - (l.n - l.rest), x->pos);
 

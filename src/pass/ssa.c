@@ -455,8 +455,7 @@ ssa (mir_t *m)
         {
             block_t new = *b;
 
-            new.stmts.at = NULL;
-            new.stmts.n = new.stmts.cap = 0;
+            new.stmts = (stmts_t){ 0 };
 
             for (uint32_t k = first[number]; k; k = v.phis.at[k - 1].next)
                 push (&new.stmts,

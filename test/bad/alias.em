@@ -90,7 +90,7 @@ mod nested_fn {
     fn f() {
         let mut s = S { a: 1 };
         let r = s.get();
-        s.a = 2; //! `s` cannot change, because it is borrowed with &mut
+        s.a = 2; //! `s.a` cannot change, because it is borrowed with &mut
         *r = 1;
     }
 }

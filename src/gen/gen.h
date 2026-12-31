@@ -181,6 +181,18 @@ val_t opennumber (type_t t, uwide_t bits, uint32_t pos);
 /* Return PLACE behind the reference that it has.  */
 uint32_t deref (uint32_t place);
 
+/* A loop over numbers, the present one of which is in the local AT.  */
+struct count
+{
+    uint32_t at, head, end;
+};
+
+/* Begin a loop from FROM up to TO.  What follows is its body.  */
+struct count countfrom (uint64_t from, uint64_t to, uint32_t pos);
+
+/* End the body of the loop C.  */
+void countnext (struct count c, uint32_t pos);
+
 /* Drop the elements FROM to TO, which is not one of them, of the array in
    PLACE, one after another.  */
 void dropsome (uint32_t place, uint64_t from, uint64_t to, uint32_t pos);
