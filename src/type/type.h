@@ -32,18 +32,11 @@ enum feature
 #define f_all (bit (numfeatures) - 1)
 #define f_default (f_all & ~(bit (i_f16) | bit (i_f80) | bit (i_f128)))
 
-enum
-{
-    u_warn,
-    u_allow,
-    u_deny
-};
-
 /* What a scope may use, and what no scope inside it can turn on again.  */
 struct feats
 {
     uint16_t on, locked;
-    uint16_t unused; /* What to do about what nobody uses.  */
+    bool isquiet; /* No warnings about what nobody uses.  */
 };
 
 typedef struct feats feats_t;

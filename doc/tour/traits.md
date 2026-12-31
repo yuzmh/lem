@@ -76,6 +76,33 @@ fn main() {
 }
 ```
 
+## Any type with a trait
+
+`impl Area` as the type of a parameter is short for a `T: Area` that needs no name:
+
+```rust
+trait Area {
+    fn area(&self) -> u32;
+}
+
+struct Square(u32);
+
+impl Area for Square {
+    fn area(&self) -> u32 {
+        self.0 * self.0
+    }
+}
+
+fn twice(x: &impl Area) -> u32 {
+    x.area() * 2
+}
+
+#[test]
+fn doubled() {
+    assert!(twice(&Square(3)) == 18);
+}
+```
+
 ## Several bounds
 
 Join bounds with `+`, as in `T: Area + Copy`. Long bounds go behind `where`.

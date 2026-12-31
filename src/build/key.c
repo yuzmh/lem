@@ -29,9 +29,8 @@ keyhead (lemkey_t *k, inst_t i)
         const char *section = attrtext (attrs, name_section);
         node_t own = attrof (attrs, name_target);
 
-        keynum (k, (attrof (attrs, name_cold) != 0)
-                       | (attrof (attrs, name_hot) != 0) << 1 | f->isnamed << 2
-                       | f->isweak << 3);
+        keynum (k, (attrof (attrs, name_cold) != 0) | f->isnamed << 1
+                       | f->isweak << 2);
         keytext (k, section ? section : "");
 
         if (own)

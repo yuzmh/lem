@@ -99,7 +99,7 @@ fn parts() {
 }
 ```
 
-Making a part copies nothing. `..=` is only for loops and patterns, not for parts.
+Making a part copies nothing. `a[1..=2]` has the element 2 in it.
 
 ## Looping and changing
 

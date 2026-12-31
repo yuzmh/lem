@@ -288,14 +288,19 @@ element (uint32_t place, node_t n, uint32_t pos)
     if (N (n)->kind == n_range)
     {
         /* A part of it, which is another slice.  */
-        if (N (n)->op)
-            fail (N (n)->pos, "a slice ends before its last index; use `..`");
-
         node_t from = N (n)->a, to = N (n)->b;
         val_t low
             = from ? hold (exprto (from, ty_usize), pos) : number (ty_usize, 0);
         val_t high = to ? hold (exprto (to, ty_usize), pos) : (val_t){ 0, 0 };
         val_t len = lengthof (place, pos);
+
+        /* Behind the last index, which has to be one.  */
+        if (N (n)->op)
+        {
+            ensurethat (operate (o_lt, high, len, ty_bool, pos), y_bound, 0,
+                        pos);
+            high = operate (o_add, high, number (ty_usize, 1), ty_usize, pos);
+        }
 
         high = to ? high : len;
 
@@ -303,7 +308,7 @@ element (uint32_t place, node_t n, uint32_t pos)
             ensurethat (operate (o_le, low, high, ty_bool, pos), y_bound, 0,
                         pos);
 
-        if (to)
+        if (to && !N (n)->op)
             ensurethat (operate (o_le, high, len, ty_bool, pos), y_bound, 0,
                         pos);
 

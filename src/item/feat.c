@@ -68,12 +68,8 @@ scoped (feats_t f, list_t attrs)
 
             f.on |= set;
         }
-        else if (name == name_disable)
-            f.on &= ~featset (a);
         else if (name == name_allow)
-            f.unused = u_allow;
-        else if (name == name_deny)
-            f.unused = u_deny;
+            f.isquiet = true;
         else if (name == name_forbid)
         {
             uint32_t set = featset (a);
@@ -161,17 +157,14 @@ static const struct
     [name_bench] = { w_fn, 0, 0 },
     [name_cold] = { w_fn, 0, 0 },
     [name_copy] = { w_other, 0, 0 },
-    [name_deny] = { w_scope, 1, 9 },
     [name_deprecated] = { w_item, 0, 1 },
     [name_derive] = { w_type, 1, 99 },
-    [name_disable] = { w_scope, 1, 99 },
     [name_drop] = { w_other, 0, 0 },
     [name_dyn] = { w_struct, 0, 0 },
     [name_enable] = { w_scope, 1, 99 },
     [name_expose] = { w_fn | w_static, 0, 0 },
     [name_forbid] = { w_scope, 1, 99 },
     [name_global] = { w_static, 0, 0 },
-    [name_hot] = { w_fn, 0, 0 },
     [name_inline] = { w_fn, 0, 1 },
     [name_inv] = { w_struct, 1, 99 },
     [name_likely] = { w_if, 0, 0 },
@@ -301,7 +294,7 @@ checkattrs (list_t attrs, node_t n)
             fail (N (first)->pos, "a struct has `repr(c)`; its address is "
                                   "for `align`");
 
-        if (name == name_allow || name == name_deny)
+        if (name == name_allow)
             each (y, x->b)
                 if (N (y)->kind != n_name || N (y)->a != name_unused)
                     fail (N (y)->pos,
@@ -365,13 +358,10 @@ unused (feats_t f, uint32_t pos, const char *what, const char *name)
 {
     static map_t seen;
 
-    if (*name == '_' || f.unused == u_allow || !pos || *mapat (&seen, pos))
+    if (*name == '_' || f.isquiet || !pos || *mapat (&seen, pos))
         return;
 
     *mapat (&seen, pos) = 1;
 
-    if (f.unused == u_deny)
-        report (pos, "%s `%s` is never used", what, name);
-    else
-        warn (pos, "%s `%s` is never used", what, name);
+    warn (pos, "%s `%s` is never used", what, name);
 }

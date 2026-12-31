@@ -517,7 +517,9 @@ function (bool isconst, bool ismacro)
     expect (k_open, "`(`");
 
     bool isopen = false;
-    nums_t lets = { 0 };
+    nums_t lets = { 0 }, some = { 0 }, *before = p.some;
+
+    p.some = &some;
 
     while (p.now.kind != k_close)
     {
@@ -554,6 +556,9 @@ function (bool isconst, bool ismacro)
             break;
     }
 
+    p.some = before;
+    params = concat (params, listof (some.at, some.n));
+    vecdrop (&some);
     expect (k_close, "`)`");
 
     list_t l = differing (since (start));

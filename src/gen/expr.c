@@ -464,12 +464,12 @@ value (node_t n, type_t want)
         type_t of
             = want && T (want)->decl == d ? itemof (T (want)->args, 0) : 0;
 
-        if (x->op)
-            fail (pos, "`..=` only is for loops and patterns");
-
         val_t v[2];
 
         bounds (n, of, v);
+
+        if (x->op)
+            v[1] = binary (o_add, v[1], number (v[1].t, 1), pos);
 
         return make (typenamed (t_struct, d, listof (&v[0].t, 1)), 0, v, 2,
                      pos);

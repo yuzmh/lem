@@ -184,7 +184,7 @@ newroot (sym_t name, const char *folder, feats_t feats)
 
     D (d)->folder = folder;
     D (d)->feats = feats;
-    D (d)->feats.unused = u_allow;
+    D (d)->feats.isquiet = true;
     D (d)->isextern = true;
     *mapat (&roots, name) = d;
 

@@ -5,20 +5,20 @@ An unknown one is an error.
 
 ## Sections and keys
 
-| Section          | Key                           | Meaning                                                       | Without it            |
-| ---------------- | ----------------------------- | ------------------------------------------------------------- | --------------------- |
-| `[cask]`         | `name`                        | small letters, digits and `_`                                 | an error              |
-|                  | `late`                        | files in `src` that other casks only read when they name them |                       |
-|                  | `version`                     | the version of the cask, or `work`                            | `0.0.0`               |
-| `[build]`        | `profile`                     | the profile of `run` and `test`                               | `dev`                 |
-|                  | `target`                      | the [target](../tool/target.md) to build for                  | this computer         |
-|                  | `link`                        | libraries of C                                                | only that of C itself |
-| `[dep]`          | any name                      | a [dependency](../tool/dep.md)                                |                       |
-| `[feat]`         | `enable`, `disable`, `forbid` | [features](features.md), for all files                        |                       |
-| `[profile NAME]` | see below                     |                                                               |                       |
-| `[target NAME]`  | see below                     |                                                               |                       |
-| `[work]`         | `casks`                       | folders or patterns of the [casks](../tool/work.md)           |                       |
-|                  | `version`                     | what `version = work` takes                                   |                       |
+| Section          | Key                | Meaning                                                       | Without it            |
+| ---------------- | ------------------ | ------------------------------------------------------------- | --------------------- |
+| `[cask]`         | `name`             | small letters, digits and `_`                                 | an error              |
+|                  | `late`             | files in `src` that other casks only read when they name them |                       |
+|                  | `version`          | the version of the cask, or `work`                            | `0.0.0`               |
+| `[build]`        | `profile`          | the profile of `run` and `test`                               | `dev`                 |
+|                  | `target`           | the [target](../tool/target.md) to build for                  | this computer         |
+|                  | `link`             | libraries of C                                                | only that of C itself |
+| `[dep]`          | any name           | a [dependency](../tool/dep.md)                                |                       |
+| `[feat]`         | `enable`, `forbid` | [features](features.md), for all files                        |                       |
+| `[profile NAME]` | see below          |                                                               |                       |
+| `[target NAME]`  | see below          |                                                               |                       |
+| `[work]`         | `casks`            | folders or patterns of the [casks](../tool/work.md)           |                       |
+|                  | `version`          | what `version = work` takes                                   |                       |
 
 ## Profiles and targets
 

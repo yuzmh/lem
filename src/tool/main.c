@@ -240,7 +240,7 @@ compile (void *data)
         return NULL;
     }
 
-    feats_t feats = { f_default, 0, u_warn };
+    feats_t feats = { f_default, 0, false };
 
     if (!cask)
     {
@@ -620,7 +620,7 @@ main (int argc, char **argv)
                                             : run_main;
     p.start = now ();
     startall ();
-    nativeadd ((feats_t){ f_default, 0, u_allow });
+    nativeadd ((feats_t){ f_default, 0, true });
 
     if (args.command == c_new)
         return makecask (), 0;

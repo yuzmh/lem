@@ -34,11 +34,10 @@ fn squares() {
 
 ## Features
 
-| Attribute         | On        | Meaning                                  |
-| ----------------- | --------- | ---------------------------------------- |
-| `enable(f, ...)`  | any scope | turns [features](../tour/features.md) on |
-| `disable(f, ...)` | any scope | turns them off                           |
-| `forbid(f, ...)`  | any scope | turns them off for all inside, for good  |
+| Attribute        | On        | Meaning                                  |
+| ---------------- | --------- | ---------------------------------------- |
+| `enable(f, ...)` | any scope | turns [features](../tour/features.md) on |
+| `forbid(f, ...)` | any scope | turns them off for all inside, for good  |
 
 ## Choosing code
 
@@ -76,7 +75,6 @@ These are hints. They never change what a program does.
 | `inline`                    | functions | better copy it into its callers                            |
 | `inline(always)`            | functions | always do so, also if it is large; `raw` has no copies     |
 | `inline(never)`             | functions | never do so                                                |
-| `hot`                       | functions | runs often: optimize it more                               |
 | `cold`                      | functions | runs rarely: keep it out of the way                        |
 | `likely`, `unlikely`        | `if`      | its condition is mostly true, or mostly false              |
 | `vectorize`, `vectorize(n)` | loops     | use vectors, of `n` elements                               |
@@ -121,7 +119,6 @@ fn hints() {
 | -------------------- | --------- | ------------------------------------ |
 | `deprecated("text")` | items     | using it is a warning with this text |
 | `allow(unused)`      | any scope | no warnings about what nobody uses   |
-| `deny(unused)`       | any scope | these warnings are errors            |
 
 `lem -w` makes errors of all warnings.
 

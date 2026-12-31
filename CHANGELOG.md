@@ -13,13 +13,15 @@
   `f(&text!("a"))` for a `&str`.
 - The trait `Send` tells what other threads can have. Each `static` has to have it.
 - What comes out of a list of references, as with `pop`, no longer borrows the list.
-- `a.0.1` is a part of a part.
+- `a.0.1` is a part of a part, and `..=` works in slices and as a value.
+- `fn f(x: impl Trait)` is short for `fn f<T: Trait>(x: T)`.
 - A folder of a module can have its own items in `mod.em`, and macros of other files make their items
   before a `use` looks for them.
 - `enable` and the like on an `impl` or an `extern` block count for what is in it, and those of a
   trait no longer count for its impls.
 - A pattern `Name::word { x }` for a struct `Name` is an error.
 - An attribute as `#![name]` in a block that does not exist or has no meaning there is an error.
+- `disable`, `deny(unused)` and `hot` are gone: use `forbid`, and `lem -w`.
 - A condition of a trait can name parameters of the type `()`.
 
 ### The casks

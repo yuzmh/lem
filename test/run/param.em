@@ -368,3 +368,40 @@ fn whole<G: Iter<u64>>(all: G) -> u64 {
 fn ranges() {
     assert!(whole(0..5) == 10 && whole(0..5_000_000_000 - 4_999_999_999) == 0);
 }
+
+trait Size {
+    fn size(&self) -> u32;
+}
+
+impl Size for u32 {
+    fn size(&self) -> u32 {
+        *self
+    }
+}
+
+impl Size for str {
+    fn size(&self) -> u32 {
+        self.len() as u32
+    }
+}
+
+fn sizes(a: impl Size, b: &impl Size, f: impl fn(u32) -> u32) -> u32 {
+    f(a.size()) + b.size()
+}
+
+// Its own names come first, and are the only ones to write.
+fn last<T: Copy>(first: T, all: impl Iter<T>) -> T {
+    let mut x = first;
+
+    for y in all {
+        x = y;
+    }
+
+    x
+}
+
+#[test]
+fn any_type_with_a_trait() {
+    same!(sizes(2u32, "four", |x| x * 10), 24);
+    same!(last::<u8>(0, 1..=4), 4);
+}

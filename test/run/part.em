@@ -204,3 +204,27 @@ fn rest_of_references() {
 
     assert!(y == 3);
 }
+
+#[test]
+fn parts_with_their_end() {
+    let a = [1, 2, 3, 4];
+    let last = 3usize;
+
+    assert!(a[1..=2] == [2, 3] && a[..=0] == [1] && a[last..=last] == [4]);
+    same!((1..=5).map(|x| x * x).sum(), 55);
+}
+
+#[inline(never)]
+fn upto(a: &[u8], n: usize) -> usize {
+    a[..=n].len()
+}
+
+#[test(panic)]
+fn an_end_behind_the_last() {
+    upto(&[1, 2, 3], 3);
+}
+
+#[test(panic)]
+fn an_end_that_nothing_is_behind() {
+    upto(&[1, 2, 3], usize::MAX);
+}

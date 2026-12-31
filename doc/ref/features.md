@@ -1,7 +1,7 @@
 # Features
 
-A scope turns parts of the language on or off with `#[enable(...)]`, `#[disable(...)]` and
-`#[forbid(...)]`; see [the tour](../tour/features.md).
+A scope turns parts of the language on or off with `#[enable(...)]` and `#[forbid(...)]`; see
+[the tour](../tour/features.md).
 
 | Feature              | What needs it       | At first |
 | -------------------- | ------------------- | -------- |
@@ -20,5 +20,4 @@ A scope turns parts of the language on or off with `#[enable(...)]`, `#[disable(
 A capability being on means that `#[unsafe(...)]` may allow it, not that code needs no
 `#[unsafe(...)]`.
 
-For a whole cask, `cask.lem` has the keys `enable`, `disable` and `forbid` under
-[`[feat]`](cask.md).
+For a whole cask, `cask.lem` has the keys `enable` and `forbid` under [`[feat]`](cask.md).

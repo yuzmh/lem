@@ -22,6 +22,7 @@ struct parser
     bool isoff;     /* The last attributes had a `when` that does not hold.  */
     uint32_t depth; /* How deep trees are nested.  */
     nums_t stack;   /* The parts of lists that are not complete.  */
+    nums_t *some;   /* In a parameter: what `impl` there adds to the <>.  */
 };
 
 extern struct parser p;

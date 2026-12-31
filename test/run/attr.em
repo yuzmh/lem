@@ -73,7 +73,6 @@ fn sum(a: &[u32]) -> u32 {
     n
 }
 
-#[hot]
 fn odd(n: u32) -> u32 {
     let mut i = 0;
     let mut all = 0;

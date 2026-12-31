@@ -741,14 +741,17 @@ static node_t
 readindex (void)
 {
     uint32_t pos = p.now.pos;
-    node_t low = p.now.kind == k_to ? 0 : readexpr ();
+    bool isupto = p.now.kind == k_upto;
+    node_t low = isupto || p.now.kind == k_to ? 0 : readexpr ();
 
-    if (!accept (k_to))
+    if (!isupto && p.now.kind != k_to)
         return low;
 
-    node_t high = p.now.kind == k_right ? 0 : readbinary (0);
+    nexttoken ();
 
-    return addnode (n_range, 0, pos, low, high, 0, 0);
+    node_t high = !isupto && p.now.kind == k_right ? 0 : readbinary (0);
+
+    return addnode (n_range, isupto, pos, low, high, 0, 0);
 }
 
 /* Return N with the calls, fields and indices behind it.  */

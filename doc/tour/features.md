@@ -16,13 +16,12 @@ fn main() {}
 `#![...]` with `!` is for what is around it: a file, a module or a block. `#[...]` is for the item
 or expression behind it.
 
-## enable, disable, forbid
+## enable and forbid
 
-| Attribute      | Meaning                                       |
-| -------------- | --------------------------------------------- |
-| `enable(...)`  | on in this scope                              |
-| `disable(...)` | off here; a scope inside can turn it on again |
-| `forbid(...)`  | off here and in everything inside, for good   |
+| Attribute     | Meaning                                     |
+| ------------- | ------------------------------------------- |
+| `enable(...)` | on in this scope                            |
+| `forbid(...)` | off here and in everything inside, for good |
 
 ```rust
 #![enable(f16)]
@@ -39,9 +38,9 @@ fn small_floats() {
 in the [reference](../ref/features.md).
 
 ```lem
-#[disable(float)]
+#[forbid(float)]
 fn f() {
-    let x = 1.5; // error: `float` is not enabled here
+    let x = 1.5; // error: `float` is forbidden here
 }
 
 fn main() {}
@@ -62,7 +61,7 @@ fn half(x: f32) -> f32 { // error: `float` is forbidden here
 fn main() {}
 ```
 
-For a whole cask, `cask.lem` has the keys [`enable`, `disable` and `forbid`](../ref/cask.md). A
-dependency has its own `cask.lem`, so your choice does not reach into it.
+For a whole cask, `cask.lem` has the keys [`enable` and `forbid`](../ref/cask.md). A dependency
+has its own `cask.lem`, so your choice does not reach into it.
 
 Next: [Constants](consts.md).

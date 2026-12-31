@@ -232,8 +232,8 @@ setbuild (cask_t *p, sym_t key, char *value, uint32_t pos)
 static void
 setfeat (cask_t *p, sym_t key, char *value, uint32_t pos)
 {
-    if (key != name_enable && key != name_disable && key != name_forbid)
-        nokey ("feat", key, "enable, disable or forbid", pos);
+    if (key != name_enable && key != name_forbid)
+        nokey ("feat", key, "enable or forbid", pos);
 
     for (char *x; (x = word (&value));)
     {

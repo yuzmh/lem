@@ -1,6 +1,5 @@
 // What a scope does not allow.
 #![forbid(ffi)]
-#![disable(float)]
 
 extern "C" {
     fn getpid() -> i32;
@@ -24,16 +23,15 @@ fn read_good(p: *const u8) {
     *p;
 }
 
+#[forbid(float)]
 fn floats() {
-    let x = 1.5; //! `float` is not enabled here
+    let x = 1.5; //! `float` is forbidden here
 }
 
 fn wide(x: f128) {} //! `f128` is not enabled here
 
-#[enable(float)]
-fn floats_good() {
-    let x = 1.5;
-}
+#[enable(f128)]
+fn wide_good(x: f128) {}
 
 #[enable(ffi)] //! `ffi` is forbidden by a scope around this
 fn sneaky() {}
@@ -94,10 +92,10 @@ impl Holder {
     }
 }
 
-#[disable(float)]
+#[forbid(float)]
 trait Scale {
     fn scaled(&self) -> u32 {
-        let x = 1.5; //! `float` is not enabled here
+        let x = 1.5; //! `float` is forbidden here
 
         x as u32
     }

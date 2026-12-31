@@ -42,11 +42,6 @@ fn i() {
     h(); //! calling `h` needs `#[unsafe(asm)]`
 }
 
-#[deny(unused)]
-fn j() {
-    let n = 1; //! the variable `n` is never used
-}
-
 #[repr(u8)]
 enum K {
     One = 300, //! does not fit

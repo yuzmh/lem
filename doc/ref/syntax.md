@@ -51,7 +51,7 @@ Items may also stand inside a block.
 | `x?`                                                | the value, or [leaves](../tour/errors.md)              |
 | `x as T`                                            | [converts](types.md#conversions)                       |
 | `&x`, `&mut x`, `*x`                                | borrows, and what is behind                            |
-| `a..b`, `a..=b`                                     | a range; `..=` only in loops and patterns              |
+| `a..b`, `a..=b`                                     | a range; `..=` has its end in it                       |
 
 ## Built in
 

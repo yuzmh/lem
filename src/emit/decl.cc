@@ -256,9 +256,6 @@ declare (emitter_t &e, inst_t i)
     if (attrof (attrs, name_cold))
         f->addFnAttr (Attribute::Cold);
 
-    if (attrof (attrs, name_hot))
-        f->addFnAttr (Attribute::Hot);
-
     if (const char *section = attrtext (attrs, name_section))
         f->setSection (section);
 

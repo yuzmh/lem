@@ -1,6 +1,6 @@
 // The example that LEM began with.
 #![enable(f16, f128)]
-#![disable(asm, f80)]
+#![forbid(asm, f80)]
 
 static LIMIT: u32 = 1024;
 

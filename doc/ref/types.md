@@ -33,22 +33,22 @@ A number without a type takes the one its use asks for, and else is an `i32` or 
 
 ## Types
 
-| Type                               | Meaning                               | Size in bytes   |
-| ---------------------------------- | ------------------------------------- | --------------- |
-| `u8` to `u128`, `i8` to `i128`     | integers                              | 1 to 16         |
-| `usize`, `isize`                   | integers as wide as an address        | 2, 4 or 8       |
-| `f16`, `f32`, `f64`, `f80`, `f128` | floats                                | 2, 4, 8, 16, 16 |
-| `bool`                             | `true` or `false`                     | 1               |
-| `()`, `never`                      | nothing, and what does not return     | 0               |
-| `[T; N]`, `(T, U)`                 | an array, a tuple                     | of the parts    |
-| `[T]`, `str`                       | elements in a row, text; behind a `&` |                 |
-| `&T`, `&mut T`                     | a reference                           | of a `usize`    |
-| `&[T]`, `&str`, `&dyn Trait`       | a reference with a length or a table  | of two `usize`  |
-| `&dyn fn(T) -> U`                  | the same for what can be called       | of two `usize`  |
-| `&mut dyn mut fn(T) -> U`          | one that a call can change            | of two `usize`  |
-| `impl Trait`, `impl fn(T) -> U`    | a result whose type has no name       | of the type     |
-| `*const T`, `*mut T`               | a pointer                             | of a `usize`    |
-| `fn(T, U) -> V`                    | a function                            | of a `usize`    |
+| Type                               | Meaning                                                                    | Size in bytes   |
+| ---------------------------------- | -------------------------------------------------------------------------- | --------------- |
+| `u8` to `u128`, `i8` to `i128`     | integers                                                                   | 1 to 16         |
+| `usize`, `isize`                   | integers as wide as an address                                             | 2, 4 or 8       |
+| `f16`, `f32`, `f64`, `f80`, `f128` | floats                                                                     | 2, 4, 8, 16, 16 |
+| `bool`                             | `true` or `false`                                                          | 1               |
+| `()`, `never`                      | nothing, and what does not return                                          | 0               |
+| `[T; N]`, `(T, U)`                 | an array, a tuple                                                          | of the parts    |
+| `[T]`, `str`                       | elements in a row, text; behind a `&`                                      |                 |
+| `&T`, `&mut T`                     | a reference                                                                | of a `usize`    |
+| `&[T]`, `&str`, `&dyn Trait`       | a reference with a length or a table                                       | of two `usize`  |
+| `&dyn fn(T) -> U`                  | the same for what can be called                                            | of two `usize`  |
+| `&mut dyn mut fn(T) -> U`          | one that a call can change                                                 | of two `usize`  |
+| `impl Trait`, `impl fn(T) -> U`    | a result whose type has no name, or a parameter of any type with the trait | of the type     |
+| `*const T`, `*mut T`               | a pointer                                                                  | of a `usize`    |
+| `fn(T, U) -> V`                    | a function                                                                 | of a `usize`    |
 
 Types with names in lowercase are native. `f16`, `f80` and `f128` need their
 [feature](features.md), and `f80` only exists on x86.

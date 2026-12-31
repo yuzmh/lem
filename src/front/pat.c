@@ -79,9 +79,24 @@ readtype (void)
     }
 
     case k_impl:
+    {
         nexttoken ();
-        n = addnode (n_some, 0, pos, readbounds (0), 0, 0, 0);
+
+        list_t bounds = readbounds (0);
+
+        n = addnode (n_some, 0, pos, bounds, 0, 0, 0);
+
+        /* `x: impl Trait` is `x: T` with a `T: Trait` that nobody can name.  */
+        if (p.some)
+        {
+            sym_t s = symof (print ("impl %u", p.some->n));
+
+            push (p.some, addnode (n_generic, 0, pos, s, bounds, 0, 0));
+            n = addnode (n_name, 0, pos, s, 0, 0, 0);
+        }
+
         break;
+    }
 
     case k_dollar:
     case k_name:
