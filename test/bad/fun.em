@@ -134,3 +134,21 @@ fn raw() {}
 fn taking() {
     let f = raw; //! needs `#[unsafe(mem)]`
 }
+
+mod other_results {
+    trait Shape {
+        fn scale(&self) -> impl fn(u32) -> fn(u32) -> u32;
+    }
+
+    struct Dot;
+
+    fn times(x: u32) -> u32 {
+        x
+    }
+
+    impl Shape for Dot {
+        fn scale(&self) -> fn(u32) -> u32 { //! is no `fn(u32) -> fn(u32) -> u32`
+            times
+        }
+    }
+}

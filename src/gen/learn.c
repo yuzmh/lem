@@ -175,7 +175,7 @@ adapt (type_t a, type_t b)
 bool
 isalike (type_t a, type_t b)
 {
-    return a == b || (learning->isprobing && adapt (a, b));
+    return a == b || (learning && learning->isprobing && adapt (a, b));
 }
 
 /* Hide what the names of the pattern N would hide, as they have no value.  DATA

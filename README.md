@@ -203,9 +203,9 @@ cpu = x86-64-v3
 
 | ms for 1000 functions |     lem | clang | rustc |
 | --------------------- | ------: | ----: | ----: |
-| check                 |  **17** |    46 |   291 |
-| debug build           |  **51** |   182 |   497 |
-| optimized build       | **320** |  1656 |  2361 |
+| check                 |  **15** |    46 |   301 |
+| debug build           |  **61** |   176 |   507 |
+| optimized build       | **397** |  1722 |  2438 |
 
 The programs are about as fast as those of clang, within some 5 % in seven of eight
 [benchmarks](doc/tool/perf.md#measurements), and take 3 to 7 KB.

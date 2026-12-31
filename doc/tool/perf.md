@@ -93,10 +93,10 @@ The first table compiles a made-up program of 1000 functions, the same in each l
 
 | ms                              | lem | clang | rustc |
 | ------------------------------- | --: | ----: | ----: |
-| only look for errors            |  17 |    46 |   291 |
-| debug build                     |  51 |   182 |   497 |
-| optimized build                 | 320 |  1656 |  2361 |
-| optimized, one function changed | 195 |       |       |
+| only look for errors            |  15 |    46 |   301 |
+| debug build                     |  61 |   176 |   507 |
+| optimized build                 | 397 |  1722 |  2438 |
+| optimized, one function changed | 200 |       |       |
 | nothing changed                 |   1 |       |       |
 
 The C program is one file, so clang only uses one thread. `lem` uses all twelve, and so does `rustc`
