@@ -135,6 +135,11 @@ else()
   target_link_libraries(lem PRIVATE m)
 endif()
 
+# Or it would leave out what only `lemgen` uses.
+if(APPLE)
+  target_link_options(lem PRIVATE -Wl,-export_dynamic)
+endif()
+
 set_target_properties(lem PROPERTIES ENABLE_EXPORTS ON)
 
 # GCC orders the code by what runs of the compiler have shown.
