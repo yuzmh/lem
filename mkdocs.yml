@@ -2,6 +2,7 @@ site_name: LEM
 site_description: A systems language that compiles fast, makes fast programs, and proves what it can
 site_url: https://yuzmh.github.io/lem/
 repo_url: https://github.com/yuzmh/lem
+repo_name: yuzmh/lem
 edit_uri: edit/main/doc/
 docs_dir: doc
 site_dir: build/doc
@@ -17,11 +18,36 @@ exclude_docs: |
   __pycache__
 
 theme:
-  name: readthedocs
-  # Pygments colors the code, as it knows LEM.
-  highlightjs: false
-  collapse_navigation: false
-  navigation_depth: 4
+  name: material
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
+  icon:
+    repo: fontawesome/brands/github
+    edit: material/pencil
+  # `custom` means that style.css has the colors.
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: lemon
+      primary: custom
+      accent: custom
+      toggle: { icon: material/weather-night, name: Dark pages }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle: { icon: material/weather-sunny, name: Light pages }
+  features:
+    - content.action.edit
+    - content.code.copy
+    - navigation.footer
+    - navigation.indexes
+    - navigation.instant
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.top
+    - search.highlight
+    - search.suggest
+    - toc.follow
 
 hooks:
   - doc/lem.py
@@ -31,10 +57,10 @@ extra_css:
 
 markdown_extensions:
   - attr_list
-  - codehilite:
-      css_class: highlight
-      guess_lang: false
   - md_in_html
+  - pymdownx.highlight:
+      pygments_lang_class: true
+  - pymdownx.superfences
   - tables
   - toc:
       permalink: true
@@ -94,7 +120,7 @@ nav:
           - Atomics: tour/atomics.md
           - Assembly: tour/asm.md
           - Calling C: tour/ffi.md
-  - Standard casks:
+  - Casks:
       - cask/index.md
       - core: cask/core.md
       - Texts: cask/text.md

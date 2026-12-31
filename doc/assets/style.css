@@ -1,132 +1,113 @@
-/* The logo above the search, and the lemon yellow of the project. */
-.wy-side-nav-search {
-  background: #2b2410;
+/* The colors of a lemon: its skin, its inside and a leaf, by day and by night. */
+[data-md-color-scheme="lemon"] {
+  --md-primary-fg-color: #ffd21f;
+  --md-primary-fg-color--light: #ffe680;
+  --md-primary-fg-color--dark: #f5b800;
+  --md-primary-bg-color: #3a2f08;
+  --md-primary-bg-color--light: #3a2f08b3;
+  --md-accent-fg-color: #3f9b2f;
+  --md-accent-fg-color--transparent: #3f9b2f1a;
+  --md-default-bg-color: #fffef8;
+  --md-default-fg-color: #2d2817;
+  --md-default-fg-color--light: #655c3c;
+  --md-default-fg-color--lighter: #c9be95;
+  --md-default-fg-color--lightest: #efe6c4;
+  --md-typeset-color: #2d2817;
+  --md-typeset-a-color: #2f7a22;
+  --md-code-bg-color: #fff8da;
+  --md-code-fg-color: #2d2817;
+  --md-footer-bg-color: #2f280f;
+  --md-footer-bg-color--dark: #241e0b;
+
+  --md-code-hl-comment-color: #746a49;
+  --md-code-hl-keyword-color: #a3195b;
+  --md-code-hl-function-color: #2456b3;
+  --md-code-hl-constant-color: #7a3fb0;
+  --md-code-hl-special-color: #855800;
+  --md-code-hl-operator-color: #8a4b2f;
+  --md-code-hl-punctuation-color: #5a5236;
+  --md-code-hl-string-color: #3f6d0c;
+  --md-code-hl-number-color: #ae4500;
+  --type: #0b6e7f;
+  --line: #f5b800;
 }
 
-.wy-side-nav-search > a::before {
-  content: "";
-  display: block;
-  width: 72px;
-  height: 72px;
-  margin: 0 auto 8px;
-  background: url("logo.svg") center / contain no-repeat;
+[data-md-color-scheme="slate"] {
+  --md-hue: 46;
+  --md-primary-fg-color: #2f280f;
+  --md-primary-fg-color--light: #463c18;
+  --md-primary-fg-color--dark: #241e0b;
+  --md-primary-bg-color: #ffe06a;
+  --md-primary-bg-color--light: #ffe06ab3;
+  --md-accent-fg-color: #ffe98f;
+  --md-accent-fg-color--transparent: #ffd21f1a;
+  --md-default-bg-color: #1b1810;
+  --md-default-fg-color: #ebe5d0;
+  --md-default-fg-color--light: #b8b092;
+  --md-default-fg-color--lighter: #6b6244;
+  --md-default-fg-color--lightest: #3a3319;
+  --md-typeset-color: #ebe5d0;
+  --md-typeset-a-color: #ffd84a;
+  --md-code-bg-color: #262113;
+  --md-code-fg-color: #ebe5d0;
+  --md-footer-bg-color: #15120b;
+  --md-footer-bg-color--dark: #100e08;
+
+  --md-code-hl-comment-color: #a1977a;
+  --md-code-hl-keyword-color: #ff8fb8;
+  --md-code-hl-function-color: #8fb8ff;
+  --md-code-hl-constant-color: #cda5f5;
+  --md-code-hl-special-color: #ffcf4d;
+  --md-code-hl-operator-color: #e8a88a;
+  --md-code-hl-punctuation-color: #c4bb9b;
+  --md-code-hl-string-color: #a9d673;
+  --md-code-hl-number-color: #ffab70;
+  --type: #6fd0dc;
+  --line: #ffd21f;
 }
 
-.wy-side-nav-search input[type="text"] {
-  border-color: #d99a00;
+.md-header {
+  border-bottom: 2px solid var(--line);
 }
 
-.wy-nav-top {
-  background: #2b2410;
+/* A yellow lemon needs something behind it in a yellow bar. */
+.md-header .md-logo img {
+  padding: 2px;
+  border-radius: 50%;
+  background: #fffef8;
 }
 
-.wy-menu-vertical header,
-.wy-menu-vertical p.caption {
-  color: #ffd21f;
+.md-typeset h1 {
+  color: var(--md-default-fg-color);
+  font-weight: 700;
 }
 
-.rst-content a,
-.rst-content a:visited {
-  color: #8a5a00;
+.md-typeset h2,
+.md-typeset h3 {
+  font-weight: 600;
 }
 
-.wy-nav-content {
-  max-width: 900px;
+.md-typeset pre > code {
+  border-left: 3px solid var(--line);
 }
 
-/* Tables wrap their text, in place of a bar to scroll. */
-.wy-table-responsive table td,
-.wy-table-responsive table th {
-  white-space: normal;
+.md-typeset table:not([class]) th {
+  border-bottom: 2px solid var(--line);
 }
 
-.rst-content code {
-  color: #4a4026;
+/* What the lexer of LEM tells apart, beyond what the theme has colors for. */
+.highlight :is(.kt, .nc, .na) {
+  color: var(--type);
 }
 
-/* Code. */
-.rst-content .highlight pre {
-  padding: 12px 16px;
-  overflow-x: auto;
-  border: 0;
-  background: #fdfbf3;
-  font-size: 13px;
-  line-height: 1.5;
+.highlight :is(.nb, .fm, .nv) {
+  color: var(--md-code-hl-constant-color);
 }
 
-.rst-content .highlight code {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #24292f;
-  font-size: inherit;
+.highlight :is(.nd, .nl, .nn) {
+  color: var(--md-code-hl-special-color);
 }
 
-.highlight .c,
-.highlight .c1,
-.highlight .cm {
-  color: #77705c;
+.highlight :is(.c, .c1, .cm) {
   font-style: italic;
-}
-
-.highlight .k,
-.highlight .kc {
-  color: #a3195b;
-}
-
-.highlight .kt,
-.highlight .nc {
-  color: #0b6e7f;
-}
-
-.highlight .nf {
-  color: #2456b3;
-}
-
-/* Functions of the compiler, macros and what they fill in. */
-.highlight .nb,
-.highlight .fm,
-.highlight .nv {
-  color: #7a3fb0;
-}
-
-.highlight .nd,
-.highlight .nl {
-  color: #946200;
-}
-
-.highlight .nn {
-  color: #6a5a34;
-}
-
-.highlight .o {
-  color: #8a4b2f;
-}
-
-.highlight .s,
-.highlight .s1,
-.highlight .s2,
-.highlight .sc {
-  color: #3f6d0c;
-}
-
-.highlight .se {
-  color: #b34700;
-}
-
-.highlight .m,
-.highlight .mi,
-.highlight .mf,
-.highlight .no {
-  color: #b34700;
-}
-
-/* The files of configurations. */
-.highlight .na {
-  color: #0b6e7f;
-}
-
-.highlight .kn,
-.highlight .ow {
-  color: #a3195b;
 }
