@@ -84,12 +84,25 @@ jobs:
     container: archlinux:latest
     timeout-minutes: 20
     steps:
-      - run: pacman -Syu --noconfirm --needed $PACKAGES elan-lean
+      - run: pacman -Syu --noconfirm --needed $PACKAGES
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
+      # elan installs the version of Lean in proof/lean-toolchain.
+      - name: Install elan
+        env:
+          URL: https://github.com/leanprover/elan/releases/download/v4.5.0
+          FILE: elan-x86_64-unknown-linux-gnu.tar.gz
+          SUM: 797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "$URL/$FILE"
+          echo "$SUM  $FILE" | sha256sum -c
+          tar xzf "$FILE"
+          ./elan-init -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: cmake --preset release
       - run: cmake --build build
-      - run: ctest --preset release -R proof
+      - run: ctest --preset release -R proof --no-tests=error
 
   docs:
     name: Documentation
