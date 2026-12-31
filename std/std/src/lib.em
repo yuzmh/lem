@@ -3,3 +3,4 @@
 pub use check::{dbg, differ, same};
 pub use floats::fixed;
 pub use out::{eprint, eprintln, flush, print, println};
+pub use typed::input;
