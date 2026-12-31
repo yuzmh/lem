@@ -39,10 +39,17 @@ file(READ "${WORK}/main.s" out)
 expect("hint\t#25" "hint\t#34")
 
 # Programs still do the same.
-foreach(flags "reloc=static" "guard=full" "icf=safe" "icf=none" "gc=no" "strip=none" "bind=lazy"
-              "id=sha1" "rpath=/opt/lib" "args=-z separate-code" "llvm=-inline-threshold=500"
-              "triple=x86_64-pc-linux-gnu" "redzone=no" "frame=calls" "canary=strong")
-  lem(. 0 run ${MAX} -s ${flags} main.em)
+set(flags "icf=safe" "icf=none" "gc=no" "strip=none" "llvm=-inline-threshold=500" "redzone=no"
+          "frame=calls")
+
+# The others are only for the linker of ELF, or name what is of Linux.
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+  list(APPEND flags "reloc=static" "guard=full" "bind=lazy" "id=sha1" "rpath=/opt/lib"
+              "args=-z separate-code" "triple=x86_64-pc-linux-gnu" "canary=strong")
+endif()
+
+foreach(flag IN LISTS flags)
+  lem(. 0 run ${MAX} -s ${flag} main.em)
   expect("88")
 endforeach()
 

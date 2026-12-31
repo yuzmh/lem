@@ -5,8 +5,12 @@
 #
 #   cmake -DLEM=<lem> -DWORK=<folder> -DKIND=<kind> -DFILE=<path> -P run.cmake
 #
+# EMULATOR runs `lem` if it is built for another system, and PYTHON is for the
+# tests that need it.
+#
 # KIND is one of:
 #   run    compile FILE, and run its functions with #[test]
+#   check  only look for errors in FILE
 #   max    the same, optimized
 #   bad    check that the errors of FILE are where they belong
 #   doc    compile the examples of a page, and run their tests
@@ -17,6 +21,12 @@
 cmake_minimum_required(VERSION 3.25)
 
 get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}" DIRECTORY)
+
+if(CMAKE_HOST_WIN32)
+  set(NOTHING NUL)
+else()
+  set(NOTHING /dev/null)
+endif()
 
 # What `lem` calls its flags and the folders that it writes.
 set(MAX -o max)
@@ -33,8 +43,8 @@ file(MAKE_DIRECTORY "${WORK}")
 # lem(<folder> <status> <args>...) runs lem in <folder> of WORK. It has to end
 # with <status>, and what it writes is in `out`.
 function(lem folder status)
-  execute_process(COMMAND "${LEM}" ${ARGN} WORKING_DIRECTORY "${WORK}/${folder}"
-                  INPUT_FILE /dev/null
+  execute_process(COMMAND ${EMULATOR} "${LEM}" ${ARGN}
+                  WORKING_DIRECTORY "${WORK}/${folder}" INPUT_FILE ${NOTHING}
                   RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE out
                   TIMEOUT 100)
 
@@ -66,7 +76,8 @@ endfunction()
 # In FILE, a comment `//! text` stands behind each line with an error, and the
 # error has this text. There must be no other errors.
 function(bad)
-  execute_process(COMMAND "${LEM}" check "${FILE}" WORKING_DIRECTORY "${WORK}"
+  execute_process(COMMAND ${EMULATOR} "${LEM}" check "${FILE}"
+                  WORKING_DIRECTORY "${WORK}"
                   RESULT_VARIABLE code ERROR_VARIABLE errors TIMEOUT 100)
   file(READ "${FILE}" source)
   lines(source "${source}")
@@ -159,6 +170,8 @@ endfunction()
 
 if(KIND STREQUAL "run")
   lem(. 0 test "${FILE}")
+elseif(KIND STREQUAL "check")
+  lem(. 0 check "${FILE}")
 elseif(KIND STREQUAL "max")
   lem(. 0 test "${FILE}" ${MAX})
 elseif(KIND STREQUAL "bad")
