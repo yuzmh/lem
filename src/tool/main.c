@@ -613,8 +613,9 @@ makesmall (void)
             nremoved == 1 ? "" : "s", (removed + 1023) / 1024);
 }
 
-int
-main (int argc, char **argv)
+/* Do what ARGV asks for, and return the code to end with.  */
+static int
+run (int argc, char **argv)
 {
     trap_t t;
 
@@ -680,4 +681,10 @@ main (int argc, char **argv)
     untrap (&t);
 
     return here ? workall (here) : work ();
+}
+
+int
+main (int argc, char **argv)
+{
+    endnow (run (argc, argv));
 }

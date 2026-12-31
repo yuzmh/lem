@@ -81,6 +81,10 @@ typedef long double f128_t;
 /* Prepare the process.  NAME is what it was started as.  */
 void hoststart (const char *name);
 
+/* Send what was printed, and end with CODE.  On Windows, the end of LLVM would
+   wait for ever, so its libraries do not learn of it there.  */
+__attribute__ ((noreturn)) void endnow (int code);
+
 /* Memory.  */
 
 /* Return SIZE bytes of zeros, or NULL.  With ISLAZY, only the pages that are

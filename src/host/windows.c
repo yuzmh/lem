@@ -55,6 +55,14 @@ hoststart (const char *name)
         _setmode (i, _O_BINARY);
 }
 
+void
+endnow (int code)
+{
+    fflush (NULL);
+    TerminateProcess (GetCurrentProcess (), code);
+    abort ();
+}
+
 void *
 mapmemory (size_t size, bool islazy)
 {
@@ -830,5 +838,5 @@ runinstead (char *const *args)
         return why;
 
     waitfor (&child, 1, &end);
-    exit (end.status < 0 ? 1 : end.status);
+    endnow (end.status < 0 ? 1 : end.status);
 }

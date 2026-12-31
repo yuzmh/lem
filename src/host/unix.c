@@ -36,6 +36,12 @@ hoststart (const char *name)
     startname = name;
 }
 
+void
+endnow (int code)
+{
+    exit (code);
+}
+
 void *
 mapmemory (size_t size, bool islazy)
 {

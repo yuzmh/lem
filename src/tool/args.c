@@ -164,7 +164,7 @@ wrong (int c, const char *text)
     usage (stderr, c);
     fprintf (stderr, "`lem %s%s-h` explains it.\n",
              c < 0 ? "" : commands[c].name, c < 0 ? "" : " ");
-    exit (1);
+    endnow (1);
 }
 
 /* Return how many letters have to change to make B from A.  */
@@ -240,7 +240,7 @@ help (int c)
         line ("-h", "this help, or that of a command");
         line ("-v", "the version");
         line ("-d", "read a text, and write the names in it as in LEM");
-        exit (0);
+        endnow (0);
     }
 
     printf ("lem %s: %s\n\n", commands[c].name, commands[c].what);
@@ -265,7 +265,7 @@ help (int c)
     if (in (c) & any)
         printf ("\n`list` shows what there is for -x, -a, -i and -s.\n");
 
-    exit (0);
+    endnow (0);
 }
 
 /* Return the flag LETTER of the command, or NULL.  */
@@ -434,13 +434,13 @@ readargs (int argc, char **argv)
     if (!strcmp (argv[1], "-v"))
     {
         puts ("lem " LEM_VERSION);
-        exit (0);
+        endnow (0);
     }
 
     if (!strcmp (argv[1], "-d"))
     {
         readsymbols ();
-        exit (0);
+        endnow (0);
     }
 
     if (*argv[1] == '-')

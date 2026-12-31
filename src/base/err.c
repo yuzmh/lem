@@ -115,7 +115,7 @@ void
 leave (void)
 {
     if (!traps)
-        exit (1);
+        endnow (1);
 
     longjump (traps->buffer);
 }
@@ -154,5 +154,5 @@ die (const char *format, ...)
     vfprintf (stderr, format, args);
     va_end (args);
     fputc ('\n', stderr);
-    exit (1);
+    endnow (1);
 }
