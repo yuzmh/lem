@@ -357,7 +357,7 @@ declared (inst_t i)
     {
         struct outside o = inside (e, 2, y_pre, x->pos);
 
-        bindparams (d, NULL);
+        bindparams (x->c, NULL);
         requireall (D (d)->attrs, name_pre);
         back (o);
     }

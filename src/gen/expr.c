@@ -111,11 +111,10 @@ staticof (decl_t d)
     /* Another language can change its own at any time.  */
     type_t t = D (d)->isextern ? typeptr (D (d)->type, true)
                                : typeref (D (d)->type, false);
-    constant_t c = { .type = t, .kind = c_static, .a = d };
 
     M->haslinks |= layout (D (d)->type)->haslink;
 
-    return (val_t){ addconst (M, c), t };
+    return constantof (c_static, d, t);
 }
 
 uint32_t
@@ -350,12 +349,9 @@ fixedref (node_t n, type_t t)
     if (isunsized (T (t)->kind) || layout (t)->isdrop || layout (t)->hasatomic)
         return (val_t){ 0, 0 };
 
-    type_t to = typeref (t, false);
-    constant_t c = { .type = to, .kind = c_at, .a = blobof (n, t, &g->env) };
-
     M->haslinks |= layout (t)->haslink;
 
-    return (val_t){ addconst (M, c), to };
+    return constantof (c_at, blobof (n, t, &g->env), typeref (t, false));
 }
 
 /* Return the value of N, of which `expr` has still to look at the type.  */
@@ -375,14 +371,7 @@ value (node_t n, type_t want)
         return number (ty_bool, x->a);
 
     case n_text:
-    {
-        type_t t = typeref (ty_str, false);
-
-        return (val_t){
-            addconst (M, (constant_t){ .type = t, .kind = c_text, .a = x->a }),
-            t
-        };
-    }
+        return constantof (c_text, x->a, typeref (ty_str, false));
 
     case n_name:
         return named (n, want);
@@ -462,13 +451,7 @@ value (node_t n, type_t want)
         else if (of && T (placetype (p))->kind == t_later)
             settle (placetype (p), of);
 
-        if (x->op)
-        {
-            needsmut (p, pos);
-            guard (p, true, pos);
-        }
-
-        return refto (p, x->op, pos);
+        return borrow (p, x->op, pos);
     }
 
     case n_range:

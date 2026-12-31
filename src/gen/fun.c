@@ -236,10 +236,7 @@ pointer (inst_t i)
     M->haslinks = true;
     layout (t);
 
-    return (val_t){ addconst (M,
-                              (constant_t){
-                                  .type = t, .kind = c_fn, .a = i, .bits = i }),
-                    t };
+    return constantof (c_fn, i, t);
 }
 
 inst_t

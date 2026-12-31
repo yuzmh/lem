@@ -176,6 +176,9 @@ list_t allknown (struct fit *f, uint32_t pos);
 /* Return whether T has no bytes that a statement would have to move.  */
 bool isempty (type_t t);
 
+/* Return the constant A of KIND, which is a T.  */
+val_t constantof (uint8_t kind, uint32_t a, type_t t);
+
 /* Return a number at POS whose type is not known yet.  */
 val_t opennumber (type_t t, uwide_t bits, uint32_t pos);
 
@@ -355,8 +358,13 @@ void callthrough (inst_t i);
 val_t callvalue (uint32_t p, list_t args, uint32_t pos);
 val_t callobject (uint32_t p, sym_t name, list_t args, uint32_t pos);
 
-/* Bind the parameters of D to LOCALS, or to the first ones without them.  */
-void bindparams (decl_t d, const uint32_t *locals);
+/* Bind the parameters PARAMS to LOCALS, or to the first ones without them.  */
+void bindparams (list_t params, const uint32_t *locals);
+
+/* Keep the values V of a call in LOCALS, and check what `pre` in ATTRS asks of
+   these.  E tells what the names there mean, and PARAMS has those of V.  */
+void askpre (env_t e, list_t attrs, list_t params, val_t *v, uint32_t *locals,
+             uint32_t pos);
 
 /* Call function I with the values V.  */
 val_t callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos);
@@ -504,8 +512,9 @@ val_t copyof (uint32_t l);
    it is dropped in parts, and return this place.  */
 uint32_t apart (uint32_t place, uint32_t pos);
 
-/* Return a reference to PLACE.  */
+/* Return a reference to PLACE.  BORROW fails if ISMUT is not allowed.  */
 val_t refto (uint32_t place, bool ismut, uint32_t pos);
+val_t borrow (uint32_t place, bool ismut, uint32_t pos);
 
 /* Fail unless PLACE can change.  */
 void needsmut (uint32_t place, uint32_t pos);

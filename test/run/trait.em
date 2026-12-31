@@ -115,3 +115,25 @@ impl From<f32> for Half {
 fn from_floats() {
     assert!(Half::from(9.0f32).n == 4);
 }
+
+const fn isfine(_: (), k: u32) -> bool {
+    k > 1
+}
+
+trait Part {
+    #[pre(isfine(none, k))]
+    fn part(&self, none: (), k: u32) -> u32;
+}
+
+impl Part for Half {
+    fn part(&self, _: (), k: u32) -> u32 {
+        self.n / k
+    }
+}
+
+#[test]
+fn empty_parameters() {
+    let part: &dyn Part = &Half { n: 8 };
+
+    assert!(part.part((), 2) == 4);
+}

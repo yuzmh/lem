@@ -90,10 +90,7 @@ coerce (val_t v, type_t want, uint32_t pos)
         {
             uint32_t p = through (deref (inplace (v, pos)), pos);
 
-            if (to->ismut)
-                needsmut (p, pos);
-
-            return coerce (refto (p, to->ismut, pos), want, pos);
+            return coerce (borrow (p, to->ismut, pos), want, pos);
         }
 
         /* A reference to a reference can be read through both.  */

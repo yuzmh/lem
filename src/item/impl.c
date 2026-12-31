@@ -297,6 +297,7 @@ addimpl (decl_t mod, node_t n)
         declinfo_t *info = D (f);
         uint32_t *at = mapat (&methods, both (key, N (x)->a));
 
+        setowner (f, &common);
         checkattrs (info->attrs, x);
 
         if (*at && (D (*at)->trait != trait || !trait || D (*at)->of == own))
@@ -305,7 +306,6 @@ addimpl (decl_t mod, node_t n)
 
         info->next = *at;
         *at = f;
-        setowner (f, &common);
         info->ispub |= trait != 0;
         info->feats = scoped (isown ? feats : D (trait)->feats, info->attrs);
 

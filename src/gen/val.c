@@ -91,7 +91,15 @@ number (type_t t, uwide_t bits)
     };
 }
 
-/* Return a number at POS whose type is not known yet.  */
+val_t
+constantof (uint8_t kind, uint32_t a, type_t t)
+{
+    return (val_t){ addconst (M,
+                              (constant_t){
+                                  .type = t, .kind = kind, .bits = a, .a = a }),
+                    t };
+}
+
 val_t
 opennumber (type_t t, uwide_t bits, uint32_t pos)
 {
@@ -136,6 +144,18 @@ refto (uint32_t place, bool ismut, uint32_t pos)
 
     return moved (
         give ((stmt_t){ .kind = s_ref, .op = ismut, .place = place }, t, pos));
+}
+
+val_t
+borrow (uint32_t place, bool ismut, uint32_t pos)
+{
+    if (ismut)
+    {
+        needsmut (place, pos);
+        guard (place, true, pos);
+    }
+
+    return refto (place, ismut, pos);
 }
 
 /* Let PLACE be moved out of the local that it is a part of, or fail.  */
@@ -187,14 +207,7 @@ loadfrom (uint32_t place, uint32_t pos)
 
     /* A copy of a &mut borrows from the first one.  */
     if (T (base)->kind == t_ref)
-    {
-        uint32_t to = deref (again (place));
-
-        needsmut (to, pos);
-        guard (to, true, pos);
-
-        return refto (to, true, pos);
-    }
+        return borrow (deref (again (place)), true, pos);
 
     if (M->places.at[place].n)
         splits (place, pos);

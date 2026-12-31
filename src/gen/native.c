@@ -75,10 +75,7 @@ extent (val_t v, bool issize, uint32_t pos)
 static val_t
 texted (const char *text)
 {
-    type_t t = typeref (ty_str, false);
-    constant_t c = { .type = t, .kind = c_text, .a = symof (text) };
-
-    return (val_t){ addconst (M, c), t };
+    return constantof (c_text, symof (text), typeref (ty_str, false));
 }
 
 /* Read a T of a device at V[0], or write V[1] there.  Each access counts.  */

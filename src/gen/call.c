@@ -201,12 +201,28 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
     return make (t, i < 0 ? 0 : i, sorted, count, pos);
 }
 
-/* Bind the parameters of D to LOCALS, or to the first ones without them.  */
 void
-bindparams (decl_t d, const uint32_t *locals)
+bindparams (list_t params, const uint32_t *locals)
 {
-    each (p, N (D (d)->node)->c)
+    each (p, params)
         bindname (N (p)->a, N (p)->mark, locals ? locals[i_p] : i_p + 1);
+}
+
+void
+askpre (env_t e, list_t attrs, list_t params, val_t *v, uint32_t *locals,
+        uint32_t pos)
+{
+    for (uint32_t k = 0; k < countof (params); k++)
+    {
+        locals[k] = keep (v[k], pos);
+        v[k] = taken (placeof (locals[k]));
+    }
+
+    struct outside o = inside (e, 1, y_pre, pos);
+
+    bindparams (params, locals);
+    requireall (attrs, name_pre);
+    back (o);
 }
 
 /* Call function I with the values V.  */
@@ -215,7 +231,8 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
 {
     decl_t d = F (i)->decl;
     list_t attrs = D (d)->attrs;
-    bool haspre = attrof (attrs, name_pre), haspost = attrof (attrs, name_post);
+    list_t params = N (D (d)->node)->c;
+    bool haspost = attrof (attrs, name_post);
     uint32_t locals[count + 1];
 
     needsunsafe (d, "calling", pos);
@@ -225,26 +242,11 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
         fail (pos, "a condition only calls functions that are `const` or "
                    "`#[pure]`");
 
-    /* The caller has to make sure of what the function asks for.  */
-    if (haspre || haspost)
-    {
-        for (uint32_t k = 0; k < count; k++)
-        {
-            locals[k] = keep (v[k], pos);
-            v[k] = taken (placeof (locals[k]));
-        }
-    }
-
     env_t e = envof (d, F (i)->self, F (i)->args);
 
-    if (haspre)
-    {
-        struct outside o = inside (e, 1, y_pre, pos);
-
-        bindparams (d, locals);
-        requireall (attrs, name_pre);
-        back (o);
-    }
+    /* The caller has to make sure of what the function asks for.  */
+    if (haspost || attrof (attrs, name_pre))
+        askpre (e, attrs, params, v, locals, pos);
 
     stmt_t s = { .kind = s_call, .fn = i, .list = operands (v, count) };
     uint32_t l = addcall (s, F (i)->result, pos);
@@ -255,7 +257,7 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
 
         bool isknown = true;
 
-        each (p, N (D (d)->node)->c)
+        each (p, params)
             if (layout (v[i_p].t)->iscopy)
                 bindname (N (p)->a, N (p)->mark, locals[i_p]);
             else
@@ -537,19 +539,9 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
             for (uint32_t i = first; i < count; i++)
                 v[i] = hold (v[i], pos);
 
-        if (T (t)->kind == t_ref && placetype (object) != t)
-        {
-            if (T (t)->ismut)
-            {
-                needsmut (object, pos);
-                guard (object, true, pos);
-            }
-
-            v[0] = refto (object, T (t)->ismut, pos);
-        }
-        else
-            v[0] = loadfrom (object, pos);
-
+        v[0] = T (t)->kind == t_ref && placetype (object) != t
+                   ? borrow (object, T (t)->ismut, pos)
+                   : loadfrom (object, pos);
         v[0] = coerce (v[0], t, pos);
     }
 
@@ -730,10 +722,7 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
 val_t
 callnext (uint32_t object, uint32_t pos)
 {
-    needsmut (object, pos);
-    guard (object, true, pos);
-
-    val_t v = refto (object, true, pos);
+    val_t v = borrow (object, true, pos);
     inst_t next = nextof (baseof (placetype (object)));
     stmt_t s = { .kind = s_call, .fn = next, .list = operands (&v, 1) };
 

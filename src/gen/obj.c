@@ -99,25 +99,22 @@ throughof (type_t t, type_t sign)
     return i;
 }
 
-/* Return whether a T can be the object AS.  */
-static bool
-isobject (type_t t, type_t as, uint32_t pos)
+/* Fail unless a T can be the object AS.  */
+static void
+needsobject (type_t t, type_t as, uint32_t pos)
 {
     const typeinfo_t *x = T (as);
 
-    if (!x->of)
-        return implements (t, x->decl, x->args);
+    if (!(x->of ? iscallable (t, x->of) : implements (t, x->decl, x->args)))
+        fail (pos,
+              x->of ? "`%s` is no `%s`" : "`%s` has no impl of the trait `%s`",
+              typetext (t), typetext (as) + strlen ("dyn "));
 
-    if (!iscallable (t, x->of))
-        return false;
-
-    if (changes (t))
+    if (x->of && changes (t))
         fail (pos,
               "this closure changes what it uses, or can only be called "
               "once, so it is no `%s`",
               typetext (as));
-
-    return true;
 }
 
 /* Return the table of the functions that T has for the object type AS.  */
@@ -175,13 +172,10 @@ tableof (type_t t, type_t as)
 static val_t
 withtable (val_t v, type_t want, uint32_t pos)
 {
-    type_t of = T (v.t)->of, as = T (want)->of;
-    constant_t c = { .type = ty_usize, .kind = c_table };
+    uint32_t table = tableof (T (v.t)->of, T (want)->of);
+    val_t parts[] = { v, constantof (c_table, table, ty_usize) };
 
-    c.bits = c.a = tableof (of, as);
     M->haslinks = true;
-
-    val_t parts[] = { v, { addconst (M, c), ty_usize } };
 
     return make (want, 0, parts, 2, pos);
 }
@@ -194,12 +188,7 @@ toobject (val_t *v, type_t want, uint32_t pos)
     if (T (as)->kind != t_dyn || isfat (v->t))
         return false;
 
-    if (!isobject (from, as, pos))
-        fail (pos,
-              T (as)->of ? "`%s` is no `%s`"
-                         : "`%s` has no impl of the trait `%s`",
-              typetext (from), typetext (as) + strlen ("dyn "));
-
+    needsobject (from, as, pos);
     *v = withtable (*v, want, pos);
 
     return true;
@@ -228,11 +217,7 @@ toowner (val_t *v, type_t want, uint32_t pos)
         as = a;
     }
 
-    if (!isobject (of, as, pos))
-        fail (pos,
-              T (as)->of ? "`%s` is no `%s`"
-                         : "`%s` has no impl of the trait `%s`",
-              typetext (of), typetext (as) + strlen ("dyn "));
+    needsobject (of, as, pos);
 
     /* The new one has all parts of the old one, which does not end.  */
     uint32_t l = keep (*v, pos), n = countof (layout (want)->fields);
@@ -358,30 +343,10 @@ callobject (uint32_t p, sym_t name, list_t args, uint32_t pos)
     sign[n] = itemof (x->d, 0) ? resolve (itemof (x->d, 0), &e) : ty_unit;
     passall (args, listof (sign, n + 1), 1, v + 1);
 
-    if (T (sign[0])->ismut)
-        needsmut (p, pos);
-
-    v[0] = refto (p, T (sign[0])->ismut, pos);
+    v[0] = borrow (p, T (sign[0])->ismut, pos);
 
     if (attrof (attrs, name_pre))
-    {
-        for (uint32_t i = 0; i < n; i++)
-        {
-            if (isempty (v[i].t))
-                continue;
-
-            locals[i] = keep (v[i], pos);
-            v[i].o = opnd (kindof (v[i].o) == v_move ? v_move : v_copy,
-                           placeof (locals[i]));
-        }
-
-        struct outside o = inside (e, 1, y_pre, pos);
-
-        each (q, x->c)
-            bindname (N (q)->a, 0, locals[i_q]);
-        requireall (attrs, name_pre);
-        back (o);
-    }
+        askpre (e, attrs, x->c, v, locals, pos);
 
     type_t shape = typefn (listof (sign, n + 1));
 

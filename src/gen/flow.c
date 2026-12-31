@@ -701,12 +701,8 @@ forloop (node_t n)
            && methodfor (baseof (T (t)->of), r_deref))
     {
         bool ismut = T (t)->ismut;
-        uint32_t inner = through (deref (p), pos);
 
-        if (ismut)
-            needsmut (inner, pos);
-
-        p = inplace (refto (inner, ismut, pos), pos);
+        p = inplace (borrow (through (deref (p), pos), ismut, pos), pos);
         t = baseof (placetype (p));
         kind = T (t)->kind == t_ref ? T (T (t)->of)->kind : 0;
     }
@@ -858,7 +854,7 @@ leavewith (val_t v, uint32_t pos)
     {
         struct outside o = inside (g->env, 1, y_post, pos);
 
-        bindparams (d, NULL);
+        bindparams (N (D (d)->node)->c, NULL);
 
         uint32_t l = keep (v, pos);
 

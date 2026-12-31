@@ -151,11 +151,13 @@ assembly (list_t args, uint32_t pos)
     for (uint32_t i = 0; i < new.in.n; i++)
         push (&M->lists, in[i]);
 
-    opnd_t a = addconst (
-        M, (constant_t){ .type = ty_usize, .kind = c_asm, .a = asms.n });
+    stmt_t s = { .kind = s_asm,
+                 .dst = dst,
+                 .a = constantof (c_asm, asms.n, ty_usize).o,
+                 .list = list };
 
     asms.at[asms.n++] = new;
-    add ((stmt_t){ .kind = s_asm, .dst = dst, .a = a, .list = list }, pos);
+    add (s, pos);
 
     for (uint32_t i = 0; i < nouts; i++)
     {
