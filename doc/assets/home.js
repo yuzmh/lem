@@ -9,7 +9,7 @@ const still = matchMedia("(prefers-reduced-motion: reduce)");
    after a while.  A pointer pushes it on, and squeezes the dots under it. */
 function slice(canvas) {
   const pen = canvas.getContext("2d");
-  const parts = 9;
+  const parts = 8;
   let angle = 0.2, speed = 3, grown = still.matches ? 1 : 0;
   let size = 0, step = 7, at = null, frame = 0, last = 0;
 

@@ -78,11 +78,9 @@
   border-bottom: 2px solid var(--line);
 }
 
-/* A yellow lemon needs something behind it in a yellow bar. */
+/* The slice needs some size to show its parts. */
 .md-header .md-logo img {
-  padding: 2px;
-  border-radius: 50%;
-  background: #fffef8;
+  height: 1.6rem;
 }
 
 .md-typeset h1 {
