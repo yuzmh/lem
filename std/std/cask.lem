@@ -1,7 +1,7 @@
 # What programs on a system use without a `use`: the terminal, and all that needs a library for C.
 [cask]
 name = std
-version = 0.2.0
+version = 0.1.0
 
 [feat]
 enable = f16 f80 f128 float

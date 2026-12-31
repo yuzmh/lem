@@ -9,7 +9,7 @@
 #   cmake --build build -t fast          a faster compiler, in build/fast
 
 cmake_minimum_required(VERSION 3.25)
-project(Lem VERSION 0.2.0 LANGUAGES C CXX
+project(Lem VERSION 0.1.0 LANGUAGES C CXX
         DESCRIPTION "The compiler of the language LEM")
 
 set(LEM_LLVM_VERSION 23)
@@ -64,7 +64,9 @@ add_custom_command(
 file(GLOB LEM_SOURCES CONFIGURE_DEPENDS src/*/*.c)
 add_executable(lem ${LEM_SOURCES} "${CMAKE_CURRENT_BINARY_DIR}/lex.c")
 target_include_directories(lem PRIVATE src ${LEM_Z3_INCLUDE})
-target_compile_definitions(lem PRIVATE _GNU_SOURCE LEM_LLVM="${LEM_LLVM_FILE}"
+target_compile_definitions(lem PRIVATE _GNU_SOURCE
+                           LEM_VERSION="${PROJECT_VERSION}"
+                           LEM_LLVM="${LEM_LLVM_FILE}"
                            LEM_Z3="${LEM_Z3}" LEM_STD="${LEM_STD}")
 target_link_libraries(lem PRIVATE m ${CMAKE_DL_LIBS})
 set_target_properties(lem PROPERTIES ENABLE_EXPORTS ON

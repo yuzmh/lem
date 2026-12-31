@@ -17,8 +17,6 @@ extern "C"
 {
 #endif
 
-#define LEM_VERSION "0.2.0"
-
 typedef __int128 wide_t;
 typedef unsigned __int128 uwide_t;
 

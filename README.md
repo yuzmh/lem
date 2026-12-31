@@ -7,7 +7,7 @@
 **A systems language that proves what it can, and checks the rest.**
 
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version 0.2](https://img.shields.io/badge/version-0.2-blue)](CHANGELOG.md)
+[![Version 0.1](https://img.shields.io/badge/version-0.1-blue)](CHANGELOG.md)
 [![C17](https://img.shields.io/badge/C-17-blue)](CONTRIBUTING.md)
 [![LLVM 23](https://img.shields.io/badge/LLVM-23-blue)](doc/install.md)
 
@@ -220,7 +220,7 @@ build/lem new hello
 cd hello && ../build/lem run
 ```
 
-Version 0.2 is young: the language may still change, and has no files, threads or network of its own
+Version 0.1 is young: the language may still change, and has no files, threads or network of its own
 yet. [Contributions](CONTRIBUTING.md) are welcome.
 
 [MIT](LICENSE)

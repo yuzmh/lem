@@ -12,14 +12,12 @@ LEM runs on Linux, and is built from its source.
 | proofs            | the library of Z3, which is loaded when a condition needs it                      |
 | casks from Git    | the library `libgit2`, which is loaded when a cask needs it; optional             |
 | the tests         | Python 3                                                                          |
-| the documentation | MkDocs with the theme Material; optional                                          |
+| the documentation | MkDocs, as `doc/req.txt` says; optional                                          |
 
 | System         | Packages                                                                                                       |
 | -------------- | -------------------------------------------------------------------------------------------------------------- |
 | Arch Linux     | `cmake ninja re2c gcc llvm lld z3 libgit2 python`                                                              |
 | Debian, Ubuntu | from apt.llvm.org: `llvm-23-dev liblld-23-dev`, and `cmake ninja-build re2c g++ libz3-dev libgit2-dev python3` |
-
-
 
 ## Build
 
@@ -65,6 +63,10 @@ The [quick start](start.md) goes on from here.
 | `-DLLVM_DIR=/path`             |           | the folder with `LLVMConfig.cmake` of LLVM 23             |
 | `-DCMAKE_CXX_COMPILER=clang++` |           | another compiler                                          |
 | `-DCMAKE_INSTALL_PREFIX=/path` |           | where to install                                          |
+
+`cmake --build build -t fast` makes a second `lem` in `build/fast`, which GCC orders by what runs of
+the compiler have shown. It checks programs about 10 % faster. Install it with
+`cmake --install build/fast`.
 
 Other targets are `bench`, `format` and `check-format`. The file `CONTRIBUTING.md` of the source has
 all of them.
