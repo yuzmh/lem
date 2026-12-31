@@ -8,10 +8,7 @@
    to know, so this reads it in one pass.  */
 
 #include "tool/tool.h"
-#include <glob.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 const struct profile plain[]
     = { [l_min] = { .lto = lto_thin }, [l_max] = { .lto = lto_thin } };
@@ -79,17 +76,15 @@ isname (const char *text)
 const char *
 joined (const char *folder, const char *path)
 {
-    struct stat info;
-
     while (!strncmp (path, "./", 2))
         path += 2;
 
-    if (*path == '/' || !strcmp (folder, "."))
+    if (isabsolute (path) || !strcmp (folder, "."))
         return path;
 
     /* What a link leads to has another folder around it.  */
     while (!strncmp (path, "..", 2) && (!path[2] || path[2] == '/')
-           && !lstat (folder, &info) && S_ISDIR (info.st_mode))
+           && isrealfolder (folder))
     {
         const char *slash = strrchr (folder, '/');
         const char *last = slash ? slash + 1 : folder;
@@ -171,35 +166,43 @@ setcask (cask_t *p, sym_t key, char *value, uint32_t pos)
         p->name = symof (value);
 }
 
+/* The folders that a pattern of `casks` means.  */
+struct members
+{
+    cask_t *p;
+    bool isany;
+};
+
+/* Add the cask in the folder FOUND to the workspace of DATA.  */
+static void
+addmember (void *data, const char *found)
+{
+    struct members *x = data;
+    cask_t *p = x->p;
+    const char *folder = print ("%s", found);
+
+    for (uint32_t k = 0; k < p->members.n; k++)
+        if (!strcmp (p->members.at[k], folder))
+            return;
+
+    if (!exists (print ("%s/cask.lem", folder)))
+        return;
+
+    push (&p->members, folder);
+    x->isany = true;
+}
+
 /* Add the casks in the folders that PATTERN means to the workspace P.  */
 static void
 addmembers (cask_t *p, const char *pattern, uint32_t pos)
 {
-    glob_t found = { 0 };
-
     pattern = joined (p->folder, unslashed (pattern));
-    glob (pattern, 0, NULL, &found);
 
-    bool isany = strpbrk (pattern, "*?[");
+    struct members x = { p, strpbrk (pattern, "*?[") };
 
-    for (size_t i = 0; i < found.gl_pathc; i++)
-    {
-        const char *folder = print ("%s", found.gl_pathv[i]);
-        bool isknown = false;
+    matchfiles (pattern, addmember, &x);
 
-        for (uint32_t k = 0; k < p->members.n; k++)
-            isknown |= !strcmp (p->members.at[k], folder);
-
-        if (!isknown && !access (print ("%s/cask.lem", folder), F_OK))
-        {
-            push (&p->members, folder);
-            isany = true;
-        }
-    }
-
-    globfree (&found);
-
-    if (!isany)
+    if (!x.isany)
         fail (pos, "there is no cask in `%s`", pattern);
 }
 

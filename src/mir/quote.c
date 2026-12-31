@@ -126,8 +126,8 @@ treeof (const struct frame *f, const stmt_t *s, void *to)
     case tr_ident:
         if (s->b)
         {
-            text.at = print ("%.*s%lu", (int)text.n, text.at,
-                             (unsigned long)integer (f, s->b));
+            text.at = print ("%.*s%" PRIu64, (int)text.n, text.at,
+                             (uint64_t)integer (f, s->b));
             text.n = strlen (text.at);
         }
 
@@ -180,7 +180,7 @@ treeof (const struct frame *f, const stmt_t *s, void *to)
         list_t l = fieldsof (n);
 
         if (i >= countof (l))
-            fail (running.pos, "there is no field %lu", (unsigned long)i);
+            fail (running.pos, "there is no field %" PRIu64, (uint64_t)i);
 
         made = itemof (l, i);
         break;

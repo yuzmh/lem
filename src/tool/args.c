@@ -327,23 +327,23 @@ use (const struct flag *f, char *value)
             break;
         }
 
-        char *to = value;
+        const char *sign = strchr (value, '=');
+        const char *key
+            = sign ? print ("%.*s", (int)(sign - value), value) : value;
 
-        strsep (&to, "=");
-
-        if (!to || !setmachine (&args.machine, value, to, 0))
-            wrong (c, print ("-s has no setting `%s`; `-s list` shows them",
-                             value));
+        if (!sign || !setmachine (&args.machine, key, sign + 1, 0))
+            wrong (c,
+                   print ("-s has no setting `%s`; `-s list` shows them", key));
         break;
     }
 
     case f_define:
     {
-        char *to = value;
+        const char *sign = strchr (value, '=');
+        size_t n = sign ? (size_t)(sign - value) : strlen (value);
 
-        strsep (&to, "=");
-        push (&options.defines, symof (value));
-        push (&options.defines, symof (to ? to : "true"));
+        push (&options.defines, intern (value, n));
+        push (&options.defines, symof (sign ? sign + 1 : "true"));
         break;
     }
     }
@@ -383,34 +383,46 @@ readflags (char *x, char *next)
     return false;
 }
 
+/* Write WORD, with its name in place of a symbol, and empty it.  */
+static void
+writeword (chars_t *word)
+{
+    if (!word->n)
+        return;
+
+    push (word, 0);
+
+    /* Some systems write one more `_` before each symbol.  */
+    const char *name = demangled (word->at + !strncmp (word->at, "__L", 3));
+
+    fputs (name ? name : word->at, stdout);
+    word->n = 0;
+}
+
 /* Copy the text that comes in, with names in place of symbols.  */
 static void
 readsymbols (void)
 {
-    char *text = NULL;
-    size_t room = 0;
+    chars_t word = { 0 };
 
-    while (getline (&text, &room, stdin) > 0)
-        for (char *at = text; *at;)
+    for (int c; (c = getchar ()) != EOF;)
+    {
+        if (c == '_' || isalnum (c))
         {
-            size_t n = 0;
-
-            while (at[n] == '_' || isalnum ((unsigned char)at[n]))
-                n++;
-
-            /* Some systems write one more `_` before each symbol.  */
-            char *word = print ("%.*s", (int)n, at);
-            const char *name = demangled (word + !strncmp (word, "__L", 3));
-
-            if (name)
-                fputs (name, stdout);
-            else
-                fwrite (at, 1, n ? n : 1, stdout);
-
-            at += n ? n : 1;
+            push (&word, c);
+            continue;
         }
 
-    free (text);
+        writeword (&word);
+        putchar (c);
+
+        /* What a program writes shows line by line.  */
+        if (c == '\n')
+            fflush (stdout);
+    }
+
+    writeword (&word);
+    vecdrop (&word);
 }
 
 void
@@ -435,6 +447,8 @@ readargs (int argc, char **argv)
         wrong (-1, print ("a command stands before `%s`", argv[1]));
 
     int c = args.command = findcommand (argv[1]);
+
+    args.line = argv;
 
     for (int i = 2; i < argc; i++)
     {
@@ -462,4 +476,12 @@ readargs (int argc, char **argv)
 
     if (!args.file && c == c_add)
         wrong (c, "write the folder or the address of a cask");
+
+    /* Windows also writes `\` in paths.  */
+    const char *const paths[] = { args.file, args.path, options.root,
+                                  options.proof, args.machine.script };
+
+    for (size_t i = 0; i < countin (paths); i++)
+        if (paths[i])
+            slashes ((char *)paths[i]);
 }

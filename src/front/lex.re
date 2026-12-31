@@ -227,7 +227,7 @@ again:
 
     "\x00"              { end (YYCURSOR--, give (k_end)); }
     [ \t\r\n]+          { goto again; }
-    "//"                { YYCURSOR = strchrnul (YYCURSOR, '\n'); goto again; }
+    "//"                { YYCURSOR += strcspn (YYCURSOR, "\n"); goto again; }
     "/*"                { goto comment; }
 
     "as"       { end (give (k_as)); }
@@ -451,7 +451,7 @@ skipblock (const char *text)
             continue;
         }
 
-        "//" { YYCURSOR = strchrnul (YYCURSOR, '\n'); continue; }
+        "//" { YYCURSOR += strcspn (YYCURSOR, "\n"); continue; }
 
         "/*"
         {

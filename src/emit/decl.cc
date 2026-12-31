@@ -4,7 +4,6 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "emit/emit.h"
-#include <elf.h>
 
 /* Functions.  */
 
@@ -245,7 +244,7 @@ declare (emitter_t &e, inst_t i)
             x->istaken || options.level <= l_dev ? CallingConv::C
             : attrof (attrs, name_cold) && !ismemory && x->result != ty_never
                     && target.format != f_wasm && target.word == 8
-                    && (target.isx86 || target.object == EM_AARCH64)
+                    && (target.isx86 || target.object == em_aarch64)
                 ? CallingConv::PreserveMost
                 : CallingConv::Fast);
     }

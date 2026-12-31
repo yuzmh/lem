@@ -47,14 +47,25 @@ void writeword (void *to, uint64_t n);
         break;                                                                 \
     }
 
+/* Return T, or fail if this computer has no float that is a T.  */
+static inline type_t
+computable (type_t t)
+{
+    if ((t == ty_f80 && !hasextended) || (t == ty_f128 && !hasquad))
+        fail (running.pos, "this computer cannot compute with `%s`",
+              typetext (t));
+
+    return t;
+}
+
 #define eachfloat(t, ...)                                                      \
-    switch (t)                                                                 \
+    switch (computable (t))                                                    \
     {                                                                          \
         onefloat (ty_f16, _Float16, __VA_ARGS__);                              \
         onefloat (ty_f32, float, __VA_ARGS__);                                 \
         onefloat (ty_f64, double, __VA_ARGS__);                                \
         onefloat (ty_f80, long double, __VA_ARGS__);                           \
-        onefloat (ty_f128, _Float128, __VA_ARGS__);                            \
+        onefloat (ty_f128, f128_t, __VA_ARGS__);                               \
     }
 
 /* Return the integer or the bool O.  */

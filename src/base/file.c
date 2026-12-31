@@ -4,12 +4,9 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "lem.h"
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 /* Sources.  */
 
@@ -18,71 +15,25 @@ __typeof__ (files) files;
 char *
 readall (const char *path, size_t *size)
 {
-    int fd = open (path, O_RDONLY | O_CLOEXEC);
-    struct stat info;
+    struct info info;
 
-    if (fd < 0)
+    if (!lookat (path, &info) || !info.isfile)
         return NULL;
 
-    if (fstat (fd, &info) || !S_ISREG (info.st_mode))
-        return close (fd), NULL;
+    FILE *f = fopen (path, "rb");
+    char *text = f ? malloc (info.size + 1) : NULL;
 
-    char *text = malloc (info.st_size + 1);
-    size_t have = 0;
-
-    if (!text)
-        return close (fd), NULL;
-
-    while (have < (size_t)info.st_size)
+    if (text)
     {
-        ssize_t n = read (fd, text + have, info.st_size - have);
-
-        if (n <= 0)
-            break;
-
-        have += n;
+        /* One read of all goes to TEXT at once.  */
+        *size = fread (text, 1, info.size, f);
+        text[*size] = 0;
     }
 
-    close (fd);
-
-    text[have] = 0;
-    *size = have;
+    if (f)
+        fclose (f);
 
     return text;
-}
-
-bool
-writeall (const char *path, const void *bytes, size_t size)
-{
-    char new[4096];
-    int fd = -1;
-
-    if (snprintf (new, sizeof new, "%s.XXXXXX", path) < (int)sizeof new)
-        fd = mkstemp (new);
-
-    if (fd < 0)
-        return false;
-
-    size_t done = 0;
-
-    while (done < size)
-    {
-        ssize_t n = write (fd, (const char *)bytes + done, size - done);
-
-        if (n <= 0)
-            break;
-
-        done += n;
-    }
-
-    bool good = !fchmod (fd, 0644);
-
-    good = !close (fd) && good && done == size && !rename (new, path);
-
-    if (!good)
-        unlink (new);
-
-    return good;
 }
 
 uint32_t

@@ -4,8 +4,6 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "build/unit.h"
-#include <dlfcn.h>
-#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -17,20 +15,20 @@ startllvm (void)
     if (w.emit)
         return;
 
-    void *library = dlopen (ownfile ("liblemgen.so"), RTLD_NOW | RTLD_LOCAL);
+    void *library = openlibrary (ownfile ("liblemgen" modulesuffix));
 
     if (!library)
-        die ("cannot load LLVM: %s", dlerror ());
+        die ("cannot load LLVM: %s", libraryerror ());
 
-    w.emit = (emit_t)dlsym (library, "lem_emit");
-    w.texts = (write_t)dlsym (library, "lem_texts");
-    w.link = (link_t)dlsym (library, "lem_link");
-    w.pack = (pack_t)dlsym (library, "lem_pack");
-    w.has = (has_t)dlsym (library, "lem_has");
-    w.show = (show_t)dlsym (library, "lem_list");
+    w.emit = (emit_t)symbolof (library, "lem_emit");
+    w.texts = (write_t)symbolof (library, "lem_texts");
+    w.link = (link_t)symbolof (library, "lem_link");
+    w.pack = (pack_t)symbolof (library, "lem_pack");
+    w.has = (has_t)symbolof (library, "lem_has");
+    w.show = (show_t)symbolof (library, "lem_list");
 
     if (!w.emit || !w.texts || !w.link || !w.pack || !w.has || !w.show)
-        die ("liblemgen.so is damaged");
+        die ("liblemgen is damaged");
 }
 
 int
@@ -86,23 +84,6 @@ work (void *data)
 
         free (bytes);
     }
-}
-
-void
-onthreads (unsigned n, size_t stack, void *(*run) (void *))
-{
-    pthread_t threads[n];
-    pthread_attr_t how;
-
-    pthread_attr_init (&how);
-    pthread_attr_setstacksize (&how, stack);
-
-    for (unsigned i = 0; i < n; i++)
-        if (pthread_create (threads + i, &how, run, NULL))
-            die ("cannot start a thread");
-
-    for (unsigned i = 0; i < n; i++)
-        pthread_join (threads[i], NULL);
 }
 
 /* Units have about this many functions if LLVM runs no passes, and if it

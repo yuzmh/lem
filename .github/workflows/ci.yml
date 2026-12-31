@@ -1,6 +1,7 @@
 # Builds LEM and runs its tests, in release and with sanitizers, checks the
 # layout of the C code, tests another processor with qemu, and builds the
-# documentation. Arch Linux has the latest LLVM.
+# documentation. Arch Linux has the latest LLVM. macOS, Windows and FreeBSD
+# build and test it with their own packages.
 name: CI
 
 on:
@@ -77,6 +78,72 @@ jobs:
           for file in "$tests"/*.em; do
             "$lem" test "$file" -x linux/aarch64 -r "$SYSROOT" -e qemu-aarch64
           done
+
+  macos:
+    name: Test (macOS)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: brew install llvm lld z3 re2c ninja libgit2
+      - name: Check that Homebrew has LLVM 23
+        run: |
+          have=$("$(brew --prefix llvm)/bin/llvm-config" --version)
+          if [ "${have%%.*}" != 23 ]; then
+            echo "::error::LEM needs LLVM 23, and Homebrew has $have"
+            exit 1
+          fi
+      - run: >
+          cmake --preset release
+          -DCMAKE_PREFIX_PATH="$(brew --prefix llvm);$(brew --prefix lld);$(brew --prefix z3);$(brew --prefix libgit2)"
+      - run: cmake --build build
+      - run: ctest --preset release -j "$(sysctl -n hw.ncpu)"
+
+  windows:
+    name: Test (Windows, MSYS2 UCRT64)
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          pacboy: >-
+            toolchain:p cmake:p ninja:p re2c:p llvm:p lld:p z3:p libgit2:p
+            python:p
+          install: git
+      - name: Check that MSYS2 has LLVM 23
+        run: |
+          have=$(llvm-config --version)
+          if [ "${have%%.*}" != 23 ]; then
+            echo "::error::LEM needs LLVM 23, and MSYS2 has $have"
+            exit 1
+          fi
+      - run: cmake --preset release
+      - run: cmake --build build
+      - run: ctest --preset release -j "$(nproc)"
+
+  freebsd:
+    name: Test (FreeBSD)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      # pkg says so if it has no llvm23.
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          prepare: pkg install -y cmake ninja re2c llvm23 z3 libgit2 python3 git
+          run: |
+            cmake --preset release -DLLVM_DIR=/usr/local/llvm23/lib/cmake/llvm
+            cmake --build build
+            ctest --preset release -j "$(sysctl -n hw.ncpu)"
 
   proof:
     name: Proof of the rules for borrows

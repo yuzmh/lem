@@ -6,6 +6,7 @@
    One process compiles one program, so the state is global.  Each folder only
    knows those before it:
 
+     host    what depends on the system that the compiler runs on
      base    memory, hashes, names, sources, errors and targets
      front   tokens and trees
      type    types and their layout

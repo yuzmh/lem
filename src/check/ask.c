@@ -4,11 +4,8 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "check/prove.h"
-#include <dlfcn.h>
-#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include <z3.h>
 
 /* Z3.  */
@@ -40,32 +37,32 @@ static struct
    yes, and above that a part of the second half.  */
 static map_t answers;
 
-/* One thread at a time has these, and Z3.  */
-static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-
+/* One thread at a time has these, and Z3, with the lock `l_proof`.  */
 /* The file with them, or NULL.  */
 static char *answersfile;
 static bool isloaded, ischanged;
 
-/* Load Z3.  Return false if it is not there.  */
-static bool
+/* Load Z3, or end.  */
+static void
 startz3 (void)
 {
     if (z.library)
-        return z.c;
+        return;
 
-    z.library = dlopen ("libz3.so", RTLD_NOW | RTLD_LOCAL);
+    z.library = openshared ("z3", NULL);
+
+    /* The one that `lem` was built with can be where nothing looks.  */
+    if (!z.library)
+        z.library = openlibrary (LEM_Z3);
 
     if (!z.library)
-    {
-        z.library = &z;
-        return false;
-    }
+        die ("this proof needs Z3, whose library cannot be loaded: %s",
+             libraryerror ());
 
 #define x(name)                                                                \
-    z.name = (__typeof__ (z.name))dlsym (z.library, "Z3_" #name);              \
+    z.name = (__typeof__ (z.name))symbolof (z.library, "Z3_" #name);           \
     if (!z.name)                                                               \
-        return false;
+        die ("Z3 has no function Z3_" #name);
     functions (x)
 #undef x
 
@@ -75,8 +72,6 @@ startz3 (void)
     z.s = z.mk_simple_solver (z.c);
     z.solver_inc_ref (z.c, z.s);
     z.sort = z.mk_int_sort (z.c);
-
-    return true;
 }
 
 /* A question: the expressions that matter, each with a number.  */
@@ -179,8 +174,7 @@ relation (uint8_t op, Z3_ast a, Z3_ast b)
 static bool
 ask (const struct question *q, uint8_t op, uint32_t a, uint32_t b)
 {
-    if (!startz3 ())
-        return false;
+    startz3 ();
 
     Z3_ast at[q->exprs.n];
 
@@ -291,7 +285,7 @@ proveclose (void)
     char *new = cachesave (toolkey (), "proof", all, (size_t)n * 8);
 
     if (new && answersfile && strcmp (new, answersfile))
-        unlink (answersfile);
+        remove (answersfile);
     done (all);
 }
 
@@ -330,7 +324,7 @@ byz3 (uint8_t op, uint32_t a, uint32_t b)
         keynum (&q.key, mapget (&q.number, f->b));
     }
 
-    pthread_mutex_lock (&lock);
+    takelock (l_proof);
 
     if (!isloaded)
         loadanswers ();
@@ -347,7 +341,7 @@ byz3 (uint8_t op, uint32_t a, uint32_t b)
 
     bool isproven = (*at & 3) == 2;
 
-    pthread_mutex_unlock (&lock);
+    droplock (l_proof);
     vecdrop (&q.exprs);
     vecdrop (&q.facts);
     mapdrop (&q.number);

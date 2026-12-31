@@ -26,18 +26,28 @@ expect("one")
 
 # A copy of the compiler and of the cache needs nothing new.
 get_filename_component(folder "${LEM}" DIRECTORY)
-file(COPY "${LEM}" "${folder}/liblemgen.so" DESTINATION "${WORK}/bin")
-file(CREATE_LINK "${folder}/std" "${WORK}/bin/std" SYMBOLIC)
+get_filename_component(program "${LEM}" NAME)
+file(GLOB library "${folder}/liblemgen.so" "${folder}/liblemgen.dll")
+file(COPY "${LEM}" ${library} DESTINATION "${WORK}/bin")
+# Windows only lets some make links.
+file(CREATE_LINK "${folder}/std" "${WORK}/bin/std" SYMBOLIC RESULT linked)
+
+if(NOT linked EQUAL 0)
+  file(COPY "${folder}/std/" DESTINATION "${WORK}/bin/std")
+endif()
 file(COPY "${WORK}/app/" DESTINATION "${WORK}/copy")
 file(REMOVE_RECURSE "${WORK}/copy/${OUT}")
-set(LEM "${WORK}/bin/lem")
+set(LEM "${WORK}/bin/${program}")
 lem(copy 0 build -o dev -t)
 expect("LLVM for 0 units")
 
 # The oldest files go when there are too many bytes.
 set(old "${WORK}/copy/.lem/obj/old")
-execute_process(COMMAND truncate -s 2G "${old}" COMMAND_ERROR_IS_FATAL ANY)
-execute_process(COMMAND touch -d "1 day ago" "${old}" COMMAND_ERROR_IS_FATAL ANY)
+# Two gigabytes that are a day old.
+execute_process(COMMAND "${PYTHON}" -c "import os, sys, time
+with open(sys.argv[1], 'wb') as file: file.truncate(2 << 30)
+then = time.time() - 86400
+os.utime(sys.argv[1], (then, then))" "${old}" COMMAND_ERROR_IS_FATAL ANY)
 file(REMOVE "${WORK}/copy/.lem/last/clean")
 file(WRITE "${WORK}/copy/src/main.em" "fn main() { println!(\"two\"); }\n")
 lem(copy 0 run)

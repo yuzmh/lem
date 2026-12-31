@@ -17,7 +17,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #ifndef LEM_STD
 #define LEM_STD ""
@@ -27,14 +26,14 @@
 static bool
 iscask (const char *folder)
 {
-    return !access (print ("%s/cask.lem", folder), R_OK);
+    return exists (print ("%s/cask.lem", folder));
 }
 
 /* Read the standard casks from the address FROM to the new folder TO.  */
 static void
 getstd (const char *from, const char *home, const char *to)
 {
-    const char *new = print ("%s/%s.%d", home, LEM_VERSION, getpid ());
+    const char *new = print ("%s/%s.%ld", home, LEM_VERSION, processid ());
     struct depend d
         = { .name = name_std, .from = symof (from), .want = "v" LEM_VERSION };
 
@@ -53,7 +52,8 @@ getstd (const char *from, const char *home, const char *to)
     }
 
     /* Another process may have been faster, which is as good.  */
-    if (rename (isinner ? inner : new, to) && !iscask (print ("%s/core", to)))
+    if (!movefile (isinner ? inner : new, to)
+        && !iscask (print ("%s/core", to)))
         die ("cannot write %s", to);
 
     removeall (new);
@@ -64,7 +64,7 @@ static const char *
 stdfolder (void)
 {
     const char *from = getenv ("LEM_STD"), *own = getenv ("LEM_HOME");
-    const char *home = getenv ("HOME");
+    const char *home = homefolder ();
 
     if (stdplace)
         return stdplace;

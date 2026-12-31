@@ -14,18 +14,34 @@ extern "C"
 {
 #endif
 
-/* The computer that this compiler runs on.  */
-#ifdef __aarch64__
-#define LEM_ARCH "aarch64"
-#else
-#define LEM_ARCH "x86_64"
-#endif
-
-#ifdef __GLIBC__
-#define LEM_HOST "linux/" LEM_ARCH "-gnu"
-#else
-#define LEM_HOST "linux/" LEM_ARCH "-musl"
-#endif
+/* The numbers of the processors in files of ELF, which also tell them apart
+   elsewhere.  */
+enum
+{
+    em_sparc = 2,
+    em_386 = 3,
+    em_68k = 4,
+    em_mips = 8,
+    em_ppc = 20,
+    em_ppc64 = 21,
+    em_s390 = 22,
+    em_arm = 40,
+    em_sparcv9 = 43,
+    em_x86_64 = 62,
+    em_avr = 83,
+    em_arc_compact = 93,
+    em_xtensa = 94,
+    em_msp430 = 105,
+    em_qdsp6 = 164,
+    em_aarch64 = 183,
+    em_xcore = 203,
+    em_riscv = 243,
+    em_lanai = 244,
+    em_bpf = 247,
+    em_ve = 251,
+    em_csky = 252,
+    em_loongarch = 258
+};
 
 /* The kinds of object files.  */
 enum format

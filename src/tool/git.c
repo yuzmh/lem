@@ -8,12 +8,10 @@
    a cask is not there yet.  */
 
 #include "tool/tool.h"
-#include <dlfcn.h>
 #include <git2.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #define lockpath "cask.lock"
 
@@ -57,8 +55,17 @@ openlock (void)
         if (*line == '#')
             continue;
 
-        while (n < 4 && (part[n] = strsep (&rest, " ")))
-            n++;
+        while (n < 4 && rest)
+        {
+            char *space = strchr (rest, ' ');
+
+            part[n++] = rest;
+
+            if (space)
+                *space++ = 0;
+
+            rest = space;
+        }
 
         if (n < 4 || rest || strlen (part[3]) != 40
             || strspn (part[3], "0123456789abcdef") != 40)
@@ -104,7 +111,7 @@ closelock (bool isall)
     }
 
     if (!n)
-        unlink (lockpath);
+        remove (lockpath);
     else if (!writeall (lockpath, text, strlen (text)))
         die ("cannot write " lockpath);
 }
@@ -116,16 +123,16 @@ start (void)
     if (git.library)
         return;
 
-    git.library = dlopen ("libgit2.so", RTLD_NOW | RTLD_LOCAL);
+    git.library = openshared ("git2", NULL);
 
     for (int i = 9; !git.library && i > 5; i--)
-        git.library = dlopen (print ("libgit2.so.1.%d", i), RTLD_NOW);
+        git.library = openshared ("git2", print ("1.%d", i));
 
     if (!git.library)
         die ("casks from Git need libgit2, which is not there");
 
 #define x(name)                                                                \
-    git.name = (__typeof__ (git.name))dlsym (git.library, "git_" #name);       \
+    git.name = (__typeof__ (git.name))symbolof (git.library, "git_" #name);    \
     if (!git.name)                                                             \
         die ("libgit2 has no function git_" #name);
     functions (x)
@@ -222,11 +229,12 @@ fetch (const struct depend *d, bool isnew)
 
         l->isused = true;
 
-        if (!access (folder, F_OK))
+        if (exists (folder))
             return folder;
     }
 
-    const char *new = print (hidden "/cask/%s.%d", textof (d->name), getpid ());
+    const char *new
+        = print (hidden "/cask/%s.%ld", textof (d->name), processid ());
 
     makefolder (hidden "/cask");
     removeall (new);
@@ -238,7 +246,7 @@ fetch (const struct depend *d, bool isnew)
     if (isknown && strcmp (commit, l->commit))
         fail (d->pos, "`%s` is not what " lockpath " says", textof (d->name));
 
-    if (rename (new, folder))
+    if (!movefile (new, folder))
         removeall (new);
 
     if (!l)

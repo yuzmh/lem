@@ -10,9 +10,6 @@
 #include "tool/tool.h"
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <time.h>
-#include <unistd.h>
 
 struct seen
 {
@@ -24,24 +21,18 @@ struct seen
 /* A time is only sure when it is older than this.  */
 #define unsure 20000000
 
-static int64_t
-nanos (struct timespec t)
-{
-    return t.tv_sec * INT64_C (1000000000) + t.tv_nsec;
-}
-
 /* Return what the file at PATH is like, without its hash.  */
 static struct seen
 look (const char *path)
 {
     struct seen s = { .size = UINT64_MAX, .length = strlen (path) + 1 };
-    struct stat info;
+    struct info info;
 
-    if (!stat (path, &info) && S_ISREG (info.st_mode))
+    if (lookat (path, &info) && info.isfile)
     {
-        s.size = info.st_size;
-        s.inode = info.st_ino;
-        s.time = nanos (info.st_mtim);
+        s.size = info.size;
+        s.inode = info.file;
+        s.time = info.time;
     }
 
     return s;
@@ -76,6 +67,15 @@ isbuilt (const char *path, uint64_t hash)
     return true;
 }
 
+/* Copy the SIZE bytes at FROM to AT, and return what is behind them.  */
+static char *
+put (char *at, const void *from, size_t size)
+{
+    memcpy (at, from, size);
+
+    return at + size;
+}
+
 bool
 isfresh (const char *path)
 {
@@ -83,7 +83,7 @@ isfresh (const char *path)
     char *text = readall (statepath (path, true), &size);
     int64_t when;
     bool good = text && size > sizeof stamp + sizeof when
-                && !memcmp (text, &stamp, sizeof stamp) && !access (path, R_OK);
+                && !memcmp (text, &stamp, sizeof stamp) && exists (path);
 
     if (good)
         memcpy (&when, text + sizeof stamp, sizeof when);
@@ -114,24 +114,20 @@ isfresh (const char *path)
 void
 savestate (const char *path)
 {
-    struct timespec t;
-
     /* Somebody else may write the program as well.  */
     push (&probes, path);
 
     size_t size = sizeof stamp + sizeof (int64_t);
 
-    clock_gettime (CLOCK_REALTIME, &t);
-
-    int64_t when = nanos (t);
+    int64_t when = walltime ();
 
     for (uint32_t i = 0; i < probes.n; i++)
         size += sizeof (struct seen) + strlen (probes.at[i]) + 1;
 
     char *text = take (size), *at = text;
 
-    at = mempcpy (at, &stamp, sizeof stamp);
-    at = mempcpy (at, &when, sizeof when);
+    at = put (at, &stamp, sizeof stamp);
+    at = put (at, &when, sizeof when);
 
     for (uint32_t i = 0; i < probes.n; i++)
     {
@@ -141,8 +137,8 @@ savestate (const char *path)
 
         if (!isbuilt (probes.at[i], s.hash))
             return;
-        at = mempcpy (at, &s, sizeof s);
-        at = mempcpy (at, probes.at[i], s.length);
+        at = put (at, &s, sizeof s);
+        at = put (at, probes.at[i], s.length);
     }
 
     writeall (statepath (path, true), text, size);

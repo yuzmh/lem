@@ -6,7 +6,8 @@ foreach(level raw dev min max)
     execute_process(COMMAND "${WORK}/${OUT}/${level}/panic" RESULT_VARIABLE code
                     OUTPUT_VARIABLE before ERROR_VARIABLE out)
 
-    if(NOT code MATCHES "abort|Abort|134")
+    # Windows has no signals, and `abort` ends with a number.
+    if(NOT code MATCHES "abort|Abort|134|0xc0000409|^3$")
       message(FATAL_ERROR "the program ended with ${code}")
     endif()
 

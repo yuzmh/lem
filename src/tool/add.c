@@ -7,18 +7,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 /* Return the full path of the folder PATH, or end.  */
 static const char *
-fullpath (const char *path)
+wholepath (const char *path)
 {
-    char *full = realpath (path, NULL);
+    char full[4096];
 
-    if (!full)
+    if (!fullpath (path, full, sizeof full))
         die ("there is no folder %s", path);
 
-    return full;
+    return print ("%s", full);
 }
 
 /* Return the folder TO as seen from FROM.  Both are full paths.  */
@@ -34,6 +33,10 @@ between (const char *from, const char *to)
     /* One of them can be a part of the other.  */
     if ((!from[i] || from[i] == '/') && (!to[i] || to[i] == '/'))
         same = i;
+
+    /* Nothing leads from one drive of Windows to another.  */
+    if (*from != *to)
+        return to;
 
     const char *up = "", *rest = to + same + (to[same] == '/');
 
@@ -102,7 +105,8 @@ adddep (const cask_t *p)
         d.name = d.name ? d.name : d.from;
         d.from = name_work;
     }
-    else if (strchr (args.file, ':') || args.version)
+    else if (args.version
+             || (strchr (args.file, ':') && !isabsolute (args.file)))
     {
         d.name = d.name ? d.name : symof (lastof (args.file));
         d.want = args.version ? args.version : "HEAD";
@@ -110,7 +114,7 @@ adddep (const cask_t *p)
     else
     {
         d.from = symof (
-            between (fullpath (p->folder), fullpath (fromuser (args.file))));
+            between (wholepath (p->folder), wholepath (fromuser (args.file))));
 
         if (!d.name)
             d.name = readcask (joined (p->folder, textof (d.from)))->name;

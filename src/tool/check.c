@@ -4,35 +4,50 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "tool/tool.h"
-#include <dirent.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* Compare two names of files.  */
+static int
+comparenames (const void *a, const void *b)
+{
+    return strcmp (*(const char *const *)a, *(const char *const *)b);
+}
 
 void
 loadmore (const cask_t *p, const char *kind, decl_t root)
 {
-    struct dirent **files;
     const char *folder = joined (p->folder, kind);
-    int n = scandir (folder, &files, NULL, alphasort);
+    folder_t *d = openfolder (folder);
+    vec (const char *) files = { 0 };
 
     push (&probes, folder);
     rootname (textof (p->name), root);
 
-    for (int i = 0; i < n; i++)
+    for (const char *name; d && (name = nextfile (d));)
     {
-        const char *dot = strrchr (files[i]->d_name, '.');
+        const char *dot = strrchr (name, '.');
 
-        if (dot && dot != files[i]->d_name && !strcmp (dot, ".em"))
-            load (print ("%s/%s", folder, files[i]->d_name),
-                  print ("%s/%.*s", kind, (int)(dot - files[i]->d_name),
-                         files[i]->d_name),
-                  p->feats, false);
-
-        free (files[i]);
+        if (dot && dot != name && !strcmp (dot, ".em"))
+            push (&files, print ("%s", name));
     }
 
-    if (n >= 0)
-        free (files);
+    if (d)
+        closefolder (d);
+
+    if (files.n)
+        qsort (files.at, files.n, sizeof *files.at, comparenames);
+
+    for (uint32_t i = 0; i < files.n; i++)
+    {
+        const char *name = files.at[i];
+
+        load (print ("%s/%s", folder, name),
+              print ("%s/%.*s", kind, (int)(strrchr (name, '.') - name), name),
+              p->feats, false);
+    }
+
+    vecdrop (&files);
 }
 
 /* Warn if nothing uses D, which only its own cask could.  */

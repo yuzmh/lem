@@ -167,7 +167,8 @@ the documentation run as tests.
 
 It is young, and the language may still change. The casks have nothing for files, threads or the
 network, so these come from C. There is no formatter, no language server and no registry of casks,
-and the compiler runs on Linux only. [What LEM does not do yet](doc/limits.md) has the whole list.
+and the compiler is only tried well on Linux. [What LEM does not do yet](doc/limits.md) has the
+whole list.
 
 ## Try it
 

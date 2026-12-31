@@ -13,7 +13,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 /* Add all functions that those in ALL need.  */
 static void
@@ -256,15 +255,16 @@ build (const inst_t *roots, uint32_t n, const char *path,
     if (left)
     {
         startllvm ();
-        onthreads (options.jobs < left ? options.jobs : left, (size_t)64 << 20,
-                   work);
+        if (!onthreads (options.jobs < left ? options.jobs : left,
+                        (size_t)64 << 20, work))
+            die ("cannot start a thread");
         made = now ();
     }
 
     if (isobject && !good)
     {
         startllvm ();
-        unlink (known);
+        remove (known);
         good = iswhole () ? copyto (w.jobs.at[0].path, path)
                           : linkall (path, libraries, texts, needshelp (&all));
 

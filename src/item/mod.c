@@ -8,11 +8,8 @@
    nobody names costs nothing.  */
 
 #include "item/part.h"
-#include <dirent.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 __typeof__ (decls) decls;
 __typeof__ (probes) probes;
@@ -112,7 +109,7 @@ readmodule (decl_t d, const char *path)
 static decl_t
 findmodule (decl_t mod, sym_t name)
 {
-    struct stat info;
+    struct info info;
     const char *folder = D (mod)->folder;
 
     if (!folder)
@@ -120,8 +117,8 @@ findmodule (decl_t mod, sym_t name)
 
     char *inner = print ("%s/%s", folder, textof (name));
     char *path = print ("%s.em", inner), *within = print ("%s/mod.em", inner);
-    bool isfile = !stat (path, &info) && S_ISREG (info.st_mode);
-    bool isfolder = !stat (inner, &info) && S_ISDIR (info.st_mode);
+    bool isfile = lookat (path, &info) && info.isfile;
+    bool isfolder = lookat (inner, &info) && info.isfolder;
 
     if (!isfile)
         push (&probes, path);
@@ -129,7 +126,7 @@ findmodule (decl_t mod, sym_t name)
     if (!isfolder)
         push (&probes, inner);
 
-    if (isfolder && !access (within, F_OK))
+    if (isfolder && exists (within))
     {
         if (isfile)
             die ("%s and %s are both the module `%s`", path, within,
@@ -287,31 +284,31 @@ comparenames (const void *a, const void *b)
 static void
 loadall (decl_t d, const nums_t *late)
 {
-    DIR *folder = D (d)->folder ? opendir (D (d)->folder) : NULL;
+    folder_t *folder = D (d)->folder ? openfolder (D (d)->folder) : NULL;
     nums_t found = { 0 };
 
     if (!folder)
         return;
 
-    for (struct dirent *x; (x = readdir (folder));)
+    for (const char *name; (name = nextfile (folder));)
     {
-        const char *dot = strrchr (x->d_name, '.');
-        size_t n = dot ? (size_t)(dot - x->d_name) : strlen (x->d_name);
+        const char *dot = strrchr (name, '.');
+        size_t n = dot ? (size_t)(dot - name) : strlen (name);
 
         if (!n || (dot && strcmp (dot, ".em")))
             continue;
 
         /* These are the module of the folder itself.  */
         if (dot
-            && (D (d)->mod ? !strncmp (x->d_name, "mod.", 4)
-                           : !strncmp (x->d_name, "main.", 5)
-                                 || !strncmp (x->d_name, "lib.", 4)))
+            && (D (d)->mod ? !strncmp (name, "mod.", 4)
+                           : !strncmp (name, "main.", 5)
+                                 || !strncmp (name, "lib.", 4)))
             continue;
 
-        push (&found, intern (x->d_name, n));
+        push (&found, intern (name, n));
     }
 
-    closedir (folder);
+    closefolder (folder);
 
     /* A folder has no order, and what is built must not depend on one.  */
     if (found.n)

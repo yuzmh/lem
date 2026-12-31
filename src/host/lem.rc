@@ -1,0 +1,16 @@
+// lem.rc - Tells Windows that the texts of lem are UTF-8.
+//
+// Part of the LEM project, under the MIT License.
+// SPDX-License-Identifier: MIT
+
+#define manifest 24
+
+1 manifest
+{
+    "<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'>"
+    "<application xmlns='urn:schemas-microsoft-com:asm.v3'><windowsSettings>"
+    "<activeCodePage"
+    " xmlns='http://schemas.microsoft.com/SMI/2019/WindowsSettings'>"
+    "UTF-8</activeCodePage>"
+    "</windowsSettings></application></assembly>"
+}

@@ -13,12 +13,9 @@
    Linux have it.  */
 
 #include "build/unit.h"
-#include <elf.h>
 #include <errno.h>
-#include <glob.h>
 #include <stdio.h>
 #include <string.h>
-#include <unistd.h>
 
 /* The arguments so far.  */
 static vec (const char *) args;
@@ -33,17 +30,20 @@ pair (const char *flag, const char *value)
     push (&args, value);
 }
 
+/* Keep the path FOUND in DATA.  */
+static void
+keeplast (void *data, const char *found)
+{
+    *(const char **)data = print ("%s", found);
+}
+
 /* Return the last file that PATTERN fits, or NULL.  */
 static const char *
 findfile (const char *pattern)
 {
-    glob_t g;
     const char *path = NULL;
 
-    if (!glob (pattern, 0, NULL, &g) && g.gl_pathc)
-        path = print ("%s", g.gl_pathv[g.gl_pathc - 1]);
-
-    globfree (&g);
+    matchfiles (pattern, keeplast, &path);
 
     return path;
 }
@@ -52,8 +52,8 @@ findfile (const char *pattern)
 static const char *
 usualname (void)
 {
-    const char *arch = target.object == EM_ARM   ? "arm"
-                       : target.object == EM_386 ? "i686"
+    const char *arch = target.object == em_arm   ? "arm"
+                       : target.object == em_386 ? "i686"
                                                  : target.arch;
 
     if (target.iswindows)
@@ -72,10 +72,10 @@ systemfile (const char *name)
     const char *usual = usualname (), *root = options.root;
 
     if (!root)
-        root = target.ishost ? "" : print ("/usr/%s", usual);
+        root = target.ishost ? systemroot () : print ("/usr/%s", usual);
 
     /* A system for two sizes of addresses has a second folder.  */
-    if (!options.root && !target.ishost && target.object == EM_386
+    if (!options.root && !target.ishost && target.object == em_386
         && !strcmp (LEM_ARCH, "x86_64") && target.islinux)
     {
         const char *path = findfile (print ("/usr/lib32/%s", name));
@@ -91,7 +91,7 @@ systemfile (const char *name)
     {
         const char *path = print ("%s/%s/%s", root, folders[i], name);
 
-        if (!access (path, R_OK))
+        if (exists (path))
             return path;
 
         /* Android has a folder for each version behind this.  */
@@ -141,18 +141,22 @@ static void
 addhelper (void)
 {
     const char *usual = usualname (), *path = NULL;
-    const char *arch = target.object == EM_386 ? "i386" : target.arch;
+    const char *arch = target.object == em_386 ? "i386" : target.arch;
+    /* The libraries of the compilers for C that are here.  Those of MinGW are
+       in the folder of its toolchain.  */
+    const char *here
+        = target.ishost && target.iswindows ? systemroot () : "/usr";
     const char *const patterns[] = {
-        print ("/usr/lib/clang/*/lib/%s*%s*/libclang_rt.builtins.a", arch,
+        print ("%s/lib/clang/*/lib/%s*%s*/libclang_rt.builtins.a", here, arch,
                target.os),
-        print ("/usr/lib/clang/*/lib/%s/libclang_rt.builtins-%s.a", target.os,
-               arch),
-        print ("/usr/lib/llvm-*/lib/clang/*/lib/%s/libclang_rt.builtins-%s.a",
+        print ("%s/lib/clang/*/lib/%s/libclang_rt.builtins-%s.a", here,
                target.os, arch),
-        print ("/usr/lib/gcc/%s/*/libgcc.a", usual),
-        target.object == EM_386
-            ? "/usr/lib/gcc/x86_64*linux*/*/32/libgcc.a"
-            : print ("/usr/lib/gcc/%s*linux*/*/libgcc.a", target.arch),
+        print ("%s/lib/llvm-*/lib/clang/*/lib/%s/libclang_rt.builtins-%s.a",
+               here, target.os, arch),
+        print ("%s/lib/gcc/%s/*/libgcc.a", here, usual),
+        target.object == em_386
+            ? print ("%s/lib/gcc/x86_64*linux*/*/32/libgcc.a", here)
+            : print ("%s/lib/gcc/%s*linux*/*/libgcc.a", here, target.arch),
     };
 
     path = systemfile ("libclang_rt.builtins.a");
@@ -325,7 +329,7 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
     arg ("--as-needed");
     addsmall ();
 
-    if (target.object != EM_MIPS)
+    if (target.object != em_mips)
         arg ("--hash-style=gnu");
 
     /* Only tools read the table of sections.  */
@@ -401,15 +405,15 @@ coff (const char *texts, const nums_t *libraries)
 
     const char *first = needfile ("crt2.o", false);
 
-    pair ("-m", target.object == EM_X86_64    ? "i386pep"
-                : target.object == EM_AARCH64 ? "arm64pe"
+    pair ("-m", target.object == em_x86_64    ? "i386pep"
+                : target.object == em_aarch64 ? "arm64pe"
                                               : "i386pe");
     addsmall ();
 
     if (options.output == out_dyn)
     {
         arg ("-shared");
-        pair ("-e", target.object == EM_386 ? "_DllMainCRTStartup@12"
+        pair ("-e", target.object == em_386 ? "_DllMainCRTStartup@12"
                                             : "DllMainCRTStartup");
         addfile ("dllcrt2.o", false);
     }
@@ -433,14 +437,18 @@ coff (const char *texts, const nums_t *libraries)
 static void
 macho (const char *texts, const nums_t *libraries)
 {
-    if (!options.root)
+    const char *root = options.root    ? options.root
+                       : target.ishost ? systemroot ()
+                                       : NULL;
+
+    if (!root)
         die ("-r names the folder of the SDK for %s", target.name);
 
-    pair ("-arch", target.object == EM_AARCH64 ? "arm64" : "x86_64");
+    pair ("-arch", target.object == em_aarch64 ? "arm64" : "x86_64");
     pair ("-platform_version", target.os);
     /* The oldest version, and that of the SDK.  */
     pair (target.system, target.system);
-    pair ("-syslibroot", options.root);
+    pair ("-syslibroot", root);
 
     if (options.output == out_dyn)
         arg ("-dylib");
@@ -620,12 +628,12 @@ linkall (const char *path, const nums_t *libraries, const char *texts,
     vecdrop (&args);
 
     /* A program that runs keeps its old file.  */
-    if (good && rename (new, path))
+    if (good && !movefile (new, path))
         die ("cannot write %s: %s", path, strerror (errno));
 
     if (!good)
     {
-        unlink (new);
+        remove (new);
 
         /* LLVM does not see when a file that it kept is damaged.  */
         if (options.lto)

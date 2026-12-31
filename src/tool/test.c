@@ -7,22 +7,14 @@
    program gets the number of the function to run, and how often.  */
 
 #include "tool/tool.h"
-#include <signal.h>
-#include <spawn.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/wait.h>
-#include <unistd.h>
-
-extern char **environ;
 
 /* A test that runs.  */
 struct test
 {
-    pid_t pid;
     uint32_t which;
-    int file; /* What it prints.  */
+    FILE *file; /* What it prints.  */
 };
 
 int
@@ -45,24 +37,14 @@ addrunner (char **args)
     return n;
 }
 
-/* Return whether STATUS is that of a program that called `abort`.  Windows has
-   no signals, so there it is a number.  */
-static bool
-isabort (int status)
-{
-    return WIFSIGNALED (status) ? WTERMSIG (status) == SIGABRT
-                                : target.iswindows && WEXITSTATUS (status) == 3;
-}
-
 /* Start function number I of the program at PATH, which runs N times.  What it
-   prints goes to FILE, unless this is -1.  */
-static pid_t
-start (const char *path, uint32_t i, uint64_t n, int file)
+   prints goes to FILE, unless this is NULL.  */
+static struct child
+start (const char *path, uint32_t i, uint64_t n, FILE *file)
 {
     char which[16], often[24], *args[mostwords + 4];
     int count = addrunner (args);
-    posix_spawn_file_actions_t to;
-    pid_t pid;
+    struct child child;
 
     snprintf (which, sizeof which, "%u", i);
     snprintf (often, sizeof often, "%" PRIu64, n);
@@ -70,23 +52,14 @@ start (const char *path, uint32_t i, uint64_t n, int file)
     args[count++] = which;
     args[count++] = often;
     args[count] = NULL;
-    posix_spawn_file_actions_init (&to);
 
-    if (file >= 0)
-    {
-        posix_spawn_file_actions_adddup2 (&to, file, 1);
-        posix_spawn_file_actions_adddup2 (&to, file, 2);
-    }
+    const char *why = startchild (&child, args, file);
 
-    int bad = posix_spawnp (&pid, args[0], &to, NULL, args, environ);
-
-    posix_spawn_file_actions_destroy (&to);
-
-    if (bad)
-        die ("cannot run %s: %s%s", args[0], strerror (bad),
+    if (why)
+        die ("cannot run %s: %s%s", args[0], why,
              target.ishost ? "" : "; -e names what runs it");
 
-    return pid;
+    return child;
 }
 
 /* Return whether the attribute `test` of D expects a panic.  */
@@ -103,49 +76,44 @@ static void
 showtest (const struct test *t)
 {
     char text[4096];
-    ssize_t n = pread (t->file, text, sizeof text, 0);
+    rewind (t->file);
 
-    if (n > 0)
-        printf ("%.*s", (int)n, text);
+    size_t n = fread (text, 1, sizeof text, t->file);
+
+    printf ("%.*s", (int)n, text);
 }
 
 bool
 runtests (const char *path, const nums_t *tests)
 {
     struct test running[options.jobs];
+    struct child children[options.jobs];
     uint32_t next = 0, count = 0, bad = 0;
     double from = now ();
+    uint32_t most = options.jobs < mostchildren ? options.jobs : mostchildren;
 
     while (next < tests->n || count)
     {
-        while (next < tests->n && count < options.jobs)
+        while (next < tests->n && count < most)
         {
-            struct test *t = running + count++;
+            struct test *t = running + count;
 
             t->which = next++;
-            t->file = memfd_create ("test", MFD_CLOEXEC);
+            t->file = scratch ();
 
-            if (t->file < 0)
-                die ("there is no memory");
+            if (!t->file)
+                die ("there is no temporary file");
 
-            t->pid = start (path, t->which, 1, t->file);
+            children[count++] = start (path, t->which, 1, t->file);
         }
 
-        int status;
-        pid_t pid = waitpid (-1, &status, 0);
-        uint32_t i = 0;
-
-        while (i < count && running[i].pid != pid)
-            i++;
-
-        if (i == count)
-            continue;
+        struct outcome end;
+        uint32_t i = waitfor (children, count, &end);
 
         inst_t f = tests->at[running[i].which];
-        bool stopped = isabort (status);
-        bool good = ispanic (F (f)->decl)
-                        ? stopped
-                        : WIFEXITED (status) && !WEXITSTATUS (status);
+        /* Without signals, `abort` can also end with 3.  */
+        bool stopped = end.isabort || (target.iswindows && end.status == 3);
+        bool good = ispanic (F (f)->decl) ? stopped : !end.status;
 
         if (!good || !options.isquiet)
             printf ("%s %s\n", good ? "ok    " : "FAILED", F (f)->name);
@@ -154,8 +122,9 @@ runtests (const char *path, const nums_t *tests)
             showtest (running + i);
 
         bad += !good;
-        close (running[i].file);
+        fclose (running[i].file);
         running[i] = running[--count];
+        children[i] = children[count];
     }
 
     printf ("%u passed, %u failed in %.0f ms\n", tests->n - bad, bad,
@@ -169,13 +138,13 @@ runtests (const char *path, const nums_t *tests)
 static double
 timeof (const char *path, uint32_t i, uint64_t n)
 {
-    int status;
+    struct outcome end;
     double from = now ();
-    pid_t pid = start (path, i, n, -1);
+    struct child child = start (path, i, n, NULL);
 
-    waitpid (pid, &status, 0);
+    waitfor (&child, 1, &end);
 
-    return WIFEXITED (status) && !WEXITSTATUS (status) ? now () - from : -1;
+    return !end.status ? now () - from : -1;
 }
 
 /* What a bench runs at least, in milliseconds, and how often it is measured. */

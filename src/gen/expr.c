@@ -174,6 +174,143 @@ named (node_t n, type_t want)
     return apply (n, 0, false, false, want, x->pos);
 }
 
+/* A number of any size: its words of 32 bits, the lowest one first.  */
+typedef vec (uint32_t) big_t;
+
+/* Multiply B by M, and add A.  */
+static void
+times (big_t *b, uint32_t m, uint32_t a)
+{
+    uint64_t carry = a;
+
+    for (uint32_t i = 0; i < b->n; i++)
+    {
+        carry += (uint64_t)b->at[i] * m;
+        b->at[i] = (uint32_t)carry;
+        carry >>= 32;
+    }
+
+    if (carry)
+        push (b, carry);
+}
+
+/* Return how many bits B has.  */
+static int
+bitsin (const big_t *b)
+{
+    return b->n ? b->n * 32 - __builtin_clz (b->at[b->n - 1]) : 0;
+}
+
+/* Return bit I of B.  */
+static uint32_t
+bitof (const big_t *b, int i)
+{
+    return i < 0 ? 0 : b->at[i / 32] >> i % 32 & 1;
+}
+
+/* Return the decimal TEXT as the bits of a float of x86 with 80 bits, or of one
+   with 128, rounded to even.  Not every system has a function for this.  */
+static uwide_t
+widefloat (const char *text, bool isquad)
+{
+    int digits = isquad ? 113 : 64, exponent = 0, shift = 0;
+    big_t b = { 0 };
+    bool isbehind = false, islost = false;
+
+    for (; *text && (*text | 32) != 'e'; text++)
+        if (*text == '.')
+            isbehind = true;
+        else
+        {
+            times (&b, 10, *text - '0');
+            exponent -= isbehind;
+        }
+
+    if (*text)
+    {
+        long n = strtol (text + 1, NULL, 10);
+
+        /* Far more than what gives infinity, or zero.  */
+        exponent += n > 100000 ? 100000 : n < -100000 ? -100000 : n;
+    }
+
+    if (!b.n || exponent + (int)b.n * 10 < -5000)
+        return 0;
+
+    uwide_t infinite = (uwide_t)0x7fff << (isquad ? 112 : 64)
+                       | (isquad ? 0 : (uwide_t)1 << 63);
+
+    if (exponent > 5000)
+        return infinite;
+
+    for (int i = 0; i < exponent; i++)
+        times (&b, 10, 0);
+
+    /* Divide by ten as often as needed, with room for all bits and more.  */
+    if (exponent < 0)
+    {
+        big_t high = { 0 };
+
+        shift = (digits + 34 - exponent * 4) / 32 * 32;
+
+        for (int i = 0; i < shift / 32; i++)
+            push (&high, 0);
+
+        for (uint32_t i = 0; i < b.n; i++)
+            push (&high, b.at[i]);
+
+        b = high;
+
+        for (int i = 0; i < -exponent; i++)
+        {
+            uint64_t left = 0;
+
+            for (uint32_t k = b.n; k--;)
+            {
+                left = left << 32 | b.at[k];
+                b.at[k] = left / 10;
+                left %= 10;
+            }
+
+            islost |= left != 0;
+
+            while (b.n && !b.at[b.n - 1])
+                b.n--;
+        }
+    }
+
+    /* The first bit is 2 to the power of TOP.  Small numbers have fewer.  */
+    int top = bitsin (&b) - 1 - shift;
+    int power = top < -16382 ? -16382 : top;
+    int last = power - digits + 1 + shift;
+    uwide_t m = 0;
+
+    for (int i = digits - 1; i >= 0; i--)
+        m = m << 1 | (last + i < bitsin (&b) ? bitof (&b, last + i) : 0);
+
+    for (int i = 0; i < last - 1 && !islost; i++)
+        islost = i < bitsin (&b) && bitof (&b, i);
+
+    bool ishalf = last > 0 && last - 1 < bitsin (&b) && bitof (&b, last - 1);
+
+    if (ishalf && (islost || m & 1))
+        m++;
+
+    uwide_t one = (uwide_t)1 << (digits - 1);
+
+    if (m >> digits)
+        m >>= 1, power++;
+
+    vecdrop (&b);
+
+    if (power > 16383)
+        return infinite;
+
+    uwide_t biased = m & one ? power + 16383 : 0;
+
+    return isquad ? biased << 112 | (m & (one - 1)) : biased << 64 | m;
+}
+
 /* Return the text of a float as the bits of the type T.  */
 static uwide_t
 floatbits (const char *text, type_t t)
@@ -185,8 +322,6 @@ floatbits (const char *text, type_t t)
         _Float16 f16;
         float f32;
         double f64;
-        long double f80;
-        _Float128 f128;
     } v;
 
     switch (t)
@@ -201,11 +336,9 @@ floatbits (const char *text, type_t t)
         v.f64 = strtod (text, NULL);
         break;
     case ty_f80:
-        v.f80 = strtold (text, NULL);
-        break;
+        return widefloat (text, false);
     case ty_f128:
-        v.f128 = strtof128 (text, NULL);
-        break;
+        return widefloat (text, true);
     }
 
     memcpy (&bits, &v, T (t)->bits / 8);

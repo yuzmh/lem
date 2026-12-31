@@ -1,4 +1,4 @@
-/* err.c - Errors, and the time.
+/* err.c - Errors.
 
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
@@ -7,7 +7,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 /* Errors.  */
 
@@ -118,7 +117,7 @@ leave (void)
     if (!traps)
         exit (1);
 
-    _longjmp (traps->buffer, 1);
+    longjump (traps->buffer);
 }
 
 void
@@ -156,14 +155,4 @@ die (const char *format, ...)
     va_end (args);
     fputc ('\n', stderr);
     exit (1);
-}
-
-double
-now (void)
-{
-    struct timespec t;
-
-    clock_gettime (CLOCK_MONOTONIC, &t);
-
-    return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
 }

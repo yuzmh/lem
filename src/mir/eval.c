@@ -191,7 +191,7 @@ convert (const struct frame *f, const stmt_t *s, void *to)
     type_t from = baseof (opndtype (f->m, s->a));
     type_t t = baseof (f->m->places.at[s->dst].type);
     const typeinfo_t *a = T (from), *b = T (t);
-    _Float128 v = 0;
+    f128_t v = 0;
 
     if (s->op)
     {
@@ -227,11 +227,11 @@ convert (const struct frame *f, const stmt_t *s, void *to)
     {
         /* What does not fit becomes the next number that does.  */
         wide_t low = typemin (t), high = typemax (t);
-        uwide_t x = v != v                 ? 0
-                    : v <= (_Float128)low  ? (uwide_t)low
-                    : v >= (_Float128)high ? (uwide_t)high
-                    : v < 0                ? (uwide_t)(wide_t)v
-                                           : (uwide_t)v;
+        uwide_t x = v != v              ? 0
+                    : v <= (f128_t)low  ? (uwide_t)low
+                    : v >= (f128_t)high ? (uwide_t)high
+                    : v < 0             ? (uwide_t)(wide_t)v
+                                        : (uwide_t)v;
 
         memcpy (to, &x, layout (t)->size);
 

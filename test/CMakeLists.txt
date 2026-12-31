@@ -8,6 +8,8 @@ function(lem_test name kind file)
   add_test(NAME ${name}
            COMMAND ${CMAKE_COMMAND} -DLEM=$<TARGET_FILE:lem> -DKIND=${kind}
                    "-DFILE=${file}"
+                   "-DEMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}"
+                   "-DPYTHON=${Python_EXECUTABLE}"
                    "-DAUDIT=${PROJECT_SOURCE_DIR}/proof/.lake/build/bin/audit"
                    "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/work/${name}"
                    -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -16,6 +18,24 @@ endfunction()
 
 file(GLOB RUN CONFIGURE_DEPENDS run/*.em)
 file(GLOB BAD CONFIGURE_DEPENDS bad/*.em)
+
+# Without what makes machine code, the errors are left, and what runs in the
+# compiler.  `attr` asks LLVM for features, and `when` needs `lem test`.
+if(NOT LEM_EMIT)
+  list(FILTER RUN EXCLUDE REGEX "/(attr|when)\\.em$")
+
+  foreach(file ${RUN})
+    cmake_path(GET file STEM name)
+    lem_test(check.${name} check "${file}")
+  endforeach()
+
+  foreach(file ${BAD})
+    cmake_path(GET file STEM name)
+    lem_test(bad.${name} bad "${file}")
+  endforeach()
+
+  return()
+endif()
 
 foreach(file ${RUN})
   cmake_path(GET file STEM name)
