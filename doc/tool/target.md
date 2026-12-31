@@ -134,8 +134,8 @@ run = qemu-aarch64
 
 ## In the source
 
-[`#[when(...)]`](../lang/attr.md#when) chooses code by `os`, `arch`, `abi`, `word`, `unix`, `libc`,
-`little`, `big` and `has(feature)`:
+[`#[when(...)]`](../lang/attr.md#when) chooses code by `os`, `arch`, `abi`, `word`, `unix`, `apple`,
+`libc`, `little`, `big` and `has(feature)`:
 
 ```rust
 #[when(word == "64")]

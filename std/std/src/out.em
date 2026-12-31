@@ -1,93 +1,83 @@
 // The terminal, on a target with a library for C.
 
-use core::{fmt::Write, mem::unset, ptr};
+use core::{fmt::Write, ptr};
 
-#[when(os != "windows")]
 extern "C" {
-    #[name("write")]
-    fn system_write(file: i32, from: *const u8, size: usize) -> isize;
+    fn fflush(file: *mut u8) -> i32;
 }
 
-// Windows counts in 32 bits.
-#[when(os == "windows")]
+// Each system has its own names for the output and that for errors.
+#[when(!(os == "netbsd" || os == "openbsd" || os == "solaris" || os == "aix"))]
 extern "C" {
-    #[name("write")]
-    fn system_write(file: i32, from: *const u8, size: u32) -> i32;
-}
+    fn fwrite(from: *const u8, size: usize, n: usize, file: *mut u8) -> usize;
 
-#[when(os != "windows")]
-fn write_some(file: i32, text: &[u8]) -> isize {
-    #[unsafe(ffi)]
-    system_write(file, text as *const u8, text.len())
+    #[when(os == "windows")]
+    fn __acrt_iob_func(file: u32) -> *mut u8;
+
+    #[when(apple || os == "freebsd" || os == "dragonfly")]
+    #[name("__stdoutp")]
+    static stdout: *mut u8;
+
+    #[when(apple || os == "freebsd" || os == "dragonfly")]
+    #[name("__stderrp")]
+    static stderr: *mut u8;
+
+    #[when(!(apple || os == "windows" || os == "freebsd" || os == "dragonfly"))]
+    static stdout: *mut u8;
+
+    #[when(!(apple || os == "windows" || os == "freebsd" || os == "dragonfly"))]
+    static stderr: *mut u8;
 }
 
 #[when(os == "windows")]
-fn write_some(file: i32, text: &[u8]) -> isize {
-    let size = if text.len() > 0x40000000 {
-        0x40000000u32
-    } else {
-        text.len() as u32
-    };
-
+fn send(file: u32, text: &[u8]) {
     #[unsafe(ffi)]
-    system_write(file, text as *const u8, size) as isize
+    fwrite(text as *const u8, 1, text.len(), __acrt_iob_func(file));
 }
 
-// Sends all bytes, or as many as the system takes.
-pub fn send(file: i32, text: &[u8]) {
-    let mut at = 0usize;
-
-    while at < text.len() {
-        let done = write_some(file, &text[at..]);
-
-        if done <= 0 {
-            break;
-        }
-
-        at = at +% done as usize;
-    }
+#[when(!(os == "windows" || os == "netbsd" || os == "openbsd" || os == "solaris" || os == "aix"))]
+#[inline]
+fn send(file: u32, text: &[u8]) {
+    #[unsafe(ffi)]
+    fwrite(text as *const u8, 1, text.len(), if file == 1 { stdout } else { stderr });
 }
 
-// A file of the system, which gets texts in pieces of up to 256 bytes. `flush` sends what is
-// left.
-#[inv(self.n <= 256)]
+// These only have macros of C for them.
+#[when(os == "netbsd" || os == "openbsd" || os == "solaris" || os == "aix")]
+extern "C" {
+    fn write(file: u32, from: *const u8, size: usize) -> isize;
+}
+
+#[when(os == "netbsd" || os == "openbsd" || os == "solaris" || os == "aix")]
+fn send(file: u32, text: &[u8]) {
+    #[unsafe(ffi)]
+    write(file, text as *const u8, text.len());
+}
+
+// A file of C: 1 is the output, which sends a line at a time to a terminal and larger parts
+// elsewhere, and 2 is that for errors, which sends all at once.
 pub struct Output {
-    file: i32,
-    n: usize,
-    all: [u8; 256],
+    file: u32,
 }
 
 impl Output {
     #[inline]
-    pub fn new(file: i32) -> Output {
-        Output {
-            file,
-            n: 0,
-            all: #[unsafe(mem)] unset::<[u8; 256]>(),
-        }
-    }
-
-    pub fn flush(&mut self) {
-        send(self.file, &self.all[..self.n]);
-        self.n = 0;
+    pub fn new(file: u32) -> Output {
+        Output { file }
     }
 }
 
 impl Write for Output {
+    #[inline]
     fn write(&mut self, text: &[u8]) {
-        if text.len() > 256 - self.n {
-            self.flush();
-
-            if text.len() > 256 {
-                send(self.file, text);
-                return;
-            }
-        }
-
-        #[unsafe(mem)]
-        ptr::copy(text as *const u8, (&mut self.all as *mut u8).at(self.n), text.len());
-        self.n += text.len();
+        send(self.file, text);
     }
+}
+
+// Sends what the library for C still keeps, such as a question without an end of the line.
+pub fn flush() {
+    #[unsafe(ffi)]
+    fflush(ptr::null_mut::<u8>());
 }
 
 // Returns the code that writes the text `x` to `to`, if there is one.
@@ -96,11 +86,10 @@ const fn put(x: Expr) -> Expr {
 }
 
 // Returns the code that writes all of `all` and then `end` to `file`. Texts that follow one
-// another become one, and one alone needs no `Output`.
+// another become one.
 const fn written(file: Expr, end: Expr, all: &[Expr]) -> Expr {
     let mut body = quote { () };
     let mut said = text("");
-    let mut isplain = true;
 
     for i in 0..all.len() {
         let x = all[i];
@@ -110,7 +99,6 @@ const fn written(file: Expr, end: Expr, all: &[Expr]) -> Expr {
         } else {
             let before = put(said);
 
-            isplain = false;
             body = quote {
                 {
                     $body;
@@ -122,21 +110,14 @@ const fn written(file: Expr, end: Expr, all: &[Expr]) -> Expr {
         }
     }
 
-    said = text(said.text(), end.text());
-
-    if isplain {
-        return quote { send($file, $said.bytes()) };
-    }
-
-    let last = put(said);
+    let last = put(text(said.text(), end.text()));
 
     quote {
         {
-            let mut to = Output::new($file);
+            let mut to = $file;
 
             $body;
             $last;
-            to.flush();
         }
     }
 }
@@ -144,17 +125,17 @@ const fn written(file: Expr, end: Expr, all: &[Expr]) -> Expr {
 // Write all arguments, one behind the other: to the output, or to that for errors, and with an
 // end of the line or without.
 pub macro print(all: [Expr]) -> Expr {
-    written(quote { 1 }, quote { "" }, all)
+    written(quote { Output::new(1) }, quote { "" }, all)
 }
 
 pub macro println(all: [Expr]) -> Expr {
-    written(quote { 1 }, quote { "\n" }, all)
+    written(quote { Output::new(1) }, quote { "\n" }, all)
 }
 
 pub macro eprint(all: [Expr]) -> Expr {
-    written(quote { 2 }, quote { "" }, all)
+    written(quote { Output::new(2) }, quote { "" }, all)
 }
 
 pub macro eprintln(all: [Expr]) -> Expr {
-    written(quote { 2 }, quote { "\n" }, all)
+    written(quote { Output::new(2) }, quote { "\n" }, all)
 }

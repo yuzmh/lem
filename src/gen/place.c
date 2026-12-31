@@ -431,7 +431,7 @@ place (node_t n)
         decl_t d = pathof (n, &g->env, &rest, NULL);
 
         if (d && !rest && D (d)->kind == n_static)
-            return deref (placeof (keep (staticof (d), x->pos)));
+            return staticplace (d, x->pos);
 
         break;
     }

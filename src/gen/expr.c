@@ -54,17 +54,29 @@ constant (uint32_t b, type_t t)
     return (val_t){ addconst (M, c), t };
 }
 
-val_t
+/* Return the address of the static D.  */
+static val_t
 staticof (decl_t d)
 {
     valueof (d);
 
-    type_t t = typeref (D (d)->type, false);
+    /* Another language can change its own at any time.  */
+    type_t t = D (d)->isextern ? typeptr (D (d)->type, true)
+                               : typeref (D (d)->type, false);
     constant_t c = { .type = t, .kind = c_static, .a = d };
 
     M->haslinks |= layout (D (d)->type)->haslink;
 
     return (val_t){ addconst (M, c), t };
+}
+
+uint32_t
+staticplace (decl_t d, uint32_t pos)
+{
+    if (D (d)->isextern)
+        needsunsafe (d, "using", pos);
+
+    return deref (placeof (keep (staticof (d), pos)));
 }
 
 /* Return the argument in <> that the name N stands for, or NULL.  */
@@ -114,7 +126,7 @@ named (node_t n, type_t want)
     }
 
     if (!rest && d && D (d)->kind == n_static)
-        return loadfrom (deref (placeof (keep (staticof (d), x->pos))), x->pos);
+        return loadfrom (staticplace (d, x->pos), x->pos);
 
     return apply (n, 0, false, false, want, x->pos);
 }

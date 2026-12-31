@@ -190,8 +190,15 @@ staticof (emitter_t &e, decl_t d)
                                  : mangled ('s', declpath (d));
     const blob_t *x = blobs.at + decls.at[d].blob;
 
+    if (decls.at[d].isextern && !own)
+        name = textof (decls.at[d].name);
+
     if (GlobalVariable *known = e.m.getGlobalVariable (name))
         return known;
+
+    if (decls.at[d].isextern)
+        return new GlobalVariable (e.m, typeof_ (e, decls.at[d].type), false,
+                                   GlobalValue::ExternalLinkage, nullptr, name);
 
     Constant *data
         = dataof (e, decls.at[d].type, static_cast<const char *> (x->at));

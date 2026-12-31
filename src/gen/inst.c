@@ -361,6 +361,14 @@ valueof (decl_t d)
 
     const typeinfo_t *t = layout (i->type), *b = T (baseof (i->type));
 
+    if (i->isextern)
+    {
+        i->state = 2;
+        untrap (&trap);
+
+        return 0;
+    }
+
     if (t->isdrop || b->kind == t_ptr || b->kind == t_tree)
         fail (x->pos, "a `%s` cannot be a constant", typetext (i->type));
 

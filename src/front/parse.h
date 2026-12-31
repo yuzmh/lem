@@ -91,9 +91,9 @@ node_t readliteral (void);
 
 node_t readpattern (void);
 
-/* Return an item, or 0 if its `when` does not hold.  With ISINNER, there only
-   are functions.  */
-node_t readitem (bool isinner);
+/* Return the next item, or 0 if an attribute leaves it out.  If ONLY is not 0,
+   it has to be a function or begin with the token ONLY.  */
+node_t readitem (uint8_t only);
 
 /* The same without `|`.  */
 node_t onepattern (void);

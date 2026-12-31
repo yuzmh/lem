@@ -417,7 +417,7 @@ readquote (void)
         {
             while (p.now.kind != k_finish)
             {
-                n = kind == q_items ? readitem (false) : readarm ();
+                n = kind == q_items ? readitem (0) : readarm ();
 
                 if (n)
                     push (&p.stack, n);

@@ -512,7 +512,7 @@ members (bool isnamed)
 
 /* Return items up to `}`.  */
 static list_t
-items (bool isinner)
+items (uint8_t only)
 {
     uint32_t start = p.stack.n;
 
@@ -520,7 +520,7 @@ items (bool isinner)
 
     while (p.now.kind != k_finish)
     {
-        node_t n = readitem (isinner);
+        node_t n = readitem (only);
 
         if (n)
             push (&p.stack, n);
@@ -585,7 +585,7 @@ import (node_t before, bool ispub, list_t attrs)
 }
 
 node_t
-readitem (bool isinner)
+readitem (uint8_t only)
 {
     list_t attrs = readattrs (false);
     bool isoff = p.isoff, ispub = accept (k_pub), isconst = false;
@@ -593,7 +593,7 @@ readitem (bool isinner)
     uint8_t kind = p.now.kind;
     node_t n = 0;
 
-    if (kind == k_dollar || (kind == k_name && !isinner))
+    if (kind == k_dollar || (kind == k_name && !only))
     {
         /* What a macro makes, or what a quotation inserts.  */
         if (countof (attrs) || ispub)
@@ -627,7 +627,7 @@ readitem (bool isinner)
         kind = k_fn;
     }
 
-    if (isinner && kind != k_fn)
+    if (only && kind != k_fn && kind != only)
         missing ("`fn`");
 
     if (kind >= k_as && kind <= k_yield)
@@ -708,7 +708,7 @@ readitem (bool isinner)
             t = readtype ();
         }
 
-        n = addnode (n_impl, 0, pos, t, trait, items (true), 0);
+        n = addnode (n_impl, 0, pos, t, trait, items (k_fn), 0);
         break;
     }
 
@@ -716,7 +716,7 @@ readitem (bool isinner)
     {
         sym_t s = readname ("the name of a trait");
 
-        n = addnode (n_trait, 0, pos, s, 0, items (true), 0);
+        n = addnode (n_trait, 0, pos, s, 0, items (k_fn), 0);
         break;
     }
 
@@ -743,9 +743,14 @@ readitem (bool isinner)
 
         node_t t = readtype ();
 
-        expect (k_set, "`=`");
+        /* One of another language has its value there.  */
+        bool isbare = kind == only && p.now.kind == k_semi;
+
+        if (!isbare)
+            expect (k_set, "`=`");
+
         n = addnode (kind == k_const ? n_const : n_static, 0, pos, s, t,
-                     readexpr (), 0);
+                     isbare ? 0 : readexpr (), 0);
         expect (k_semi, "`;`");
         break;
     }
@@ -759,7 +764,7 @@ readitem (bool isinner)
     {
         sym_t s = readname ("the name of a module");
 
-        n = addnode (n_mod, 0, pos, s, items (false), 0, 0);
+        n = addnode (n_mod, 0, pos, s, items (0), 0, 0);
         break;
     }
 
@@ -768,7 +773,7 @@ readitem (bool isinner)
             fail (p.now.pos, "the only other language is \"C\"");
 
         expect (k_text, "`\"C\"`");
-        n = addnode (n_extern, 0, pos, items (true), 0, 0, 0);
+        n = addnode (n_extern, 0, pos, items (k_static), 0, 0, 0);
         break;
 
     default:
@@ -799,7 +804,7 @@ parse (uint32_t f, list_t *attrs)
 
     while (p.now.kind != k_end)
     {
-        node_t n = readitem (false);
+        node_t n = readitem (0);
 
         if (n)
             push (&p.stack, n);

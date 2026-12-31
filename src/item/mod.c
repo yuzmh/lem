@@ -748,9 +748,16 @@ additem (decl_t mod, node_t n)
         {
             decl_t d = adddecl (mod, f, N (f)->a);
 
-            if (N (f)->b || itemof (N (f)->d, 1))
-                fail (N (f)->pos, "a function of another language has "
-                                  "neither <> nor a body");
+            bool isstatic = N (f)->kind == n_static;
+
+            
+
+            if (isstatic ? N (f)->c : N (f)->b || itemof (N (f)->d, 1))
+                fail (N (f)->pos, isstatic
+                                      ? "a static of another language has its "
+                                        "value there"
+                                      : "a function of another language has "
+                                        "neither <> nor a body");
 
             checkattrs (N (f)->attrs, f);
             D (d)->isextern = true;

@@ -25,7 +25,9 @@ fn main() {
 }
 ```
 
-A line is one call of the system, so what was printed stays when the program ends with a panic.
+The library for C sends a line at a time to a terminal, and larger parts to a file. A panic sends
+what is left, and so does `std::flush()`, which a question without an end of the line needs. The
+output for errors gets all at once.
 
 ## Floats
 

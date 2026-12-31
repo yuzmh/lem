@@ -102,6 +102,10 @@ load_ (const struct frame *f, opnd_t o, void *to)
         memcpy (to, blobs.at[c->a].at, blobs.at[c->a].size);
     else
     {
+        if (c->kind == c_static && D (c->a)->isextern)
+            fail (running.pos, "`%s` has no value while compiling",
+                  declpath (c->a));
+
         const void *at
             = c->kind == c_text
                   ? (const void *)textof (c->a)

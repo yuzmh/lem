@@ -19,7 +19,7 @@ This will be version 0.2.0.
 - The [cask `core`](doc/lang/core.md), which is always there, with texts, numbers and slices.
   Attributes tell the compiler what its items are for, so it can be replaced.
 - The [cask `std`](doc/lang/std.md), for targets with a library for C: the terminal, floats as
-  texts, sorting, and texts in parts.
+  texts, sorting, and texts in parts. `core` is only what the language needs.
 - The [cask `alloc`](doc/lang/alloc.md), with `Vec`, `String`, `Box`, `Rc` and `Arena`. It uses
   `malloc`, or a `Heap` without a system, and a program can replace either.
 - Constants that cannot be copied can fill an array: `[ZERO; 4]`.
@@ -27,7 +27,7 @@ This will be version 0.2.0.
 - `%` of floats needs no library for C. A function with `#[rem]` in `core` does it.
 - `panic!("why")` and `assert!(x, "why")`, and a function with `#[panic]` that says what a failed
   check does.
-- The cask `std`, which has what needs a system. `core` is only what the language needs.
+- Variables of C, with `static` in `extern "C"`.
 - A total of a loop over a slice or a range has no check if it cannot get too large.
 - The documentation is made for Read the Docs, with colors for LEM.
 - [Workspaces](doc/tool/cask.md#workspaces): several casks with one cache, one `cask.lock` and

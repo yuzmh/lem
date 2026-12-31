@@ -39,6 +39,7 @@ settingof (const char *name)
         { "bench", yes (options.run == run_bench) },
         { "debug", yes (options.isdebug) },
         { "unix", yes (target.isunix) },
+        { "apple", yes (target.format == f_macho) },
         { "libc", yes (target.haslibc) },
         { "root", yes (target.hasroot) },
         { target.isbig ? "big" : "little", "true" },

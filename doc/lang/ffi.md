@@ -32,6 +32,23 @@ fn calls() {
 - It also believes promises such as [`#[pure]`](effect.md#functions-of-c) on it.
 - `#[name("x")]` calls it `x` for the linker, and something else in LEM.
 
+A `static` there is a variable of C, without a value. C can change it at any time, so each use needs
+`#[unsafe(ffi)]`, and reads it again:
+
+```rust
+extern "C" {
+    static environ: *const *const u8;
+}
+
+#[test]
+fn has_environment() {
+    let all = #[unsafe(ffi)]
+    environ;
+
+    assert!(all as usize != 0);
+}
+```
+
 "C" is the only language here. Others, such as Rust, C++ or Zig, can declare functions in this way,
 too.
 

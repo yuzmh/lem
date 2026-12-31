@@ -85,3 +85,21 @@ mod trait_unsafe_call {
         m(&Z {});
     }
 }
+
+mod variables {
+    extern "C" {
+        static environ: *const u8;
+        static optind: i32 = 1; //! a static of another language has its value there
+    }
+
+    fn use_it() -> *const u8 {
+        environ //! using `environ` needs `#[unsafe(ffi)]`
+    }
+
+    const AT: i32 = #[unsafe(ffi)]
+    opterr; //! has no value while compiling
+
+    extern "C" {
+        static opterr: i32;
+    }
+}

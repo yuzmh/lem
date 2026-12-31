@@ -194,7 +194,9 @@ keyopnd (mir_t *m, opnd_t *o, void *data)
                     keytext (x->k, text);
             }
 
-            keybytes (x->k, T (c->type)->of, blobs.at[valueof (c->a)].at);
+            if (!D (c->a)->isextern)
+                keybytes (x->k, T (c->type)->of, blobs.at[valueof (c->a)].at);
+
             break;
         }
 

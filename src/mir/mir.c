@@ -240,7 +240,7 @@ calleesof (mir_t *m, opnd_t *o, void *data)
         tablecallees (c->a, list);
     else if (c->kind == c_blob)
         calleesin (c->type, blobs.at[c->a].at, list);
-    else if (c->kind == c_static || c->kind == c_at)
+    else if (c->kind == c_at || (c->kind == c_static && !D (c->a)->isextern))
         calleesin (T (c->type)->of,
                    blobs.at[c->kind == c_at ? c->a : valueof (c->a)].at, list);
 }
