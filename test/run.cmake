@@ -34,6 +34,7 @@ file(MAKE_DIRECTORY "${WORK}")
 # with <status>, and what it writes is in `out`.
 function(lem folder status)
   execute_process(COMMAND "${LEM}" ${ARGN} WORKING_DIRECTORY "${WORK}/${folder}"
+                  INPUT_FILE /dev/null
                   RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE out
                   TIMEOUT 100)
 

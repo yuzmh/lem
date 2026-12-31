@@ -282,3 +282,14 @@ fn floats_that_are_none() {
         same!(x.parse::<f64>(), None);
     }
 }
+
+#[test]
+fn fixed_digits() {
+    let mut to = Buf::<500>::new();
+
+    write!(&mut to, std::fixed(2.0 / 3.0, 2), " ", std::fixed(-1.5f32, 0), " ", std::fixed(1e21, 1));
+    same!(to.text(), "0.67 -2 1000000000000000000000.0");
+    to.clear();
+    write!(&mut to, std::fixed(f64::MAX, 60));
+    same!(to.text().len(), 370);
+}

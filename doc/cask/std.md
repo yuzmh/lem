@@ -5,13 +5,15 @@ On this page: printing, floats as texts, and lines.
 `std` is what a program also has on a system with a library for C, without a `use` or a line in
 `cask.lem`. It adds functions to the types of [`core`](core.md).
 
-| Names                               | What they do                               |
-| ----------------------------------- | ------------------------------------------ |
-| `print! println! eprint! eprintln!` | write to the output, or to that for errors |
-| `same! differ! dbg!`                | [tests and looking](../tool/test.md)       |
-| `x.expect("why")`                   | the value of an `Option` or `Result`       |
-| `text.lines()`                      | the lines of a text                        |
-| `std::flush()`                      | sends what was printed                     |
+| Names                                             | What they do                                      |
+| ------------------------------------------------- | ------------------------------------------------- |
+| `print! println! eprint! eprintln!`               | write to the output, or to that for errors        |
+| `same! differ! dbg!`                              | [tests and looking](../tool/test.md)              |
+| `std::fixed(x, 2)`                                | [a float with 2 digits](#floats) behind the point |
+| `x.expect("why")`                                 | the value of an `Option` or `Result`              |
+| `text.lines()`                                    | the lines of a text                               |
+| `std::file`, `env`, `proc`, `time`, `rand`, `net` | [files and the system](sys.md)                    |
+| `std::flush()`                                    | sends what was printed                            |
 
 ## Printing
 
@@ -54,6 +56,14 @@ fn floats() {
 }
 ```
 
+For a fixed number of digits, print `std::fixed(x, n)`:
+
+```rust
+fn main() {
+    println!(std::fixed(2.0 / 3.0, 2)); // 0.67
+}
+```
+
 ## Lines
 
 `lines` is a generator of the lines of a text, without their ends:
@@ -87,4 +97,4 @@ Without a value, it writes the text and ends the program. For a `Result`, it als
 On bare metal there is no `std`: no terminal, floats are neither written nor read, and there is no
 `lines`. Write into a [`Write`](text.md#writing) of your own with `write!`.
 
-Next: [Vec](vec.md).
+Next: [Files and the system](sys.md).

@@ -122,6 +122,28 @@ impl Debug for float {
     }
 }
 
+pub struct Fixed {
+    value: f64,
+    digits: i32,
+}
+
+// The float with so many digits behind the point: `fixed(2.0 / 3.0, 2)` is `0.67`.
+#[pre(digits <= 60)]
+pub fn fixed<T>(x: T, digits: u32) -> Fixed {
+    Fixed { value: x as f64, digits: digits as i32 }
+}
+
+impl Debug for Fixed {
+    fn debug<W: Write>(&self, to: &mut W) {
+        // The largest number has 309 digits before the point.
+        let mut all = [0u8; 384];
+        let n = #[unsafe(ffi)]
+        snprintf(&mut all as *mut u8, 384, "%.*f\0" as *const u8, self.digits, self.value);
+
+        to.write(#[unsafe(mem)] __text(&all[..n as usize]));
+    }
+}
+
 // Longest text for C: no digit after the 768th changes which float is the closest one.
 const LONG: usize = 800;
 
