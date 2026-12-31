@@ -584,6 +584,22 @@ makecask (void)
         joinwork (findwork ()->work, path);
 }
 
+/* Remove what no program and no line of cask.lock needs.  */
+static void
+makesmall (void)
+{
+    if (!access (hidden, F_OK))
+    {
+        cacheopen (hidden);
+        openlock ();
+        cacheprune ();
+        prunecasks ();
+    }
+
+    printf ("removed %" PRIu64 " file%s, %" PRIu64 " KB\n", nremoved,
+            nremoved == 1 ? "" : "s", (removed + 1023) / 1024);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -613,8 +629,11 @@ main (int argc, char **argv)
 
     const cask_t *here = args.file ? NULL : findwork ();
 
+    if (args.command == c_prune)
+        return makesmall (), 0;
+
     if (args.command == c_clean)
-        return !removefolder (outside) | !removefolder (hidden);
+        return !removeall (outside) | !removeall (hidden);
 
     if (!args.file && !here)
         die ("there is no cask.lem; `lem new .` makes one");

@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <ftw.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -54,20 +55,56 @@ makefolder (const char *path)
         }
 }
 
+uint64_t nremoved, removed;
+
 /* Remove one file or an empty folder.  */
 static int
 removeone (const char *path, const struct stat *info, int kind, struct FTW *f)
 {
-    (void)info, (void)kind, (void)f;
+    (void)f;
 
-    return remove (path);
+    if (remove (path))
+        return -1;
+
+    if (kind != FTW_DP)
+    {
+        nremoved++;
+        removed += info->st_size;
+    }
+
+    return 0;
 }
 
 bool
-removefolder (const char *path)
+removeall (const char *path)
 {
     return !nftw (path, removeone, 32, FTW_DEPTH | FTW_PHYS | FTW_MOUNT)
            || errno == ENOENT;
+}
+
+/* Return a key for the name at the end of PATH.  */
+static uint64_t
+nameof_ (const char *path)
+{
+    const char *slash = strrchr (path, '/'), *name = slash ? slash + 1 : path;
+
+    return hashof (name, strlen (name), 0);
+}
+
+void
+removeothers (const char *folder, const map_t *kept)
+{
+    DIR *d = opendir (folder);
+
+    for (struct dirent *x; d && (x = readdir (d));)
+        if (strcmp (x->d_name, ".") && strcmp (x->d_name, "..")
+            && !mapget (kept, nameof_ (x->d_name))
+            && !removeall (print ("%s/%s", folder, x->d_name)))
+            die ("cannot remove %s/%s: %s", folder, x->d_name,
+                 strerror (errno));
+
+    if (d)
+        closedir (d);
 }
 
 void
@@ -142,6 +179,57 @@ cacheclean (void)
         if (folder)
             closedir (folder);
     }
+}
+
+char *
+statepath (const char *path, bool isread)
+{
+    return print ("%s/%016" PRIx64 "%s", statedir,
+                  hashof (path, strlen (path), 0), isread ? ".files" : "");
+}
+
+void
+cacheprune (void)
+{
+    map_t kept = { 0 };
+    DIR *d = opendir (statedir);
+
+    *mapat (&kept, nameof_ ("clean")) = 1;
+
+    /* The key of a program, its path, and those of its objects.  */
+    for (struct dirent *x; d && (x = readdir (d));)
+    {
+        size_t size;
+        char *text
+            = strchr (x->d_name, '.')
+                  ? NULL
+                  : readall (print ("%s/%s", statedir, x->d_name), &size);
+        if (!text)
+            continue;
+
+        char *path = text + sizeof (lemkey_t);
+
+        if (size > sizeof (lemkey_t) && !access (path, F_OK))
+        {
+            *mapat (&kept, nameof_ (statepath (path, false))) = 1;
+            *mapat (&kept, nameof_ (statepath (path, true))) = 1;
+
+            for (char *at = path; at < text + size; at += strlen (at) + 1)
+                *mapat (&kept, nameof_ (at)) = 1;
+        }
+
+        free (text);
+    }
+
+    if (d)
+        closedir (d);
+
+    removeothers (statedir, &kept);
+    removeothers (print ("%s/obj", cachedir), &kept);
+
+    /* Only the linker knows what these are for, and makes them again.  */
+    removeall (print ("%s/lto", cachedir));
+    mapdrop (&kept);
 }
 
 const char *

@@ -41,6 +41,17 @@ endif()
 lem(app 0 update)
 lem(app 2 run)
 
+# Only the new commit is needed.
+lem(app 0 prune)
+file(GLOB casks "${WORK}/app/.lem/cask/*")
+list(LENGTH casks count)
+
+if(NOT count EQUAL 1)
+  message(FATAL_ERROR "`lem prune` left ${casks}")
+endif()
+
+lem(app 2 run)
+
 depend(v1)
 lem(app 1 run)
 lem(app 0 update -l)

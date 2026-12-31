@@ -25,6 +25,7 @@ static const struct command
     [c_run] = { "run", "[FILE] [-- ARGUMENTS]", "build and run it" },
     [c_check] = { "check", "[FILE]", "only look for errors" },
     [c_test] = { "test", "[FILE]", "run the tests, or the measurements" },
+    [c_prune] = { "prune", "", "remove what no program needs any more" },
     [c_clean] = { "clean", "", "remove " outside " and " hidden },
     [c_update] = { "update", "", "take the newest casks from Git" },
 };
@@ -135,7 +136,7 @@ usage (FILE *to, int c)
         fprintf (to, "Usage: lem COMMAND [FLAGS]\n");
     else
         fprintf (to, "Usage: lem %s%s%s%s\n", commands[c].name,
-                 c == c_clean ? "" : " [FLAGS]",
+                 c == c_clean || c == c_prune ? "" : " [FLAGS]",
                  *commands[c].argument ? " " : "", commands[c].argument);
 }
 

@@ -162,12 +162,12 @@ json = work
 `prices` is another cask here, and `json` comes from the `[dep]` of the workspace. So all casks use
 the same version of it.
 
-| Command            | In the folder of the workspace                | In that of a cask |
-| ------------------ | --------------------------------------------- | ----------------- |
-| `check build test` | all casks, one after the other                | this cask         |
-| `run`              | the cask with a program, if there is only one | this cask         |
-| `update -l`        | all casks                                     | this cask         |
-| `update clean`     | the whole workspace                           | the same          |
+| Command              | In the folder of the workspace                | In that of a cask |
+| -------------------- | --------------------------------------------- | ----------------- |
+| `check build test`   | all casks, one after the other                | this cask         |
+| `run`                | the cask with a program, if there is only one | this cask         |
+| `update -l`          | all casks                                     | this cask         |
+| `update prune clean` | the whole workspace                           | the same          |
 
 `-k NAME` chooses one cask from everywhere: `lem run -k front`.
 

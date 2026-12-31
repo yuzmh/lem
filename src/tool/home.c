@@ -38,7 +38,7 @@ getstd (const char *from, const char *home, const char *to)
     struct depend d = { .name = "std", .from = from, .want = "v" LEM_VERSION };
 
     makefolder (home);
-    removefolder (new);
+    removeall (new);
     download (&d, d.want, new);
 
     /* The repository of the compiler has them in a folder.  */
@@ -47,7 +47,7 @@ getstd (const char *from, const char *home, const char *to)
 
     if (!isinner && !iscask (print ("%s/core", new)))
     {
-        removefolder (new);
+        removeall (new);
         die ("there is no cask `core` in %s", from);
     }
 
@@ -55,7 +55,7 @@ getstd (const char *from, const char *home, const char *to)
     if (rename (isinner ? inner : new, to) && !iscask (print ("%s/core", to)))
         die ("cannot write %s", to);
 
-    removefolder (new);
+    removeall (new);
 }
 
 /* Return the folder with the standard casks.  */

@@ -9,6 +9,7 @@
 | `lem run [FILE]`, `r`   | builds and runs it. Arguments for the program follow `--`.             |
 | `lem check [FILE]`, `c` | only looks for errors                                                  |
 | `lem test [FILE]`, `t`  | runs the [tests](test.md), or the [measurements](test.md#measurements) |
+| `lem prune`, `p`        | removes what [no program needs](cache.md#make-it-smaller) any more     |
 | `lem clean`             | removes what `lem` has made                                            |
 | `lem update`, `u`       | renews the exact versions of the [dependencies](cask.md#dependencies)  |
 

@@ -76,19 +76,11 @@ isbuilt (const char *path, uint64_t hash)
     return true;
 }
 
-/* Return where the state of the build at PATH is.  */
-static char *
-placeof_ (const char *path)
-{
-    return print ("%s/%016" PRIx64 ".files", statedir,
-                  hashof (path, strlen (path), 1));
-}
-
 bool
 isfresh (const char *path)
 {
     size_t size;
-    char *text = readall (placeof_ (path), &size);
+    char *text = readall (statepath (path, true), &size);
     int64_t when;
     bool good = text && size > sizeof stamp + sizeof when
                 && !memcmp (text, &stamp, sizeof stamp) && !access (path, R_OK);
@@ -153,5 +145,5 @@ savestate (const char *path)
         at = mempcpy (at, probes.at[i], s.length);
     }
 
-    writeall (placeof_ (path), text, size);
+    writeall (statepath (path, true), text, size);
 }

@@ -87,8 +87,14 @@ void onthreads (unsigned n, size_t stack, void *(*run) (void *));
 /* Make the folder PATH and all before it.  */
 void makefolder (const char *path);
 
-/* Remove the folder PATH with all that is in it.  */
-bool removefolder (const char *path);
+/* Remove the file or the folder PATH with all that is in it.  */
+bool removeall (const char *path);
+
+/* How many files that removed, and their bytes.  */
+extern uint64_t nremoved, removed;
+
+/* Remove what is in FOLDER and has no name in KEPT, by its hash.  */
+void removeothers (const char *folder, const map_t *kept);
 
 /* The cache: a folder for each KIND of file, named by its key.  All of it can
    be made again.  CACHEOPEN sets the folder.  */
@@ -107,6 +113,13 @@ bool cachehas (const char *path);
 
 /* Remove what nobody has needed for long.  */
 void cacheclean (void);
+
+/* Remove all that no program needs that is still there.  */
+void cacheprune (void);
+
+/* Return the file that says what the program at PATH was made from, or with
+   ISREAD, which sources were read for it.  */
+char *statepath (const char *path, bool isread);
 
 /* The version of the compiler and the options, for all keys.  */
 extern lemkey_t stamp;

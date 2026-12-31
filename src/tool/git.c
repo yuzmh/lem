@@ -140,7 +140,7 @@ failed (const struct depend *d, const char *folder)
 {
     const git_error *e = git.error_last ();
 
-    removefolder (folder);
+    removeall (folder);
     fail (d->pos, "cannot get `%s`: %s", d->name,
           e ? e->message : "Git does not say why");
 }
@@ -176,7 +176,7 @@ download (const struct depend *d, const char *want, const char *folder)
     git.object_free (o);
     git.object_free (commit);
     git.repository_free (r);
-    removefolder (print ("%s/.git", folder));
+    removeall (print ("%s/.git", folder));
 
     return print ("%s", id);
 }
@@ -186,6 +186,23 @@ static const char *
 placeof (const char *name, const char *commit)
 {
     return print (hidden "/cask/%s-%.16s", name, commit);
+}
+
+void
+prunecasks (void)
+{
+    map_t kept = { 0 };
+
+    for (uint32_t i = 0; i < locks.n; i++)
+    {
+        const char *name
+            = strrchr (placeof (locks.at[i].name, locks.at[i].commit), '/') + 1;
+
+        *mapat (&kept, hashof (name, strlen (name), 0)) = 1;
+    }
+
+    removeothers (hidden "/cask", &kept);
+    mapdrop (&kept);
 }
 
 const char *
@@ -212,7 +229,7 @@ fetch (const struct depend *d, bool isnew)
     const char *new = print (hidden "/cask/%s.%d", d->name, getpid ());
 
     makefolder (hidden "/cask");
-    removefolder (new);
+    removeall (new);
 
     bool isknown = l && !isnew;
     const char *commit = download (d, isknown ? l->commit : d->want, new);
@@ -222,7 +239,7 @@ fetch (const struct depend *d, bool isnew)
         fail (d->pos, "`%s` is not what " lockpath " says", d->name);
 
     if (rename (new, folder))
-        removefolder (new);
+        removeall (new);
 
     if (!l)
     {

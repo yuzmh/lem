@@ -36,8 +36,6 @@ that borrows from its parameters. The error names the value that is still borrow
 **Can I store references in a list?** Yes, `Vec<&T>` works. See [References in
 containers](lang/own.md#references-in-containers).
 
-
-
 **Why is my build slow the first time?** `lem build` uses `-O3` and optimizes across the whole
 program. `lem run` and `lem test` do not. Later builds take what did not change from the
 [cache](tool/cache.md).
@@ -55,3 +53,4 @@ languages](lang/ffi.md#from-c).
 **Is there a formatter?** Not yet.
 
 **How do I remove what LEM has made?** `lem clean`, or delete `out/` and `.lem/`.
+`lem prune` only removes what is of no use any more.

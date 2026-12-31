@@ -11,6 +11,17 @@
 The folder can be deleted at any time. The next build is slower then, and makes the same program.
 `lem clean` removes it together with `out/`.
 
+## Make it smaller
+
+`lem prune` removes only what is of no use any more, and says how much that was:
+
+- object files that are in none of the programs that are there, such as those of an older source;
+- sources of dependencies that `cask.lock` does not name;
+- what the linker keeps for [LTO](prof.md#lto), since nothing tells which programs need it.
+
+Programs stay, and the next build only has to do the LTO again. Without that, files go by themselves
+when no build has needed them for two weeks.
+
 ## When it is used
 
 The compiler reads and checks the whole program each time, which takes about 1 ms for 1000 lines.

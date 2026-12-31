@@ -188,12 +188,11 @@ build (const inst_t *roots, uint32_t n, const char *path,
     if (isobject)
     {
         /* A program from the same parts is the same.  */
-        char *known = print ("%s/%016" PRIx64, statedir,
-                             hashof (path, strlen (path), 0));
+        char *known = statepath (path, false);
         size_t size;
         char *old = readall (known, &size);
 
-        good = old && size == sizeof whole && !memcmp (old, &whole, size)
+        good = old && size > sizeof whole && !memcmp (old, &whole, sizeof whole)
                && !access (path, R_OK);
         free (old);
 
@@ -205,8 +204,22 @@ build (const inst_t *roots, uint32_t n, const char *path,
                        ? copyto (w.jobs.at[0].path, path)
                        : linkall (path, libraries, texts, needshelp (&all));
 
+            chars_t state = { 0 };
+
+            addbytes (&state, &whole, sizeof whole);
+            addbytes (&state, path, strlen (path) + 1);
+
+            for (uint32_t i = 0; i < w.jobs.n; i++)
+                addbytes (&state, w.jobs.at[i].path,
+                          strlen (w.jobs.at[i].path) + 1);
+
+            if (texts)
+                addbytes (&state, texts, strlen (texts) + 1);
+
             if (good)
-                writeall (known, &whole, sizeof whole);
+                writeall (known, state.at, state.n);
+
+            vecdrop (&state);
         }
     }
 

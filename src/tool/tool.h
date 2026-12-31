@@ -62,6 +62,7 @@ enum action
     c_run,
     c_check,
     c_test,
+    c_prune,
     c_clean,
     c_update
 };
@@ -165,6 +166,9 @@ void updateall (const cask_t *p);
 /* Read and write cask.lock.  With ISALL, what nobody asked for goes away.  */
 void openlock (void);
 void closelock (bool isall);
+
+/* Remove the casks from Git that cask.lock does not name.  */
+void prunecasks (void);
 
 /* Print the casks that P needs, each behind the one that needs it.  */
 void printtree (const cask_t *p, int depth);
