@@ -200,47 +200,6 @@ trycheck (stmt_t *s)
     s->check = good ? x_never : x_checked;
 }
 
-/* Return the statement that has just made the struct to which statement I of X
-   refers, or NULL.  */
-static stmt_t *
-makerof (const block_t *x, uint32_t i)
-{
-    const stmt_t *s = x->stmts.at + i;
-    const place_t *p = v.m->places.at + s->place;
-
-    if (s->kind != s_ref || s->op || p->n
-        || T (baseof (p->type))->kind != t_struct || !i)
-        return NULL;
-
-    /* Between the two there are only references to it.  */
-    while (i-- > 0)
-    {
-        stmt_t *y = x->stmts.at + i;
-
-        if (y->kind == s_make && !v.m->places.at[y->dst].n
-            && v.m->places.at[y->dst].local == p->local)
-            return y;
-
-        if (y->kind != s_ref || y->op)
-            return NULL;
-    }
-
-    return NULL;
-}
-
-/* Note in DATA if O reads memory.  */
-static void
-seememory (mir_t *m, opnd_t *o, void *data)
-{
-    if (kindof (*o) != v_copy && kindof (*o) != v_move)
-        return;
-
-    const place_t *p = m->places.at + indexof (*o);
-
-    if (p->n || !m->locals.at[p->local].isvalue)
-        *(bool *)data = true;
-}
-
 /* Walk the block B, and then all that it dominates.  */
 static void
 walk (uint32_t b, const uint32_t *child, const uint32_t *next)
@@ -256,45 +215,22 @@ walk (uint32_t b, const uint32_t *child, const uint32_t *next)
             learn (exprof (from->cond), from->to[0] == b);
     }
 
-    memstart (b);
-
     eachstmt (s, x)
     {
-        v.isnow = true;
-        v.here = s;
-
         if (s->check == x_open || s->check == x_far)
             trycheck (s);
 
-        /* What is read from memory is only known here.  What is known of a
-           division is kept, so it may only depend on what holds here, and not
-           on what holds where it is used first.  */
-        if (s->dst && setof (v.m->places.at[s->dst].local) == s)
-        {
-            bool isheld
-                = s->kind == s_bin && (s->op == o_div || s->op == o_rem);
-
-            eachopnd (v.m, s, seememory, &isheld);
-
-            if (isheld)
-                localof (v.m->places.at[s->dst].local);
-        }
+        /* What is known of a division may only depend on what holds here, and
+           not on what holds where it is used first.  */
+        if (s->kind == s_bin && (s->op == o_div || s->op == o_rem))
+            exprof (opnd (v_copy, s->dst));
 
         /* Whoever gets behind a check knows that it held.  */
         if (s->kind == s_check || s->kind == s_assume)
             learn (exprof (s->a), true);
         else if (s->kind == s_bound)
             pushfact (o_lt, exprof (s->a), exprof (s->b));
-
-        memafter (s);
-        v.isnow = false;
     }
-
-    /* Others run until a generator goes on.  */
-    if (x->end == e_yield)
-        v.held.n = 0;
-
-    v.ends[b] = v.held;
 
     for (uint32_t c = child[b]; c; c = next[c])
         walk (c, child, next);
@@ -326,18 +262,15 @@ prove (inst_t i)
 
     v.m = m;
     v.dead = 0;
-    v.isahead = v.isnow = v.hasraw = false;
-    v.memory.n = 0;
-    v.ends = zeros (m->blocks.n, sizeof *v.ends);
+    v.isahead = false;
     v.isstrict = d && attrof (D (d)->attrs, name_no_panic);
     v.istold = options.ischecks && (!d || isours (d));
-    v.all.n = v.facts.n = v.of.n = v.sets.n = v.makes.n = 0;
+    v.all.n = v.facts.n = v.of.n = v.sets.n = 0;
     push (&v.all, (struct shown){ 0 });
     push (&v.facts, (struct fact){ 0 });
     mapdrop (&v.known);
 
     vecfill (&v.sets, m->locals.n);
-    vecfill (&v.makes, m->locals.n);
 
     for (uint32_t k = m->order.n; k-- > 0;)
     {
@@ -354,29 +287,13 @@ prove (inst_t i)
         {
             stmt_t *s = x->stmts.at + j;
 
-            v.hasraw |= s->kind == s_addr
-                        || (s->kind == s_cast
-                            && T (baseof (opndtype (m, s->a)))->kind == t_ref
-                            && T (baseof (m->places.at[s->dst].type))->kind
-                                   == t_ptr);
-
             if (s->dst && !m->places.at[s->dst].n)
-            {
                 v.sets.at[m->places.at[s->dst].local] = s;
-                v.makes.at[m->places.at[s->dst].local] = makerof (x, j);
-            }
         }
     }
 
-    uint32_t nplaces = m->places.n, nprojs = m->projs.n;
-
     walk (1, child, next);
 
-    /* Nobody else needs those that were only compared.  */
-    m->places.n = nplaces;
-    m->projs.n = nprojs;
-
     done (child);
-    done (v.ends);
     done (next);
 }

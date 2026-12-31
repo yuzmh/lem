@@ -160,6 +160,16 @@ binof (op_t op, uint32_t a, uint32_t b, type_t t, bool isexact)
             op = op == o_gt ? o_lt : o_le;
         }
 
+        if (left[0] == left[1] && right[0] == right[1])
+        {
+            wide_t from = v.all.at[a].low, to = v.all.at[b].low;
+
+            return constof (op == o_eq   ? from == to
+                            : op == o_ne ? from != to
+                            : op == o_lt ? from < to
+                                         : from <= to);
+        }
+
         return addexpr (h_bin, op, a, b, 0, 1);
     }
 
@@ -214,50 +224,22 @@ setof (uint32_t l)
     return l < v.sets.n ? v.sets.at[l] : NULL;
 }
 
-/* Return the length behind the reference O.  */
+/* Return the length that the statement S reads from a reference.  */
 static uint32_t
-lenof_ (opnd_t o)
+lenof_ (const stmt_t *s)
 {
-    const place_t *p = v.m->places.at + indexof (o);
-    type_t t = baseof (opndtype (v.m, o));
-    uint64_t size
-        = T (T (t)->of)->kind == t_slice ? layout (T (T (t)->of)->of)->size : 1;
-    wide_t high = size ? mostmemory / size : mostsize;
+    const typeinfo_t *of
+        = T (T (baseof (opndtype (v.m, s->a)))->of);
+    uint64_t size = of->kind == t_slice ? layout (of->of)->size : 1;
+    uint32_t l = valuein (v.m, s->a);
+    const stmt_t *from = l ? setof (l) : NULL;
 
-    if (kindof (o) == v_const)
-    {
-        const constant_t *c = v.m->constants.at + indexof (o);
+    /* Those from B on, of so many.  */
+    if (from && from->kind == s_offset && from->list)
+        return binof (o_sub, exprof (v.m->lists.at[from->list + 1]),
+                      exprof (from->b), ty_usize, true);
 
-        return c->kind == c_text ? constof (lenof (c->a)) : anyof (ty_usize);
-    }
-
-    const stmt_t *s = p->n ? NULL : setof (p->local);
-
-    if (s && s->kind == s_ref)
-    {
-        /* The same slice again.  */
-        const place_t *q = v.m->places.at + s->place;
-
-        if (q->n == 1 && v.m->locals.at[q->local].isvalue)
-            return lenof_ (opnd (v_copy, addplace (v.m, q->local)));
-    }
-
-    if (s && s->kind == s_cast)
-    {
-        const typeinfo_t *from = T (baseof (opndtype (v.m, s->a)));
-
-        if (from->kind == t_ref && T (from->of)->kind == t_array)
-            return constof (T (from->of)->value);
-    }
-
-    if (s && s->kind == s_offset && s->list)
-        return binof (o_sub, exprof (v.m->lists.at[s->list + 1]), exprof (s->b),
-                      ty_usize, true);
-
-    if (s && s->kind == s_make)
-        return exprof (v.m->lists.at[s->list + 2]);
-
-    return addexpr (h_len, 0, exprof (o), 0, 0, high);
+    return addexpr (h_value, 0, 0, 0, 0, size ? mostmemory / size : mostsize);
 }
 
 /* Return the range that the values of the phi S have wherever they are, if
@@ -394,21 +376,7 @@ computed (const stmt_t *s, uint32_t l)
     }
 
     case s_len:
-        return lenof_ (s->a);
-
-    case s_ref:
-    {
-        /* A shared reference to what another one points to is the same.  */
-        const place_t *p = v.m->places.at + s->place;
-        const typeinfo_t *of = T (baseof (v.m->locals.at[p->local].type));
-
-        if (!s->op && p->n == 1 && v.m->projs.at[p->first].kind == p_deref
-            && of->kind == t_ref && !of->ismut
-            && v.m->locals.at[p->local].isvalue)
-            return localof (p->local);
-
-        return anyof (t);
-    }
+        return lenof_ (s);
 
     case s_phi:
         return phiof (s, l);
@@ -427,105 +395,12 @@ localof (uint32_t l)
     if (!v.of.at[l])
     {
         const stmt_t *s = setof (l);
-        bool before = v.isnow;
-
-        /* Another statement read memory as it was there.  */
-        v.isnow &= s == v.here;
-
         uint32_t e = s ? computed (s, l) : anyof (v.m->locals.at[l].type);
-
-        v.isnow = before;
 
         v.of.at[l] = e;
     }
 
     return v.of.at[l];
-}
-
-/* Return the expression of what is in PLACE.  Nobody changes what is behind a
-   shared reference, so equal places there have equal values.  */
-static uint32_t
-constantly (uint32_t place)
-{
-    place_t p = v.m->places.at[place];
-    type_t t = v.m->locals.at[p.local].type;
-
-    if (!v.m->locals.at[p.local].isvalue)
-        return anyof (p.type);
-
-    /* A field of a struct that was just made.  */
-    const stmt_t *made = v.makes.at[p.local];
-
-    if (made && p.n == 2 && v.m->projs.at[p.first + 1].kind == p_field)
-    {
-        /* That was read where the struct was made.  */
-        bool before = v.isnow;
-
-        v.isnow = false;
-
-        uint32_t e = exprof (
-            v.m->lists.at[made->list + 1 + v.m->projs.at[p.first + 1].a]);
-
-        v.isnow = before;
-
-        return e;
-    }
-
-    uint64_t hash = localof (p.local);
-
-    for (uint32_t i = 0; i < p.n; i++)
-    {
-        proj_t x = v.m->projs.at[p.first + i];
-        const typeinfo_t *y = T (baseof (t));
-        uint32_t parts[2] = { x.kind, x.a };
-
-        if (x.kind == p_deref && (y->kind != t_ref || y->ismut))
-            return anyof (p.type);
-
-        if (x.kind == p_index)
-        {
-            if (!v.m->locals.at[x.a].isvalue)
-                return anyof (p.type);
-
-            parts[1] = localof (x.a);
-        }
-
-        hash = hashof (parts, sizeof parts, hash);
-        t = steptype (t, x);
-    }
-
-    uint32_t *at = mapat (&v.known, hash | 1);
-
-    if (!*at)
-        *at = anyof (p.type);
-
-    return *at;
-}
-
-/* Return the expression of what is in PLACE here.  */
-static uint32_t
-loaded (uint32_t place)
-{
-    uint32_t *at
-        = v.isnow && !v.isahead && isscalar (v.m->places.at[place].type)
-              ? memof (place)
-              : NULL;
-
-    if (!at)
-        return constantly (place);
-
-    if (!*at)
-    {
-        /* This can make the list longer, and so move it.  */
-        uint32_t e = constantly (place);
-
-        if ((at = memof (place)))
-            *at = e;
-
-        return e;
-    }
-
-    return *at;
 }
 
 uint32_t
@@ -547,8 +422,8 @@ exprof (opnd_t o)
         return constof ((wide_t)c->bits);
     }
 
-    const place_t *p = v.m->places.at + indexof (o);
+    /* What a statement reads from memory is a new value.  */
+    uint32_t l = valuein (v.m, o);
 
-    return p->n || !v.m->locals.at[p->local].isvalue ? loaded (indexof (o))
-                                                     : localof (p->local);
+    return l ? localof (l) : anyof (opndtype (v.m, o));
 }
