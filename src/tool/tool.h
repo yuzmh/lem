@@ -44,6 +44,7 @@ struct cask
     int level; /* Of `run` and `test`, or -1.  */
     nums_t libraries;
     feats_t feats;
+    nums_t late; /* The files that others only read when they name them.  */
     vec (struct depend) depends;
     const char *target; /* The one to build for, or NULL.  */
     vec (struct goal) goals;

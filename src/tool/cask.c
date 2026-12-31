@@ -160,8 +160,11 @@ setcask (cask_t *p, sym_t key, char *value, uint32_t pos)
 {
     if (key == name_version)
         p->version = value;
+    else if (key == name_late)
+        for (char *x; (x = word (&value));)
+            push (&p->late, symof (x));
     else if (key != name_name)
-        nokey ("cask", key, "name or version", pos);
+        nokey ("cask", key, "name, version or late", pos);
     else if (!isname (value))
         fail (pos, "a name has small letters, digits and _");
     else

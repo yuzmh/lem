@@ -70,17 +70,20 @@ extern table (declinfo_t) decls;
 #define D(d) (decls.at + (d))
 
 /* Read the program whose first file is PATH.  Folders of dependencies are
-   added with `rootadd` before.  Return the first module, whose paths begin with
-   NAME if this is not NULL.  With ISALL, all files beside it belong to it.  */
+   added with `rootadd` before, with the names of files that are only read when
+   something names them, or NULL.  Return the first module, whose paths begin
+   with NAME if this is not NULL.  With ISALL, all files beside it belong to it.
+ */
 decl_t load (const char *path, const char *name, feats_t feats, bool isall);
-void rootadd (sym_t name, const char *folder, feats_t feats);
+void rootadd (sym_t name, const char *folder, feats_t feats,
+              const nums_t *late);
 
 /* The first module of `core`, or 0 without one.  Its names need no `use`.  */
 extern decl_t coremod, stdmod;
-void coreadd (const char *folder, feats_t feats);
+void coreadd (const char *folder, feats_t feats, const nums_t *late);
 
 /* The same for `std`, whose names all but `core` see.  */
-void stdadd (const char *folder, feats_t feats);
+void stdadd (const char *folder, feats_t feats, const nums_t *late);
 
 /* Read the functions of the compiler.  This is the first file.  */
 void nativeadd (feats_t feats);

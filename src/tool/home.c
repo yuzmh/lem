@@ -106,16 +106,18 @@ stdfolder (void)
     return stdplace = to;
 }
 
-/* Add the standard cask NAME, which something names.  */
+/* Add the standard cask NAME, which something names, if there is one.  */
 static bool
 addnamed (sym_t name)
 {
-    if (name != name_alloc)
-        return false;
-
     const char *folder = print ("%s/%s", stdfolder (), textof (name));
 
-    rootadd (name, joined (folder, "src"), readcask (folder)->feats);
+    if (!iscask (folder))
+        return false;
+
+    const cask_t *p = readcask (folder);
+
+    rootadd (name, joined (folder, "src"), p->feats, &p->late);
 
     return true;
 }
@@ -162,8 +164,11 @@ addcore (const cask_t *p, bool isnew)
     if (!choose (p, name_core, isnew, &folder))
         folder = print ("%s/core", stdfolder ());
 
-    if (folder)
-        coreadd (joined (folder, "src"), readcask (folder)->feats);
+    if (!folder)
+        return;
+
+    p = readcask (folder);
+    coreadd (joined (folder, "src"), p->feats, &p->late);
 }
 
 void
@@ -187,6 +192,9 @@ addstandard (const cask_t *p, bool isnew)
                      ? NULL
                      : print ("%s/std", stdfolder ());
 
-    if (folder)
-        stdadd (joined (folder, "src"), readcask (folder)->feats);
+    if (!folder)
+        return;
+
+    p = readcask (folder);
+    stdadd (joined (folder, "src"), p->feats, &p->late);
 }

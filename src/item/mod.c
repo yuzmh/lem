@@ -26,10 +26,27 @@ static map_t symbols, roots;
 static void collect (decl_t mod, list_t items);
 static void collectone (decl_t mod, node_t n);
 static void settle (void);
-static void loadall (decl_t d);
+static void loadall (decl_t d, const nums_t *late);
 
-/* How many uses are being followed, or casks read.  Nothing is settled then. */
-static uint32_t walking;
+/* Calls of macros that make items.  They wait until all names are known.  */
+struct making
+{
+    decl_t mod;
+    node_t n;    /* The call, or an item for ATTR.  */
+    node_t attr; /* A name in `derive`, or an attribute, or 0.  */
+    uint32_t from;
+    bool isderive;
+};
+
+/* What waits until all names are there: the heads of impls, and calls of macros
+   for items.  */
+static struct
+{
+    vec (struct making) heads, calls;
+    uint32_t head, call; /* The next one of each.  */
+    uint32_t walking;    /* How many uses are followed, or files read.  */
+    bool isbusy;         /* Whether these are being done now.  */
+} waiting;
 
 /* The call of a macro whose items are added, or 0.  */
 static uint32_t making;
@@ -158,38 +175,49 @@ newroot (sym_t name, const char *folder, feats_t feats)
     return d;
 }
 
-/* Read the cask whose first module is D.  */
+/* Read the cask whose first module is D.  Nothing in it needs who names it, so
+   what waits there goes on waiting, and all in the cask is settled now.  */
 static void
-readroot (decl_t d)
+readroot (decl_t d, const nums_t *late)
 {
     const char *path = print ("%s/lib.em", D (d)->folder);
+    typeof (waiting) others = waiting;
+    uint32_t from = making;
 
-    walking++;
+    memset (&waiting, 0, sizeof waiting);
+    making = 0;
+
+    waiting.walking++;
 
     if (!readmodule (d, path))
         die ("cannot read %s", path);
 
-    loadall (d);
-    walking--;
+    loadall (d, late);
+    waiting.walking--;
     settle ();
+
+    vecdrop (&waiting.heads);
+    vecdrop (&waiting.calls);
+    waiting = others;
+    making = from;
 }
 
 void
-coreadd (const char *folder, feats_t feats)
+coreadd (const char *folder, feats_t feats, const nums_t *late)
 {
-    readroot (coremod = newroot (name_core, folder, feats));
+    readroot (coremod = newroot (name_core, folder, feats), late);
 }
 
 void
-stdadd (const char *folder, feats_t feats)
+stdadd (const char *folder, feats_t feats, const nums_t *late)
 {
-    readroot (stdmod = newroot (name_std, folder, feats));
+    readroot (stdmod = newroot (name_std, folder, feats), late);
 }
 
 void
-rootadd (sym_t name, const char *folder, feats_t feats)
+rootadd (sym_t name, const char *folder, feats_t feats, const nums_t *late)
 {
-    readroot (newroot (name, folder, feats));
+    readroot (newroot (name, folder, feats), late);
 }
 
 /* Return the function of the compiler called NAME, or 0.  */
@@ -239,9 +267,9 @@ comparenames (const void *a, const void *b)
 }
 
 /* Read all files in the folder of the module D: each is a part of the cask,
-   whether something names it or not.  */
+   whether something names it or not, but for those in LATE.  */
 static void
-loadall (decl_t d)
+loadall (decl_t d, const nums_t *late)
 {
     DIR *folder = D (d)->folder ? opendir (D (d)->folder) : NULL;
     nums_t found = { 0 };
@@ -274,13 +302,21 @@ loadall (decl_t d)
 
     for (uint32_t i = 0; i < found.n; i++)
     {
+        bool islate = false;
+
+        for (uint32_t k = 0; late && k < late->n; k++)
+            islate |= late->at[k] == found.at[i];
+
+        if (islate)
+            continue;
+
         decl_t m = mapget (&symbols, both (d, found.at[i]));
 
         if (!m)
             m = findmodule (d, found.at[i]);
 
         if (m && D (m)->kind == n_mod && !D (m)->node)
-            loadall (m);
+            loadall (m, NULL);
     }
 
     vecdrop (&found);
@@ -312,15 +348,15 @@ load (const char *path, const char *name, feats_t feats, bool isall)
     if (base && !*base)
         *base = *mapat (&roots, basename_) = d;
 
-    walking++;
+    waiting.walking++;
 
     if (!readmodule (d, path))
         die ("cannot read %s", path);
 
     if (isall)
-        loadall (d);
+        loadall (d, NULL);
 
-    walking--;
+    waiting.walking--;
     settle ();
 
     return d;
@@ -424,7 +460,7 @@ follow (decl_t d)
     /* A module that this leads to is only read here, and settled behind it.  */
     trap_t t;
 
-    walking++;
+    waiting.walking++;
 
     if (!trapped (&t))
     {
@@ -432,7 +468,7 @@ follow (decl_t d)
         i = D (d);
         i->state = 2;
         i->target = 0;
-        walking--;
+        waiting.walking--;
         untrap (&t);
         leave ();
     }
@@ -441,7 +477,7 @@ follow (decl_t d)
     i->target = walk (N (i->node)->a, i->mod);
     i->state = 2;
     untrap (&t);
-    walking--;
+    waiting.walking--;
     settle ();
 
     return i->target;
@@ -610,18 +646,6 @@ member (decl_t d, sym_t name, decl_t from, uint32_t pos)
 
 /* Declarations.  */
 
-/* Calls of macros that make items.  They wait until all names are known.  */
-struct making
-{
-    decl_t mod;
-    node_t n;    /* The call, or an item for ATTR.  */
-    node_t attr; /* A name in `derive`, or an attribute, or 0.  */
-    uint32_t from;
-    bool isderive;
-};
-
-static vec (struct making) calls;
-
 /* The types that derive something, which may be the trait of a copy.  */
 static vec (struct making) copies;
 
@@ -634,7 +658,7 @@ later (decl_t mod, node_t n, node_t attr, bool isderive)
     if (isderive)
         push (&copies, c);
     else
-        push (&calls, c);
+        push (&waiting.calls, c);
 }
 
 /* Set which types are copied, now that all names are known.  Macros can ask for
@@ -660,7 +684,7 @@ setcopies (void)
         if (trait && trait == roleof (r_copy))
             D (mapget (&symbols, both (c.mod, N (c.n)->a)))->iscopy = true;
         else
-            push (&calls, c);
+            push (&waiting.calls, c);
     }
 
     copies.n = next = 0;
@@ -684,7 +708,7 @@ tellmacro (decl_t d)
 static void
 expanditems (uint32_t i)
 {
-    struct making c = calls.at[i];
+    struct making c = waiting.calls.at[i];
     const tree_t *x = N (c.n);
     node_t path = x->a, attr = c.attr;
     list_t args = 0;
@@ -733,27 +757,21 @@ expanditems (uint32_t i)
     making = before;
 }
 
-/* Impls, which wait until all names are known as well.  */
-static vec (struct making) heads;
-
 /* Do what waits: impls first, as macros can need them, and then one macro after
    another, each with what it made.  The order is that of the source.  */
 static void
 settle (void)
 {
-    static uint32_t head, next;
-    static bool isbusy;
-
-    if (isbusy || walking)
+    if (waiting.isbusy || waiting.walking)
         return;
 
-    for (isbusy = true;;)
+    for (waiting.isbusy = true;;)
     {
         trap_t t;
 
-        if (head < heads.n)
+        if (waiting.head < waiting.heads.n)
         {
-            struct making c = heads.at[head++];
+            struct making c = waiting.heads.at[waiting.head++];
 
             making = c.from;
 
@@ -767,19 +785,19 @@ settle (void)
 
         setcopies ();
 
-        if (next == calls.n)
+        if (waiting.call == waiting.calls.n)
             break;
 
         if (trapped (&t))
-            expanditems (next);
+            expanditems (waiting.call);
 
         untrap (&t);
         making = 0;
-        next++;
+        waiting.call++;
     }
 
-    isbusy = false;
-    heads.n = head = calls.n = next = 0;
+    waiting.isbusy = false;
+    waiting.heads.n = waiting.head = waiting.calls.n = waiting.call = 0;
 }
 
 void
@@ -840,7 +858,7 @@ additem (decl_t mod, node_t n)
     checkattrs (x->attrs, n);
 
     if (x->kind == n_impl)
-        push (&heads, (struct making){ mod, n, 0, making, false });
+        push (&waiting.heads, (struct making){ mod, n, 0, making, false });
     else if (x->kind == n_extern)
         each (f, x->a)
         {

@@ -352,7 +352,8 @@ adddepends (const cask_t *p, bool isnew)
     {
         const struct need *x = list.all.at + list.order.at[i];
 
-        rootadd (x->name, joined (x->cask->folder, "src"), x->cask->feats);
+        rootadd (x->name, joined (x->cask->folder, "src"), x->cask->feats,
+                 &x->cask->late);
     }
 
     vecdrop (&list.all);
