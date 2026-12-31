@@ -20,7 +20,7 @@ keyhead (lemkey_t *k, inst_t i)
 {
     const instinfo_t *f = F (i);
 
-    keyadd (k, f->name, strlen (f->name));
+    keytext (k, f->name);
     keynum (k, T (f->result)->hash);
     keynum (k, f->effects | f->isextern << 8 | f->istaken << 9
                    | f->inlining << 10);
@@ -34,15 +34,11 @@ keyhead (lemkey_t *k, inst_t i)
         keynum (k, (attrof (attrs, "cold") != 0)
                        | (attrof (attrs, "hot") != 0) << 1 | f->isnamed << 2
                        | f->isweak << 3);
-        keyadd (k, section, section ? strlen (section) : 0);
+        keytext (k, section ? section : "");
 
         if (own)
             each (x, N (own)->b)
-            {
-                const char *name = textof (N (x)->a);
-
-                keyadd (k, name, strlen (name));
-            }
+                keytext (k, textof (N (x)->a));
     }
 
     each (t, f->params)
@@ -142,7 +138,7 @@ keyopnd (mir_t *m, opnd_t *o, void *data)
         switch (c->kind)
         {
         case c_text:
-            keyadd (x->k, textof (c->a), lenof (c->a));
+            keysym (x->k, c->a);
             break;
 
         case c_fn:
@@ -153,20 +149,19 @@ keyopnd (mir_t *m, opnd_t *o, void *data)
         {
             const asm_t *a = asms.at + c->a;
 
-            keyadd (x->k, textof (a->text), lenof (a->text));
-
+            keysym (x->k, a->text);
             keynum (x->k, (uint64_t)a->in.n << 32 | a->out.n);
             keyadd (x->k, a->order.at, a->order.n * sizeof *a->order.at);
             keyadd (x->k, a->ties.at, a->ties.n * sizeof *a->ties.at);
 
             for (uint32_t i = 0; i < a->in.n; i++)
-                keyadd (x->k, textof (a->in.at[i]), lenof (a->in.at[i]) + 1);
+                keysym (x->k, a->in.at[i]);
 
             for (uint32_t i = 0; i < a->out.n; i++)
-                keyadd (x->k, textof (a->out.at[i]), lenof (a->out.at[i]) + 1);
+                keysym (x->k, a->out.at[i]);
 
             each (y, a->clobbers)
-                keyadd (x->k, textof (y), lenof (y) + 1);
+                keysym (x->k, y);
             break;
         }
 
@@ -184,20 +179,19 @@ keyopnd (mir_t *m, opnd_t *o, void *data)
 
         case c_static:
         {
-            const char *name = declpath (c->a);
             list_t attrs = D (c->a)->attrs;
 
-            keyadd (x->k, name, strlen (name));
+            keytext (x->k, declpath (c->a));
             keynum (x->k, blobs.at[valueof (c->a)].align);
 
             each (a, attrs)
             {
                 const char *text = attrtext (attrs, textof (N (a)->a));
 
-                keyadd (x->k, textof (N (a)->a), lenof (N (a)->a));
+                keysym (x->k, N (a)->a);
 
                 if (text && N (itemof (N (a)->b, 0))->kind == n_text)
-                    keyadd (x->k, text, strlen (text));
+                    keytext (x->k, text);
             }
 
             keybytes (x->k, T (c->type)->of, blobs.at[valueof (c->a)].at);
@@ -249,7 +243,7 @@ keypos (lemkey_t *k, uint32_t pos)
 
     const file_t *file = fileat (pos, &line, &column);
 
-    keyadd (k, file->path, strlen (file->path));
+    keytext (k, file->path);
     keynum (k, line);
     keynum (k, column);
 }
@@ -269,11 +263,7 @@ keynames (lemkey_t *k, type_t t)
     keypos (k, posof (x->decl));
 
     each (f, layout (t)->fields)
-    {
-        const char *name = partname (t, -1, i_f);
-
-        keyadd (k, name, strlen (name));
-    }
+        keytext (k, partname (t, -1, i_f));
 }
 
 /* Set the key of function I to a hash of all that LLVM sees of it.  */
@@ -295,9 +285,7 @@ keyof_ (inst_t i)
 
         if (options.isdebug && m->locals.at[l].name)
         {
-            const char *name = textof (m->locals.at[l].name);
-
-            keyadd (k, name, strlen (name));
+            keytext (k, textof (m->locals.at[l].name));
             keypos (k, m->locals.at[l].pos);
             keynames (k, m->locals.at[l].type);
         }

@@ -195,8 +195,6 @@ static const struct os
     { "none", "unknown-none", NULL, "", 0, f_elf },
 };
 
-#define countin(x) (sizeof (x) / sizeof *(x))
-
 /* The settings.  */
 
 #define at(x) offsetof (struct machine, x)
@@ -304,8 +302,7 @@ fits (const struct os *x, const struct arch *a, const char *abi, size_t n)
     return true;
 }
 
-/* Return whether the name ABI is for floats in software.  */
-static bool
+bool
 endssoft (const char *abi)
 {
     size_t n = strlen (abi);
@@ -469,9 +466,7 @@ settarget (const char *name)
     target = (target_t){
         .name = print ("%s/%s%s%s", x->name, a->name, *abi ? "-" : "", abi),
         .triple = print ("%s-%s%s%s%s", llvm,
-                         a->object   ? x->llvm
-                         : !x->archs ? "unknown-unknown"
-                                     : x->llvm,
+                         a->object || x->archs ? x->llvm : "unknown-unknown",
                          isenv ? "" : version, environment (a, x, abi),
                          isenv ? version : ""),
         .os = x->name,
@@ -493,7 +488,6 @@ settarget (const char *name)
         .haslibc = x->has & s_libc,
         .isunix = x->has & s_unix,
         .iswindows = x->has & s_windows,
-        .isapple = isapple,
     };
 
     /* The library for C of glibc on this one is older than the new ABI.  */

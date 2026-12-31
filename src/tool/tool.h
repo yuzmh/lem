@@ -93,7 +93,11 @@ void readargs (int argc, char **argv);
 /* What the profiles are if nothing changes them.  */
 extern const struct profile plain[l_max + 1];
 
-/* Return the number of TEXT in the N texts at NAMES, or -1.  */
+/* The names of `enum lto`, and a NULL.  */
+extern const char *const ltos[];
+
+/* Return the number of TEXT in the N texts at NAMES, which a NULL can end
+   before that, or -1.  */
 int oneof (const char *text, const char *const *names, int n);
 
 /* Set what KEY of X means to VALUE, and return whether there is such a key.  At
@@ -109,6 +113,9 @@ const cask_t *parsecask (const char *folder, const cask_t *w);
 
 /* Return PATH as seen from FOLDER, without steps back where there are none.  */
 const char *joined (const char *folder, const char *path);
+
+/* Return PATH without the slashes at its end: `app/` is the same as `app`.  */
+const char *unslashed (const char *path);
 
 /* Return whether TEXT can be the name of a cask.  */
 bool isname (const char *text);

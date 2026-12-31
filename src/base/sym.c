@@ -51,8 +51,6 @@ static const struct
     { "/", 'M', 0 },
 };
 
-#define countin(x) (sizeof (x) / sizeof *(x))
-
 /* What stands before the next part.  */
 enum before
 {
@@ -61,8 +59,6 @@ enum before
     b_number
 };
 
-typedef vec (char) chars_t;
-
 /* Where a name is read or written: the brackets that are open, and what comes
    before.  */
 struct walk
@@ -70,13 +66,6 @@ struct walk
     chars_t open;
     uint8_t before;
 };
-
-static void
-addtext (chars_t *to, const char *text, size_t n)
-{
-    for (size_t i = 0; i < n; i++)
-        push (to, text[i]);
-}
 
 static bool
 isword (char c)
@@ -117,7 +106,7 @@ putpart (chars_t *to, struct walk *w, const char *text)
     if (!strncmp (text, "; ", 2) && (digits = numberat (text + 2)))
     {
         push (to, 'A');
-        addtext (to, text + 2, digits);
+        addbytes (to, text + 2, digits);
         w->before = b_number;
 
         return digits + 2;
@@ -128,7 +117,7 @@ putpart (chars_t *to, struct walk *w, const char *text)
     if ((digits = numberat (text + isless)))
     {
         push (to, isless ? 'W' : 'V');
-        addtext (to, text + isless, digits);
+        addbytes (to, text + isless, digits);
         w->before = b_number;
 
         return digits + isless;
@@ -181,13 +170,13 @@ putpart (chars_t *to, struct walk *w, const char *text)
 
         char length[24];
 
-        addtext (to, length, snprintf (length, sizeof length, "%zu", size));
+        addbytes (to, length, snprintf (length, sizeof length, "%zu", size));
 
         /* The length ends here.  */
         if (*text == '_' || isdigit ((unsigned char)*text))
             push (to, '_');
 
-        addtext (to, text, size);
+        addbytes (to, text, size);
 
         return n + size;
     }
@@ -224,7 +213,7 @@ mangled (char kind, const char *name)
     }
 
     push (&starts, all.n);
-    addtext (&to, "_L_", kind ? 3 : 2);
+    addbytes (&to, "_L_", kind ? 3 : 2);
 
     if (kind)
         push (&to, kind);
@@ -259,7 +248,7 @@ mangled (char kind, const char *name)
         }
 
         if (!most)
-            addtext (&to, all.at + at, starts.at[k + 1] - at);
+            addbytes (&to, all.at + at, starts.at[k + 1] - at);
         else
         {
             push (&to, from < near ? 'B' : 'C');
@@ -334,20 +323,22 @@ partat (const char *text)
 static bool
 getpart (chars_t *to, struct walk *w, const char *text, size_t n)
 {
-    bool isword_ = isdigit ((unsigned char)*text);
+    size_t word = 0;
 
-    for (size_t i = 0; i < countin (words); i++)
-        isword_ |= *text == words[i].letter;
+    while (word < countin (words) && *text != words[word].letter)
+        word++;
+
+    bool isword_ = isdigit ((unsigned char)*text) || word < countin (words);
 
     if (isword_ && w->before == b_word)
-        addtext (to, "::", 2);
+        addbytes (to, "::", 2);
 
     if (isdigit ((unsigned char)*text))
     {
         size_t digits = strspn (text, "0123456789");
 
         digits += text[digits] == '_';
-        addtext (to, text + digits, n - digits);
+        addbytes (to, text + digits, n - digits);
         w->before = b_word;
 
         return true;
@@ -355,14 +346,13 @@ getpart (chars_t *to, struct walk *w, const char *text, size_t n)
 
     w->before = isword_ ? b_word : b_none;
 
-    for (size_t i = 0; i < countin (words); i++)
-        if (*text == words[i].letter)
-            return addtext (to, words[i].text, strlen (words[i].text)), true;
+    if (word < countin (words))
+        return addbytes (to, words[word].text, strlen (words[word].text)), true;
 
     for (size_t i = 0; i < countin (marks); i++)
         if (*text == marks[i].letter)
         {
-            addtext (to, marks[i].text, strlen (marks[i].text));
+            addbytes (to, marks[i].text, strlen (marks[i].text));
 
             if (marks[i].close)
                 push (&w->open, marks[i].close);
@@ -373,7 +363,7 @@ getpart (chars_t *to, struct walk *w, const char *text, size_t n)
     switch (*text)
     {
     case 'u':
-        addtext (to, "()", 2);
+        addbytes (to, "()", 2);
         w->before = b_word;
         return true;
 
@@ -388,11 +378,11 @@ getpart (chars_t *to, struct walk *w, const char *text, size_t n)
     case 'A':
     case 'V':
     case 'W':
-        addtext (to, *text == 'A' ? "; " : "-",
-                 *text == 'A'   ? 2
-                 : *text == 'W' ? 1
-                                : 0);
-        addtext (to, text + 1, n - 1);
+        addbytes (to, *text == 'A' ? "; " : "-",
+                  *text == 'A'   ? 2
+                  : *text == 'W' ? 1
+                                 : 0);
+        addbytes (to, text + 1, n - 1);
         w->before = b_number;
         return n > 1;
 
@@ -429,7 +419,7 @@ demangled (const char *symbol)
             if (!n)
                 goto done;
 
-            addtext (&all, at, n);
+            addbytes (&all, at, n);
             at += n;
             continue;
         }
@@ -469,10 +459,11 @@ done:
     vecdrop (&to);
     vecdrop (&w.open);
 
-    return !text || !kind ? text
-           : kind == 's'  ? print ("static %s", text)
-           : kind == 't'  ? print ("table of %s", text)
-           : kind == 'p'  ? print ("places of %s", text)
-           : kind == 'x'  ? print ("lem %s", text)
-                          : NULL;
+    const char *of = kind == 's'   ? "static "
+                     : kind == 't' ? "table of "
+                     : kind == 'p' ? "places of "
+                     : kind == 'x' ? "lem "
+                                   : NULL;
+
+    return !text || !kind ? text : of ? print ("%s%s", of, text) : NULL;
 }

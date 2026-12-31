@@ -229,13 +229,14 @@ runbenches (const char *path, const nums_t *benches)
 
         /* The start of the process does not belong to it.  */
         double each = (least - base) * 1e6 / (n > 1 ? n - 1 : 1);
-        const char *unit = each < 1e3   ? "ns"
-                           : each < 1e6 ? "us"
-                           : each < 1e9 ? "ms"
-                                        : "s";
-        double by = each < 1e3 ? 1 : each < 1e6 ? 1e3 : each < 1e9 ? 1e6 : 1e9;
+        static const char *const units[] = { "ns", "us", "ms", "s" };
+        int unit = 0;
 
-        printf ("%-40s %9.3f %s  +%.0f %%\n", name, each / by, unit,
+        for (; unit < 3 && each >= 1e3; unit++)
+            each
+                /= 1e3;
+
+        printf ("%-40s %9.3f %s  +%.0f %%\n", name, each, units[unit],
                 (most - least) / (least - base) * 100);
     }
 

@@ -9,11 +9,10 @@
 
 #include "tool/tool.h"
 #include <ctype.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#define countin(x) (sizeof (x) / sizeof *(x))
 
 struct args args = { .level = -1, .lto = -1, .output = -1 };
 
@@ -47,7 +46,7 @@ enum takes
 #define any (make | in (c_check))
 
 /* The names that `-l`, `-b` and so on take, up to a NULL.  */
-static const char *const ltos[] = { "none", "thin", "full", NULL };
+const char *const ltos[] = { "none", "thin", "full", NULL };
 static const char *const kinds[]
     = { "exe", "dyn", "lib", "obj", "asm", "llvm", "mir", NULL };
 
@@ -118,18 +117,15 @@ static const struct flag
 
 /* Return NAMES as one text.  */
 static const char *
-joinnames (const char *const *names, size_t n)
+joinnames (const char *const *names)
 {
     char *all = "";
 
-    for (size_t i = 0; i < n && names[i]; i++)
-        all = print ("%s%s%s", all, i ? ", " : "", names[i]);
+    for (; *names; names++)
+        all = print ("%s%s%s", all, *all ? ", " : "", *names);
 
     return all;
 }
-
-/* The names of the profiles have no NULL behind them.  */
-#define mostchoices(f) ((f)->choices == levels ? l_max + 1 : SIZE_MAX)
 
 /* Print how the command C is written.  */
 static void
@@ -188,8 +184,7 @@ help (int c)
 
         line (print ("-%c%s%s", f->letter, f->value ? " " : "",
                      f->value ? f->value : ""),
-              f->choices ? print ("%s: %s", f->what,
-                                  joinnames (f->choices, mostchoices (f)))
+              f->choices ? print ("%s: %s", f->what, joinnames (f->choices))
                          : f->what);
     }
 
@@ -271,18 +266,6 @@ findflag (char letter)
     return NULL;
 }
 
-/* Take apart `NAME=VALUE`.  Return the value, or NULL if there is none.  */
-static char *
-split (char *text)
-{
-    char *sign = strchr (text, '=');
-
-    if (sign)
-        *sign++ = 0;
-
-    return sign;
-}
-
 /* Do what the flag F asks for with VALUE.  */
 static void
 use (const struct flag *f, char *value)
@@ -301,16 +284,11 @@ use (const struct flag *f, char *value)
 
     case f_choice:
     {
-        size_t n = 0;
-
-        while (n < mostchoices (f) && f->choices[n])
-            n++;
-
-        int i = oneof (value, f->choices, n);
+        int i = oneof (value, f->choices, INT_MAX);
 
         if (i < 0)
             wrong (c, print ("-%c has no `%s`; it takes %s", f->letter, value,
-                             joinnames (f->choices, n)));
+                             joinnames (f->choices)));
 
         *(int *)f->to = i;
         break;
@@ -336,7 +314,9 @@ use (const struct flag *f, char *value)
             break;
         }
 
-        char *to = split (value);
+        char *to = value;
+
+        strsep (&to, "=");
 
         if (!to || !setmachine (&args.machine, value, to, 0))
             wrong (c, print ("-s has no setting `%s`; `-s list` shows them",
@@ -346,8 +326,9 @@ use (const struct flag *f, char *value)
 
     case f_define:
     {
-        char *to = split (value);
+        char *to = value;
 
+        strsep (&to, "=");
         push (&options.defines, symof (value));
         push (&options.defines, symof (to ? to : "true"));
         break;

@@ -191,6 +191,22 @@ grow (void *list, uint32_t *cap, size_t size)
     return new;
 }
 
+uint32_t
+addbytes (chars_t *b, const void *from, size_t size)
+{
+    uint32_t at = b->n;
+
+    while (b->cap - b->n < size)
+        b->at = grow (b->at, &b->cap, 1);
+
+    if (size)
+        memcpy (b->at + at, from, size);
+
+    b->n += size;
+
+    return at;
+}
+
 /* Return the place of KEY in M, or the free one for it.  */
 static uint32_t
 findkey (const map_t *m, uint64_t key)
@@ -306,4 +322,16 @@ keynum (lemkey_t *k, uint64_t n)
 {
     k->a = mix (k->a ^ 0xe7037ed1a0b428dbu, n ^ 0x8ebc6af09c88c6e3u);
     k->b = mix (k->b ^ 0x589965cc75374cc3u, n ^ 0x1d8e4e27c47d124fu) + n;
+}
+
+void
+keytext (lemkey_t *k, const char *text)
+{
+    keyadd (k, text, strlen (text));
+}
+
+void
+keysym (lemkey_t *k, sym_t s)
+{
+    keyadd (k, textof (s), lenof (s));
 }

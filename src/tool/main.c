@@ -5,7 +5,6 @@
 
 #include "tool/tool.h"
 #include <errno.h>
-#include <pthread.h>
 #include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,13 +25,6 @@ static struct
     int status;
 } p;
 
-/* Return whether the command is C.  */
-static bool
-is (enum action c)
-{
-    return args.command == c;
-}
-
 /* Replace this process by the program at PATH.  */
 static void
 runprogram (const char *path)
@@ -43,15 +35,13 @@ runprogram (const char *path)
     while (args.rest && args.rest[n])
         n++;
 
-    char **all = calloc (n + mostwords + 2, sizeof *all);
-
-    if (!all)
-        die ("there is no memory");
-
+    char *all[mostwords + n + 2];
     int k = addrunner (all);
 
     all[k] = realpath (path, full) ? full : (char *)path;
     goback ();
+
+    all[k + 1 + n] = NULL;
 
     if (n)
         memcpy (all + k + 1, args.rest, n * sizeof *all);
@@ -67,8 +57,8 @@ static void
 takemachine (const struct machine *x)
 {
     for (const struct setting *s = settings; s->key; s++)
-        if (!*valueat (s))
-            *valueat (s) = *(const char *const *)((const char *)x + s->at);
+        if (!*valueat (&machine, s))
+            *valueat (&machine, s) = *valueat (x, s);
 }
 
 /* Set the target that the command line or the cask X asks for.  */
@@ -132,9 +122,9 @@ setoptions (const cask_t *x)
 {
     findtarget (x);
 
-    int usual = is (c_build) || args.isbench ? l_max
-                : x && x->level >= 0         ? x->level
-                                             : l_dev;
+    int usual = args.command == c_build || args.isbench ? l_max
+                : x && x->level >= 0                    ? x->level
+                                                        : l_dev;
 
     options.level = args.level >= 0 ? args.level : usual;
 
@@ -164,7 +154,7 @@ setoptions (const cask_t *x)
     settarget (target.name);
     sizewords ();
 
-    if (options.run != run_main && !target.haslibc && !is (c_check))
+    if (options.run != run_main && !target.haslibc && args.command != c_check)
         die ("%s has nothing to run tests with", target.name);
 
     /* Without passes there is nothing for the linker to finish, and others
@@ -177,43 +167,38 @@ setoptions (const cask_t *x)
 static const char *
 outputpath (const char *name)
 {
-    static const char *const forms[]
-        = { "%s", "lib%s.so", "lib%s.a", "%s.o", "%s.s", "%s.ll", "%s.mir" };
-    const char *form = forms[options.output];
+    /* What stands before and behind the name of each kind.  */
+    static const char *const forms[][2]
+        = { { "", "" },   { "lib", ".so" }, { "lib", ".a" }, { "", ".o" },
+            { "", ".s" }, { "", ".ll" },    { "", ".mir" } };
+    const char *before = forms[options.output][0];
+    const char *behind = forms[options.output][1];
     bool isexe = options.output == out_exe, isdyn = options.output == out_dyn;
-    char *folder = print (outside "/%s/%s", levels[options.level],
-                          target.ishost ? "" : target.name);
-
-    /* One folder for each target, as `linux-aarch64-gnu`.  */
-    if (!target.ishost)
-        *strrchr (folder, '/') = '-';
-    else
-        folder[strlen (folder) - 1] = 0;
-
-    if (target.format == f_coff && (isexe || isdyn))
-        form = isexe ? "%s.exe" : "%s.dll";
-    else if (target.format == f_macho && isdyn)
-        form = "lib%s.dylib";
-    else if (target.format == f_wasm && (isexe || isdyn))
-        form = "%s.wasm";
 
     if (args.path)
         return args.path;
 
+    if (target.format == f_coff && (isexe || isdyn))
+        behind = isexe ? ".exe" : ".dll", before = "";
+    else if (target.format == f_macho && isdyn)
+        behind = ".dylib";
+    else if (target.format == f_wasm && (isexe || isdyn))
+        behind = ".wasm", before = "";
+
+    /* One folder for each target, as `linux-aarch64-gnu`.  */
+    const char *folder = print (outside "/%s", levels[options.level]);
+
+    if (!target.ishost)
+        folder = print ("%s/%s-%s%s%s", folder, target.os, target.arch,
+                        *target.abi ? "-" : "", target.abi);
+
     makefolder (folder);
 
-    char file[4096];
-
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wformat-nonliteral"
-    snprintf (file, sizeof file, form,
-              print ("%s%s", name,
-                     options.run == run_test    ? ".test"
-                     : options.run == run_bench ? ".bench"
-                                                : ""));
-#pragma GCC diagnostic pop
-
-    return print ("%s/%s", folder, file);
+    return print ("%s/%s%s%s%s", folder, before, name,
+                  options.run == run_test    ? ".test"
+                  : options.run == run_bench ? ".bench"
+                                             : "",
+                  behind);
 }
 
 /* Print how long all took up to now, and what was found.  */
@@ -245,7 +230,7 @@ compile (void *data)
     (void)data;
 
     double start = p.start;
-    bool ischeck = is (c_check);
+    bool ischeck = args.command == c_check;
     const cask_t *cask = p.cask;
     const char *main, *name;
     trap_t t;
@@ -280,7 +265,7 @@ compile (void *data)
         if (access (main, R_OK))
         {
             main = joined (cask->folder, "src/lib.em");
-            p.islibrary = is (c_build);
+            p.islibrary = args.command == c_build;
         }
 
         setoptions (cask);
@@ -293,14 +278,14 @@ compile (void *data)
     const char *path = ischeck ? "" : outputpath (name);
     bool isshown = options.output > out_obj || options.ischecks || args.ismir;
 
-    if (is (c_build) || is (c_run))
+    if (args.command == c_build || args.command == c_run)
         if (!isshown && isfresh (path))
         {
             if (options.istimed)
                 fprintf (stderr, "%8.2f ms  nothing has changed\n",
                          now () - start);
 
-            if (is (c_run))
+            if (args.command == c_run)
                 runprogram (path);
 
             return NULL;
@@ -425,7 +410,7 @@ compile (void *data)
         p.status = runtests (path, &roots);
     else if (options.run == run_bench)
         p.status = runbenches (path, &roots);
-    else if (is (c_run))
+    else if (args.command == c_run)
         runprogram (path);
 
     return NULL;
@@ -436,16 +421,7 @@ static int
 work (void)
 {
     /* Trees can be deep, and each level of a tree is a call.  */
-    pthread_t thread;
-    pthread_attr_t how;
-
-    pthread_attr_init (&how);
-    pthread_attr_setstacksize (&how, (size_t)512 << 20);
-
-    if (pthread_create (&thread, &how, compile, NULL))
-        die ("cannot start a thread");
-
-    pthread_join (thread, NULL);
+    onthreads (1, (size_t)512 << 20, compile);
 
     return p.status;
 }
@@ -489,7 +465,7 @@ choose (const cask_t *here)
         push (&all, x);
     }
 
-    if (!is (c_run) || all.n < 2)
+    if (args.command != c_run || all.n < 2)
         return all;
 
     /* One of them can be run, if only one has a program.  */
@@ -586,13 +562,7 @@ static void
 makecask (void)
 {
     char path[4096];
-    const char *folder = args.file;
-    size_t n = strlen (folder);
-
-    while (n > 1 && folder[n - 1] == '/')
-        n--;
-
-    folder = print ("%.*s", (int)n, folder);
+    const char *folder = unslashed (args.file);
 
     if (args.iswork)
         return newwork (folder);
@@ -632,22 +602,24 @@ main (int argc, char **argv)
         options.jobs
             = sched_getaffinity (0, sizeof mine, &mine) ? 1 : CPU_COUNT (&mine);
 
-    options.run = !is (c_test) ? run_main : args.isbench ? run_bench : run_test;
+    options.run = args.command != c_test ? run_main
+                  : args.isbench         ? run_bench
+                                         : run_test;
     p.start = now ();
     startall ();
 
-    if (is (c_new))
+    if (args.command == c_new)
         return makecask (), 0;
 
     const cask_t *here = args.file ? NULL : findwork ();
 
-    if (is (c_clean))
+    if (args.command == c_clean)
         return !removefolder (outside) | !removefolder (hidden);
 
     if (!args.file && !here)
         die ("there is no cask.lem; `lem new .` makes one");
 
-    if (is (c_update))
+    if (args.command == c_update)
     {
         openlock ();
 

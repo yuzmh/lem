@@ -30,7 +30,10 @@ readall (const char *path, size_t *size)
     char *text = malloc (info.st_size + 1);
     size_t have = 0;
 
-    while (text && have < (size_t)info.st_size)
+    if (!text)
+        return close (fd), NULL;
+
+    while (have < (size_t)info.st_size)
     {
         ssize_t n = read (fd, text + have, info.st_size - have);
 
@@ -42,9 +45,6 @@ readall (const char *path, size_t *size)
 
     close (fd);
 
-    if (!text)
-        return NULL;
-
     text[have] = 0;
     *size = have;
 
@@ -54,17 +54,18 @@ readall (const char *path, size_t *size)
 bool
 writeall (const char *path, const void *bytes, size_t size)
 {
-    char *new = malloc (strlen (path) + 8);
+    char new[4096];
+    int fd = -1;
 
-    if (!new)
+    if (snprintf (new, sizeof new, "%s.XXXXXX", path) < (int)sizeof new)
+        fd = mkstemp (new);
+
+    if (fd < 0)
         return false;
 
-    sprintf (new, "%s.XXXXXX", path);
-
-    int fd = mkstemp (new);
     size_t done = 0;
 
-    while (fd >= 0 && done < size)
+    while (done < size)
     {
         ssize_t n = write (fd, (const char *)bytes + done, size - done);
 
@@ -74,23 +75,25 @@ writeall (const char *path, const void *bytes, size_t size)
         done += n;
     }
 
-    bool good = fd >= 0 && !fchmod (fd, 0644);
+    bool good = !fchmod (fd, 0644);
 
-    if (fd >= 0)
-        good = !close (fd) && good && done == size && !rename (new, path);
+    good = !close (fd) && good && done == size && !rename (new, path);
 
-    if (fd >= 0 && !good)
+    if (!good)
         unlink (new);
-
-    free (new);
 
     return good;
 }
 
-/* Return the number of a new file with this text.  */
-static uint32_t
-filetext (const char *path, const char *text, size_t size)
+uint32_t
+fileopen (const char *path)
 {
+    size_t size;
+    char *text = readall (path, &size);
+
+    if (!text)
+        return 0;
+
     file_t *last = files.at + files.n - 1;
     uint64_t base = files.n > 1 ? (uint64_t)last->base + last->size + 1 : 1;
 
@@ -107,15 +110,6 @@ filetext (const char *path, const char *text, size_t size)
     files.at[files.n] = f;
 
     return files.n++;
-}
-
-uint32_t
-fileopen (const char *path)
-{
-    size_t size;
-    char *text = readall (path, &size);
-
-    return text ? filetext (path, text, size) : 0;
 }
 
 const file_t *

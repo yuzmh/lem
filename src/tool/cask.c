@@ -19,7 +19,7 @@ const struct profile plain[]
 int
 oneof (const char *text, const char *const *names, int n)
 {
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n && names[i]; i++)
         if (!strcmp (text, names[i]))
             return i;
 
@@ -56,6 +56,17 @@ word (char **text)
         *(*text)++ = 0;
 
     return at;
+}
+
+const char *
+unslashed (const char *path)
+{
+    size_t n = strlen (path);
+
+    while (n > 1 && path[n - 1] == '/')
+        n--;
+
+    return print ("%.*s", (int)n, path);
 }
 
 bool
@@ -139,14 +150,14 @@ nokey (const char *section, const char *key, const char *keys, uint32_t pos)
     fail (pos, "[%s] has no key `%s`; use %s", section, key, keys);
 }
 
-/* The functions below set what KEY means in one section of P.  LEVEL is the
-   profile of the section, if it has one.  */
+/* The profile of the section, if it is one.  */
+static int level;
+
+/* The functions below set what KEY means in one section of P.  */
 
 static void
-setcask (cask_t *p, int level, const char *key, char *value, uint32_t pos)
+setcask (cask_t *p, const char *key, char *value, uint32_t pos)
 {
-    (void)level;
-
     if (!strcmp (key, "version"))
         p->version = value;
     else if (strcmp (key, "name"))
@@ -162,13 +173,8 @@ static void
 addmembers (cask_t *p, const char *pattern, uint32_t pos)
 {
     glob_t found = { 0 };
-    size_t n = strlen (pattern);
 
-    /* `app/` is the same as `app`.  */
-    while (n > 1 && pattern[n - 1] == '/')
-        n--;
-
-    pattern = joined (p->folder, print ("%.*s", (int)n, pattern));
+    pattern = joined (p->folder, unslashed (pattern));
     glob (pattern, 0, NULL, &found);
 
     bool isany = strpbrk (pattern, "*?[");
@@ -195,10 +201,8 @@ addmembers (cask_t *p, const char *pattern, uint32_t pos)
 }
 
 static void
-setwork (cask_t *p, int level, const char *key, char *value, uint32_t pos)
+setwork (cask_t *p, const char *key, char *value, uint32_t pos)
 {
-    (void)level;
-
     if (!strcmp (key, "version"))
         p->common = value;
     else if (strcmp (key, "casks"))
@@ -209,10 +213,8 @@ setwork (cask_t *p, int level, const char *key, char *value, uint32_t pos)
 }
 
 static void
-setbuild (cask_t *p, int level, const char *key, char *value, uint32_t pos)
+setbuild (cask_t *p, const char *key, char *value, uint32_t pos)
 {
-    (void)level;
-
     if (!strcmp (key, "target"))
         p->target = value;
     else if (!strcmp (key, "link"))
@@ -225,12 +227,10 @@ setbuild (cask_t *p, int level, const char *key, char *value, uint32_t pos)
 }
 
 static void
-setfeat (cask_t *p, int level, const char *key, char *value, uint32_t pos)
+setfeat (cask_t *p, const char *key, char *value, uint32_t pos)
 {
     static const char *const keys[] = { "enable", "disable", "forbid" };
     int which = oneof (key, keys, 3);
-
-    (void)level;
 
     if (which < 0)
         nokey ("feat", key, "enable, disable or forbid", pos);
@@ -257,11 +257,9 @@ setfeat (cask_t *p, int level, const char *key, char *value, uint32_t pos)
 }
 
 static void
-setdep (cask_t *p, int level, const char *key, char *value, uint32_t pos)
+setdep (cask_t *p, const char *key, char *value, uint32_t pos)
 {
     char *from = word (&value), *want = word (&value);
-
-    (void)level;
 
     if (word (&value))
         fail (pos, "write a folder, `work`, or an address and a version");
@@ -270,9 +268,8 @@ setdep (cask_t *p, int level, const char *key, char *value, uint32_t pos)
 }
 
 static void
-setprofile (cask_t *p, int level, const char *key, char *value, uint32_t pos)
+setprofile (cask_t *p, const char *key, char *value, uint32_t pos)
 {
-    static const char *const ltos[] = { "none", "thin", "full" };
     struct profile *x = p->profiles + level;
 
     if (setmachine (&x->machine, key, value, pos))
@@ -295,11 +292,9 @@ setprofile (cask_t *p, int level, const char *key, char *value, uint32_t pos)
 }
 
 static void
-setgoal (cask_t *p, int level, const char *key, char *value, uint32_t pos)
+setgoal (cask_t *p, const char *key, char *value, uint32_t pos)
 {
     struct goal *x = &p->goals.at[p->goals.n - 1];
-
-    (void)level;
 
     if (setmachine (&x->machine, key, value, pos))
         return;
@@ -318,8 +313,7 @@ static const struct section
 {
     const char *name;
     bool isnamed;
-    void (*set) (cask_t *p, int level, const char *key, char *value,
-                 uint32_t pos);
+    void (*set) (cask_t *p, const char *key, char *value, uint32_t pos);
 } sections[] = {
     { "cask", false, setcask },   { "work", false, setwork },
     { "build", false, setbuild }, { "feat", false, setfeat },
@@ -327,10 +321,9 @@ static const struct section
     { "target", true, setgoal },  { 0 },
 };
 
-/* Begin the section that LINE names, and return it.  Its profile goes to
-   LEVEL.  */
+/* Begin the section that LINE names, and return it.  */
 static const struct section *
-opensection (cask_t *p, char *line, int *level, uint32_t pos)
+opensection (cask_t *p, char *line, uint32_t pos)
 {
     char *close = strchr (line, ']');
 
@@ -362,7 +355,7 @@ opensection (cask_t *p, char *line, int *level, uint32_t pos)
         p->work = p;
     }
 
-    if (s->set == setprofile && (*level = oneof (own, levels, l_max + 1)) < 0)
+    if (s->set == setprofile && (level = oneof (own, levels, l_max + 1)) < 0)
         fail (pos, "there is no profile `%s`; use raw, dev, min or max", own);
 
     if (s->set == setgoal)
@@ -412,7 +405,6 @@ parsecask (const char *folder, const cask_t *w)
     cask_t *p = begin (folder, w);
     const char *at = files.at[f].text, *start = at;
     const struct section *section = NULL;
-    int level = 0;
 
     while (*at)
     {
@@ -429,7 +421,7 @@ parsecask (const char *folder, const cask_t *w)
 
         if (*line == '[')
         {
-            section = opensection (p, line, &level, pos);
+            section = opensection (p, line, pos);
             continue;
         }
 
@@ -451,7 +443,7 @@ parsecask (const char *folder, const cask_t *w)
             && (!strcmp (key, "script") || !strcmp (key, "root")))
             value = print ("%s", joined (folder, value));
 
-        section->set (p, level, key, value, pos);
+        section->set (p, key, value, pos);
     }
 
     if (!p->name && p->work != p)

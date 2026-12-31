@@ -181,6 +181,13 @@ download (const struct depend *d, const char *want, const char *folder)
     return print ("%s", id);
 }
 
+/* Return the folder for the commit of the cask NAME.  */
+static const char *
+placeof (const char *name, const char *commit)
+{
+    return print (hidden "/cask/%s-%.16s", name, commit);
+}
+
 const char *
 fetch (const struct depend *d, bool isnew)
 {
@@ -194,8 +201,7 @@ fetch (const struct depend *d, bool isnew)
 
     if (l && (!isnew || l->isused))
     {
-        const char *folder
-            = print (hidden "/cask/%s-%.16s", d->name, l->commit);
+        const char *folder = placeof (d->name, l->commit);
 
         l->isused = true;
 
@@ -210,7 +216,7 @@ fetch (const struct depend *d, bool isnew)
 
     bool isknown = l && !isnew;
     const char *commit = download (d, isknown ? l->commit : d->want, new);
-    const char *folder = print (hidden "/cask/%s-%.16s", d->name, commit);
+    const char *folder = placeof (d->name, commit);
 
     if (isknown && strcmp (commit, l->commit))
         fail (d->pos, "`%s` is not what " lockpath " says", d->name);
@@ -218,13 +224,14 @@ fetch (const struct depend *d, bool isnew)
     if (rename (new, folder))
         removefolder (new);
 
-    if (l)
-        l->commit = commit;
-    else
+    if (!l)
+    {
         push (&locks,
               (struct lock){ d->name, d->from, d->want, commit, false });
+        l = locks.at + locks.n - 1;
+    }
 
-    l = l ? l : locks.at + locks.n - 1;
+    l->commit = commit;
     l->isused = true;
     ischanged |= !isknown;
 

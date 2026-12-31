@@ -10,7 +10,6 @@
    the file, and nobody has to track what depends on what.  */
 
 #include "build/unit.h"
-#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -86,13 +85,13 @@ build (const inst_t *roots, uint32_t n, const char *path,
     {
         trap_t trap;
 
-        bool isonly = T (t)->kind == t_gen && !T (t)->value;
+        if (T (t)->kind == t_value || (T (t)->kind == t_gen && !T (t)->value))
+            continue;
 
-        if (T (t)->kind != t_value && !isonly && trapped (&trap))
+        if (trapped (&trap))
             layout (t);
 
-        if (T (t)->kind != t_value)
-            untrap (&trap);
+        untrap (&trap);
     }
 
     if (errors)
@@ -122,7 +121,7 @@ build (const inst_t *roots, uint32_t n, const char *path,
     uint32_t left = 0;
 
     if (texts)
-        keyadd (&whole, texts, strlen (texts));
+        keytext (&whole, texts);
 
     for (uint32_t i = 0; i < w.jobs.n; i++)
     {
@@ -167,27 +166,15 @@ build (const inst_t *roots, uint32_t n, const char *path,
     }
 
     for (uint32_t i = 0; i < libraries->n; i++)
-        keyadd (&whole, textof (libraries->at[i]), lenof (libraries->at[i]));
+        keysym (&whole, libraries->at[i]);
 
     double ready = now (), made = ready;
 
     if (left)
     {
-        unsigned count = options.jobs < left ? options.jobs : left;
-        pthread_t threads[count];
-        pthread_attr_t how;
-
         startllvm ();
-        pthread_attr_init (&how);
-        pthread_attr_setstacksize (&how, (size_t)64 << 20);
-
-        for (unsigned i = 0; i < count; i++)
-            if (pthread_create (threads + i, &how, work, NULL))
-                die ("cannot start a thread");
-
-        for (unsigned i = 0; i < count; i++)
-            pthread_join (threads[i], NULL);
-
+        onthreads (options.jobs < left ? options.jobs : left, (size_t)64 << 20,
+                   work);
         made = now ();
     }
 

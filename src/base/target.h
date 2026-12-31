@@ -55,7 +55,7 @@ struct target
     bool hasroot; /* An instruction for square roots of f32 and f64.  */
     bool haslibc; /* There is a library for C.  */
     bool isunix;
-    bool iswindows, isapple;
+    bool iswindows;
 };
 
 typedef struct target target_t;
@@ -90,8 +90,11 @@ const struct setting *settingfor (const char *key);
 /* Return whether VALUE is good for S.  */
 bool isgood (const struct setting *s, const char *value);
 
-/* Return where the value of S is.  */
-#define valueat(s) ((const char **)((char *)&machine + (s)->at))
+/* Return where the value of S in the machine M is.  */
+#define valueat(m, s) ((const char **)((char *)(m) + (s)->at))
+
+/* Return whether the name ABI is for floats in software.  */
+bool endssoft (const char *abi);
 
 /* Build for the target NAME, or end if there is none.  */
 void settarget (const char *name);

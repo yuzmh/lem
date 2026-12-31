@@ -23,22 +23,6 @@
 #define LEM_STD ""
 #endif
 
-/* Return the folder of the compiler.  */
-static const char *
-beside (void)
-{
-    char path[4096];
-    ssize_t n = readlink ("/proc/self/exe", path, sizeof path - 1);
-
-    if (n <= 0)
-        return ".";
-
-    path[n] = 0;
-    *strrchr (path, '/') = 0;
-
-    return print ("%s", path);
-}
-
 /* Return whether FOLDER has a cask.  */
 static bool
 iscask (const char *folder)
@@ -81,16 +65,17 @@ stdfolder (void)
     const char *from = getenv ("LEM_STD"), *own = getenv ("LEM_HOME");
     const char *home = getenv ("HOME");
 
+    if (stdplace)
+        return stdplace;
+
     /* Who names an address wants what is there.  */
     if (!from || !*from)
     {
         static const char *const places[]
             = { "std", "../std", "../share/lem/std" };
-        const char *folder = beside ();
-
-        for (int i = 0; i < 3; i++)
+        for (size_t i = 0; i < countin (places); i++)
         {
-            const char *path = print ("%s/%s", folder, places[i]);
+            const char *path = print ("%s/%s", ownfolder (), places[i]);
 
             if (iscask (print ("%s/core", path)))
                 return stdplace = path;
@@ -124,9 +109,7 @@ stdfolder (void)
 static bool
 addnamed (const char *name)
 {
-    static const char *const known[] = { "alloc" };
-
-    if (oneof (name, known, sizeof known / sizeof *known) < 0)
+    if (strcmp (name, "alloc"))
         return false;
 
     const char *folder = print ("%s/%s", stdfolder (), name);

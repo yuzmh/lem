@@ -23,7 +23,7 @@ enum level
 };
 
 /* Their names.  */
-extern const char *const levels[l_max + 1];
+extern const char *const levels[l_max + 2]; /* With a NULL at the end.  */
 
 /* What the linker optimizes over all units.  */
 enum lto
@@ -77,6 +77,12 @@ char *readall (const char *path, size_t *size);
 
 /* Write a file at once, so that nobody sees half of it.  */
 bool writeall (const char *path, const void *bytes, size_t size);
+
+/* Return the folder of the compiler.  */
+const char *ownfolder (void);
+
+/* Run RUN on N threads with stacks of STACK bytes, and wait for them.  */
+void onthreads (unsigned n, size_t stack, void *(*run) (void *));
 
 /* Make the folder PATH and all before it.  */
 void makefolder (const char *path);
@@ -133,7 +139,7 @@ typedef struct mark mark_t;
 struct texts
 {
     vec (mark_t) marks;
-    vec (char) data;
+    chars_t data;
 };
 
 typedef struct texts texts_t;

@@ -29,6 +29,9 @@ typedef uint32_t type_t;
 typedef uint32_t decl_t;
 typedef uint32_t inst_t; /* A function with known types.  */
 
+/* How many items the array X has.  */
+#define countin(x) (sizeof (x) / sizeof *(x))
+
 /* Memory.  */
 
 /* A table that grows in place, so that pointers into it stay valid.  */
@@ -67,6 +70,10 @@ typedef uint32_t inst_t; /* A function with known types.  */
      (v)->n = (v)->cap = 0)
 
 typedef vec (uint32_t) nums_t;
+typedef vec (char) chars_t;
+
+/* Add SIZE bytes from FROM to B, and return where they are.  */
+uint32_t addbytes (chars_t *b, const void *from, size_t size);
 
 /* Return addresses for the most items of SIZE bytes that a table can have.  */
 void *pages (size_t size);
@@ -123,6 +130,10 @@ uint64_t hashof (const void *bytes, size_t size, uint64_t seed);
 /* Add SIZE bytes, or the number N, to K.  */
 void keyadd (lemkey_t *k, const void *bytes, size_t size);
 void keynum (lemkey_t *k, uint64_t n);
+
+/* Add TEXT, or that of the name S, to K.  */
+void keytext (lemkey_t *k, const char *text);
+void keysym (lemkey_t *k, sym_t s);
 
 /* Names.  */
 

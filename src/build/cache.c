@@ -77,7 +77,7 @@ cacheopen (const char *folder)
     statedir = print ("%s/last", folder);
     makefolder (statedir);
 
-    for (size_t i = 0; i < sizeof kinds / sizeof *kinds; i++)
+    for (size_t i = 0; i < countin (kinds); i++)
         makefolder (print ("%s/%s", folder, kinds[i]));
 }
 
@@ -129,7 +129,7 @@ cacheclean (void)
 
     writeall (last, "", 0);
 
-    for (size_t i = 0; i < sizeof kinds / sizeof *kinds; i++)
+    for (size_t i = 0; i < countin (kinds); i++)
     {
         DIR *folder = opendir (print ("%s/%s", cachedir, kinds[i]));
 
@@ -144,10 +144,14 @@ cacheclean (void)
     }
 }
 
-/* Return the path of the file NAME that belongs to the compiler.  */
 const char *
-ownfile (const char *name)
+ownfolder (void)
 {
+    static const char *folder;
+
+    if (folder)
+        return folder;
+
     char path[4096];
     ssize_t n = readlink ("/proc/self/exe", path, sizeof path - 1);
 
@@ -157,9 +161,16 @@ ownfile (const char *name)
     path[n] = 0;
     *strrchr (path, '/') = 0;
 
-    char *near = print ("%s/%s", path, name);
+    return folder = print ("%s", path);
+}
 
-    return access (near, R_OK) ? print ("%s/../lib/%s", path, name) : near;
+const char *
+ownfile (const char *name)
+{
+    char *near = print ("%s/%s", ownfolder (), name);
+
+    return access (near, R_OK) ? print ("%s/../lib/%s", ownfolder (), name)
+                               : near;
 }
 
 /* Add the file at PATH to the stamp.  Its size and its time have to do, as to
@@ -188,23 +199,22 @@ setstamp (void)
                         | options.run << 24);
     keynum (&stamp, options.isdebug);
     keynum (&stamp, options.isalone);
-    keyadd (&stamp, target.name, strlen (target.name));
+    keytext (&stamp, target.name);
 
     for (const struct setting *s = settings; s->key; s++)
     {
-        const char *value = *valueat (s);
+        const char *value = *valueat (&machine, s);
 
         if (value)
         {
             keynum (&stamp, s->at);
-            keyadd (&stamp, value, strlen (value));
+            keytext (&stamp, value);
         }
     }
 
     if (options.root)
-        keyadd (&stamp, options.root, strlen (options.root));
+        keytext (&stamp, options.root);
 
     for (uint32_t i = 0; i < options.defines.n; i++)
-        keyadd (&stamp, textof (options.defines.at[i]),
-                lenof (options.defines.at[i]));
+        keysym (&stamp, options.defines.at[i]);
 }

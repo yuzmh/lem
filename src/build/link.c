@@ -25,6 +25,14 @@ static vec (const char *) args;
 
 #define arg(...) push (&args, print (__VA_ARGS__))
 
+/* Add a flag and its value.  */
+static void
+pair (const char *flag, const char *value)
+{
+    push (&args, flag);
+    push (&args, value);
+}
+
 /* Return the last file that PATTERN fits, or NULL.  */
 static const char *
 findfile (const char *pattern)
@@ -52,7 +60,7 @@ usualname (void)
         return print ("%s-w64-mingw32", arch);
 
     size_t n = strlen (target.abi);
-    bool issoft = n > 2 && !strcmp (target.abi + n - 2, "sf");
+    bool issoft = endssoft (target.abi);
 
     return print ("%s-%s%s%.*s%s", arch, target.os, n ? "-" : "",
                   (int)(issoft ? n - 2 : n), target.abi,
@@ -86,7 +94,7 @@ systemfile (const char *name)
             return path;
     }
 
-    for (size_t i = 0; i < sizeof folders / sizeof *folders; i++)
+    for (size_t i = 0; i < countin (folders); i++)
     {
         const char *path = print ("%s/%s/%s", root, folders[i], name);
 
@@ -105,17 +113,35 @@ systemfile (const char *name)
     return NULL;
 }
 
+/* Return the path of the file NAME of the system, or NULL.  If it is not
+   there, end unless ISFREE.  */
+static const char *
+needfile (const char *name, bool isfree)
+{
+    const char *path = systemfile (name);
+
+    if (!path && !isfree)
+        die ("cannot find %s of %s; -r names the folder with its system", name,
+             target.name);
+
+    return path;
+}
+
 /* Add the file NAME of the system.  If it is not there, end unless ISFREE.  */
 static void
 addfile (const char *name, bool isfree)
 {
-    const char *path = systemfile (name);
+    const char *path = needfile (name, isfree);
 
     if (path)
         push (&args, path);
-    else if (!isfree)
-        die ("cannot find %s of %s; -r names the folder with its system", name,
-             target.name);
+}
+
+/* Look for libraries in the folder of the file at PATH.  */
+static void
+addfolder (const char *path)
+{
+    arg ("-L%.*s", (int)(strrchr (path, '/') - path), path);
 }
 
 /* Add the functions for numbers that the processor does not have.  */
@@ -139,7 +165,7 @@ addhelper (void)
 
     path = systemfile ("libclang_rt.builtins.a");
 
-    for (size_t i = 0; !path && i < sizeof patterns / sizeof *patterns; i++)
+    for (size_t i = 0; !path && i < countin (patterns); i++)
         path = findfile (patterns[i]);
 
     if (path)
@@ -186,7 +212,7 @@ loader (void)
     /* Linux has one for each processor, and other systems for all.  */
     const char *name = strcmp (target.os, "linux") ? target.os : target.arch;
 
-    for (size_t i = 0; i < sizeof all / sizeof *all; i++)
+    for (size_t i = 0; i < countin (all); i++)
         if (!strcmp (all[i].name, name))
             return all[i].path;
 
@@ -261,10 +287,7 @@ addsmall (void)
     /* All addresses are known when the program starts, so there is no code that
        finds them later, and nobody can change them.  */
     if (issmall && target.format == f_elf && target.haslibc)
-    {
-        arg ("-z");
-        arg ("now");
-    }
+        pair ("-z", "now");
 }
 
 /* Add the arguments for ELF.  */
@@ -291,48 +314,27 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
 
     /* Only tools read the table of sections.  */
     if (options.level == l_min && !options.isdebug && isexe && !isfree)
-    {
-        arg ("-z");
-        arg ("nosectionheader");
-    }
+        pair ("-z", "nosectionheader");
 
     /* No system maps such a program by pages, unless a script says so.  */
     if (!strcmp (target.os, "none") && isexe && !machine.script)
         arg ("-n");
 
     if (machine.script)
-    {
-        arg ("-T");
-        arg ("%s", machine.script);
-    }
+        pair ("-T", machine.script);
 
     if (machine.entry)
-    {
-        arg ("-e");
-        arg ("%s", machine.entry);
-    }
+        pair ("-e", machine.entry);
 
     if (machine.stack)
-    {
-        arg ("-z");
-        arg ("stack-size=%s", machine.stack);
-    }
+        pair ("-z", print ("stack-size=%s", machine.stack));
 
     if (isexe && !isstatic)
-    {
-        arg ("-dynamic-linker");
-        arg ("%s", loader ());
-    }
+        pair ("-dynamic-linker", loader ());
 
     if (!isfree)
     {
-        const char *first = systemfile (frame->before[0]);
-
-        if (!first)
-            die ("cannot find %s of %s; -r names the folder with its system",
-                 frame->before[0], target.name);
-
-        arg ("-L%.*s", (int)(strrchr (first, '/') - first), first);
+        addfolder (needfile (frame->before[0], false));
 
         for (int i = 0; isexe && frame->before[i]; i++)
             addfile (frame->before[i], i > 0);
@@ -374,31 +376,29 @@ coff (const char *texts, const nums_t *libraries)
     if (!first)
         die ("cannot find crt2.o of MinGW; -r names the folder with it");
 
-    arg ("-m");
-    arg (target.object == EM_X86_64    ? "i386pep"
-         : target.object == EM_AARCH64 ? "arm64pe"
-                                       : "i386pe");
+    pair ("-m", target.object == EM_X86_64    ? "i386pep"
+                : target.object == EM_AARCH64 ? "arm64pe"
+                                              : "i386pe");
     addsmall ();
 
     if (options.output == out_dyn)
     {
         arg ("-shared");
-        arg ("-e");
-        arg (target.object == EM_386 ? "_DllMainCRTStartup@12"
-                                     : "DllMainCRTStartup");
+        pair ("-e", target.object == EM_386 ? "_DllMainCRTStartup@12"
+                                            : "DllMainCRTStartup");
         addfile ("dllcrt2.o", false);
     }
     else
-        arg ("%s", first);
+        push (&args, first);
 
-    arg ("-L%.*s", (int)(strrchr (first, '/') - first), first);
+    addfolder (first);
     addobjects (texts);
     addlibraries (libraries);
 
     /* These need one another.  */
     arg ("--start-group");
 
-    for (size_t i = 0; i < sizeof names / sizeof *names; i++)
+    for (size_t i = 0; i < countin (names); i++)
         arg ("-l%s", names[i]);
 
     addhelper ();
@@ -416,14 +416,11 @@ macho (const char *texts, const nums_t *libraries)
     if (!options.root)
         die ("-r names the folder of the SDK for %s", target.name);
 
-    arg ("-arch");
-    arg (target.object == EM_AARCH64 ? "arm64" : "x86_64");
-    arg ("-platform_version");
-    arg ("%s", target.os);
-    arg ("%s", least);
-    arg ("%s", least);
-    arg ("-syslibroot");
-    arg ("%s", options.root);
+    pair ("-arch", target.object == EM_AARCH64 ? "arm64" : "x86_64");
+    pair ("-platform_version", target.os);
+    /* The oldest version, and that of the SDK.  */
+    pair (least, least);
+    pair ("-syslibroot", options.root);
 
     if (options.output == out_dyn)
         arg ("-dylib");
@@ -433,10 +430,10 @@ macho (const char *texts, const nums_t *libraries)
         arg ("-dead_strip");
         arg ("--icf=safe");
         arg ("-O2");
-    }
 
-    if (options.level > l_dev && !options.isdebug)
-        arg ("-x");
+        if (!options.isdebug)
+            arg ("-x");
+    }
 
     addobjects (texts);
     addlibraries (libraries);
@@ -454,8 +451,8 @@ wasm (const char *texts, const nums_t *libraries, bool ishelped)
     /* What the stack needs too much of ends the program, and is not other
        data.  */
     arg ("--stack-first");
-    arg ("-z");
-    arg ("stack-size=%s", machine.stack ? machine.stack : "1048576");
+    pair ("-z",
+          print ("stack-size=%s", machine.stack ? machine.stack : "1048576"));
 
     /* The host calls what is exported.  */
     if (isfree || options.output == out_dyn)
@@ -473,10 +470,10 @@ wasm (const char *texts, const nums_t *libraries, bool ishelped)
             die ("cannot find crt1-command.o; -r names the folder of the SDK "
                  "for WASI");
 
-        arg ("-L%.*s", (int)(strrchr (first, '/') - first), first);
+        addfolder (first);
 
         if (options.output == out_exe)
-            arg ("%s", first);
+            push (&args, first);
     }
 
     addobjects (texts);
@@ -500,8 +497,7 @@ addlto (void)
 
     if (target.format == f_macho)
     {
-        arg ("-cache_path_lto");
-        arg ("%s/../lto", statedir);
+        pair ("-cache_path_lto", print ("%s/../lto", statedir));
 
         return;
     }
@@ -585,8 +581,7 @@ linkall (const char *path, const nums_t *libraries, const char *texts,
             addlto ();
 
         arg ("--threads=%u", options.jobs > 8 ? 8 : options.jobs);
-        arg ("-o");
-        arg ("%s", new);
+        pair ("-o", new);
         good = w.link (args.at, args.n);
     }
 

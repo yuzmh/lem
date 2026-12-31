@@ -5,6 +5,7 @@
 
 #include "build/unit.h"
 #include <dlfcn.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -75,6 +76,23 @@ work (void *data)
 
         free (bytes);
     }
+}
+
+void
+onthreads (unsigned n, size_t stack, void *(*run) (void *))
+{
+    pthread_t threads[n];
+    pthread_attr_t how;
+
+    pthread_attr_init (&how);
+    pthread_attr_setstacksize (&how, stack);
+
+    for (unsigned i = 0; i < n; i++)
+        if (pthread_create (threads + i, &how, run, NULL))
+            die ("cannot start a thread");
+
+    for (unsigned i = 0; i < n; i++)
+        pthread_join (threads[i], NULL);
 }
 
 /* Units have about this many functions if LLVM runs no passes, and if it
