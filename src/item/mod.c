@@ -504,6 +504,9 @@ macroof (node_t n, decl_t from)
         env_t e = { .mod = from };
         decl_t in = pathof (x->c, &e, &rest, NULL);
 
+        if (!in && !N (x->c)->c)
+            in = beginof (N (x->c)->a, mod, x->pos);
+
         d = in && !rest && D (in)->kind == n_mod ? macroin (in, x->a) : 0;
 
         if (d && !D (d)->ispub && !sees (mod, D (d)->mod))

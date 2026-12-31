@@ -131,7 +131,7 @@ impl [T] {
 
     pub fn fill(&mut self, x: T) {
         for place in self {
-            *place = x.clone();
+            *place = T::clone(&x);
         }
     }
 
@@ -139,7 +139,7 @@ impl [T] {
     #[pre(self.len() == from.len())]
     pub fn set(&mut self, from: &[T]) {
         for i in 0..self.len() {
-            self[i] = from[i].clone();
+            self[i] = T::clone(&from[i]);
         }
     }
 

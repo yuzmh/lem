@@ -297,7 +297,7 @@ impl Clone for Map<K, V> {
         let mut map = Self::with(self.len);
 
         for (key, value) in self.iter() {
-            map.add(marked(key.hash(0)), key.clone(), value.clone());
+            map.add(marked(key.hash(0)), K::clone(key), V::clone(value));
         }
 
         map

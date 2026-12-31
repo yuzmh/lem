@@ -40,7 +40,7 @@ macro tuples(all: [Expr]) -> Items {
             }
         };
         hash = quote { self.$k.hash($hash) };
-        clone = clone + quote { self.$k.clone() };
+        clone = clone + quote { core::clone::of(&self.$k) };
         first = first + quote { $t::default() };
         shown = quote {
             {

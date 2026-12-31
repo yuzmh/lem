@@ -45,7 +45,7 @@ impl Vec<T> {
 
         for i in 0..n {
             #[unsafe(mem)]
-            v.at.at(i).write(x.clone());
+            v.at.at(i).write(T::clone(&x));
             v.len = i + 1;
         }
 
@@ -249,7 +249,7 @@ impl Vec<T> {
         // The length grows once, so that the loop can become a copy of memory.
         for i in 0..n {
             #[unsafe(mem)]
-            to.at(i).write(more[i].clone());
+            to.at(i).write(T::clone(&more[i]));
         }
 
         self.len +%= n;

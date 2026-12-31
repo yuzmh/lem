@@ -166,6 +166,12 @@ checkall (decl_t root, const char *filter)
 
     completeall ();
 
+    /* No function may get lost without a word.  */
+    for (inst_t i = 1; i < insts.n && !errors; i++)
+        if (F (i)->state == st_bad && !F (i)->istried && !F (i)->isfun)
+            report (F (i)->pos, "`%s` has a mistake that `lem` cannot name",
+                    F (i)->name);
+
     for (decl_t d = 1; d < decls.n && !errors; d++)
         checkused (d);
 

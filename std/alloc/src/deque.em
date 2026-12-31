@@ -196,7 +196,7 @@ impl Clone for Deque<T> {
         let mut all = Self::with(self.len);
 
         for x in self.iter() {
-            all.push(x.clone());
+            all.push(T::clone(x));
         }
 
         all

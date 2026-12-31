@@ -363,6 +363,11 @@ findparts (struct owner *o)
     {
         const local_t *x = m->locals.at + l;
 
+        /* What a generator gave belongs to others, and is only here for its
+           loans.  */
+        if (l && l == m->given)
+            continue;
+
         if (x->islate || (!x->isapart && l && !layout (x->type)->iscopy))
         {
             o->number[l] = o->parts.n;

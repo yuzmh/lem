@@ -216,3 +216,31 @@ fn tasks() {
 
     assert!(done == 8 && turns == 5);
 }
+
+fn once(p: &mut u32) -> impl Iter<&mut u32> {
+    yield p;
+}
+
+struct Pair { a: u32, b: u32 }
+
+impl Pair {
+    fn both(&mut self) -> impl Iter<&mut u32> {
+        yield &mut self.a;
+        yield &mut self.b;
+    }
+}
+
+#[test]
+fn changes() {
+    let mut p = Pair { a: 1, b: 2 };
+
+    for x in p.both() {
+        *x += 10;
+    }
+
+    for x in once(&mut p.a) {
+        *x *= 2;
+    }
+
+    assert!(p.a == 22 && p.b == 12);
+}

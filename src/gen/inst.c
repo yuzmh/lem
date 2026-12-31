@@ -114,34 +114,10 @@ asimpl (decl_t d, type_t t)
     return print ("<%s as %s>", typetext (t), typetext (as) + strlen ("dyn "));
 }
 
-inst_t
-instof (decl_t d, type_t self, list_t args)
+/* Make I the function D for SELF and ARGS, up to its signature.  */
+static void
+declare (inst_t i, decl_t d, type_t self, list_t args)
 {
-    static map_t known;
-    uint64_t key = hashof (&d, sizeof d, self);
-
-    each (a, args)
-        key = hashof (&a, sizeof a, key);
-
-    uint32_t *at = mapat (&known, key | 1);
-
-    if (*at)
-    {
-        F (*at)->istried &= learning && learning->isprobing;
-
-        /* What the result is follows from the body, which is in work.  */
-        if (!F (*at)->result && F (*at)->state == st_bad)
-            leave ();
-
-        if (!F (*at)->result)
-            fail (N (D (d)->node)->pos,
-                  "the result of `%s` depends on itself; write its type",
-                  textof (D (d)->name));
-
-        return *at;
-    }
-
-    inst_t i = *at = insts.n++;
     instinfo_t *f = F (i);
     const tree_t *x = N (D (d)->node);
     env_t e = envof (d, self, args);
@@ -243,7 +219,7 @@ instof (decl_t d, type_t self, list_t args)
     f->state = f->isextern ? st_done : st_new;
 
     if (!issome)
-        return i;
+        return;
 
     type_t given = givenbody (d, &e);
 
@@ -251,6 +227,51 @@ instof (decl_t d, type_t self, list_t args)
         generator (i, given);
     else
         ensure (i, st_owned);
+}
+
+inst_t
+instof (decl_t d, type_t self, list_t args)
+{
+    static map_t known;
+    uint64_t key = hashof (&d, sizeof d, self);
+
+    each (a, args)
+        key = hashof (&a, sizeof a, key);
+
+    key |= 1;
+
+    uint32_t *at = mapat (&known, key);
+    inst_t i = *at;
+
+    if (i)
+    {
+        F (i)->istried &= learning && learning->isprobing;
+
+        /* What the result is follows from the body, which is in work.  */
+        if (!F (i)->result)
+            fail (N (D (d)->node)->pos,
+                  "the result of `%s` depends on itself; write its type",
+                  textof (D (d)->name));
+
+        return i;
+    }
+
+    i = *at = insts.n++;
+
+    trap_t t;
+
+    if (!trapped (&t))
+    {
+        /* This may be a trial, which tells nobody, so the next one tries it
+           again.  */
+        untrap (&t);
+        F (i)->state = st_bad;
+        *mapat (&known, key) = 0;
+        leave ();
+    }
+
+    declare (i, d, self, args);
+    untrap (&t);
 
     return i;
 }
@@ -311,6 +332,7 @@ ensure (inst_t i, uint8_t state)
     uint32_t level = depth;
     uint8_t from = f->state;
     struct wrong *outer = holder, error = { 0 };
+    bool wastrial = istrial;
     trap_t t;
 
     if (depth > 2000)
@@ -327,6 +349,7 @@ ensure (inst_t i, uint8_t state)
             finish ();
 
         holder = outer;
+        istrial = wastrial;
         f = F (i);
 
         if (error.text)
@@ -344,6 +367,9 @@ ensure (inst_t i, uint8_t state)
         leave ();
     }
 
+    /* A trial of the caller is none of this function, which is made only
+       once.  */
+    istrial = false;
     depth++;
     f->state = st_work;
 
@@ -370,6 +396,7 @@ ensure (inst_t i, uint8_t state)
         owneffects (i);
     }
 
+    istrial = wastrial;
     holder = outer;
     depth--;
     untrap (&t);

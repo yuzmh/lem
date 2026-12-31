@@ -554,6 +554,10 @@ implements (type_t t, decl_t trait, list_t args)
                || implements (T (t)->of, trait, args)
                || mapget (&impls, both (trait, many_copy));
 
+    /* The reference itself is copied.  */
+    if (T (t)->kind == t_ref && !T (t)->ismut)
+        return mapget (&impls, both (trait, many_copy)) != 0;
+
     if (T (t)->kind == t_dyn)
         return T (t)->decl
                && inherits (T (t)->decl, T (t)->args, trait, args, t);

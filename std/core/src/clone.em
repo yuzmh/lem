@@ -10,6 +10,12 @@ pub trait Clone {
     fn clone(&self) -> Self;
 }
 
+// A copy of `x`, also if a T is a reference: `x.clone()` would copy what is behind it.
+#[inline]
+pub const fn of<T: Clone>(x: &T) -> T {
+    T::clone(x)
+}
+
 pub trait Default {
     fn default() -> Self;
 }
@@ -56,7 +62,7 @@ pub macro Clone(item: Item) -> Items {
             let mut values = quote {};
 
             for k in 0..x.count() {
-                values = values + quote { ${ident(x.field(k).name())}: ${ident("a", k)}.clone() };
+                values = values + quote { ${ident(x.field(k).name())}: core::clone::of(${ident("a", k)}) };
             }
 
             arms = arms
@@ -66,7 +72,7 @@ pub macro Clone(item: Item) -> Items {
                     quote { Self::$name { ${names(x, "a")} } => Self::$name { $values } }
                 };
         } else {
-            all = all + quote { $name: self.$name.clone() };
+            all = all + quote { $name: core::clone::of(&self.$name) };
         }
     }
 

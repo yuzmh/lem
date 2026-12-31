@@ -134,3 +134,16 @@ fn texts() {
 fn tags() {
     assert!(__tag(&Color::Blue) == 6 && __tag(&Shape::Circle(1)) == 1);
 }
+
+#[derive(Clone)]
+struct Holder<T> { value: T }
+
+#[test]
+fn references() {
+    let n = 5u32;
+    let a = Holder { value: &n };
+    let b: Holder<&u32> = a.clone();
+    let all = alloc::vec!(&n, &n).clone();
+
+    assert!(*b.value == 5 && *all[1] == 5);
+}

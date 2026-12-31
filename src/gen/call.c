@@ -668,6 +668,10 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
 
         decl_t f = memberin (t ? t : typenamed (0, d, 0), rest);
 
+        /* `T::clone` copies a T that is a reference.  */
+        if (!f && t)
+            f = copymethod (t, rest);
+
         if (f && D (f)->kind == n_const && !isnamed)
         {
             if (!t)
