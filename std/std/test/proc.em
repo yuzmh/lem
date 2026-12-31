@@ -43,8 +43,10 @@ fn helper() {
 
 fn me(role: &str) -> Command {
     let args = env::args();
+    // From the root, since a test runs it in another folder.
+    let program = path::full(&args[0]).get();
 
-    Command::new(&args[0]).arg(&args[1]).arg("1").env("LEM_ROLE", role)
+    Command::new(&program).arg(&args[1]).arg("1").env("LEM_ROLE", role)
 }
 
 // The output without the `\r` of Windows.
