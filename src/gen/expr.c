@@ -131,11 +131,7 @@ staticplace (decl_t d, uint32_t pos)
 static const typeinfo_t *
 argument (node_t n)
 {
-    const tree_t *x = N (n);
-
-    int own = x->kind == n_name && !x->c && g->env.args
-                  ? nameat (g->env.names, x->a)
-                  : -1;
+    int own = g->env.args ? nameat (g->env.names, identof (n)) : -1;
 
     return own < 0 ? NULL : T (itemof (g->env.args, own));
 }
@@ -457,12 +453,7 @@ value (node_t n, type_t want)
         /* A variant, such as `None`, needs to know its enum.  */
         if (kind == n_name && of && T (baseof (of))->kind == t_enum
             && !findname (x->a))
-        {
-            sym_t rest;
-            decl_t d = pathof (x->a, &g->env, &rest, NULL);
-
-            isnew = !d || rest || D (d)->kind != n_static;
-        }
+            isnew = !itemat (x->a, &g->env, n_static);
 
         uint32_t p
             = isnew ? placeof (keep (expr (x->a, of), pos)) : place (x->a);

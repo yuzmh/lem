@@ -336,8 +336,10 @@ bool toowner (val_t *v, type_t want, uint32_t pos);
 /* Return word I of the table of the object in PLACE.  */
 val_t tableword (uint32_t place, uint32_t i, uint32_t pos);
 
-/* Return the item of the trait that D, in an impl, stands for, or 0.  */
+/* Return the item of the trait that D, in an impl, stands for, or 0, and the
+   environment of this item for the type SELF.  */
 node_t intrait (decl_t d);
+env_t signenv (decl_t d, type_t self);
 
 /* End the object that the pointer AT leads to, as its table says.  */
 void dropobject (val_t at, uint32_t pos);

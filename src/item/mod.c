@@ -924,6 +924,9 @@ additem (decl_t mod, node_t n)
     if (x->kind == n_impl)
         push (&waiting.heads, (struct making){ mod, n, 0, making, false });
     else if (x->kind == n_extern)
+    {
+        feats = scoped (feats, x->attrs);
+
         each (f, x->a)
         {
             decl_t d = adddecl (mod, f, N (f)->a);
@@ -942,6 +945,7 @@ additem (decl_t mod, node_t n)
             D (d)->feats = scoped (feats, N (f)->attrs);
             *mapat (&symbols, both (mod, N (f)->a)) = d;
         }
+    }
     else if (x->kind == n_mod && !x->a)
         collect (mod, x->b);
     else

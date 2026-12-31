@@ -308,21 +308,11 @@ whole (inst_t i)
     leavewith (expr (f->expr, f->result), pos_ (f->expr));
 }
 
-/* Report if T does not fit the bound B, which belongs to E.  */
-static void
-needsfit (type_t t, node_t b, const env_t *e, uint32_t pos)
-{
-    const char *why = misfit (t, b, e);
-
-    if (why)
-        fail (pos, "%s", why);
-}
-
 /* Set the result of I, which only has bounds, to what its body returns.  */
 static void
 checksome (inst_t i, const env_t *e)
 {
-    decl_t d = F (i)->decl, trait = D (d)->trait;
+    decl_t d = F (i)->decl;
     node_t n = itemof (N (D (d)->node)->d, 0), other = intrait (d);
     type_t t = M->locals.at[0].type ? fixed (M->locals.at[0].type) : ty_never;
 
@@ -331,12 +321,7 @@ checksome (inst_t i, const env_t *e)
 
     if (other)
     {
-        env_t in = { .mod = D (trait)->mod,
-                     .self = e->self,
-                     .names = D (trait)->generics,
-                     .args = traitargs (d, e->self),
-                     .feats = D (d)->feats,
-                     .of = D (d)->of };
+        env_t in = signenv (d, e->self);
 
         other = itemof (N (other)->d, 0);
 

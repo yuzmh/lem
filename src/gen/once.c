@@ -64,16 +64,8 @@ variable (node_t n)
 static bool
 isgiven (sym_t name, decl_t d)
 {
-    each (g, D (d)->generics)
-        if (N (g)->a == name)
-            return true;
-
-    if (d == o.d)
-        each (g, o.env.names)
-            if (N (g)->a == name)
-                return true;
-
-    return name == name_Self;
+    return name == name_Self || nameat (D (d)->generics, name) >= 0
+           || (d == o.d && nameat (o.env.names, name) >= 0);
 }
 
 /* Return whether the type N of the declaration in DATA has such a name in it,
@@ -564,17 +556,8 @@ static void
 aretraits (list_t bounds)
 {
     each (b, bounds)
-    {
-        sym_t rest;
-
-        if (N (b)->kind != n_name)
-            continue;
-
-        decl_t d = pathof (b, &o.env, &rest, NULL);
-
-        if (!d || rest || D (d)->kind != n_trait)
-            fail (pos_ (b), "this is not a trait");
-    }
+        if (N (b)->kind == n_name)
+            needtrait (b, &o.env);
 }
 
 /* Check the conditions of D, and the bounds of its types, which nothing else

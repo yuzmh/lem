@@ -138,3 +138,15 @@ fn again() {
 fn parameter(Some(x): Option<u32>) -> u32 { //! this pattern does not cover all values
     x
 }
+
+fn path(s: Shape) -> u32 {
+    let whole = Whole { side: 1 };
+
+    match whole {
+        Whole::Square { side } => side, //! this pattern does not fit a `Whole`
+    }
+}
+
+struct Whole {
+    side: u32,
+}

@@ -60,6 +60,14 @@ envof (decl_t d, type_t self, list_t args)
     return e;
 }
 
+env_t
+traitenv (decl_t trait, type_t self, list_t args)
+{
+    const declinfo_t *i = D (trait);
+
+    return (env_t){ i->mod, self, i->generics, args, i->feats, 0 };
+}
+
 /* The same as `pathof`, but a static that the program replaced is itself.  */
 static decl_t
 findpath (node_t n, const env_t *e, sym_t *rest, node_t *owner)
@@ -152,6 +160,29 @@ pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
     return currentof (findpath (n, e, rest, owner));
 }
 
+decl_t
+itemat (node_t n, const env_t *e, uint8_t kind)
+{
+    uint8_t is = N (n)->kind;
+    sym_t rest;
+
+    /* A pattern that is only a name can mean an item as well.  */
+    decl_t d = is == n_name || is == n_bind ? pathof (n, e, &rest, NULL) : 0;
+
+    return d && !rest && D (d)->kind == kind ? d : 0;
+}
+
+decl_t
+needtrait (node_t n, const env_t *e)
+{
+    decl_t d = itemat (n, e, n_trait);
+
+    if (!d)
+        fail (N (n)->pos, "this is not a trait");
+
+    return d;
+}
+
 /* Types of trees.  */
 
 int
@@ -190,7 +221,7 @@ argument (node_t n, node_t g, const env_t *e)
     }
 
     /* A name may be that of a parameter around this.  */
-    int own = x->kind == n_name && !x->c ? nameat (e->names, x->a) : -1;
+    int own = nameat (e->names, identof (n));
 
     if (own >= 0)
     {
@@ -212,11 +243,10 @@ isloopbound (node_t b, const env_t *e)
 {
     const tree_t *x = N (b);
     decl_t trait = roleof (r_next);
-    sym_t rest;
 
     return trait && x->kind == n_name && countof (x->b) == 1
            && N (itemof (x->b, 0))->kind != n_init
-           && pathof (b, e, &rest, NULL) == trait && !rest;
+           && itemat (b, e, n_trait) == trait;
 }
 
 list_t
@@ -248,7 +278,6 @@ const char *
 misfit (type_t t, node_t b, const env_t *e)
 {
     const tree_t *x = N (b);
-    sym_t rest;
 
     if (x->kind == n_sign)
     {
@@ -269,10 +298,7 @@ misfit (type_t t, node_t b, const env_t *e)
                                           typetext (t), typetext (as));
     }
 
-    decl_t trait = pathof (b, e, &rest, NULL);
-
-    if (!trait || rest || D (trait)->kind != n_trait)
-        fail (x->pos, "this is not a trait");
+    decl_t trait = needtrait (b, e);
 
     if (trait == roleof (r_copy))
         return layout (t)->iscopy
@@ -308,6 +334,15 @@ misfit (type_t t, node_t b, const env_t *e)
     return NULL;
 }
 
+void
+needsfit (type_t t, node_t b, const env_t *e, uint32_t pos)
+{
+    const char *why = misfit (t, b, e);
+
+    if (why)
+        fail (pos, "%s", why);
+}
+
 /* Fail at POS unless the types in the list WHERE fit their bounds.  */
 static void
 checkwhere (list_t where, const env_t *e, uint32_t pos)
@@ -317,12 +352,7 @@ checkwhere (list_t where, const env_t *e, uint32_t pos)
         type_t t = resolve (N (w)->a, e);
 
         each (b, N (w)->b)
-        {
-            const char *why = misfit (t, b, e);
-
-            if (why)
-                fail (pos, "%s", why);
-        }
+            needsfit (t, b, e, pos);
     }
 }
 
@@ -334,12 +364,7 @@ checkargs (decl_t d, list_t args, uint32_t pos)
 
     each (g, i->generics)
         each (b, N (g)->b)
-        {
-            const char *why = misfit (itemof (args, i_g), b, &e);
-
-            if (why)
-                fail (pos, "%s", why);
-        }
+            needsfit (itemof (args, i_g), b, &e, pos);
 
     if (i->kind == n_fn)
         checkwhere (itemof (N (i->node)->d, 2), &e, pos);
@@ -360,9 +385,7 @@ implgiven (decl_t d, type_t t, const env_t *e)
     each (g, e->names)
         each (b, e->args && itemof (e->args, i_g) == t ? N (g)->b : 0)
         {
-            sym_t rest;
-
-            if (N (b)->kind != n_name || pathof (b, e, &rest, NULL) != trait)
+            if (itemat (b, e, n_trait) != trait)
                 continue;
 
             type_t as = typedyn (trait, boundargs (b, trait, e));
@@ -540,14 +563,10 @@ resolve (node_t n, const env_t *e)
 
     case n_repeat:
     {
-        const tree_t *y = N (x->b);
-
         t = resolve (x->a, e);
 
         /* A name in <> already is a number.  */
-        int own = y->kind == n_name && !y->c && e->args
-                      ? nameat (e->names, y->a)
-                      : -1;
+        int own = e->args ? nameat (e->names, identof (x->b)) : -1;
 
         if (own >= 0)
             return typearray (t, T (itemof (e->args, own))->value);
@@ -580,23 +599,15 @@ resolve (node_t n, const env_t *e)
         fail (x->pos, "`impl` is only for the result of a function");
 
     case n_dyn:
-    {
-        sym_t rest;
-
         if (N (x->a)->kind == n_sign)
-        {
             t = typecall (resolve (x->a, e));
-            break;
+        else
+        {
+            decl_t d = needtrait (x->a, e);
+
+            t = typedyn (d, boundargs (x->a, d, e));
         }
-
-        decl_t d = pathof (x->a, e, &rest, NULL);
-
-        if (!d || rest || D (d)->kind != n_trait)
-            fail (x->pos, "this is not a trait");
-
-        t = typedyn (d, boundargs (x->a, d, e));
         break;
-    }
 
     default:
         fail (x->pos, "a type is expected");

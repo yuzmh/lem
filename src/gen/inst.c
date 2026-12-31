@@ -60,10 +60,7 @@ generator (inst_t i, type_t of)
     type_t self = typeref (t, true);
 
     /* Its `next` returns what that of the trait does.  */
-    env_t e = { .mod = D (trait)->mod,
-                .names = D (trait)->generics,
-                .args = listof (&of, 1),
-                .feats = D (trait)->feats };
+    env_t e = traitenv (trait, 0, listof (&of, 1));
     node_t next_ = itemof (N (D (trait)->node)->c, 0);
     type_t result = resolve (itemof (N (next_)->d, 0), &e);
     inst_t body = insts.n++, next = insts.n++;
@@ -507,12 +504,22 @@ valueof (decl_t d)
 node_t
 intrait (decl_t d)
 {
-    if (D (d)->trait)
-        each (x, N (D (D (d)->trait)->node)->c)
-            if (N (x)->a == D (d)->name)
-                return x;
+    list_t items = D (d)->trait ? N (D (D (d)->trait)->node)->c : 0;
+    int i = nameat (items, D (d)->name);
 
-    return 0;
+    return i < 0 ? 0 : itemof (items, i);
+}
+
+env_t
+signenv (decl_t d, type_t self)
+{
+    env_t e = traitenv (D (d)->trait, self, traitargs (d, self));
+
+    /* The impl chose the types, so they are as good as it may be.  */
+    e.feats = D (d)->feats;
+    e.of = D (d)->of;
+
+    return e;
 }
 
 /* Check the signature that an impl gives for each function of its trait.  */
@@ -560,12 +567,7 @@ checkimpl (decl_t d)
 
     mine.args = implargs (d, mine.self);
 
-    env_t other = { .mod = D (trait)->mod,
-                    .self = mine.self,
-                    .names = D (trait)->generics,
-                    .args = traitargs (d, mine.self),
-                    .feats = D (d)->feats,
-                    .of = D (d)->of };
+    env_t other = signenv (d, mine.self);
     const tree_t *a = N (D (d)->node), *b = N (want);
 
     if (a->kind == n_const)
@@ -595,12 +597,7 @@ checkimpl (decl_t d)
         type_t t = resolve (itemof (a->d, 0), &mine);
 
         each (y, N (itemof (b->d, 0))->a)
-        {
-            const char *why = misfit (t, y, &other);
-
-            if (why)
-                fail (a->pos, "%s", why);
-        }
+            needsfit (t, y, &other, a->pos);
 
         return;
     }
@@ -677,13 +674,7 @@ checkdecl (decl_t d)
 
     case n_trait:
         each (s, N (i->node)->d)
-        {
-            sym_t rest;
-            decl_t to = pathof (s, &e, &rest, NULL);
-
-            if (!to || rest || D (to)->kind != n_trait)
-                fail (pos_ (s), "this is not a trait");
-        }
+            needtrait (s, &e);
         break;
 
     case n_use:

@@ -194,7 +194,7 @@ ordering (uint32_t pos)
 {
     decl_t trait = needrole (o_cmp, pos);
     node_t of = itemof (N (itemof (N (D (trait)->node)->c, 0))->d, 0);
-    env_t e = { .mod = D (trait)->mod, .feats = D (trait)->feats };
+    env_t e = traitenv (trait, 0, 0);
     type_t t = of ? resolve (of, &e) : 0;
 
     if (!t || T (t)->kind != t_enum || countof (layout (t)->fields) != 3

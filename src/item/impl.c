@@ -119,7 +119,6 @@ setowner (decl_t d, const declinfo_t *common)
     i->nhead = common->nhead;
 }
 
-/* Add the functions of the impl N in MOD.  */
 /* Return a parameter for the new name N in the head of an impl.  It has the
    bounds and the type of OLD, that of the type, if this is not 0.  */
 static node_t
@@ -208,14 +207,12 @@ addimpl (decl_t mod, node_t n)
     bool isbase = iscore (mod) || rootof (mod) == stdmod;
 
     decl_t own = adddecl (mod, n, 0);
+    feats_t feats = scoped (D (mod)->feats, N (n)->attrs);
     uint32_t key = many ? many : typekey (native, d);
 
     if (N (n)->b)
     {
-        trait = pathof (N (n)->b, &e, &rest, NULL);
-
-        if (!trait || rest || D (trait)->kind != n_trait)
-            fail (N (N (n)->b)->pos, "this is not a trait");
+        trait = needtrait (N (n)->b, &e);
 
         if (trait == roleof (r_copy))
             fail (pos, "write `#[derive(%s)]` for this", declpath (trait));
@@ -266,6 +263,7 @@ addimpl (decl_t mod, node_t n)
                                 .nhead = countof (generics) };
 
     setowner (own, &common);
+    D (own)->feats = feats;
 
     /* What the impl leaves out comes from the trait.  */
     nums_t all = { 0 };
@@ -276,17 +274,14 @@ addimpl (decl_t mod, node_t n)
     if (trait)
         each (x, N (D (trait)->node)->c)
         {
-            bool has = false;
+            if (nameat (N (n)->c, N (x)->a) >= 0)
+                continue;
 
-            each (y, N (n)->c)
-                has |= N (y)->a == N (x)->a;
-
-            if (!has && isbare (x))
+            if (isbare (x))
                 fail (pos, "the %s `%s` of the trait is missing", wordof (x),
                       textof (N (x)->a));
 
-            if (!has)
-                push (&all, x);
+            push (&all, x);
         }
 
     for (uint32_t i = 0; i < all.n; i++)
@@ -312,7 +307,7 @@ addimpl (decl_t mod, node_t n)
         *at = f;
         setowner (f, &common);
         info->ispub |= trait != 0;
-        info->feats = scoped (D (info->mod)->feats, info->attrs);
+        info->feats = scoped (isown ? feats : D (trait)->feats, info->attrs);
 
         /* The body of a trait uses the names of this.  */
         if (!isown)
@@ -504,20 +499,16 @@ onlyreads (decl_t trait)
 static bool
 inherits (decl_t from, list_t args, decl_t trait, list_t want, type_t self)
 {
-    const declinfo_t *i = D (from);
-
     if (from == trait)
         return !want || issame (args, want);
 
     env_t e = envof (from, self, args);
 
-    each (s, N (i->node)->d)
+    each (s, N (D (from)->node)->d)
     {
-        sym_t rest;
-        decl_t to = pathof (s, &e, &rest, NULL);
+        decl_t to = itemat (s, &e, n_trait);
 
-        if (to && !rest && D (to)->kind == n_trait
-            && inherits (to, boundargs (s, to, &e), trait, want, self))
+        if (to && inherits (to, boundargs (s, to, &e), trait, want, self))
             return true;
     }
 

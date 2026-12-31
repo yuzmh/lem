@@ -276,8 +276,7 @@ signfor (node_t n, const struct fit *f, bool *isitem)
     if (x->kind == n_sign)
         return n;
 
-    int own
-        = x->kind == n_name && !x->c ? nameat (D (f->d)->generics, x->a) : -1;
+    int own = nameat (D (f->d)->generics, identof (n));
 
     if (own >= 0)
         each (b, N (itemof (D (f->d)->generics, own))->b)
@@ -318,10 +317,10 @@ hint (node_t n, struct fit *f, node_t value)
     const tree_t *x = N (n), *y = N (value);
 
     /* `0..5` for a `G: Iter<u32>` has numbers of this type.  */
-    if (y->kind == n_range && x->kind == n_name && !x->c)
+    if (y->kind == n_range && identof (n))
     {
         list_t all = D (f->d)->generics;
-        int own = nameat (all, x->a);
+        int own = nameat (all, identof (n));
         env_t e = envof (f->d, 0, 0);
 
         each (b, own < 0 ? 0 : N (itemof (all, own))->b)
@@ -426,8 +425,7 @@ fitall (struct fit *f, const node_t *types_, const node_t *values,
 
             /* What an object is made of has the types that this calls.  */
             if (!t && !to[i].t && !sign && f->wish && isfunction (values[i])
-                && N (types_[i])->kind == n_name
-                && nameat (D (f->d)->generics, N (types_[i])->a)
+                && nameat (D (f->d)->generics, identof (types_[i]))
                        == (int)f->wishof)
             {
                 to[i] = function (values[i], T (f->wish)->args, true);

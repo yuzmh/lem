@@ -443,10 +443,9 @@ place (node_t n)
         if (l)
             return namedby (l);
 
-        sym_t rest;
-        decl_t d = pathof (n, &g->env, &rest, NULL);
+        decl_t d = itemat (n, &g->env, n_static);
 
-        if (d && !rest && D (d)->kind == n_static)
+        if (d)
             return staticplace (d, x->pos);
 
         break;

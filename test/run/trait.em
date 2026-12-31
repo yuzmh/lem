@@ -100,3 +100,18 @@ fn heads() {
     assert!((1u8, 2u32).sum() == 3 && [1u8, 2, 3].sum() == 306);
     assert!(([1u16], (4i32, 5u64)).sum() == 110);
 }
+
+struct Half {
+    n: u32,
+}
+
+impl From<f32> for Half {
+    fn from(x: f32) -> Half {
+        Half { n: (x / 2.0) as u32 }
+    }
+}
+
+#[test]
+fn from_floats() {
+    assert!(Half::from(9.0f32).n == 4);
+}

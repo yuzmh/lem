@@ -109,12 +109,9 @@ look (node_t n, type_t t)
         while (T (inner)->kind == t_ref)
             inner = baseof (T (inner)->of);
 
-        sym_t rest;
-        decl_t d = x->op ? 0 : pathof (n, &g->env, &rest, NULL);
-        bool isconst = d && D (d)->kind == n_const;
-
         /* A name alone is a variant or a constant if there is one.  */
-        if (x->op || (variantof (n, inner) < 0 && !isconst))
+        if (x->op
+            || (variantof (n, inner) < 0 && !itemat (n, &g->env, n_const)))
             return l;
     }
 
@@ -158,11 +155,9 @@ look (node_t n, type_t t)
         }
         else if (y->kind == t_struct && x->kind != n_bind)
         {
-            sym_t rest;
-            decl_t d = pathof (path, &g->env, &rest, NULL);
-
-            if (N (path)->a == name_Self && g->env.self)
-                d = T (baseof (g->env.self))->decl;
+            decl_t d = identof (path) == name_Self && g->env.self
+                           ? T (baseof (g->env.self))->decl
+                           : itemat (path, &g->env, n_struct);
 
             if (d != y->decl)
                 fail (x->pos, "this pattern does not fit a `%s`", typetext (t));

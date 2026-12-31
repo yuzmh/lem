@@ -167,8 +167,10 @@ struct env
 
 typedef struct env env_t;
 
-/* Return the environment of D for these arguments.  */
+/* Return the environment of D for these arguments, and that of the items of
+   TRAIT<ARGS> for the type SELF.  */
 env_t envof (decl_t d, type_t self, list_t args);
+env_t traitenv (decl_t trait, type_t self, list_t args);
 
 /* Return the type that the tree N describes.  */
 type_t resolve (node_t n, const env_t *e);
@@ -176,6 +178,11 @@ type_t resolve (node_t n, const env_t *e);
 /* Return what the path N names, or 0.  REST gets a name that is left, as that
    of a variant or of an associated function, and OWNER the path before it.  */
 decl_t pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner);
+
+/* Return the item of the kind KIND that all of the path N names, or 0.
+   NEEDTRAIT fails if it is no trait.  */
+decl_t itemat (node_t n, const env_t *e, uint8_t kind);
+decl_t needtrait (node_t n, const env_t *e);
 
 /* Return which kind of trees the type N names: 1 for Expr, 2 for Type, 3 for
    Item, 4 for Items, or 0.  */
@@ -262,6 +269,9 @@ list_t boundargs (node_t b, decl_t trait, const env_t *e);
 /* Return why a T does not fit the bound B, whose names are those of E, or
    NULL.  */
 const char *misfit (type_t t, node_t b, const env_t *e);
+
+/* Fail at POS if it does not fit.  */
+void needsfit (type_t t, node_t b, const env_t *e, uint32_t pos);
 
 /* Return the function NAME that the reference T has as all types that are
    copied, or 0.  What it refers to comes before that.  */

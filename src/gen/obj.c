@@ -48,10 +48,7 @@ typedef vec (struct part) parts_t;
 static void
 addparts (parts_t *all, decl_t trait, list_t args)
 {
-    env_t e = { .mod = D (trait)->mod,
-                .names = D (trait)->generics,
-                .args = args,
-                .feats = D (trait)->feats };
+    env_t e = traitenv (trait, 0, args);
 
     for (uint32_t i = 0; i < all->n; i++)
         if (typedyn (all->at[i].trait, all->at[i].args)
@@ -62,10 +59,9 @@ addparts (parts_t *all, decl_t trait, list_t args)
 
     each (s, N (D (trait)->node)->d)
     {
-        sym_t rest;
-        decl_t to = pathof (s, &e, &rest, NULL);
+        decl_t to = itemat (s, &e, n_trait);
 
-        if (to && !rest && D (to)->kind == n_trait && to != roleof (r_copy))
+        if (to && to != roleof (r_copy))
             addparts (all, to, boundargs (s, to, &e));
     }
 }
@@ -338,11 +334,7 @@ callobject (uint32_t p, sym_t name, list_t args, uint32_t pos)
 
     decl_t trait = from.trait;
     const tree_t *x = N (f);
-    env_t e = { .mod = D (trait)->mod,
-                .self = t,
-                .names = D (trait)->generics,
-                .args = from.args,
-                .feats = D (trait)->feats };
+    env_t e = traitenv (trait, t, from.args);
     uint32_t sign[n + 1], locals[n + 1];
     val_t v[n + 1];
     list_t attrs = x->attrs;

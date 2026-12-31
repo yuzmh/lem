@@ -277,3 +277,18 @@ fn area(Size { w, h }: Size, (a, b): (u32, u32), _: bool, [x, .., mut y]: [u32; 
 fn parameters() {
     assert!(area(Size { w: 2, h: 3 }, (4, 5), true, [1, 9, 2]) == 30);
 }
+
+const LIMIT: u32 = 7;
+
+fn known(x: u32) -> u32 {
+    match x {
+        0 => 1,
+        LIMIT => 2,
+        _ => 3,
+    }
+}
+
+#[test]
+fn constants() {
+    assert!(known(0) == 1 && known(7) == 2 && known(8) == 3);
+}

@@ -79,7 +79,8 @@ completeall (void)
 
     uint32_t most = work.all.n / some;
 
-    if (most > 1 && options.jobs > 1)
+    /* What `-c` shows has the order of the functions.  */
+    if (most > 1 && options.jobs > 1 && !options.ischecks)
         onthreads (options.jobs < most ? options.jobs : most, (size_t)512 << 20,
                    runs);
     else

@@ -79,3 +79,28 @@ fn by_generic() {
 
 #[typo] //! there is no attribute `typo`
 fn attribute() {}
+
+struct Holder {
+    x: u32,
+}
+
+#[forbid(unsafe)]
+impl Holder {
+    fn by_impl(&self) -> u32 {
+        let p = &self.x as *const u32;
+
+        #[unsafe(mem)] //! `mem` is forbidden here
+        p.read()
+    }
+}
+
+#[disable(float)]
+trait Scale {
+    fn scaled(&self) -> u32 {
+        let x = 1.5; //! `float` is not enabled here
+
+        x as u32
+    }
+}
+
+impl Scale for Holder {}
