@@ -128,6 +128,13 @@ readword (const void *at)
 {
     uint64_t n = 0;
 
+    if (target.word == 8)
+    {
+        memcpy (&n, at, 8);
+
+        return n;
+    }
+
     memcpy (&n, at, target.word);
 
     return target.word == 2 && n > mostsize ? fars.at[n - mostsize - 1] : n;
@@ -633,15 +640,62 @@ enum
     j_copy,
     j_bound,
     j_check,
-    j_ref
+    j_ref,
+    j_cast,
+    j_quick /* A computation of `quickops` for each width, whose values are all
+               in the frame or constants.  */
 };
+
+/* The computations that have a code of their own for each width.  */
+#define quickops(x)                                                            \
+    x (add) x (sub) x (mul) x (and) x (or) x (xor) x (shl) x (shr) x (eq)      \
+        x (ne) x (lt) x (le) x (gt) x (ge)
+
+enum
+{
+#define x(name) q_##name,
+    quickops (x)
+#undef x
+        numquick
+};
+
+#define quick(op, width) (j_quick + 8 * (op) + (width))
+
+/* Return which of these OP is, or -1.  */
+static int
+quickof (op_t op)
+{
+    switch (op)
+    {
+    case o_addw:
+        return q_add;
+    case o_subw:
+        return q_sub;
+    case o_mulw:
+        return q_mul;
+#define x(name)                                                                \
+    case o_##name:                                                             \
+        return q_##name;
+        quickops (x)
+#undef x
+            default : return -1;
+    }
+}
+
+/* Return whether W is at AT, without any step.  */
+static bool
+isnear (const struct where *w)
+{
+    return !w->isfar && !w->isindexed;
+}
 
 /* A statement that is ready to run.  */
 struct code
 {
     struct where a, b, to;
     uint32_t size;
-    uint8_t kind, op, check;
+    uint8_t op, check;
+    uint8_t kind;
     uint8_t width; /* Of the numbers: the logarithm of their bytes, and 4 if
                       they have a sign.  */
 };
@@ -653,6 +707,7 @@ struct ready
     uint32_t n;
     uint32_t first;    /* Behind the phis.  */
     struct code *phis; /* As many as phis for each block of `from`.  */
+    bool istangled;    /* A phi reads what one before it sets.  */
     struct where cond;
 };
 
@@ -763,10 +818,35 @@ decode (const mir_t *m, const stmt_t *s, bool isglue)
             && layout (opndtype (m, s->b))->size == 1u << (width & 3)
             && findplace (m, s->dst, isglue, &c.to))
         {
-            c.kind = j_bin;
+            int q = quickof (s->op);
+            bool isshift = q == q_shl || q == q_shr;
+
             c.width = width;
+            c.kind = q >= 0 && !(isshift && s->check == x_checked)
+                             && isnear (&c.a) && isnear (&c.b) && isnear (&c.to)
+                         ? quick (q, width)
+                         : j_bin;
         }
         break;
+
+    case s_cast:
+    {
+        type_t to = m->places.at[s->dst].type;
+
+        width = widthof (opndtype (m, s->a));
+
+        if (width >= 0 && widthof (to) >= 0
+            && T (baseof (opndtype (m, s->a)))->kind == t_int
+            && T (baseof (to))->kind == t_int
+            && findopnd (m, s->a, isglue, &c.a)
+            && findplace (m, s->dst, isglue, &c.to))
+        {
+            c.kind = j_cast;
+            c.width = width;
+            c.size = layout (to)->size;
+        }
+        break;
+    }
 
     case s_bound:
         if (findopnd (m, s->a, isglue, &c.a)
@@ -853,6 +933,14 @@ prepare (inst_t i)
                         c->kind = findopnd (m, list[x + 1], isglue, &c->a)
                                       ? j_copy
                                       : j_slow;
+
+                r->istangled |= c->kind != j_copy || !isnear (&c->a);
+
+                for (uint32_t x = 0; x < j; x++)
+                    r->istangled
+                        |= !c->a.isconst
+                           && c->a.at < (c - j + x)->to.at + (c - j + x)->size
+                           && (c - j + x)->to.at < c->a.at + c->size;
             }
 
         if (b->end == e_if && !findopnd (m, b->cond, isglue, &r->cond))
@@ -1004,6 +1092,14 @@ arrive (const struct frame *f, const block_t *b, const struct ready *r,
 
     const struct code *c = r->phis + (size_t)which * r->first;
 
+    if (!r->istangled)
+    {
+        for (uint32_t i = 0; i < r->first; i++)
+            move (find (base, &c[i].to), find (base, &c[i].a), c[i].size);
+
+        return;
+    }
+
     for (uint32_t i = 0; i < r->first; i++)
         if (c[i].kind == j_copy)
             move (values[i], find (base, &c[i].a), c[i].size);
@@ -1106,6 +1202,75 @@ call (inst_t i, void *const *args, void *result)
             case j_ref:
                 writeaddress (find (base, &c->to), find (base, &c->a));
                 break;
+
+            case j_cast:
+            {
+                int64_t v = (int64_t)number (find (base, &c->a), c->width);
+
+                move (find (base, &c->to), &v, c->size);
+                break;
+            }
+
+/* One for each width, with the type and the largest one of its sign.  */
+#define widths(x, op)                                                          \
+    x (op, 0, uint8_t, uint64_t) x (op, 1, uint16_t, uint64_t)                 \
+        x (op, 2, uint32_t, uint64_t) x (op, 3, uint64_t, uint64_t)            \
+            x (op, 4, int8_t, int64_t) x (op, 5, int16_t, int64_t)             \
+                x (op, 6, int32_t, int64_t) x (op, 7, int64_t, int64_t)
+
+/* Set V to what A and B give, two numbers of the type T.  */
+#define compute(op, width, t, big, ...)                                        \
+    case quick (q_##op, width):                                                \
+    {                                                                          \
+        t a, b, v;                                                             \
+                                                                               \
+        memcpy (&a, base[c->a.isconst] + c->a.at, sizeof a);                   \
+        memcpy (&b, base[c->b.isconst] + c->b.at, sizeof b);                   \
+        __VA_ARGS__;                                                           \
+        memcpy (base[0] + c->to.at, &v, sizeof v);                             \
+        break;                                                                 \
+    }
+
+#define checked(op, width, t, big)                                             \
+    compute (op, width, t, big,                                                \
+             if (__builtin_##op##_overflow (a, b, &v)                          \
+                 && c->check == x_checked) stopped (m, x->stmts.at + k))
+
+#define bitwise(op, width, t, big, sign)                                       \
+    compute (op, width, t, big, v = a sign b)
+#define ands(op, width, t, big) bitwise (op, width, t, big, &)
+#define ors(op, width, t, big) bitwise (op, width, t, big, |)
+#define xors(op, width, t, big) bitwise (op, width, t, big, ^)
+
+#define shifts(op, width, t, big)                                              \
+    compute (op, width, t, big,                                                \
+             v = q_##op == q_shl ? (t)((uint64_t)a << (b & 63))                \
+                                 : (t)((big)a >> (b & 63)))
+
+#define compares(op, width, t, big, sign)                                      \
+    case quick (q_##op, width):                                                \
+    {                                                                          \
+        t a, b;                                                                \
+                                                                               \
+        memcpy (&a, base[c->a.isconst] + c->a.at, sizeof a);                   \
+        memcpy (&b, base[c->b.isconst] + c->b.at, sizeof b);                   \
+        base[0][c->to.at] = a sign b;                                          \
+        break;                                                                 \
+    }
+#define eqs(op, width, t, big) compares (op, width, t, big, ==)
+#define nes(op, width, t, big) compares (op, width, t, big, !=)
+#define lts(op, width, t, big) compares (op, width, t, big, <)
+#define les(op, width, t, big) compares (op, width, t, big, <=)
+#define gts(op, width, t, big) compares (op, width, t, big, >)
+#define ges(op, width, t, big) compares (op, width, t, big, >=)
+
+                widths (checked, add) widths (checked, sub)
+                    widths (checked, mul) widths (ands, and) widths (ors, or)
+                        widths (xors, xor) widths (shifts, shl)
+                            widths (shifts, shr) widths (eqs, eq)
+                                widths (nes, ne) widths (lts, lt)
+                                    widths (les, le) widths (gts, gt)
+                                        widths (ges, ge)
             }
         }
 
