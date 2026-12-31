@@ -148,9 +148,8 @@ impl Buffered<S> {
         result
     }
 
-    // Keeps `bytes` behind those that are kept.
+    // Keeps `bytes` behind those that are kept. There has to be room for them.
     #[inline]
-    // There has to be room for them.
     fn keep(&mut self, bytes: &[u8]) {
         let all = &mut self.to[..] as *mut u8;
 

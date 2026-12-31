@@ -51,6 +51,9 @@ core = ../mine
 `core = none`, or the flag `-n`, leaves `core` and `std` out. A program then needs only the traits
 of what it uses: one that never writes `a + b` for its own types needs no `Add`.
 
+A dependency with the name of another standard cask, such as `os` or `alloc`, takes its place in the
+same way, for `std` too. Give yours another name if it is not meant to.
+
 ## Where the casks are
 
 `lem` looks for the standard casks in the folder `std` beside it, in `share/lem/std` of an

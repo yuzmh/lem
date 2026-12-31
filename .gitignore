@@ -24,5 +24,6 @@ __pycache__/
 
 # What crashes and measurements leave behind
 core.[0-9]*
+vgcore.*
 *.core
 perf.data*
