@@ -193,8 +193,11 @@ extern "C" {
 const FUTEX: isize = if __size::<usize>() == 4 { 0x400000ca } else { 202 };
 
 #[when(os == "linux" && (arch == "x86" || arch == "arm" || arch == "armeb" || arch == "thumb"
-    || arch == "thumbeb" || arch == "m68k"))]
-const FUTEX: isize = if __size::<usize>() == 4 && arch == "m68k" { 235 } else { 240 };
+    || arch == "thumbeb"))]
+const FUTEX: isize = 240;
+
+#[when(os == "linux" && arch == "m68k")]
+const FUTEX: isize = 235;
 
 #[when(os == "linux" && (arch == "aarch64" || arch == "aarch64_be" || arch == "riscv64"
     || arch == "loongarch64" || arch == "loongarch32" || arch == "hexagon"))]
