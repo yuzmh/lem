@@ -21,14 +21,7 @@ pub const fn replace<T>(at: &mut T, new: T) -> T {
 // Exchanges the values of two places.
 pub const fn swap<T>(a: &mut T, b: &mut T) {
     #[unsafe(mem)]
-    {
-        let x = a as *mut T;
-        let y = b as *mut T;
-        let held = x.read();
-
-        x.write(y.read());
-        y.write(held);
-    }
+    ptr::exchange(a as *mut T, b as *mut T);
 }
 
 // Takes the value out of a place, and leaves the one to begin with.

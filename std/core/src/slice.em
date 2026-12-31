@@ -148,7 +148,7 @@ impl [T] {
         let all = self as *mut T;
 
         #[unsafe(mem)]
-        exchange(all.at(i), all.at(j));
+        ptr::exchange(all.at(i), all.at(j));
     }
 
     pub fn rev(&mut self) {
@@ -157,7 +157,7 @@ impl [T] {
 
         for i in 0..n / 2 {
             #[unsafe(mem)]
-            exchange(all.at(i), all.at(n - 1 - i));
+            ptr::exchange(all.at(i), all.at(n - 1 - i));
         }
     }
 
@@ -183,18 +183,5 @@ impl [T] {
         }
 
         Err(low)
-    }
-}
-
-// Exchanges two values, which may be the same one.
-#[inline]
-#[unsafe(mem)]
-pub fn exchange<T>(a: *mut T, b: *mut T) {
-    #[unsafe(mem)]
-    {
-        let held = a.read();
-
-        a.write(b.read());
-        b.write(held);
     }
 }

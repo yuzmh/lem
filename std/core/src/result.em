@@ -12,10 +12,7 @@ pub enum Result<T, E> {
 
 impl Result<T, E> {
     pub const fn ok(&self) -> bool {
-        match *self {
-            Ok(_) => true,
-            Err(_) => false,
-        }
+        __tag(self) == 0
     }
 
     pub const fn err(&self) -> bool {
@@ -52,10 +49,7 @@ impl Result<T, E> {
     }
 
     pub fn map<U, F: fn(T) -> U>(self, f: F) -> Result<U, E> {
-        match self {
-            Ok(x) => Ok(f(x)),
-            Err(e) => Err(e),
-        }
+        Ok(f(self?))
     }
 
     pub fn map_err<G, F: fn(E) -> G>(self, f: F) -> Result<T, G> {
@@ -66,10 +60,7 @@ impl Result<T, E> {
     }
 
     pub fn then<U, F: fn(T) -> Result<U, E>>(self, f: F) -> Result<U, E> {
-        match self {
-            Ok(x) => f(x),
-            Err(e) => Err(e),
-        }
+        f(self?)
     }
 
     pub const fn as_ref(&self) -> Result<&T, &E> {

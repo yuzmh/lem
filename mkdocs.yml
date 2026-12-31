@@ -140,8 +140,8 @@ nav:
       - std: cask/std.md
       - Files and the system: cask/sys.md
       - The network: cask/net.md
+      - Math: cask/math.md
       - json: cask/json.md
-      - math: cask/math.md
       - Vec: cask/vec.md
       - Str: cask/str.md
       - Map, Set and Deque: cask/maps.md

@@ -1,7 +1,8 @@
 // A set of values: a `Map` without values.
 
-use core::fmt::Write;
+use core::fmt::{listed, Write};
 
+#[derive(Clone)]
 pub struct Set<T> {
     all: Map<T, ()>,
 }
@@ -63,17 +64,7 @@ impl Set<T> {
 
     // The values, in no order.
     pub fn iter(&self) -> impl Iter<&T> {
-        for x in self.all.keys() {
-            yield x;
-        }
-    }
-}
-
-impl Clone for Set<T> {
-    fn clone(&self) -> Self {
-        Self {
-            all: self.all.clone(),
-        }
+        self.all.keys()
     }
 }
 
@@ -85,30 +76,18 @@ impl Default for Set<T> {
 
 impl Equal for Set<T> {
     fn equal(&self, other: &Self) -> bool {
-        if self.len() != other.len() {
-            return false;
-        }
-
         for x in self.iter() {
             if !other.has::<T>(x) {
                 return false;
             }
         }
 
-        true
+        self.len() == other.len()
     }
 }
 
 impl Debug for Set<T> {
     fn debug<W: Write>(&self, to: &mut W) {
-        let mut before = "{";
-
-        for x in self.iter() {
-            to.write(before);
-            x.debug(to);
-            before = ", ";
-        }
-
-        to.write(if self.empty() { "{}" } else { "}" });
+        listed(to, "{", self.iter(), "}");
     }
 }

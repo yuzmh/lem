@@ -1,8 +1,8 @@
-# math
+# Math
 
 On this page: sines, logarithms and powers.
 
-The cask `math` has these functions for floats. Rounding, roots and constants such as `f64::PI` are
+`std::math` has these functions for floats. Rounding, roots and constants such as `f64::PI` are
 in [`core`](num.md#floats), and need no `use`.
 
 | Function                | Result                                              |
@@ -19,7 +19,7 @@ in [`core`](num.md#floats), and need no `use`.
 | `hypot(a, b)`           | the longest side of a triangle with a right angle   |
 
 ```rust
-use math::{hypot, sin};
+use std::math::{hypot, sin};
 
 #[test]
 fn functions() {
@@ -31,4 +31,4 @@ fn functions() {
 They come from the library for C. An `f32` is computed as one, and all other types as an `f64`. The
 last digit can differ between systems.
 
-Next: [Vec](vec.md).
+Next: [json](json.md).

@@ -1,4 +1,4 @@
-use alloc::{format, vec, Map, Set, Str, Vec};
+use alloc::{fmt, vec, Map, Set, Str, Vec};
 use core::hash::mix;
 use drop::{counted, Counted};
 
@@ -118,9 +118,9 @@ fn maps_as_values() {
 
     let mut one = Map::<u8, u8>::new();
 
-    same!(*format!(one), *"{}");
+    same!(*fmt!(one), *"{}");
     one.put(1, 2);
-    same!(*format!(one), *"{1: 2}");
+    same!(*fmt!(one), *"{1: 2}");
 }
 
 #[test]
@@ -180,11 +180,11 @@ fn sets() {
     same!(sum, 6);
     assert!(s.clone() == s && s != Set::default());
     s.clear();
-    same!(*format!(s), *"{}");
+    same!(*fmt!(s), *"{}");
 
     let mut names = Set::<Str>::new();
 
     names.add(Str::from("a"));
     assert!(names.has("a"));
-    same!(*format!(names), *"{a}");
+    same!(*fmt!(names), *"{a}");
 }

@@ -12,10 +12,7 @@ pub enum Option<T> {
 
 impl Option<T> {
     pub const fn some(&self) -> bool {
-        match *self {
-            Some(_) => true,
-            None => false,
-        }
+        __tag(self) == 0
     }
 
     pub const fn none(&self) -> bool {
@@ -52,30 +49,17 @@ impl Option<T> {
     }
 
     pub fn map<U, F: fn(T) -> U>(self, f: F) -> Option<U> {
-        match self {
-            Some(x) => Some(f(x)),
-            None => None,
-        }
+        Some(f(self?))
     }
 
     pub fn then<U, F: fn(T) -> Option<U>>(self, f: F) -> Option<U> {
-        match self {
-            Some(x) => f(x),
-            None => None,
-        }
+        f(self?)
     }
 
     pub fn filter<F: fn(&T) -> bool>(self, keep: F) -> Option<T> {
-        match self {
-            Some(x) => {
-                if keep(&x) {
-                    Some(x)
-                } else {
-                    None
-                }
-            },
-            None => None,
-        }
+        let x = self?;
+
+        if keep(&x) { Some(x) } else { None }
     }
 
     pub const fn as_ref(&self) -> Option<&T> {

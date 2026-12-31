@@ -1,6 +1,6 @@
 // A queue that grows at both ends: a ring in an array whose size is a power of two.
 
-use core::fmt::Write;
+use core::fmt::{listed, Write};
 
 pub struct Deque<T> {
     // Room for `cap` values, of which `len` are there from `head` on, around the end.
@@ -49,12 +49,7 @@ impl Deque<T> {
     #[inline(never)]
     fn grow(&mut self, more: usize) {
         let need = self.len + more;
-        let mut cap = self.cap.max(4);
-
-        while cap < need {
-            cap *= 2;
-        }
-
+        let cap = need.max(4).next_pow2();
         let to = heap::get::<T>(cap);
         let first = self.len.min(self.cap - self.head);
 
@@ -211,16 +206,6 @@ impl Default for Deque<T> {
 
 impl Debug for Deque<T> {
     fn debug<W: Write>(&self, to: &mut W) {
-        to.write("[");
-
-        for i in 0..self.len {
-            if i > 0 {
-                to.write(", ");
-            }
-
-            self[i].debug(to);
-        }
-
-        to.write("]");
+        listed(to, "[", self.iter(), "]");
     }
 }

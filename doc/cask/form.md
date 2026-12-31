@@ -34,7 +34,7 @@ tea       2.50
 coffee   13.25
 ```
 
-They work wherever a value is written, as in `write!` and `format!`, and one can stand in another.
+They work wherever a value is written, as in `write!` and `fmt!`, and one can stand in another.
 A longer value is never cut off.
 
 A type of your own can do the same: write a struct that holds the value, and its

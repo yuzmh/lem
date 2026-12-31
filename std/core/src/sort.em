@@ -1,7 +1,7 @@
 // Sorting: a quicksort without branches in its partition, which turns to a sort by heaps when
 // its pivots are bad, so that the time is never more than n log n.
 
-use slice::exchange;
+use ptr::exchange;
 
 impl [T] {
     // Sorts from small to large. No memory is taken, and elements that are the same may change

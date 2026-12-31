@@ -1,6 +1,6 @@
 # std
 
-On this page: printing, floats as texts, and lines.
+On this page: printing, and floats as texts.
 
 `std` is what a program also has on a system with a library for C, without a `use` or a line in
 `cask.lem`. It adds functions to the types of [`core`](core.md).
@@ -11,7 +11,6 @@ On this page: printing, floats as texts, and lines.
 | `same! differ! dbg!`                              | [tests and looking](../tool/test.md)              |
 | `std::fixed(x, 2)`                                | [a float with 2 digits](#floats) behind the point |
 | `x.expect("why")`                                 | the value of an `Option` or `Result`              |
-| `text.lines()`                                    | the lines of a text                               |
 | `std::file`, `env`, `proc`, `time`, `rand`, `net` | [files and the system](sys.md)                    |
 | `std::flush()`                                    | sends what was printed                            |
 
@@ -39,7 +38,7 @@ what is left.
 ## Floats
 
 A float is written as the shortest text that reads back as the same number, with an exponent below
-0.0001 and from 1e21 on. A few powers of two get one digit more. An `f16` is written exactly, and an
+0.0001 and from 1e21 on. An `f16` is written exactly, and an
 `f80` or `f128` is rounded to an `f64` first. `f32` and `f64` can be read back:
 
 ```rust
@@ -64,21 +63,6 @@ fn main() {
 }
 ```
 
-## Lines
-
-`lines` is a generator of the lines of a text, without their ends:
-
-```rust
-#[test]
-fn lines() {
-    let mut all = "one\r\ntwo\n".lines();
-
-    same!(all.next(), Some("one"));
-    same!(all.next(), Some("two"));
-    same!(all.next(), None);
-}
-```
-
 ## expect
 
 ```rust
@@ -94,7 +78,7 @@ Without a value, it writes the text and ends the program. For a `Result`, it als
 
 ## Without a library for C
 
-On bare metal there is no `std`: no terminal, floats are neither written nor read, and there is no
-`lines`. Write into a [`Write`](text.md#writing) of your own with `write!`.
+On bare metal there is no `std`: no terminal, and no floats from texts. Write into a
+[`Write`](text.md#writing) of your own with `write!`.
 
 Next: [Files and the system](sys.md).

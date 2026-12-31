@@ -16,3 +16,16 @@ pub fn drop_all<T>(at: *mut T, n: usize) {
         let gone = at.at(i).read();
     }
 }
+
+// Exchanges two values, which may be the same one.
+#[inline]
+#[unsafe(mem)]
+pub const fn exchange<T>(a: *mut T, b: *mut T) {
+    #[unsafe(mem)]
+    {
+        let held = a.read();
+
+        a.write(b.read());
+        b.write(held);
+    }
+}

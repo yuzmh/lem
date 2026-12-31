@@ -1,4 +1,4 @@
-use alloc::{format, Str};
+use alloc::{fmt, Str};
 
 #[test]
 fn grows() {
@@ -37,10 +37,10 @@ fn compared_and_copied() {
 
 #[test]
 fn formatted() {
-    let s = format!("n = ", 5, ", ", true);
+    let s = fmt!("n = ", 5, ", ", true);
 
     assert!(*s == *"n = 5, true");
-    same!(*format!(), *"");
+    same!(*fmt!(), *"");
 }
 
 #[test]

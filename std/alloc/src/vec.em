@@ -1,6 +1,6 @@
 // A list that grows. It derefs to a slice, so all that slices can do works on it.
 
-use core::{ptr, slice::exchange};
+use core::ptr;
 use heap::inside;
 
 pub struct Vec<T> {
@@ -165,7 +165,7 @@ impl Vec<T> {
 
         #[unsafe(mem)]
         {
-            exchange(self.at.at(at), self.at.at(self.len));
+            ptr::exchange(self.at.at(at), self.at.at(self.len));
             self.at.at(self.len).read()
         }
     }

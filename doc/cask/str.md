@@ -21,16 +21,16 @@ fn grows() {
 `+=` adds a text, `push` one character. `*s` is the `str` in it, and every
 [function of texts](text.md) works on `s`.
 
-## format!
+## fmt!
 
-`format!` makes a `Str` of its arguments.
+`fmt!` makes a `Str` of its arguments.
 
 ```rust
-use alloc::format;
+use alloc::fmt;
 
 #[test]
 fn formatted() {
-    let t = format!("n = ", 5, ", ", true);
+    let t = fmt!("n = ", 5, ", ", true);
 
     assert!(*t == *"n = 5, true");
 }

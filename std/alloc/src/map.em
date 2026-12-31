@@ -64,13 +64,7 @@ impl Map<K, V> {
             return;
         }
 
-        let mut slots = self.slots.max(8);
-
-        while slots / 4 * 3 < need {
-            slots *= 2;
-        }
-
-        self.rehash(slots);
+        self.rehash((need + need / 3 + 1).max(8).next_pow2());
     }
 
     // The slot of `key`, whose marked hash is `hash`. `Q` is the key type, or what it stands for.

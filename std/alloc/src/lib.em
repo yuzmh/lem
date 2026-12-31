@@ -11,7 +11,7 @@ pub use heap::Alloc;
 pub use map::Map;
 pub use rc::Rc;
 pub use set::Set;
-pub use str::{format, Str};
+pub use str::{fmt, Str};
 pub use vec::Vec;
 
 #[when(libc)]

@@ -8,7 +8,6 @@ On this page: what comes with LEM, and what you need to write to use it.
 | [`std`](std.md)   | printing, files, the network        | nothing, if there is a C library |
 | [`alloc`](vec.md) | lists, texts, maps on the heap      | `use alloc::Vec;`                |
 | [`json`](json.md) | JSON                                | `use json::Json;`                |
-| [`math`](math.md) | sines, logarithms, powers           | `use math::sin;`                 |
 
 A cask that no `use` names is not even read, so it costs nothing.
 
@@ -31,7 +30,7 @@ The casks are small; [What LEM does not do yet](../limits.md) lists what is miss
 | [Files and the system](sys.md)    | files, arguments, programs, time, random numbers |
 | [The network](net.md)             | connections with `Tcp`                           |
 | [json](json.md)                   | reading and writing JSON                         |
-| [math](math.md)                   | `sin`, `ln`, `pow`                               |
+| [Math](math.md)                   | `sin`, `ln`, `pow`                               |
 | [Vec](vec.md)                     | a list that grows                                |
 | [Str](str.md)                     | a text that grows                                |
 | [Map, Set and Deque](maps.md)     | tables and queues                                |

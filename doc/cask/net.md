@@ -67,4 +67,4 @@ fn needs_a_port() {
 `127.0.0.1:7000` is only for programs on this computer. `:7000` listens on all networks, so others
 can reach it. Port 0 takes a free one, and `server.port()` tells which.
 
-Next: [json](json.md).
+Next: [Math](math.md).

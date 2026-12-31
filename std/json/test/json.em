@@ -1,8 +1,8 @@
-use alloc::format;
+use alloc::fmt;
 use json::{Error, Json};
 
 fn again(text: &str, want: &str) {
-    same!(&*format!(Json::read(text).get()), want);
+    same!(&*fmt!(Json::read(text).get()), want);
 }
 
 fn wrong(text: &str, at: usize) {

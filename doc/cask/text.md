@@ -54,7 +54,7 @@ These are [generators](../tour/iter.md), so nothing is copied and no list is mad
 | `chars()`   | the characters, as `u32`                  |
 | `indices()` | pairs of byte position and character      |
 | `bytes()`   | all bytes, as a `&[u8]`                   |
-| `lines()`   | the lines; [from `std`](std.md#lines)     |
+| `lines()`   | the lines, without their ends             |
 
 ```rust
 #[test]

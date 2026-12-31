@@ -129,7 +129,7 @@ impl Default for Str {
 inside!(Str);
 
 // All arguments, one behind the other, as a `Str`.
-pub macro format(all: [Expr]) -> Expr {
+pub macro fmt(all: [Expr]) -> Expr {
     let mut body = quote {};
 
     for i in 0..all.len() {

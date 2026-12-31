@@ -34,7 +34,7 @@ Each function returns `None` if the value is of another kind.
 Printing a `Json` writes it as JSON:
 
 ```rust
-use alloc::{format, vec, Str};
+use alloc::{fmt, vec, Str};
 use json::Json;
 
 #[test]
@@ -42,11 +42,11 @@ fn writing() {
     let list = Json::List(vec!(Json::Null, Json::Bool(true), Json::Number(1.5)));
     let all = Json::Object(vec!((Str::from("a"), list)));
 
-    same!(&*format!(all), "{\"a\":[null,true,1.5]}");
+    same!(&*fmt!(all), "{\"a\":[null,true,1.5]}");
 }
 ```
 
 Lists can stand in one another up to 200 deep. More is an error, so that no text can use up the
 stack.
 
-Next: [math](math.md).
+Next: [Vec](vec.md).
