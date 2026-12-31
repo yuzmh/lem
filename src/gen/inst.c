@@ -464,7 +464,8 @@ checkimpl (decl_t d)
     node_t given = attrof (N (want)->attrs, "unsafe");
 
     /* Who only knows the trait has to know what is unsafe.  */
-    if (cap && featset (cap) & ~(given ? featset (given) : 0))
+    if ((cap && featset (cap) & ~(given ? featset (given) : 0))
+        || attrof (D (d)->attrs, "target"))
         fail (pos_ (D (d)->node),
               "`%s` is not unsafe like this in the trait `%s`",
               textof (D (d)->name), declpath (trait));

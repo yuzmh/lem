@@ -213,13 +213,6 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
     uint32_t locals[count + 1];
 
     needsunsafe (d, "calling", pos);
-
-    /* Its instructions may be unknown to the processor that runs this.  */
-    if (attrof (attrs, "target")
-        && !attrof (D (F (g->inst)->decl)->attrs, "target"))
-        needscap (bit (i_asm), print ("calling `%s`", textof (D (d)->name)),
-                  pos);
-
     g->called = d;
 
     if (g->mode && !N (D (d)->node)->isconst && !attrof (attrs, "pure"))

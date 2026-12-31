@@ -95,3 +95,26 @@ mod promised {
         }
     }
 }
+
+mod instructions {
+    #[target(avx512f)]
+    fn wide() {}
+
+    #[target(avx2)]
+    fn other() {
+        wide(); //! calling `wide` needs `#[unsafe(asm)]`
+    }
+
+    fn address() -> fn() {
+        wide //! taking `wide` needs `#[unsafe(asm)]`
+    }
+
+    trait Go {
+        fn go(&self);
+    }
+
+    impl Go for u32 {
+        #[target(avx2)]
+        fn go(&self) {} //! `go` is not unsafe like this in the trait
+    }
+}

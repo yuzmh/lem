@@ -399,6 +399,21 @@ needsunsafe (decl_t d, const char *doing, uint32_t pos)
     node_t cap = attrof (D (d)->attrs, "unsafe");
     uint32_t caps
         = (cap ? featset (cap) : 0) | (D (d)->isextern ? bit (i_ffi) : 0);
+    node_t uses = attrof (D (d)->attrs, "target");
+    node_t has = attrof (D (F (g->inst)->decl)->attrs, "target");
+    const char *x, *y;
+
+    /* The processor that runs this may not know its instructions, unless this
+       function has them as well.  Who has its address can be any other.  */
+    for (uint32_t i = 0; (x = attrarg (uses, i)); i++)
+    {
+        bool isknown = false;
+
+        for (uint32_t k = 0; *doing == 'c' && (y = attrarg (has, k)); k++)
+            isknown |= !strcmp (x, y);
+
+        caps |= isknown ? 0 : bit (i_asm);
+    }
 
     if (caps)
         needscap (caps, print ("%s `%s`", doing, textof (D (d)->name)), pos);
