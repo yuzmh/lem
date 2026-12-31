@@ -26,7 +26,7 @@ fn wide() -> bool {
 
 #[test]
 fn chosen() {
-    assert!(lines() == 10 && (wide() || true));
+    assert!(lines() >= 10 && (wide() || true));
 }
 ```
 

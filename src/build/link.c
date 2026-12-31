@@ -159,7 +159,12 @@ addhelper (void)
             : print ("%s/lib/gcc/%s*linux*/*/libgcc.a", here, target.arch),
     };
 
-    path = systemfile ("libclang_rt.builtins.a");
+    /* The BSDs have it with their other libraries.  */
+    static const char *const names[]
+        = { "libclang_rt.builtins.a", "libcompiler_rt.a", "libgcc.a" };
+
+    for (size_t i = 0; !path && i < countin (names); i++)
+        path = systemfile (names[i]);
 
     for (size_t i = 0; !path && i < countin (patterns); i++)
         path = findfile (patterns[i]);

@@ -42,7 +42,7 @@ fn whens() {
         n += 10;
     }
 
-    assert!(n == 11);
+    assert!(n == which() + 10 && n == if when!(os == "linux") { 11 } else { 12 });
     assert!(x.a + x.c == 3);
     assert!(when!(test) && !when!(missing || os == "none"));
 
