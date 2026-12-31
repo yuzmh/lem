@@ -267,6 +267,10 @@ leftof (f128_t x, f128_t y)
     if (!(a - a == 0) || !(b > 0))
         return (x * y) / (x * y);
 
+    /* Half of infinity would never be less.  */
+    if (b - b != 0)
+        return x;
+
     f128_t step = b;
 
     while (step <= a / 2)
