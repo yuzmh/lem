@@ -118,7 +118,7 @@ leave (void)
     if (!traps)
         exit (1);
 
-    __builtin_longjmp (traps->buffer, 1);
+    _longjmp (traps->buffer, 1);
 }
 
 void

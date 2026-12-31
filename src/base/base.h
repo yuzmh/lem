@@ -8,6 +8,7 @@
 
 #include "base/word.h"
 #include <inttypes.h>
+#include <setjmp.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -231,7 +232,7 @@ void die (const char *format, ...)
 /* Where errors leave to.  */
 struct trap
 {
-    void *buffer[5];
+    jmp_buf buffer;
     struct trap *before;
 };
 
@@ -257,9 +258,10 @@ char *mangled (char kind, const char *name);
 /* Return what SYMBOL stands for, or NULL if it is none of LEM.  */
 char *demangled (const char *symbol);
 
-/* Run what follows, and then `untrap`.  This is false after an error.  */
-#define trapped(t)                                                             \
-    ((t)->before = traps, traps = (t), !__builtin_setjmp ((t)->buffer))
+/* Run what follows, and then `untrap`.  This is false after an error.  The
+   function of gcc for this is faster, but some versions make wrong code around
+   it.  */
+#define trapped(t) ((t)->before = traps, traps = (t), !_setjmp ((t)->buffer))
 #define untrap(t) (traps = (t)->before)
 
 #ifdef __cplusplus

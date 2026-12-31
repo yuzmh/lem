@@ -318,6 +318,10 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
     else
         arg (says (machine.reloc, "static") ? "-no-pie" : "-pie");
 
+    /* A library can be a script, whose paths begin at the root.  */
+    if (options.root)
+        arg ("--sysroot=%s", options.root);
+
     arg ("--as-needed");
     addsmall ();
 
