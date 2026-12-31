@@ -5,9 +5,9 @@ use alloc::{Str, Vec};
 use sys::{copied, ended, host, Error};
 
 // A socket of the system, which closes when it ends.
-struct Socket(host::Socket);
+struct Owned(host::Socket);
 
-impl Drop for Socket {
+impl Drop for Owned {
     fn drop(&mut self) {
         host::close(self.0);
     }
@@ -56,12 +56,12 @@ fn opened<F: fn(host::Socket, &[u8]) -> Result<(), Error>>(
     udp: bool,
     serves: bool,
     f: F,
-) -> Result<Socket, Error> {
-    let mut found: Option<Socket> = None;
+) -> Result<Owned, Error> {
+    let mut found: Option<Owned> = None;
     let mut f = f;
 
     tried(place, udp, serves, |family, protocol, at| {
-        let s = Socket(host::socket(family, udp, protocol)?);
+        let s = Owned(host::socket(family, udp, protocol)?);
 
         f(s.0, at)?;
         found = Some(s);
@@ -94,7 +94,7 @@ fn text(at: &[u8], whole: bool) -> Result<Str, Error> {
 }
 
 // The port of this end. All kinds of addresses have it behind two bytes, the higher byte first.
-fn port_of(s: &Socket) -> Result<u16, Error> {
+fn port_of(s: &Owned) -> Result<u16, Error> {
     let mut at = [0u8; 128];
 
     host::name(s.0, false, &mut at)?;
@@ -124,7 +124,7 @@ pub fn lookup(name: &str) -> Result<Vec<Str>, Error> {
 }
 
 // A connection that loses nothing and keeps the order.
-pub struct Tcp(Socket);
+pub struct Tcp(Owned);
 
 impl Tcp {
     // Connects to a server.
@@ -171,7 +171,7 @@ impl Tcp {
 }
 
 // Waits for connections.
-pub struct Listener(Socket);
+pub struct Listener(Owned);
 
 impl Listener {
     // Listens at a place such as `127.0.0.1:80`. Port 0 is any free one.
@@ -185,12 +185,12 @@ impl Listener {
 
     // Waits for the next connection.
     pub fn accept(&self) -> Result<Tcp, Error> {
-        Ok(Tcp(Socket(host::accept(self.0.0)?)))
+        Ok(Tcp(Owned(host::accept(self.0.0)?)))
     }
 }
 
 // Datagrams, which may get lost or change their order, but stay whole.
-pub struct Udp(Socket);
+pub struct Udp(Owned);
 
 impl Udp {
     // At a place such as `127.0.0.1:0`, where others can send to.

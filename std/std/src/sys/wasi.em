@@ -71,6 +71,14 @@ pub fn wait(at: &Atomic<u32>, old: u32) {
 
 pub fn wake(at: &Atomic<u32>, all: bool) {}
 
+// The network.
+
+// The interface for systems has no sockets to open, so there is no function for the network
+// here, and a program that uses `std::net` is refused.
+pub type Socket = i32;
+
+pub const LATE: i32 = 6;
+
 // Random numbers.
 
 extern "C" {
