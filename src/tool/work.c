@@ -47,6 +47,24 @@ issame (const char *a, const char *b)
                && x.st_dev == y.st_dev);
 }
 
+/* Return where the section for a workspace begins in TEXT, or NULL.  */
+static char *
+sectionin (char *text)
+{
+    for (char *at = text; at && (at = strstr (at, "[work]")); at++)
+    {
+        const char *line = at;
+
+        while (line > text && strchr (" \t", line[-1]))
+            line--;
+
+        if (line == text || line[-1] == '\n')
+            return at;
+    }
+
+    return NULL;
+}
+
 /* Return whether FOLDER has a cask.lem with a workspace.  */
 static bool
 haswork (const char *folder)
@@ -54,7 +72,7 @@ haswork (const char *folder)
     const char *path = joined (folder, "cask.lem");
     size_t size;
     char *text = access (path, R_OK) ? NULL : readall (path, &size);
-    bool has = text && strstr (text, "[work]");
+    bool has = sectionin (text);
 
     free (text);
 
@@ -194,7 +212,7 @@ joinwork (const cask_t *w, const char *folder)
     const char *path = joined (w->folder, "cask.lem");
     size_t size;
     char *text = readall (path, &size);
-    char *at = text ? strstr (text, "[work]") : NULL;
+    char *at = sectionin (text);
 
     /* Behind the last word of the list, or as a new one.  */
     char *list = at ? strstr (at, "\ncasks") : NULL;

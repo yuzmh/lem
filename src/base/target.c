@@ -470,6 +470,7 @@ settarget (const char *name)
                          isenv ? "" : version, environment (a, x, abi),
                          isenv ? version : ""),
         .os = x->name,
+        .system = version,
         .arch = a->name,
         .abi = abi,
         .cpu = cpu,

@@ -52,8 +52,9 @@ struct target
     uint16_t object; /* The number of the processor in ELF.  */
     bool isbig;      /* The first byte of a number is its largest.  */
     bool isx86, ishost;
-    bool hasroot; /* An instruction for square roots of f32 and f64.  */
-    bool haslibc; /* There is a library for C.  */
+    bool hasroot;       /* An instruction for square roots of f32 and f64.  */
+    const char *system; /* The oldest version of it that programs run on.  */
+    bool haslibc;       /* There is a library for C.  */
     bool isunix;
     bool iswindows;
 };

@@ -409,17 +409,13 @@ coff (const char *texts, const nums_t *libraries)
 static void
 macho (const char *texts, const nums_t *libraries)
 {
-    const char *least = machine.system                 ? machine.system
-                        : !strcmp (target.os, "macos") ? "11.0"
-                                                       : "14.0";
-
     if (!options.root)
         die ("-r names the folder of the SDK for %s", target.name);
 
     pair ("-arch", target.object == EM_AARCH64 ? "arm64" : "x86_64");
     pair ("-platform_version", target.os);
     /* The oldest version, and that of the SDK.  */
-    pair (least, least);
+    pair (target.system, target.system);
     pair ("-syslibroot", options.root);
 
     if (options.output == out_dyn)

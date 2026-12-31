@@ -60,6 +60,22 @@ hashfile (const char *path)
     return hash;
 }
 
+/* Return whether the file at PATH, whose hash is HASH, has what was built.  It
+   can have changed since it was read.  */
+static bool
+isbuilt (const char *path, uint64_t hash)
+{
+    for (uint32_t i = 1; i < files.n; i++)
+    {
+        const file_t *f = files.at + i;
+
+        if (!strcmp (f->path, path))
+            return hashof (f->text, f->size, 1) == hash;
+    }
+
+    return true;
+}
+
 /* Return where the state of the build at PATH is.  */
 static char *
 placeof_ (const char *path)
@@ -130,6 +146,9 @@ savestate (const char *path)
         struct seen s = look (probes.at[i]);
 
         s.hash = hashfile (probes.at[i]);
+
+        if (!isbuilt (probes.at[i], s.hash))
+            return;
         at = mempcpy (at, &s, sizeof s);
         at = mempcpy (at, probes.at[i], s.length);
     }
