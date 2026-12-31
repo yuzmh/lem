@@ -367,18 +367,33 @@ starts (const mir_t *m, opnd_t o)
                : 0;
 }
 
-/* Find all ways.  */
-static void
-findways (mir_t *m, ways_t *ways)
+/* Find all ways, and the locals with large values that functions get in ARGS.
+   Return false for a generator, whose locals become parts of it.  */
+static bool
+findways (mir_t *m, ways_t *ways, nums_t *args)
 {
     eachblock (n, m)
     {
         const block_t *b = m->blocks.at + n;
 
+        if (b->end == e_yield)
+            return false;
+
         for (uint32_t k = 0; k < b->stmts.n; k++)
         {
             stmt_t s = b->stmts.at[k];
             uint32_t from;
+
+            for (uint32_t i = 1; s.kind == s_call && i <= m->lists.at[s.list];
+                 i++)
+            {
+                opnd_t o = m->lists.at[s.list + i];
+                const place_t *p = m->places.at + indexof (o);
+
+                if (kindof (o) == v_copy && !p->n
+                    && layout (baseof (p->type))->size > 2u * target.word)
+                    push (args, p->local);
+            }
 
             if ((s.kind != s_use && s.kind != s_make) || !s.dst
                 || m->locals.at[m->places.at[s.dst].local].isparam
@@ -426,6 +441,8 @@ findways (mir_t *m, ways_t *ways)
             }
         }
     }
+
+    return true;
 }
 
 /* Watch the local L.  */
@@ -439,44 +456,20 @@ watch (struct mover *x, uint32_t l)
     x->number[l] = x->all.n;
 }
 
-/* Watch large values that functions get.  */
-static void
-watchargs (struct mover *x)
-{
-    mir_t *m = x->m;
-
-    eachblock (n, m)
-    {
-        const block_t *b = m->blocks.at + n;
-
-        eachstmt (s, b)
-        {
-            for (uint32_t i = 1; s->kind == s_call && i <= m->lists.at[s->list];
-                 i++)
-            {
-                opnd_t o = m->lists.at[s->list + i];
-
-                if (kindof (o) == v_copy && !m->places.at[indexof (o)].n
-                    && layout (baseof (m->places.at[indexof (o)].type))->size
-                           > 2u * target.word)
-                    watch (x, m->places.at[indexof (o)].local);
-            }
-        }
-    }
-}
-
 void
 places (mir_t *m)
 {
     ways_t ways = { 0 };
+    nums_t args = { 0 };
     struct mover x = { .m = m };
 
-    /* The locals of a generator become parts of it.  */
-    eachblock (n, m)
-        if (m->blocks.at[n].end == e_yield)
-            return;
+    if (!findways (m, &ways, &args) || (!ways.n && !args.n))
+    {
+        vecdrop (&ways);
+        vecdrop (&args);
+        return;
+    }
 
-    findways (m, &ways);
     x.number = zeros (m->locals.n, sizeof *x.number);
 
     for (uint32_t i = 0; i < ways.n; i++)
@@ -485,14 +478,8 @@ places (mir_t *m)
         watch (&x, m->places.at[ways.at[i].to].local);
     }
 
-    watchargs (&x);
-
-    if (!x.all.n)
-    {
-        vecdrop (&ways);
-        done (x.number);
-        return;
-    }
+    for (uint32_t i = 0; i < args.n; i++)
+        watch (&x, args.at[i]);
 
     uint32_t w = x.width = x.all.n / 64 + 1;
 
@@ -611,6 +598,7 @@ places (mir_t *m)
     }
 
     vecdrop (&ways);
+    vecdrop (&args);
     vecdrop (&x.all);
     done (x.number);
     done (x.set);
