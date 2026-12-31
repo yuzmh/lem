@@ -179,6 +179,9 @@ bool isempty (type_t t);
 /* Return the constant A of KIND, which is a T.  */
 val_t constantof (uint8_t kind, uint32_t a, type_t t);
 
+/* Return whether V is a constant number below END.  */
+bool isbelow (val_t v, uint64_t end);
+
 /* Return a number at POS whose type is not known yet.  */
 val_t opennumber (type_t t, uwide_t bits, uint32_t pos);
 

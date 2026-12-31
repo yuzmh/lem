@@ -330,14 +330,14 @@ element (uint32_t place, node_t n, uint32_t pos)
     val_t i = exprto (n, ty_usize);
     uint32_t l = keep (i, pos);
     val_t len = lengthof (place, pos);
-    uint32_t at = placeof (l);
 
-    add ((stmt_t){ .kind = s_bound,
-                   .a = opnd (v_copy, at),
-                   .b = len.o,
-                   .why = y_bound,
-                   .check = g->mode == 2 ? x_never : x_open },
-         pos);
+    if (t->kind != t_array || !isbelow (i, t->value))
+        add ((stmt_t){ .kind = s_bound,
+                       .a = copyof (l).o,
+                       .b = len.o,
+                       .why = y_bound,
+                       .check = g->mode == 2 ? x_never : x_open },
+             pos);
 
     return stepto (place, p_index, l, of);
 }

@@ -100,6 +100,14 @@ constantof (uint8_t kind, uint32_t a, type_t t)
                     t };
 }
 
+bool
+isbelow (val_t v, uint64_t end)
+{
+    const constant_t *c = M->constants.at + indexof (v.o);
+
+    return kindof (v.o) == v_const && c->kind == c_bits && c->bits < end;
+}
+
 val_t
 opennumber (type_t t, uwide_t bits, uint32_t pos)
 {
@@ -230,31 +238,32 @@ static bool
 writesto (uint32_t place, val_t v)
 {
     const block_t *b = M->blocks.at + g->cur;
+    uint32_t from = indexof (v.o);
 
-    if (kindof (v.o) == v_const || !istemp (indexof (v.o)) || !b->stmts.n)
+    if (kindof (v.o) == v_const || !b->stmts.n)
         return false;
 
-    const place_t *to = M->places.at + place;
-    const place_t *from = M->places.at + indexof (v.o);
     stmt_t *s = b->stmts.at + b->stmts.n - 1;
-    uint8_t kind = T (from->type)->kind;
 
     /* The place that `give` returns is the next one after that it writes to.
        Any other may be of a local that has a name for a condition.  */
-    if (!s->dst || indexof (v.o) != s->dst + 1
-        || M->places.at[s->dst].local != from->local || to->n
-        || to->type != from->type)
+    if (!s->dst || from != s->dst + 1 || !istemp (from)
+        || M->places.at[s->dst].local != M->places.at[from].local)
         return false;
+
+    const place_t *to = M->places.at + place;
+    const local_t *l = M->locals.at + to->local;
+    type_t t = placetype (place);
+    uint8_t kind = T (t)->kind;
 
     /* A larger value can be made of what is in the variable before, and what
        has a reference to it is wrong where it changes.  */
-    if (M->locals.at[to->local].isborrowed
-        || (M->locals.at[to->local].name && kind != t_int && kind != t_float
-            && kind != t_bool))
+    if (to->n || t != placetype (from) || l->isborrowed
+        || (l->name && kind != t_int && kind != t_float && kind != t_bool))
         return false;
 
     /* Nothing is left there that would have to be dropped.  */
-    M->locals.at[from->local].type = ty_unit;
+    M->locals.at[M->places.at[from].local].type = ty_unit;
     s->dst = place;
 
     return true;

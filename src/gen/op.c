@@ -240,23 +240,17 @@ binary (op_t op, val_t a, val_t b, uint32_t pos)
     if (isorder)
         return operate (op, a, b, ordering (pos), pos);
 
-    /* Of most programs, the right side is a number that is good.  */
-    const constant_t *known
-        = kindof (b.o) == v_const ? M->constants.at + indexof (b.o) : NULL;
-
-    if (known && known->kind != c_bits)
-        known = NULL;
-
     if (isshift)
     {
-        if (!known || known->bits >= t->bits)
+        if (!isbelow (b, t->bits))
             ensurethat (operate (o_lt, b, number (b.t, t->bits), ty_bool, pos),
                         y_shift, 0, pos);
 
         b = castto (b, a.t, pos);
     }
 
-    if (isint && (op == o_div || op == o_rem) && (!known || !known->bits))
+    if (isint && (op == o_div || op == o_rem)
+        && (isbelow (b, 1) || !isbelow (b, UINT64_MAX)))
         ensurethat (operate (o_ne, b, number (b.t, 0), ty_bool, pos), y_zero, 0,
                     pos);
 
