@@ -139,4 +139,4 @@ fn written() {
 What does not fit is cut off, between two characters, and `to.cut()` says so. A [`Str`](str.md) is
 a `Write` too, and grows. Your own `Write` has one function, `write(&mut self, text: &str)`.
 
-Next: [Numbers](num.md).
+Next: [Widths and digits](form.md).
