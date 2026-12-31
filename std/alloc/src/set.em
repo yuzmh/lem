@@ -62,6 +62,48 @@ impl Set<T> {
         self.all.clear();
     }
 
+    // The values that are in this set or in the other one, each once.
+    pub fn union(&self, other: &Self) -> impl Iter<&T> {
+        for x in self.iter() {
+            yield x;
+        }
+
+        for x in other.iter() {
+            if !self.has::<T>(x) {
+                yield x;
+            }
+        }
+    }
+
+    // Those that are in both.
+    pub fn inter(&self, other: &Self) -> impl Iter<&T> {
+        for x in self.iter() {
+            if other.has::<T>(x) {
+                yield x;
+            }
+        }
+    }
+
+    // Those that are in this set and not in the other one.
+    pub fn diff(&self, other: &Self) -> impl Iter<&T> {
+        for x in self.iter() {
+            if !other.has::<T>(x) {
+                yield x;
+            }
+        }
+    }
+
+    // Whether the other set has all values of this one.
+    pub fn subset(&self, other: &Self) -> bool {
+        for x in self.iter() {
+            if !other.has::<T>(x) {
+                return false;
+            }
+        }
+
+        true
+    }
+
     // The values, in no order.
     pub fn iter(&self) -> impl Iter<&T> {
         self.all.keys()
@@ -76,13 +118,7 @@ impl Default for Set<T> {
 
 impl Equal for Set<T> {
     fn equal(&self, other: &Self) -> bool {
-        for x in self.iter() {
-            if !other.has::<T>(x) {
-                return false;
-            }
-        }
-
-        self.len() == other.len()
+        self.len() == other.len() && self.subset(other)
     }
 }
 

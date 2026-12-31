@@ -162,6 +162,58 @@ impl Vec<T> {
         }
     }
 
+    // Takes the values from `from` to before `to` out, and returns them.
+    #[pre(from <= to && to <= self.len)]
+    pub fn drain(&mut self, from: usize, to: usize) -> Vec<T> {
+        let n = to - from;
+        let mut out = Vec::with(n);
+
+        #[unsafe(mem)]
+        {
+            __copy(self.at.at(from), out.at, n);
+            __copy(self.at.at(to), self.at.at(from), self.len - to);
+        }
+
+        out.len = n;
+        self.len -= n;
+        out
+    }
+
+    // Puts copies of `more` where the values from `from` to before `to` were, and returns those.
+    #[pre(from <= to && to <= self.len)]
+    pub fn splice(&mut self, from: usize, to: usize, more: &[T]) -> Vec<T> {
+        let out = self.drain(from, to);
+        let n = more.len();
+
+        self.reserve(n);
+
+        #[unsafe(mem)]
+        {
+            let at = self.at.at(from);
+
+            __copy(at, at.at(n), self.len - from);
+
+            for i in 0..n {
+                at.at(i).write(T::clone(&more[i]));
+            }
+        }
+
+        self.len += n;
+        out
+    }
+
+    // Moves all values of `more` behind these, and leaves it empty.
+    pub fn append(&mut self, more: &mut Vec<T>) {
+        let n = more.len;
+
+        self.reserve(n);
+
+        #[unsafe(mem)]
+        __copy(more.at, self.at.at(self.len), n);
+        more.len = 0;
+        self.len += n;
+    }
+
     // Takes the value at `at`, and puts the last one there. This is faster than `remove`.
     #[pre(at < self.len)]
     pub fn take(&mut self, at: usize) -> T {
@@ -217,6 +269,11 @@ impl Vec<T> {
 
     // Of values that are equal and follow one another, only the first one stays.
     pub fn dedup(&mut self) {
+        self.dedup_by(|a, b| *a == *b);
+    }
+
+    // The same, with `same` telling whether two values are equal.
+    pub fn dedup_by<F: fn(&T, &T) -> bool>(&mut self, same: F) {
         let n = self.len;
 
         if n < 2 {
@@ -232,7 +289,7 @@ impl Vec<T> {
             {
                 let x = self.at.at(i).read();
 
-                if x != *self.at.at(kept - 1) {
+                if !same(&*self.at.at(kept - 1), &x) {
                     self.at.at(kept).write(x);
                     kept += 1;
                 }

@@ -44,11 +44,18 @@ impl Str {
         let mut s = Self::with(bytes.len());
         let mut at = 0usize;
 
+        // Whole characters are kept as their bytes.
         while at < bytes.len() {
-            let (c, size) = utf8::decode(bytes, at).or((0xfffd, 1));
-
-            s.push(c);
-            at += size;
+            match utf8::decode(bytes, at) {
+                Some((_, size)) => {
+                    s.all.extend(&bytes[at..at + size]);
+                    at += size;
+                },
+                None => {
+                    s += "\u{fffd}";
+                    at += 1;
+                },
+            }
         }
 
         s
@@ -84,6 +91,91 @@ impl Str {
 
             *self += utf8::encode(c, &mut to);
         }
+    }
+
+    // Takes the last character.
+    pub fn pop(&mut self) -> Option<u32> {
+        if self.empty() {
+            return None;
+        }
+
+        let mut at = self.len() - 1;
+
+        while !self.boundary(at) {
+            at -= 1;
+        }
+
+        Some(self.remove(at))
+    }
+
+    // Puts `text` before the byte `at`, which has to be between two characters.
+    pub fn insert(&mut self, at: usize, text: &str) {
+        assert!(self.boundary(at));
+        self.all.splice(at, at, text.bytes());
+    }
+
+    // Takes the character that begins at the byte `at` out.
+    pub fn remove(&mut self, at: usize) -> u32 {
+        assert!(at < self.len() && self.boundary(at));
+
+        let (c, size) = utf8::decode(&self.all, at).get();
+
+        self.all.drain(at, at + size);
+        c
+    }
+
+    // Takes the part from `from` to before `to` out, and returns it.
+    pub fn drain(&mut self, from: usize, to: usize) -> Str {
+        assert!(self.boundary(from) && self.boundary(to));
+
+        Str { all: self.all.drain(from, to) }
+    }
+
+    // A copy with `new` in place of each `old`, from the start on. `old` has to have some text.
+    #[pre(old.len() > 0)]
+    pub fn replace(&self, old: &str, new: &str) -> Str {
+        let mut all = Str::with(self.len());
+        let mut rest: &str = self;
+
+        while let Some((before, behind)) = rest.cut(old) {
+            all += before;
+            all += new;
+            rest = behind;
+        }
+
+        all += rest;
+        all
+    }
+
+    // The text `n` times, one behind the other.
+    pub fn repeat(&self, n: usize) -> Str {
+        let mut all = Str::with(heap::bytes(n, self.len()));
+
+        for _ in 0..n {
+            all += self;
+        }
+
+        all
+    }
+
+    // A copy with the letters of ASCII large. Other characters stay as they are.
+    pub fn upper(&self) -> Str {
+        self.cased(true)
+    }
+
+    // The same with them small.
+    pub fn lower(&self) -> Str {
+        self.cased(false)
+    }
+
+    fn cased(&self, large: bool) -> Str {
+        let mut all = self.clone();
+
+        for x in &mut all.all {
+            *x = if large { x.uc() } else { x.lc() };
+        }
+
+        all
     }
 
     // Cuts the text off behind `n` bytes, which has to be between two characters.

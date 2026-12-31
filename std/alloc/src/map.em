@@ -52,6 +52,18 @@ impl Map<K, V> {
         map
     }
 
+    // A map of the pairs that a generator gives, or what else `for` can go through. The last value
+    // of a key counts.
+    pub fn from<G: Iter<(K, V)>>(all: G) -> Self {
+        let mut map = Self::new();
+
+        for (key, value) in all {
+            map.put(key, value);
+        }
+
+        map
+    }
+
     pub const fn len(&self) -> usize {
         self.len
     }
@@ -141,6 +153,17 @@ impl Map<K, V> {
         self.value(i)
     }
 
+    // The same, with a value that `make` only makes if there was none.
+    pub fn or_put_with<F: fn() -> V>(&mut self, key: K, make: F) -> &mut V {
+        let hash = marked(key.hash(0));
+        let i = match self.slot::<K>(&key, hash) {
+            Some(i) => i,
+            None => self.add(hash, key, make()),
+        };
+
+        self.value(i)
+    }
+
     // The value in a slot that is in use. It borrows the map alone, and not the key that led here.
     #[inline]
     fn peek(&self, i: usize) -> &V {
@@ -178,12 +201,20 @@ impl Map<K, V> {
 
     // Takes the value under `key` out.
     pub fn remove<Q: Hash + Equal>(&mut self, key: &Q) -> Option<V> {
-        let mut i = self.slot(key, marked(key.hash(0)))?;
+        let i = self.slot(key, marked(key.hash(0)))?;
+        let (_, value) = self.out(i);
+
+        Some(value)
+    }
+
+    // Takes the key and the value out of a slot that is in use.
+    fn out(&mut self, at: usize) -> (K, V) {
         let mask = self.slots - 1;
+        let mut i = at;
 
         #[unsafe(mem)]
         {
-            let (_, value) = self.pairs.at(i).read();
+            let pair = self.pairs.at(i).read();
             let mut j = i;
 
             // Each entry behind the gap that has its home at or before it moves into it.
@@ -205,7 +236,56 @@ impl Map<K, V> {
 
             *self.hashes.at(i) = 0;
             self.len -= 1;
-            Some(value)
+            pair
+        }
+    }
+
+    // Keeps the entries that `fits` says yes to, which can change their values.
+    pub fn keep<F: fn(&K, &mut V) -> bool>(&mut self, fits: F) {
+        if self.len == 0 {
+            return;
+        }
+
+        // It starts behind an empty slot, so that what moves back has not been seen yet.
+        let mask = self.slots - 1;
+        let mut from = 0usize;
+
+        #[unsafe(mem)]
+        while *self.hashes.at(from) != 0 {
+            from += 1;
+        }
+
+        let mut n = 1usize;
+
+        while n <= mask {
+            let i = from + n & mask;
+
+            #[unsafe(mem)]
+            if *self.hashes.at(i) != 0 {
+                let pair = &mut *self.pairs.at(i);
+
+                if !fits(&pair.0, &mut pair.1) {
+                    let _ = self.out(i);
+
+                    continue;
+                }
+            }
+
+            n += 1;
+        }
+    }
+
+    // Gives back the slots that the keys do not need.
+    pub fn shrink(&mut self) {
+        if self.len == 0 {
+            *self = Self::new();
+            return;
+        }
+
+        let slots = (self.len + self.len / 3 + 1).max(8).next_pow2();
+
+        if slots < self.slots {
+            self.rehash(slots);
         }
     }
 
@@ -231,6 +311,24 @@ impl Map<K, V> {
 
                 yield (&pair.0, &pair.1);
             }
+        }
+    }
+
+    // The same, to change the values.
+    pub fn iter_mut(&mut self) -> impl Iter<(&K, &mut V)> {
+        for i in 0..self.slots {
+            #[unsafe(mem)]
+            if *self.hashes.at(i) != 0 {
+                let pair = &mut *self.pairs.at(i);
+
+                yield (&pair.0, &mut pair.1);
+            }
+        }
+    }
+
+    pub fn values_mut(&mut self) -> impl Iter<&mut V> {
+        for (_, value) in self.iter_mut() {
+            yield value;
         }
     }
 

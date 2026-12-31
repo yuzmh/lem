@@ -2,3 +2,4 @@
 [cask]
 name = alloc
 version = 0.1.0
+late = arc arena bits box deque free libc map priority rc set str tree vec

@@ -1,6 +1,6 @@
 // A queue that grows at both ends: a ring in an array whose size is a power of two.
 
-use core::fmt::{listed, Write};
+use core::{fmt::{listed, Write}, ptr};
 
 pub struct Deque<T> {
     // Room for `cap` values, of which `len` are there from `head` on, around the end.
@@ -33,6 +33,17 @@ impl Deque<T> {
         all
     }
 
+    // All values of a generator, or of what else `for` can go through, from the front.
+    pub fn from<G: Iter<T>>(all: G) -> Self {
+        let mut q = Self::new();
+
+        for x in all {
+            q.push(x);
+        }
+
+        q
+    }
+
     pub const fn len(&self) -> usize {
         self.len
     }
@@ -53,7 +64,12 @@ impl Deque<T> {
     #[inline(never)]
     fn grow(&mut self, more: usize) {
         let need = self.len + more;
-        let cap = need.max(4).next_pow2();
+
+        self.moved(need.max(4).next_pow2());
+    }
+
+    // Moves the values to a new array of `cap`, from its start on.
+    fn moved(&mut self, cap: usize) {
         let to = heap::get::<T>(cap);
         let first = self.len.min(self.cap - self.head);
 
@@ -67,6 +83,67 @@ impl Deque<T> {
         self.at = to;
         self.cap = cap;
         self.head = 0;
+    }
+
+    // All values as one slice, from the front to the back.
+    pub fn flat(&mut self) -> &mut [T] {
+        if self.head + self.len > self.cap {
+            let cap = self.cap;
+
+            self.moved(cap);
+        }
+
+        #[unsafe(mem)]
+        __slice_mut(self.at.at(self.head), self.len)
+    }
+
+    // Puts a value before the one `at` places behind the front.
+    #[pre(at <= self.len)]
+    pub fn insert(&mut self, at: usize, x: T) {
+        // It comes in at the nearer end, and moves to its place.
+        if at < self.len / 2 {
+            self.push_front(x);
+
+            for i in 0..at {
+                self.exchange(i, i + 1);
+            }
+        } else {
+            self.push(x);
+
+            let mut i = self.len - 1;
+
+            while i > at {
+                self.exchange(i - 1, i);
+                i -= 1;
+            }
+        }
+    }
+
+    // Takes the value `at` places behind the front out.
+    #[pre(at < self.len)]
+    pub fn remove(&mut self, at: usize) -> T {
+        if at < self.len / 2 {
+            let mut i = at;
+
+            while i > 0 {
+                self.exchange(i - 1, i);
+                i -= 1;
+            }
+
+            self.pop_front().get()
+        } else {
+            for i in at..self.len - 1 {
+                self.exchange(i, i + 1);
+            }
+
+            self.pop().get()
+        }
+    }
+
+    // Both places hold a value.
+    fn exchange(&mut self, i: usize, j: usize) {
+        #[unsafe(mem)]
+        ptr::exchange(self.place(i), self.place(j));
     }
 
     // Where the value `i` lies. There has to be room for some.
@@ -152,6 +229,14 @@ impl Deque<T> {
     pub fn iter(&self) -> impl Iter<&T> {
         for i in 0..self.len {
             yield &self[i];
+        }
+    }
+
+    // The same, to change them.
+    pub fn iter_mut(&mut self) -> impl Iter<&mut T> {
+        for i in 0..self.len {
+            #[unsafe(mem)]
+            yield &mut *self.at.at(self.head +% i & self.cap -% 1);
         }
     }
 

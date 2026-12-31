@@ -59,6 +59,27 @@ impl str {
         Some(at)
     }
 
+    // The position of the last place where `what` is.
+    pub fn rfind(&self, what: &str) -> Option<usize> {
+        let (all, what) = (self.bytes(), what.bytes());
+
+        if what.len() > all.len() {
+            return None;
+        }
+
+        let mut at = all.len() - what.len();
+
+        while !all[at..].starts(what) {
+            if at == 0 {
+                return None;
+            }
+
+            at -= 1;
+        }
+
+        Some(at)
+    }
+
     pub fn has(&self, what: &str) -> bool {
         self.find(what).some()
     }
@@ -83,6 +104,13 @@ impl str {
     // What is before and behind the first `at`.
     pub fn cut(&self, at: &str) -> Option<(&str, &str)> {
         let i = self.find(at)?;
+
+        Some((self.sub(0, i), self.sub(i + at.len(), self.len())))
+    }
+
+    // What is before and behind the last `at`.
+    pub fn rcut(&self, at: &str) -> Option<(&str, &str)> {
+        let i = self.rfind(at)?;
 
         Some((self.sub(0, i), self.sub(i + at.len(), self.len())))
     }
