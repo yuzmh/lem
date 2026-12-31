@@ -537,6 +537,10 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
     if (!self && D (d)->impl)
         self = envof (d, 0, list).self;
 
+    /* What is known of the names in <> by now is known of the object too.  */
+    if (self && learning->isprobing && settled (self))
+        self = settled (self);
+
     /* In a trial, only the type of the result matters.  */
     each (a, list)
         if (!isclear (a))

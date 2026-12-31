@@ -20,6 +20,8 @@
   before a `use` looks for them.
 - `enable` and the like on an `impl` or an `extern` block count for what is in it, and those of a
   trait no longer count for its impls.
+- A text is a pattern, as in `match word { "run" => 1, _ => 0 }`, and so is a constant of any type
+  that has `==`.
 - A pattern `Name::word { x }` for a struct `Name` is an error.
 - An attribute as `#![name]` in a block that does not exist or has no meaning there is an error.
 - `disable`, `deny(unused)` and `hot` are gone: use `forbid`, and `lem -w`.

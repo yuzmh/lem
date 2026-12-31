@@ -8,6 +8,7 @@ Patterns stand in `match`, `let`, `if let`, `while let`, `for` and parameters.
 | `_`                                 | everything, without a name                         |
 | `x @ p`                             | what fits `p`, with a name                         |
 | `5`, `-1`, `'a'`, `true`            | this value                                         |
+| `"text"`                            | a `&str` with this text                            |
 | `LIMIT`                             | the value of a constant                            |
 | `1..5`, `1..=5`                     | a number from 1 to below 5, or up to 5             |
 | `5..`, `..5`, `..=5`                | from 5 on, below 5, up to 5                        |

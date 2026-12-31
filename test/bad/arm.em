@@ -59,3 +59,9 @@ fn untouched(mut o: Option<&u32>) {
         Some(x) => println!(*x),
     }
 }
+
+fn texts(x: &str) -> u32 {
+    match x { //! does not cover all values of `&str`
+        "a" => 1,
+    }
+}

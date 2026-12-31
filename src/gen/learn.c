@@ -67,9 +67,7 @@ learned (node_t n)
     return 0;
 }
 
-/* Return T with what is known by now in place of what follows later, or 0 if
-   something is still open.  */
-static type_t
+type_t
 settled (type_t t)
 {
     t = kept (t);

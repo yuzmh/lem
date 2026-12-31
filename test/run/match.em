@@ -346,3 +346,32 @@ fn a_choice_compares_again() {
     assert!(again(1) == 10 && again(3) == 30 && again(5) == 50);
     assert!(again(7) == 70 && again(8) == 8);
 }
+
+const HELP: &str = "help";
+
+fn command(text: &str) -> u32 {
+    match text {
+        "" => 0,
+        HELP | "-h" => 1,
+        "run" => 2,
+        _ => 3,
+    }
+}
+
+#[test]
+fn text_patterns() {
+    let words = ["", "help", "-h", "run", "runs"];
+    let mut sum = 0u32;
+
+    for word in &words {
+        sum = sum * 10 + command(*word);
+    }
+
+    assert!(sum == 1123);
+    assert!(if let Some("a") = Some("a") { true } else { false });
+    assert!(if let ("a", 2) = ("b", 2) { false } else { true });
+
+    let owned = Str::from("run");
+
+    assert!(match &*owned { "run" => true, _ => false });
+}

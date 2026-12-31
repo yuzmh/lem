@@ -276,3 +276,35 @@ fn during() {
 
     assert!(a[2] == 2 && b[1] && c.len() == 1);
 }
+
+struct Shelf<K> {
+    all: Vec<K>,
+}
+
+impl Shelf<K> {
+    fn new() -> Self {
+        Self { all: Vec::new() }
+    }
+
+    fn put(&mut self, k: K) {
+        self.all.push(k);
+    }
+
+    fn each(&self) -> impl Iter<&K> {
+        let me: &Shelf<K> = self;
+
+        for k in &me.all {
+            yield k;
+        }
+    }
+}
+
+// The type that `put` tells is also that of the object for `each`.
+#[test]
+fn hidden_results() {
+    let mut shelf = Shelf::new();
+
+    shelf.put(4u16);
+    shelf.put(5);
+    assert!(shelf.each().count() == 2);
+}

@@ -126,6 +126,10 @@ uint32_t learned (node_t n);
 /* Return what is known of N, or 0.  */
 uint32_t knownof (node_t n);
 
+/* Return T with what is known by now in place of what follows later, or 0 if
+   something is still open.  */
+type_t settled (type_t t);
+
 /* Return whether nothing in T follows later.  */
 bool isclear (type_t t);
 

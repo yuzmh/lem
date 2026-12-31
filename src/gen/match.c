@@ -371,9 +371,13 @@ compare (uint32_t place, op_t op, node_t n, uint32_t no, uint32_t pos)
     if (!n)
         return;
 
-    val_t v = loadfrom (again (place), pos);
+    /* Texts and what else has a trait for this are only borrowed.  */
+    val_t v = overloaded (op, again (place), n, 0, pos);
 
-    only (binary (op, v, exprto (n, of), pos), no, pos);
+    if (!v.t)
+        v = binary (op, loadfrom (again (place), pos), exprto (n, of), pos);
+
+    only (v, no, pos);
 }
 
 void
