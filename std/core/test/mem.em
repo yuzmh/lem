@@ -2,10 +2,10 @@ use core::mem::{align_up, keep, take};
 
 #[test]
 fn sizes() {
-    same!(size_of::<u8>(), 1);
-    same!(size_of::<[u32; 4]>(), 16);
-    same!(align_of::<u64>(), align_of::<[u64; 3]>());
-    same!(size_of::<()>(), 0);
+    same!(__size::<u8>(), 1);
+    same!(__size::<[u32; 4]>(), 16);
+    same!(__align::<u64>(), __align::<[u64; 3]>());
+    same!(__size::<()>(), 0);
     same!(align_up(0, 8), 0);
     same!(align_up(1, 8), 8);
     same!(align_up(16, 8), 16);
@@ -33,16 +33,16 @@ fn pointers() {
 
     // The areas may overlap.
     #[unsafe(mem)]
-    core::ptr::copy(p as *const u32, p.at(1), 4);
+    __copy(p as *const u32, p.at(1), 4);
 
     assert!(a == [1, 1, 2, 3, 4]);
 
     #[unsafe(mem)]
-    core::ptr::copy(p.at(1) as *const u32, p, 4);
+    __copy(p.at(1) as *const u32, p, 4);
 
     assert!(a == [1, 2, 3, 4, 4]);
 
-    let all = #[unsafe(mem)] slice_of(p as *const u32, 2);
+    let all = #[unsafe(mem)] __slice(p as *const u32, 2);
 
     same!(all.len(), 2);
 }

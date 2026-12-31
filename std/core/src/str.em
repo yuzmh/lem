@@ -16,7 +16,7 @@ impl str {
         assert!(self.is_boundary(from) && self.is_boundary(to));
 
         #[unsafe(mem)]
-        text_of(&self.bytes()[from..to])
+        __text(&self.bytes()[from..to])
     }
 
     pub fn chars(&self) -> gen<u32> {

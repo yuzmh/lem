@@ -11,7 +11,7 @@ use core::{mem::align_up, ptr};
 use heap::moved;
 
 // The number of sizes, one for each bit of an address.
-const SIZES: usize = 8 * size_of::<usize>();
+const SIZES: usize = 8 * __size::<usize>();
 
 // The largest block.
 const MOST: usize = usize::max_value() / 4 + 1;

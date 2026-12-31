@@ -31,13 +31,16 @@ struct machine machine;
 /* What a processor has.  */
 enum
 {
-    a_big = 1,  /* The first byte of a number is its largest.  */
-    a_root = 2, /* An instruction for square roots.  */
+    a_big = 1,   /* The first byte of a number is its largest.  */
+    a_root = 2,  /* An instruction for square roots.  */
+    a_arm = 4,   /* The ABI says where floats are.  */
+    a_apple = 8, /* This line is for the systems of Apple.  */
+    a_coff = 16  /* And this one for those with the files of Windows.  */
 };
 
 /* The names of LEM and of LLVM, the usual processor with its features, its ABI
    for LLVM, its number in ELF, the bytes of an address, those of an atomic, and
-   what else it has.  */
+   what else it has.  The first line of a name that suits the system counts.  */
 static const struct arch
 {
     const char *name, *llvm, *cpu, *features, *calls;
@@ -47,16 +50,22 @@ static const struct arch
     { "x86_64", "x86_64", "x86-64", "", "", EM_X86_64, 8, 8, a_root },
     { "x86", "i686", "i686", "+sse2", "", EM_386, 4, 8, a_root },
 
+    { "aarch64", "arm64", "apple-a14", "+neon", "", EM_AARCH64, 8, 8,
+      a_root | a_apple },
     { "aarch64", "aarch64", "generic", "+neon", "", EM_AARCH64, 8, 8, a_root },
     { "aarch64_be", "aarch64_be", "generic", "+neon", "", EM_AARCH64, 8, 8,
       a_big | a_root },
     { "aarch64_32", "arm64_32", "generic", "+neon", "", EM_AARCH64, 4, 8,
-      a_root },
-    { "arm", "armv7", "generic", "+vfp3,+neon", "aapcs", EM_ARM, 4, 8, a_root },
+      a_root | a_apple },
+    { "arm", "armv7", "generic", "+vfp3,+neon", "aapcs", EM_ARM, 4, 8,
+      a_root | a_arm },
     { "armeb", "armebv7", "generic", "+vfp3,+neon", "aapcs", EM_ARM, 4, 8,
-      a_big | a_root },
-    { "thumb", "thumb", "cortex-m3", "", "aapcs", EM_ARM, 4, 4, 0 },
-    { "thumbeb", "thumbeb", "cortex-m3", "", "aapcs", EM_ARM, 4, 4, a_big },
+      a_big | a_root | a_arm },
+    { "thumb", "thumbv7", "cortex-a9", "+vfp3,+neon", "aapcs", EM_ARM, 4, 8,
+      a_root | a_arm | a_coff },
+    { "thumb", "thumb", "cortex-m3", "", "aapcs", EM_ARM, 4, 4, a_arm },
+    { "thumbeb", "thumbeb", "cortex-m3", "", "aapcs", EM_ARM, 4, 4,
+      a_big | a_arm },
 
     { "riscv64", "riscv64", "generic-rv64", "+m,+a,+f,+d,+c", "lp64d", EM_RISCV,
       8, 8, a_root },
@@ -192,7 +201,56 @@ static const struct os
     { "wasi", "unknown-wasi", "wasm32 wasm64", "", s_libc, f_wasm },
     { "emscripten", "unknown-emscripten", "wasm32 wasm64", "", s_libc | s_unix,
       f_wasm },
-    { "none", "unknown-none", NULL, "", 0, f_elf },
+    { "none", "unknown-none", NULL, " ilp32", 0, f_elf },
+};
+
+/* What an ABI has.  */
+enum
+{
+    b_soft = 1,  /* No registers for floats.  */
+    b_short = 2, /* Addresses of 32 bits on a processor of 64.  */
+    b_elf = 4,   /* Only where files are ELF.  */
+    b_musl = 8,
+    b_android = 16
+};
+
+/* The ABIs on some processors, or on all: what LLVM calls them, and how
+   functions call one another if this is not the usual way.  The first line that
+   fits counts.  */
+static const struct abi
+{
+    const char *name, *archs, *llvm, *calls;
+    uint8_t has;
+} abis[] = {
+    { "gnu", "arm armeb thumb thumbeb", "gnueabihf", NULL, b_elf },
+    { "gnu", "mips64 mips64el", "gnuabi64", NULL, 0 },
+    { "gnu", "powerpc64", "gnu", "elfv1", 0 }, /* glibc is older than 2.  */
+    { "gnu", NULL, "gnu", NULL, 0 },
+    { "gnusf", "arm", "gnueabi", NULL, b_soft },
+    { "gnusf", "mips mipsel loongarch64", "gnusf", NULL, b_soft },
+    { "gnux32", "x86_64", "gnux32", "", b_short },
+    { "gnun32", "mips64 mips64el", "gnuabin32", "n32", b_short },
+    { "gnuilp32", "aarch64", "gnu_ilp32", "ilp32", b_short },
+
+    { "musl", "arm armeb thumb thumbeb", "musleabihf", NULL, b_musl },
+    { "musl", "mips64 mips64el", "muslabi64", NULL, b_musl },
+    { "musl", NULL, "musl", NULL, b_musl },
+    { "muslsf", "arm", "musleabi", NULL, b_musl | b_soft },
+    { "muslsf", "mips mipsel loongarch64", "muslsf", NULL, b_musl | b_soft },
+    { "muslx32", "x86_64", "muslx32", "", b_musl | b_short },
+    { "musln32", "mips64 mips64el", "muslabin32", "n32", b_musl | b_short },
+
+    { "android", "arm", "androideabi", NULL, b_android },
+    { "android", "x86_64 x86 aarch64 riscv64", "android", NULL, b_android },
+    { "ohos", "x86_64 aarch64 arm riscv64 loongarch64", "ohos", NULL, 0 },
+    { "mlibc", NULL, "mlibc", NULL, 0 },
+    { "ilp32", "aarch64", "gnu_ilp32", "ilp32", b_short },
+
+    { "msvc", NULL, "msvc", NULL, 0 },
+    { "cygwin", "x86_64 x86", "cygnus", NULL, 0 },
+    { "sim", NULL, "simulator", NULL, 0 },
+    { "macabi", "x86_64 aarch64", "macabi", NULL, 0 },
+    { "", NULL, "", NULL, 0 },
 };
 
 /* The settings.  */
@@ -304,50 +362,38 @@ llvmoptions (void)
 
 /* Names.  */
 
-/* Return whether the system X runs on A with the N bytes ABI.  */
-static bool
-fits (const struct os *x, const struct arch *a, const char *abi, size_t n)
+/* Return the processor with the N bytes NAME for the system X, or NULL.  */
+static const struct arch *
+archof (const struct os *x, const char *name, size_t n)
 {
-    static const struct
-    {
-        const char *abi, *archs;
-    } only[] = {
-        { "android", "x86_64 x86 aarch64 arm riscv64" },
-        { "ohos", "x86_64 aarch64 arm riscv64 loongarch64" },
-        { "gnusf", "arm mips mipsel loongarch64" },
-        { "muslsf", "arm mips mipsel loongarch64" },
-        { "gnux32", "x86_64" },
-        { "muslx32", "x86_64" },
-        { "gnun32", "mips64 mips64el" },
-        { "musln32", "mips64 mips64el" },
-        { "gnuilp32", "aarch64" },
-        { "macabi", "x86_64 aarch64" },
-        { "cygwin", "x86_64 x86" },
-    };
+    for (const struct arch *a = archs; a < archs + countin (archs); a++)
+        if (strlen (a->name) == n && !memcmp (a->name, name, n)
+            && (!(a->has & a_apple) || x->has & s_apple)
+            && (!(a->has & a_coff) || x->format == f_coff))
+            return !x->archs || hasword (x->archs, a->name) ? a : NULL;
 
-    if (x->archs && !hasword (x->archs, a->name))
-        return false;
+    return NULL;
+}
 
-    if (!haswordof (x->abis, abi, n))
-        return false;
+/* Return the ABI with the N bytes NAME, if the system X runs on A with it, or
+   NULL.  */
+static const struct abi *
+abiof (const struct os *x, const struct arch *a, const char *name, size_t n)
+{
+    if (!haswordof (x->abis, name, n))
+        return NULL;
 
     /* Of the systems of Apple, only a simulator runs on other processors.  */
     if ((x->has & s_apple) && !n && a->object == EM_X86_64 && x->abis[0] == ' ')
-        return false;
+        return NULL;
 
-    for (size_t i = 0; i < countin (only); i++)
-        if (strlen (only[i].abi) == n && !memcmp (only[i].abi, abi, n))
-            return hasword (only[i].archs, a->name);
+    for (const struct abi *y = abis; y < abis + countin (abis); y++)
+        if (strlen (y->name) == n && !memcmp (y->name, name, n)
+            && (!y->archs || hasword (y->archs, a->name))
+            && (!(y->has & b_elf) || x->format == f_elf))
+            return y;
 
-    return true;
-}
-
-bool
-endssoft (const char *abi)
-{
-    size_t n = strlen (abi);
-
-    return n > 2 && !strcmp (abi + n - 2, "sf");
+    return NULL;
 }
 
 /* Return the features that programs for A use without a word of anybody.  */
@@ -367,15 +413,12 @@ featuresof (const struct arch *a, bool issoft)
                                        : "";
 }
 
-/* Return the name of the usual ABI of A.  With ISSHORT, addresses have 32 bits
-   on a processor of 64.  */
+/* Return how functions call one another on A with Y.  */
 static const char *
-callsof (const struct arch *a, bool isshort, bool issoft)
+callsof (const struct arch *a, const struct abi *y, bool issoft)
 {
-    if (isshort)
-        return a->object == EM_MIPS      ? "n32"
-               : a->object == EM_AARCH64 ? "ilp32"
-                                         : "";
+    if (y->calls)
+        return y->calls;
 
     if (issoft && a->object == EM_RISCV)
         return a->word == 8 ? "lp64" : "ilp32";
@@ -386,51 +429,22 @@ callsof (const struct arch *a, bool isshort, bool issoft)
     return a->calls;
 }
 
-/* Return what LLVM calls ABI on the processor A with the system X.  */
+/* Return what LLVM calls Y on A with X, where it may have no name.  */
 static const char *
-environment (const struct arch *a, const struct os *x, const char *abi)
+environment (const struct arch *a, const struct os *x, const struct abi *y)
 {
-    bool isarm = a->object == EM_ARM;
-    bool issoft = endssoft (abi);
-    const char *base = !strncmp (abi, "musl", 4) ? "musl" : "gnu";
+    if (*y->llvm || x->format != f_elf || !a->object)
+        return y->llvm;
 
-    if (x->format != f_elf || !strcmp (abi, "ohos") || !strcmp (abi, "mlibc"))
-        return !strcmp (abi, "sim")      ? "-simulator"
-               : !strcmp (abi, "cygwin") ? "-cygnus"
-               : *abi                    ? print ("-%s", abi)
-                                         : "";
+    if (a->has & a_arm)
+        return x->archs || a->has & a_root ? "eabihf" : "eabi";
 
-    if (!a->object)
-        return "";
-
-    /* Without this, LLVM gives it addresses of 64 bits.  */
-    if (!strcmp (a->name, "aarch64_32"))
-        return "-gnu_ilp32";
-
-    if (!x->archs)
-        return isarm ? strncmp (a->name, "arm", 3) ? "-eabi" : "-eabihf"
-                     : "-elf";
-
-    if (!strcmp (abi, "android"))
-        return isarm ? "-androideabi" : "-android";
-
-    if (isarm)
-        return *abi && x->has & s_libc
-                   ? print ("-%seabi%s", base, issoft ? "" : "hf")
-                   : "-eabihf";
-
-    if (!strcmp (abi, "gnuilp32"))
-        return "-gnu_ilp32";
-
-    if (a->object == EM_MIPS && a->word == 8 && *abi)
-        return print ("-%sabi%s", base, strstr (abi, "n32") ? "n32" : "64");
-
-    return *abi ? print ("-%s", abi) : "";
+    return x->archs ? "" : "elf";
 }
 
 /* The oldest version of a system that programs run on.  */
 static const char *
-oldest (const char *os, const char *abi)
+oldest (const char *os, const struct abi *y)
 {
     static const char *const all[][2]
         = { { "macos", "11.0" },   { "ios", "14.0" },
@@ -439,7 +453,7 @@ oldest (const char *os, const char *abi)
             { "freebsd", "14" },   { "netbsd", "10" },
             { "solaris", "2.11" }, { "aix", "7.2" } };
 
-    if (!strcmp (abi, "android"))
+    if (y->has & b_android)
         return "24";
 
     for (size_t i = 0; i < countin (all); i++)
@@ -463,7 +477,6 @@ settarget (const char *name)
 {
     const char *slash = strchr (name, '/');
     const struct os *x = NULL;
-    const struct arch *a = NULL;
 
     if (!slash)
         unknown (name);
@@ -476,32 +489,24 @@ settarget (const char *name)
             && !memcmp (systems[i].name, name, slash - name))
             x = systems + i;
 
-    for (size_t i = 0; i < countin (archs); i++)
-        if (strlen (archs[i].name) == n
-            && !memcmp (archs[i].name, slash + 1, n))
-            a = archs + i;
+    const struct arch *a = x ? archof (x, slash + 1, n) : NULL;
 
-    if (!x || !a)
+    if (!a)
         unknown (name);
 
     if (!*abi)
         abi = print ("%.*s", (int)strcspn (x->abis, " "), x->abis);
 
-    if (!fits (x, a, abi, strlen (abi)))
+    const struct abi *y = abiof (x, a, abi, strlen (abi));
+
+    if (!y)
         unknown (name);
 
-    bool isapple = x->has & s_apple;
-    bool isshort = strstr (abi, "32"); /* 64 bits with short addresses.  */
-    bool issoft = machine.floats ? *machine.floats == 's' : endssoft (abi);
-    const char *version
-        = machine.system ? machine.system : oldest (x->name, abi);
-    bool isenv = !strcmp (abi, "android");
-    const char *cpu = isapple && a->object == EM_AARCH64 && a->word == 8
-                          ? "apple-a14"
-                          : a->cpu;
-    const char *llvm = isapple && !strcmp (a->name, "aarch64")     ? "arm64"
-                       : a->object == EM_ARM && x->has & s_windows ? "thumbv7"
-                                                                   : a->llvm;
+    bool issoft = machine.floats ? *machine.floats == 's' : y->has & b_soft;
+    const char *version = machine.system ? machine.system : oldest (x->name, y);
+    const char *env = environment (a, x, y);
+    bool isenv = y->has & b_android;
+    const char *llvm = a->llvm;
 
     /* A processor that somebody names has its own version of ARM.  */
     if (!strcmp (llvm, "armv7") && machine.cpu)
@@ -509,21 +514,22 @@ settarget (const char *name)
 
     target = (target_t){
         .name = print ("%s/%s%s%s", x->name, a->name, *abi ? "-" : "", abi),
-        .triple = print ("%s-%s%s%s%s", llvm,
+        .triple = print ("%s-%s%s%s%s%s", llvm,
                          a->object || x->archs ? x->llvm : "unknown-unknown",
-                         isenv ? "" : version, environment (a, x, abi),
+                         isenv ? "" : version, *env ? "-" : "", env,
                          isenv ? version : ""),
         .os = x->name,
         .system = version,
         .arch = a->name,
-        .abi = abi,
-        .cpu = cpu,
+        .abi = y->name,
+        .env = env,
+        .cpu = a->cpu,
         .features = featuresof (a, issoft),
         .calls = machine.abi          ? machine.abi
                  : x->format != f_elf ? ""
-                                      : callsof (a, isshort, issoft),
+                                      : callsof (a, y, issoft),
         .format = a->object ? x->format : f_wasm,
-        .word = isshort ? 4 : a->word,
+        .word = y->has & b_short ? 4 : a->word,
         .atomic = a->atomic,
         .results = a->object == EM_X86_64 || a->object == EM_AARCH64 ? 3 : 2,
         .object = a->object,
@@ -531,14 +537,11 @@ settarget (const char *name)
         .isx86 = a->object == EM_X86_64 || a->object == EM_386,
         .hasroot = a->has & a_root && !issoft,
         .haslibc = x->has & s_libc,
+        .ismusl = y->has & b_musl,
+        .isandroid = y->has & b_android,
         .isunix = x->has & s_unix,
         .iswindows = x->has & s_windows,
     };
-
-    /* The library for C of glibc on this one is older than the new ABI.  */
-    if (!strcmp (a->name, "powerpc64") && !strcmp (x->name, "linux")
-        && !strncmp (abi, "gnu", 3) && !machine.abi)
-        target.calls = "elfv1";
 
     target.ishost = !strcmp (target.name, LEM_HOST);
 }
@@ -552,13 +555,16 @@ printtargets (void)
             const struct os *x = systems + i;
             const struct arch *a = archs + k;
 
+            if (archof (x, a->name, strlen (a->name)) != a)
+                continue;
+
             for (const char *abi = x->abis;; abi++)
             {
                 size_t n = strcspn (abi, " ");
                 const char *name = print ("%s/%s%s%.*s", x->name, a->name,
                                           n ? "-" : "", (int)n, abi);
 
-                if (fits (x, a, abi, n))
+                if (abiof (x, a, abi, n))
                     printf ("%s%s\n", name,
                             strcmp (name, LEM_HOST) ? "" : "  (this computer)");
 

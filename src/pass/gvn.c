@@ -128,6 +128,12 @@ folded (mir_t *m, const stmt_t *s)
     type_t of = baseof (opndtype (m, s->a));
     uwide_t v;
 
+    if (s->kind == s_math && T (of)->kind <= t_int && a && (b || !s->b)
+        && !a->isfar && !(b && b->isfar))
+        return addbits (
+            m, m->places.at[s->dst].type,
+            foldmath ((enum native)s->op, of, a->bits, b ? b->bits : 0));
+
     if (s->kind != s_bin || (T (of)->kind != t_int && T (of)->kind != t_bool))
         return 0;
 
@@ -229,6 +235,7 @@ look (struct finder *x, stmt_t *s, uint32_t b)
 
     case s_bin:
     case s_un:
+    case s_math:
     case s_cast:
     case s_len:
         if (!to)

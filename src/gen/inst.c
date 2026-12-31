@@ -546,7 +546,7 @@ checkdecl (decl_t d)
     if (i->kind == n_fn || i->kind == n_trait || i->kind == n_struct
         || i->kind == n_enum || (i->kind == n_type && !i->impl))
         checkonce (d, i->kind == n_trait
-                          || (i->kind == n_fn && !i->isnative
+                          || (i->kind == n_fn && !i->native
                               && (isopen || countof (N (i->node)->b))));
 
     switch (i->kind)
@@ -616,12 +616,7 @@ checkdecl (decl_t d)
             fail (pos_ (itemof (N (i->node)->c, 0)),
                   "only functions in an `impl` or a trait have `self`");
 
-        if (i->isnative)
-        {
-            if (itemof (N (i->node)->d, 1))
-                fail (N (i->node)->pos, "a native function has no body");
-        }
-        else if (!isopen && !countof (N (i->node)->b))
+        if (!i->native && !isopen && !countof (N (i->node)->b))
         {
             type_t self = i->impl ? envof (d, 0, 0).self : 0;
 

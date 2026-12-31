@@ -12,7 +12,7 @@ LEM runs on Linux, and is built from its source.
 | proofs            | the library of Z3, which is loaded when a condition needs it                      |
 | casks from Git    | the library `libgit2`, which is loaded when a cask needs it; optional             |
 | the tests         | Python 3                                                                          |
-| the documentation | MkDocs, as `doc/req.txt` says; optional                                          |
+| the documentation | MkDocs, as `doc/req.txt` says; optional                                           |
 
 | System         | Packages                                                                                                       |
 | -------------- | -------------------------------------------------------------------------------------------------------------- |

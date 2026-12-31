@@ -20,6 +20,9 @@ void evaluate (inst_t i, void *const *args, void *result, uint32_t pos);
    false if the program would end there.  */
 bool fold (const stmt_t *s, type_t t, uwide_t a, uwide_t b, uwide_t *v);
 
+/* Return what the native function Q makes of A and B, which are T.  */
+uwide_t foldmath (enum native q, type_t t, uwide_t a, uwide_t b);
+
 /* Return the tree that a macro makes of ARGS.  It is called at POS, where names
    come from expansion MARK, and makes items if ISITEM.  */
 node_t expand (inst_t i, list_t args, uint32_t pos, uint32_t mark, bool isitem);

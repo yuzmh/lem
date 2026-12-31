@@ -58,10 +58,10 @@ impl Drop for Box<T> {
 
         #[unsafe(mem)]
         {
-            let size = size_of_val(&*self.at);
-            let align = align_of_val(&*self.at);
+            let size = __size_val(&*self.at);
+            let align = __align_val(&*self.at);
 
-            drop_at(self.at);
+            __drop(self.at);
             heap::give_bytes(at, size, align);
         }
     }

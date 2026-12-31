@@ -10,7 +10,7 @@ pub fn check(bytes: &[u8]) -> Option<&str> {
         at += size;
     }
 
-    Some(#[unsafe(mem)] text_of(bytes))
+    Some(#[unsafe(mem)] __text(bytes))
 }
 
 // The character that begins at `at`, and how many bytes it takes. `None` if the bytes there are
@@ -88,5 +88,5 @@ pub fn encode(c: u32, to: &mut [u8; 4]) -> &str {
     }
 
     #[unsafe(mem)]
-    text_of(&to[..size])
+    __text(&to[..size])
 }

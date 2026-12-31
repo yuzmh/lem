@@ -398,12 +398,9 @@ run (const struct frame *f, const stmt_t *s)
         if (T (t)->kind == t_float)
         {
             char a[16] = { 0 };
-            bool isroot = s->op == o_root;
 
-            /* The root of a float as f64 is the closest f32, too.  */
             load_ (f, s->a, a);
-            eachfloat (t, real x; memcpy (&x, a, sizeof x);
-                       x = isroot ? (real)sqrt ((double)x) : -x;
+            eachfloat (t, real x; memcpy (&x, a, sizeof x); x = -x;
                        memcpy (to, &x, T (t)->bits / 8));
         }
         else
@@ -502,7 +499,48 @@ run (const struct frame *f, const stmt_t *s)
         break;
     }
 
+    case s_math:
+    {
+        type_t of = baseof (opndtype (m, s->a));
+
+        if (T (of)->kind == t_float)
+        {
+            char a[16] = { 0 }, b[16] = { 0 };
+
+            load_ (f, s->a, a);
+
+            if (s->b)
+                load_ (f, s->b, b);
+
+            computemath (s, of, a, b, to);
+        }
+        else
+        {
+            uwide_t v = foldmath ((enum native)s->op, of, integer (f, s->a),
+                                  s->b ? integer (f, s->b) : 0);
+
+            memcpy (to, &v, layout (t)->size);
+        }
+        break;
+    }
+
+    case s_does:
+        if (s->op == q_trap)
+            fail (running.pos, "this is reached while the program is compiled");
+
+        if (s->op == q_cycles)
+            fail (running.pos,
+                  "there is no clock while the program is compiled");
+        break;
+
     case s_copy:
+        if (s->op)
+        {
+            memset ((void *)word (f, s->b, 0), (int)integer (f, s->a),
+                    word (f, m->lists.at[s->list + 1], 0));
+            break;
+        }
+
         memmove ((void *)word (f, s->b, 0), (void *)word (f, s->a, 0),
                  word (f, m->lists.at[s->list + 1], 0)
                      * layout (T (baseof (opndtype (m, s->a)))->of)->size);
@@ -592,12 +630,12 @@ struct where
 
 enum
 {
-    q_slow,
-    q_bin,
-    q_copy,
-    q_bound,
-    q_check,
-    q_ref
+    j_slow,
+    j_bin,
+    j_copy,
+    j_bound,
+    j_check,
+    j_ref
 };
 
 /* A statement that is ready to run.  */
@@ -713,7 +751,7 @@ decode (const mir_t *m, const stmt_t *s, bool isglue)
         if (findopnd (m, s->a, isglue, &c.a)
             && findplace (m, s->dst, isglue, &c.to))
         {
-            c.kind = q_copy;
+            c.kind = j_copy;
             c.size = layout (m->places.at[s->dst].type)->size;
         }
         break;
@@ -727,7 +765,7 @@ decode (const mir_t *m, const stmt_t *s, bool isglue)
             && layout (opndtype (m, s->b))->size == 1u << (width & 3)
             && findplace (m, s->dst, isglue, &c.to))
         {
-            c.kind = q_bin;
+            c.kind = j_bin;
             c.width = width;
         }
         break;
@@ -735,12 +773,12 @@ decode (const mir_t *m, const stmt_t *s, bool isglue)
     case s_bound:
         if (findopnd (m, s->a, isglue, &c.a)
             && findopnd (m, s->b, isglue, &c.b))
-            c.kind = q_bound;
+            c.kind = j_bound;
         break;
 
     case s_check:
         if (findopnd (m, s->a, isglue, &c.a))
-            c.kind = q_check;
+            c.kind = j_check;
         break;
 
     case s_ref:
@@ -749,7 +787,7 @@ decode (const mir_t *m, const stmt_t *s, bool isglue)
 
         if (!isunsized (kind) && findplace (m, s->place, isglue, &c.a)
             && findplace (m, s->dst, isglue, &c.to))
-            c.kind = q_ref;
+            c.kind = j_ref;
         break;
     }
     }
@@ -815,8 +853,8 @@ prepare (inst_t i)
                 for (uint32_t x = 1; x < list[0]; x += 2)
                     if (list[x] == b->from.at[f])
                         c->kind = findopnd (m, list[x + 1], isglue, &c->a)
-                                      ? q_copy
-                                      : q_slow;
+                                      ? j_copy
+                                      : j_slow;
             }
 
         if (b->end == e_if && !findopnd (m, b->cond, isglue, &r->cond))
@@ -969,7 +1007,7 @@ arrive (const struct frame *f, const block_t *b, const struct ready *r,
     const struct code *c = r->phis + (size_t)which * r->first;
 
     for (uint32_t i = 0; i < r->first; i++)
-        if (c[i].kind == q_copy)
+        if (c[i].kind == j_copy)
             move (values[i], find (base, &c[i].a), c[i].size);
         else
         {
@@ -1043,30 +1081,30 @@ call (inst_t i, void *const *args, void *result)
 
             switch (c->kind)
             {
-            case q_slow:
+            case j_slow:
                 run (&f, x->stmts.at + k);
                 break;
 
-            case q_bin:
+            case j_bin:
                 runbin (c, x->stmts.at + k, base);
                 break;
 
-            case q_copy:
+            case j_copy:
                 move (find (base, &c->to), find (base, &c->a), c->size);
                 break;
 
-            case q_bound:
+            case j_bound:
                 if (readword (find (base, &c->a))
                     >= readword (find (base, &c->b)))
                     stopped (m, x->stmts.at + k);
                 break;
 
-            case q_check:
+            case j_check:
                 if (!*find (base, &c->a))
                     stopped (m, x->stmts.at + k);
                 break;
 
-            case q_ref:
+            case j_ref:
                 writeaddress (find (base, &c->to), find (base, &c->a));
                 break;
             }

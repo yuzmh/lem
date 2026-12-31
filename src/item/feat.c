@@ -174,7 +174,6 @@ static const struct
     { "likely", w_if, 0, 0 },
     { "must_use", w_fn | w_type, 0, 0 },
     { "name", w_fn | w_static, 1, 1 },
-    { "native", w_fn, 0, 0 },
     { "no_alloc", w_fn, 0, 0 },
     { "no_panic", w_fn, 0, 0 },
     { "op", w_other, 1, 1 },

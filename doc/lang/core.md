@@ -20,8 +20,7 @@ floats.
 | `Parse`, `Write`                            | what a text can become, and where one can go                                             |
 | `write! writeln!`                           | write to a `Write`                                                                       |
 | `todo! matches!`                            | code that is not written yet, and whether a value fits a pattern                         |
-| `size_of align_of swap replace tag`         | about [memory](ref.md#native-functions)                                                  |
-| `slice_of slice_mut text_of`                | a slice or a text from a pointer or bytes                                                |
+| `swap replace`                              | about [memory](ref.md#functions-of-the-compiler)                                         |
 
 ## Texts and numbers
 
@@ -54,12 +53,12 @@ fn read() {
 }
 ```
 
-| Of a text     |                                                                        |
-| ------------- | ---------------------------------------------------------------------- |
-| asks          | `len is_empty is_boundary contains starts_with ends_with find`         |
-| gives a part  | `sub trim trim_start trim_end strip_prefix strip_suffix`               |
-| gives many    | `chars char_indices`, which are [generators](gen.md)                   |
-| gives a value | `parse bytes`                                                          |
+| Of a text     |                                                                |
+| ------------- | -------------------------------------------------------------- |
+| asks          | `len is_empty is_boundary contains starts_with ends_with find` |
+| gives a part  | `sub trim trim_start trim_end strip_prefix strip_suffix`       |
+| gives many    | `chars char_indices`, which are [generators](gen.md)           |
+| gives a value | `parse bytes`                                                  |
 
 | Of a byte |                                                                                   |
 | --------- | --------------------------------------------------------------------------------- |
@@ -145,7 +144,6 @@ cask can take its place:
 | `try`             | an enum with two variants | [`?`](fn.md#errors)                                                  |
 | `bare`            | an enum                   | its variants need no path                                            |
 | `tuple`           | a function                | what writes an `impl` for tuples                                     |
-| `native`          | a function without a body | what the compiler does itself                                        |
 | `panic`           | a function                | what a failed check calls                                            |
 | `alloc`, `global` | a trait, a static         | [where memory comes from](alloc.md#your-own-allocator)               |
 | `open`            | a trait                   | an `impl` can have other types in its functions                      |

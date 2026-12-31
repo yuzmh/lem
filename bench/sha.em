@@ -84,7 +84,7 @@ fn main() -> i32 {
     assert!(p as usize != 0);
 
     let data = #[unsafe(mem)]
-    slice_mut(p, SIZE);
+    __slice_mut(p, SIZE);
 
     for i in 0..data.len() {
         data[i] = (i *% 31 +% (i >> 8)) as u8;

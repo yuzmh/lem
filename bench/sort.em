@@ -83,7 +83,7 @@ fn main() -> i32 {
     assert!(p as usize != 0);
 
     let a = #[unsafe(mem)]
-    slice_mut(p as *mut u32, N);
+    __slice_mut(p as *mut u32, N);
     let mut x = 1u32;
 
     for into in &mut *a {

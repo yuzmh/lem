@@ -450,163 +450,6 @@ choose_ (decl_t d, type_t self, bool isobject, list_t *args, type_t want,
     return c.f[0].d;
 }
 
-/* Return 1 if two T are the same when their bytes are, and 2 if the first byte
-   that differs also tells which one is less.  Return 0 for all others.  */
-static uint32_t
-plainness (type_t t)
-{
-    const typeinfo_t *x = layout (t);
-
-    if (x->kind == t_refine || x->kind == t_array)
-        return plainness (x->of);
-
-    if (x->kind == t_bool || (x->kind == t_int && x->bits == 8 && !x->issigned))
-        return 2;
-
-    return x->kind == t_int || (x->kind == t_ptr && !isfat (t));
-}
-
-/* Return the bytes of V, a number, as a TO, which is another one of the same
-   size or a larger integer.  */
-static val_t
-bitsof (val_t v, type_t to, uint32_t pos)
-{
-    const typeinfo_t *a = T (v.t), *b = T (to);
-    bool isfloat = a->kind == t_float, ismade = b->kind == t_float;
-
-    if (a->kind > t_float || a->kind < t_bool || b->kind > t_float
-        || b->kind < t_int || a->bits > b->bits
-        || (ismade && a->bits != b->bits))
-        fail (pos, "`bits` is for two numbers of the same size");
-
-    if (v.t == to)
-        return v;
-
-    type_t same = !isfloat || ismade ? to
-                  : a->bits == 16    ? ty_u16
-                  : a->bits == 32    ? ty_u32
-                  : a->bits == 64    ? ty_u64
-                                     : ty_u128;
-    stmt_t s = { .kind = s_cast, .op = isfloat || ismade, .a = v.o };
-
-    return castto (give (s, same, pos), to, pos);
-}
-
-/* Return the size of what the reference V leads to, or its alignment.  */
-static val_t
-extent (val_t v, bool issize, uint32_t pos)
-{
-    uint32_t p = deref (placeof (keep (v, pos)));
-    const typeinfo_t *x = layout (placetype (p));
-
-    if (x->kind == t_dyn)
-        return tableword (p, issize ? 1 : 2, pos);
-
-    uint32_t each_ = x->kind == t_str ? 1 : layout (x->of)->size;
-
-    if (issize && isunsized (x->kind))
-        return operate (o_mulw, lengthof (p, pos), number (ty_usize, each_),
-                        ty_usize, pos);
-
-    return number (ty_usize, issize             ? x->size
-                             : x->kind == t_str ? 1
-                                                : x->align);
-}
-
-/* Return the value of the native function D for its first type OF, with the
-   values V.  These do what no function could.  */
-static val_t
-native (decl_t d, type_t of, type_t result, val_t *v, uint32_t pos)
-{
-    const char *name = textof (D (d)->name);
-    type_t t = of ? baseof (of) : 0;
-
-#define is(text) (!strcmp (name, text))
-    needsunsafe (d, "calling", pos);
-
-    if (is ("size_of"))
-        return number (result, layout (of)->size);
-
-    if (is ("align_of"))
-        return number (result, layout (of)->align);
-
-    if (is ("size_of_val") || is ("align_of_val"))
-        return extent (v[0], *name == 's', pos);
-
-    if (is ("plain"))
-        return number (result, plainness (of));
-
-    if (is ("bits"))
-        return bitsof (coerce (v[0], baseof (v[0].t), pos), result, pos);
-
-    if (is ("root"))
-    {
-        if (t != ty_f32 && t != ty_f64)
-            fail (pos, "`root` is for f32 and f64");
-
-        return give ((stmt_t){ .kind = s_un, .op = o_root, .a = v[0].o }, of,
-                     pos);
-    }
-
-    if (is ("unset"))
-    {
-        if (T (t)->kind != t_array || T (T (t)->of)->kind != t_int)
-            fail (pos, "`unset` is for an array of integers");
-
-        stmt_t s = { .kind = s_fill, .op = 1, .a = number (T (t)->of, 0).o };
-
-        return moved (give (s, of, pos));
-    }
-
-    if (is ("copy") || is ("compare"))
-    {
-        bool isread = is ("compare");
-        stmt_t s = { .kind = isread ? s_compare : s_copy,
-                     .a = v[0].o,
-                     .b = v[1].o,
-                     .list = operands (v + 2, 1) };
-
-        if (isread)
-            return give (s, result, pos);
-
-        add (s, pos);
-
-        return (val_t){ 0, ty_unit };
-    }
-
-    if (is ("slice_of") || is ("slice_mut"))
-        return make (result, 0, v, 2, pos);
-
-    /* A text is a slice of bytes, and only its type changes.  */
-    if (is ("text_of"))
-        return moved (castto (v[0], result, pos));
-
-    if (is ("drop_at"))
-    {
-        if (T (of)->kind == t_slice)
-            fail (pos, "this ends one value, and no slice");
-
-        if (T (of)->kind == t_dyn)
-            dropobject (v[0], pos);
-        else if (layout (of)->isdrop)
-            put (s_drop, pos)->place = deref (placeof (keep (v[0], pos)));
-
-        return (val_t){ 0, ty_unit };
-    }
-
-    if (is ("tag"))
-    {
-        if (T (t)->kind != t_enum)
-            fail (pos, "only an enum has a `tag`");
-
-        return castto (readtagof (deref (placeof (keep (v[0], pos))), t, pos),
-                       result, pos);
-    }
-
-#undef is
-    fail (pos, "the compiler has no native function `%s`", name);
-}
-
 /* Call D with the trees ARGS.  OBJECT is the place before the dot, or 0.  */
 val_t
 call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
@@ -704,12 +547,12 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
         v[0] = coerce (v[0], t, pos);
     }
 
-    if (D (d)->isnative)
+    if (D (d)->native)
     {
         env_t e = envof (d, 0, list);
 
-        return native (d, countof (list) ? itemof (list, 0) : 0,
-                       result ? resolve (result, &e) : ty_unit, v, pos);
+        return callnative (d, countof (list) ? itemof (list, 0) : 0,
+                           result ? resolve (result, &e) : ty_unit, v, pos);
     }
 
     return callinst (instof (d, self, list), v, count, pos);
@@ -870,8 +713,8 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
         && (D (d)->kind == n_const || D (d)->kind == n_static))
         return callvalue (placeof (keep (expr (path, 0), pos)), list, pos);
 
-    if (D (d)->isnative && !iscall)
-        fail (x->pos, "a native function can only be called");
+    if (D (d)->native && !iscall)
+        fail (x->pos, "a function of the compiler can only be called");
 
     if (D (d)->kind == n_fn && !iscall)
         return funvalue (d, 0, x->b, want, pos);

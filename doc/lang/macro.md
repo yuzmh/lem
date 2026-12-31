@@ -129,7 +129,7 @@ fn typed() {
 }
 ```
 
-A macro gets the type as it is written. It cannot ask for its size or its fields; `size_of::<$t>()`
+A macro gets the type as it is written. It cannot ask for its size or its fields; `__size::<$t>()`
 in a quotation is computed later, when the type is known.
 
 ## Macros for items

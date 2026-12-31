@@ -125,7 +125,10 @@ enum stmtkind
     s_asm,     /* DST = a tuple of what A makes of the values in LIST */
     s_compare, /* DST = less than 0, 0, or more, as the LIST bytes behind A are
                   less than those behind B, the same, or more.  */
-    s_copy,    /* Move LIST values from behind A to behind B.  */
+    s_copy,    /* Move LIST values from behind A to behind B, or if OP is 1, set
+                  LIST bytes behind B to A.  */
+    s_math,    /* DST = the native function OP of the numbers A and B */
+    s_does,    /* DST = what the native function OP does with A */
     s_phi      /* DST = one of LIST: pairs of a block and an operand.  */
 };
 

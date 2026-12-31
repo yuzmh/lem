@@ -87,7 +87,7 @@ fn values() {
 
     assert!(*g.at(2, 1) == 6);
     assert!(Grid::<u8, 3, 2>::size() == 6);
-    assert!(size_of::<Grid<u16, 5, 5>>() == 50);
+    assert!(__size::<Grid<u16, 5, 5>>() == 50);
 }
 
 fn many<N: usize>(a: [u32; N]) -> usize {

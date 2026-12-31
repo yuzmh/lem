@@ -59,22 +59,22 @@ fn isnone<T>(x: &Option<T>) -> bool {
 #[when(word == "32")]
 #[test]
 fn small() {
-    assert!(size_of::<Option<&u32>>() == 4 && size_of::<Option<&str>>() == 8);
-    assert!(size_of::<Option<fn(u8)>>() == 4 && size_of::<Link>() == 8);
+    assert!(__size::<Option<&u32>>() == 4 && __size::<Option<&str>>() == 8);
+    assert!(__size::<Option<fn(u8)>>() == 4 && __size::<Link>() == 8);
 }
 
 #[when(word == "64")]
 #[test]
 fn sizes() {
-    assert!(size_of::<Option<&u32>>() == 8 && size_of::<Option<&str>>() == 16);
-    assert!(size_of::<Option<bool>>() == 1 && size_of::<Option<Color>>() == 1);
-    assert!(size_of::<Option<Option<bool>>>() == 1 && size_of::<Deep>() == 1);
-    assert!(size_of::<Option<Percent>>() == 1 && size_of::<Option<Late>>() == 4);
-    assert!(size_of::<Option<fn(u8)>>() == 8 && size_of::<Option<u32>>() == 8);
-    assert!(size_of::<Many>() == 16 && size_of::<Option<Many>>() == 16);
-    assert!(size_of::<Link>() == 16 && size_of::<Odd>() == 16);
-    assert!(size_of::<Option<(u32, bool)>>() == 8);
-    assert!(size_of::<Option<Wide>>() == 24);
+    assert!(__size::<Option<&u32>>() == 8 && __size::<Option<&str>>() == 16);
+    assert!(__size::<Option<bool>>() == 1 && __size::<Option<Color>>() == 1);
+    assert!(__size::<Option<Option<bool>>>() == 1 && __size::<Deep>() == 1);
+    assert!(__size::<Option<Percent>>() == 1 && __size::<Option<Late>>() == 4);
+    assert!(__size::<Option<fn(u8)>>() == 8 && __size::<Option<u32>>() == 8);
+    assert!(__size::<Many>() == 16 && __size::<Option<Many>>() == 16);
+    assert!(__size::<Link>() == 16 && __size::<Odd>() == 16);
+    assert!(__size::<Option<(u32, bool)>>() == 8);
+    assert!(__size::<Option<Wide>>() == 24);
 }
 
 #[test]
@@ -217,7 +217,7 @@ fn drops() {
 
 #[test]
 fn pairs() {
-    assert!(size_of::<Pair>() == 4);
+    assert!(__size::<Pair>() == 4);
     let all = [Pair::Left(9, true), Pair::Right(500)];
     let mut sum = 0u32;
 

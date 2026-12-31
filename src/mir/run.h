@@ -69,6 +69,10 @@ void stopped (const mir_t *m, const stmt_t *s);
 void compute (const stmt_t *s, type_t t, uwide_t a, uwide_t b, void *to);
 void computefloat (op_t op, type_t t, const void *a, const void *b, void *to);
 
+/* Write the native function S of A and B, which are T, to TO.  */
+void computemath (const stmt_t *s, type_t t, const void *a, const void *b,
+                  void *to);
+
 /* Run S, which asks for a part of a tree, or makes a new one.  */
 void treeof (const struct frame *f, const stmt_t *s, void *to);
 

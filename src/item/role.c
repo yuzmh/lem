@@ -85,9 +85,6 @@ addroles (decl_t d)
         if (!strcmp (name, "bare"))
             push (&bares, d);
 
-        if (!strcmp (name, "native"))
-            D (d)->isnative = true;
-
         while (r < r_count
                && (!known[r].attr || strcmp (known[r].attr, name)
                    || (known[r].text && strcmp (known[r].text, text))))

@@ -165,8 +165,7 @@ enum op
     o_both,
     o_either,
     o_not,
-    o_neg,
-    o_root /* The square root, only in MIR.  */
+    o_neg
 };
 
 typedef enum op op_t;

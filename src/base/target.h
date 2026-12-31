@@ -43,6 +43,7 @@ struct target
 {
     const char *name, *triple; /* As LEM and as LLVM call it.  */
     const char *os, *arch, *abi;
+    const char *env;            /* What LLVM calls the ABI, or "".  */
     const char *cpu, *features; /* What each such processor has.  */
     const char *calls;          /* The name of its ABI for LLVM, or "".  */
     uint8_t format;
@@ -55,6 +56,7 @@ struct target
     bool hasroot;       /* An instruction for square roots of f32 and f64.  */
     const char *system; /* The oldest version of it that programs run on.  */
     bool haslibc;       /* There is a library for C.  */
+    bool ismusl, isandroid;
     bool isunix;
     bool iswindows;
 };
@@ -102,9 +104,6 @@ bool says (const char *value, const char *text);
 
 /* Return the options for LLVM itself, with spaces between them.  */
 const char *llvmoptions (void);
-
-/* Return whether the name ABI is for floats in software.  */
-bool endssoft (const char *abi);
 
 /* Build for the target NAME, or end if there is none.  */
 void settarget (const char *name);

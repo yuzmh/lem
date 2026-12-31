@@ -46,7 +46,7 @@ fn main() -> i32 {
 
     let found = sieve(
         #[unsafe(mem)]
-        slice_mut(p, N),
+        __slice_mut(p, N),
     );
 
     #[unsafe(ffi)]

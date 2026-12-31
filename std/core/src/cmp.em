@@ -1,7 +1,6 @@
 // How two values compare.
 
 use derive::names;
-use mem::{self, tag};
 
 // The result of `<=>`. The first variant is for less, and the last for greater.
 #[bare]
@@ -55,19 +54,19 @@ impl Order for scalar {
     }
 }
 
-// What `mem::plain` tells of the elements.
+// What `__plain` tells of the elements.
 const fn plain<T>(all: &[T]) -> u32 {
-    mem::plain::<T>()
+    __plain::<T>()
 }
 
 // How the bytes of the first `n` elements differ.
 #[inline]
 const fn differ<T>(a: &[T], b: &[T], n: usize) -> i32 {
     #[unsafe(mem)]
-    mem::compare(
+    __compare(
         a as *const T as *const u8,
         b as *const T as *const u8,
-        n *% mem::size_of::<T>(),
+        n *% __size::<T>(),
     )
 }
 
@@ -171,7 +170,7 @@ pub macro Equal(item: Item) -> Items {
     }
 
     if item.isenum() {
-        all = quote { tag(self) == tag(other) };
+        all = quote { __tag(self) == __tag(other) };
 
         // Without values, the numbers of the variants are all there is.
         if arms.count() > 0 {
@@ -227,14 +226,14 @@ pub macro Order(item: Item) -> Items {
                 + quote {
                     Self::$name { ${names(x, "a")} } => match other {
                         Self::$name { ${names(x, "b")} } => $inner,
-                        _ => tag(self) <=> tag(other),
+                        _ => __tag(self) <=> __tag(other),
                     }
                 };
         }
     }
 
     if item.isenum() {
-        all = quote { tag(self) <=> tag(other) };
+        all = quote { __tag(self) <=> __tag(other) };
 
         if arms.count() > 0 {
             all = quote {

@@ -79,7 +79,7 @@ fn next(x: u32) -> u32 {
 }
 
 macro kind(t: Type) -> Expr {
-    quote { size_of::<$t>() }
+    quote { __size::<$t>() }
 }
 
 macro choose(x: Expr, arms: [Expr]) -> Expr {
@@ -102,7 +102,7 @@ fn made() {
     assert!(t.first() == 2 && t.second() == 3);
     assert!(TABLE[2] == 3 && total() == 6 && again(1) == 3);
 
-    let word = size_of::<usize>();
+    let word = __size::<usize>();
 
     assert!(kind!([u16; 4]) == 8 && kind!(&[u8]) == 2 * word && kind!(*mut u8) == word);
     assert!(kind!(Option<u32>) == 8 && kind!((u8, [u8; 2])) == 3);

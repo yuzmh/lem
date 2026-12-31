@@ -65,7 +65,7 @@ hashfile (const char *path)
 static bool
 isbuilt (const char *path, uint64_t hash)
 {
-    for (uint32_t i = 1; i < files.n; i++)
+    for (uint32_t i = 2; i < files.n; i++)
     {
         const file_t *f = files.at + i;
 

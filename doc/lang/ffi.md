@@ -120,7 +120,7 @@ fn now() {
         clock_gettime(0, &mut t as *mut Time)
             == 0
     );
-    assert!(t.seconds > 0 && size_of::<Div>() == 8);
+    assert!(t.seconds > 0 && __size::<Div>() == 8);
 }
 ```
 
@@ -157,7 +157,7 @@ impl Bytes {
 
     fn all(&mut self) -> &mut [u8] {
         #[unsafe(mem)]
-        slice_mut(self.at, self.len)
+        __slice_mut(self.at, self.len)
     }
 }
 

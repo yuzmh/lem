@@ -1,7 +1,6 @@
 // Numbers that stand for values, for tables and sets.
 
 use derive::names;
-use mem::{bits, tag};
 
 // Mixes a value into `seed`: the hash of a value of several parts goes through them in turn.
 pub trait Hash {
@@ -10,7 +9,7 @@ pub trait Hash {
 
 impl Hash for scalar {
     const fn hash(&self, seed: u64) -> u64 {
-        mix(seed, bits(*self))
+        mix(seed, __bits(*self))
     }
 }
 
@@ -104,7 +103,7 @@ pub macro Hash(item: Item) -> Items {
 
         all = quote {
             {
-                let first = mix(seed, tag(self) as u64);
+                let first = mix(seed, __tag(self) as u64);
 
                 $all
             }

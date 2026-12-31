@@ -227,6 +227,7 @@ define (emitter_t &e, inst_t i, bool isown)
     e.inst = i;
     e.mir = m;
     e.check = 0;
+    e.over = nullptr;
     e.places = nullptr;
     e.f = declare (e, i);
 

@@ -31,14 +31,14 @@ fn get_from<A: Alloc>(by: *const u8, size: usize) -> *mut u8 {
     #[unsafe(mem)]
     let by = &*(by as *const A);
 
-    by.alloc(size, align_of::<Chunk>())
+    by.alloc(size, __align::<Chunk>())
 }
 
 fn give_to<A: Alloc>(by: *const u8, at: *mut u8, size: usize) {
     #[unsafe(mem)]
     let by = &*(by as *const A);
 
-    by.free(at, size, align_of::<Chunk>());
+    by.free(at, size, __align::<Chunk>());
 }
 
 impl Arena {
@@ -51,7 +51,7 @@ impl Arena {
     // An arena with the memory of `by`, which the caller keeps alive for as long as the arena.
     #[unsafe(mem)]
     pub fn with<A: Alloc>(by: &A) -> Self {
-        let state = by.alloc(size_of::<State>(), align_of::<State>()) as *mut State;
+        let state = by.alloc(__size::<State>(), __align::<State>()) as *mut State;
 
         if ptr::is_null(state) {
             panic!();
@@ -89,15 +89,15 @@ impl Arena {
         {
             let at = self.room::<T>(all.len());
 
-            ptr::copy(all as *const T, at, all.len());
+            __copy(all as *const T, at, all.len());
 
-            slice_mut(at, all.len())
+            __slice_mut(at, all.len())
         }
     }
 
     pub fn text(&self, text: &str) -> &str {
         #[unsafe(mem)]
-        text_of(self.copy(text.bytes()))
+        __text(self.copy(text.bytes()))
     }
 
     // Ends all values. The newest chunk, which is the largest, stays for the next ones.
@@ -114,14 +114,14 @@ impl Arena {
 
             release(s, before);
             (*s.last).before = ptr::null_mut::<Chunk>();
-            s.next = s.last as usize + size_of::<Chunk>();
+            s.next = s.last as usize + __size::<Chunk>();
         }
     }
 
     // Memory for `n` values of `T`.
     #[inline]
     fn room<T>(&self, n: usize) -> *mut T {
-        let (size, over) = n.overflowing_mul(size_of::<T>());
+        let (size, over) = n.overflowing_mul(__size::<T>());
 
         if size == 0 && !over {
             return nowhere::<T>();
@@ -130,10 +130,10 @@ impl Arena {
         #[unsafe(mem)]
         {
             let s = &mut *self.state;
-            let at = align_up(s.next, align_of::<T>());
+            let at = align_up(s.next, __align::<T>());
 
             if over || at > s.end || size > s.end - at {
-                return more(s, size, align_of::<T>(), over) as *mut T;
+                return more(s, size, __align::<T>(), over) as *mut T;
             }
 
             s.next = at + size;
@@ -157,7 +157,7 @@ fn more(s: &mut State, size: usize, align: usize, over: bool) -> *mut u8 {
         } else {
             (*s.last).size
         };
-        let all = (before * 2).max(size + align + size_of::<Chunk>());
+        let all = (before * 2).max(size + align + __size::<Chunk>());
         let get = s.get;
         let chunk = get(s.by, all) as *mut Chunk;
 
@@ -170,7 +170,7 @@ fn more(s: &mut State, size: usize, align: usize, over: bool) -> *mut u8 {
             size: all,
         });
 
-        let at = align_up(chunk as usize + size_of::<Chunk>(), align);
+        let at = align_up(chunk as usize + __size::<Chunk>(), align);
 
         s.last = chunk;
         s.end = chunk as usize + all;
@@ -211,7 +211,7 @@ impl Drop for Arena {
             release(s, s.last);
             // The state lies in memory of the same allocator, which needs no more than the
             // alignment of a chunk.
-            give(by, self.state as *mut u8, size_of::<State>());
+            give(by, self.state as *mut u8, __size::<State>());
         }
     }
 }

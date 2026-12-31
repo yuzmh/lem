@@ -26,6 +26,7 @@ static const struct command
     [c_check] = { "check", "[FILE]", "only look for errors" },
     [c_test] = { "test", "[FILE]", "run the functions with #[test]" },
     [c_bench] = { "bench", "[FILE]", "measure the functions with #[bench]" },
+    [c_add] = { "add", "PLACE", "need another cask: a folder, or an address" },
     [c_prune] = { "prune", "", "remove what no program needs any more" },
     [c_clean] = { "clean", "", "remove " outside " and " hidden },
     [c_update] = { "update", "", "take the newest casks from Git" },
@@ -70,6 +71,11 @@ static const struct flag
     { "Flags", 'l', f_yes, in (c_update), &args.islist, NULL,
       "only list the casks, and change nothing", NULL },
 
+    { "Flags", 'n', f_text, in (c_add), &args.name, "NAME",
+      "what the source calls it", NULL },
+    { "Flags", 't', f_text, in (c_add), &args.version, "VERSION",
+      "a tag, a branch or a commit of the repository", NULL },
+
     { "Flags", 'f', f_text, tests, &args.filter, "TEXT",
       "only those with TEXT in their name", NULL },
     { "Flags", 'p', f_yes, in (c_test), &options.istold, NULL,
@@ -113,8 +119,8 @@ static const struct flag
       "show how long each step takes", NULL },
     { "Output", 'w', f_yes, any, &options.isstrict, NULL, "warnings are errors",
       NULL },
-    { "Output", 'q', f_yes, any | in (c_update), &options.isquiet, NULL,
-      "say less", NULL },
+    { "Output", 'q', f_yes, any | in (c_update) | in (c_add), &options.isquiet,
+      NULL, "say less", NULL },
 };
 
 /* Return NAMES as one text.  */
@@ -451,4 +457,7 @@ readargs (int argc, char **argv)
 
     if (!args.file && c == c_new)
         wrong (c, "the new cask needs a PATH");
+
+    if (!args.file && c == c_add)
+        wrong (c, "write the folder or the address of a cask");
 }

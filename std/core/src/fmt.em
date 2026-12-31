@@ -152,7 +152,7 @@ impl Debug for scalar {
     fn debug<W: Write>(&self, to: &mut W) {
         let mut text = [48u8; 18];
         let mut n = *self as usize;
-        let digits = 2 + 2 * size_of::<Self>();
+        let digits = 2 + 2 * __size::<Self>();
 
         text[1] = 'x';
 

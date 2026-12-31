@@ -113,24 +113,82 @@ Those at the top bind the strongest. Operators of one row go from left to right.
 | `.. ..=`              | ranges                                       |
 | `= += -=` ...         | assignments                                  |
 
-## Native functions
+## Functions of the compiler
 
-| Function                            | Meaning                                                               |
-| ----------------------------------- | --------------------------------------------------------------------- |
-| `size_of::<T>()`, `align_of::<T>()` | the bytes of a `T`, and what its address is a multiple of             |
-| `slice_of(p, n)`, `slice_mut(p, n)` | a slice from a pointer. Needs `mem`.                                  |
-| `text_of(bytes)`                    | a `&str` of bytes that are UTF-8. Needs `mem`.                        |
-| `swap(a, b)`, `replace(a, x)`       | exchanges two places, or puts `x` into one and returns what was there |
-| `core::mem::take(a)`                | the same with the default value                                       |
-| `core::mem::keep(x)`                | `x`, about which the optimizer knows nothing                          |
-| `a.len()`                           | the length of an array, a slice or a text                             |
-| `p.at(i)`                           | the pointer `i` elements further                                      |
-| `p.read()`, `p.write(x)`            | moves out of memory, or into it. Needs `mem`.                         |
-| `g.next()`                          | the next value of a generator, an `Option`                            |
-| `atomic::fence(order)`              | orders memory; see [Atomics](atomic.md)                               |
-| `assert!(c)`                        | ends the program if `c` is false                                      |
-| `panic!()`, `panic!("why")`         | ends the program                                                      |
-| `asm!("...", ...)`                  | [instructions](asm.md). Needs `asm`.                                  |
+Their names begin with `__`. They need no `use` and no `core`, and nobody can declare one of these
+names again. They do what no other function could, or what a processor does in one instruction. In a
+`const` they give the same result as at run time.
+
+```rust
+#[test]
+fn natives() {
+    assert!(__clz(1u32) == 31 && __ctz(8u64) == 3 && __popcount(255u8) == 8);
+    assert!(__bswap(0x1234u16) == 0x3412);
+
+    let (sum, over) = __add_over(250u8, 10);
+
+    assert!(sum == 4 && over && __add_sat(250u8, 10) == 255);
+    assert!(__floor(-1.5f64) == -2.0 && __even(2.5f32) == 2.0);
+}
+```
+
+| Types and memory                     | Meaning                                                        |
+| ------------------------------------ | -------------------------------------------------------------- |
+| `__size::<T>()`, `__align::<T>()`    | the bytes of a `T`, and what its address is a multiple of      |
+| `__size_val(&x)`, `__align_val(&x)`  | the same for a value, which can be an object or a slice        |
+| `__bits::<U>(x)`                     | the bytes of a number as another one of the same size          |
+| `__tag(&x)`                          | the number of the variant that an enum has                     |
+| `__plain::<T>()`                     | 1 if equal bytes mean equal values, 2 if they order them, or 0 |
+| `__slice(p, n)`, `__slice_mut(p, n)` | a slice of `n` elements from a pointer. Needs `mem`.           |
+| `__text(bytes)`                      | a `&str` of bytes that are UTF-8. Needs `mem`.                 |
+| `__copy(from, to, n)`                | moves `n` values, and the areas can overlap. Needs `mem`.      |
+| `__fill(to, byte, n)`                | sets `n` bytes. Needs `mem`.                                   |
+| `__compare(a, b, n)`                 | the order of `n` bytes, as an `i32`. Needs `mem`.              |
+| `__drop(p)`                          | ends the value there. Needs `mem`.                             |
+| `__unset::<[u8; N]>()`               | an array of integers that nobody has set. Needs `mem`.         |
+
+| Integers                           | Meaning                                                    |
+| ---------------------------------- | ---------------------------------------------------------- |
+| `__clz __ctz __popcount`           | zeros at the front, zeros at the end, and ones, as a `u32` |
+| `__bswap __bitrev`                 | the bytes, or the bits, the other way round                |
+| `__rotl(x, n)`, `__rotr(x, n)`     | the bits turned around                                     |
+| `__add_over __sub_over __mul_over` | the wrapped result, and whether the true one does not fit  |
+| `__add_sat __sub_sat`              | the closest number that fits                               |
+| `__min __max`                      | the smaller and the larger one                             |
+
+| Floats                     | Meaning                                                     |
+| -------------------------- | ----------------------------------------------------------- |
+| `__floor __ceil __trunc`   | the integer below, above, and towards zero                  |
+| `__round __even`           | the closest integer, with halves away from zero, or to even |
+| `__abs(x)`, `__sign(x, s)` | without its sign, and with that of `s`                      |
+| `__sqrt`                   | the square root, where [`when(root)`](attr.md) holds        |
+
+| The program and the processor    | Meaning                                                    |
+| -------------------------------- | ---------------------------------------------------------- |
+| `__likely(c)`, `__unlikely(c)`   | `c`, and which way it nearly always goes                   |
+| `__assume(c)`, `__unreachable()` | promises that this holds, or is never reached. Need `mem`. |
+| `__trap()`                       | ends the program with an instruction that is none          |
+| `__prefetch(p)`                  | loads memory into the cache                                |
+| `__pause()`                      | waits for a moment in a loop that spins                    |
+| `__cycles()`                     | the counter of the processor, as a `u64`                   |
+
+What a processor lacks is computed from other instructions, without a library.
+
+## What native types can do
+
+| Written                       | Meaning                                                               |
+| ----------------------------- | --------------------------------------------------------------------- |
+| `swap(a, b)`, `replace(a, x)` | exchanges two places, or puts `x` into one and returns what was there |
+| `core::mem::take(a)`          | the same with the default value                                       |
+| `core::mem::keep(x)`          | `x`, about which the optimizer knows nothing                          |
+| `a.len()`                     | the length of an array, a slice or a text                             |
+| `p.at(i)`                     | the pointer `i` elements further                                      |
+| `p.read()`, `p.write(x)`      | moves out of memory, or into it. Needs `mem`.                         |
+| `g.next()`                    | the next value of a generator, an `Option`                            |
+| `atomic::fence(order)`        | orders memory; see [Atomics](atomic.md)                               |
+| `assert!(c)`                  | ends the program if `c` is false                                      |
+| `panic!()`, `panic!("why")`   | ends the program                                                      |
+| `asm!("...", ...)`            | [instructions](asm.md). Needs `asm`.                                  |
 
 | Of `atomic<T>`  |                                         |
 | --------------- | --------------------------------------- |
@@ -155,18 +213,18 @@ Those at the top bind the strongest. Operators of one row go from left to right.
 
 [Attributes](attr.md) explains each of them.
 
-| For            | Names                                                                            |
-| -------------- | -------------------------------------------------------------------------------- |
-| conditions     | `pre post inv`                                                                   |
-| promises       | `pure no_alloc no_panic must_use`                                                |
-| safety         | `unsafe`                                                                         |
-| features       | `enable disable forbid`                                                          |
-| choice         | `when test bench`                                                                |
-| types          | `derive try bare repr packed align open dyn`                                      |
-| speed          | `inline hot cold likely unlikely vectorize unroll target`               |
-| linking        | `expose name section weak`                                                       |
-| messages       | `deprecated allow deny`                                                          |
-| standard casks | [`op drop copy gen tuple native panic alloc global`](core.md#a-core-of-your-own) |
+| For            | Names                                                                     |
+| -------------- | ------------------------------------------------------------------------- |
+| conditions     | `pre post inv`                                                            |
+| promises       | `pure no_alloc no_panic must_use`                                         |
+| safety         | `unsafe`                                                                  |
+| features       | `enable disable forbid`                                                   |
+| choice         | `when test bench`                                                         |
+| types          | `derive try bare repr packed align open dyn`                              |
+| speed          | `inline hot cold likely unlikely vectorize unroll target`                 |
+| linking        | `expose name section weak`                                                |
+| messages       | `deprecated allow deny`                                                   |
+| standard casks | [`op drop copy gen tuple panic alloc global`](core.md#a-core-of-your-own) |
 
 Features: `f16 f80 f128 float range macro generic mem ffi asm atomic`, and `unsafe` for
 `mem ffi asm`.

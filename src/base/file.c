@@ -86,14 +86,8 @@ writeall (const char *path, const void *bytes, size_t size)
 }
 
 uint32_t
-fileopen (const char *path)
+fileadd (const char *path, const char *text, size_t size)
 {
-    size_t size;
-    char *text = readall (path, &size);
-
-    if (!text)
-        return 0;
-
     file_t *last = files.at + files.n - 1;
     uint64_t base = files.n > 1 ? (uint64_t)last->base + last->size + 1 : 1;
 
@@ -110,6 +104,15 @@ fileopen (const char *path)
     files.at[files.n] = f;
 
     return files.n++;
+}
+
+uint32_t
+fileopen (const char *path)
+{
+    size_t size;
+    char *text = readall (path, &size);
+
+    return text ? fileadd (path, text, size) : 0;
 }
 
 const file_t *

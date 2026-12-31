@@ -352,6 +352,29 @@ computed (const stmt_t *s, uint32_t l)
 
         return anyof (t);
 
+    case s_math:
+    {
+        uint32_t a = exprof (s->a), b = s->b ? exprof (s->b) : 0;
+        const struct shown *x = v.all.at + a, *y = v.all.at + b;
+        type_t of = baseof (opndtype (v.m, s->a));
+
+        if (s->op >= q_likely)
+            return a;
+
+        if (s->op <= q_popcount)
+            return addexpr (h_value, 0, 0, 0, 0, T (of)->bits);
+
+        if (s->op == q_min)
+            return addexpr (h_value, 0, 0, 0, least (x->low, y->low),
+                            least (x->high, y->high));
+
+        if (s->op == q_max)
+            return addexpr (h_value, 0, 0, 0, most (x->low, y->low),
+                            most (x->high, y->high));
+
+        return anyof (t);
+    }
+
     case s_cast:
     {
         type_t from = baseof (opndtype (v.m, s->a)), to = baseof (t);

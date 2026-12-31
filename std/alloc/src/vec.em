@@ -114,7 +114,7 @@ impl Vec<T> {
         {
             let to = self.at.at(at);
 
-            ptr::copy(to, to.at(1), self.len - at);
+            __copy(to, to.at(1), self.len - at);
             to.write(x);
         }
 
@@ -131,7 +131,7 @@ impl Vec<T> {
             let from = self.at.at(at);
             let x = from.read();
 
-            ptr::copy(from.at(1), from, self.len - at);
+            __copy(from.at(1), from, self.len - at);
             x
         }
     }
@@ -248,7 +248,7 @@ impl Deref for Vec<T> {
     #[inline]
     fn deref(&self) -> &[T] {
         #[unsafe(mem)]
-        slice_of(self.at, self.len)
+        __slice(self.at, self.len)
     }
 }
 
@@ -256,7 +256,7 @@ impl DerefMut for Vec<T> {
     #[inline]
     fn deref_mut(&mut self) -> &mut [T] {
         #[unsafe(mem)]
-        slice_mut(self.at, self.len)
+        __slice_mut(self.at, self.len)
     }
 }
 

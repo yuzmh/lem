@@ -17,7 +17,7 @@ extern "C" {
 
 // What `malloc` aligns all memory to.
 #[when(libc)]
-const USUAL: usize = 2 * size_of::<usize>();
+const USUAL: usize = 2 * __size::<usize>();
 
 #[when(libc)]
 impl Alloc for Libc {
@@ -57,7 +57,7 @@ impl Alloc for Libc {
 #[when(libc)]
 #[cold]
 fn aligned(size: usize, align: usize) -> *mut u8 {
-    let more = align + size_of::<usize>();
+    let more = align + __size::<usize>();
 
     if size > usize::max_value() - more {
         return ptr::null_mut::<u8>();
@@ -69,7 +69,7 @@ fn aligned(size: usize, align: usize) -> *mut u8 {
         return all;
     }
 
-    let from = all as usize + size_of::<usize>();
+    let from = all as usize + __size::<usize>();
     let at = all.at(align_up(from, align) - all as usize);
 
     #[unsafe(mem)]

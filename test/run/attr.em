@@ -42,10 +42,10 @@ static TABLE: [u8; 4] = [1, 2, 3, 4];
 
 #[test]
 fn layouts() {
-    assert!(size_of::<Tight>() == 7 && align_of::<Tight>() == 1);
-    assert!(size_of::<Kept>() == 12 && size_of::<Free>() == 8);
-    assert!(size_of::<Wide>() == 2 && size_of::<Plain>() == 4);
-    assert!(align_of::<Line>() == 64 && size_of::<Line>() == 64);
+    assert!(__size::<Tight>() == 7 && __align::<Tight>() == 1);
+    assert!(__size::<Kept>() == 12 && __size::<Free>() == 8);
+    assert!(__size::<Wide>() == 2 && __size::<Plain>() == 4);
+    assert!(__align::<Line>() == 64 && __size::<Line>() == 64);
     assert!(&TABLE as *const u8 as usize % 32 == 0);
 }
 

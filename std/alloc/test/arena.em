@@ -44,7 +44,7 @@ fn kinds_of_values() {
 
     assert!(*a == 1 && *b == 2 && c.x == 3 && *d == [4, 5, 6] && t == "text");
     same!(c as *mut Wide as usize % 256, 0);
-    same!(b as *mut u64 as usize % align_of::<u64>(), 0);
+    same!(b as *mut u64 as usize % __align::<u64>(), 0);
     same!(big[9999], 7);
     same!(all.copy(&[0u64; 0]).len(), 0);
 }

@@ -52,7 +52,7 @@ mod enum_from_int {
 
 mod slice_len_wrong {
     fn f(p: *const u8) -> &[u8] {
-        slice_of(p, 10) //! calling `slice_of` needs `#[unsafe(mem)]`
+        __slice(p, 10) //! calling `__slice` needs `#[unsafe(mem)]`
     }
 }
 

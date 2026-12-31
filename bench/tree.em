@@ -12,7 +12,7 @@ struct Node {
 
 fn build(depth: u32) -> *mut Node {
     let n = #[unsafe(ffi)]
-    malloc(size_of::<Node>()) as *mut Node;
+    malloc(__size::<Node>()) as *mut Node;
 
     assert!(n as usize != 0);
 

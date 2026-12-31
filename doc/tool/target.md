@@ -28,7 +28,7 @@ there is. Without it, the first one in this table is taken:
 | `hurd`                                                                          | `gnu`                             |
 | `managarm`                                                                      | `mlibc`                           |
 | `liteos`                                                                        | `ohos`                            |
-| `none`: no system at all, for kernels and microcontrollers                      | none                              |
+| `none`: no system at all, for kernels and microcontrollers                      | none, `ilp32` for `aarch64`       |
 
 The processors are all those of LLVM that are not for graphics:
 
@@ -193,7 +193,7 @@ const BITS: usize = 16;
 
 #[test]
 fn words() {
-    assert!(size_of::<usize>() * 8 == BITS);
+    assert!(__size::<usize>() * 8 == BITS);
 }
 ```
 

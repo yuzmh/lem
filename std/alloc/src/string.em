@@ -50,7 +50,7 @@ impl Deref for String {
     fn deref(&self) -> &str {
         // Only whole characters are added.
         #[unsafe(mem)]
-        text_of(&self.all)
+        __text(&self.all)
     }
 }
 

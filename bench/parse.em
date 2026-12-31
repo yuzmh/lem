@@ -74,7 +74,7 @@ fn main() -> i32 {
     assert!(p as usize != 0);
 
     let a = #[unsafe(mem)]
-    slice_mut(p, SIZE);
+    __slice_mut(p, SIZE);
 
     fill(a);
 

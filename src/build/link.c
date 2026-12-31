@@ -59,15 +59,8 @@ usualname (void)
     if (target.iswindows)
         return print ("%s-w64-mingw32", arch);
 
-    size_t n = strlen (target.abi);
-    bool issoft = endssoft (target.abi);
-
-    return print ("%s-%s%s%.*s%s", arch, target.os, n ? "-" : "",
-                  (int)(issoft ? n - 2 : n), target.abi,
-                  target.object != EM_ARM           ? ""
-                  : !strcmp (target.abi, "android") ? "eabi"
-                  : issoft                          ? "eabi"
-                                                    : "eabihf");
+    return print ("%s-%s%s%s", arch, target.os, *target.env ? "-" : "",
+                  target.env);
 }
 
 /* Return the path of the file NAME of the target's system, or NULL.  */
@@ -103,8 +96,7 @@ systemfile (const char *name)
 
         /* Android has a folder for each version behind this.  */
         path = findfile (print ("%s/%s/%s/%s%s", root, folders[i], usual,
-                                strcmp (target.abi, "android") ? "" : "24/",
-                                name));
+                                target.isandroid ? "24/" : "", name));
 
         if (path)
             return path;
@@ -206,7 +198,7 @@ loader (void)
     if (machine.loader)
         return machine.loader;
 
-    if (!strcmp (target.abi, "android"))
+    if (target.isandroid)
         return target.word == 8 ? "/system/bin/linker64" : "/system/bin/linker";
 
     /* Linux has one for each processor, and other systems for all.  */
@@ -239,11 +231,11 @@ frameof (void)
         others
         = { { "crt0.o", "crti.o", "crtbegin.o" }, { "crtend.o", "crtn.o" } };
 
-    return !strcmp (target.os, "freebsd")     ? &freebsd
-           : strcmp (target.os, "linux")      ? &others
-           : !strncmp (target.abi, "musl", 4) ? &musl
-           : !strcmp (target.abi, "android")  ? &android
-                                              : &gnu;
+    return !strcmp (target.os, "freebsd") ? &freebsd
+           : strcmp (target.os, "linux")  ? &others
+           : target.ismusl                ? &musl
+           : target.isandroid             ? &android
+                                          : &gnu;
 }
 
 /* Add the words of LIST, each behind FLAG if there is one.  */
@@ -316,7 +308,7 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
 {
     bool isexe = options.output == out_exe;
     bool haslibc = target.haslibc;
-    bool isstatic = !haslibc || !strncmp (target.abi, "musl", 4);
+    bool isstatic = !haslibc || target.ismusl;
     const struct frame *frame = frameof ();
 
     if (options.output == out_dyn)

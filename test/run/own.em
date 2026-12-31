@@ -81,7 +81,7 @@ impl Vec<T> {
         if self.len == self.cap {
             let cap = if self.cap == 0 { 4 } else { self.cap * 2 };
             let at = #[unsafe(ffi)]
-            malloc(cap * size_of::<T>()) as *mut T;
+            malloc(cap * __size::<T>()) as *mut T;
 
             for i in 0..self.len {
                 #[unsafe(mem)]
@@ -113,7 +113,7 @@ impl Vec<T> {
 
     fn all(&self) -> &[T] {
         #[unsafe(mem)]
-        slice_of(self.at as *const T, self.len)
+        __slice(self.at as *const T, self.len)
     }
 
     fn get(&mut self, i: usize) -> &mut T {

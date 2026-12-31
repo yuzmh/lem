@@ -49,7 +49,7 @@ loops over many numbers, and nothing else. See [Profiles](prof.md#the-processor)
 - What is read together belongs next to each other. An array of structs is good if a loop needs all
   fields, and one array for each field if it needs one of them.
 - LEM orders the fields of a struct to waste no space, and puts the tag of an enum where a field has
-  room for it. `size_of::<T>()` tells the result.
+  room for it. `__size::<T>()` tells the result.
 - Take small types in large arrays, such as `u32` in place of `usize` for an index.
 - Take memory once, and use it again. An [`Arena`](../lang/alloc.md#arenas) is faster than many
   small values of their own, and `Vec::with(n)` saves the growing.

@@ -446,8 +446,6 @@ statement (emitter_t &e, const stmt_t *s)
 
         if (s->op == o_not)
             write (e, s->dst, e.b.CreateNot (a));
-        else if (s->op == o_root)
-            write (e, s->dst, e.b.CreateUnaryIntrinsic (Intrinsic::sqrt, a));
         else if (types.at[t].kind == t_float)
             write (e, s->dst, e.b.CreateFNeg (a));
         else
@@ -548,8 +546,33 @@ statement (emitter_t &e, const stmt_t *s)
         check (e, e.b.CreateICmpULT (operand (e, s->a), operand (e, s->b)), s);
         break;
 
+    case s_math:
+        write (e, s->dst, mathof (e, s));
+        break;
+
+    case s_does:
+        does (e, s);
+        break;
+
     case s_copy:
     {
+        /* The fast way of LLVM to make code only knows the function.  */
+        bool isquick = options.level <= l_dev && target.haslibc;
+        Value *count = operand (e, m->lists.at[s->list + 1]);
+
+        if (s->op)
+        {
+            Value *to = operand (e, s->b), *byte = operand (e, s->a);
+
+            if (isquick)
+                callto (
+                    e, "memset", e.b.getPtrTy (),
+                    { to, e.b.CreateZExt (byte, e.b.getInt32Ty ()), count });
+            else
+                e.b.CreateMemSet (to, byte, count, MaybeAlign ());
+            break;
+        }
+
         const typeinfo_t *of
             = layout (types.at[baseof (opndtype (m, s->a))].of);
         Value *n = operand (e, m->lists.at[s->list + 1]);

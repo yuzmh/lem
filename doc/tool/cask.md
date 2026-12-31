@@ -55,14 +55,14 @@ Only `[cask]` with a `name` has to be there. An unknown section or key is an err
 | `[target NAME]`  | changes a [target](#profiles-and-targets)               |
 | `[work]`         | the casks of a [workspace](#workspaces)                 |
 
-| Section   | Key                           | Meaning                                      | Without it |
-| --------- | ----------------------------- | -------------------------------------------- | ---------- |
-| `[cask]`  | `name`                        | small letters, digits and `_`                | an error   |
-|           | `version`                     | the version of the cask                      | `0.0.0`    |
-| `[build]` | `profile`                     | the [profile](prof.md) of `run` and `test`   | `dev`      |
-|           | `target`                      | the [target](target.md) to build for         | this computer |
+| Section   | Key                           | Meaning                                      | Without it            |
+| --------- | ----------------------------- | -------------------------------------------- | --------------------- |
+| `[cask]`  | `name`                        | small letters, digits and `_`                | an error              |
+|           | `version`                     | the version of the cask                      | `0.0.0`               |
+| `[build]` | `profile`                     | the [profile](prof.md) of `run` and `test`   | `dev`                 |
+|           | `target`                      | the [target](target.md) to build for         | this computer         |
 |           | `link`                        | [libraries](#libraries) of C                 | only that of C itself |
-| `[feat]`  | `enable`, `disable`, `forbid` | names of features, for all files of the cask |            |
+| `[feat]`  | `enable`, `disable`, `forbid` | names of features, for all files of the cask |                       |
 
 ### Profiles and targets
 
@@ -93,6 +93,15 @@ words = work
 - `work` is the cask of this name in the [workspace](#workspaces).
 
 If the folder or the repository is a workspace, the cask with this name is taken from it.
+
+`lem add` writes such a line, once it has found the cask:
+
+```sh
+lem add ../maths
+lem add https://example.org/json.git -t v1.2.0
+lem add words                            # one of the workspace
+lem add ../maths -n numbers              # the source calls it `numbers`
+```
 
 The name is the one that the source uses:
 

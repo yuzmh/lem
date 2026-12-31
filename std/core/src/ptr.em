@@ -12,11 +12,6 @@ pub fn is_null<T>(at: *const T) -> bool {
     at as usize == 0
 }
 
-// Moves `n` values from `from` to `to`. The two areas may overlap. What was at `to` does not end.
-#[native]
-#[unsafe(mem)]
-pub const fn copy<T>(from: *const T, to: *mut T, n: usize);
-
 // Ends the `n` values that are there.
 #[unsafe(mem)]
 pub fn drop_all<T>(at: *mut T, n: usize) {

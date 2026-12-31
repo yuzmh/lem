@@ -1,6 +1,5 @@
 // What slices can do, and so arrays and all that derefs to a slice.
 
-use mem::slice_mut;
 
 impl [T] {
     pub const fn is_empty(&self) -> bool {
@@ -42,7 +41,7 @@ impl [T] {
         let all = self as *mut T;
 
         #[unsafe(mem)]
-        (slice_mut(all, at), slice_mut(all.at(at), n - at))
+        (__slice_mut(all, at), __slice_mut(all.at(at), n - at))
     }
 
     // Parts of `size` elements. The last one may be shorter.

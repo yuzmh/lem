@@ -134,7 +134,7 @@ impl Stack<T> {
 
     fn all(&self) -> &[T] {
         #[unsafe(mem)]
-        slice_of(self.at, self.len)
+        __slice(self.at, self.len)
     }
 }
 

@@ -53,7 +53,7 @@ pub fn moved<A: Alloc>(by: &A, at: *mut u8, old: usize, new: usize, align: usize
 
     if !ptr::is_null(to) {
         #[unsafe(mem)]
-        ptr::copy(at, to, old.min(new));
+        __copy(at, to, old.min(new));
         by.free(at, old, align);
     }
 
@@ -81,7 +81,7 @@ pub static GLOBAL: free::Heap<65536> = free::Heap::new();
 
 // The size of `n` values. It has to fit into half of all addresses.
 fn bytes<T>(n: usize) -> usize {
-    let (size, over) = n.overflowing_mul(size_of::<T>());
+    let (size, over) = n.overflowing_mul(__size::<T>());
 
     if over || size > usize::max_value() / 2 {
         panic!();
@@ -92,7 +92,7 @@ fn bytes<T>(n: usize) -> usize {
 
 // An address for values without a size. Nothing is read or written there.
 pub const fn nowhere<T>() -> *mut T {
-    align_of::<T>() as *mut T
+    __align::<T>() as *mut T
 }
 
 // Memory for `n` values of `T`. It ends the program if there is none left.
@@ -103,7 +103,7 @@ pub fn get<T>(n: usize) -> *mut T {
         return nowhere::<T>();
     }
 
-    let at = GLOBAL.alloc(size, align_of::<T>());
+    let at = GLOBAL.alloc(size, __align::<T>());
 
     if ptr::is_null(at) {
         panic!();
@@ -115,7 +115,7 @@ pub fn get<T>(n: usize) -> *mut T {
 // Makes room for `new` values where `old` ones fit, and keeps what is there.
 #[unsafe(mem)]
 pub fn resize<T>(at: *mut T, old: usize, new: usize) -> *mut T {
-    let from = old * size_of::<T>();
+    let from = old * __size::<T>();
     let size = bytes::<T>(new);
 
     if from == 0 {
@@ -129,7 +129,7 @@ pub fn resize<T>(at: *mut T, old: usize, new: usize) -> *mut T {
         return nowhere::<T>();
     }
 
-    let to = GLOBAL.resize(at as *mut u8, from, size, align_of::<T>());
+    let to = GLOBAL.resize(at as *mut u8, from, size, __align::<T>());
 
     if ptr::is_null(to) {
         panic!();
@@ -142,7 +142,7 @@ pub fn resize<T>(at: *mut T, old: usize, new: usize) -> *mut T {
 #[unsafe(mem)]
 pub fn give<T>(at: *mut T, n: usize) {
     #[unsafe(mem)]
-    give_bytes(at as *mut u8, n * size_of::<T>(), align_of::<T>());
+    give_bytes(at as *mut u8, n * __size::<T>(), __align::<T>());
 }
 
 // The same for `size` bytes.

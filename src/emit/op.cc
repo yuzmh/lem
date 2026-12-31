@@ -110,6 +110,13 @@ integers (emitter_t &e, const stmt_t *s, type_t t, Value *a, Value *b)
     if (s->op >= o_eq && s->op <= o_ge)
         return e.b.CreateICmp (orders[s->op - o_eq][issigned], a, b);
 
+    /* Both come from one instruction if it was asked whether this fits.  */
+    if (auto *x = dyn_cast_or_null<WithOverflowInst> (e.over);
+        x && s->op >= o_addw && x->getLHS () == a && x->getRHS () == b
+        && x->getBinaryOp () == kinds[s->op - o_addw + o_add][0]
+        && x->getParent () == e.b.GetInsertBlock ())
+        return e.b.CreateExtractValue (x, 0);
+
     if (s->op >= o_addw)
         return e.b.CreateBinOp (kinds[s->op - o_addw + o_add][0], a, b);
 

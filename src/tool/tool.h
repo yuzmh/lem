@@ -63,6 +63,7 @@ enum action
     c_check,
     c_test,
     c_bench,
+    c_add,
     c_prune,
     c_clean,
     c_update
@@ -74,9 +75,10 @@ struct args
     uint8_t command;
     const char *file; /* The file or the folder, or NULL.  */
     const char *path, *filter, *target;
-    const char *only;       /* The cask that -k names.  */
-    char **rest;            /* The arguments for the program, or NULL.  */
-    int level, lto, output; /* Each is -1 if nothing is said.  */
+    const char *only;           /* The cask that -k names.  */
+    const char *name, *version; /* What -n and -t say of a dependency.  */
+    char **rest;                /* The arguments for the program, or NULL.  */
+    int level, lto, output;     /* Each is -1 if nothing is said.  */
     struct machine machine;
     bool islibrary, iswork; /* What `new` makes.  */
     bool islist, ismir;
@@ -163,6 +165,9 @@ const char *folderof (const struct depend *d, const char *folder, bool isnew);
 
 /* Find the newest commits of all that P and the casks of its workspace need. */
 void updateall (const cask_t *p);
+
+/* Write the dependency that the command line names to the file of P.  */
+void adddep (const cask_t *p);
 
 /* Read and write cask.lock.  With ISALL, what nobody asked for goes away.  */
 void openlock (void);

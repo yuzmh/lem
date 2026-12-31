@@ -3,10 +3,10 @@
 `std` is what a program also has on a system with a library for C, again without a `use` or a line
 in `cask.lem`. It adds functions to the types of [`core`](core.md).
 
-| Names                               | What they do                                     |
-| ----------------------------------- | ------------------------------------------------ |
-| `print! println! eprint! eprintln!` | write to the output, or to that for errors       |
-| `same! differ! dbg!`                | [tests](../tool/test.md#comparing), and help     |
+| Names                               | What they do                                 |
+| ----------------------------------- | -------------------------------------------- |
+| `print! println! eprint! eprintln!` | write to the output, or to that for errors   |
+| `same! differ! dbg!`                | [tests](../tool/test.md#comparing), and help |
 
 ## The terminal
 

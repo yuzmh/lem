@@ -147,17 +147,17 @@ fn spread(i: u64) -> u64 {
 #[test]
 fn soft_roots_are_exact() {
     for i in 0..20000u64 {
-        let x = core::mem::bits::<f64>(spread(i) >> 1);
+        let x = __bits::<f64>(spread(i) >> 1);
 
         if x.is_finite() {
             let soft = core::num::soft_root(x);
 
-            same!(core::mem::bits::<u64>(soft), core::mem::bits::<u64>(x.sqrt()));
+            same!(__bits::<u64>(soft), __bits::<u64>(x.sqrt()));
         }
     }
 
     for i in 1..2000u64 {
-        let x = core::mem::bits::<f64>(i);
+        let x = __bits::<f64>(i);
 
         same!(core::num::soft_root(x), x.sqrt());
         same!(core::num::soft_root(i as u32 as f64), (i as u32 as f64).sqrt());

@@ -366,6 +366,10 @@ void bindparams (decl_t d, const uint32_t *locals);
 /* Call function I with the values V.  */
 val_t callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos);
 
+/* Return the value of the function D of the compiler for its first type OF,
+   with the values V.  */
+val_t callnative (decl_t d, type_t of, type_t result, val_t *v, uint32_t pos);
+
 /* Return V as a T of the same kind, which has room for it.  */
 val_t castto (val_t v, type_t t, uint32_t pos);
 

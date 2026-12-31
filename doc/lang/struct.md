@@ -250,10 +250,10 @@ struct Line {
 
 #[test]
 fn layout() {
-    assert!(size_of::<Mixed>() == 8);
-    assert!(size_of::<AsInC>() == 12);
-    assert!(size_of::<Tight>() == 6);
-    assert!(align_of::<Line>() == 64);
+    assert!(__size::<Mixed>() == 8);
+    assert!(__size::<AsInC>() == 12);
+    assert!(__size::<Tight>() == 6);
+    assert!(__align::<Line>() == 64);
 }
 ```
 

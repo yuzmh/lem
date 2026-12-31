@@ -1,6 +1,6 @@
 // Floats as texts, compared with what a library for C does.
 
-use core::{fmt::Buffer, hash::mix, mem::bits};
+use core::{fmt::Buffer, hash::mix};
 
 extern "C" {
     fn snprintf(to: *mut u8, size: usize, format: *const u8, ...) -> i32;
@@ -85,14 +85,14 @@ fn read64(text: &str) -> u64 {
     let all = ended(text);
 
     #[unsafe(ffi)]
-    bits::<u64>(strtod(&all as *const u8, 0 as usize as *mut *mut u8))
+    __bits::<u64>(strtod(&all as *const u8, 0 as usize as *mut *mut u8))
 }
 
 fn read32(text: &str) -> u32 {
     let all = ended(text);
 
     #[unsafe(ffi)]
-    bits::<u32>(strtof(&all as *const u8, 0 as usize as *mut *mut u8))
+    __bits::<u32>(strtof(&all as *const u8, 0 as usize as *mut *mut u8))
 }
 
 // The number of digits that C needs at least, for a number that reads back.
@@ -154,30 +154,30 @@ fn round_trip(x: f64) {
 
     let text = written(x);
 
-    same!(read64(text.text()), bits::<u64>(x));
-    same!(bits::<u64>(text.text().parse::<f64>().get()), bits::<u64>(x));
+    same!(read64(text.text()), __bits::<u64>(x));
+    same!(__bits::<u64>(text.text().parse::<f64>().get()), __bits::<u64>(x));
     assert!(digits(text.text()) <= needed(x, false));
 }
 
 #[test]
 fn random_doubles_read_back_and_are_shortest() {
     for i in 0..10000u64 {
-        round_trip(bits::<f64>(mix(i, 1)));
+        round_trip(__bits::<f64>(mix(i, 1)));
     }
 }
 
 #[test]
 fn random_floats_read_back_and_are_shortest() {
     for i in 0..10000u64 {
-        let x = bits::<f32>(mix(i, 2) as u32);
+        let x = __bits::<f32>(mix(i, 2) as u32);
 
         if x.is_finite() {
             let mut text = Buffer::<64>::new();
 
             x.debug(&mut text);
 
-            same!(read32(text.text()), bits::<u32>(x));
-            same!(bits::<u32>(text.text().parse::<f32>().get()), bits::<u32>(x));
+            same!(read32(text.text()), __bits::<u32>(x));
+            same!(__bits::<u32>(text.text().parse::<f32>().get()), __bits::<u32>(x));
             // At a power of two, C needs one more digit than there is need for.
             assert!(digits(text.text()) <= needed(x as f64, true));
         }
@@ -187,14 +187,14 @@ fn random_floats_read_back_and_are_shortest() {
 #[test]
 fn powers_of_two_read_back() {
     for e in 1..2047u64 {
-        round_trip(bits::<f64>(e << 52));
+        round_trip(__bits::<f64>(e << 52));
     }
 }
 
 #[test]
 fn small_subnormals_read_back() {
     for i in 1..2000u64 {
-        round_trip(bits::<f64>(i));
+        round_trip(__bits::<f64>(i));
     }
 }
 
@@ -214,8 +214,8 @@ fn compare(seed: u64, most: u64) {
 
     write!(&mut text, "e", (mix(seed, 9999) % 700) as i32 - 350);
 
-    same!(bits::<u64>(text.text().parse::<f64>().get()), read64(text.text()));
-    same!(bits::<u32>(text.text().parse::<f32>().get()), read32(text.text()));
+    same!(__bits::<u64>(text.text().parse::<f64>().get()), read64(text.text()));
+    same!(__bits::<u32>(text.text().parse::<f32>().get()), read32(text.text()));
 }
 
 #[test]
@@ -256,8 +256,8 @@ fn texts_in_the_middle_round_to_even() {
     ];
 
     for x in &all {
-        same!(bits::<u64>(x.parse::<f64>().get()), read64(x));
-        same!(bits::<u32>(x.parse::<f32>().get()), read32(x));
+        same!(__bits::<u64>(x.parse::<f64>().get()), read64(x));
+        same!(__bits::<u32>(x.parse::<f32>().get()), read32(x));
     }
 }
 

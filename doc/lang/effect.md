@@ -62,11 +62,11 @@ fn trusted() {
 
 Some operations cannot be verified. Each needs one of three capabilities:
 
-| Capability | What needs it                                                                    |
-| ---------- | -------------------------------------------------------------------------------- |
-| `mem`      | reading and writing through a pointer, and `slice_of`, `slice_mut` and `text_of` |
-| `ffi`      | calling a function of another language                                           |
-| `asm`      | [`asm!`](asm.md)                                                                 |
+| Capability | What needs it                                                               |
+| ---------- | --------------------------------------------------------------------------- |
+| `mem`      | reading and writing through a pointer, and `__slice`, `__copy` and `__text` |
+| `ffi`      | calling a function of another language                                      |
+| `asm`      | [`asm!`](asm.md)                                                            |
 
 `#[unsafe(...)]` allows it for the expression or the block behind it. The smaller this is, the less
 has to be read with care:
@@ -130,7 +130,7 @@ Making a pointer and moving it is safe, and only using it is not:
 | `p.write(x)`                         | puts `x` there, without ending what was there before. Needs `mem`. |
 | `p.peek()`, `p.poke(x)`              | the same for a device: none is left out or moved. Needs `mem`.     |
 | `*p`                                 | the place itself. Needs `mem`.                                     |
-| `slice_of(p, n)`, `slice_mut(p, n)`  | a slice of `n` elements. Needs `mem`.                              |
+| `__slice(p, n)`, `__slice_mut(p, n)` | a slice of `n` elements. Needs `mem`.                              |
 | `p as usize`                         | the address as a number                                            |
 
 `read` and `write` are for memory that a type manages itself. The

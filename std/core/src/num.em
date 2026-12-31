@@ -1,16 +1,7 @@
 // What the numbers can do. Nothing here needs a library for C.
 
-use mem::bits;
-
 pub const PI: f64 = 3.14159265358979323846;
 pub const E: f64 = 2.71828182845904523536;
-
-// Whether a product of 128 bits needs no library.
-#[when(word == "64")]
-const WIDE: bool = true;
-
-#[when(word != "64")]
-const WIDE: bool = false;
 
 impl int {
     const fn signed() -> bool {
@@ -19,7 +10,7 @@ impl int {
 
     // The number of bits of the type.
     const fn width() -> u32 {
-        (size_of::<Self>() * 8) as u32
+        (__size::<Self>() * 8) as u32
     }
 
     pub const fn min_value() -> Self {
@@ -81,81 +72,29 @@ impl int {
 
     // The number of bits that are one.
     pub const fn count_ones(self) -> u32 {
-        if size_of::<Self>() <= 8 {
-            ones(self as u64 & !0u64 >> 64 - Self::width())
-        } else {
-            let x = self as u128;
-
-            ones(x as u64) +% ones((x >> 64) as u64)
-        }
+        __popcount(self)
     }
 
     // The zeros before the first one.
     pub const fn leading_zeros(self) -> u32 {
-        if size_of::<Self>() <= 8 {
-            let x = self as u64 & !0u64 >> 64 - Self::width();
-
-            leading(x) -% (64 -% Self::width())
-        } else {
-            let x = self as u128;
-            let high = (x >> 64) as u64;
-
-            if high != 0 {
-                leading(high)
-            } else {
-                64 +% leading(x as u64)
-            }
-        }
+        __clz(self)
     }
 
     // The zeros behind the last one.
     pub const fn trailing_zeros(self) -> u32 {
-        if self == 0 {
-            return Self::width();
-        }
-
-        (!self & (self -% 1)).count_ones()
+        __ctz(self)
     }
 
     pub const fn rotate_left(self, n: u32) -> Self {
-        // Each size on its own, so that LLVM sees one instruction.
-        if size_of::<Self>() == 4 {
-            let x = self as u32;
-
-            (x << (n & 31) | x >> (0 -% n & 31)) as Self
-        } else if size_of::<Self>() == 8 {
-            let x = self as u64;
-
-            (x << (n & 63) | x >> (0 -% n & 63)) as Self
-        } else {
-            let width = Self::width();
-            let x = self as u128 & !0u128 >> 128 - width;
-
-            (x << (n & width - 1) | x >> (0 -% n & width - 1)) as Self
-        }
+        __rotl(self, (n % Self::width()) as Self)
     }
 
     pub const fn rotate_right(self, n: u32) -> Self {
-        self.rotate_left(0 -% n)
+        __rotr(self, (n % Self::width()) as Self)
     }
 
     pub const fn swap_bytes(self) -> Self {
-        if size_of::<Self>() == 1 {
-            self
-        } else if size_of::<Self>() == 2 {
-            let x = self as u16;
-
-            (x << 8 | x >> 8) as Self
-        } else if size_of::<Self>() == 4 {
-            swap32(self as u32) as Self
-        } else if size_of::<Self>() == 8 {
-            swap64(self as u64) as Self
-        } else {
-            let x = self as u128;
-            let low = swap64(x as u64) as u128;
-
-            (low << 64 | swap64((x >> 64) as u64) as u128) as Self
-        }
+        __bswap(self)
     }
 
     pub const fn is_power_of_two(self) -> bool {
@@ -190,53 +129,15 @@ impl int {
 
     // The wrapped result, and whether the true one did not fit.
     pub const fn overflowing_add(self, other: Self) -> (Self, bool) {
-        let r = self +% other;
-        let over = if Self::signed() {
-            (self ^ r) & (other ^ r) < 0
-        } else {
-            r < self
-        };
-
-        (r, over)
+        __add_over(self, other)
     }
 
     pub const fn overflowing_sub(self, other: Self) -> (Self, bool) {
-        let r = self -% other;
-        let over = if Self::signed() {
-            (self ^ other) & (self ^ r) < 0
-        } else {
-            self < other
-        };
-
-        (r, over)
+        __sub_over(self, other)
     }
 
     pub const fn overflowing_mul(self, other: Self) -> (Self, bool) {
-        let r = self *% other;
-
-        // A product of two numbers of 32 bits fits into 64, and one of 64 into 128, if the
-        // processor can multiply to that. Else a division tells.
-        let over = if size_of::<Self>() <= 4 {
-            if Self::signed() {
-                (self as i64) *% (other as i64) != r as i64
-            } else {
-                (self as u64) *% (other as u64) != r as u64
-            }
-        } else if size_of::<Self>() == 8 && WIDE {
-            if Self::signed() {
-                (self as i128) *% (other as i128) != r as i128
-            } else {
-                (self as u128) *% (other as u128) != r as u128
-            }
-        } else if other == 0 {
-            false
-        } else if Self::signed() && other == 0 -% 1 {
-            self == Self::min_value()
-        } else {
-            r / other != self
-        };
-
-        (r, over)
+        __mul_over(self, other)
     }
 
     pub const fn checked_add(self, other: Self) -> Option<Self> {
@@ -312,27 +213,11 @@ impl int {
 
     // The closest number of the type, if the true result does not fit.
     pub const fn saturating_add(self, other: Self) -> Self {
-        let (r, over) = self.overflowing_add(other);
-
-        if !over {
-            r
-        } else if Self::signed() && other < 0 {
-            Self::min_value()
-        } else {
-            Self::max_value()
-        }
+        __add_sat(self, other)
     }
 
     pub const fn saturating_sub(self, other: Self) -> Self {
-        let (r, over) = self.overflowing_sub(other);
-
-        if !over {
-            r
-        } else if Self::signed() && other < 0 {
-            Self::max_value()
-        } else {
-            Self::min_value()
-        }
+        __sub_sat(self, other)
     }
 
     pub const fn saturating_mul(self, other: Self) -> Self {
@@ -348,52 +233,21 @@ impl int {
     }
 }
 
-// The bits of 64 that are one.
-const fn ones(x: u64) -> u32 {
-    let x = x -% (x >> 1 & 0x5555555555555555);
-    let x = (x & 0x3333333333333333) +% (x >> 2 & 0x3333333333333333);
-    let x = x +% (x >> 4) & 0x0f0f0f0f0f0f0f0f;
-
-    (x *% 0x0101010101010101 >> 56) as u32
-}
-
-// The zeros before the first one. LLVM makes one instruction of the loop.
-#[post(result <= 64)]
-const fn leading(x: u64) -> u32 {
-    let mut left = x;
-    let mut n = 64u32;
-
-    while left != 0 {
-        left = left >> 1;
-        n = n -% 1;
-    }
-
-    n
-}
-
-const fn swap32(x: u32) -> u32 {
-    x >> 24 | (x >> 8 & 0xff00) | (x << 8 & 0xff0000) | x << 24
-}
-
-const fn swap64(x: u64) -> u64 {
-    (swap32(x as u32) as u64) << 32 | swap32((x >> 32) as u32) as u64
-}
-
 // What needs the bits of a float: `u` has its size, and `mantissa` bits of it are the
-// fraction. The exponent is stored with `bias` added.
-macro floats(t: Type, u: Type, mantissa: Expr, bias: Expr) -> Items {
+// fraction.
+macro floats(t: Type, u: Type, mantissa: Expr) -> Items {
     quote {
         impl $t {
             pub const fn infinity() -> $t {
-                bits::<$t>((!0 as $u >> 1) & !((1 as $u << $mantissa) - 1))
+                __bits::<$t>((!0 as $u >> 1) & !((1 as $u << $mantissa) - 1))
             }
 
             pub const fn nan() -> $t {
-                bits::<$t>(!0 as $u >> 1)
+                __bits::<$t>(!0 as $u >> 1)
             }
 
             pub const fn max_value() -> $t {
-                bits::<$t>(bits::<$u>(Self::infinity()) - 1)
+                __bits::<$t>(__bits::<$u>(Self::infinity()) - 1)
             }
 
             pub const fn min_value() -> $t {
@@ -409,14 +263,12 @@ macro floats(t: Type, u: Type, mantissa: Expr, bias: Expr) -> Items {
             }
 
             pub const fn abs(self) -> $t {
-                bits::<$t>(bits::<$u>(self) & (!0 as $u >> 1))
+                __abs(self)
             }
 
             // The number with the sign of `sign`.
             pub const fn copysign(self, sign: $t) -> $t {
-                let high = !(!0 as $u >> 1);
-
-                bits::<$t>((bits::<$u>(self) & !high) | (bits::<$u>(sign) & high))
+                __sign(self, sign)
             }
 
             // The smaller one, or the one that is a number.
@@ -430,44 +282,25 @@ macro floats(t: Type, u: Type, mantissa: Expr, bias: Expr) -> Items {
 
             // The integer towards zero.
             pub const fn trunc(self) -> $t {
-                let x = bits::<$u>(self);
-                let exponent = (x << 1 >> ($mantissa + 1)) as i32 - $bias;
-
-                if exponent >= $mantissa {
-                    return self;
-                }
-
-                let keep = if exponent < 0 {
-                    !(!0 as $u >> 1)
-                } else {
-                    !((1 as $u << $mantissa - exponent as u32) - 1)
-                };
-
-                bits::<$t>(x & keep)
+                __trunc(self)
             }
 
             pub const fn floor(self) -> $t {
-                let t = self.trunc();
-
-                if self < t { t - 1.0 } else { t }
+                __floor(self)
             }
 
             pub const fn ceil(self) -> $t {
-                let t = self.trunc();
-
-                if self > t { t + 1.0 } else { t }
+                __ceil(self)
             }
 
             // Halves go away from zero.
             pub const fn round(self) -> $t {
-                let t = self.trunc();
-
-                if (self - t).abs() >= 0.5 { t + (1.0 as $t).copysign(self) } else { t }
+                __round(self)
             }
 
             #[when(root)]
             pub const fn sqrt(self) -> $t {
-                root(self)
+                __sqrt(self)
             }
 
             #[when(!root)]
@@ -478,13 +311,8 @@ macro floats(t: Type, u: Type, mantissa: Expr, bias: Expr) -> Items {
     }
 }
 
-// The instruction of the processor for the square root of an `f32` or `f64`.
-#[when(root)]
-#[native]
-const fn root<T>(x: T) -> T;
-
-floats!(f32, u32, 23, 127);
-floats!(f64, u64, 52, 1023);
+floats!(f32, u32, 23);
+floats!(f64, u64, 52);
 
 // The parts of an `f64`: the first bit of its fraction, and the bits of infinity.
 const ONE: u64 = 1 << 52;
@@ -494,9 +322,9 @@ const ENDLESS: u64 = 0x7ff << 52;
 // step is one of integers.
 #[rem]
 const fn rem(a: f64, b: f64) -> f64 {
-    let sign = bits::<u64>(a) & 1 << 63;
-    let mut x = bits::<u64>(a) ^ sign;
-    let mut y = bits::<u64>(b) & !(1 << 63);
+    let sign = __bits::<u64>(a) & 1 << 63;
+    let mut x = __bits::<u64>(a) ^ sign;
+    let mut y = __bits::<u64>(b) & !(1 << 63);
 
     if x < y && y <= ENDLESS {
         return a;
@@ -535,7 +363,7 @@ const fn rem(a: f64, b: f64) -> f64 {
     x = (x << (more & 63)) % y;
 
     if x == 0 {
-        return bits::<f64>(sign);
+        return __bits::<f64>(sign);
     }
 
     // Back to 53 bits, if the power allows it.
@@ -547,7 +375,7 @@ const fn rem(a: f64, b: f64) -> f64 {
         x = x << ((power -% 1) & 63);
     }
 
-    bits::<f64>(x | sign)
+    __bits::<f64>(x | sign)
 }
 
 // The square root by integers, for processors without an instruction: the closest number to
@@ -561,7 +389,7 @@ pub const fn soft_root(x: f64) -> f64 {
         return x;
     }
 
-    let b = bits::<u64>(x);
+    let b = __bits::<u64>(x);
     let mut exponent = (b >> 52) as i32 - 1023;
     let mut mantissa = b & 0x000fffffffffffff;
 
@@ -612,5 +440,5 @@ pub const fn soft_root(x: f64) -> f64 {
         root += 1;
     }
 
-    bits::<f64>(root +% ((((exponent / 2) + 1022) as u64) << 52))
+    __bits::<f64>(root +% ((((exponent / 2) + 1022) as u64) << 52))
 }

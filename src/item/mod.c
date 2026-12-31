@@ -51,17 +51,10 @@ adddecl (decl_t mod, node_t n, sym_t name)
     return d;
 }
 
-/* Read the file at PATH as the module D.  Return false if there is none.  */
-static bool
-readmodule (decl_t d, const char *path)
+/* Add what is in the file F to the module D.  */
+static void
+additems (decl_t d, uint32_t f)
 {
-    push (&probes, path);
-
-    uint32_t f = fileopen (path);
-
-    if (!f)
-        return false;
-
     trap_t t;
     list_t items = 0;
 
@@ -77,8 +70,20 @@ readmodule (decl_t d, const char *path)
     untrap (&t);
 
     collect (d, items);
+}
 
-    return true;
+/* Read the file at PATH as the module D.  Return false if there is none.  */
+static bool
+readmodule (decl_t d, const char *path)
+{
+    push (&probes, path);
+
+    uint32_t f = fileopen (path);
+
+    if (f)
+        additems (d, f);
+
+    return f;
 }
 
 /* Return module NAME in the folder of MOD, or 0.  */
@@ -117,6 +122,9 @@ findmodule (decl_t mod, sym_t name)
 
     return d;
 }
+
+/* The functions of the compiler.  */
+static decl_t nativemod;
 
 decl_t coremod;
 decl_t stdmod;
@@ -181,9 +189,40 @@ rootadd (const char *name, const char *folder, feats_t feats)
     readroot (newroot (name, folder, feats));
 }
 
+/* Return the function of the compiler called NAME, or 0.  */
+static decl_t
+nativeof (sym_t name)
+{
+    const char *text = textof (name);
+
+    return text[0] == '_' && text[1] == '_' ? lookupin (nativemod, name) : 0;
+}
+
+void
+nativeadd (feats_t feats)
+{
+#define onenative(name, attrs, text) attrs "pub const fn " text ";\n"
+    static const char all[] = natives (onenative);
+#undef onenative
+
+    nativemod = newroot ("", NULL, feats);
+
+    decl_t first = decls.n;
+
+    additems (nativemod, fileadd ("the compiler", all, sizeof all - 1));
+
+    for (decl_t d = first; d < decls.n; d++)
+        D (d)->native = (uint8_t)(d - first + 1);
+}
+
 decl_t
 ambient (sym_t name, decl_t mod)
 {
+    decl_t native = nativeof (name);
+
+    if (native)
+        return native;
+
     decl_t d = lookup (coremod, name);
 
     return d || !stdmod || rootof (mod) == coremod ? d : lookup (stdmod, name);
@@ -829,6 +868,9 @@ additem (decl_t mod, node_t n)
 
         if (typeby (name))
             fail (x->pos, "`%s` is a native type", textof (name));
+
+        if (nativemod != mod && nativeof (name))
+            fail (x->pos, "`%s` is a function of the compiler", textof (name));
 
         if (x->kind == n_fn && x->op)
             fail (x->pos, "only a function in `extern \"C\"` has `...`");

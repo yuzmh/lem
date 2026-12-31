@@ -168,6 +168,9 @@ extern table (file_t) files;
 /* Return the number of the file at PATH, or 0 if it cannot be read.  */
 uint32_t fileopen (const char *path);
 
+/* Add the SIZE bytes of TEXT as a file that is called PATH.  */
+uint32_t fileadd (const char *path, const char *text, size_t size);
+
 /* Return what is behind the last slash of PATH.  */
 const char *tailof (const char *path);
 

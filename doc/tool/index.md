@@ -10,6 +10,7 @@
 | `lem check [FILE]`, `c` | only looks for errors                                                 |
 | `lem test [FILE]`, `t`  | runs the [tests](test.md)                                             |
 | `lem bench [FILE]`      | runs the [measurements](test.md#measurements)                         |
+| `lem add PLACE`, `a`    | adds a [dependency](cask.md#dependencies) to `cask.lem`               |
 | `lem prune`, `p`        | removes what [no program needs](cache.md#make-it-smaller) any more    |
 | `lem clean`             | removes what `lem` has made                                           |
 | `lem update`, `u`       | renews the exact versions of the [dependencies](cask.md#dependencies) |
@@ -32,38 +33,40 @@ as [modules](../lang/mod.md).
 Flags have one letter. A value is the next argument, as in `-o max`. Those without a value can be
 joined: `-gt`. `bench` has all flags of `test` but `-p`.
 
-| Flag            | Commands               | Meaning                                                                  |
-| --------------- | ---------------------- | ------------------------------------------------------------------------ |
-| `-k NAME`       | `build run check test` | only this cask of the [workspace](cask.md#workspaces)                    |
-| `-o PROFILE`    | `build run test`       | how much to optimize: a [profile](prof.md)                               |
-| `-l LTO`        | `build run test`       | whether to [optimize across the program](prof.md#lto)                    |
-| `-b KIND`       | `build`                | [what to build](#what-to-build)                                          |
-| `-p PATH`       | `build`                | where the result goes                                                    |
-| `-g`            | `build run test`       | adds [information for debuggers](debug.md#debuggers)                     |
-| `-d NAME=VALUE` | `build run check test` | a value for [`#[when(...)]`](../lang/attr.md#when)                       |
-| `-n`            | `build run check test` | without [`core`](../lang/core.md#a-core-of-your-own)                     |
-| `-j N`          | `build run check test` | uses `N` threads, and else all                                           |
-| `-x TARGET`     | `build run check test` | the [target](target.md) to build for                                     |
-| `-a CPU`        | `build run check test` | the [processor](prof.md#the-processor): `native`, `x86-64-v3`, and so on |
-| `-i`, `-u LIST` | `build run check test` | [features](target.md#processors-and-features) to use too, and not to use |
-| `-s KEY=VALUE`  | `build run check test` | any other [setting of the machine](target.md#settings-of-the-machine)    |
-| `-r FOLDER`     | `build run test`       | where the libraries of the target are                                    |
-| `-e PROGRAM`    | `run test`             | what runs programs of the target                                         |
-| `-t`            | `build run check test` | shows how long each step takes                                           |
-| `-w`            | `build run check test` | makes errors of warnings                                                 |
-| `-q`            | all of these, `update` | says less                                                                |
+| Flag            | Commands                   | Meaning                                                                  |
+| --------------- | -------------------------- | ------------------------------------------------------------------------ |
+| `-k NAME`       | `build run check test`     | only this cask of the [workspace](cask.md#workspaces)                    |
+| `-o PROFILE`    | `build run test`           | how much to optimize: a [profile](prof.md)                               |
+| `-l LTO`        | `build run test`           | whether to [optimize across the program](prof.md#lto)                    |
+| `-b KIND`       | `build`                    | [what to build](#what-to-build)                                          |
+| `-p PATH`       | `build`                    | where the result goes                                                    |
+| `-g`            | `build run test`           | adds [information for debuggers](debug.md#debuggers)                     |
+| `-d NAME=VALUE` | `build run check test`     | a value for [`#[when(...)]`](../lang/attr.md#when)                       |
+| `-n`            | `build run check test`     | without [`core`](../lang/core.md#a-core-of-your-own)                     |
+| `-j N`          | `build run check test`     | uses `N` threads, and else all                                           |
+| `-x TARGET`     | `build run check test`     | the [target](target.md) to build for                                     |
+| `-a CPU`        | `build run check test`     | the [processor](prof.md#the-processor): `native`, `x86-64-v3`, and so on |
+| `-i`, `-u LIST` | `build run check test`     | [features](target.md#processors-and-features) to use too, and not to use |
+| `-s KEY=VALUE`  | `build run check test`     | any other [setting of the machine](target.md#settings-of-the-machine)    |
+| `-r FOLDER`     | `build run test`           | where the libraries of the target are                                    |
+| `-e PROGRAM`    | `run test`                 | what runs programs of the target                                         |
+| `-t`            | `build run check test`     | shows how long each step takes                                           |
+| `-w`            | `build run check test`     | makes errors of warnings                                                 |
+| `-q`            | all of these, `add update` | says less                                                                |
 
 These belong to one command:
 
-| Command      | Flag      | Meaning                                              |
-| ------------ | --------- | ---------------------------------------------------- |
-| `new`        | `-l`      | makes a library                                      |
-| `new`        | `-w`      | makes a [workspace](cask.md#workspaces)              |
-| `test bench` | `-f TEXT` | only those with `TEXT` in their name                 |
-| `test`       | `-p`      | shows what good tests print, too                     |
-| `check`      | `-c`      | shows the checks that stay for run time              |
-| `check`      | `-m`      | shows the [code of LEM](debug.md#look-at-the-code)   |
-| `update`     | `-l`      | only lists the casks that this one needs, and theirs |
+| Command      | Flag         | Meaning                                              |
+| ------------ | ------------ | ---------------------------------------------------- |
+| `add`        | `-n NAME`    | what the source calls it                             |
+|              | `-t VERSION` | a tag, a branch or a commit                          |
+| `new`        | `-l`         | makes a library                                      |
+| `new`        | `-w`         | makes a [workspace](cask.md#workspaces)              |
+| `test bench` | `-f TEXT`    | only those with `TEXT` in their name                 |
+| `test`       | `-p`         | shows what good tests print, too                     |
+| `check`      | `-c`         | shows the checks that stay for run time              |
+| `check`      | `-m`         | shows the [code of LEM](debug.md#look-at-the-code)   |
+| `update`     | `-l`         | only lists the casks that this one needs, and theirs |
 
 `list` shows what there is for `-x`, `-a`, `-i` and `-s`, such as `lem build -x list`.
 

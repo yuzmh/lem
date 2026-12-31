@@ -1,67 +1,10 @@
-// Memory, and what only the compiler can do.
+// Memory.
 
 // The end of a value: its function runs when the value has no owner any more.
 #[drop]
 pub trait Drop {
     fn drop(&mut self);
 }
-
-// The bytes of a `T`.
-#[native]
-pub const fn size_of<T>() -> usize;
-
-// What the address of a `T` is a multiple of.
-#[native]
-pub const fn align_of<T>() -> usize;
-
-// The same for a value behind a reference, which can be an object, a slice or a text.
-#[native]
-pub const fn size_of_val<T>(x: &T) -> usize;
-
-#[native]
-pub const fn align_of_val<T>(x: &T) -> usize;
-
-// Ends the value at `at`, which can be an object.
-#[native]
-#[unsafe(mem)]
-pub const fn drop_at<T>(at: *mut T);
-
-// A slice of `n` elements from a pointer to the first one.
-#[native]
-#[unsafe(mem)]
-pub const fn slice_of<T>(at: *const T, n: usize) -> &[T];
-
-#[native]
-#[unsafe(mem)]
-pub const fn slice_mut<T>(at: *mut T, n: usize) -> &mut [T];
-
-// Bytes that are UTF-8 as a text. `utf8::check` is the safe way.
-#[native]
-#[unsafe(mem)]
-pub const fn text_of(bytes: &[u8]) -> &str;
-
-// The bytes of a number as another one of the same size, or as a larger integer.
-#[native]
-pub const fn bits<U, T>(x: T) -> U;
-
-// 1 if two values are the same when their bytes are, 2 if the first byte that differs also tells
-// the order, and 0 for all other types.
-#[native]
-pub const fn plain<T>() -> u32;
-
-// An array whose elements are anything until they are set.
-#[native]
-#[unsafe(mem)]
-pub const fn unset<T>() -> T;
-
-// Compares two areas of `n` bytes: below 0 if the first one is less, and 0 if they are the same.
-#[native]
-#[unsafe(mem)]
-pub const fn compare(a: *const u8, b: *const u8, n: usize) -> i32;
-
-// The number of the variant that an enum has.
-#[native]
-pub const fn tag<T>(x: &T) -> u32;
 
 // Puts `new` into a place, and returns what was there.
 pub const fn replace<T>(at: &mut T, new: T) -> T {

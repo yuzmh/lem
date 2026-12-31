@@ -1,0 +1,90 @@
+/* native.h - The functions that every program has: `__size`, `__clz`.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT
+
+   They do what no function can, or what a processor does in one instruction.
+   Each has a number, its attributes, and how it is written in LEM; `nativeadd`
+   reads these texts as any other file.  gen/native.c makes MIR of them.  */
+
+#ifndef LEM_NATIVE_H
+#define LEM_NATIVE_H
+
+/* What stands before those that only unsafe code can call.  */
+#define q_mem "#[unsafe(mem)] "
+
+#define natives(x)                                                             \
+    /* Types and memory.  */                                                   \
+    x (size, "", "__size<T>() -> usize") x (align, "",                         \
+                                            "__align<T>() -> usize")           \
+        x (size_val, "", "__size_val<T>(x: &T) -> usize") x (                  \
+            align_val, "",                                                     \
+            "__align_val<T>(x: &T) -> usize") x (plain, "",                    \
+                                                 "__plain<T>() -> u32")        \
+            x (tag, "", "__tag<T>(x: &T) -> u32") x (                          \
+                bits, "", "__bits<U, T>(x: T) -> U") x (unset, q_mem,          \
+                                                        "__unset<T>() -> T")   \
+                x (slice, q_mem, "__slice<T>(at: *const T, n: usize) -> &[T]") \
+                    x (slice_mut, q_mem,                                       \
+                       "__slice_mut<T>(at: *mut T, n: usize) -> &mut [T]")     \
+                        x (text, q_mem, "__text(bytes: &[u8]) -> &str")        \
+                            x (drop, q_mem, "__drop<T>(at: *mut T)") x (       \
+                                copy, q_mem,                                   \
+                                "__copy<T>(from: *const T, to: *mut T, n: "    \
+                                "usize)")                                      \
+                                x (fill, q_mem,                                \
+                                   "__fill(at: *mut u8, byte: u8, n: usize)")  \
+                                    x (compare, q_mem,                         \
+                                       "__compare(a: *const u8, b: *const "    \
+                                       "u8, n: usize) -> i32")                 \
+                                                                               \
+        /* What the program and the processor do.  */                          \
+        x (assume, q_mem, "__assume(c: bool)")                                 \
+            x (unreachable, q_mem, "__unreachable() -> never")                 \
+                x (trap, "", "__trap() -> never")                              \
+                    x (prefetch, "", "__prefetch<T>(at: *const T)")            \
+                        x (pause, "", "__pause()")                             \
+                            x (cycles, "", "__cycles() -> u64")                \
+                                                                               \
+        /* The bits of integers.  */                                           \
+        x (clz, "", "__clz<T>(x: T) -> u32")                                   \
+            x (ctz, "", "__ctz<T>(x: T) -> u32")                               \
+                x (popcount, "", "__popcount<T>(x: T) -> u32")                 \
+                    x (bswap, "", "__bswap<T>(x: T) -> T")                     \
+                        x (bitrev, "", "__bitrev<T>(x: T) -> T")               \
+                            x (rotl, "", "__rotl<T>(x: T, n: T) -> T")         \
+                                x (rotr, "", "__rotr<T>(x: T, n: T) -> T")     \
+                                                                               \
+        /* Integers.  The first three say whether the result does not fit.  */ \
+        x (add_over, "", "__add_over<T>(a: T, b: T) -> (T, bool)")             \
+            x (sub_over, "", "__sub_over<T>(a: T, b: T) -> (T, bool)")         \
+                x (mul_over, "", "__mul_over<T>(a: T, b: T) -> (T, bool)")     \
+                    x (add_sat, "", "__add_sat<T>(a: T, b: T) -> T")           \
+                        x (sub_sat, "", "__sub_sat<T>(a: T, b: T) -> T")       \
+                            x (min, "", "__min<T>(a: T, b: T) -> T")           \
+                                x (max, "", "__max<T>(a: T, b: T) -> T")       \
+                                                                               \
+        /* Floats.  */                                                         \
+        x (abs, "", "__abs<T>(x: T) -> T")                                     \
+            x (sign, "", "__sign<T>(x: T, sign: T) -> T")                      \
+                x (sqrt, "", "__sqrt<T>(x: T) -> T")                           \
+                    x (floor, "", "__floor<T>(x: T) -> T")                     \
+                        x (ceil, "", "__ceil<T>(x: T) -> T")                   \
+                            x (trunc, "", "__trunc<T>(x: T) -> T")             \
+                                x (round, "", "__round<T>(x: T) -> T")         \
+                                    x (even, "", "__even<T>(x: T) -> T")       \
+                                                                               \
+        /* Which way an `if` goes nearly always.  */                           \
+        x (likely, "", "__likely(c: bool) -> bool")                            \
+            x (unlikely, "", "__unlikely(c: bool) -> bool")
+
+/* Their numbers.  Those from `clz` on are computations of a number.  */
+enum native
+{
+    q_none,
+#define onenative(name, attrs, text) q_##name,
+    natives (onenative)
+#undef onenative
+};
+
+#endif /* LEM_NATIVE_H */

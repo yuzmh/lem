@@ -189,8 +189,9 @@ sweep (mir_t *m)
                 stmt_t *s = b->stmts.at + k;
 
                 if (s->kind == s_none || s->kind == s_call
-                    || s->kind == s_atomic || s->kind == s_asm || !s->dst
-                    || s->check > x_never || m->places.at[s->dst].n)
+                    || s->kind == s_atomic || s->kind == s_asm
+                    || s->kind == s_does || !s->dst || s->check > x_never
+                    || m->places.at[s->dst].n)
                     continue;
 
                 uint32_t l = m->places.at[s->dst].local;

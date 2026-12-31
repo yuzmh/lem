@@ -132,5 +132,5 @@ fn texts() {
 
 #[test]
 fn tags() {
-    assert!(tag(&Color::Blue) == 6 && tag(&Shape::Circle(1)) == 1);
+    assert!(__tag(&Color::Blue) == 6 && __tag(&Shape::Circle(1)) == 1);
 }

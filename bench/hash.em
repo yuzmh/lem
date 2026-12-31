@@ -40,7 +40,7 @@ fn find(t: &Table, key: u64) -> usize {
 
 fn main() -> i32 {
     let p = #[unsafe(ffi)]
-    calloc(1, size_of::<Table>());
+    calloc(1, __size::<Table>());
 
     assert!(p as usize != 0);
 

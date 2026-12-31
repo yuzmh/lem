@@ -576,6 +576,7 @@ lem_emit (const unit_t *u, char **out, size_t *size)
         expanddivisions (m);
 
     setattributes (m);
+    expandrounds (m, *tm);
 
     /* Call what is in a library by its address, and not by a jump to it.  */
     if (options.level > l_dev && target.format == f_elf && target.word == 8

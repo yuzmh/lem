@@ -25,7 +25,7 @@ fn multiply(a: &Matrix, b: &Matrix, c: &mut Matrix) {
 
 fn square() -> *mut Matrix {
     let p = #[unsafe(ffi)]
-    calloc(1, size_of::<Matrix>());
+    calloc(1, __size::<Matrix>());
 
     assert!(p as usize != 0);
 

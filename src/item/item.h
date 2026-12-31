@@ -6,6 +6,7 @@
 #ifndef LEM_ITEM_H
 #define LEM_ITEM_H
 
+#include "item/native.h"
 #include "type/type.h"
 
 #ifdef __cplusplus
@@ -20,11 +21,11 @@ struct decl
     uint8_t kind;  /* That of the tree.  */
     uint8_t state; /* Of a constant: 0 unknown, 1 in work, 2 known.  */
     bool ispub, isextern;
-    bool isnamed;  /* Something uses it.  */
-    bool ismany;   /* Of a function: its impl is for many types.  */
-    bool isblock;  /* Of a module: a block, which sees what is around it.  */
-    bool isnative; /* The compiler has the body of this function.  */
-    bool iscopy;   /* Of a type: it is copied, and not moved.  */
+    bool isnamed;   /* Something uses it.  */
+    bool ismany;    /* Of a function: its impl is for many types.  */
+    bool isblock;   /* Of a module: a block, which sees what is around it.  */
+    bool iscopy;    /* Of a type: it is copied, and not moved.  */
+    uint8_t native; /* The function of the compiler that it is, or 0.  */
     sym_t name;
     node_t node;
     decl_t mod;  /* The module, or 0 for a root.  */
@@ -68,6 +69,9 @@ void coreadd (const char *folder, feats_t feats);
 /* The same for `std`, whose names all but `core` see.  */
 void stdadd (const char *folder, feats_t feats);
 
+/* Read the functions of the compiler.  This is the first file.  */
+void nativeadd (feats_t feats);
+
 /* Return what NAME is in MOD without a `use`, or 0.  */
 decl_t ambient (sym_t name, decl_t mod);
 
@@ -86,7 +90,7 @@ bool iscore (decl_t d);
    `enum op`: `!=` uses `==`, and those for an order use `<=>`.  */
 enum role
 {
-    r_assign = o_root + 1,          /* `a += b`, and then up to `a >>= b`.  */
+    r_assign = o_neg + 1,           /* `a += b`, and then up to `a >>= b`.  */
     r_index = r_assign + o_shr + 1, /* a[i], and one that changes.  */
     r_change,
     r_deref, /* *x, and one that changes.  */

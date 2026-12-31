@@ -162,7 +162,7 @@ fn objects() {
         }
 
         assert!(n == 16 && ENDED.load(relaxed) == 0);
-        assert!(size_of_val(&*all[1]) == 0 && align_of_val(&*all[0]) == 4);
+        assert!(__size_val(&*all[1]) == 0 && __align_val(&*all[0]) == 4);
     }
 
     assert!(ENDED.load(relaxed) == 5);
@@ -228,5 +228,5 @@ fn sizes() {
     let a = [1u32, 2, 3];
     let s: &[u32] = &a;
 
-    assert!(size_of_val(s) == 12 && size_of_val("abcd") == 4 && size_of_val(&1u16) == 2);
+    assert!(__size_val(s) == 12 && __size_val("abcd") == 4 && __size_val(&1u16) == 2);
 }

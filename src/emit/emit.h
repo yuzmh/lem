@@ -17,6 +17,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/IRBuilder.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Target/TargetMachine.h"
@@ -50,6 +51,7 @@ struct emitter
     SmallVector<Value *> locals; /* A value, or the address of its memory.  */
     SmallVector<BasicBlock *> blocks, ends;
     Value *result;                 /* Where a large result goes.  */
+    Value *over = nullptr;         /* The last result that may not fit.  */
     uint32_t check = 0;            /* The number of the check in work.  */
     SmallPtrSet<Value *, 4> loose; /* Addresses in packed structs.  */
     debug_t *d = nullptr;          /* With -g, what debug.cc knows.  */
@@ -176,6 +178,14 @@ Value *floats (emitter_t &e, uint8_t op, Value *a, Value *b);
 
 /* Return the value of the cast S.  */
 Value *convert (emitter_t &e, const stmt_t *s);
+
+/* Return what the function of the compiler S makes of numbers, or do what it
+   does.  */
+Value *mathof (emitter_t &e, const stmt_t *s);
+void does (emitter_t &e, const stmt_t *s);
+
+/* Compute what the processor of a function in M has no instruction for.  */
+void expandrounds (Module &m, TargetMachine &tm);
 
 /* Do what S does to an atomic, or its instructions.  */
 void atomic (emitter_t &e, const stmt_t *s);

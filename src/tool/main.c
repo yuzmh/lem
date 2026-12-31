@@ -207,7 +207,7 @@ showtimes (double ready, double read, double checked)
 {
     uint64_t bytes = 0, lines = 0;
 
-    for (uint32_t i = 1; i < files.n; i++)
+    for (uint32_t i = 2; i < files.n; i++)
     {
         bytes += files.at[i].size;
         lines += files.at[i].lines.n - 1;
@@ -617,11 +617,13 @@ main (int argc, char **argv)
                                             : run_main;
     p.start = now ();
     startall ();
+    nativeadd ((feats_t){ f_default, 0, u_allow });
 
     if (args.command == c_new)
         return makecask (), 0;
 
-    const cask_t *here = args.file ? NULL : findwork ();
+    const cask_t *here
+        = args.file && args.command != c_add ? NULL : findwork ();
 
     if (args.command == c_prune)
         return makesmall (), 0;
@@ -629,8 +631,11 @@ main (int argc, char **argv)
     if (args.command == c_clean)
         return !removeall (outside) | !removeall (hidden);
 
-    if (!args.file && !here)
+    if ((!args.file || args.command == c_add) && !here)
         die ("there is no cask.lem; `lem new .` makes one");
+
+    if (args.command == c_add)
+        return adddep (here), 0;
 
     if (args.command == c_update)
     {
