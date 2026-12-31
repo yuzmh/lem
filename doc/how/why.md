@@ -66,8 +66,8 @@ benchmarks, but they are run once and changed again. `O3` takes 16 % longer than
 `lem build` is for programs that are used more often than they are built.
 
 **32 functions in a unit.** For 1000 functions, of which ten call one another in a row, units of 16
-to 48 take 0.67 s. Those of 32 to 96 take 0.73 s, and those of 16 to 256 take 0.90 s, as many threads
-wait for the largest one. After a change of one function it is 0.13, 0.32 and 0.68 s.
+to 48 take 0.67 s. Those of 32 to 96 take 0.73 s, and those of 16 to 256 take 0.90 s, as many
+threads wait for the largest one. After a change of one function it is 0.13, 0.32 and 0.68 s.
 
 **Functions are checked for loans only if they can borrow.** This and memory in large pages, maps
 with one place for key and value, and hashes of words made a check 28 % faster. A `lem` that GCC
