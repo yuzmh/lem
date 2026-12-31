@@ -41,35 +41,22 @@ impl Hash for list {
 impl Hash for str {
     const fn hash(&self, seed: u64) -> u64 {
         let data = self.bytes();
-        let n = data.len();
-        let mut all = seed;
-        let mut at = 0usize;
+        // The length tells zeros at the end apart.
+        let mut all = mix(seed, data.len() as u64);
+        let mut word = 0u64;
 
-        // Sixteen bytes for each mix.
-        while n - at > 16 {
-            all = mix(all ^ word(data, at, 8) *% 0xa0761d6478bd642f, word(data, at + 8, 8));
-            at += 16;
+        // Eight bytes for each mix.
+        for i in 0..data.len() {
+            word = word << 8 | data[i] as u64;
+
+            if i & 7 == 7 {
+                all = mix(all, word);
+                word = 0;
+            }
         }
 
-        // What is left, and the length, which tells zeros at the end apart.
-        let rest = n - at;
-        let low = word(data, at, rest.min(8));
-        let high = word(data, at + rest.min(8), rest - rest.min(8));
-
-        mix(all ^ low *% 0xa0761d6478bd642f ^ n as u64, high)
+        mix(all, word)
     }
-}
-
-// Up to eight bytes from `at` on, the first one lowest.
-#[pre(n <= 8 && at <= data.len() && n <= data.len() - at)]
-const fn word(data: &[u8], at: usize, n: usize) -> u64 {
-    let mut x = 0u64;
-
-    for i in 0..n {
-        x = x | (data[at + i] as u64) << (i as u32 * 8 & 63);
-    }
-
-    x
 }
 
 // The end of SplitMix64: each bit of both numbers changes about half of the result. It has no

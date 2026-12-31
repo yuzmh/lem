@@ -2,26 +2,26 @@
 
 use core::{fmt::Write, mem::unset, ptr};
 
-#[when(libc && os != "windows")]
+#[when(os != "windows")]
 extern "C" {
     #[name("write")]
     fn system_write(file: i32, from: *const u8, size: usize) -> isize;
 }
 
 // Windows counts in 32 bits.
-#[when(libc && os == "windows")]
+#[when(os == "windows")]
 extern "C" {
     #[name("write")]
     fn system_write(file: i32, from: *const u8, size: u32) -> i32;
 }
 
-#[when(libc && os != "windows")]
+#[when(os != "windows")]
 fn write_some(file: i32, text: &[u8]) -> isize {
     #[unsafe(ffi)]
     system_write(file, text as *const u8, text.len())
 }
 
-#[when(libc && os == "windows")]
+#[when(os == "windows")]
 fn write_some(file: i32, text: &[u8]) -> isize {
     let size = if text.len() > 0x40000000 {
         0x40000000u32

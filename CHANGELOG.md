@@ -16,8 +16,10 @@ This will be version 0.2.0.
 - `atomic<T>` with all orders, and `asm!`, also with registers that the compiler chooses.
 - Macros for items, attributes and derives. `quote` takes `${ ... }`, and a macro can look into an
   item. Patterns can be arguments.
-- The [cask `core`](doc/lang/core.md), which is always there, with texts, numbers, slices, sorting
-  and printing. Attributes tell the compiler what its items are for, so it can be replaced.
+- The [cask `core`](doc/lang/core.md), which is always there, with texts, numbers and slices.
+  Attributes tell the compiler what its items are for, so it can be replaced.
+- The [cask `std`](doc/lang/std.md), for targets with a library for C: the terminal, floats as
+  texts, sorting, and texts in parts.
 - The [cask `alloc`](doc/lang/alloc.md), with `Vec`, `String`, `Box`, `Rc` and `Arena`. It uses
   `malloc`, or a `Heap` without a system, and a program can replace either.
 - Constants that cannot be copied can fill an array: `[ZERO; 4]`.

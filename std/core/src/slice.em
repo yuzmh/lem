@@ -1,7 +1,6 @@
 // What slices can do, and so arrays and all that derefs to a slice.
 
 use mem::slice_mut;
-use sort::quick;
 
 impl [T] {
     pub const fn is_empty(&self) -> bool {
@@ -164,49 +163,6 @@ impl [T] {
         for i in 0..n / 2 {
             self.swap(i, n - 1 - i);
         }
-    }
-
-    // Sorts from small to large. No memory is taken, and elements that are the same may change
-    // places.
-    pub fn sort(&mut self) {
-        self.sort_by(|x: &T, y: &T| *x < *y);
-    }
-
-    // Sorts so that no element is `before` one in front of it.
-    pub fn sort_by<F: fn(&T, &T) -> bool>(&mut self, before: F) {
-        let n = self.len();
-
-        if n < 2 {
-            return;
-        }
-
-        // One pass over the elements: input in order, or in the opposite one, is done.
-        let mut run = 1usize;
-        let down = before(&self[1], &self[0]);
-
-        while run < n && before(&self[run], &self[run - 1]) == down {
-            run += 1;
-        }
-
-        if run == n {
-            if down {
-                self.reverse();
-            }
-
-            return;
-        }
-
-        quick(self as *mut T, n, &before, 2 * n.ilog2(), false);
-    }
-
-    pub fn is_sorted(&self) -> bool {
-        for i in 1..self.len() {
-            if self[i] < self[i - 1] {
-                return false;
-            }
-        }
-
-        true
     }
 
     // Searches a sorted slice. `Ok` has the index of an equal element, and `Err` the index at

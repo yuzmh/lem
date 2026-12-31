@@ -260,3 +260,25 @@ fn texts_in_the_middle_round_to_even() {
         same!(bits::<u32>(x.parse::<f32>().get()), read32(x));
     }
 }
+
+#[test]
+fn floats() {
+    same!("2.5e3".parse::<f64>(), Some(2500.0));
+    same!("-.5".parse::<f64>(), Some(-0.5));
+    same!("5.".parse::<f64>(), Some(5.0));
+    same!("0.1".parse::<f32>(), Some(0.1f32));
+    same!("Infinity".parse::<f64>(), Some(f64::infinity()));
+    same!("-inf".parse::<f64>(), Some(-f64::infinity()));
+    assert!("NaN".parse::<f64>().get().is_nan());
+    same!("1e99999999999999999999".parse::<f64>(), Some(f64::infinity()));
+    same!("1e-99999999999999999999".parse::<f64>(), Some(0.0));
+}
+
+#[test]
+fn floats_that_are_none() {
+    let all = ["", ".", "e1", "1e", "1e+", "1.2.3", "1x", " 1", "--1", "infin"];
+
+    for x in &all {
+        same!(x.parse::<f64>(), None);
+    }
+}

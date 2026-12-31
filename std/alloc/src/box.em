@@ -1,6 +1,7 @@
 // One value in memory of its own.
 
-use core::{fmt::Write, ptr};
+use core::ptr;
+use heap::inside;
 
 pub struct Box<T> {
     at: *mut T,
@@ -72,26 +73,4 @@ impl Default for Box<T> {
     }
 }
 
-impl Equal for Box<T> {
-    fn equal(&self, other: &Self) -> bool {
-        **self == **other
-    }
-}
-
-impl Order for Box<T> {
-    fn order(&self, other: &Self) -> Ordering {
-        **self <=> **other
-    }
-}
-
-impl Hash for Box<T> {
-    fn hash(&self, seed: u64) -> u64 {
-        (**self).hash(seed)
-    }
-}
-
-impl Debug for Box<T> {
-    fn debug<W: Write>(&self, to: &mut W) {
-        (**self).debug(to);
-    }
-}
+inside!(Box<T>);

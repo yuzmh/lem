@@ -526,11 +526,13 @@ const fn rem(a: f64, b: f64) -> f64 {
         }
     }
 
-    if more <= 11 {
-        x = (x << (more & 63)) % y;
-    } else {
-        x = many(x, y, more);
+    // 11 bits fit above the 53 of a fraction.
+    while more > 11 {
+        x = (x << 11) % y;
+        more -%= 11;
     }
+
+    x = (x << (more & 63)) % y;
 
     if x == 0 {
         return bits::<f64>(sign);
@@ -546,32 +548,6 @@ const fn rem(a: f64, b: f64) -> f64 {
     }
 
     bits::<f64>(x | sign)
-}
-
-// The remainder of `x * 2^more / y`, for numbers of up to 53 bits.
-#[inline(never)]
-const fn many(from: u64, by: u64, all: u32) -> u64 {
-    // The bits at the end of `by` that are 0 leave room for larger steps.
-    let low = by.trailing_zeros().min(52).min(all);
-    let step = 11 + low;
-    let y = by >> low;
-    let part = !0u64 / y;
-    let mut x = from % y;
-    let mut more = all -% low;
-
-    // `part` is `2^64 / y`, so a product is most of the quotient, which saves a division.
-    while more > step {
-        let times = x *% part >> 64 - step;
-
-        x = (x << step) -% times *% y;
-        more -%= step;
-
-        while x >= y {
-            x -%= y;
-        }
-    }
-
-    (x << (more & 63)) % y << low
 }
 
 // The square root by integers, for processors without an instruction: the closest number to

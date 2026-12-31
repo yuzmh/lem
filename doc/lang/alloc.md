@@ -62,8 +62,9 @@ fn made() {
 | gives away    | `each()`, a generator of the elements                                                                 |
 | memory        | `capacity reserve shrink`                                                                             |
 
-All that [slices](core.md#slices) can do, a list can do. A list of references needs nothing special:
-`v` borrows [what it holds](own.md#references-in-containers).
+All that [slices](core.md#slices) can do, a list can do, and with [`std`](std.md#sorting) it sorts.
+A list of references needs nothing special: `v` borrows [what it
+holds](own.md#references-in-containers).
 
 ## Texts
 

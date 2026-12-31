@@ -6,7 +6,7 @@ have only letters, digits and `_`:
 | In LEM                                   | Symbol                             |
 | ---------------------------------------- | ---------------------------------- |
 | `twice`                                  | `_L5twice`                         |
-| `core::sort::quick<u32, [u32]::sort{0}>` | `_L4core4sort5quickIm_SmEB51KV0EE` |
+| `std::sort::quick<u32, [u32]::sort{0}>`  | `_L3std4sort5quickIm_SmEB41KV0EE`  |
 | `drop alloc::vec::Vec<u8>`               | `_LJ5alloc3vec3VecIhE`             |
 
 Each name has one symbol, and each symbol one name. There is no hash and no number of a build in it,

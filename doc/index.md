@@ -36,8 +36,8 @@ fn works() {
 The [quick start](start.md) explains this step by step.
 
 This is version 0.2. The language is not stable yet, and all of it may still change. A program has
-the cask [`core`](lang/core.md), and [`alloc`](lang/alloc.md) for lists and texts. There are no
-functions for files, threads or the network yet; take them from C.
+the casks [`core`](lang/core.md) and [`std`](lang/std.md), and [`alloc`](lang/alloc.md) for lists
+and texts. There are no functions for files, threads or the network yet; take them from C.
 
 ## Where to go next
 

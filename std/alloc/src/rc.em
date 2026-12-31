@@ -1,6 +1,7 @@
 // A value with several owners in one thread.
 
-use core::{fmt::Write, ptr};
+use core::ptr;
+use heap::inside;
 
 struct Shared<T> {
     owners: usize,
@@ -75,26 +76,4 @@ impl Drop for Rc<T> {
     }
 }
 
-impl Equal for Rc<T> {
-    fn equal(&self, other: &Self) -> bool {
-        **self == **other
-    }
-}
-
-impl Order for Rc<T> {
-    fn order(&self, other: &Self) -> Ordering {
-        **self <=> **other
-    }
-}
-
-impl Hash for Rc<T> {
-    fn hash(&self, seed: u64) -> u64 {
-        (**self).hash(seed)
-    }
-}
-
-impl Debug for Rc<T> {
-    fn debug<W: Write>(&self, to: &mut W) {
-        (**self).debug(to);
-    }
-}
+inside!(Rc<T>);

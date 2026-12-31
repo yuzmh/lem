@@ -1,7 +1,6 @@
 // Texts for people: where they go, and how values write themselves.
 
 use derive::names;
-use mem::bits;
 
 // Where texts go.
 pub trait Write {
@@ -12,8 +11,8 @@ pub trait Debug {
     fn debug<W: Write>(&self, to: &mut W);
 }
 
-// Writes all arguments, one behind the other, to a `&mut` of a `Write`.
-pub macro write(to: Expr, all: [Expr]) -> Expr {
+// Returns the code that writes each of `all` to `to`.
+const fn each_to(to: Expr, all: &[Expr]) -> Expr {
     let mut body = quote { () };
 
     for i in 0..all.len() {
@@ -30,20 +29,14 @@ pub macro write(to: Expr, all: [Expr]) -> Expr {
     body
 }
 
+// Writes all arguments, one behind the other, to a `&mut` of a `Write`.
+pub macro write(to: Expr, all: [Expr]) -> Expr {
+    each_to(to, all)
+}
+
 // The same, with an end of the line.
 pub macro writeln(to: Expr, all: [Expr]) -> Expr {
-    let mut body = quote { () };
-
-    for i in 0..all.len() {
-        let x = all[i];
-
-        body = quote {
-            {
-                $body;
-                $x.debug($to);
-            }
-        };
-    }
+    let body = each_to(to, all);
 
     quote {
         {
@@ -128,9 +121,9 @@ impl Debug for int {
 
         if *self < 0 {
             to.write("-".bytes());
-            whole(to, 0 -% n);
+            whole(to, 0 -% n, 1);
         } else {
-            whole(to, n);
+            whole(to, n, 1);
         }
     }
 }
@@ -151,41 +144,6 @@ impl Debug for i128 {
         } else {
             wide(to, n);
         }
-    }
-}
-
-// Floats give the shortest text that reads back as the same number.
-impl Debug for f32 {
-    fn debug<W: Write>(&self, to: &mut W) {
-        let x = bits::<u32>(*self);
-        let mut text = [0u8; 32];
-        let n = digits::write(
-            x as u64 & 0x7fffff,
-            x >> 23 & 0xff,
-            x >> 31 != 0,
-            23,
-            &mut text,
-        );
-
-        to.write(&text[..n]);
-    }
-}
-
-impl Debug for f64 {
-    fn debug<W: Write>(&self, to: &mut W) {
-        let x = bits::<u64>(*self);
-        let mut text = [0u8; 32];
-        let exponent = (x >> 52) as u32 & 0x7ff;
-        let n = digits::write(x & 0xfffffffffffff, exponent, x >> 63 != 0, 52, &mut text);
-
-        to.write(&text[..n]);
-    }
-}
-
-// The other floats are written as an `f64`.
-impl Debug for float {
-    fn debug<W: Write>(&self, to: &mut W) {
-        (*self as f64).debug(to);
     }
 }
 
@@ -226,69 +184,36 @@ impl Debug for list {
     }
 }
 
-// The digits of all numbers below 100, in pairs.
-static PAIRS: [u8; 200] = pairs();
-
-const fn pairs() -> [u8; 200] {
-    let mut all = [0u8; 200];
-
-    for i in 0..100usize {
-        all[2 * i] = '0' + (i / 10) as u8;
-        all[2 * i + 1] = '0' + (i % 10) as u8;
-    }
-
-    all
-}
-
-// Puts the digits of `n` at the end of `text`, and returns where they begin.
-pub const fn decimal(n: u64, text: &mut [u8; 20]) -> usize {
+// Writes `n` behind zeros, so that it has `least` digits or more.
+fn whole<W: Write>(to: &mut W, n: u64, least: usize) {
+    let mut text = [0u8; 20];
     let mut left = n;
     let mut at = 20usize;
 
-    while left >= 100 {
-        let pair = (left % 100) as usize;
-
-        left = left / 100;
-        at -= 2;
-        text[at] = PAIRS[pair * 2];
-        text[at + 1] = PAIRS[pair * 2 + 1];
-    }
-
-    if left >= 10 {
-        at -= 2;
-        text[at] = PAIRS[left as usize * 2];
-        text[at + 1] = PAIRS[left as usize * 2 + 1];
-    } else {
+    loop {
         at -= 1;
-        text[at] = '0' + left as u8;
+        text[at] = '0' + (left % 10) as u8;
+        left = left / 10;
+
+        if left == 0 && 20 - at >= least {
+            break;
+        }
     }
 
-    at
-}
-
-fn whole<W: Write>(to: &mut W, n: u64) {
-    let mut text = [0u8; 20];
-    let at = decimal(n, &mut text);
-
-    to.write(&text[at..20]);
+    to.write(&text[at..]);
 }
 
 // Writes `n` in groups of nineteen digits, so that few divisions have 128 bits.
 fn wide<W: Write>(to: &mut W, n: u128) {
     if n >> 64 == 0 {
-        whole(to, n as u64);
+        whole(to, n as u64, 1);
         return;
     }
 
     let group = 10000000000000000000u128;
 
     wide(to, n / group);
-
-    let mut text = [0u8; 20];
-    let at = decimal((n % group) as u64, &mut text);
-
-    to.write(&"0000000000000000000".bytes()[..at - 1]);
-    to.write(&text[at..20]);
+    whole(to, (n % group) as u64, 19);
 }
 
 // Returns the code that writes `name { a: 1, b: 2 }`, `name(1, 2)` or `name`.

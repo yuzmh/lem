@@ -1,6 +1,7 @@
 // A list that grows. It derefs to a slice, so all that slices can do works on it.
 
-use core::{fmt::Write, ptr};
+use core::ptr;
+use heap::inside;
 
 #[inv(self.len <= self.cap)]
 pub struct Vec<T> {
@@ -284,29 +285,7 @@ impl Default for Vec<T> {
     }
 }
 
-impl Equal for Vec<T> {
-    fn equal(&self, other: &Self) -> bool {
-        **self == **other
-    }
-}
-
-impl Order for Vec<T> {
-    fn order(&self, other: &Self) -> Ordering {
-        **self <=> **other
-    }
-}
-
-impl Hash for Vec<T> {
-    fn hash(&self, seed: u64) -> u64 {
-        (**self).hash(seed)
-    }
-}
-
-impl Debug for Vec<T> {
-    fn debug<W: Write>(&self, to: &mut W) {
-        (**self).debug(to);
-    }
-}
+inside!(Vec<T>);
 
 // A `Vec` with these values: `list!(1, 2, 3)`.
 pub macro list(all: [Expr]) -> Expr {

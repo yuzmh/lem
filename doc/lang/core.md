@@ -1,8 +1,9 @@
 # The cask core
 
-`core` is what each program has without a line in `cask.lem`. It is written in LEM, takes no memory,
-and needs no library for C, but to print. The names in the first table need no `use`; your own names
-win over them.
+`core` is what each program has without a line in `cask.lem`. It is written in LEM, takes no memory
+and needs no library for C. The names in the first table need no `use`; your own names win over
+them. On a system with a library for C, a program also has [`std`](std.md), with the terminal and
+floats.
 
 ## Names without a use
 
@@ -16,15 +17,14 @@ win over them.
 | `Iter`                                      | the trait for [`for`](fn.md#values-for-loops)                                            |
 | `Ordering`                                  | what `<=>` returns: `Less`, `Same` or `Greater`                                          |
 | `Parse`, `Write`                            | what a text can become, and where one can go                                             |
-| `print! println! eprint! eprintln!`         | write to the terminal, with a library for C                                              |
 | `write! writeln!`                           | write to a `Write`                                                                       |
-| `same! differ! dbg! todo! matches!`         | [tests](../tool/test.md#comparing), and help while you write                             |
+| `todo! matches!`                            | code that is not written yet, and whether a value fits a pattern                         |
 | `size_of align_of swap replace tag`         | about [memory](ref.md#native-functions)                                                  |
 | `slice_of slice_mut text_of`                | a slice or a text from a pointer or bytes                                                |
 
 ## Texts and numbers
 
-All that a macro such as `println!` gets is written one behind the other. A `Buffer<N>` holds a text
+All that a macro such as `write!` gets is written one behind the other. A `Buffer<N>` holds a text
 of up to `N` bytes on the stack:
 
 ```rust
@@ -34,35 +34,30 @@ use core::fmt::Buffer;
 fn written() {
     let mut to = Buffer::<64>::new();
 
-    write!(&mut to, "x = ", 255, ", ", 0.1 + 0.2);
-    same!(to.text(), "x = 255, 0.30000000000000004");
+    write!(&mut to, "x = ", 255, ", ", true);
+    same!(to.text(), "x = 255, true");
 }
 ```
 
-A float is written as the shortest text that reads back as the same number. A `Write` can also be a
-[`String`](alloc.md#texts), or a type of your own.
+A `Write` can also be a [`String`](alloc.md#texts), or a type of your own. Floats are written and
+read by [`std`](std.md#floats).
 
 ```rust
 #[test]
 fn read() {
     same!("42".parse::<u8>(), Some(42));
     same!("300".parse::<u8>(), None);
-    same!("2.5e3".parse::<f64>(), Some(2500.0));
     same!(u32::parse_base("ff", 16), Some(255));
-
-    let mut words = "key = value".split(" = ");
-
-    same!(words.next(), Some("key"));
-    same!(words.next(), Some("value"));
     assert!("  a b ".trim() == "a b" && "abc".starts_with("ab"));
+    same!("key=value".strip_prefix("key="), Some("value"));
 }
 ```
 
 | Of a text     |                                                                        |
 | ------------- | ---------------------------------------------------------------------- |
 | asks          | `len is_empty is_boundary contains starts_with ends_with find`         |
-| gives a part  | `sub trim trim_start trim_end strip_prefix strip_suffix split_once`    |
-| gives many    | `chars char_indices split lines words`, which are [generators](gen.md) |
+| gives a part  | `sub trim trim_start trim_end strip_prefix strip_suffix`               |
+| gives many    | `chars char_indices`, which are [generators](gen.md)                   |
 | gives a value | `parse bytes`                                                          |
 
 | Of a byte |                                                                                   |
@@ -98,18 +93,16 @@ Arrays, slices and all that derefs to a slice, such as a [`Vec`](alloc.md#lists)
 | gives elements | `first last get get_mut min max`, which return an `Option` |
 | searches       | `contains find position starts_with ends_with`             |
 | gives parts    | `chunks windows split_at_mut`                              |
-| changes        | `fill copy_from swap reverse sort sort_by`                 |
-| on sorted ones | `is_sorted search search_by`                               |
+| changes        | `fill copy_from swap reverse`                              |
+| on sorted ones | `search search_by`                                         |
 
 ```rust
 use core::iter;
 
 #[test]
 fn together() {
-    let mut a = [3u32, 1, 2, 9];
+    let a = [1u32, 2, 3, 9];
 
-    a.sort();
-    assert!(a == [1, 2, 3, 9]);
     same!(a.search(&3), Ok(2));
     same!(a.find(&9), Some(3));
 
@@ -119,8 +112,7 @@ fn together() {
 }
 ```
 
-`sort` takes no memory, and elements that are equal may change places. `sort_by` takes the test for
-"comes before".
+[Sorting](std.md#sorting) is in `std`.
 
 ## Modules
 

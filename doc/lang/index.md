@@ -32,6 +32,7 @@ behind `//` and between `/*` and `*/` is a comment.
 **The standard casks**
 
 - [The cask core](core.md): what is always there, and how to replace it.
+- [The cask std](std.md): the terminal, floats and sorting, with a library for C.
 - [Memory from the heap](alloc.md): lists, texts, boxes, arenas, and your own allocator.
 
 **Hardware and systems**

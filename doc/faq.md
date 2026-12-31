@@ -3,8 +3,8 @@
 ## Limits
 
 - **The language may still change** in each version before 1.0, without a way to keep old programs.
-- **Files, threads and the network** come from C. The standard casks are [`core`](lang/core.md) and
-  [`alloc`](lang/alloc.md) so far.
+- **Files, threads and the network** come from C. The standard casks are [`core`](lang/core.md),
+  [`std`](lang/std.md) and [`alloc`](lang/alloc.md) so far.
 - **The compiler runs on Linux.** Its programs run on [many systems](tool/target.md), of which not
   all are tested.
 - **A body is a part of the interface.** What a result may borrow follows from the body of a

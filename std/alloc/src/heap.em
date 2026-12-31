@@ -2,6 +2,35 @@
 
 use core::ptr;
 
+// `Box`, `Rc`, `Vec` and `String` compare, hash and show as what is in them.
+pub macro inside(t: Type) -> Items {
+    quote {
+        impl Equal for $t {
+            fn equal(&self, other: &Self) -> bool {
+                **self == **other
+            }
+        }
+
+        impl Order for $t {
+            fn order(&self, other: &Self) -> Ordering {
+                **self <=> **other
+            }
+        }
+
+        impl Hash for $t {
+            fn hash(&self, seed: u64) -> u64 {
+                (**self).hash(seed)
+            }
+        }
+
+        impl Debug for $t {
+            fn debug<W: core::fmt::Write>(&self, to: &mut W) {
+                (**self).debug(to);
+            }
+        }
+    }
+}
+
 // What can give memory. `align` is a power of two, and `size` is never 0. The address is null if
 // there is no memory left. `resize` and `free` get the size and the alignment from before.
 #[alloc]

@@ -1,6 +1,7 @@
 // A text that grows. It derefs to a `str`, so all that texts can do works on it.
 
 use core::{fmt::Write, utf8};
+use heap::inside;
 
 pub struct String {
     all: Vec<u8>,
@@ -81,29 +82,7 @@ impl Default for String {
     }
 }
 
-impl Equal for String {
-    fn equal(&self, other: &Self) -> bool {
-        **self == **other
-    }
-}
-
-impl Order for String {
-    fn order(&self, other: &Self) -> Ordering {
-        **self <=> **other
-    }
-}
-
-impl Hash for String {
-    fn hash(&self, seed: u64) -> u64 {
-        (**self).hash(seed)
-    }
-}
-
-impl Debug for String {
-    fn debug<W: Write>(&self, to: &mut W) {
-        (**self).debug(to);
-    }
-}
+inside!(String);
 
 // All arguments, one behind the other, as a `String`.
 pub macro format(all: [Expr]) -> Expr {

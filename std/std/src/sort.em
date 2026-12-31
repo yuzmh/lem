@@ -1,8 +1,54 @@
-// The sort behind `[T]::sort`: a quicksort without branches in its partition, which turns to a
-// sort by heaps when its pivots are bad, so that the time is never more than n log n.
+// Sorting: a quicksort without branches in its partition, which turns to a sort by heaps when
+// its pivots are bad, so that the time is never more than n log n. `qsort` of C calls through a
+// pointer for each comparison, which this inlines.
+
+impl [T] {
+    // Sorts from small to large. No memory is taken, and elements that are the same may change
+    // places.
+    pub fn sort(&mut self) {
+        self.sort_by(|x: &T, y: &T| *x < *y);
+    }
+
+    // Sorts so that no element is `before` one in front of it.
+    pub fn sort_by<F: fn(&T, &T) -> bool>(&mut self, before: F) {
+        let n = self.len();
+
+        if n < 2 {
+            return;
+        }
+
+        // One pass over the elements: input in order, or in the opposite one, is done.
+        let mut run = 1usize;
+        let down = before(&self[1], &self[0]);
+
+        while run < n && before(&self[run], &self[run - 1]) == down {
+            run += 1;
+        }
+
+        if run == n {
+            if down {
+                self.reverse();
+            }
+
+            return;
+        }
+
+        quick(self as *mut T, n, &before, 2 * n.ilog2(), false);
+    }
+
+    pub fn is_sorted(&self) -> bool {
+        for i in 1..self.len() {
+            if self[i] < self[i - 1] {
+                return false;
+            }
+        }
+
+        true
+    }
+}
 
 // `after_pivot` says that the element before `at` is a pivot, which no element here is below.
-pub fn quick<T, F: fn(&T, &T) -> bool>(
+fn quick<T, F: fn(&T, &T) -> bool>(
     start: *mut T,
     length: usize,
     before: &F,

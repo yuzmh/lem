@@ -70,3 +70,17 @@ fn in_parts() {
     same!(sum, 12);
     same!(core::iter::count(a.windows(6)), 0);
 }
+
+#[test]
+fn searching() {
+    let a = [1, 3, 5, 7, 9];
+    let none: [i32; 0] = [];
+
+    same!(a.search(&1), Ok(0));
+    same!(a.search(&9), Ok(4));
+    same!(a.search(&0), Err(0));
+    same!(a.search(&6), Err(3));
+    same!(a.search(&10), Err(5));
+    same!(none.search(&1), Err(0));
+    same!(a.search_by(|x| *x / 2 <=> 2), Ok(2));
+}

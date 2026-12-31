@@ -65,6 +65,7 @@ nav:
           - Macros and derives: lang/macro.md
       - Standard casks:
           - The cask core: lang/core.md
+          - The cask std: lang/std.md
           - Memory from the heap: lang/alloc.md
       - Hardware and systems:
           - Generators and tasks: lang/gen.md
