@@ -324,3 +324,31 @@ fn errors() {
     assert!(matches!(large(5), Err(Small(5))) && matches!(large(200), Err(Other)));
     assert!(matches!(large(50), Ok(51)));
 }
+
+struct Words {
+    all: Vec<Vec<u8>>,
+    n: usize,
+}
+
+impl Iter for Words {
+    fn next(&mut self) -> Option<Vec<u8>> {
+        self.n += 1;
+        self.all.pop()
+    }
+}
+
+#[test]
+fn values() {
+    let mut w = Words { all: Vec::new(), n: 0 };
+    let mut n = 0;
+
+    w.all.push(Vec::new());
+    w.all.push(Vec::new());
+    w.all[1].push(4u8);
+
+    for v in w {
+        n += v.len() + 10;
+    }
+
+    assert!(n == 21);
+}

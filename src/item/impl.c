@@ -442,8 +442,7 @@ memberin (type_t t, sym_t name)
     uint32_t key = typekey (t, 0);
     decl_t d = key ? mapget (&methods, both (key, name)) : 0;
 
-    return d || T (t)->kind == t_later ? d
-                                       : findmany (&methods, name, t, false);
+    return d ? d : findmany (&methods, name, t, false);
 }
 
 decl_t

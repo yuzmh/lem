@@ -105,7 +105,10 @@ struct learning
 {
     map_t known; /* The types of trees that do not tell them.  */
     map_t funs;  /* The types of the closures in the trial before.  */
-    nums_t open; /* The types in this trial that follow later.  */
+    vec (struct open {
+        node_t n;
+        type_t t;
+    }) open;                 /* Those of LATER.  */
     uint32_t nnew, nmissing; /* In this trial.  */
     uint32_t nfuns;          /* The closures so far.  */
     bool isasked, isprobing, isfinal;
@@ -125,9 +128,8 @@ uint32_t knownof (node_t n);
 /* Return whether nothing in T follows later.  */
 bool isclear (type_t t);
 
-/* Return a type for the tree N that follows later, a HEAD<...> if this is not
-   0.  */
-type_t later (node_t n, decl_t head);
+/* The tree N has the type T, of which something follows later.  */
+void later (node_t n, type_t t);
 
 /* Let the later type T be AS.  */
 void settle (type_t t, type_t as);

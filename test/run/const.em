@@ -85,3 +85,35 @@ fn texts() {
     assert!(TEXTS[1].len() == 0);
     assert!(TEXTS[2].len() == 5);
 }
+
+const fn whole(x: f64) -> i32 {
+    x as i32
+}
+
+const fn order(a: i32, b: i32) -> u32 {
+    match a <=> b {
+        Less => 0,
+        Same => 1,
+        Greater => 2,
+    }
+}
+
+const fn middle(a: &[u32]) -> u32 {
+    let b = &a[1..3];
+
+    b[0] + b[1]
+}
+
+const DOWN: i32 = whole(-3.7);
+const FULL: u8 = 300.5f64 as u8;
+const HALF: f64 = 7u32 as f64 / 2.0;
+const LEAST: i8 = -1000.0f32 as i8;
+const SHORT: f32 = 0.1f64 as f32;
+const ORDERS: u32 = order(3, 2) * 100 + order(2, 2) * 10 + order(1, 2);
+const MIDDLE: u32 = middle(&[1, 2, 3, 4]);
+
+#[test]
+fn casts() {
+    assert!(DOWN == -3 && FULL == 255 && HALF == 3.5 && LEAST == -128 && SHORT == 0.1f32);
+    assert!(ORDERS == 210 && MIDDLE == 5);
+}

@@ -126,3 +126,29 @@ fn chosen() {
     asm!("add {0:w}, {0:w}, {1:w}", inout("any") sum, in("any") 7u32);
     assert!(sum == 12);
 }
+
+// Memory of a device, which no access is left out of.
+#[unsafe(mem)]
+fn device(p: *mut u32) -> u32 {
+    #[unsafe(mem)]
+    {
+        p.poke(7);
+
+        let x = p.peek();
+
+        p.poke(x + 1);
+        p.peek()
+    }
+}
+
+#[test]
+fn devices() {
+    let mut x = 1u32;
+
+    assert!(
+        #[unsafe(mem)]
+        device(&mut x as *mut u32)
+            == 8
+            && x == 8
+    );
+}

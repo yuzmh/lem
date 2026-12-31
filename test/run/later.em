@@ -251,3 +251,28 @@ fn bodies() {
 
     assert!(add(5) == 8 && both(1, 2) == 8 && count(text) == 3);
 }
+
+#[test]
+fn during() {
+    let mut a = Vec::new();
+    let mut b = Vec::new();
+    let mut c = Vec::new();
+
+    while a.len() < 3 {
+        a.push(a.len() as u32);
+    }
+
+    loop {
+        if b.len() == 2 {
+            break;
+        }
+
+        b.push(true);
+    }
+
+    for i in 0..c.len() + 1 {
+        c.push(i as u16);
+    }
+
+    assert!(a[2] == 2 && b[1] && c.len() == 1);
+}

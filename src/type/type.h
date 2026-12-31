@@ -73,7 +73,7 @@ enum kind
     t_enum,
     t_refine,
     t_value, /* A number as an argument in <>.  */
-    t_later  /* A DECL<...> for the tree VALUE that a later use tells.  */
+    t_later  /* One that a later use tells.  */
 };
 
 /* Values of these have no known size, so they are behind a reference.  */
@@ -237,9 +237,8 @@ type_t baseof (type_t t);
    if it is not known, and FIXED makes it an i32 in this case.  */
 type_t typeopen (void);
 
-/* Return a new type for the tree N that a later use tells: D<...>, or anything
-   if D is 0.  */
-type_t typelater (decl_t d, uint32_t n);
+/* Return a new type that a later use tells.  */
+type_t typelater (void);
 void settype (type_t t, type_t to);
 type_t real (type_t t);
 type_t fixed (type_t t);

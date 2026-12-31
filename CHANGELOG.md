@@ -16,6 +16,8 @@ This will be version 0.2.0.
 - `let mut v = Vec::new();` gets its type from any later use, as from `v.push(1u32)`, and a closure
   that of its parameters also from its body.
 - Operators read numbers through references: `x % 4` for an `x: &u32`.
+- `(a, b) = (b, a)` sets several places at once. Before, it was accepted and did nothing, as was
+  `5 = 6`, which is an error now.
 - References in containers, such as `Vec<&T>`: a function may store what it gets.
 - Generators, with `gen<T>`, `yield` and `yield each`. Tasks are made of them. The bound `G: gen<T>`
   takes all that `for` can go through.

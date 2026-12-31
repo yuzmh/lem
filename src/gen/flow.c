@@ -1104,6 +1104,12 @@ set (node_t n)
     const tree_t *x = N (n);
     val_t v;
     uint32_t to;
+    uint8_t kind = N (x->a)->kind;
+
+    if (kind != n_name && kind != n_field && kind != n_index && kind != n_deref
+        && kind != n_with && kind != n_macro)
+        fail (x->pos, "there is no place here that a value can go to");
+
     type_t of = callsindex (x->a);
 
     if (of)

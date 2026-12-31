@@ -63,3 +63,8 @@ fn beside() {
 fn closure() {
     let f = |x| x; //! nothing tells the types of the parameters of this closure
 }
+
+// A type that would be a part of itself is never found.
+fn itself(n: u32) {
+    let add = |x| x = |x| x + n; //! this cannot change, because `x` is not `mut`
+}

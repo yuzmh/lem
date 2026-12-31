@@ -128,3 +128,14 @@ fn indices() {
     *last = 1;
     assert!(t[1][(0, 1)] == 11 && t.grids[1].all[4] == 1);
 }
+
+#[test]
+fn behind() {
+    let (a, b) = (3u32, 3u32);
+    let (x, y) = (&a, &b);
+    let (p, q) = (&x, &y);
+    let r = 3u32..9;
+
+    assert!(x == y && p == q && x % 2 == 1 && r.start == 3 && r.end == 9);
+    assert!(!(a > b && a < b) && !!(a == b || a > 9));
+}

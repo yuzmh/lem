@@ -169,16 +169,14 @@ typeopen (void)
 }
 
 type_t
-typelater (decl_t d, uint32_t n)
+typelater (void)
 {
     /* A trial needs no real layout.  */
     return addopen ((typeinfo_t){ .kind = t_later,
                                   .state = 2,
                                   .size = target.word,
                                   .align = target.word,
-                                  .iscopy = true,
-                                  .decl = d,
-                                  .value = n });
+                                  .iscopy = true });
 }
 
 type_t

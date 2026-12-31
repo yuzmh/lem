@@ -18,7 +18,7 @@ found (node_t n, uint32_t what)
 {
     uint32_t *at = mapat (&learning->known, n);
 
-    learning->nnew += *at != what;
+    learning->nnew += !*at;
     *at = what;
 }
 
@@ -120,24 +120,18 @@ isclear (type_t t)
     return !learning->isprobing || settled (t) == real (t);
 }
 
-type_t
-later (node_t n, decl_t head)
+void
+later (node_t n, type_t t)
 {
-    type_t t = typelater (head, n);
-
-    push (&learning->open, t);
-
-    return t;
+    push (&learning->open, (struct open){ n, t });
 }
 
 void
 settle (type_t t, type_t as)
 {
-    decl_t head = T (t)->decl;
-
     as = kept (as);
 
-    if (as == t || (head && T (baseof (as))->decl != head))
+    if (as == t)
         leave ();
 
     settype (t, as);
@@ -336,10 +330,10 @@ once (inst_t i)
 
     for (uint32_t k = 0; k < learning->open.n; k++)
     {
-        type_t as = settled (learning->open.at[k]);
+        type_t as = settled (learning->open.at[k].t);
 
         if (as)
-            found (T (learning->open.at[k])->value, as);
+            found (learning->open.at[k].n, as);
     }
 
     return good;

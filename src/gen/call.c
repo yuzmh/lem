@@ -540,9 +540,6 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
     if (!self && D (d)->impl)
         self = envof (d, 0, list).self;
 
-    if (object && T (placetype (object))->kind == t_later)
-        settle (placetype (object), self);
-
     /* In a trial, only the type of the result matters.  */
     each (a, list)
         if (!isclear (a))
@@ -1129,9 +1126,6 @@ callmethod (node_t n, type_t want)
             if (!countof (params)
                 || strcmp (textof (N (itemof (params, 0))->a), "self"))
                 fail (x->pos, "`%s` has no parameter `self`", text);
-
-            if (T (t)->kind == t_later)
-                return call (d, 0, x->d, p, x->c, want, x->pos);
 
             if (dropof (t) == d)
                 fail (x->pos, "values are dropped at the end of their scope");

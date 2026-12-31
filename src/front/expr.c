@@ -926,6 +926,83 @@ behind (node_t n, int level)
     }
 }
 
+/* Return whether a value for N is taken apart.  */
+static bool
+isapart (node_t n)
+{
+    uint8_t kind = N (n)->kind;
+
+    return kind == n_tuple || kind == n_array || kind == n_new
+           || kind == n_call;
+}
+
+/* Return a pattern with a new name for each place in N, and put what sets
+   these on the stack with ISSET.  */
+static node_t
+targets (node_t n, bool isset)
+{
+    const tree_t *x = N (n);
+
+    if (iswild (n))
+        return addnode (n_any, 0, x->pos, 0, 0, 0, 0);
+
+    if (!isapart (n))
+    {
+        sym_t name = symof (print ("value %u", n));
+
+        if (isset)
+            push (&p.stack,
+                  addnode (n_set, 0, x->pos, n,
+                           addnode (n_name, 0, x->pos, name, 0, 0, 0), 0, 0));
+
+        return addnode (n_bind, 0, x->pos, name, 0, 0, 0);
+    }
+
+    list_t from = x->kind == n_new || x->kind == n_call ? x->b : x->a;
+    uint32_t parts[countof (from) + 1];
+
+    each (y, from)
+        parts[i_y] = x->kind != n_new
+                         ? targets (y, isset)
+                         : addnode (n_init, 0, N (y)->pos, N (y)->a,
+                                    targets (N (y)->b, isset), 0, 0);
+
+    list_t all = listof (parts, countof (from));
+
+    return x->kind == n_new    ? addnode (n_fields, 0, x->pos, x->a, all, 0, 0)
+           : x->kind == n_call ? addnode (n_part, 0, x->pos, x->a, all, 0, 0)
+                               : addnode (x->kind, 0, x->pos, all, 0, 0, 0);
+}
+
+/* Put what names the parts of VALUE for the places in N on the stack.  Two
+   tuples need not be made, so a number still gets the type of its place.  */
+static void
+nameall (node_t n, node_t value)
+{
+    const tree_t *x = N (n), *y = N (value);
+
+    if (x->kind != y->kind || (x->kind != n_tuple && x->kind != n_array)
+        || countof (x->a) != countof (y->a))
+        push (&p.stack,
+              addnode (n_let, 0, x->pos, targets (n, false), 0, value, 0));
+    else
+        each (z, x->a)
+            nameall (z, itemof (y->a, i_z));
+}
+
+/* Return what sets the places in N to the parts of VALUE.  This block has no
+   end, unlike one of the program.  */
+static node_t
+setall (node_t n, node_t value, uint32_t pos)
+{
+    uint32_t start = p.stack.n;
+
+    nameall (n, value);
+    targets (n, true);
+
+    return addnode (n_block, 0, pos, since (start), 0, 0, 0);
+}
+
 node_t
 readexpr (void)
 {
@@ -943,7 +1020,12 @@ readexpr (void)
         n = addnode (n_range, isupto, pos, n, readbinary (0), 0, 0);
     }
     else if (accept (k_set))
-        n = addnode (n_set, 0, pos, n, readexpr (), 0, 0);
+    {
+        node_t value = readexpr ();
+
+        n = isapart (n) ? setall (n, value, pos)
+                        : addnode (n_set, 0, pos, n, value, 0, 0);
+    }
     else if (p.now.kind >= k_setadd && p.now.kind <= k_setmulw)
     {
         uint8_t op = p.now.kind <= k_setshr
@@ -968,6 +1050,7 @@ isclosed (node_t n)
     case n_with:
         return isclosed (N (n)->b);
     case n_block:
+        return N (n)->d;
     case n_if:
     case n_while:
     case n_loop:

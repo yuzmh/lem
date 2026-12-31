@@ -381,35 +381,6 @@ inferwant (struct fit *f, node_t n, type_t want)
         }
 }
 
-/* Return the struct or enum that a value of F is, or 0 if this is not clear. */
-static decl_t
-headof (const struct fit *f, node_t result)
-{
-    decl_t d = f->d;
-    env_t e = { .mod = D (d)->mod, .feats = D (d)->feats };
-    sym_t rest;
-
-    if (!result)
-        return d;
-
-    if (D (d)->impl && N (result)->kind == n_name && !N (result)->c
-        && !strcmp (textof (N (result)->a), "Self"))
-    {
-        result = N (D (d)->impl)->a;
-        e.mod = D (d)->home;
-    }
-
-    if (N (result)->kind != n_name
-        || (!N (result)->c && nameat (D (d)->generics, N (result)->a) >= 0))
-        return 0;
-
-    decl_t to = pathof (result, &e, &rest, NULL);
-
-    return to && !rest && (D (to)->kind == n_struct || D (to)->kind == n_enum)
-               ? to
-               : 0;
-}
-
 bool
 islater (struct fit *f, node_t n, node_t result, uint32_t pos, val_t *to)
 {
@@ -423,8 +394,23 @@ islater (struct fit *f, node_t n, node_t result, uint32_t pos, val_t *to)
     if (i == count || !n || g->mode || learned (n) || learning->isfinal)
         return false;
 
-    type_t t = later (n, headof (f, result));
+    /* Nothing is made of an unknown number, so then all is unknown.  */
+    bool isnumber = false;
 
+    for (; i < count; i++)
+        if (!f->args[i])
+        {
+            isnumber |= N (itemof (D (f->d)->generics, i))->c != 0;
+            f->args[i] = typelater ();
+        }
+
+    env_t e = envof (f->d, f->self, listof (f->args, count));
+    uint8_t kind = D (f->d)->kind == n_enum ? t_enum : t_struct;
+    type_t t = isnumber ? typelater ()
+               : result ? resolve (result, &e)
+                        : typenamed (kind, f->d, e.args);
+
+    later (n, t);
     *to = (val_t){ opnd (v_move, placeof (temp (t, pos))), t };
 
     return true;

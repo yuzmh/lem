@@ -627,7 +627,7 @@ finishfun (struct fun *f, const type_t *params, type_t result, uint32_t pos)
     else if (try_ (body, result, &v_))
         leavewith (v_, pos_ (body));
     else if (!result)
-        M->locals.at[0].type = later (f->node, 0);
+        later (f->node, M->locals.at[0].type = typelater ());
 
     if (!M->locals.at[0].type)
         M->locals.at[0].type = ty_never;
@@ -735,7 +735,7 @@ closure (node_t n, list_t want, uint32_t pos)
                 fail (pos, "nothing tells the types of the parameters of this "
                            "closure");
 
-            params[i_p] = later (p, 0);
+            later (p, params[i_p] = typelater ());
         }
     }
 

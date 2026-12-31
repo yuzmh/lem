@@ -49,6 +49,8 @@ fn variables() {
 - A second `let a` makes a new variable, and hides the old one up to the end of the block.
 - A variable may get its value later, but only once if it is not `mut`. Reading it before is an
   error.
+- `(a, b) = (b, a)` sets several places at once. All values are computed first. Arrays and structs
+  work the same way, and `_` leaves a value out.
 
 ## Numbers
 
