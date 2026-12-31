@@ -657,8 +657,13 @@ impl Drop for Process {
     }
 }
 
-// The environment with `vars` in it, as texts `name=value` for C.
-fn joined(vars: &[(Str, Str)]) -> Result<Vec<Str>, Error> {
+// An environment of another program: texts `name=value` for C, with a zero at the end of each.
+pub struct Block {
+    all: Vec<Str>,
+}
+
+// The environment of this program with `vars` in it.
+pub fn joined(vars: &[(Str, Str)]) -> Result<Block, Error> {
     let mut all = Vec::new();
 
     for (name, value) in &posix::vars() {
@@ -670,7 +675,7 @@ fn joined(vars: &[(Str, Str)]) -> Result<Vec<Str>, Error> {
     for i in 0..vars.len() {
         let name: &str = &vars[i].0;
 
-        if name.has("=") || name.empty() {
+        if name.empty() || name.bytes().has(&'=') {
             return Err(Error::INVALID);
         }
 
@@ -680,7 +685,7 @@ fn joined(vars: &[(Str, Str)]) -> Result<Vec<Str>, Error> {
         }
     }
 
-    Ok(all)
+    Ok(Block { all })
 }
 
 // Pointers to the texts, with a null behind them.
@@ -695,14 +700,26 @@ fn pointers(all: &[Str]) -> Vec<*const u8> {
     at
 }
 
+// What another program reads in place of the input of this one.
+pub struct Feed {
+    end: End,
+}
+
+// A file with `bytes` that only the number knows, so that writing to the program never waits.
+pub fn fed(bytes: &[u8]) -> Result<Feed, Error> {
+    let temp = file::temp()?;
+
+    file::write(&temp, bytes)?;
+    Ok(Feed { end: End(open(&temp, How::Read)?) })
+}
+
 // Starts a program. `words` are its name and its arguments, `dir` is the folder to run it in, or
-// empty, and `input` is what it reads. With `capture`, what it writes comes from the file that is
-// returned.
+// empty. With `capture`, what it writes comes from the file that is returned.
 pub fn spawn(
     words: &[Str],
     dir: &str,
-    vars: &[(Str, Str)],
-    input: Option<&[u8]>,
+    block: Option<Block>,
+    feed: Option<Feed>,
     capture: bool,
 ) -> Result<(Process, Option<i32>), Error> {
     let mut all = Vec::with(words.len());
@@ -714,13 +731,11 @@ pub fn spawn(
     // All is ready before `fork`, since only simple functions of C may be called behind it.
     let words = pointers(&all);
     let dir = ended(dir)?;
-    let with = if vars.len() == 0 { Vec::new() } else { joined(vars)? };
-    let env = pointers(&with);
-    let place = environ();
-    let feed = match input {
-        Some(bytes) => Some(End(fed(bytes)?)),
-        None => None,
+    let env = match &block {
+        Some(block) => pointers(&block.all),
+        None => Vec::new(),
     };
+    let place = environ();
     let (from, out) = if capture {
         let (from, out) = piped()?;
 
@@ -738,7 +753,7 @@ pub fn spawn(
         #[unsafe(mem, ffi)]
         {
             if let Some(x) = &feed {
-                dup2(x.0, 0);
+                dup2(x.end.0, 0);
             }
 
             if let Some(x) = &out {
@@ -746,7 +761,7 @@ pub fn spawn(
             }
 
             if dir.len() == 1 || chdir(dir.bytes() as *const u8) == 0 {
-                if vars.len() != 0 {
+                if env.len() != 0 {
                     *place = &env[0] as *const *const u8;
                 }
 
@@ -784,14 +799,6 @@ pub fn spawn(
     };
 
     Ok((process, from))
-}
-
-// A file with `bytes` that only the number knows, so that writing to the program never waits.
-fn fed(bytes: &[u8]) -> Result<i32, Error> {
-    let temp = file::temp()?;
-
-    file::write(&temp, bytes)?;
-    open(&temp, How::Read)
 }
 
 // Time.

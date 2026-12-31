@@ -319,8 +319,8 @@ pub fn vars() -> Vec<(Str, Str)> {
     while at as usize != 0 && at.read() as usize != 0 {
         let both = copied(at.read());
 
-        if let Some((name, value)) = both.cut("=") {
-            all.push((Str::from(name), Str::from(value)));
+        if let Some(i) = both.bytes().find(&'=') {
+            all.push((Str::from(both.sub(0, i)), Str::from(both.sub(i + 1, both.len()))));
         }
 
         at = at.at(1);

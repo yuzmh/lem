@@ -661,8 +661,13 @@ fn batch(name: &str) -> bool {
     a == 'b' && b == 'a' && c == 't' || a == 'c' && b == 'm' && c == 'd'
 }
 
-// The environment with `vars` in it, as texts `name=value` with a zero behind each, and one more.
-fn joined(vars: &[(Str, Str)]) -> Result<Vec<u16>, Error> {
+// An environment of another program: texts `name=value` with a zero behind each, and one more.
+pub struct Block {
+    all: Vec<u16>,
+}
+
+// The environment of this program with `vars` in it.
+pub fn joined(vars: &[(Str, Str)]) -> Result<Block, Error> {
     let mut all = Vec::new();
 
     for (name, value) in &vars_all() {
@@ -674,7 +679,7 @@ fn joined(vars: &[(Str, Str)]) -> Result<Vec<u16>, Error> {
     for i in 0..vars.len() {
         let name: &str = &vars[i].0;
 
-        if name.has("=") || name.empty() {
+        if name.empty() || name.bytes().has(&'=') {
             return Err(Error::INVALID);
         }
 
@@ -685,7 +690,7 @@ fn joined(vars: &[(Str, Str)]) -> Result<Vec<u16>, Error> {
     }
 
     all.push(0);
-    Ok(all)
+    Ok(Block { all })
 }
 
 fn entry(name: &str, value: &str) -> Result<Vec<u16>, Error> {
@@ -759,14 +764,46 @@ fn standard(which: u32) -> isize {
     handle
 }
 
+// What another program reads in place of the input of this one.
+pub struct Feed {
+    handle: Handle,
+}
+
+// A file with `bytes` that only the handle knows, so that writing to the program never waits.
+pub fn fed(bytes: &[u8]) -> Result<Feed, Error> {
+    let temp = file::temp()?;
+
+    file::write(&temp, bytes)?;
+
+    let path = wide(&temp)?;
+    let inherit = Security { size: __size::<Security>() as u32, descriptor: 0, inherit: 1 };
+
+    // To read, shared with all, and `OPEN_EXISTING`.
+    let handle = #[unsafe(ffi)]
+    CreateFileW(
+        &path[0] as *const u16,
+        0x80000000,
+        7,
+        &inherit as *const Security,
+        3,
+        0x80,
+        0,
+    );
+
+    if handle == -1 {
+        return Err(last());
+    }
+
+    Ok(Feed { handle: Handle(handle) })
+}
+
 // Starts a program. `words` are its name and its arguments, `dir` is the folder to run it in, or
-// empty, and `input` is what it reads. With `capture`, what it writes comes from the file that is
-// returned.
+// empty. With `capture`, what it writes comes from the file that is returned.
 pub fn spawn(
     words: &[Str],
     dir: &str,
-    vars: &[(Str, Str)],
-    input: Option<&[u8]>,
+    block: Option<Block>,
+    feed: Option<Feed>,
     capture: bool,
 ) -> Result<(Process, Option<i32>), Error> {
     if batch(&words[0]) {
@@ -785,36 +822,8 @@ pub fn spawn(
 
     let mut line = wide(&line)?;
     let dir_wide = wide(dir)?;
-    let env = if vars.len() == 0 { Vec::new() } else { joined(vars)? };
     let inherit = Security { size: __size::<Security>() as u32, descriptor: 0, inherit: 1 };
     let turn = Turn::new();
-    let mut feed = Handle(-1);
-
-    // A file that only the handle knows, so that writing to the program never waits.
-    if let Some(bytes) = input {
-        let temp = file::temp()?;
-
-        file::write(&temp, bytes)?;
-
-        let path = wide(&temp)?;
-
-        // Read, shared with all, and `OPEN_EXISTING`.
-        feed.0 = #[unsafe(ffi)]
-        CreateFileW(
-            &path[0] as *const u16,
-            0x80000000,
-            7,
-            &inherit as *const Security,
-            3,
-            0x80,
-            0,
-        );
-
-        if feed.0 == -1 {
-            return Err(last());
-        }
-    }
-
     let (mut from, mut to) = (Handle(-1), Handle(-1));
 
     if capture {
@@ -841,7 +850,10 @@ pub fn spawn(
         show: 0,
         reserved_size: 0,
         reserved_at: 0,
-        input: if feed.0 == -1 { standard(0xfffffff6) } else { feed.0 },
+        input: match &feed {
+            Some(x) => x.handle.0,
+            None => standard(0xfffffff6),
+        },
         output: if capture { to.0 } else { standard(0xfffffff5) },
         errors: standard(0xfffffff4),
     };
@@ -849,7 +861,10 @@ pub fn spawn(
 
     std::flush();
 
-    let block = if env.len() == 0 { ptr::null::<u16>() } else { &env[0] as *const u16 };
+    let env = match &block {
+        Some(block) => &block.all[0] as *const u16,
+        None => ptr::null::<u16>(),
+    };
     let at = if dir.empty() { ptr::null::<u16>() } else { &dir_wide[0] as *const u16 };
 
     // `CREATE_UNICODE_ENVIRONMENT`.
@@ -862,7 +877,7 @@ pub fn spawn(
             ptr::null::<Security>(),
             1,
             0x400,
-            block,
+            env,
             at,
             &start as *const Start,
             &mut made as *mut Made,
@@ -949,7 +964,7 @@ pub fn var(name: &str) -> Option<Str> {
 
 #[unsafe(mem)]
 pub fn set(name: &str, value: &str) -> Result<(), Error> {
-    if name.has("=") || name.empty() {
+    if name.empty() || name.bytes().has(&'=') {
         return Err(Error::INVALID);
     }
 
@@ -987,8 +1002,8 @@ fn vars_all() -> Vec<(Str, Str)> {
             let part = until_zero(at);
             let both = from_wide(part);
 
-            if let Some((name, value)) = both.cut("=") {
-                all.push((Str::from(name), Str::from(value)));
+            if let Some(i) = both.bytes().find(&'=') {
+                all.push((Str::from(both.sub(0, i)), Str::from(both.sub(i + 1, both.len()))));
             }
 
             at = at.at(part.len() + 1);

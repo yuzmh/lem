@@ -16,7 +16,9 @@ pub struct Command {
     dir: Str,
     vars: Vec<(Str, Str)>,
     input: Vec<u8>,
-    fed: bool,
+    // `env` and `input` set these, so that a program without them does not carry their code.
+    join: Option<fn(&[(Str, Str)]) -> Result<host::Block, Error>>,
+    feed: Option<fn(&[u8]) -> Result<host::Feed, Error>>,
 }
 
 impl Command {
@@ -24,7 +26,14 @@ impl Command {
     pub fn new(name: &str) -> Self {
         let words = Vec::of([Str::from(name)]);
 
-        Self { words, dir: Str::new(), vars: Vec::new(), input: Vec::new(), fed: false }
+        Self {
+            words,
+            dir: Str::new(),
+            vars: Vec::new(),
+            input: Vec::new(),
+            join: None,
+            feed: None,
+        }
     }
 
     // Adds one argument. No shell reads it, so nothing in it has a meaning.
@@ -48,6 +57,7 @@ impl Command {
         let mut all = self;
 
         all.vars.push((Str::from(name), Str::from(value)));
+        all.join = Some(host::joined);
         all
     }
 
@@ -57,14 +67,21 @@ impl Command {
 
         all.input.clear();
         all.input.extend(bytes);
-        all.fed = true;
+        all.feed = Some(host::fed);
         all
     }
 
     fn spawn(&self, capture: bool) -> Result<(host::Process, Option<i32>), Error> {
-        let input: Option<&[u8]> = if self.fed { Some(&self.input) } else { None };
+        let block = match self.join {
+            Some(join) => Some(join(&self.vars)?),
+            None => None,
+        };
+        let feed = match self.feed {
+            Some(feed) => Some(feed(&self.input)?),
+            None => None,
+        };
 
-        host::spawn(&self.words, &self.dir, &self.vars, input, capture)
+        host::spawn(&self.words, &self.dir, block, feed, capture)
     }
 
     // Starts it, and does not wait.
