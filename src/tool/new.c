@@ -5,13 +5,12 @@
 
 #include "tool/tool.h"
 #include <string.h>
-#include <unistd.h>
 
 /* Write TEXT to PATH, unless there is such a file.  */
 static void
 writenew (const char *path, const char *text)
 {
-    if (!access (path, F_OK))
+    if (exists (path))
         die ("%s already exists", path);
 
     if (!writeall (path, text, strlen (text)))
@@ -24,7 +23,7 @@ writeignore (const char *folder)
 {
     const char *path = print ("%s/.gitignore", folder);
 
-    if (access (path, F_OK))
+    if (!exists (path))
         writenew (path, "/" hidden "/\n/" outside "/\n");
 }
 

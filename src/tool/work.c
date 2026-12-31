@@ -12,8 +12,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 /* All that `readcask` returned.  */
 static vec (const cask_t *) casks;
@@ -28,7 +26,8 @@ above (const char *folder)
     const char *slash = strrchr (folder, '/');
 
     if (!strcmp (folder, ".") || !strcmp (folder, "..")
-        || (slash && !strcmp (slash, "/..")) || !strcmp (folder, "/"))
+        || (slash && !strcmp (slash, "/..")) || !strcmp (folder, "/")
+        || (!slash && isabsolute (folder)))
         return NULL;
 
     return !slash            ? "."
@@ -40,11 +39,11 @@ above (const char *folder)
 static bool
 issame (const char *a, const char *b)
 {
-    struct stat x, y;
+    struct info x, y;
 
     return !strcmp (a, b)
-           || (!stat (a, &x) && !stat (b, &y) && x.st_ino == y.st_ino
-               && x.st_dev == y.st_dev);
+           || (lookat (a, &x) && lookat (b, &y) && x.file == y.file
+               && x.volume == y.volume);
 }
 
 /* Return where the section for a workspace begins in TEXT, or NULL.  */
@@ -71,7 +70,7 @@ haswork (const char *folder)
 {
     const char *path = joined (folder, "cask.lem");
     size_t size;
-    char *text = access (path, R_OK) ? NULL : readall (path, &size);
+    char *text = readall (path, &size);
     bool has = sectionin (text);
 
     free (text);
@@ -142,12 +141,12 @@ findwork (void)
 {
     char path[4096];
 
-    if (!getcwd (path, sizeof path))
+    if (!thisfolder (path, sizeof path))
         die ("cannot find this folder");
 
     const char *start = print ("%s", path), *mine = start;
 
-    while (mine && access (print ("%s/cask.lem", mine), F_OK))
+    while (mine && !exists (print ("%s/cask.lem", mine)))
         mine = above (mine);
 
     if (!mine)
@@ -165,7 +164,7 @@ findwork (void)
     {
         came = start;
 
-        if (chdir (root))
+        if (!gofolder (root))
             die ("cannot go to %s", root);
     }
 
@@ -185,13 +184,14 @@ findwork (void)
 const char *
 fromuser (const char *path)
 {
-    return came && path && *path != '/' ? print ("%s/%s", came, path) : path;
+    return came && path && !isabsolute (path) ? print ("%s/%s", came, path)
+                                              : path;
 }
 
 void
 goback (void)
 {
-    if (came && chdir (came))
+    if (came && !gofolder (came))
         die ("cannot go to %s", came);
 }
 
@@ -204,7 +204,7 @@ joinwork (const cask_t *w, const char *folder)
         if (issame (w->members.at[i], folder))
             return;
 
-    size_t n = getcwd (root, sizeof root) ? strlen (root) : 0;
+    size_t n = thisfolder (root, sizeof root) ? strlen (root) : 0;
 
     if (!strncmp (folder, root, n) && folder[n] == '/')
         folder += n + 1;

@@ -5,7 +5,6 @@
 
 #include "lem.h"
 #include <string.h>
-#include <sys/mman.h>
 
 /* Memory.  */
 
@@ -29,14 +28,12 @@
 void *
 pages (size_t size)
 {
-    void *at = mmap (NULL, mostitems * size, PROT_READ | PROT_WRITE,
-                     MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    void *at = mapmemory (0, mostitems * size, true);
 
-    if (at == MAP_FAILED)
+    if (!at)
         die ("there are no addresses for a table");
 
-    /* To clear a large page takes longer than to check a small program.  */
-    madvise (at, chunk, MADV_NOHUGEPAGE);
+    advise (at, chunk, false);
 
     return at;
 }
@@ -45,7 +42,7 @@ pages (size_t size)
    Constants of a program for 32 bits have the addresses of this memory while
    they are computed, and only half of one fits there.  */
 static void *
-below (size_t size, int flags)
+below (size_t size, bool islazy)
 {
     /* Whole chunks have addresses of their own, which stay aligned.  */
     static uintptr_t nexts[] = { 0x10000000, 0x50000000 };
@@ -55,20 +52,16 @@ below (size_t size, int flags)
     size = (size + 0xffff) & ~(size_t)0xffff;
 
     uintptr_t want = __atomic_fetch_add (&nexts[i], size, __ATOMIC_RELAXED);
-    void *at = MAP_FAILED;
 
-    flags |= MAP_PRIVATE | MAP_ANONYMOUS;
-
-    if (want + size <= ends[i])
-        at = mmap ((void *)want, size, PROT_READ | PROT_WRITE,
-                   flags | MAP_FIXED_NOREPLACE, -1, 0);
-    else
+    if (want + size > ends[i])
+    {
         __atomic_fetch_sub (&nexts[i], size, __ATOMIC_RELAXED);
+        want = 0;
+    }
 
-    if (at == MAP_FAILED)
-        at = mmap (NULL, size, PROT_READ | PROT_WRITE, flags, -1, 0);
+    void *at = mapmemory (want, size, islazy);
 
-    if (at == MAP_FAILED)
+    if (!at)
         die ("there is no memory");
 
     return at;
@@ -77,7 +70,7 @@ below (size_t size, int flags)
 void *
 room (size_t size)
 {
-    return below (size, MAP_NORESERVE);
+    return below (size, true);
 }
 
 /* What each thread takes memory from.  Blocks of a list or a map have a power
@@ -101,16 +94,15 @@ take (size_t size)
         bool isalone = size > chunk / 4;
 
         if (isalone)
-            return below (size, 0);
+            return below (size, false);
 
-        char *at = below (chunk, 0);
+        char *at = below (chunk, false);
 
         /* All of a chunk is used soon, so it comes as one large page, or else
            all at once.  Small programs only need a part of the first one. */
         if (arena.next)
         {
-            madvise (at, chunk, MADV_HUGEPAGE);
-            madvise (at, chunk, MADV_POPULATE_WRITE);
+            advise (at, chunk, true);
         }
 
         arena.next = at;

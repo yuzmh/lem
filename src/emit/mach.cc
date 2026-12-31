@@ -7,10 +7,8 @@
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/TargetParser/Host.h"
-#include <pthread.h>
 
 #include "emit/emit.h"
-#include <elf.h>
 
 static struct
 {
@@ -119,10 +117,12 @@ start ()
 std::unique_ptr<TargetMachine>
 newmachine ()
 {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
     TargetOptions how;
 
-    pthread_once (&once, start);
+    /* One thread does this, and the others wait for it.  */
+    static const bool once = (start (), true);
+
+    (void)once;
 
     /* So the linker can leave out what nobody calls.  */
     how.FunctionSections = how.DataSections = options.level > l_dev;
@@ -144,7 +144,7 @@ newmachine ()
                                  : isfree || target.format == f_wasm;
     std::optional<CodeModel::Model> model;
 
-    if (isfree && target.object == EM_RISCV)
+    if (isfree && target.object == em_riscv)
         model = CodeModel::Medium;
 
     if (const char *code = machine.code)
@@ -171,7 +171,7 @@ void
 aim (Module &m, TargetMachine &tm)
 {
     const char *guard = machine.guard;
-    bool isarm = target.object == EM_AARCH64;
+    bool isarm = target.object == em_aarch64;
 
     m.setTargetTriple (tm.getTargetTriple ());
     m.setDataLayout (tm.createDataLayout ());
@@ -231,7 +231,7 @@ setcode (Function &f)
         f.addFnAttr ("prefer-vector-width", machine.vector);
 
     if (const char *guard = machine.guard;
-        guard && target.object == EM_AARCH64 && *guard != 'n')
+        guard && target.object == em_aarch64 && *guard != 'n')
     {
         if (*guard != 'r')
             f.addFnAttr ("branch-target-enforcement");

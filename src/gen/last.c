@@ -11,7 +11,6 @@
    does not depend on which thread was first.  */
 
 #include "gen/gen.h"
-#include <pthread.h>
 
 /* A thread takes this many functions at once.  */
 #define some 16
@@ -102,11 +101,11 @@ completeall (void)
     uint32_t most = work.all.n / some;
 
     /* What `-c` shows has the order of the functions.  */
-    if (most > 1 && options.jobs > 1 && !options.ischecks)
-        onthreads (options.jobs < most ? options.jobs : most, (size_t)512 << 20,
-                   runs);
-    else
+    if (most <= 1 || options.jobs <= 1 || options.ischecks)
         runs (NULL);
+    else if (!onthreads (options.jobs < most ? options.jobs : most,
+                         (size_t)512 << 20, runs))
+        die ("cannot start a thread");
 
     holder = NULL;
 

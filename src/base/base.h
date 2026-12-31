@@ -7,8 +7,8 @@
 #define LEM_BASE_H
 
 #include "base/word.h"
+#include "host/host.h"
 #include <inttypes.h>
-#include <setjmp.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -261,7 +261,7 @@ char *demangled (const char *symbol);
 /* Run what follows, and then `untrap`.  This is false after an error.  The
    function of gcc for this is faster, but some versions make wrong code around
    it.  */
-#define trapped(t) ((t)->before = traps, traps = (t), !_setjmp ((t)->buffer))
+#define trapped(t) ((t)->before = traps, traps = (t), !setpoint ((t)->buffer))
 #define untrap(t) (traps = (t)->before)
 
 #ifdef __cplusplus

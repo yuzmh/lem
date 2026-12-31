@@ -11,7 +11,6 @@
 
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/IR/DIBuilder.h"
-#include <unistd.h>
 
 #include "emit/emit.h"
 
@@ -61,7 +60,7 @@ debugstart (emitter_t &e)
         return;
 
     e.d = new debug (e.m);
-    e.d->folder = getcwd (folder, sizeof folder) ? folder : ".";
+    e.d->folder = thisfolder (folder, sizeof folder) ? folder : ".";
     e.m.addModuleFlag (Module::Warning, "Debug Info Version",
                        DEBUG_METADATA_VERSION);
     e.m.addModuleFlag (Module::Max, "Dwarf Version", 5);

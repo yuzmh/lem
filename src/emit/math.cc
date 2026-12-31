@@ -14,7 +14,6 @@
 #include "llvm/IR/IntrinsicsAArch64.h"
 #include "llvm/IR/IntrinsicsX86.h"
 #include <cmath>
-#include <elf.h>
 
 #include "emit/emit.h"
 
@@ -197,7 +196,7 @@ does (emitter_t &e, const stmt_t *s)
         /* Others wait without a word to the processor.  */
         if (target.isx86)
             e.b.CreateIntrinsic (Intrinsic::x86_sse2_pause, {});
-        else if (target.object == EM_AARCH64)
+        else if (target.object == em_aarch64)
             e.b.CreateIntrinsic (Intrinsic::aarch64_hint, { e.b.getInt32 (1) });
         break;
 

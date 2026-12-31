@@ -12,18 +12,9 @@
    members of `target`.  */
 
 #include "lem.h"
-#include <elf.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
-
-/* The C library does not name all of LLVM's.  */
-#ifndef EM_LANAI
-#define EM_LANAI 244
-#endif
-#ifndef EM_VE
-#define EM_VE 251
-#endif
 
 target_t target;
 struct machine machine;
@@ -48,77 +39,77 @@ static const struct arch
     uint16_t object;
     uint8_t word, atomic, has;
 } archs[] = {
-    { "x86_64", "x86_64", "X86", "x86-64", "", "", EM_X86_64, 8, 8, a_root },
-    { "x86", "i686", "X86", "i686", "+sse2", "", EM_386, 4, 8, a_root },
+    { "x86_64", "x86_64", "X86", "x86-64", "", "", em_x86_64, 8, 8, a_root },
+    { "x86", "i686", "X86", "i686", "+sse2", "", em_386, 4, 8, a_root },
 
-    { "aarch64", "arm64", "AArch64", "apple-a14", "+neon", "", EM_AARCH64, 8, 8,
+    { "aarch64", "arm64", "AArch64", "apple-a14", "+neon", "", em_aarch64, 8, 8,
       a_root | a_apple },
-    { "aarch64", "aarch64", "AArch64", "generic", "+neon", "", EM_AARCH64, 8, 8,
+    { "aarch64", "aarch64", "AArch64", "generic", "+neon", "", em_aarch64, 8, 8,
       a_root },
-    { "aarch64_be", "aarch64_be", "AArch64", "generic", "+neon", "", EM_AARCH64,
+    { "aarch64_be", "aarch64_be", "AArch64", "generic", "+neon", "", em_aarch64,
       8, 8, a_big | a_root },
-    { "aarch64_32", "arm64_32", "AArch64", "generic", "+neon", "", EM_AARCH64,
+    { "aarch64_32", "arm64_32", "AArch64", "generic", "+neon", "", em_aarch64,
       4, 8, a_root | a_apple },
-    { "arm", "armv7", "ARM", "generic", "+vfp3,+neon", "aapcs", EM_ARM, 4, 8,
+    { "arm", "armv7", "ARM", "generic", "+vfp3,+neon", "aapcs", em_arm, 4, 8,
       a_root | a_arm },
-    { "armeb", "armebv7", "ARM", "generic", "+vfp3,+neon", "aapcs", EM_ARM, 4,
+    { "armeb", "armebv7", "ARM", "generic", "+vfp3,+neon", "aapcs", em_arm, 4,
       8, a_big | a_root | a_arm },
-    { "thumb", "thumbv7", "ARM", "cortex-a9", "+vfp3,+neon", "aapcs", EM_ARM, 4,
+    { "thumb", "thumbv7", "ARM", "cortex-a9", "+vfp3,+neon", "aapcs", em_arm, 4,
       8, a_root | a_arm | a_coff },
-    { "thumb", "thumb", "ARM", "cortex-m3", "", "aapcs", EM_ARM, 4, 4, a_arm },
-    { "thumbeb", "thumbeb", "ARM", "cortex-m3", "", "aapcs", EM_ARM, 4, 4,
+    { "thumb", "thumb", "ARM", "cortex-m3", "", "aapcs", em_arm, 4, 4, a_arm },
+    { "thumbeb", "thumbeb", "ARM", "cortex-m3", "", "aapcs", em_arm, 4, 4,
       a_big | a_arm },
 
     { "riscv64", "riscv64", "RISCV", "generic-rv64", "+m,+a,+f,+d,+c", "lp64d",
-      EM_RISCV, 8, 8, a_root },
+      em_riscv, 8, 8, a_root },
     { "riscv32", "riscv32", "RISCV", "generic-rv32", "+m,+a,+f,+d,+c", "ilp32d",
-      EM_RISCV, 4, 4, a_root },
+      em_riscv, 4, 4, a_root },
     { "riscv64be", "riscv64be", "RISCV", "generic-rv64", "+m,+a,+f,+d,+c",
-      "lp64d", EM_RISCV, 8, 8, a_big | a_root },
+      "lp64d", em_riscv, 8, 8, a_big | a_root },
     { "riscv32be", "riscv32be", "RISCV", "generic-rv32", "+m,+a,+f,+d,+c",
-      "ilp32d", EM_RISCV, 4, 4, a_big | a_root },
+      "ilp32d", em_riscv, 4, 4, a_big | a_root },
 
     { "loongarch64", "loongarch64", "LoongArch", "generic-la64", "+f,+d",
-      "lp64d", EM_LOONGARCH, 8, 8, a_root },
+      "lp64d", em_loongarch, 8, 8, a_root },
     { "loongarch32", "loongarch32", "LoongArch", "generic-la32", "+f,+d",
-      "ilp32d", EM_LOONGARCH, 4, 4, a_root },
+      "ilp32d", em_loongarch, 4, 4, a_root },
 
-    { "powerpc64le", "powerpc64le", "PowerPC", "ppc64le", "", "elfv2", EM_PPC64,
+    { "powerpc64le", "powerpc64le", "PowerPC", "ppc64le", "", "elfv2", em_ppc64,
       8, 8, a_root },
-    { "powerpc64", "powerpc64", "PowerPC", "ppc64", "", "elfv2", EM_PPC64, 8, 8,
+    { "powerpc64", "powerpc64", "PowerPC", "ppc64", "", "elfv2", em_ppc64, 8, 8,
       a_big },
-    { "powerpcle", "powerpcle", "PowerPC", "ppc", "", "", EM_PPC, 4, 4, 0 },
-    { "powerpc", "powerpc", "PowerPC", "ppc", "", "", EM_PPC, 4, 4, a_big },
+    { "powerpcle", "powerpcle", "PowerPC", "ppc", "", "", em_ppc, 4, 4, 0 },
+    { "powerpc", "powerpc", "PowerPC", "ppc", "", "", em_ppc, 4, 4, a_big },
 
-    { "mips64el", "mips64el", "Mips", "mips64r2", "", "n64", EM_MIPS, 8, 8,
+    { "mips64el", "mips64el", "Mips", "mips64r2", "", "n64", em_mips, 8, 8,
       a_root },
-    { "mips64", "mips64", "Mips", "mips64r2", "", "n64", EM_MIPS, 8, 8,
+    { "mips64", "mips64", "Mips", "mips64r2", "", "n64", em_mips, 8, 8,
       a_big | a_root },
     { "mipsel", "mipsel", "Mips", "mips32r2", "+fpxx,+nooddspreg", "o32",
-      EM_MIPS, 4, 4, a_root },
-    { "mips", "mips", "Mips", "mips32r2", "+fpxx,+nooddspreg", "o32", EM_MIPS,
+      em_mips, 4, 4, a_root },
+    { "mips", "mips", "Mips", "mips32r2", "+fpxx,+nooddspreg", "o32", em_mips,
       4, 4, a_big | a_root },
 
-    { "s390x", "s390x", "SystemZ", "z10", "", "", EM_S390, 8, 8,
+    { "s390x", "s390x", "SystemZ", "z10", "", "", em_s390, 8, 8,
       a_big | a_root },
-    { "sparc64", "sparc64", "Sparc", "v9", "", "", EM_SPARCV9, 8, 8,
+    { "sparc64", "sparc64", "Sparc", "v9", "", "", em_sparcv9, 8, 8,
       a_big | a_root },
-    { "sparc", "sparc", "Sparc", "v8", "", "", EM_SPARC, 4, 4, a_big | a_root },
-    { "sparcel", "sparcel", "Sparc", "v8", "", "", EM_SPARC, 4, 4, a_root },
-    { "m68k", "m68k", "M68k", "M68020", "", "", EM_68K, 4, 4, a_big },
-    { "hexagon", "hexagon", "Hexagon", "hexagonv68", "", "", EM_QDSP6, 4, 8,
+    { "sparc", "sparc", "Sparc", "v8", "", "", em_sparc, 4, 4, a_big | a_root },
+    { "sparcel", "sparcel", "Sparc", "v8", "", "", em_sparc, 4, 4, a_root },
+    { "m68k", "m68k", "M68k", "M68020", "", "", em_68k, 4, 4, a_big },
+    { "hexagon", "hexagon", "Hexagon", "hexagonv68", "", "", em_qdsp6, 4, 8,
       0 },
-    { "csky", "csky", "CSKY", "ck860", "", "", EM_CSKY, 4, 4, 0 },
-    { "arc", "arc", "ARC", "generic", "", "", EM_ARC_COMPACT, 4, 4, 0 },
-    { "xtensa", "xtensa", "Xtensa", "generic", "", "", EM_XTENSA, 4, 4, 0 },
-    { "ve", "ve", "VE", "generic", "", "", EM_VE, 8, 8, 0 },
+    { "csky", "csky", "CSKY", "ck860", "", "", em_csky, 4, 4, 0 },
+    { "arc", "arc", "ARC", "generic", "", "", em_arc_compact, 4, 4, 0 },
+    { "xtensa", "xtensa", "Xtensa", "generic", "", "", em_xtensa, 4, 4, 0 },
+    { "ve", "ve", "VE", "generic", "", "", em_ve, 8, 8, 0 },
 
-    { "avr", "avr", "AVR", "atmega328p", "", "", EM_AVR, 2, 1, 0 },
-    { "msp430", "msp430", "MSP430", "msp430x", "", "", EM_MSP430, 2, 2, 0 },
-    { "bpf", "bpfel", "BPF", "v3", "", "", EM_BPF, 8, 8, 0 },
-    { "bpfeb", "bpfeb", "BPF", "v3", "", "", EM_BPF, 8, 8, a_big },
-    { "lanai", "lanai", "Lanai", "generic", "", "", EM_LANAI, 4, 4, a_big },
-    { "xcore", "xcore", "XCore", "generic", "", "", EM_XCORE, 4, 4, 0 },
+    { "avr", "avr", "AVR", "atmega328p", "", "", em_avr, 2, 1, 0 },
+    { "msp430", "msp430", "MSP430", "msp430x", "", "", em_msp430, 2, 2, 0 },
+    { "bpf", "bpfel", "BPF", "v3", "", "", em_bpf, 8, 8, 0 },
+    { "bpfeb", "bpfeb", "BPF", "v3", "", "", em_bpf, 8, 8, a_big },
+    { "lanai", "lanai", "Lanai", "generic", "", "", em_lanai, 4, 4, a_big },
+    { "xcore", "xcore", "XCore", "generic", "", "", em_xcore, 4, 4, 0 },
 
     { "wasm32", "wasm32", "WebAssembly", "generic", "", "", 0, 4, 8, a_root },
     { "wasm64", "wasm64", "WebAssembly", "generic", "", "", 0, 8, 8, a_root },
@@ -398,7 +389,7 @@ abiof (const struct os *x, const struct arch *a, const char *name, size_t n)
         return NULL;
 
     /* Of the systems of Apple, only a simulator runs on other processors.  */
-    if ((x->has & s_apple) && !n && a->object == EM_X86_64 && x->abis[0] == ' ')
+    if ((x->has & s_apple) && !n && a->object == em_x86_64 && x->abis[0] == ' ')
         return NULL;
 
     for (const struct abi *y = abis; y < abis + countin (abis); y++)
@@ -414,16 +405,16 @@ abiof (const struct os *x, const struct arch *a, const char *name, size_t n)
 static const char *
 featuresof (const struct arch *a, bool issoft)
 {
-    bool isrisc = a->object == EM_RISCV;
+    bool isrisc = a->object == em_riscv;
 
     /* Here a processor has all by its name, and others have less.  */
     if (machine.cpu
-        && (isrisc || a->object == EM_ARM || a->object == EM_LOONGARCH))
+        && (isrisc || a->object == em_arm || a->object == em_loongarch))
         return "";
 
     return !issoft                     ? a->features
            : isrisc                    ? "+m,+a,+c"
-           : a->object == EM_LOONGARCH ? "-lasx,-lsx,-d,-f"
+           : a->object == em_loongarch ? "-lasx,-lsx,-d,-f"
                                        : "";
 }
 
@@ -434,10 +425,10 @@ callsof (const struct arch *a, const struct abi *y, bool issoft)
     if (y->calls)
         return y->calls;
 
-    if (issoft && a->object == EM_RISCV)
+    if (issoft && a->object == em_riscv)
         return a->word == 8 ? "lp64" : "ilp32";
 
-    if (issoft && a->object == EM_LOONGARCH)
+    if (issoft && a->object == em_loongarch)
         return a->word == 8 ? "lp64s" : "ilp32s";
 
     return a->calls;
@@ -546,10 +537,10 @@ settarget (const char *name)
         .format = a->object ? x->format : f_wasm,
         .word = y->has & b_short ? 4 : a->word,
         .atomic = a->atomic,
-        .results = a->object == EM_X86_64 || a->object == EM_AARCH64 ? 3 : 2,
+        .results = a->object == em_x86_64 || a->object == em_aarch64 ? 3 : 2,
         .object = a->object,
         .isbig = a->has & a_big,
-        .isx86 = a->object == EM_X86_64 || a->object == EM_386,
+        .isx86 = a->object == em_x86_64 || a->object == em_386,
         .hasroot = a->has & a_root && !issoft,
         .haslibc = x->has & s_libc,
         .ismusl = y->has & b_musl,

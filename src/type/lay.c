@@ -4,7 +4,6 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "lem.h"
-#include <pthread.h>
 #include <string.h>
 
 /* Layout.  */
@@ -906,14 +905,13 @@ typeinfo_t *
 newlayout (type_t t)
 {
     /* One layout needs others, and only the first one of a thread waits.  */
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
     static _Thread_local int level;
 
     typeinfo_t *x = NULL;
     trap_t trap;
 
     if (!level++)
-        pthread_mutex_lock (&lock);
+        takelock (l_layout);
 
     /* Another thread can have made it by now.  */
     if (trapped (&trap))
@@ -922,7 +920,7 @@ newlayout (type_t t)
     untrap (&trap);
 
     if (!--level)
-        pthread_mutex_unlock (&lock);
+        droplock (l_layout);
 
     if (!x)
         leave ();

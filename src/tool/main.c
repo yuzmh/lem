@@ -4,14 +4,9 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "tool/tool.h"
-#include <errno.h>
-#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/resource.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 struct options options;
 
@@ -38,7 +33,7 @@ runprogram (const char *path)
     char *all[mostwords + n + 2];
     int k = addrunner (all);
 
-    all[k] = realpath (path, full) ? full : (char *)path;
+    all[k] = fullpath (path, full, sizeof full) ? full : (char *)path;
     goback ();
 
     all[k + 1 + n] = NULL;
@@ -47,8 +42,9 @@ runprogram (const char *path)
         memcpy (all + k + 1, args.rest, n * sizeof *all);
 
     fflush (stdout);
-    execvp (all[0], all);
-    die ("cannot run %s: %s%s", all[0], strerror (errno),
+    const char *why = runinstead (all);
+
+    die ("cannot run %s: %s%s", all[0], why,
          target.ishost ? "" : "; -e names what runs it");
 }
 
@@ -260,7 +256,7 @@ compile (void *data)
         name = textof (cask->name);
         feats = cask->feats;
 
-        if (access (main, R_OK))
+        if (!exists (main))
         {
             main = joined (cask->folder, "src/lib.em");
             p.islibrary = args.command == c_build;
@@ -371,11 +367,8 @@ compile (void *data)
 
     if (options.istimed)
     {
-        struct rusage use;
-
-        getrusage (RUSAGE_SELF, &use);
         fprintf (stderr, "%8.2f ms  in all, with %ld MB\n", now () - p.start,
-                 use.ru_maxrss / 1024);
+                 peakmemory () / 1024);
     }
 
     untrap (&t);
@@ -393,11 +386,11 @@ compile (void *data)
     /* Tests find their files beside the cask.  */
     char full[4096];
 
-    if (cask && options.run != run_main && realpath (path, full))
+    if (cask && options.run != run_main && fullpath (path, full, sizeof full))
     {
         path = full;
 
-        if (chdir (cask->folder))
+        if (!gofolder (cask->folder))
             die ("cannot go to %s", cask->folder);
     }
 
@@ -416,7 +409,8 @@ static int
 work (void)
 {
     /* Trees can be deep, and each level of a tree is a call.  */
-    onthreads (1, (size_t)512 << 20, compile);
+    if (!onthreads (1, (size_t)512 << 20, compile))
+        die ("cannot start a thread");
 
     return p.status;
 }
@@ -468,7 +462,7 @@ choose (const cask_t *here)
     char *names = "";
 
     for (uint32_t i = 0; i < all.n; i++)
-        if (!access (joined (all.at[i]->folder, "src/main.em"), R_OK))
+        if (exists (joined (all.at[i]->folder, "src/main.em")))
         {
             push (&programs, all.at[i]);
             names = print ("%s%s%s", names, *names ? ", " : "",
@@ -481,6 +475,45 @@ choose (const cask_t *here)
     return programs;
 }
 
+/* A process compiles one program, so each cask of a workspace gets a new one,
+   which reads the same command.  This names its cask.  */
+#define member "LEM_MEMBER"
+
+/* Run this command again for each cask in ALL, and return the status.  */
+static int
+runeach (const casks_t *all)
+{
+    char **argv = args.line;
+    const char *own = ownpath ();
+    int bad = 0;
+
+    argv[0] = own ? print ("%s", own) : argv[0];
+    goback ();
+
+    for (uint32_t i = 0; i < all->n; i++)
+    {
+        const char *name = textof (all->at[i]->name);
+        struct child child;
+        struct outcome end;
+
+        if (options.run != run_main && !options.isquiet)
+            printf ("%s%s:\n", i ? "\n" : "", name);
+
+        fflush (NULL);
+        setvariable (member, name);
+
+        const char *why = startchild (&child, argv, NULL);
+
+        if (why)
+            die ("cannot start %s: %s", argv[0], why);
+
+        waitfor (&child, 1, &end);
+        bad |= end.status != 0;
+    }
+
+    return bad;
+}
+
 /* Do what the command asks for, from the cask HERE, and return the status.  */
 static int
 workall (const cask_t *here)
@@ -490,19 +523,30 @@ workall (const cask_t *here)
     if (!trapped (&t))
         return 1;
 
-    casks_t all = choose (here);
-    int bad = 0;
+    const char *only = getenv (member);
+    casks_t all = { 0 };
 
-    if (!all.n)
+    if (only && here->work)
+    {
+        push (&all, caskof (here->work, symof (only)));
+        setvariable (member, NULL);
+    }
+    else
+    {
+        only = NULL;
+        all = choose (here);
+    }
+
+    if (!all.n || !all.at[0])
         die ("there is no cask for this; `lem new NAME` makes one");
 
     args.path = fromuser (args.path);
     options.root = fromuser (options.root);
     args.machine.script = fromuser (args.machine.script);
-    p.isone = all.n == 1;
+    p.isone = all.n == 1 && !only;
     untrap (&t);
 
-    if (p.isone)
+    if (all.n == 1)
     {
         p.cask = all.at[0];
 
@@ -512,33 +556,7 @@ workall (const cask_t *here)
     if (args.path)
         die ("-p is for one cask, which -k can name");
 
-    /* A process compiles one program, so each cask gets a new one.  */
-    for (uint32_t i = 0; i < all.n; i++)
-    {
-        int status;
-
-        if (options.run != run_main && !options.isquiet)
-            printf ("%s%s:\n", i ? "\n" : "", textof (all.at[i]->name));
-
-        fflush (NULL);
-
-        pid_t pid = fork ();
-
-        if (pid < 0)
-            die ("cannot start a process");
-
-        if (!pid)
-        {
-            p.cask = all.at[i];
-            p.start = now ();
-            exit (work ());
-        }
-
-        waitpid (pid, &status, 0);
-        bad |= !WIFEXITED (status) || WEXITSTATUS (status);
-    }
-
-    return bad;
+    return runeach (&all);
 }
 
 /* Print the casks that HERE needs, or that all in its workspace need.  */
@@ -562,7 +580,7 @@ makecask (void)
     if (args.iswork)
         return newwork (folder);
 
-    if (!getcwd (path, sizeof path))
+    if (!thisfolder (path, sizeof path))
         die ("cannot find this folder");
 
     bool ishere = !strcmp (folder, ".");
@@ -575,7 +593,7 @@ makecask (void)
     goback ();
     newcask (folder, name, args.islibrary, w);
 
-    if (w && realpath (folder, path))
+    if (w && fullpath (folder, path, sizeof path))
         joinwork (findwork ()->work, path);
 }
 
@@ -583,7 +601,7 @@ makecask (void)
 static void
 makesmall (void)
 {
-    if (!access (hidden, F_OK))
+    if (exists (hidden))
     {
         cacheopen (hidden);
         openlock ();
@@ -598,8 +616,9 @@ makesmall (void)
 int
 main (int argc, char **argv)
 {
-    cpu_set_t mine;
     trap_t t;
+
+    hoststart (argv[0]);
 
     /* Options have names too.  */
     namestart ();
@@ -613,8 +632,7 @@ main (int argc, char **argv)
         return 0;
 
     if (!options.jobs)
-        options.jobs
-            = sched_getaffinity (0, sizeof mine, &mine) ? 1 : CPU_COUNT (&mine);
+        options.jobs = processors ();
 
     options.run = args.command == c_test    ? run_test
                   : args.command == c_bench ? run_bench

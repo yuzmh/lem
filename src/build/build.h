@@ -71,20 +71,11 @@ struct options
 
 extern struct options options;
 
-/* Return the time in milliseconds.  */
-double now (void);
-
 /* Return the bytes of the file at PATH and their SIZE, or NULL.  */
 char *readall (const char *path, size_t *size);
 
-/* Write a file at once, so that nobody sees half of it.  */
-bool writeall (const char *path, const void *bytes, size_t size);
-
 /* Return the folder of the compiler.  */
 const char *ownfolder (void);
-
-/* Run RUN on N threads with stacks of STACK bytes, and wait for them.  */
-void onthreads (unsigned n, size_t stack, void *(*run) (void *));
 
 /* Make the folder PATH and all before it.  */
 void makefolder (const char *path);

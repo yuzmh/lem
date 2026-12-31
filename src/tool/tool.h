@@ -80,6 +80,7 @@ struct args
     const char *only;           /* The cask that -k names.  */
     const char *name, *version; /* What -n and -t say of a dependency.  */
     char **rest;                /* The arguments for the program, or NULL.  */
+    char **line;                /* The whole command line.  */
     int level, lto, output;     /* Each is -1 if nothing is said.  */
     struct machine machine;
     bool islibrary, iswork; /* What `new` makes.  */
