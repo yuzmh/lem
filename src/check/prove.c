@@ -19,7 +19,6 @@
    gives the same answer.  */
 
 #include "check/prove.h"
-#include <string.h>
 
 struct proofs proofs;
 struct prover v;
@@ -313,7 +312,6 @@ prove (inst_t i)
     uint32_t *next = zeros (m->blocks.n, sizeof *next);
 
     v.m = m;
-    v.inst = i;
     v.dead = 0;
     v.isahead = v.isnow = v.hasraw = false;
     v.memory.n = 0;
@@ -322,11 +320,7 @@ prove (inst_t i)
     v.all.n = v.facts.n = v.of.n = v.sets.n = v.makes.n = 0;
     push (&v.all, (struct shown){ 0 });
     push (&v.facts, (struct fact){ 0 });
-    v.known.n = 0;
-
-    if (v.known.cap)
-        memset (v.known.keys, 0, v.known.cap * sizeof *v.known.keys),
-            memset (v.known.values, 0, v.known.cap * sizeof *v.known.values);
+    mapdrop (&v.known);
 
     for (uint32_t k = 0; k < m->locals.n; k++)
     {

@@ -19,18 +19,6 @@ struct growth
     wide_t low, high;
 };
 
-/* Return the local that O reads if that is a value, or 0.  */
-static uint32_t
-valuein (opnd_t o)
-{
-    if (!o || kindof (o) == v_const)
-        return 0;
-
-    const place_t *p = v.m->places.at + indexof (o);
-
-    return !p->n && v.m->locals.at[p->local].isvalue ? p->local : 0;
-}
-
 /* Return what O is wherever it is.  */
 static struct growth
 spanof (opnd_t o)
@@ -62,16 +50,6 @@ blockwith (const stmt_t *s)
     return 0;
 }
 
-/* Return whether each way to B goes through A.  */
-static bool
-isbefore (uint32_t a, uint32_t b)
-{
-    while (b != a && b != 1)
-        b = v.m->blocks.at[b].idom;
-
-    return a == b;
-}
-
 static bool gain (uint32_t l, uint32_t from, struct growth *g, int depth);
 
 /* Set FIRST to what the phi L is when its loop begins, and STEP to what it gets
@@ -88,8 +66,8 @@ circle (uint32_t l, uint32_t from, struct growth *first, struct growth *step,
 
     for (uint32_t i = 1; i < list[0]; i += 2)
     {
-        uint32_t x = valuein (list[i + 1]);
-        bool isback = isbefore (b, list[i]);
+        uint32_t x = valuein (v.m, list[i + 1]);
+        bool isback = dominates (v.m, b, list[i]);
         struct growth g, *to = isback ? step : first;
 
         if (!list[i + 1])
@@ -120,14 +98,14 @@ static bool
 turnsof (uint32_t b, wide_t *turns, int depth)
 {
     const block_t *x = v.m->blocks.at + b;
-    uint32_t c = x->end == e_if ? valuein (x->cond) : 0;
+    uint32_t c = x->end == e_if ? valuein (v.m, x->cond) : 0;
     const stmt_t *s = c ? setof (c) : NULL;
 
     if (!s || s->kind != s_bin || s->op != o_lt || x->to[0] == x->to[1]
         || v.m->blocks.at[x->to[0]].from.n != 1)
         return false;
 
-    uint32_t i = valuein (s->a);
+    uint32_t i = valuein (v.m, s->a);
     const stmt_t *phi = i ? setof (i) : NULL;
     struct growth first, step, end = spanof (s->b);
 
@@ -137,7 +115,8 @@ turnsof (uint32_t b, wide_t *turns, int depth)
 
     /* All ways back come from where the condition holds.  */
     for (uint32_t k = 0; k < x->from.n; k++)
-        if (isbefore (b, x->from.at[k]) && !isbefore (x->to[0], x->from.at[k]))
+        if (dominates (v.m, b, x->from.at[k])
+            && !dominates (v.m, x->to[0], x->from.at[k]))
             return false;
 
     *turns = most (end.high - first.low, 0);
@@ -179,11 +158,12 @@ gain (uint32_t l, uint32_t from, struct growth *g, int depth)
     v.steps--;
 
     if (s->kind == s_use)
-        return valuein (s->a) && gain (valuein (s->a), from, g, depth - 1);
+        return valuein (v.m, s->a)
+               && gain (valuein (v.m, s->a), from, g, depth - 1);
 
     if (s->kind == s_bin && (s->op == o_add || s->op == o_sub))
     {
-        uint32_t a = valuein (s->a), b = valuein (s->b);
+        uint32_t a = valuein (v.m, s->a), b = valuein (v.m, s->b);
         struct growth by;
 
         if (a && gain (a, from, g, depth - 1))
@@ -209,12 +189,12 @@ gain (uint32_t l, uint32_t from, struct growth *g, int depth)
     uint32_t b = blockwith (s);
 
     for (uint32_t i = 1; i < list[0]; i += 2)
-        if (isbefore (b, list[i]))
+        if (dominates (v.m, b, list[i]))
             return total (l, from, g, depth) && issmall (*g);
 
     for (uint32_t i = 1; i < list[0]; i += 2)
     {
-        uint32_t x = valuein (list[i + 1]);
+        uint32_t x = valuein (v.m, list[i + 1]);
         struct growth one;
 
         if (!x || !gain (x, from, &one, depth - 1))
@@ -232,7 +212,7 @@ gain (uint32_t l, uint32_t from, struct growth *g, int depth)
 static bool
 stays (opnd_t o, struct growth by, wide_t low, wide_t high, int depth)
 {
-    uint32_t l = valuein (o);
+    uint32_t l = valuein (v.m, o);
     const stmt_t *s = l ? setof (l) : NULL;
 
     if (!s || !depth || !v.steps || !issmall (by))
@@ -270,7 +250,7 @@ stays (opnd_t o, struct growth by, wide_t low, wide_t high, int depth)
 
     for (uint32_t i = 1; i < list[0]; i += 2)
     {
-        uint32_t x = valuein (list[i + 1]);
+        uint32_t x = valuein (v.m, list[i + 1]);
         const stmt_t *y = x ? setof (x) : NULL;
 
         if (y && y->kind == s_phi && x != l && gain (l, x, &all, depth)

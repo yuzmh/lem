@@ -25,18 +25,6 @@ struct made
     stmt_t s;
 };
 
-/* Return the local that O reads if this is a value, or 0.  */
-static uint32_t
-valuein (const mir_t *m, opnd_t o)
-{
-    if (kindof (o) != v_copy && kindof (o) != v_move)
-        return 0;
-
-    const place_t *p = m->places.at + indexof (o);
-
-    return !p->n && m->locals.at[p->local].isvalue ? p->local : 0;
-}
-
 /* Return what O is in the end.  */
 static opnd_t
 follow (const struct finder *x, opnd_t o)
@@ -84,6 +72,16 @@ followplace (const struct finder *x, uint32_t place)
     }
 }
 
+/* Return the constant that O is, or NULL.  */
+static const constant_t *
+constantof (const mir_t *m, opnd_t o)
+{
+    const constant_t *c
+        = kindof (o) == v_const ? m->constants.at + indexof (o) : NULL;
+
+    return c && c->kind == c_bits ? c : NULL;
+}
+
 /* Return a number for O that is the same for the same value, or 0 if its value
    can change.  */
 static uint64_t
@@ -94,12 +92,9 @@ hashvalue (const mir_t *m, opnd_t o)
     if (l)
         return l;
 
-    if (kindof (o) != v_const)
-        return 0;
+    const constant_t *c = constantof (m, o);
 
-    const constant_t *c = m->constants.at + indexof (o);
-
-    if (c->kind != c_bits)
+    if (!c)
         return 0;
 
     uint64_t parts[]
@@ -120,24 +115,9 @@ issame (const mir_t *m, opnd_t a, opnd_t b)
     if (l || valuein (m, b))
         return l && l == valuein (m, b);
 
-    if (kindof (a) != v_const || kindof (b) != v_const)
-        return false;
+    const constant_t *x = constantof (m, a), *y = constantof (m, b);
 
-    const constant_t *x = m->constants.at + indexof (a);
-    const constant_t *y = m->constants.at + indexof (b);
-
-    return x->kind == c_bits && y->kind == c_bits && x->bits == y->bits
-           && baseof (x->type) == baseof (y->type);
-}
-
-/* Return the constant that O is, or NULL.  */
-static const constant_t *
-constantof (const mir_t *m, opnd_t o)
-{
-    const constant_t *c
-        = kindof (o) == v_const ? m->constants.at + indexof (o) : NULL;
-
-    return c && c->kind == c_bits ? c : NULL;
+    return x && y && x->bits == y->bits && baseof (x->type) == baseof (y->type);
 }
 
 /* Return what S, a computation with integers, always gives, or 0.  */
@@ -187,16 +167,6 @@ folded (mir_t *m, const stmt_t *s)
     default:
         return 0;
     }
-}
-
-/* Return whether block A dominates B.  */
-static bool
-dominates (const mir_t *m, uint32_t a, uint32_t b)
-{
-    while (m->blocks.at[b].order > m->blocks.at[a].order)
-        b = m->blocks.at[b].idom;
-
-    return a == b;
 }
 
 /* Return the statement before S in block B that computes or checks the same, or
@@ -332,20 +302,14 @@ findvalues (mir_t *m)
     eachblock (number, m)
     {
         block_t *b = m->blocks.at + number;
-        uint32_t n = 0;
+
+        prune (b);
 
         eachstmt (s, b)
         {
-            if (s->kind == s_none)
-                continue;
-
             if (s->kind == s_phi)
                 eachopnd (m, s, followopnd, &x);
-
-            b->stmts.at[n++] = *s;
         }
-
-        b->stmts.n = n;
     }
 
     for (uint32_t i = 0; i < m->places.n; i++)

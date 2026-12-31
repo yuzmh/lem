@@ -7,19 +7,6 @@
 
 /* Effects.  */
 
-/* Return whether PLACE is behind a reference or a pointer.  */
-static bool
-isoutside (const mir_t *m, uint32_t place)
-{
-    const place_t *p = m->places.at + place;
-
-    for (uint32_t i = 0; i < p->n; i++)
-        if (m->projs.at[p->first + i].kind == p_deref)
-            return true;
-
-    return false;
-}
-
 /* A call: the function it is in, and the one it is of.  */
 struct edge
 {
@@ -32,8 +19,7 @@ typedef vec (struct edge) edges_t;
 static void
 seeread (mir_t *m, opnd_t *o, void *data)
 {
-    if ((kindof (*o) == v_copy || kindof (*o) == v_move)
-        && isoutside (m, indexof (*o)))
+    if (hasplace (*o) && isoutside (m, indexof (*o), 0))
         *(bool *)data = true;
 }
 
@@ -57,13 +43,13 @@ owneffects (inst_t i, edges_t *calls)
             if (s->check == x_checked)
                 all |= ef_panic;
 
-            if (s->dst && isoutside (m, s->dst))
+            if (s->dst && isoutside (m, s->dst, 0))
                 all |= ef_write;
 
             if (!isreading)
                 eachopnd (m, s, seeread, &isreading);
 
-            isreading |= (s->place && isoutside (m, s->place))
+            isreading |= (s->place && isoutside (m, s->place, 0))
                          || s->kind == s_compare || s->kind == s_copy;
 
             if (s->kind == s_copy)

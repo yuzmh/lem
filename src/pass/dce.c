@@ -31,7 +31,7 @@ countopnd (mir_t *m, opnd_t *o, void *data)
 {
     struct counting *c = data;
 
-    if (kindof (*o) == v_copy || kindof (*o) == v_move)
+    if (hasplace (*o))
         countplace (m, indexof (*o), c->uses, c->by);
 }
 
@@ -212,16 +212,7 @@ sweep (mir_t *m)
     assumptions (m, &c);
 
     eachblock (number, m)
-    {
-        block_t *b = m->blocks.at + number;
-        uint32_t n = 0;
-
-        for (uint32_t k = 0; k < b->stmts.n; k++)
-            if (b->stmts.at[k].kind != s_none)
-                b->stmts.at[n++] = b->stmts.at[k];
-
-        b->stmts.n = n;
-    }
+        prune (m->blocks.at + number);
 
     done (c.uses);
 }

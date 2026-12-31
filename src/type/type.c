@@ -56,6 +56,23 @@ add (typeinfo_t n)
     return *at;
 }
 
+/* Give each number without a type in LIST one.  */
+static void
+fixall (list_t list)
+{
+    for (uint32_t i = 0; i < countof (list); i++)
+        itemof (list, i) = fixed (itemof (list, i));
+}
+
+/* Return a type like N that no other one is equal to.  */
+static type_t
+addown (typeinfo_t n)
+{
+    types.at[types.n] = n;
+
+    return types.n++;
+}
+
 void
 startall (void)
 {
@@ -137,10 +154,11 @@ typeby (sym_t name)
 type_t
 typeopen (void)
 {
-    types.at[types.n] = *T (ty_i32);
-    types.at[types.n].isopen = true;
+    typeinfo_t n = *T (ty_i32);
 
-    return types.n++;
+    n.isopen = true;
+
+    return addown (n);
 }
 
 type_t
@@ -176,49 +194,40 @@ fixed (type_t t)
 type_t
 typeref (type_t to, bool ismut)
 {
-    to = fixed (to);
-
-    return add ((typeinfo_t){ .kind = t_ref, .ismut = ismut, .of = to });
+    return add (
+        (typeinfo_t){ .kind = t_ref, .ismut = ismut, .of = fixed (to) });
 }
 
 type_t
 typeptr (type_t to, bool ismut)
 {
-    to = fixed (to);
-
-    return add ((typeinfo_t){ .kind = t_ptr, .ismut = ismut, .of = to });
+    return add (
+        (typeinfo_t){ .kind = t_ptr, .ismut = ismut, .of = fixed (to) });
 }
 
 type_t
 typearray (type_t of, uint64_t n)
 {
-    of = fixed (of);
-
-    return add ((typeinfo_t){ .kind = t_array, .of = of, .value = n });
+    return add ((typeinfo_t){ .kind = t_array, .of = fixed (of), .value = n });
 }
 
 type_t
 typeslice (type_t of)
 {
-    of = fixed (of);
-
-    return add ((typeinfo_t){ .kind = t_slice, .of = of });
+    return add ((typeinfo_t){ .kind = t_slice, .of = fixed (of) });
 }
 
 type_t
 typerange (type_t of)
 {
-    of = fixed (of);
-
-    return add (
-        (typeinfo_t){ .kind = t_range, .of = of, .feats = bit (i_range) });
+    return add ((typeinfo_t){
+        .kind = t_range, .of = fixed (of), .feats = bit (i_range) });
 }
 
 type_t
 typetuple (list_t parts)
 {
-    for (uint32_t i = 0; i < countof (parts); i++)
-        itemof (parts, i) = fixed (itemof (parts, i));
+    fixall (parts);
 
     return add ((typeinfo_t){ .kind = t_tuple, .args = parts });
 }
@@ -244,8 +253,7 @@ typeatomic (type_t of, uint32_t pos)
 type_t
 typefn (list_t sign)
 {
-    for (uint32_t i = 0; i < countof (sign); i++)
-        itemof (sign, i) = fixed (itemof (sign, i));
+    fixall (sign);
 
     return add ((typeinfo_t){ .kind = t_fn, .args = sign });
 }
@@ -264,10 +272,8 @@ typegen (type_t of, uint32_t i, const char *name)
 
     uint64_t hash = hashof (name, strlen (name), t_gen);
 
-    types.at[types.n]
-        = (typeinfo_t){ .kind = t_gen, .value = i, .of = of, .hash = hash };
-
-    return types.n++;
+    return addown (
+        (typeinfo_t){ .kind = t_gen, .value = i, .of = of, .hash = hash });
 }
 
 type_t
@@ -275,13 +281,11 @@ typefun (sym_t name, uint32_t i, bool isknown)
 {
     uint64_t hash = hashof (textof (name), lenof (name), t_closure);
 
-    types.at[types.n] = (typeinfo_t){ .kind = t_closure,
-                                      .state = isknown ? 0 : 3,
-                                      .value = i,
-                                      .of = name,
-                                      .hash = hash };
-
-    return types.n++;
+    return addown ((typeinfo_t){ .kind = t_closure,
+                                 .state = isknown ? 0 : 3,
+                                 .value = i,
+                                 .of = name,
+                                 .hash = hash });
 }
 
 void
@@ -306,8 +310,7 @@ typevalue (uint64_t value, type_t of)
 type_t
 typenamed (uint8_t kind, decl_t d, list_t args)
 {
-    for (uint32_t i = 0; i < countof (args); i++)
-        itemof (args, i) = fixed (itemof (args, i));
+    fixall (args);
 
     return add ((typeinfo_t){ .kind = kind, .decl = d, .args = args });
 }
@@ -353,14 +356,15 @@ wrap (type_t t, uwide_t v)
 
 /* Text.  */
 
-/* Return the text of all in LIST, with commas.  */
+/* Return the text of the first N types in LIST, with commas.  */
 static const char *
-listtext (list_t list)
+listtext (list_t list, uint32_t n)
 {
     const char *text = "";
 
-    each (x, list)
-        text = print ("%s%s%s", text, *text ? ", " : "", typetext (x));
+    for (uint32_t i = 0; i < n; i++)
+        text = print ("%s%s%s", text, i ? ", " : "",
+                      typetext (itemof (list, i)));
 
     return text;
 }
@@ -400,11 +404,7 @@ typetext (type_t number)
     case t_fn:
     {
         uint32_t n = countof (t->args) - 1;
-        const char *text = "";
-
-        for (uint32_t i = 0; i < n; i++)
-            text = print ("%s%s%s", text, i ? ", " : "",
-                          typetext (itemof (t->args, i)));
+        const char *text = listtext (t->args, n);
 
         return itemof (t->args, n) == ty_unit
                    ? print ("fn(%s)", text)
@@ -424,7 +424,7 @@ typetext (type_t number)
         return textof (t->of);
     case t_tuple:
         return print (countof (t->args) == 1 ? "(%s,)" : "(%s)",
-                      listtext (t->args));
+                      listtext (t->args, countof (t->args)));
     case t_value:
         return t->of == ty_bool ? t->value ? "true" : "false"
                : t->issigned    ? print ("%" PRIi64, (int64_t)t->value)
@@ -434,5 +434,6 @@ typetext (type_t number)
     if (!countof (t->args))
         return declpath (t->decl);
 
-    return print ("%s<%s>", declpath (t->decl), listtext (t->args));
+    return print ("%s<%s>", declpath (t->decl),
+                  listtext (t->args, countof (t->args)));
 }

@@ -29,6 +29,25 @@ popfacts (uint32_t n)
     }
 }
 
+struct fact
+told (const struct shown *x, bool truth)
+{
+    if (truth)
+        return (struct fact){ .op = x->op, .a = x->a, .b = x->b };
+
+    /* What is not below is at least as large, and equal and not are the
+       other one.  */
+    uint8_t op = x->op == o_lt   ? o_le
+                 : x->op == o_le ? o_lt
+                 : x->op == o_eq ? o_ne
+                                 : o_eq;
+    bool isturned = x->op == o_lt || x->op == o_le;
+
+    return (struct fact){ .op = op,
+                          .a = isturned ? x->b : x->a,
+                          .b = isturned ? x->a : x->b };
+}
+
 /* From here on, E is TRUTH.  */
 void
 learn (uint32_t e, bool truth)
@@ -51,14 +70,10 @@ learn (uint32_t e, bool truth)
     }
     else if (x.shape == h_bin && x.op >= o_eq && x.op <= o_le)
     {
-        if (truth)
-            pushfact (x.op, x.a, x.b);
-        else if (x.op == o_lt || x.op == o_le)
-            pushfact (x.op == o_lt ? o_le : o_lt, x.b, x.a);
-        else
-            pushfact (x.op == o_eq ? o_ne : o_eq, x.a, x.b);
-    }
+        struct fact f = told (&x, truth);
 
+        pushfact (f.op, f.a, f.b);
+    }
     else if (x.shape == h_value)
         pushfact (o_eq, e, constof (truth));
 }
@@ -291,11 +306,11 @@ istrue (uint32_t e, bool truth)
                    : istrue (x.a, truth) || istrue (x.b, truth);
 
     if (x.shape == h_bin && x.op >= o_eq && x.op <= o_le)
-        return truth          ? holds (x.op, x.a, x.b)
-               : x.op == o_lt ? holds (o_le, x.b, x.a)
-               : x.op == o_le ? holds (o_lt, x.b, x.a)
-               : x.op == o_eq ? holds (o_ne, x.a, x.b)
-                              : holds (o_eq, x.a, x.b);
+    {
+        struct fact f = told (&x, truth);
+
+        return holds (f.op, f.a, f.b);
+    }
 
     wide_t r[2];
 

@@ -17,7 +17,7 @@
    parameters, and it may store some behind others.  Which these are follows
    from its body, and is all that a caller has to know.  */
 
-#include "check/own.h"
+#include "lem.h"
 #include <string.h>
 
 /* Return a name for the local L in an error.  */
@@ -31,6 +31,16 @@ nameof (const mir_t *m, uint32_t l)
 
 /* Values.  */
 
+struct owner
+{
+    mir_t *m;
+    uint32_t *number; /* Of each local that is watched, plus 1.  */
+    uint32_t nwatch, width;
+    uint64_t *sets;  /* For each block: which may have a value at its start,
+                        and then which may have none.  */
+    uint32_t *flags; /* The local with the flag of each, or 0.  */
+};
+
 struct step
 {
     struct owner *o;
@@ -38,6 +48,14 @@ struct step
     uint32_t pos;
     bool ischecked;
 };
+
+/* The local with number I may have no value from here on.  */
+static void
+loses (struct step *s, uint32_t i)
+{
+    cut (s->may, i - 1);
+    put1 (s->mayno, i - 1);
+}
 
 /* Fail if the local of PLACE may have no value.  */
 static void
@@ -60,7 +78,7 @@ takes (mir_t *m, opnd_t *o, void *data)
 {
     struct step *s = data;
 
-    if (kindof (*o) != v_copy && kindof (*o) != v_move)
+    if (!hasplace (*o))
         return;
 
     const place_t *p = m->places.at + indexof (*o);
@@ -69,10 +87,7 @@ takes (mir_t *m, opnd_t *o, void *data)
     reads (s, indexof (*o));
 
     if (kindof (*o) == v_move && !p->n && i)
-    {
-        cut (s->may, i - 1);
-        put1 (s->mayno, i - 1);
-    }
+        loses (s, i);
 }
 
 /* Follow the statement X.  */
@@ -90,10 +105,7 @@ followvalue (struct step *s, stmt_t *x)
     if (x->kind == s_dead || (x->kind == s_drop && iswhole))
     {
         if (i && iswhole)
-        {
-            cut (s->may, i - 1);
-            put1 (s->mayno, i - 1);
-        }
+            loses (s, i);
     }
     else if (x->place)
         reads (s, x->place);
@@ -198,6 +210,17 @@ addflags (struct owner *o)
     }
 }
 
+/* Follow all statements of the block N.  */
+static void
+through (void *data, uint32_t n, uint64_t *set)
+{
+    struct owner *o = data;
+    struct step s = { o, set, set + o->width, 0, false };
+
+    eachstmt (x, o->m->blocks.at + n)
+        followvalue (&s, x);
+}
+
 /* Find which locals have a value where, and what to drop.  */
 static void
 values (struct owner *o)
@@ -219,68 +242,20 @@ values (struct owner *o)
         return;
 
     uint32_t w = o->width = o->nwatch / 64 + 1;
-    size_t bytes = w * sizeof (uint64_t);
+    size_t both = 2 * (size_t)w;
 
-    o->may = zeros ((size_t)m->blocks.n * w, sizeof *o->may);
-    o->mayno = zeros ((size_t)m->blocks.n * w, sizeof *o->mayno);
+    o->sets = zeros (m->blocks.n * both, sizeof *o->sets);
     o->flags = zeros (o->nwatch, sizeof *o->flags);
-
-    uint64_t may[w], mayno[w];
 
     for (uint32_t l = 0; l < nlocals; l++)
         if (o->number[l])
-            put1 (m->locals.at[l].isparam ? o->may + w : o->mayno + w,
+            put1 (o->sets + both + (m->locals.at[l].isparam ? 0 : w),
                   o->number[l] - 1);
 
-    /* What may be so on any way to a block, may be so there.  A block is only
-       looked at again when a loop brings it something new.  */
-    bool *isknown = zeros (m->blocks.n, sizeof *isknown);
+    /* What may be so on any way to a block, may be so there.  */
+    solve (m, o->sets, both, false, through, o);
 
-    for (bool isnew = true; isnew;)
-    {
-        isnew = false;
-
-        eachblock (n, m)
-        {
-            block_t *b = m->blocks.at + n;
-            struct step s = { o, may, mayno, 0, false };
-
-            if (isknown[n])
-                continue;
-
-            isknown[n] = true;
-            memcpy (may, o->may + (size_t)n * w, bytes);
-            memcpy (mayno, o->mayno + (size_t)n * w, bytes);
-
-            for (uint32_t j = 0; j < b->stmts.n; j++)
-                followvalue (&s, b->stmts.at + j);
-
-            for (uint32_t e = 0; e < waysof (b); e++)
-            {
-                uint32_t to = b->to[e];
-                uint64_t more = 0;
-
-                for (uint32_t i = 0; i < w; i++)
-                {
-                    uint64_t *x = o->may + (size_t)to * w + i;
-                    uint64_t *y = o->mayno + (size_t)to * w + i;
-
-                    more |= (may[i] & ~*x) | (mayno[i] & ~*y);
-                    *x |= may[i];
-                    *y |= mayno[i];
-                }
-
-                /* Blocks further on have their turn in this round.  */
-                if (more && isknown[to])
-                {
-                    isknown[to] = false;
-                    isnew = true;
-                }
-            }
-        }
-    }
-
-    done (isknown);
+    uint64_t set[both], *may = set, *mayno = set + w;
 
     bool hasflags = false;
 
@@ -289,8 +264,7 @@ values (struct owner *o)
         block_t *b = m->blocks.at + n;
         struct step s = { o, may, mayno, 0, true };
 
-        memcpy (may, o->may + (size_t)n * w, bytes);
-        memcpy (mayno, o->mayno + (size_t)n * w, bytes);
+        memcpy (set, o->sets + n * both, sizeof set);
 
         eachstmt (x, b)
         {
@@ -335,11 +309,10 @@ values (struct owner *o)
 void
 own (inst_t i)
 {
-    struct owner o
-        = { .inst = i, .m = F (i)->mir, .nparams = countof (F (i)->params) };
+    struct owner o = { .m = F (i)->mir };
     mir_t *m = o.m;
 
-    borrows (&o);
+    borrows (i);
     values (&o);
 
     eachblock (n, m)
@@ -357,15 +330,6 @@ own (inst_t i)
     }
 
     done (o.number);
-    done (o.may);
-    done (o.mayno);
+    done (o.sets);
     done (o.flags);
-    done (o.holder);
-    done (o.memory);
-    done (o.lent);
-    vecdrop (&o.loans);
-    vecdrop (&o.next);
-    done (o.held);
-    done (o.live);
-    mapdrop (&o.loanof);
 }

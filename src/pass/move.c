@@ -42,15 +42,12 @@ struct way
 
 typedef vec (struct way) ways_t;
 
-/* What shares the memory of a local: another one, and where in it that is.  */
+/* What shares the memory of a watched local: another one, and where in it that
+   is.  */
 struct member
 {
-    uint32_t local, root, place;
+    uint32_t root, place;
 };
-
-#define has(set, i) ((set)[(i) / 64] >> ((i) % 64) & 1)
-#define put1(set, i) ((set)[(i) / 64] |= UINT64_C (1) << ((i) % 64))
-#define drop1(set, i) ((set)[(i) / 64] &= ~(UINT64_C (1) << ((i) % 64)))
 
 /* Return the number of the local that PLACE is a part of, plus 1, or 0 if it is
    not watched.  */
@@ -60,26 +57,11 @@ watched (const struct mover *x, uint32_t place)
     return place ? x->number[x->m->places.at[place].local] : 0;
 }
 
-/* Return whether PLACE is behind a reference or a pointer.  */
-static bool
-isfar (const mir_t *m, uint32_t place)
-{
-    const place_t *p = m->places.at + place;
-
-    for (uint32_t i = 0; i < p->n; i++)
-        if (m->projs.at[p->first + i].kind == p_deref)
-            return true;
-
-    return false;
-}
-
 static void
 readopnd (mir_t *m, opnd_t *o, void *data)
 {
     struct mover *x = data;
-    uint32_t n = kindof (*o) == v_copy || kindof (*o) == v_move
-                     ? watched (x, indexof (*o))
-                     : 0;
+    uint32_t n = hasplace (*o) ? watched (x, indexof (*o)) : 0;
 
     (void)m;
 
@@ -106,7 +88,7 @@ readsof (struct mover *x, stmt_t *s)
         put1 (x->reads, n - 1);
 
     /* The way to what gets the value.  */
-    if ((n = watched (x, s->dst)) && isfar (x->m, s->dst))
+    if ((n = watched (x, s->dst)) && isoutside (x->m, s->dst, 0))
         put1 (x->reads, n - 1);
 }
 
@@ -114,7 +96,7 @@ readsof (struct mover *x, stmt_t *s)
 static uint32_t
 written (const struct mover *x, const stmt_t *s)
 {
-    return s->dst && !isfar (x->m, s->dst) ? watched (x, s->dst) : 0;
+    return s->dst && !isoutside (x->m, s->dst, 0) ? watched (x, s->dst) : 0;
 }
 
 struct ending
@@ -133,7 +115,7 @@ endopnd (mir_t *m, opnd_t *o, void *data)
                      : 0;
 
     if (n)
-        drop1 (e->set, n - 1);
+        cut (e->set, n - 1);
 }
 
 /* Change SET, those with a value, to what it is after S.  */
@@ -147,9 +129,9 @@ forward (const struct mover *x, stmt_t *s, uint64_t *set)
 
     if (n && (s->kind == s_dead || s->kind == s_drop)
         && !x->m->places.at[s->place].n)
-        drop1 (set, n - 1);
+        cut (set, n - 1);
     else if (n && (s->kind == s_ref || s->kind == s_addr)
-             && !isfar (x->m, s->place))
+             && !isoutside (x->m, s->place, 0))
         put1 (set, n - 1);
 
     if ((n = written (x, s)))
@@ -163,7 +145,7 @@ backward (struct mover *x, stmt_t *s, uint64_t *live)
     uint32_t n = written (x, s);
 
     if (n && !x->m->places.at[s->dst].n)
-        drop1 (live, n - 1);
+        cut (live, n - 1);
 
     readsof (x, s);
 
@@ -171,83 +153,53 @@ backward (struct mover *x, stmt_t *s, uint64_t *live)
         live[i] |= x->reads[i];
 }
 
-/* Set LIVE to those that are read after the block B.  */
+/* Add those to LIVE that the end of the block B reads.  */
 static void
-liveafter (struct mover *x, const block_t *b, uint64_t *live)
+endreads (struct mover *x, const block_t *b, uint64_t *live)
 {
     opnd_t cond = b->cond;
 
-    memset (live, 0, x->width * sizeof *live);
-
-    for (uint32_t i = 0; i < waysof (b); i++)
-        for (uint32_t k = 0; k < x->width; k++)
-            live[k] |= x->live[(size_t)b->to[i] * x->width + k];
-
     memset (x->reads, 0, x->width * sizeof *x->reads);
     readopnd (x->m, &cond, x);
-
-    for (uint32_t k = 0; k < x->width; k++)
-        live[k] |= x->reads[k];
+    unite (live, x->reads, x->width);
 
     if (b->end == e_return && x->number[0])
         put1 (live, x->number[0] - 1);
 }
 
-/* Find what has a value, and what is read later, for all blocks.  */
+/* Set LIVE to those that are read after the block B.  */
 static void
-spread (struct mover *x)
+liveafter (struct mover *x, const block_t *b, uint64_t *live)
 {
-    mir_t *m = x->m;
-    uint32_t w = x->width;
-    uint64_t now[w];
+    memset (live, 0, x->width * sizeof *live);
 
-    for (bool isnew = true; isnew;)
-    {
-        isnew = false;
+    for (uint32_t i = 0; i < waysof (b); i++)
+        unite (live, x->live + (size_t)b->to[i] * x->width, x->width);
 
-        eachblock (n, m)
-        {
-            block_t *b = m->blocks.at + n;
+    endreads (x, b, live);
+}
 
-            memcpy (now, x->set + (size_t)n * w, sizeof now);
+/* Find which have a value at the end of the block N.  */
+static void
+valuesthrough (void *data, uint32_t n, uint64_t *set)
+{
+    const struct mover *x = data;
 
-            eachstmt (s, b)
-                forward (x, s, now);
+    eachstmt (s, x->m->blocks.at + n)
+        forward (x, s, set);
+}
 
-            for (uint32_t i = 0; i < waysof (b); i++)
-                for (uint32_t k = 0; k < w; k++)
-                {
-                    uint64_t *to = x->set + (size_t)b->to[i] * w + k;
+/* Find which are read at the start of the block N.  */
+static void
+livethrough (void *data, uint32_t n, uint64_t *live)
+{
+    struct mover *x = data;
+    const block_t *b = x->m->blocks.at + n;
 
-                    isnew |= (now[k] & ~*to) != 0;
-                    *to |= now[k];
-                }
-        }
-    }
+    endreads (x, b, live);
 
-    for (bool isnew = true; isnew;)
-    {
-        isnew = false;
-
-        for (uint32_t i = m->order.n; i-- > 0;)
-        {
-            uint32_t n = m->order.at[i];
-            block_t *b = m->blocks.at + n;
-
-            liveafter (x, b, now);
-
-            for (uint32_t k = b->stmts.n; k-- > 0;)
-                backward (x, b->stmts.at + k, now);
-
-            for (uint32_t k = 0; k < w; k++)
-            {
-                uint64_t *to = x->live + (size_t)n * w + k;
-
-                isnew |= (now[k] & ~*to) != 0;
-                *to |= now[k];
-            }
-        }
-    }
+    for (uint32_t k = b->stmts.n; k-- > 0;)
+        backward (x, b->stmts.at + k, live);
 }
 
 struct last
@@ -315,7 +267,7 @@ conflicts (struct mover *x, const ways_t *ways)
 
             /* Who has an address may get its value through that.  */
             if (!to && (s->kind == s_ref || s->kind == s_addr)
-                && !isfar (m, s->place))
+                && !isoutside (m, s->place, 0))
                 to = watched (x, s->place);
 
             forward (x, s, set);
@@ -376,26 +328,6 @@ isplain (const mir_t *m, uint32_t place)
     return !layout (baseof (t))->ispacked;
 }
 
-/* Return whether A and B, two places of one local, have memory in common.  */
-static bool
-overlap (const mir_t *m, uint32_t a, uint32_t b)
-{
-    const place_t *x = m->places.at + a, *y = m->places.at + b;
-
-    for (uint32_t i = 0; i < x->n && i < y->n; i++)
-    {
-        proj_t p = m->projs.at[x->first + i], q = m->projs.at[y->first + i];
-
-        if (p.kind == p_field && q.kind == p_field && p.a != q.a)
-            return false;
-
-        if (p.kind != q.kind || p.a != q.a)
-            return true;
-    }
-
-    return true;
-}
-
 /* Return whether A and B are the same place.  */
 static bool
 issame (const mir_t *m, uint32_t a, uint32_t b)
@@ -419,38 +351,27 @@ joined (mir_t *m, uint32_t place, uint32_t more)
 
     uint32_t first = m->projs.n;
 
-    for (uint32_t i = 0; i < a.n + b.n; i++)
-    {
-        proj_t p = m->projs.at[i < a.n ? a.first + i : b.first + i - a.n];
-
-        push (&m->projs, p);
-    }
+    copysteps (m, a.first, a.n);
+    copysteps (m, b.first, b.n);
 
     push (&m->places, (place_t){ a.local, b.type, first, a.n + b.n });
 
     return m->places.n - 1;
 }
 
-/* Return whether the local L can leave its memory.  */
-static bool
-isfree (const mir_t *m, uint32_t l)
-{
-    const local_t *x = m->locals.at + l;
-
-    return l && !x->isparam && !(options.isdebug && x->name);
-}
-
 /* Return whether O is the value of a local that a way can begin with.  */
 static uint32_t
 starts (const mir_t *m, opnd_t o)
 {
-    if (kindof (o) != v_copy && kindof (o) != v_move)
+    if (!hasplace (o))
         return 0;
 
     const place_t *p = m->places.at + indexof (o);
+    const local_t *l = m->locals.at + p->local;
 
-    return !p->n && isfree (m, p->local) && !isscalar (p->type)
-                   && layout (baseof (p->type))->size
+    /* A debugger wants to see each variable.  */
+    return !p->n && p->local && !l->isparam && !(options.isdebug && l->name)
+                   && !isscalar (p->type) && layout (baseof (p->type))->size
                ? p->local
                : 0;
 }
@@ -594,15 +515,16 @@ places (mir_t *m)
         if (m->locals.at[x.all.at[i]].isparam)
             put1 (x.set + w, i);
 
-    spread (&x);
+    solve (m, x.set, w, false, valuesthrough, &x);
+    solve (m, x.live, w, true, livethrough, &x);
     conflicts (&x, &ways);
 
     /* Each local has a member for itself at first, in the order of ALL.  */
-    vec (struct member) members = { 0 };
+    struct member members[mostwatched], old[mostwatched];
+    size_t size = x.all.n * sizeof *members;
 
     for (uint32_t i = 0; i < x.all.n; i++)
-        push (&members, (struct member){ x.all.at[i], x.all.at[i],
-                                         addplace (m, x.all.at[i]) });
+        members[i] = (struct member){ x.all.at[i], addplace (m, x.all.at[i]) };
 
     bool isnew = false;
 
@@ -611,44 +533,36 @@ places (mir_t *m)
         uint32_t from = x.number[ways.at[i].from];
         uint32_t to = x.number[m->places.at[ways.at[i].to].local];
 
-        if (!from || !to || members.at[from - 1].root != ways.at[i].from)
+        if (!from || !to || members[from - 1].root != ways.at[i].from)
             continue;
 
-        uint32_t root = members.at[to - 1].root;
-        uint32_t place = joined (m, members.at[to - 1].place, ways.at[i].to);
+        uint32_t root = members[to - 1].root;
+        uint32_t place = joined (m, members[to - 1].place, ways.at[i].to);
         bool good = root != ways.at[i].from;
 
         /* Whoever is in the one must get along with those of the other.  */
-        for (uint32_t a = 0; good && a < members.n; a++)
+        for (uint32_t a = 0; good && a < x.all.n; a++)
         {
-            if (members.at[a].root != ways.at[i].from)
+            if (members[a].root != ways.at[i].from)
                 continue;
 
-            uint32_t at = joined (m, place, members.at[a].place);
+            uint32_t at = joined (m, place, members[a].place);
 
-            for (uint32_t b = 0; good && b < members.n; b++)
-                good = members.at[b].root != root
+            for (uint32_t b = 0; good && b < x.all.n; b++)
+                good = members[b].root != root
                        || !has (x.bad + (size_t)a * w, b)
-                       || !overlap (m, at, members.at[b].place);
+                       || !overlap (m, at, members[b].place);
         }
 
         if (!good)
             continue;
 
-        uint32_t count = members.n;
+        memcpy (old, members, size);
 
-        for (uint32_t a = 0; a < count; a++)
-        {
-            struct member old = members.at[a];
-
-            push (&members, old);
-
-            if (old.root != ways.at[i].from)
-                continue;
-
-            members.at[a].place = joined (m, place, old.place);
-            members.at[a].root = root;
-        }
+        for (uint32_t a = 0; a < x.all.n; a++)
+            if (old[a].root == ways.at[i].from)
+                members[a]
+                    = (struct member){ root, joined (m, place, old[a].place) };
 
         /* Each way between two of them has to lead to where the value is.  */
         for (uint32_t k = 0; good && k < ways.n; k++)
@@ -656,21 +570,19 @@ places (mir_t *m)
             uint32_t a = x.number[ways.at[k].from];
             uint32_t b = x.number[m->places.at[ways.at[k].to].local];
 
-            if (!a || !b || members.at[a - 1].root != root
-                || members.at[b - 1].root != root)
+            if (!a || !b || members[a - 1].root != root
+                || members[b - 1].root != root)
                 continue;
 
-            good = issame (m, members.at[a - 1].place,
-                           joined (m, members.at[b - 1].place, ways.at[k].to));
+            good = issame (m, members[a - 1].place,
+                           joined (m, members[b - 1].place, ways.at[k].to));
         }
 
-        for (uint32_t a = 0; !good && a < count; a++)
-            members.at[a] = members.at[count + a];
-
-        members.n = count;
-
         if (!good)
+        {
+            memcpy (members, old, size);
             continue;
+        }
 
         m->locals.at[root].isborrowed
             |= m->locals.at[ways.at[i].from].isborrowed;
@@ -682,10 +594,10 @@ places (mir_t *m)
     {
         uint32_t k = x.number[m->places.at[i].local];
 
-        if (!k || members.at[k - 1].root == members.at[k - 1].local)
+        if (!k || members[k - 1].root == x.all.at[k - 1])
             continue;
 
-        uint32_t to = joined (m, members.at[k - 1].place, i);
+        uint32_t to = joined (m, members[k - 1].place, i);
         place_t p = m->places.at[to];
 
         p.type = m->places.at[i].type;
@@ -707,7 +619,6 @@ places (mir_t *m)
         }
     }
 
-    vecdrop (&members);
     vecdrop (&ways);
     vecdrop (&x.all);
     done (x.number);

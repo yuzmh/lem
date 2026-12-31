@@ -12,20 +12,10 @@
    where to go on.  All else stays a local, so LLVM keeps it in registers.  */
 
 #include "lem.h"
-#include <string.h>
 
 __typeof__ (gens) gens;
 
-#define has(set, i) ((set)[(i) / 64] >> ((i) % 64) & 1)
-#define put1(set, i) ((set)[(i) / 64] |= UINT64_C (1) << ((i) % 64))
-#define cut(set, i) ((set)[(i) / 64] &= ~(UINT64_C (1) << ((i) % 64)))
-
 /* Which locals are read later.  */
-
-struct reading
-{
-    uint64_t *live;
-};
 
 /* Mark all that PLACE reads: its local, and those of its indices.  */
 static void
@@ -44,16 +34,14 @@ readplace (const mir_t *m, uint32_t place, uint64_t *live, bool iswritten)
 static void
 readopnd (mir_t *m, opnd_t *o, void *data)
 {
-    if (kindof (*o) == v_copy || kindof (*o) == v_move)
-        readplace (m, indexof (*o), ((struct reading *)data)->live, false);
+    if (hasplace (*o))
+        readplace (m, indexof (*o), data, false);
 }
 
 /* Go from after S to before it.  */
 static void
 before (mir_t *m, stmt_t *s, uint64_t *live)
 {
-    struct reading r = { live };
-
     if (s->dst && !m->places.at[s->dst].n)
         cut (live, m->places.at[s->dst].local);
 
@@ -63,7 +51,21 @@ before (mir_t *m, stmt_t *s, uint64_t *live)
     if (s->place && s->kind != s_dead)
         readplace (m, s->place, live, false);
 
-    eachopnd (m, s, readopnd, &r);
+    eachopnd (m, s, readopnd, live);
+}
+
+/* Find which locals are read from the start of the block N on.  */
+static void
+livethrough (void *data, uint32_t n, uint64_t *live)
+{
+    mir_t *m = data;
+    block_t *b = m->blocks.at + n;
+
+    if (b->end == e_if)
+        readopnd (m, &b->cond, live);
+
+    for (uint32_t j = b->stmts.n; j-- > 0;)
+        before (m, b->stmts.at + j, live);
 }
 
 /* Return the set of locals that live over a `yield` of M, or come from the
@@ -73,39 +75,9 @@ saved (mir_t *m)
 {
     uint32_t w = m->locals.n / 64 + 1;
     uint64_t *in = zeros ((size_t)m->blocks.n * w, sizeof *in);
-    uint64_t *all = zeros (w, sizeof *all), live[w];
+    uint64_t *all = zeros (w, sizeof *all);
 
-    for (bool isnew = true; isnew;)
-    {
-        isnew = false;
-
-        for (uint32_t k = m->order.n; k-- > 0;)
-        {
-            uint32_t n = m->order.at[k];
-            block_t *b = m->blocks.at + n;
-            struct reading r = { live };
-
-            memset (live, 0, sizeof live);
-
-            for (uint32_t e = 0; e < waysof (b); e++)
-                for (uint32_t i = 0; i < w; i++)
-                    live[i] |= in[(size_t)b->to[e] * w + i];
-
-            if (b->end == e_if)
-                readopnd (m, &b->cond, &r);
-
-            for (uint32_t j = b->stmts.n; j-- > 0;)
-                before (m, b->stmts.at + j, live);
-
-            for (uint32_t i = 0; i < w; i++)
-            {
-                uint64_t *x = in + (size_t)n * w + i;
-
-                isnew |= *x != live[i];
-                *x = live[i];
-            }
-        }
-    }
+    solve (m, in, w, true, livethrough, m);
 
     eachblock (n, m)
     {
@@ -113,8 +85,7 @@ saved (mir_t *m)
 
         if (b->end == e_yield && !b->isfirst)
             for (int e = 0; e < 2; e++)
-                for (uint32_t i = 0; i < w; i++)
-                    all[i] |= in[(size_t)b->to[e] * w + i];
+                unite (all, in + (size_t)b->to[e] * w, w);
     }
 
     /* The caller gives the parameters.  */
@@ -234,7 +205,7 @@ fetchopnd (mir_t *m, opnd_t *o, void *data)
 
     (void)m;
 
-    if (kindof (*o) == v_copy || kindof (*o) == v_move)
+    if (hasplace (*o))
         fetch (f->x, indexof (*o), f->list, f->pos);
 }
 
@@ -329,12 +300,9 @@ makestep (inst_t i, uint32_t number, bool isdrop)
     m->blocks.at[old] = m->blocks.at[1];
     m->blocks.at[1] = (block_t){ 0 };
 
-    vec (uint32_t) states = { 0 };
+    uint32_t *states = zeros (g->count + 1, sizeof *states);
 
-    for (uint32_t k = 0; k <= g->count; k++)
-        push (&states, 0);
-
-    states.at[0] = old;
+    states[0] = old;
 
     for (uint32_t n = 2; n < last; n++)
     {
@@ -394,7 +362,7 @@ makestep (inst_t i, uint32_t number, bool isdrop)
             uint32_t to = b->to[isdrop], state = b->state;
 
             if (state)
-                states.at[state] = to;
+                states[state] = to;
 
             if (!isdrop && state)
                 setstate (&x, n, state);
@@ -414,9 +382,9 @@ makestep (inst_t i, uint32_t number, bool isdrop)
           (stmt_t){
               .kind = s_use, .dst = to, .a = opnd (v_copy, field (&x, 0)) });
 
-    for (uint32_t k = 0; k < states.n; k++)
+    for (uint32_t k = 0; k <= g->count; k++)
     {
-        if (!states.at[k])
+        if (!states[k])
             continue;
 
         uint32_t is = addplace (m, addlocal (m, ty_bool, 0, 0));
@@ -431,7 +399,7 @@ makestep (inst_t i, uint32_t number, bool isdrop)
         push (&b->stmts, s);
         b->end = e_if;
         b->cond = opnd (v_copy, is);
-        b->to[0] = states.at[k];
+        b->to[0] = states[k];
         b->to[1] = next;
         at = next;
     }
@@ -446,6 +414,6 @@ makestep (inst_t i, uint32_t number, bool isdrop)
     }
 
     m->blocks.at[at].end = e_return;
-    vecdrop (&states);
+    done (states);
     done (x.twins);
 }

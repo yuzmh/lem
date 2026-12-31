@@ -468,9 +468,7 @@ constantly (uint32_t place)
         }
 
         hash = hashof (parts, sizeof parts, hash);
-        t = x.kind == p_deref || x.kind == p_index ? y->of
-            : y->kind == t_tuple ? itemof (y->args, x.a)
-                                 : itemof (layout (baseof (t))->fields, x.a);
+        t = steptype (t, x);
     }
 
     uint32_t *at = mapat (&v.known, hash | 1);

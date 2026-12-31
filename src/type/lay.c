@@ -35,25 +35,23 @@ include (typeinfo_t *t, const typeinfo_t *x)
 static void
 arrange (typeinfo_t *t, list_t fields, bool iskept)
 {
-    bool isclose = t->ispacked;
-
     uint32_t n = countof (fields), offsets[n + 1];
 
     for (uint32_t i = 0; i < n; i++)
         include (t, layout (itemof (fields, i)));
 
-    if (isclose)
+    if (t->ispacked)
         t->align = 1;
 
-    for (uint32_t align = iskept || isclose ? 1 : 16; align; align /= 2)
+    for (uint32_t align = iskept || t->ispacked ? 1 : 16; align; align /= 2)
         for (uint32_t i = 0; i < n; i++)
         {
             const typeinfo_t *x = T (itemof (fields, i));
 
-            if (!iskept && !isclose && x->align != align)
+            if (!iskept && !t->ispacked && x->align != align)
                 continue;
 
-            t->size = isclose ? t->size : roundup (t->size, x->align);
+            t->size = t->ispacked ? t->size : roundup (t->size, x->align);
             offsets[i] = t->size;
 
             if (x->size > INT32_MAX - t->size)
@@ -83,6 +81,19 @@ isasked (const typeinfo_t *t, const char *name, const char *arg)
 /* Values that a type never has.  */
 
 __typeof__ (niches) niches;
+
+/* Return the largest number in LIST, or 0.  */
+static uint32_t
+largest (list_t list)
+{
+    uint32_t most = 0;
+
+    each (x, list)
+        if (x > most)
+            most = x;
+
+    return most;
+}
 
 /* Set S to COUNT values from FIRST on, and return whether NEED fit.  */
 static bool
@@ -153,12 +164,7 @@ sparein (type_t t, uint64_t need, niche_t *s, uint64_t *at)
             return spare (s, y->as, y->first + used, y->count - used, need);
         }
 
-        uint32_t most = 0;
-
-        each (n, x->numbers)
-            if (n > most)
-                most = n;
-
+        uint32_t most = largest (x->numbers);
         type_t tag = tagof (t);
 
         return spare (s, tag, (uint64_t)most + 1,
@@ -420,9 +426,9 @@ static void
 arrangenamed (typeinfo_t *t, type_t number)
 {
     list_t parts = partsof (number);
-    node_t align = attrof (D (t->decl)->attrs, "align");
-
     list_t attrs = D (t->decl)->attrs;
+    node_t align = attrof (attrs, "align");
+    bool isrepr = attrof (attrs, "repr") != 0;
 
     t->isown = dropof (number) != 0;
     t->ispacked = attrof (attrs, "packed") != 0;
@@ -451,7 +457,7 @@ arrangenamed (typeinfo_t *t, type_t number)
                 end = reach (T (p));
         }
 
-        if (attrof (attrs, "repr"))
+        if (isrepr)
         {
             /* In C, the values are a union behind the tag.  */
             if (t->align > most)
@@ -480,8 +486,7 @@ arrangenamed (typeinfo_t *t, type_t number)
 
         uint32_t all = t->align > tag ? t->align : tag;
 
-        if (attrof (attrs, "repr")
-            || !arrangeniche (t, parts, roundup (t->size, all)))
+        if (isrepr || !arrangeniche (t, parts, roundup (t->size, all)))
             t->align = all;
     }
 
@@ -791,7 +796,6 @@ layout (type_t number)
 type_t
 tagof (type_t t)
 {
-    uint32_t most = 0;
     node_t repr = attrof (D (T (t)->decl)->attrs, "repr");
 
     /* An enum of C is an int, and others can have a type that they name.  */
@@ -809,9 +813,7 @@ tagof (type_t t)
         return ty_u32;
     }
 
-    each (x, T (t)->numbers)
-        if (x > most)
-            most = x;
+    uint32_t most = largest (T (t)->numbers);
 
     return most < 256 ? ty_u8 : most < 65536 ? ty_u16 : ty_u32;
 }

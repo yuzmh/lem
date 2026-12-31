@@ -49,7 +49,6 @@ struct span
 
 struct prover
 {
-    inst_t inst;
     mir_t *m;
     vec (struct shown) all;
     vec (struct fact) facts;
@@ -122,6 +121,9 @@ void pushfact (uint8_t op, uint32_t a, uint32_t b);
 
 /* Forget all facts from number N on.  */
 void popfacts (uint32_t n);
+
+/* Return the comparison that holds when the comparison X is TRUTH.  */
+struct fact told (const struct shown *x, bool truth);
 
 /* From here on, E is TRUTH.  */
 void learn (uint32_t e, bool truth);

@@ -106,37 +106,6 @@ issame (uint32_t a, uint32_t b)
     return true;
 }
 
-/* Return whether there is a reference or a pointer behind the first I steps of
-   P.  */
-static bool
-isleaving (const place_t *p, uint32_t i)
-{
-    for (; i < p->n; i++)
-        if (v.m->projs.at[p->first + i].kind == p_deref)
-            return true;
-
-    return false;
-}
-
-/* Return whether A and B, which begin with the same local, can have memory in
-   common.  Behind a pointer in one field there can be another field.  */
-static bool
-meets (const place_t *a, const place_t *b)
-{
-    for (uint32_t i = 0; i < a->n && i < b->n; i++)
-    {
-        proj_t p = v.m->projs.at[a->first + i], q = v.m->projs.at[b->first + i];
-
-        if (p.kind == p_field && q.kind == p_field && p.a != q.a)
-            return isleaving (a, i) || isleaving (b, i);
-
-        if (p.kind != q.kind || p.a != q.a)
-            return true;
-    }
-
-    return true;
-}
-
 /* Return how many references and pointers are on the way to P.  */
 static uint32_t
 derefs (const place_t *p)
@@ -201,7 +170,7 @@ changes (uint32_t w, uint32_t e)
     const place_t *a = v.m->places.at + w, *b = v.m->places.at + e;
 
     if (a->local == b->local)
-        return meets (a, b);
+        return overlap (v.m, w, e);
 
     enum root x = rootof_ (a), y = rootof_ (b);
 
@@ -266,10 +235,10 @@ forget (uint32_t written)
     for (uint32_t i = 0; i < v.held.n; i++)
     {
         struct held x = v.memory.at[v.held.at + i];
-        const place_t *p = v.m->places.at + x.place;
-        bool isgone = written
-                          ? changes (written, x.place)
-                          : derefs (p) || v.m->locals.at[p->local].isborrowed;
+        uint32_t local = v.m->places.at[x.place].local;
+        bool isgone = written ? changes (written, x.place)
+                              : isoutside (v.m, x.place, 0)
+                                    || v.m->locals.at[local].isborrowed;
 
         if (!isgone)
             v.memory.at[v.held.at + n++] = x;

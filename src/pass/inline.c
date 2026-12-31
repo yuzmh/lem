@@ -69,6 +69,18 @@ issmall (inst_t i)
     return count <= most;
 }
 
+/* Return the block B without its statements and what leads to it.  */
+static block_t
+bare (block_t b)
+{
+    b.stmts.at = NULL;
+    b.stmts.n = b.stmts.cap = 0;
+    b.from.at = NULL;
+    b.from.n = b.from.cap = 0;
+
+    return b;
+}
+
 void
 copymir (mir_t *to, const mir_t *from)
 {
@@ -90,10 +102,7 @@ copymir (mir_t *to, const mir_t *from)
         block_t *b = to->blocks.at + k;
         const block_t *old = from->blocks.at + k;
 
-        b->stmts.at = NULL;
-        b->stmts.n = b->stmts.cap = 0;
-        b->from.at = NULL;
-        b->from.n = b->from.cap = 0;
+        *b = bare (*b);
 
         for (uint32_t j = 0; j < old->stmts.n; j++)
             push (&b->stmts, old->stmts.at[j]);
@@ -164,12 +173,8 @@ insert (mir_t *m, uint32_t b, uint32_t k, const mir_t *from, inst_t f)
 
     for (uint32_t i = 0; i < from->blocks.n; i++)
     {
-        block_t new = from->blocks.at[i];
+        block_t new = bare (from->blocks.at[i]);
 
-        new.stmts.at = NULL;
-        new.stmts.n = new.stmts.cap = 0;
-        new.from.at = NULL;
-        new.from.n = new.from.cap = 0;
         new.to[0] += x.blocks;
         new.to[1] += x.blocks;
         new.cond = moved (new.cond, &x);
@@ -208,12 +213,7 @@ insert (mir_t *m, uint32_t b, uint32_t k, const mir_t *from, inst_t f)
     }
 
     /* What follows the call is a block of its own now.  */
-    block_t *old = m->blocks.at + b, rest = *old;
-
-    rest.stmts.at = NULL;
-    rest.stmts.n = rest.stmts.cap = 0;
-    rest.from.at = NULL;
-    rest.from.n = rest.from.cap = 0;
+    block_t *old = m->blocks.at + b, rest = bare (*old);
 
     if (call.dst && layout (F (f)->result)->size)
         push (&rest.stmts,

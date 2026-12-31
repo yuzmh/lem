@@ -148,13 +148,7 @@ renameplace (struct version *v, uint32_t place)
 
         uint32_t first = m->projs.n;
 
-        for (uint32_t k = 0; k < p.n; k++)
-        {
-            proj_t y = m->projs.at[p.first + k];
-
-            push (&m->projs, y);
-        }
-
+        copysteps (m, p.first, p.n);
         m->projs.at[first + i].a = nowof (v, x.a);
         p.first = first;
         isnew = true;
@@ -172,7 +166,7 @@ renameplace (struct version *v, uint32_t place)
 static void
 renameopnd (mir_t *m, opnd_t *o, void *data)
 {
-    if (kindof (*o) == v_copy || kindof (*o) == v_move)
+    if (hasplace (*o))
     {
         uint32_t old = m->places.at[indexof (*o)].local;
         uint32_t p = renameplace (data, indexof (*o));
@@ -207,7 +201,7 @@ resolvecopy (mir_t *m, opnd_t *o, void *data)
 {
     struct version *v = data;
 
-    if (kindof (*o) != v_copy && kindof (*o) != v_move)
+    if (!hasplace (*o))
         return;
 
     place_t p = m->places.at[indexof (*o)];
@@ -351,12 +345,10 @@ ssa (mir_t *m)
     {
         const block_t *b = m->blocks.at + number;
 
-        for (uint32_t k = 0; k < b->stmts.n; k++)
+        eachstmt (s, b)
         {
-            const place_t *p = m->places.at + b->stmts.at[k].dst;
-
-            if (b->stmts.at[k].dst && !p->n)
-                v.since[p->local]++;
+            if (s->dst && !m->places.at[s->dst].n)
+                v.since[m->places.at[s->dst].local]++;
         }
     }
 
@@ -372,17 +364,16 @@ ssa (mir_t *m)
     {
         block_t *b = m->blocks.at + number;
 
-        for (uint32_t k = 0; k < b->stmts.n; k++)
+        eachstmt (s, b)
         {
-            uint32_t dst = b->stmts.at[k].dst;
-            uint32_t l = dst ? m->places.at[dst].local : 0;
+            uint32_t l = s->dst ? m->places.at[s->dst].local : 0;
 
-            if (!l || m->places.at[dst].n || !isvalue (&v, l))
+            if (!l || m->places.at[s->dst].n || !isvalue (&v, l))
                 continue;
 
             uint32_t x = newvalue (&v, l);
 
-            b->stmts.at[k].dst = addplace (m, x);
+            s->dst = addplace (m, x);
             *mapat (&v.last, pair (number, l)) = x;
         }
     }
@@ -460,8 +451,6 @@ ssa (mir_t *m)
     eachblock (number, m)
     {
         block_t *b = m->blocks.at + number;
-        uint32_t n = 0;
-
         if (first[number])
         {
             block_t new = *b;
@@ -482,16 +471,10 @@ ssa (mir_t *m)
             *b = new;
         }
 
-        for (uint32_t k = 0; k < b->stmts.n; k++)
-            if (b->stmts.at[k].kind != s_none)
-            {
-                stmt_t *s = b->stmts.at + n++;
+        prune (b);
 
-                *s = b->stmts.at[k];
-                eachopnd (m, s, resolvecopy, &v);
-            }
-
-        b->stmts.n = n;
+        eachstmt (s, b)
+            eachopnd (m, s, resolvecopy, &v);
 
         resolvecopy (m, &b->cond, &v);
     }

@@ -31,6 +31,21 @@ void findvalues (mir_t *m);
    are gone, and phis have to forget them.  */
 void join (mir_t *m, bool istrimmed);
 
+/* What a walk does with the block N.  SET holds at its start, or with a walk
+   backwards what its successors need, and gets what holds at the other end.  */
+typedef void through_t (void *data, uint32_t n, uint64_t *set);
+
+/* Walk the blocks of M, forwards or with ISBACK backwards, until nothing
+   changes.  SETS has W words for what holds at the start of each block.  */
+void solve (mir_t *m, uint64_t *sets, size_t w, bool isback, through_t *through,
+            void *data);
+
+/* Add copies of the N steps from number FIRST on behind all others of M.  */
+void copysteps (mir_t *m, uint32_t first, uint32_t n);
+
+/* Remove the statements of B that are gone.  */
+void prune (block_t *b);
+
 /* Remove statements whose result nobody needs.  */
 void sweep (mir_t *m);
 

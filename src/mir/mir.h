@@ -274,6 +274,101 @@ typedef struct mir mir_t;
     for (stmt_t *s = (b)->stmts.at, *end_##s = s + (b)->stmts.n; s < end_##s;  \
          s++)
 
+/* Whether O is the value of a place.  */
+#define hasplace(o) (kindof (o) == v_copy || kindof (o) == v_move)
+
+/* Return whether a reference or a pointer is on the way to PLACE, from its step
+   FROM on.  */
+static inline bool
+isoutside (const mir_t *m, uint32_t place, uint32_t from)
+{
+    const place_t *p = m->places.at + place;
+
+    for (uint32_t i = from; i < p->n; i++)
+        if (m->projs.at[p->first + i].kind == p_deref)
+            return true;
+
+    return false;
+}
+
+/* Return whether A and B, two places of one local, can have memory in common.
+   Behind a reference in one field there can be another field.  */
+static inline bool
+overlap (const mir_t *m, uint32_t a, uint32_t b)
+{
+    const place_t *x = m->places.at + a, *y = m->places.at + b;
+
+    for (uint32_t i = 0; i < x->n && i < y->n; i++)
+    {
+        proj_t p = m->projs.at[x->first + i], q = m->projs.at[y->first + i];
+
+        if (p.kind == p_field && q.kind == p_field && p.a != q.a)
+            return isoutside (m, a, i) || isoutside (m, b, i);
+
+        if (p.kind != q.kind || p.a != q.a)
+            return true;
+    }
+
+    return true;
+}
+
+/* Return the local that O reads if this is a value, or 0.  */
+static inline uint32_t
+valuein (const mir_t *m, opnd_t o)
+{
+    if (!hasplace (o))
+        return 0;
+
+    const place_t *p = m->places.at + indexof (o);
+
+    return !p->n && m->locals.at[p->local].isvalue ? p->local : 0;
+}
+
+/* Return whether block A dominates B.  */
+static inline bool
+dominates (const mir_t *m, uint32_t a, uint32_t b)
+{
+    while (m->blocks.at[b].order > m->blocks.at[a].order)
+        b = m->blocks.at[b].idom;
+
+    return a == b;
+}
+
+/* Sets of numbers, as the bits of words.  */
+
+static inline bool
+has (const uint64_t *set, uint32_t i)
+{
+    return set[i / 64] >> i % 64 & 1;
+}
+
+static inline void
+put1 (uint64_t *set, uint32_t i)
+{
+    set[i / 64] |= UINT64_C (1) << i % 64;
+}
+
+static inline void
+cut (uint64_t *set, uint32_t i)
+{
+    set[i / 64] &= ~(UINT64_C (1) << i % 64);
+}
+
+/* Add the set FROM of W words to TO, and return whether something is new.  */
+static inline bool
+unite (uint64_t *to, const uint64_t *from, size_t w)
+{
+    uint64_t more = 0;
+
+    for (size_t i = 0; i < w; i++)
+    {
+        more |= from[i] & ~to[i];
+        to[i] |= from[i];
+    }
+
+    return more;
+}
+
 /* What a function may do.  */
 enum effect
 {

@@ -269,11 +269,8 @@ proveclose (void)
     if (!ischanged)
         return;
 
-    uint64_t *all = malloc ((size_t)answers.n * 16 + 16);
+    uint64_t *all = zeros (answers.n, 2 * sizeof *all);
     uint32_t n = 0;
-
-    if (!all)
-        return;
 
     for (uint32_t i = 0; i < answers.cap; i++)
         if (answers.keys[i])
@@ -283,7 +280,7 @@ proveclose (void)
         }
 
     cachesave ((lemkey_t){ 0, 0 }, "proof", all, (size_t)n * 8);
-    free (all);
+    done (all);
 }
 
 /* Return whether Z3 proves `a op b`, now or in an earlier run.  */
@@ -358,9 +355,7 @@ asked (uint32_t e, bool truth)
     if (x.shape != h_bin || x.op < o_eq || x.op > o_le)
         return false;
 
-    return truth          ? byz3 (x.op, x.a, x.b)
-           : x.op == o_lt ? byz3 (o_le, x.b, x.a)
-           : x.op == o_le ? byz3 (o_lt, x.b, x.a)
-           : x.op == o_eq ? byz3 (o_ne, x.a, x.b)
-                          : byz3 (o_eq, x.a, x.b);
+    struct fact f = told (&x, truth);
+
+    return byz3 (f.op, f.a, f.b);
 }
