@@ -1,8 +1,6 @@
 # Str
 
-On this page: a text that grows.
-
-A `&str` is a view of a text that exists. A `Str` owns its text on the heap, so it can grow.
+A text that grows, on the heap. It is in `alloc`.
 
 ```rust
 use alloc::Str;
@@ -13,55 +11,86 @@ fn grows() {
 
     s += " text";
     s.push('!');
-
     assert!(*s == *"a text!" && s.len() == 7);
 }
 ```
 
-`+=` adds a text, `push` one character. `*s` is the `str` in it, and every
-[function of texts](text.md) works on `s`.
+A `&str` is a view of a text that exists; a `Str` owns its text. `*s` is the `str` in it, and every
+[function of texts](text.md) works on a `Str`: `find`, `rfind`, `split`, `trim`, `lines`, `cut`,
+`rcut`, `parse` and more. A text is UTF-8, and positions are bytes.
 
-## fmt!
+## Making one
 
-`fmt!` makes a `Str` of its arguments.
+| Function                | What it makes                                   |
+| ----------------------- | ----------------------------------------------- |
+| `Str::new()`, `with(n)` | an empty one, with room for `n` bytes           |
+| `Str::from(text)`       | a copy of a text                                |
+| `Str::check(bytes)`     | the text of a `Vec<u8>`, or `None` if not UTF-8 |
+| `Str::lossy(bytes)`     | the same, with `U+FFFD` for wrong bytes         |
+| `Str::join(parts, sep)` | the parts with the text between them            |
+| `fmt!(a, b)`            | the arguments, written one behind the other     |
 
 ```rust
-use alloc::fmt;
+use alloc::{fmt, Str};
 
-#[test]
-fn formatted() {
-    let t = fmt!("n = ", 5, ", ", true);
-
-    assert!(*t == *"n = 5, true");
+fn main() {
+    println!(&*fmt!("n = ", 5, ", ", true));
+    println!(&*Str::join(&["a", "b", "c"], "/"));
 }
 ```
 
-`writeln!(&mut s, x)` adds to one.
+```text
+n = 5, true
+a/b/c
+```
 
-## Functions
+`write!(&mut s, x)` and `writeln!` add to one.
 
-| Function                 | What it does                          |
-| ------------------------ | ------------------------------------- |
-| `Str::new()`, `with(n)`  | an empty one, with room for `n` bytes |
-| `Str::from(text)`        | a copy of a text                      |
-| `Str::join(parts, ", ")` | the parts, with the text between them |
-| `push(c)`                | adds one character                    |
-| `trunc(n)`, `clear()`    | cuts off                              |
+## Changing
 
-`join` takes a generator, or a reference to a list of texts.
+| Function              | What it does                                |
+| --------------------- | ------------------------------------------- |
+| `s += text`           | adds a text                                 |
+| `push(c)`, `pop()`    | adds a character, or takes the last         |
+| `insert(at, text)`    | puts a text before the byte `at`            |
+| `remove(at)`          | takes the character that begins at `at`     |
+| `drain(from, to)`     | takes a part out, and returns it as a `Str` |
+| `trunc(n)`, `clear()` | cuts off                                    |
+
+## Copies
+
+| Function             | What it returns                          |
+| -------------------- | ---------------------------------------- |
+| `replace(old, new)`  | with `new` in place of each `old`        |
+| `repeat(n)`          | the text `n` times                       |
+| `upper()`, `lower()` | with the letters of ASCII large or small |
 
 ```rust
 use alloc::Str;
 
-#[test]
-fn joined() {
-    let s = Str::join(&["a", "b", "c"], "/");
+fn main() {
+    let mut s = Str::from("Hello wörld");
 
-    assert!(*s == *"a/b/c");
+    s.insert(5, ",");
+    println!(&*s.replace("l", "L"));
+    println!(&*s.upper());
+    println!(s.pop(), " ", &*s);
 }
 ```
 
-## Borrowing a Str
+```text
+HeLLo, wörLd
+HELLO, WöRLD
+Some(100) Hello, wörl
+```
+
+`upper` and `lower` only change `a` to `z`; other characters stay as they are. A character is a
+number, its code point, so `pop` gives `100` for `d`.
+
+## Costs and mistakes
+
+`push`, `pop` and `+=` cost the bytes that they add; `insert` and `remove` move what is behind. A
+position in the middle of a character ends the program: `find` and `boundary` give good ones.
 
 A function that only reads takes `&str`, which a `&Str` becomes by itself:
 
@@ -76,8 +105,8 @@ fn length(s: &str) -> usize {
 fn borrowed() {
     let name = Str::from("Ada");
 
-    assert!(length(&name) == 3);
+    same!(length(&name), 3);
 }
 ```
 
-Next: [Map, Set and Deque](maps.md).
+Next: [Maps and sets](maps.md).

@@ -1,9 +1,20 @@
 # Math
 
-On this page: sines, logarithms and powers.
+Sines, logarithms and powers of floats. They are in `std::math`.
 
-`std::math` has these functions for floats. Rounding, roots and constants such as `f64::PI` are
-in [`core`](num.md#floats), and need no `use`.
+```rust
+use std::math::{hypot, sin};
+
+#[test]
+fn functions() {
+    assert!(sin(f64::PI / 2.0) == 1.0);
+    assert!(hypot(3.0f32, 4.0) == 5.0);
+}
+```
+
+Rounding, roots and constants such as `f64::PI` are in [`core`](num.md#floats) and need no `use`.
+
+## Functions
 
 | Function                | Result                                              |
 | ----------------------- | --------------------------------------------------- |
@@ -19,16 +30,23 @@ in [`core`](num.md#floats), and need no `use`.
 | `hypot(a, b)`           | the longest side of a triangle with a right angle   |
 
 ```rust
-use std::math::{hypot, sin};
+use std::math::{atan2, pow};
 
-#[test]
-fn functions() {
-    assert!(sin(f64::PI / 2.0) == 1.0);
-    assert!(hypot(3.0f32, 4.0) == 5.0);
+fn main() {
+    println!(pow(2.0, 0.5));
+    println!(atan2(1.0, 1.0) * 180.0 / f64::PI);
 }
 ```
 
-They come from the library for C. An `f32` is computed as one, and all other types as an `f64`. The
-last digit can differ between systems.
+```text
+1.4142135623730951
+45
+```
 
-Next: [json](json.md).
+## Types and results
+
+An `f32` is computed as one, and all other types as an `f64`. The functions come from the library
+for C, so the last digit can differ between systems. A value that has no result gives NaN, such as
+`ln(-1.0)`; `ln(0.0)` is minus infinity.
+
+Next: [Floats](floats.md).

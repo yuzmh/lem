@@ -82,7 +82,7 @@ fn locks() {
 ```
 
 `enter` spins until the value was `false`. What is written before `leave` is seen by the next one to
-get past `enter`. A program that has `std` takes [`thread::Lock`](../cask/thread.md#lock) in place of
+get past `enter`. A program that has `std` takes [`sync::Lock`](../cask/sync.md#lock) in place of
 this: it holds the value, and who waits sleeps.
 
 ## cas in a loop

@@ -27,15 +27,30 @@
 
 ### The casks
 
+- The calls of the system are a cask of their own, [`os`](doc/cask/os.md), in place of
+  `std::sys`. It is the only cask that calls C. `std::Error` is `os::Error`, and `env::exit` is
+  `proc::exit`, `term::color` is `term::style`, and `Lock`, `Once` and `Channel` are in
+  [`std::sync`](doc/cask/sync.md).
 - `std` has files, folders, arguments, other programs, time, random numbers, the network, math and
   [threads](doc/cask/thread.md). A part that no program names is not read.
+- [`io::Stream`](doc/cask/io.md) is what files, connections and `Buffered` have in common, with
+  `line`, `rest`, `put` and `io::copy`.
+- `file::lines`, `file::append`, `link`, `symlink` and `set_readonly`; `path::parts` and
+  `with_ext`; `proc::pipeline` and `proc::id`; `Span`, `Timer`, `Date::add_days` and `format`;
+  `Rand::chance`, `normal` and `weighted`; `term::style` and the cursor; `RwLock`, `Barrier`,
+  `Channel::bounded` and `try_recv`.
+- `alloc` has [`Arc`](doc/cask/heap.md#arc), `Weak`, the ordered map [`Tree`](doc/cask/maps.md#tree),
+  [`Priority`](doc/cask/deque.md#priority) and `Bits`; `Vec` has `drain`, `splice`, `append`,
+  `resize` and `dedup_by`, `Str` changes and replaces, `Map`, `Set` and `Deque` have more, and
+  `str` has `rfind` and `rcut`.
 - `std` also works on Windows and, without other programs, on WASI. Paths are UTF-8 everywhere.
 - `File` keeps its own buffer, which reads and writes lines and small parts faster.
   `File::input()` is the standard input.
 - `std::file` has `copy`, `info` and `temp`. `std::dir` makes, walks and removes folders, and
   `std::path` takes paths apart. `file::folder` and `file::list` are `dir::make` and `dir::list`.
 - `std::env` has `set`, `vars` and `home`. `Command` has `dir`, `env`, `input` and `start`.
-- `std::thread` works on all systems, and has [`Lock`, `Once` and `Channel`](doc/cask/thread.md).
+- `std::thread` works on all systems, and [`std::sync`](doc/cask/sync.md) has `Lock`, `Once` and
+  `Channel`.
 - [`std::net`](doc/cask/net.md) works on all systems with sockets, and has `Udp`, time limits,
   `lookup` and the address of the other side.
 - `std::time` has [dates in UTC](doc/cask/time.md) with ISO 8601, and `std::term` the

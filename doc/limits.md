@@ -25,8 +25,8 @@ The [standard casks](cask/index.md) are small. There is nothing for:
 - formats other than JSON.
 
 Take these from C; see [Calling C](tour/ffi.md). Such code needs `#[unsafe(ffi)]`. `std` is for
-systems like Unix, Windows and WASI. [The system](cask/sys.md#systems)
-lists what is tested. There is no `extern "system"`, so on Windows on x86 with 32 bits,
+systems like Unix, Windows and WASI. [os](cask/os.md#systems) lists what
+is tested. There is no `extern "system"`, so on Windows on x86 with 32 bits,
 a program that uses files, folders, the environment or other programs does not link.
 
 ## The tools

@@ -1,10 +1,7 @@
-# Map, Set and Deque
+# Maps and sets
 
-On this page: tables with keys, sets, and queues.
-
-## Map
-
-A `Map<K, V>` is a hash table: it finds a value by a key.
+Find values by a key: `Map` and `Set` are hash tables, `Tree` is kept in order, and `Bits` is a set
+of small numbers. They are in `alloc`.
 
 ```rust
 use alloc::{Map, Str};
@@ -14,70 +11,165 @@ fn ages() {
     let mut ages = Map::<Str, u32>::new();
 
     ages.put(Str::from("ada"), 36);
-    *ages.or_put(Str::from("alan"), 40) += 1;
-
     same!(ages.get("ada"), Some(&36));
-    same!(ages.remove("alan"), Some(41));
-    assert!(ages.len() == 1 && !ages.has("alan"));
 }
 ```
 
-`put` sets a value. `or_put` puts one only if the key is missing, and gives a reference to the value
-either way. `get`, `has` and `remove` take a reference to the key, or to what it stands for: a
-`str` for a `Str`. A number needs its type written, as `get(&3u32)`.
+| Type         | Order of keys  | Keys need          | `get` costs     |
+| ------------ | -------------- | ------------------ | --------------- |
+| `Map<K, V>`  | none           | `Hash` and `Equal` | about 1 step    |
+| `Set<T>`     | none           | `Hash` and `Equal` | about 1 step    |
+| `Tree<K, V>` | from the small | `Order`            | log of the size |
+| `Bits`       | from the small | `usize` numbers    | 1 step          |
 
-| Task          | Functions                                |
-| ------------- | ---------------------------------------- |
-| makes one     | `new`, `with(n)`                         |
-| adds, changes | `put or_put get_mut reserve`             |
-| asks          | `get has len empty`                      |
-| removes       | `remove clear`                           |
-| goes through  | `iter keys values`, which are generators |
+Use a `Map` unless you need the order. A number needs its type written, as `get(&3u32)`.
 
-The keys need [`Hash` and `Equal`](../tour/derives.md). The order of a map is not the order in
-which the keys came.
+## Map
+
+| Function                             | What it does                                             |
+| ------------------------------------ | -------------------------------------------------------- |
+| `new()`, `with(n)`                   | an empty one, with room for `n`                          |
+| `from(g)`                            | of pairs that a generator gives; the last key wins       |
+| `put(k, v)`                          | sets, returns the old value                              |
+| `or_put(k, v)`                       | puts `v` only if `k` is missing; gives `&mut` either way |
+| `or_put_with(k, f)`                  | the same, `f()` makes the value only when needed         |
+| `get(&k)`, `get_mut(&k)`             | the value, or `None`                                     |
+| `has(&k)`                            | whether the key is there                                 |
+| `remove(&k)`                         | takes the value out                                      |
+| `keep(f)`                            | keeps the entries that `f(&k, &mut v)` is true for       |
+| `len()`, `empty()`                   | how many                                                 |
+| `clear()`                            | removes all                                              |
+| `reserve(n)`, `shrink()`             | makes room for `n` more, or gives room back              |
+| `iter()`, `iter_mut()`               | pairs, to read, or with `&mut V`                         |
+| `keys()`, `values()`, `values_mut()` | only one side                                            |
+
+`get`, `has` and `remove` take a reference to the key, or to what it stands for: a `str` for a
+`Str`.
+
+```rust
+use alloc::Map;
+
+fn main() {
+    let mut count = Map::<u32, u32>::new();
+
+    for x in &[3u32, 1, 3, 3] {
+        *count.or_put(*x, 0) += 1;
+    }
+
+    println!(count.get(&3u32));
+    count.keep(|_, n| *n > 1);
+    println!(count.len());
+}
+```
+
+```text
+Some(3)
+1
+```
+
+The order of a map is not the order in which the keys came, and it is not stable.
 
 ## Set
 
-A `Set<T>` holds each value once.
+| Function                             | What it does                                |
+| ------------------------------------ | ------------------------------------------- |
+| `new()`, `with(n)`, `from(g)`        | makes one                                   |
+| `add(x)`                             | adds, and says whether it was new           |
+| `has(&x)`, `remove(&x)`              | asks, or takes out                          |
+| `len()`, `empty()`, `clear()`        | how many; removes all                       |
+| `reserve(n)`, `iter()`               | makes room; gives the values                |
+| `union(&b)`, `inter(&b)`, `diff(&b)` | generators of both, of common, of only here |
+| `subset(&b)`                         | whether all of this is in `b`               |
 
 ```rust
 use alloc::Set;
 
 #[test]
 fn seen() {
-    let mut seen = Set::<u32>::new();
+    let a = Set::from(0..6u32);
+    let b = Set::from(4..8u32);
 
-    assert!(seen.add(3) && !seen.add(3));
-    assert!(seen.has(&3u32) && seen.len() == 1);
+    same!(a.union(&b).count(), 8);
+    same!(a.inter(&b).count(), 2);
+    same!(a.diff(&b).count(), 4);
+    assert!(!a.subset(&b));
 }
 ```
 
-`add` says whether the value was new. It has `new with from add has remove clear len empty reserve
-iter`.
+## Tree
 
-## Deque
+A `Tree<K, V>` is a map whose keys are kept in order, as a B-tree.
 
-A `Deque` is a queue that adds and takes at both ends. `q[i]` is the value `i` places behind the
-front.
+| Function                            | What it does                                 |
+| ----------------------------------- | -------------------------------------------- |
+| `new()`, `from(g)`                  | makes one                                    |
+| `put(k, v)`, `remove(&k)`           | as for a `Map`                               |
+| `get(&k)`, `get_mut(&k)`, `has(&k)` | as for a `Map`                               |
+| `first()`, `last()`                 | the entry with the smallest, or largest, key |
+| `iter()`, `keys()`, `values()`      | in the order of the keys                     |
+| `since(&k)`                         | `iter` from the first key not before `k`     |
+| `len()`, `empty()`, `clear()`       | how many; removes all                        |
 
 ```rust
-use alloc::Deque;
+use alloc::Tree;
 
-#[test]
-fn queue() {
-    let mut q = Deque::<u32>::new();
+fn main() {
+    let mut scores: Tree<u32, u32> = Tree::new();
 
-    q.push(2);
-    q.push_front(1);
-    q.push(3);
+    for x in &[30u32, 10, 20] {
+        scores.put(*x, *x * 2);
+    }
 
-    assert!(q.len() == 3 && q[0] == 1);
-    same!(q.pop_front(), Some(1));
-    same!(q.pop(), Some(3));
+    println!(scores);
+
+    for (key, _) in scores.since(&15u32) {
+        println!(key);
+    }
 }
 ```
 
-It also has `new with first last get get_mut iter clear reserve len empty`.
+```text
+{10: 20, 20: 40, 30: 60}
+20
+30
+```
 
-Next: [Box, Rc and allocators](heap.md).
+Keys need [`Order`](../tour/operators.md). A `Tree` is slower than a `Map` to find one key, about 3
+times for a few hundred, but much faster than a sorted `Vec` to insert into once there are more
+than a few hundred.
+
+## Bits
+
+A `Bits` is a set of numbers, one bit for each number up to the largest.
+
+| Function                      | What it does                           |
+| ----------------------------- | -------------------------------------- |
+| `new()`, `with(n)`            | empty, with room for numbers below `n` |
+| `add(n)`, `remove(n)`         | true if it changed                     |
+| `has(n)`                      | whether it is there                    |
+| `len()`, `empty()`, `clear()` | how many; removes all                  |
+| `iter()`                      | the numbers, from the smallest         |
+
+```rust
+use alloc::Bits;
+
+#[test]
+fn primes() {
+    let mut composite = Bits::with(100);
+
+    for i in 2..10 {
+        for k in 2..100 / i {
+            composite.add(i * k);
+        }
+    }
+
+    assert!(composite.has(9) && !composite.has(7));
+}
+```
+
+## Common mistakes
+
+- Using `Bits` for large sparse numbers: it takes a bit for each number below the largest.
+- Changing the keys of a map through `keys()`: they cannot be changed.
+
+Next: [Queues](deque.md).

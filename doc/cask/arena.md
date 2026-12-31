@@ -1,6 +1,21 @@
-# Arenas
+# Arenas and allocators
 
-On this page: many values that are made one by one and end together.
+Many values that end together, and where all memory of `alloc` comes from.
+
+```rust
+use alloc::Arena;
+
+#[test]
+fn copied() {
+    let all = Arena::new();
+    let part = all.copy(&[1, 2, 3]);
+    let name = all.text("Ada");
+
+    assert!(part.len() == 3 && name == "Ada");
+}
+```
+
+## Arena
 
 An `Arena` hands out memory by moving an address forward, and gives all of it back at once. It is
 the cheapest way to make many small values, and they can point to one another.
@@ -33,35 +48,82 @@ fn chain() {
 }
 ```
 
-`put(x)` stores a value and returns a `&mut` to it, which borrows the arena. So the arena lives as
-long as any of them.
+| Function          | What it does                            |
+| ----------------- | --------------------------------------- |
+| `Arena::new()`    | takes memory from the usual allocator   |
+| `Arena::with(&a)` | takes it from the allocator `a`         |
+| `put(x)`          | stores a value and returns `&mut` to it |
+| `copy(&s)`        | stores a copy of a slice                |
+| `text(s)`         | stores a text                           |
+| `reset()`         | begins again with the same memory       |
 
-## Other functions
+What comes out borrows the arena, so it lives as long as any of them, and `reset` is an error while
+something from it is still used. The values are **not dropped**: do not put a `Str` or a `Vec`
+into an arena. `Arena::with` needs `#[unsafe(mem)]`, since the compiler does not check that `a`
+lives as long.
 
-| Function   | What it does                      |
-| ---------- | --------------------------------- |
-| `put(x)`   | stores a value                    |
-| `copy(&a)` | stores a copy of a slice          |
-| `text(s)`  | stores a text                     |
-| `reset()`  | begins again with the same memory |
+## Your own allocator
+
+All memory of `alloc` comes from one `static` with `#[global]`. With a library for C it is `Libc`,
+which calls `malloc` through [`os`](os.md). A program can name its own, which replaces it
+everywhere.
 
 ```rust
-use alloc::Arena;
+use alloc::{vec, Alloc, Libc};
+
+struct Counting {
+    inner: Libc,
+    now: Atomic<usize>,
+}
+
+impl Alloc for Counting {
+    fn alloc(&self, size: usize, align: usize) -> *mut u8 {
+        self.now.add(size, SeqCst);
+        self.inner.alloc(size, align)
+    }
+
+    fn free(&self, at: *mut u8, size: usize, align: usize) {
+        self.now.sub(size, SeqCst);
+        self.inner.free(at, size, align);
+    }
+}
+
+#[global]
+static COUNTING: Counting = Counting { inner: Libc {}, now: Atomic::new(0) };
 
 #[test]
-fn copied() {
-    let all = Arena::new();
-    let part = all.copy(&[1, 2, 3]);
-    let name = all.text("Ada");
+fn counted() {
+    let v = vec!(1u32, 2, 3);
 
-    assert!(part.len() == 3 && name == "Ada");
+    same!(COUNTING.now.load(SeqCst), 12);
 }
 ```
 
-`reset` is an error while something from the arena is still used. The values are **not dropped**, so
-do not put a `Str` or `Vec` into an arena.
+- `alloc(size, align)` returns null if there is no memory. `size` is never 0, and `align` is a power
+  of two.
+- `free(at, size, align)` gets the size and alignment from before, so it need not store them.
+- `resize(at, old, new, align)` by default takes a new area and copies.
+- Only the program chooses. A library with its own `#[global]` is an error.
 
-`Arena::with(&a)` takes its memory from the allocator `a`. The compiler does not follow that, so it
-needs `#[unsafe(mem)]`: `a` has to live as long as the arena.
+## Heap: without a library for C
 
-Next: [Your own core](owncore.md).
+In WebAssembly and on microcontrollers, memory comes from a `Heap`, a static region of the program:
+1 MiB in WebAssembly, 1 KiB with addresses of 16 bits, 64 KiB elsewhere. A program that wants
+another size names one:
+
+```lem
+#[global]
+static MEMORY: Heap<4096> = Heap::new();
+```
+
+| Function      | What it does                     |
+| ------------- | -------------------------------- |
+| `Heap::new()` | a region of the size of its type |
+| `left()`      | how much was never handed out    |
+
+A `Heap` hands out blocks whose size is a power of two, from 16 bytes on, and keeps a list of free
+ones for each size. It aligns to at most 4096. Free blocks are not joined, so ever larger requests
+need room to spare. On a Cortex-M0, AVR and MSP430, which have no compare and swap, do not
+allocate in an interrupt.
+
+Next: [os](os.md).

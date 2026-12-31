@@ -1,11 +1,29 @@
-# Box, Rc and allocators
+# Box, Rc and Arc
 
-On this page: one value on the heap, shared ownership, and where memory comes from.
+One value on the heap: owned by one, shared in one thread, or shared between threads. They are in
+`alloc`.
+
+```rust
+use alloc::{Box, Rc};
+
+#[test]
+fn owned() {
+    let a = Box::new(5u32);
+    let b = Rc::new(6u32);
+
+    same!(*a + *b, 11);
+}
+```
+
+| Type     | Owners                | Change it           |
+| -------- | --------------------- | ------------------- |
+| `Box<T>` | one                   | always              |
+| `Rc<T>`  | many, one thread      | only with one owner |
+| `Arc<T>` | many, several threads | only with one owner |
 
 ## Box
 
-A `Box<T>` owns one value on the heap. A type can contain itself only behind a pointer such as this,
-since it would have no end of size.
+A type can contain itself only behind a pointer such as this, since it would have no end of size.
 
 ```rust
 use alloc::Box;
@@ -32,15 +50,29 @@ fn trees() {
 }
 ```
 
-`*b` is the value and `b.into()` takes it out. A box stands for its value, so fields and methods
-are there. `b.leak()` gives the address and no longer ends the value, and `Box::own(at)`, which
-needs `#[unsafe(mem)]`, makes a box of it again. `Box<dyn Trait>` is on the page of
-[objects](../tour/objects.md).
+| Function       | What it does                                      |
+| -------------- | ------------------------------------------------- |
+| `Box::new(x)`  | moves `x` to the heap                             |
+| `*b`, `b.f`    | the value; a box stands for it                    |
+| `b.into()`     | takes the value out                               |
+| `b.leak()`     | the address, which no longer ends the value       |
+| `Box::own(at)` | a box of an address again; needs `#[unsafe(mem)]` |
+
+`Box<dyn Trait>` is on the page of [objects](../tour/objects.md).
 
 ## Rc
 
-An `Rc<T>` lets several owners share one value. `clone()` makes another owner, and the value ends
-with the last one. Nobody can change it while there are others.
+`clone()` makes another owner, and the value ends with the last one. Nobody can change it while
+there are others.
+
+| Function     | What it does                                    |
+| ------------ | ----------------------------------------------- |
+| `Rc::new(x)` | the first owner                                 |
+| `clone()`    | one more                                        |
+| `owners()`   | how many there are                              |
+| `same(&b)`   | whether both own one value, not only equal ones |
+| `get_mut()`  | `&mut` if it has no other owner and no `Weak`   |
+| `weak()`     | a `Weak` to it                                  |
 
 ```rust
 use alloc::Rc;
@@ -55,64 +87,78 @@ fn shared() {
 }
 ```
 
-Two values that own each other in a circle never end. Use an [arena](arena.md) for such a graph.
-An `Rc` belongs to one thread.
+## Weak
 
-## Your own allocator
+Two values that own each other in a circle never end. A `Weak` refers to a value without owning it,
+such as from a child to its parent.
 
-All memory of `alloc` comes from one `static` with `#[global]`. With a library for C, it is `Libc`,
-which calls `malloc`. A program can name its own, which replaces it everywhere.
+| Function      | What it does                                  |
+| ------------- | --------------------------------------------- |
+| `rc.weak()`   | a `Weak` to the value of an `Rc`              |
+| `Weak::new()` | one that refers to nothing                    |
+| `get()`       | an `Rc` of it, or `None` if the value is gone |
+| `clone()`     | another one                                   |
 
 ```rust
-use alloc::{vec, Alloc, Libc};
+use alloc::{Rc, Weak};
 
-struct Counting {
-    inner: Libc,
-    now: Atomic<usize>,
+struct Node {
+    name: u32,
+    parent: Weak<Node>,
 }
-
-impl Alloc for Counting {
-    fn alloc(&self, size: usize, align: usize) -> *mut u8 {
-        self.now.add(size, SeqCst);
-        self.inner.alloc(size, align)
-    }
-
-    fn free(&self, at: *mut u8, size: usize, align: usize) {
-        self.now.sub(size, SeqCst);
-        self.inner.free(at, size, align);
-    }
-}
-
-#[global]
-static COUNTING: Counting = Counting { inner: Libc {}, now: Atomic::new(0) };
 
 #[test]
-fn counted() {
-    let v = vec!(1u32, 2, 3);
+fn up() {
+    let top = Rc::new(Node { name: 1, parent: Weak::new() });
+    let child = Rc::new(Node { name: 2, parent: top.weak() });
 
-    same!(COUNTING.now.load(SeqCst), 12);
+    same!(child.parent.get().map(|p| p.name), Some(1));
+    same!(child.name, 2);
 }
 ```
 
-- `alloc` returns null if there is no memory. `size` is never 0, and `align` is a power of two.
-- `free` gets the size and alignment from before, so an allocator need not store them.
-- The trait also has `resize`, which by default takes a new area and copies.
-- Only the program chooses. A library with its own `#[global]` is an error.
+For a graph with many links, an [arena](arena.md) is often simpler.
 
-## Without a library for C
+## Arc
 
-In WebAssembly and on microcontrollers, memory comes from a `Heap`, a static region of the program:
-1 MiB in WebAssembly, 1 KiB with addresses of 16 bits, 64 KiB elsewhere. A program that wants
-another size names one:
+An `Arc` is an `Rc` for threads: its counts are atomic, and it has the trait
+[`Send`](../tour/atomics.md#threads). Threads that only live as long as a call of
+[`both` or `each`](thread.md) can borrow instead, which costs nothing.
 
-```lem
-#[global]
-static MEMORY: Heap<4096> = Heap::new();
+| Function      | What it does                    |
+| ------------- | ------------------------------- |
+| `Arc::new(x)` | the first owner                 |
+| `clone()`     | one more                        |
+| `owners()`    | how many there are              |
+| `same(&b)`    | whether both own one value      |
+| `get_mut()`   | `&mut` if it has no other owner |
+
+```rust
+use alloc::Arc;
+use std::thread;
+
+#[test]
+fn across_threads() {
+    let all = Arc::new([1u32, 2, 3]);
+    let (a, b) = thread::both(
+        || {
+            let mine = all.clone();
+
+            mine[0] + mine[1]
+        },
+        || all[2],
+    );
+
+    same!(a + b, 6);
+}
 ```
 
-A `Heap` hands out blocks whose size is a power of two, from 16 bytes on, and keeps a list of free
-ones for each size. It aligns to at most 4096. Free blocks are not joined, so ever larger requests
-need room to spare. `left()` says how much was never handed out. On a Cortex-M0, AVR and MSP430,
-which have no compare and swap, do not allocate in an interrupt.
+To change a value that several threads share, put a [`Lock`](sync.md#lock) in the `Arc`. A value
+that is not safe to share, such as an `Rc`, makes the `Arc` one that threads cannot have.
 
-Next: [Arenas](arena.md).
+## Costs
+
+An `Rc` is one allocation with two counts in front of the value; an `Arc` one with one atomic
+count. `clone` adds 1, so it does not copy the value.
+
+Next: [Arenas and allocators](arena.md).

@@ -1,68 +1,81 @@
 # Vec
 
-On this page: a list that grows.
-
-`alloc` is used by naming it: `use alloc::{vec, Vec};`. `Vec<T>` is a list on the heap that gives
-its memory back when it ends. If there is no memory left, the program ends.
-
-## Making and adding
-
-`vec!(a, b)` makes one with these values, `Vec::<T>::new()` an empty one.
-
-```rust
-use alloc::{vec, Vec};
-
-#[test]
-fn made() {
-    let mut v = vec!(3u32, 1, 2);
-    let mut empty = Vec::<u8>::new();
-
-    v.push(4);
-    v.extend(&[5, 6]);
-    empty.push(1);
-
-    assert!(*v == [3, 1, 2, 4, 5, 6] && empty.len() == 1);
-}
-```
-
-`*v` is the slice in the list. Since a `Vec` stands for its slice, `v.len()`, `v[0]`, `v.sort()` and
-everything on the page of [slices](slices.md) work.
-
-## Removing
+A list that grows, on the heap. It is in `alloc`.
 
 ```rust
 use alloc::vec;
 
 #[test]
-fn removed() {
-    let mut v = vec!(10, 20, 30, 40);
+fn grows() {
+    let mut v = vec!(3, 1, 2);
 
-    same!(v.pop(), Some(40));
-    same!(v.remove(0), 10);
-    assert!(*v == [20, 30]);
-
-    v.keep(|x| *x > 25);
-    assert!(*v == [30]);
+    v.push(4);
+    v.sort();
+    assert!(*v == [1, 2, 3, 4]);
 }
 ```
 
-`remove(i)` keeps the order. `take(i)` moves the last element into the hole, which is faster.
+A `Vec<T>` gives its memory back when it ends. If there is no memory left, the program ends. It
+stands for its slice, `*v`, so `len`, `v[i]`, `sort`, `iter`, `first`, `last` and everything else on
+the page of [slices](slices.md) work on it.
 
-## All functions
+## Making one
 
-| Task       | Functions                                                             |
-| ---------- | --------------------------------------------------------------------- |
-| makes one  | `Vec::<T>::new()`, `with(n)`, `of([a, b])`, `repeat(x, n)`, `from(g)` |
-| adds       | `push insert extend`                                                  |
-| removes    | `pop remove take trunc clear keep dedup`                              |
-| gives away | `each()`, a generator of the elements                                 |
-| memory     | `cap reserve shrink`                                                  |
+| Function            | What it makes                           |
+| ------------------- | --------------------------------------- |
+| `vec!(a, b)`        | a list of these values                  |
+| `Vec::new()`        | an empty one, which needs no memory yet |
+| `Vec::with(n)`      | an empty one with room for `n`          |
+| `Vec::of([a, b])`   | the values of an array                  |
+| `Vec::repeat(x, n)` | `n` copies of `x`                       |
+| `Vec::from(g)`      | what a generator gives                  |
 
-`with(n)` makes room for `n` elements, so that it does not grow again and again.
+`with(n)` makes room once, so that pushing does not grow it again and again.
+
+## Adding and removing
+
+| Function                 | What it does                                              |
+| ------------------------ | --------------------------------------------------------- |
+| `push(x)`                | adds at the end                                           |
+| `insert(i, x)`           | puts before index `i`; the rest moves                     |
+| `extend(&s)`             | adds clones of a slice                                    |
+| `append(&mut other)`     | moves all of another one, which is empty after            |
+| `resize(n, x)`           | makes it `n` long, with copies of `x`                     |
+| `pop()`                  | takes the last, or `None`                                 |
+| `remove(i)`              | takes index `i`; the rest moves                           |
+| `take(i)`                | takes `i` and puts the last in its place, which is faster |
+| `trunc(n)`, `clear()`    | drops the end, or all                                     |
+| `keep(f)`                | keeps what `f` is true for                                |
+| `dedup()`, `dedup_by(f)` | removes values equal to the one before                    |
+| `drain(from, to)`        | takes a range out, and returns it                         |
+| `splice(from, to, &s)`   | puts clones of `s` in place of a range, returns the old   |
+
+An index outside the list ends the program.
+
+```rust
+use alloc::vec;
+
+fn main() {
+    let mut v = vec!(10, 20, 30, 40, 50);
+    let part = v.drain(1, 3);
+
+    println!(&*v, " ", &*part);
+
+    let old = v.splice(0, 1, &[1, 2]);
+
+    println!(&*v, " ", &*old);
+}
+```
+
+```text
+[10, 40, 50] [20, 30]
+[1, 2, 40, 50] [10]
+```
 
 ## Going through
 
-`for x in &v` reads the elements, `for x in &mut v` changes them, and `v.each()` takes them out.
+`for x in &v` reads the elements, `for x in &mut v` changes them, and `v.each()` takes them out
+with an `Each` generator:
 
 ```rust
 use alloc::vec;
@@ -81,13 +94,27 @@ fn looped() {
         sum += x;
     }
 
-    assert!(sum == 60);
+    same!(sum, 60);
 }
 ```
 
-`for x in v` on the list itself is an error.
+`for x in v` on the list itself is an error. A list of references is fine; it borrows what it holds,
+see [stored references](../tour/returns.md#references-that-a-function-stores).
 
-A list of references is fine; it borrows what it holds, see
-[stored references](../tour/returns.md#references-that-a-function-stores).
+## Memory
+
+| Function     | What it does                     |
+| ------------ | -------------------------------- |
+| `cap()`      | how many fit before it grows     |
+| `reserve(n)` | makes room for `n` more          |
+| `shrink()`   | gives back room that is not used |
+
+It grows by doubling, so `n` pushes cost `n` work in all. `insert`, `remove`, `drain` and `splice`
+move what comes behind.
+
+## Common mistakes
+
+- `v[i]` in a loop where `for x in &v` says the same without a check.
+- Keeping `&v[0]` while pushing: the compiler refuses, since the list can move.
 
 Next: [Str](str.md).

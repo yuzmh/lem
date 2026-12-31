@@ -1,18 +1,26 @@
 # The network
 
-On this page: connections with `Tcp`, datagrams with `Udp`, and the addresses of names. They are in
-`std::net`.
+Connections with `Tcp`, datagrams with `Udp`, and the addresses of names. They are in `std::net`.
 
 A place is a text, `name:port`, such as `example.org:80` or `[::1]:80`.
 
+```rust
+use std::net;
+
+#[test]
+fn this_computer() {
+    assert!(net::lookup("localhost").ok());
+}
+```
+
 ## A client
 
-`Tcp` is a connection that loses nothing. `read` waits, and returns how many bytes came; 0 means
-that the other end is done.
+`Tcp` is a connection that loses nothing. It is a [stream](io.md#streams): `read` waits, and returns
+how many bytes came, where 0 means that the other end is done, and `put` sends all.
 
 ```rust
 use alloc::Str;
-use std::{net::Tcp, sys::Error};
+use std::{io::Stream, net::Tcp, Error};
 
 fn first(place: &str) -> Result<Str, Error> {
     let mut to = Tcp::new(place)?;
@@ -31,23 +39,15 @@ fn needs_a_port() {
 }
 ```
 
-This does not encrypt anything. For `https`, call a library of C.
-
-| Function          | What it does                                           |
-| ----------------- | ------------------------------------------------------ |
-| `Tcp::new(place)` | connects                                               |
-| `read(&mut b)`    | how many bytes came                                    |
-| `put(bytes)`      | sends all of them                                      |
-| `done()`          | tells the other end that no more comes                 |
-| `peer()`          | the address of the other end, such as `127.0.0.1:5000` |
-| `limit(nanos)`    | how long `read` and `put` wait at most                 |
+This does not encrypt anything. For `https`, call a library of C. For lines, wrap the connection in
+[`Buffered`](io.md#buffered).
 
 ## A server
 
 A `Listener` waits for clients. This one sends back what it gets, to one client after another:
 
 ```rust
-use std::{net::Listener, sys::Error};
+use std::{io::Stream, net::Listener, Error};
 
 fn serve(place: &str) -> Result<(), Error> {
     let server = Listener::new(place)?;
@@ -75,7 +75,27 @@ fn needs_a_port() {
 ```
 
 `127.0.0.1:7000` is only for programs on this computer. `:7000` listens on all networks, so others
-can reach it. Port 0 takes a free one, and `server.port()` tells which.
+can reach it. Port 0 takes a free one, and `port()` tells which. To serve several clients at once,
+give each to a [thread](thread.md).
+
+## Functions
+
+| Function               | What it does                                           |
+| ---------------------- | ------------------------------------------------------ |
+| `Tcp::new(place)`      | connects to the first address that answers             |
+| `done()`               | tells the other end that no more comes                 |
+| `peer()`               | the address of the other end, such as `127.0.0.1:5000` |
+| `limit(nanos)`         | how long `read` and `put` wait at most; 0 is for ever  |
+| `Listener::new(place)` | listens                                                |
+| `port()`               | the port that it has                                   |
+| `accept()`             | waits for a client, and returns its `Tcp`              |
+| `Udp::new(place)`      | a socket for datagrams                                 |
+| `send(bytes, place)`   | sends one datagram                                     |
+| `recv(&mut b)`         | waits for one; how many bytes, and from where          |
+| `net::lookup(name)`    | the addresses of a name, as texts                      |
+| `net::late(error)`     | whether it failed because of `limit`                   |
+
+All that reach the network return a `Result` with an [`Error`](os.md#errors).
 
 ## A time limit
 
@@ -83,7 +103,7 @@ Without a limit, `read` waits as long as it takes. With `limit`, it fails after 
 nanoseconds, and `net::late(error)` is true of its error:
 
 ```rust
-use std::{net::{self, Listener, Tcp}, time};
+use std::{io::Stream, net::{self, Listener, Tcp}, time};
 
 #[test]
 fn gives_up() {
@@ -126,19 +146,6 @@ fn answered() {
 ```
 
 What has no room in the array of `recv` is lost. `limit` works as for `Tcp`.
-
-## Names
-
-`net::lookup(name)` gives the addresses of a name, as texts:
-
-```rust
-use std::net;
-
-#[test]
-fn this_computer() {
-    assert!(net::lookup("localhost").ok());
-}
-```
 
 ## Systems
 

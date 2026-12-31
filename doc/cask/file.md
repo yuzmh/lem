@@ -1,94 +1,108 @@
-# Files and folders
+# Files
 
-On this page: files, what is known of them, folders and paths.
-
-These are the modules `file`, `dir` and `path` of [`std`](std.md). What can fail returns a `Result`
-with an [`Error`](sys.md#errors) of the system, so [`?`](../tour/errors.md) works with all of it.
-They work on systems like Unix, on Windows and in WebAssembly with WASI. Paths are UTF-8 on all of
-them.
-
-## Files
-
-Functions of `std::file` work on a whole file:
-
-| Function             | Result or effect                                         |
-| -------------------- | -------------------------------------------------------- |
-| `text(path)`         | the text, which has to be UTF-8                          |
-| `read(path)`         | the bytes, as a `Vec<u8>`                                |
-| `write(path, bytes)` | makes the file, in place of one that was there           |
-| `copy(from, to)`     | a second file with the same content and permissions      |
-| `rename(from, to)`   | gives it another name, in place of a file with that name |
-| `remove(path)`       | removes a file, a link or an empty folder                |
-| `exists(path)`       | whether there is a file or a folder with the name        |
-| `info(path)`         | [what is known of it](#what-is-known-of-a-file)          |
-| `temp()`             | a new empty file, [removed at its end](#temporary-files) |
+Read and write files, ask what is known of them, and remove them. They are in `std::file`.
 
 ```rust
-use std::{dir, file, path, sys::Error};
+use std::{dir, file, path};
 
-fn main() -> Result<(), Error> {
+fn main() -> Result<(), std::Error> {
     let folder = dir::temp()?;
     let hello = path::join(&folder, "hello.txt");
 
     file::write(&hello, "Hello\n".bytes())?;
     print!(&*file::text(&hello)?);
-    file::remove(&hello)
+    Ok(())
 }
 ```
 
-## File
+```text
+Hello
+```
 
-A `File` goes through one step by step. It keeps 16 KiB to read ahead or before it writes, and
-closes itself when it ends.
+What can fail returns a `Result` with an [`Error`](os.md#errors) of the system, so
+[`?`](../tour/errors.md) works with all of it. Paths are UTF-8, also on Windows.
 
-| Function                                   | Result or effect                                |
-| ------------------------------------------ | ----------------------------------------------- |
-| `File::open(path)`                         | reads a file                                    |
-| `File::create(path)`, `File::append(path)` | writes a new one, or behind what is there       |
-| `File::input()`                            | the standard input                              |
-| `line()`                                   | the next line, or `None` at the end             |
-| `read(&mut bytes)`                         | how many bytes it read; fewer are the last ones |
-| `rest()`                                   | all bytes that are left                         |
-| `put(bytes)`                               | writes them                                     |
-| `flush()`                                  | sends what is kept, and tells if all went well  |
-| `size()`, `seek(at)`                       | the size, and a jump to a byte                  |
+## Whole files
 
-What a `File` still keeps is written when it ends. [`env::exit`](sys.md) drops nothing, so call
-`flush` before it. Since `File::input()` reads ahead, keep one for as long as you read the input.
+| Function              | What it does                               | Fails when                  |
+| --------------------- | ------------------------------------------ | --------------------------- |
+| `read(path)`          | the bytes, as a `Vec<u8>`                  | there is no file            |
+| `text(path)`          | the text                                   | it is not UTF-8 (`INVALID`) |
+| `lines(path)`         | the lines, one `Result<Str, Error>` each   | gives the error and ends    |
+| `write(path, bytes)`  | makes the file, in place of one            | the folder is missing       |
+| `append(path, bytes)` | adds behind what is there, or makes it     | the folder is missing       |
+| `copy(from, to)`      | a second file with content and permissions | `from` is missing           |
+| `rename(from, to)`    | another name, in place of a file with it   | they are on different disks |
+| `remove(path)`        | removes a file, a link or an empty folder  | a folder that is not empty  |
+| `exists(path)`        | whether there is something with the name   | never; returns `false`      |
 
-This program numbers the lines that it gets:
+`lines` reads the file as you go, so a large one needs little memory:
 
 ```rust
-use std::{file::File, sys::Error};
+use std::{dir, file, path};
 
-fn main() -> Result<(), Error> {
-    let mut input = File::input();
-    let mut n = 1;
+fn main() -> Result<(), std::Error> {
+    let folder = dir::temp()?;
+    let list = path::join(&folder, "list");
 
-    while let Some(line) = input.line()? {
-        println!(n, ": ", line);
-        n += 1;
+    file::write(&list, "one\n".bytes())?;
+    file::append(&list, "two\n".bytes())?;
+
+    for line in file::lines(&list) {
+        println!("got ", &*line?);
     }
 
     Ok(())
 }
 ```
 
-A `File` is also a [`Write`](text.md#writing), so `write!(&mut file, "n = ", n)` works. `write!`
-returns nothing, so call `flush` at the end to hear of a full disk.
+```text
+got one
+got two
+```
+
+## Links and permissions
+
+| Function                  | What it does                        |
+| ------------------------- | ----------------------------------- |
+| `link(from, to)`          | a second name for the same file     |
+| `symlink(target, path)`   | a link at `path` that says `target` |
+| `set_readonly(path, yes)` | forbids writing, or allows it again |
+
+A `link` is another name, so a change through one shows through the other, and the file stays until
+both are removed. `symlink` keeps the text of `target`: a relative one is read from the folder of
+the link. On Windows, making a symlink needs the developer mode or the rights of an administrator.
+
+```rust
+use std::{dir, file, path};
+
+#[test]
+fn second_names() {
+    let folder = dir::temp().get();
+    let (a, b) = (path::join(&folder, "a"), path::join(&folder, "b"));
+
+    file::write(&a, "x".bytes()).get();
+    file::link(&a, &b).get();
+    file::write(&a, "xy".bytes()).get();
+    same!(&*file::text(&b).get(), "xy");
+
+    file::set_readonly(&a, true).get();
+    assert!(!file::info(&a).get().writable);
+    file::set_readonly(&a, false).get();
+}
+```
 
 ## What is known of a file
 
-`file::info(path)` returns an `Info`:
+`info(path)` returns an `Info`. A link is told of itself, not of what it leads to.
 
-| Field                  | What it is                                        |
-| ---------------------- | ------------------------------------------------- |
-| `size`                 | the bytes                                         |
-| `modified`, `accessed` | nanoseconds since 1970, as [`time::unix`](sys.md) |
-| `kind`                 | `Kind::File`, `Folder`, `Link` or `Other`         |
-| `writable`             | whether it can be written                         |
-
-A link is told of itself, not of what it leads to.
+| Field                  | What it is                                   |
+| ---------------------- | -------------------------------------------- |
+| `size`                 | the bytes                                    |
+| `modified`, `accessed` | nanoseconds since 1970, as [`time`](time.md) |
+| `kind`                 | `Kind::File`, `Folder`, `Link` or `Other`    |
+| `writable`             | whether it can be written                    |
+| `mode`, `dev`, `ino`   | permissions and numbers of the system        |
 
 ```rust
 use std::file;
@@ -105,77 +119,68 @@ fn known() {
 }
 ```
 
-## Temporary files
+## File
 
-`file::temp()` makes an empty file, and `dir::temp()` an empty folder, with a name that nobody has,
-in the folder of the system for such files. Only their owner can read them. Both are removed when
-they are dropped, the folder with all in it. They stand for their path, a `&str`.
+A `File` goes through a file step by step. It is a [`Buffered`](io.md#buffered) stream over a
+`Handle`, the number that the system has for the file. It keeps 16 KiB, and closes itself when it
+ends.
 
-## Folders
+| Function                                       | What it does                         |
+| ---------------------------------------------- | ------------------------------------ |
+| `File::open(path)`                             | reads a file                         |
+| `File::create(path)`                           | writes an empty one                  |
+| `File::append(path)`                           | writes behind what is there          |
+| `File::input()`                                | what is typed or piped in            |
+| `seek(at)`                                     | jumps to a byte                      |
+| `size()`                                       | the bytes of the file                |
+| `line`, `read`, `fill`, `rest`, `put`, `flush` | as for every [stream](io.md#streams) |
 
-| Function of `std::dir` | Result or effect                                    |
-| ---------------------- | --------------------------------------------------- |
-| `make(path)`           | makes a folder, and all above it that are not there |
-| `remove(path)`         | removes it with all in it; links are not followed   |
-| `list(path)`           | the names in a folder, in order                     |
-| `walk(path)`           | all in it, also in the folders in it                |
-| `temp()`               | a new folder, removed at its end                    |
-| `here()`, `go(path)`   | the current folder, and another one for all to come |
-
-`walk` is a [generator](../tour/iter.md). It gives an `Entry` with its `path` and its `kind` for
-each, a folder before what is in it, and an error for what cannot be read.
+`write!(&mut file, "n = ", n)` works too. `write!` returns nothing, so call `flush` at the end to
+hear of a full disk.
 
 ```rust
-use std::{dir, file, path, sys::Error};
+use std::{dir, file::File, path};
 
-#[test]
-fn folders() {
-    let top = dir::temp().get();
+fn main() -> Result<(), std::Error> {
+    let folder = dir::temp()?;
+    let log = path::join(&folder, "log");
+    let mut to = File::create(&log)?;
 
-    dir::make(&path::join(&top, "a/b")).get();
-    file::write(&path::join(&top, "a/c"), "".bytes()).get();
-
-    let mut n = 0;
-
-    for entry in dir::walk(&top) {
-        assert!(entry.ok());
-        n += 1;
+    for n in 1..4 {
+        writeln!(&mut *to, "entry ", n);
     }
 
-    assert!(n == 3 && dir::list(&top).get().len() == 1);
-    dir::remove(&path::join(&top, "a")).get();
+    to.flush()?;
+
+    let mut from = File::open(&log)?;
+
+    from.seek(8)?;
+    println!(&*alloc::Str::lossy(&from.rest()?).trim());
+    Ok(())
 }
 ```
 
-`dir::remove` expects that no other program changes the folder while it works.
-
-## Paths
-
-Functions of `std::path` only look at the text, except `full`. Names are parted by `/`, and on
-Windows also by `\`, with drives such as `C:` and shares such as `\\server\share`.
-
-| Function        | For `a/b.tar.gz` | What it gives                           |
-| --------------- | ---------------- | --------------------------------------- |
-| `name(p)`       | `b.tar.gz`       | the last name                           |
-| `stem(p)`       | `b.tar`          | the name without its ending             |
-| `ext(p)`        | `gz`             | what is behind the last `.` of the name |
-| `parent(p)`     | `a`              | the path without its last name          |
-| `join(p, more)` |                  | `more` in the folder `p`                |
-| `full(p)`       |                  | from the root, without `.` and `..`     |
-
-```rust
-use std::path;
-
-#[test]
-fn parts() {
-    same!(path::name("a/b.tar.gz"), "b.tar.gz");
-    same!(path::ext("a/b.tar.gz"), "gz");
-    same!(path::parent("a/b.tar.gz"), "a");
-    assert!(path::full("x/../y").get().ends("y"));
-}
+```text
+entry 2
+entry 3
 ```
 
-`join` returns `more` itself if it starts at a root. `full` reads `..` as text, so a link in front
-of it is not followed.
+## Temporary files
 
-Next: [Programs and the system](sys.md).
+`file::temp()` makes an empty file with a name that nobody has, in the folder of the system for
+such files. Only its owner can read it. It is removed when the value ends, and stands for its path,
+a `&str`.
+
+## Costs
+
+A read or write of a whole file is a few calls of the system. A `File` costs one call for each 16
+KiB; `read` and `put` of parts that large go straight to the system. A program that only reads does
+not carry the code to write.
+
+## Common mistakes
+
+- `File::create` empties the file at once; use `append` to keep what it has.
+- A `File` that is still alive holds what was not sent. Drop it, or call `flush`, before another
+  program or `file::text` reads the file.
+
+Next: [Folders](dir.md).
