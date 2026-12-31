@@ -47,9 +47,9 @@ enter (void)
 }
 
 void
-leavescopes (uint32_t depth, uint32_t pos)
+leaveowned (uint32_t first, uint32_t pos)
 {
-    for (uint32_t i = g->owned.n; i-- > g->scopes.at[depth];)
+    for (uint32_t i = g->owned.n; i-- > first;)
     {
         uint32_t l = g->owned.at[i];
         const local_t *x = M->locals.at + l;
@@ -62,6 +62,12 @@ leavescopes (uint32_t depth, uint32_t pos)
         if (isborrowed)
             put (s_dead, pos)->place = placeof (l);
     }
+}
+
+void
+leavescopes (uint32_t depth, uint32_t pos)
+{
+    leaveowned (g->scopes.at[depth], pos);
 }
 
 void

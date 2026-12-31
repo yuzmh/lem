@@ -1,7 +1,7 @@
 // What the program got when it began, and the variables of its environment.
 
 use alloc::{Str, Vec};
-use sys::{host, Error};
+use sys::{host::env as host, Error};
 
 extern "C" {
     #[name("exit")]

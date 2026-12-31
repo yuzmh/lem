@@ -2,7 +2,7 @@
 // here asks what there is, except `full`, which needs the current folder.
 
 use alloc::{Str, Vec};
-use sys::{host, Error};
+use sys::{host::file as host, Error};
 
 pub fn issep(c: u8) -> bool {
     host::issep(c)

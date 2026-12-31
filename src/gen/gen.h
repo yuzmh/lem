@@ -554,6 +554,9 @@ void jump (uint32_t to);
    have.  */
 void enter (void);
 void leavescopes (uint32_t depth, uint32_t pos);
+
+/* Drop the locals that end with a scope, from the one at FIRST on.  */
+void leaveowned (uint32_t first, uint32_t pos);
 void quit (uint32_t pos);
 
 /* Make NAME stand for LOCAL.  */

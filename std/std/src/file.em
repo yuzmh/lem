@@ -2,7 +2,7 @@
 
 use alloc::{Str, Vec};
 use core::{fmt::Write, ptr, utf8};
-use sys::{host, Error, How};
+use sys::{host::file as host, Error, How};
 
 pub use sys::{Info, Kind};
 
@@ -210,17 +210,8 @@ impl File {
         self.at = 0;
         self.end = 0;
 
-        let mut part = [0u8; 65536];
-
-        loop {
-            let n = host::read(self.file, &mut part)?;
-
-            if n == 0 {
-                return Ok(all);
-            }
-
-            all.extend(&part[..n]);
-        }
+        drain(self.file, &mut all)?;
+        Ok(all)
     }
 
     // The next line without its end, or `None` behind the last one.
@@ -293,19 +284,13 @@ impl File {
 
     // Gives `bytes` to the system, and remembers if it fails.
     fn all(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        let mut at = 0usize;
+        let result = give(self.file, bytes);
 
-        while at < bytes.len() {
-            match host::write(self.file, &bytes[at..]) {
-                Ok(n) => at += n,
-                Err(why) => {
-                    self.wrong = Some(why);
-                    return Err(why);
-                }
-            }
+        if let Err(why) = result {
+            self.wrong = Some(why);
         }
 
-        Ok(())
+        result
     }
 
     // Sends what is kept to be written.
@@ -381,9 +366,40 @@ impl Drop for File {
     }
 }
 
+// Writes all of `bytes`.
+fn give(file: i32, bytes: &[u8]) -> Result<(), Error> {
+    let mut at = 0usize;
+
+    while at < bytes.len() {
+        at += host::write(file, &bytes[at..])?;
+    }
+
+    Ok(())
+}
+
+// Adds all that is left in `file` to `to`.
+pub fn drain(file: i32, to: &mut Vec<u8>) -> Result<(), Error> {
+    let mut part = [0u8; 65536];
+
+    loop {
+        let n = host::read(file, &mut part)?;
+
+        if n == 0 {
+            return Ok(());
+        }
+
+        to.extend(&part[..n]);
+    }
+}
+
 // The bytes of a whole file.
 pub fn read(path: &str) -> Result<Vec<u8>, Error> {
-    File::open(path)?.rest()
+    let file = host::open(path, How::Read)?;
+    let mut all = Vec::new();
+    let result = drain(file, &mut all);
+
+    host::shut(file);
+    result.map(|_| all)
 }
 
 // The text of a whole file, which has to be UTF-8.
@@ -396,10 +412,11 @@ pub fn text(path: &str) -> Result<Str, Error> {
 
 // Makes a file with these bytes, in place of one that was there.
 pub fn write(path: &str, bytes: &[u8]) -> Result<(), Error> {
-    let mut file = File::create(path)?;
+    let file = host::open(path, How::Create)?;
+    let result = give(file, bytes);
 
-    file.put(bytes)?;
-    file.flush()
+    host::shut(file);
+    result
 }
 
 // Removes a file, a link or an empty folder.

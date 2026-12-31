@@ -1,7 +1,7 @@
 // Folders, with all that is in them.
 
 use alloc::{Str, Vec};
-use sys::{host, Error};
+use sys::{host::file as host, Error};
 
 pub use sys::Kind;
 

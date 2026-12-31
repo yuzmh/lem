@@ -35,6 +35,15 @@
 - `std::file` has `copy`, `info` and `temp`. `std::dir` makes, walks and removes folders, and
   `std::path` takes paths apart. `file::folder` and `file::list` are `dir::make` and `dir::list`.
 - `std::env` has `set`, `vars` and `home`. `Command` has `dir`, `env`, `input` and `start`.
+- `std::thread` works on all systems, and has [`Lock`, `Once` and `Channel`](doc/cask/thread.md).
+- [`std::net`](doc/cask/net.md) works on all systems with sockets, and has `Udp`, time limits,
+  `lookup` and the address of the other side.
+- `std::time` has [dates in UTC](doc/cask/time.md) with ISO 8601, and `std::term` the
+  [terminal](doc/cask/term.md): whether there is one, its size and colors.
+- `input()` reads a line, and `Rand` has `range` and `pick`.
+- `Box::leak` and `Box::own`; `into()` of a `Box` of a reference no longer fails.
+- What a `let` makes on its way ends with the statement, unless a name can refer to it. So
+  `let n = *lock.lock();` gives the lock back.
 - `json` reads and writes JSON.
 - `core::form` has columns, `hex` and `bin`, and `std::fixed` a number of digits.
 - `format!` is `fmt!`, and the functions of `core::iter` are those of the trait `Iter`.

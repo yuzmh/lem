@@ -18,25 +18,28 @@ The casks are small; [What LEM does not do yet](../limits.md) lists what is miss
 
 ## Pages
 
-| Page                              | About                                            |
-| --------------------------------- | ------------------------------------------------ |
-| [core](core.md)                   | names that are always there, `Option`, `Result`  |
-| [Texts](text.md)                  | what a `str` and a byte can do                   |
-| [Widths and digits](form.md)      | columns, `hex`, a number of digits               |
-| [Numbers](num.md)                 | integers and floats                              |
-| [Slices](slices.md)               | arrays and lists: search, sort, split            |
-| [Iterators](iter.md)              | `map`, `filter`, `sum` over generators           |
-| [std](std.md)                     | printing, floats, lines                          |
-| [Files and the system](sys.md)    | files, arguments, programs, time, random numbers |
-| [The network](net.md)             | connections with `Tcp`                           |
-| [Threads](thread.md)              | work on several processors at once               |
-| [json](json.md)                   | reading and writing JSON                         |
-| [Math](math.md)                   | `sin`, `ln`, `pow`                               |
-| [Vec](vec.md)                     | a list that grows                                |
-| [Str](str.md)                     | a text that grows                                |
-| [Map, Set and Deque](maps.md)     | tables and queues                                |
-| [Box, Rc and allocators](heap.md) | one value on the heap, shared values             |
-| [Arenas](arena.md)                | many values that end together                    |
-| [Your own core](owncore.md)       | replacing `core`                                 |
+| Page                              | About                                           |
+| --------------------------------- | ----------------------------------------------- |
+| [core](core.md)                   | names that are always there, `Option`, `Result` |
+| [Texts](text.md)                  | what a `str` and a byte can do                  |
+| [Widths and digits](form.md)      | columns, `hex`, a number of digits              |
+| [Numbers](num.md)                 | integers and floats                             |
+| [Slices](slices.md)               | arrays and lists: search, sort, split           |
+| [Iterators](iter.md)              | `map`, `filter`, `sum` over generators          |
+| [std](std.md)                     | printing, floats, lines                         |
+| [Files and the system](sys.md)    | files, arguments and programs                   |
+| [Time and dates](time.md)         | clocks and dates                                |
+| [Random numbers](rand.md)         | dice and secrets                                |
+| [The terminal](term.md)           | its size and colors                             |
+| [The network](net.md)             | connections, datagrams, names                   |
+| [Threads](thread.md)              | threads, locks and channels                     |
+| [json](json.md)                   | reading and writing JSON                        |
+| [Math](math.md)                   | `sin`, `ln`, `pow`                              |
+| [Vec](vec.md)                     | a list that grows                               |
+| [Str](str.md)                     | a text that grows                               |
+| [Map, Set and Deque](maps.md)     | tables and queues                               |
+| [Box, Rc and allocators](heap.md) | one value on the heap, shared values            |
+| [Arenas](arena.md)                | many values that end together                   |
+| [Your own core](owncore.md)       | replacing `core`                                |
 
 Next: [core](core.md).

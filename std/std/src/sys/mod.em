@@ -1,4 +1,4 @@
-// What depends on the system. `host` is the file for the one of this build, and all others have the
+// What depends on the system. `host` is the folder for the one of this build. All others have the
 // same functions in theirs, so no other module asks which system it is.
 
 use alloc::{fmt, Str};
@@ -125,8 +125,8 @@ pub fn unused<F: fn(&str) -> Result<(), Error>>(make: F) -> Result<Str, Error> {
     let mut n = time::now();
 
     for i in 0..100 {
-        let dir = host::temp_dir();
-        let sep = if dir.ends(host::SEP) || dir.ends("/") { "" } else { host::SEP };
+        let dir = host::file::temp_dir();
+        let sep = if dir.ends(host::file::SEP) || dir.ends("/") { "" } else { host::file::SEP };
         let path = fmt!(&*dir, sep, "lem-", n);
 
         match make(&path) {

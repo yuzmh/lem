@@ -19,14 +19,14 @@ version 0.1.0, the first one. What it can do is shown in the [tour](tour/index.m
 
 The [standard casks](cask/index.md) are small. There is nothing for:
 
-- channels, locks that wait without spinning, and threads that go on by themselves;
-- the network outside of Linux, encryption, and HTTP;
-- dates and time zones;
+- threads that go on by themselves, and channels of a fixed size;
+- sockets on WASI, encryption, and HTTP;
+- time zones;
 - formats other than JSON.
 
 Take these from C; see [Calling C](tour/ffi.md). Such code needs `#[unsafe(ffi)]`. `std` is for
-systems like Unix, Windows and WASI. What of it is tested is listed with [the
-system](cask/sys.md#systems). There is no `extern "system"`, so on Windows on x86 with 32 bits,
+systems like Unix, Windows and WASI. [The system](cask/sys.md#systems)
+lists what is tested. There is no `extern "system"`, so on Windows on x86 with 32 bits,
 a program that uses files, folders, the environment or other programs does not link.
 
 ## The tools

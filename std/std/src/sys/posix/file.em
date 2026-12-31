@@ -1,20 +1,18 @@
-// What systems like Unix and WebAssembly have alike. Their numbers and names that differ are in
-// their own files.
+// Files and folders of systems like Unix and of WebAssembly. Their numbers and names that differ
+// are in their own files.
+
+#![when(unix || os == "wasi")]
 
 use alloc::{Str, Vec};
-use core::ptr;
-use sys::{checked, copied, ended, host, Error, How, Kind};
+use sys::{checked, copied, ended, host::file as host, posix::env, Error, How, Kind};
 
 extern "C" {
-    fn strerror(code: i32) -> *const u8;
     fn close(file: i32) -> i32;
     fn mkdir(path: *const u8, mode: u32) -> i32;
     fn closedir(dir: *mut u8) -> i32;
     fn access(path: *const u8, how: i32) -> i32;
     fn getcwd(to: *mut u8, size: usize) -> *const u8;
     fn chdir(path: *const u8) -> i32;
-    fn getenv(name: *const u8) -> *const u8;
-    fn setenv(name: *const u8, value: *const u8, over: i32) -> i32;
 
     #[name("read")]
     fn get(file: i32, to: *mut u8, size: usize) -> isize;
@@ -29,15 +27,6 @@ extern "C" {
     #[name("rename")]
     fn moved(from: *const u8, to: *const u8) -> i32;
 }
-
-// Errors.
-
-pub fn message(code: i32) -> Str {
-    #[unsafe(mem, ffi)]
-    copied(strerror(code))
-}
-
-// Files.
 
 pub fn open(path: &str, how: How) -> Result<i32, Error> {
     let path = ended(path)?;
@@ -141,7 +130,7 @@ pub fn copy(from: &str, to: &str) -> Result<(), Error> {
 
 // The folder for files that do not stay.
 pub fn temp_dir() -> Str {
-    var("TMPDIR").filter(|x| !x.empty()).or_else(|| Str::from(host::TEMP))
+    env::var("TMPDIR").filter(|x| !x.empty()).or_else(|| Str::from(host::TEMP))
 }
 
 // Folders.
@@ -185,7 +174,7 @@ impl Folder {
             #[unsafe(mem, ffi)]
             {
                 // Only the number tells an error from the end.
-                *(host::place() as *mut i32) = 0;
+                *(sys::host::place() as *mut i32) = 0;
 
                 let entry = host::readdir(self.dir);
 
@@ -244,7 +233,7 @@ pub fn here() -> Result<Str, Error> {
         }
 
         // `ERANGE`: the name is longer.
-        if Error::last().code() != host::RANGE {
+        if Error::last().code() != sys::host::RANGE {
             return Err(Error::last());
         }
 
@@ -270,65 +259,4 @@ pub fn absolute(path: &str) -> Result<Str, Error> {
     all += "/";
     all += path;
     Ok(all)
-}
-
-// The environment.
-
-// `at` is where the start of the program has put the words.
-pub fn args(at: usize) -> Vec<Str> {
-    let mut all = Vec::new();
-    let mut at = at as *const *const u8;
-
-    #[unsafe(mem)]
-    while at as usize != 0 && at.read() as usize != 0 {
-        all.push(copied(at.read()));
-        at = at.at(1);
-    }
-
-    all
-}
-
-pub fn var(name: &str) -> Option<Str> {
-    let name = ended(name).value()?;
-
-    #[unsafe(mem, ffi)]
-    {
-        let value = getenv(name.bytes() as *const u8);
-
-        if value as usize == 0 { None } else { Some(copied(value)) }
-    }
-}
-
-#[unsafe(mem)]
-pub fn set(name: &str, value: &str) -> Result<(), Error> {
-    let name = ended(name)?;
-    let value = ended(value)?;
-
-    checked(
-        #[unsafe(ffi)]
-        setenv(name.bytes() as *const u8, value.bytes() as *const u8, 1),
-    )?;
-    Ok(())
-}
-
-pub fn vars() -> Vec<(Str, Str)> {
-    let mut all = Vec::new();
-    let mut at = #[unsafe(mem, ffi)] host::environ().read();
-
-    #[unsafe(mem)]
-    while at as usize != 0 && at.read() as usize != 0 {
-        let both = copied(at.read());
-
-        if let Some(i) = both.bytes().find(&'=') {
-            all.push((Str::from(both.sub(0, i)), Str::from(both.sub(i + 1, both.len()))));
-        }
-
-        at = at.at(1);
-    }
-
-    all
-}
-
-pub fn home() -> Option<Str> {
-    var("HOME")
 }

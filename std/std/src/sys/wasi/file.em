@@ -1,46 +1,14 @@
-// WebAssembly with the interface for systems, whose library for C is much like that of Unix. It
-// has no other programs, so there is no `spawn`.
+// Files and folders.
 
-use alloc::Str;
-use sys::{checked, ended, posix, Error, How, Info, Kind};
+#![when(os == "wasi")]
+
+use sys::{checked, ended, Error, How, Info, Kind};
 use time::SEC;
 
-pub use sys::posix::{
-    absolute, args, copy, exists, go, here, home, input, issep, make, message, open, opened, read,
-    remove, rename, seek, set, shut, temp_dir, var, vars, write, writable, Folder, DRIVES, SEP,
+pub use sys::posix::file::{
+    absolute, copy, exists, go, here, input, issep, make, open, opened, read, remove, rename, seek,
+    shut, temp_dir, writable, write, Folder, DRIVES, SEP,
 };
-
-// Errors.
-
-extern "C" {
-    #[name("__errno_location")]
-    pub fn place() -> *const i32;
-}
-
-pub const MISSING: i32 = 44;
-pub const AGAIN: i32 = 27;
-pub const DENIED: i32 = 2;
-pub const EXISTS: i32 = 20;
-pub const INVALID: i32 = 28;
-pub const RANGE: i32 = 68;
-
-// Output.
-
-extern "C" {
-    fn fwrite(from: *const u8, size: usize, n: usize, file: *mut u8) -> usize;
-
-    static stdout: *mut u8;
-    static stderr: *mut u8;
-}
-
-// Sends what was printed. 1 is the output, and 2 is that for errors.
-#[inline]
-pub fn send(file: u32, text: &[u8]) {
-    #[unsafe(ffi)]
-    fwrite(text as *const u8, 1, text.len(), if file == 1 { stdout } else { stderr });
-}
-
-// Files.
 
 extern "C" {
     #[name("open")]
@@ -124,8 +92,6 @@ fn nanos(time: (i64, isize)) -> u64 {
     if time.0 < 0 { 0 } else { time.0 as u64 *% SEC +% time.1 as u64 }
 }
 
-// Folders.
-
 extern "C" {
     pub fn opendir(path: *const u8) -> *mut u8;
     pub fn readdir(dir: *mut u8) -> *const u8;
@@ -136,59 +102,3 @@ pub const TYPE: usize = 8;
 pub const DIR: u8 = 3;
 pub const REG: u8 = 4;
 pub const LNK: u8 = 7;
-
-// The environment.
-
-extern "C" {
-    #[name("environ")]
-    static VARS: *const *const u8;
-}
-
-pub fn environ() -> *const *const *const u8 {
-    #[unsafe(ffi)]
-    let at = &VARS as *const *const *const u8;
-
-    at
-}
-
-// Time.
-
-#[repr(c)]
-struct Spec {
-    secs: i64,
-    nanos: isize,
-}
-
-extern "C" {
-    static _CLOCK_MONOTONIC: u8;
-    static _CLOCK_REALTIME: u8;
-
-    fn clock_gettime(clock: *const u8, to: *mut Spec) -> i32;
-    fn nanosleep(time: *const Spec, left: *mut Spec) -> i32;
-}
-
-fn clock(which: *const u8) -> u64 {
-    let mut t = Spec { secs: 0, nanos: 0 };
-
-    #[unsafe(ffi)]
-    clock_gettime(which, &mut t as *mut Spec);
-    t.secs as u64 *% SEC +% t.nanos as u64
-}
-
-pub fn now() -> u64 {
-    #[unsafe(ffi)]
-    clock(&_CLOCK_MONOTONIC as *const u8)
-}
-
-pub fn unix() -> u64 {
-    #[unsafe(ffi)]
-    clock(&_CLOCK_REALTIME as *const u8)
-}
-
-pub fn sleep(nanos: u64) {
-    let mut left = Spec { secs: (nanos / SEC) as i64, nanos: (nanos % SEC) as isize };
-    let at = &mut left as *mut Spec;
-
-    #[unsafe(ffi)]
-    nanosleep(at as *const Spec, at);
-}

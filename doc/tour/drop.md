@@ -28,7 +28,7 @@ This prints `working` and then `gone`. You never call `drop` yourself.
 ## Order
 
 Variables end at the end of their block, the last one first. A value that was never stored ends with
-its statement.
+its statement. After a `let` it stays if the variable can refer to it, as in `let x = &make();`.
 
 ```rust
 struct Noisy(u32);

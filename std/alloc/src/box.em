@@ -22,10 +22,24 @@ impl Box<T> {
         Self { at }
     }
 
+    // The address of the value, which the box gives up: `own` takes it back.
+    pub fn leak(self) -> *mut T {
+        let mut all = self;
+        let at = all.at;
+
+        all.at = ptr::null_mut::<T>();
+        at
+    }
+
+    // A box again of what `leak` returned, which only happens once.
+    #[unsafe(mem)]
+    pub fn own(at: *mut T) -> Self {
+        Self { at }
+    }
+
     // Takes the value out, and gives the memory back.
     pub fn into(self) -> T {
-        let mut all = self;
-        let at = replace(&mut all.at, ptr::null_mut::<T>());
+        let at = self.leak();
 
         #[unsafe(mem)]
         {

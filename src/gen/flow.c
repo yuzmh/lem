@@ -31,8 +31,9 @@ letelse (node_t n, type_t t)
     takeapart (x->a, p, x->pos);
 }
 
-void
-let (node_t n)
+/* Declare the names of the let N.  */
+static void
+declare (node_t n)
 {
     const tree_t *x = N (n), *y = N (x->a);
     type_t t = x->b ? resolve (x->b, &g->env) : 0;
@@ -95,6 +96,45 @@ let (node_t n)
 
     M->locals.at[l].isapart = ismoved;
     bindall (x->a, placeof (l), ismoved);
+}
+
+void
+let (node_t n)
+{
+    uint32_t vars = g->vars.n, first = g->owned.n, kept = first;
+    bool is = false;
+
+    declare (n);
+
+    for (uint32_t i = vars; i < g->vars.n; i++)
+    {
+        type_t t = M->locals.at[g->vars.at[i].local].type;
+
+        /* The type is not known yet if a value comes later.  */
+        is |= !t || T (baseof (t))->kind == t_ptr || borrowing (t);
+    }
+
+    /* A name can refer to what the statement made: then this stays, too.  */
+    if (is)
+        return;
+
+    for (uint32_t i = first; i < g->owned.n; i++)
+    {
+        uint32_t l = g->owned.at[i], v = vars;
+
+        while (v < g->vars.n && g->vars.at[v].local != l)
+            v++;
+
+        /* The names go to the front.  */
+        if (v < g->vars.n)
+        {
+            g->owned.at[i] = g->owned.at[kept];
+            g->owned.at[kept++] = l;
+        }
+    }
+
+    leaveowned (kept, pos_ (n));
+    g->owned.n = kept;
 }
 
 val_t

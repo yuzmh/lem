@@ -1,6 +1,8 @@
-// Clocks. All times are nanoseconds, and `MS` and `SEC` say how many a longer one has.
+// Clocks and dates. All times are nanoseconds, and `MS` and `SEC` say how many a longer one has.
+// Dates are in UTC, and the calendar is that of Gregory, also before it began.
 
-use sys::host;
+use core::fmt::Write;
+use sys::host::time as host;
 
 pub const US: u64 = 1000;
 pub const MS: u64 = 1000000;
@@ -19,4 +21,220 @@ pub fn unix() -> u64 {
 // Does nothing for so many nanoseconds, or a little longer.
 pub fn sleep(nanos: u64) {
     host::sleep(nanos)
+}
+
+const DAY: u64 = 86400 * SEC;
+
+#[derive(Copy, Equal, Debug)]
+pub enum Weekday {
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+    Sunday,
+}
+
+// A moment as a calendar and a clock show it. It prints as ISO 8601 writes it, such as
+// `2026-12-31T21:04:14.5Z`, and `parse` reads that.
+#[derive(Copy, Equal, Order)]
+pub struct Date {
+    pub year: u32,
+    // From 1 on, as `day` is.
+    pub month: u8,
+    pub day: u8,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+    pub nanos: u32,
+}
+
+impl Date {
+    // The date of so many nanoseconds since 1970, as `unix` counts them.
+    pub fn at(unix: u64) -> Date {
+        // Years of 400, which all have the same days, and which begin in March, so that the day
+        // that only some have is the last one.
+        let z = unix / DAY + 719468;
+        let (era, doe) = (z / 146097, z % 146097);
+        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        // Months from March on have 31, 30, 31, 30, 31 days, and again.
+        let mp = (5 * doy + 2) / 153;
+        let month = if mp < 10 { mp + 3 } else { mp - 9 };
+        let secs = unix % DAY / SEC;
+
+        Date {
+            year: (yoe + era * 400 + (month <= 2) as u64) as u32,
+            month: month as u8,
+            day: (doy - (153 * mp + 2) / 5 + 1) as u8,
+            hour: (secs / 3600) as u8,
+            minute: (secs / 60 % 60) as u8,
+            second: (secs % 60) as u8,
+            nanos: (unix % SEC) as u32,
+        }
+    }
+
+    // The nanoseconds since 1970, or `None` if there is no such date, or if it is before 1970 or
+    // too late for 64 bits, which is in the year 2554.
+    pub fn unix(&self) -> Option<u64> {
+        if !self.valid() || self.days() < 0 {
+            return None;
+        }
+
+        let secs = self.hour as u64 * 3600 + self.minute as u64 * 60 + self.second as u64;
+        let (all, over) = __mul_over(self.days() as u64, DAY);
+        let (all, far) = __add_over(all, secs * SEC + self.nanos as u64);
+
+        if over || far { None } else { Some(all) }
+    }
+
+    pub fn weekday(&self) -> Weekday {
+        let days = [
+            Weekday::Monday,
+            Weekday::Tuesday,
+            Weekday::Wednesday,
+            Weekday::Thursday,
+            Weekday::Friday,
+            Weekday::Saturday,
+            Weekday::Sunday,
+        ];
+
+        // The first day of 1970 was a Thursday.
+        days[((self.days() % 7 + 10) % 7) as usize]
+    }
+
+    // Whether the month and the day exist, and the time is one of a day.
+    pub fn valid(&self) -> bool {
+        let leap = self.year % 4 == 0 && (self.year % 100 != 0 || self.year % 400 == 0);
+        let days = match self.month {
+            2 => 28 + leap as u8,
+            4 | 6 | 9 | 11 => 30,
+            _ => 31,
+        };
+
+        self.month >= 1
+            && self.month <= 12
+            && self.day >= 1
+            && self.day <= days
+            && self.hour < 24
+            && self.minute < 60
+            && self.second < 60
+            && self.nanos < 1000000000
+    }
+
+    // The days since the first of January 1970.
+    fn days(&self) -> i64 {
+        let month = self.month as i64;
+        let year = self.year as i64 - (month <= 2) as i64;
+        let era = if year < 0 { -1 } else { year / 400 };
+        let yoe = year - era * 400;
+        let doy = (153 * ((month + 9) % 12) + 2) / 5 + self.day as i64 - 1;
+
+        era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468
+    }
+}
+
+// The last `len` digits of `n`, at `to[at..]`.
+fn digits(to: &mut [u8], at: usize, len: usize, n: u32) {
+    let mut left = n;
+
+    for i in 0..len {
+        to[at + len - 1 - i] = '0' + (left % 10) as u8;
+        left /= 10;
+    }
+}
+
+// The number that these digits are, if all of them are digits.
+fn number(all: &[u8]) -> Option<u32> {
+    let mut n = 0u32;
+
+    for c in all {
+        n = n * 10 + c.val(10)?;
+    }
+
+    Some(n)
+}
+
+impl Debug for Date {
+    fn debug<W: Write>(&self, to: &mut W) {
+        // A date by hand can have a year of more than 4 digits.
+        if self.year > 9999 {
+            (self.year / 10000).debug(to);
+        }
+
+        let mut text = [0u8; 30];
+        let mut end = 19;
+
+        digits(&mut text, 0, 4, self.year % 10000);
+        digits(&mut text, 5, 2, self.month as u32);
+        digits(&mut text, 8, 2, self.day as u32);
+        digits(&mut text, 11, 2, self.hour as u32);
+        digits(&mut text, 14, 2, self.minute as u32);
+        digits(&mut text, 17, 2, self.second as u32);
+        text[4] = '-';
+        text[7] = '-';
+        text[10] = 'T';
+        text[13] = ':';
+        text[16] = ':';
+
+        // The fraction of a second, without the zeros at its end.
+        if self.nanos > 0 {
+            text[19] = '.';
+            digits(&mut text, 20, 9, self.nanos);
+            end = 29;
+
+            while text[end - 1] == '0' {
+                end -= 1;
+            }
+        }
+
+        text[end] = 'Z';
+
+        #[unsafe(mem)]
+        to.write(__text(&text[..end + 1]));
+    }
+}
+
+// Reads what `Debug` writes: a date and a time with `T` between them, up to 9 digits behind the
+// point of the seconds, and `Z` for UTC.
+impl Parse for Date {
+    fn parse(text: &str) -> Option<Date> {
+        let all = text.bytes();
+        let len = all.len();
+
+        if len < 20 || len > 30 || all[len - 1] != 'Z' || all[4] != '-' || all[7] != '-' {
+            return None;
+        }
+
+        if all[10] != 'T' || all[13] != ':' || all[16] != ':' {
+            return None;
+        }
+
+        let mut nanos = 0;
+
+        if len > 20 {
+            if all[19] != '.' || len == 21 {
+                return None;
+            }
+
+            nanos = number(&all[20..len - 1])?;
+
+            for _ in len - 1..29 {
+                nanos *= 10;
+            }
+        }
+
+        let date = Date {
+            year: number(&all[..4])?,
+            month: number(&all[5..7])? as u8,
+            day: number(&all[8..10])? as u8,
+            hour: number(&all[11..13])? as u8,
+            minute: number(&all[14..16])? as u8,
+            second: number(&all[17..19])? as u8,
+            nanos,
+        };
+
+        if date.valid() { Some(date) } else { None }
+    }
 }

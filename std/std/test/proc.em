@@ -1,5 +1,7 @@
 // Each test here also runs itself again as the other program, so it needs none of the system.
 
+#![when(os != "wasi")]
+
 use alloc::{fmt, Str, Vec};
 use std::{dir, env, file, file::File, path, proc::Command, sys::Error, time};
 

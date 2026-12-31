@@ -1,0 +1,87 @@
+// Threads.
+
+#![when(os == "windows")]
+
+extern "C" {
+    fn _beginthreadex(
+        security: usize,
+        stack: u32,
+        run: fn(*mut u8) -> *mut u8,
+        with: *mut u8,
+        how: u32,
+        id: usize,
+    ) -> usize;
+    fn WaitForSingleObject(handle: usize, millis: u32) -> u32;
+    fn CloseHandle(handle: usize) -> i32;
+    fn GetActiveProcessorCount(group: u16) -> u32;
+    fn AcquireSRWLockExclusive(lock: *mut usize);
+    fn ReleaseSRWLockExclusive(lock: *mut usize);
+    fn SleepConditionVariableSRW(cond: *mut usize, lock: *mut usize, millis: u32, how: u32) -> i32;
+    fn WakeAllConditionVariable(cond: *mut usize);
+}
+
+// Runs `run(with)` in a new thread, if there can be one more. `with` has to stay until `join`.
+#[unsafe(mem)]
+pub fn spawn(run: fn(*mut u8) -> *mut u8, with: *mut u8) -> Option<usize> {
+    let handle = #[unsafe(ffi)]
+    _beginthreadex(0, 0, run, with, 0, 0);
+
+    if handle == 0 { None } else { Some(handle) }
+}
+
+pub fn join(handle: usize) {
+    #[unsafe(ffi)]
+    {
+        WaitForSingleObject(handle, u32::MAX);
+        CloseHandle(handle);
+    }
+}
+
+pub fn processors() -> usize {
+    // 0xffff is all groups of processors.
+    #[unsafe(ffi)]
+    GetActiveProcessorCount(0xffff).max(1) as usize
+}
+
+// The locks and conditions of Windows are a pointer that is 0 at first. An address shares one of
+// each with some others, so all that sleep on them have to look again.
+static mut PARKS: [[usize; 2]; 16] = [[0; 2]; 16];
+
+fn park(at: &Atomic<u32>) -> (*mut usize, *mut usize) {
+    let i = (at as *const Atomic<u32> as usize >> 2) % 16;
+
+    #[unsafe(mem)]
+    {
+        let both = &mut PARKS[i] as *mut [usize; 2] as *mut usize;
+
+        (both, both.at(1))
+    }
+}
+
+// Sleeps while `at` is `old`, until `wake`, and may also return without one.
+pub fn wait(at: &Atomic<u32>, old: u32) {
+    let (lock, cond) = park(at);
+
+    #[unsafe(ffi)]
+    {
+        AcquireSRWLockExclusive(lock);
+
+        if at.load(SeqCst) == old {
+            SleepConditionVariableSRW(cond, lock, u32::MAX, 0);
+        }
+
+        ReleaseSRWLockExclusive(lock);
+    }
+}
+
+pub fn wake(at: &Atomic<u32>, all: bool) {
+    let (lock, cond) = park(at);
+
+    #[unsafe(ffi)]
+    {
+        // Who has looked at `at` before it changed is asleep once the lock is free.
+        AcquireSRWLockExclusive(lock);
+        ReleaseSRWLockExclusive(lock);
+        WakeAllConditionVariable(cond);
+    }
+}

@@ -82,7 +82,8 @@ fn locks() {
 ```
 
 `enter` spins until the value was `false`. What is written before `leave` is seen by the next one to
-get past `enter`.
+get past `enter`. A program that has `std` takes [`thread::Lock`](../cask/thread.md#lock) in place of
+this: it holds the value, and who waits sleeps.
 
 ## cas in a loop
 
@@ -113,9 +114,9 @@ fn doubled() {
 
 ## Threads
 
-[`std::thread`](../cask/thread.md) runs functions in threads. What another thread gets has the trait
-`Send`. A type has it by itself if all that is in it does. Raw pointers and objects do not have it,
-and atomics always do. Ask for it with a bound:
+[`std::thread`](../cask/thread.md) runs functions in threads, and has locks and channels. What
+another thread gets has the trait `Send`. A type has it by itself if all that is in it does. Raw
+pointers and objects do not have it, and atomics always do. Ask for it with a bound:
 
 ```rust
 fn start<F: fn() + Send>(f: F) {

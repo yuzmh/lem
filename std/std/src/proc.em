@@ -1,7 +1,9 @@
 // Other programs.
 
+#![when(os != "wasi")]
+
 use alloc::{Str, Vec};
-use sys::{host, Error};
+use sys::{host::{file::shut, proc as host}, Error};
 
 // What a program left: its code, and what it wrote to its output.
 pub struct Output {
@@ -106,21 +108,12 @@ impl Command {
 }
 
 // All bytes of a file until its end, which is closed then.
-fn drained(file: i32) -> Result<Vec<u8>, Error> {
+fn drained(from: i32) -> Result<Vec<u8>, Error> {
     let mut all = Vec::new();
-    let mut part = [0u8; 16384];
+    let result = file::drain(from, &mut all);
 
-    let result = loop {
-        match host::read(file, &mut part) {
-            Ok(0) => break Ok(()),
-            Ok(n) => all.extend(&part[..n]),
-            Err(why) => break Err(why),
-        }
-    };
-
-    host::shut(file);
-    result?;
-    Ok(all)
+    shut(from);
+    result.map(|_| all)
 }
 
 // A program that was started. When it is dropped, it goes on, and leaves nothing behind when it

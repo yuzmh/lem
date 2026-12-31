@@ -5,15 +5,16 @@ On this page: printing, and floats as texts.
 `std` is what a program also has on a system with a library for C, without a `use` or a line in
 `cask.lem`. It adds functions to the types of [`core`](core.md).
 
-| Names                                     | What they do                                      |
-| ----------------------------------------- | ------------------------------------------------- |
-| `print! println! eprint! eprintln!`       | write to the output, or to that for errors        |
-| `same! differ! dbg!`                      | [tests and looking](../tool/test.md)              |
-| `std::fixed(x, 2)`                        | [a float with 2 digits](#floats) behind the point |
-| `x.expect("why")`                         | the value of an `Option` or `Result`              |
-| `std::file`, `dir`, `path`                | [files and folders](file.md)                      |
-| `std::env`, `proc`, `time`, `rand`, `net` | [programs and the system](sys.md)                 |
-| `std::flush()`                            | sends what was printed                            |
+| Names                                             | What they do                                      |
+| ------------------------------------------------- | ------------------------------------------------- |
+| `print! println! eprint! eprintln!`               | write to the output, or to that for errors        |
+| `same! differ! dbg!`                              | [tests and looking](../tool/test.md)              |
+| `input()`                                         | [reads a line](#input)                            |
+| `std::fixed(x, 2)`                                | [a float with 2 digits](#floats) behind the point |
+| `x.expect("why")`                                 | the value of an `Option` or `Result`              |
+| `std::file`, `dir`, `path`                        | [files and folders](file.md)                      |
+| `std::env`, `proc`, `time`, `rand`, `term`, `net` | [programs and the system](sys.md)                 |
+| `std::flush()`                                    | sends what was printed                            |
 
 ## Printing
 
@@ -35,6 +36,25 @@ fn main() {
 This prints `at Point { x: 1, y: -2 }`. The library for C sends a line at a time to a terminal, and
 larger parts to a file. A question without an end of the line needs `std::flush()`. A panic sends
 what is left.
+
+## Input
+
+`input()` needs no `use`. It reads the next line of what is typed, without its end, and gives `None`
+at the end of the input. It sends what was printed first, so a question shows before the answer.
+
+```rust
+use std::sys::Error;
+
+fn main() -> Result<(), Error> {
+    print!("name? ");
+
+    if let Some(name) = input()? {
+        println!("hello, ", &*name);
+    }
+
+    Ok(())
+}
+```
 
 ## Floats
 
