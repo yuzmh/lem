@@ -8,39 +8,22 @@ extern "C" {
 
     #[name("exit")]
     fn leave(code: i32) -> never;
-
-    #[when(apple)]
-    fn _NSGetArgc() -> *const i32;
-
-    #[when(apple)]
-    fn _NSGetArgv() -> *const *const *const u8;
 }
+
+// The address of the words, which the start of the program sets. In a library for C it stays 0.
+#[name("__lem_args")]
+#[weak]
+static ARGS: Atomic<usize> = Atomic::new(0);
 
 // The words of the command line. The first one is the name of the program.
-#[when(os == "linux")]
 pub fn args() -> Vec<Str> {
     let mut all = Vec::new();
-    let text = file::read("/proc/self/cmdline").or(Vec::new());
-    let mut from = 0usize;
+    let mut at = ARGS.load(Relaxed) as *const *const u8;
 
-    // Each has a zero at its end.
-    for i in 0..text.len() {
-        if text[i] == 0 {
-            all.push(Str::lossy(&text[from..i]));
-            from = i + 1;
-        }
-    }
-
-    all
-}
-
-#[when(apple)]
-pub fn args() -> Vec<Str> {
-    let mut all = Vec::new();
-
-    #[unsafe(mem, ffi)]
-    for i in 0.._NSGetArgc().read() as usize {
-        all.push(copied(_NSGetArgv().read().at(i).read()));
+    #[unsafe(mem)]
+    while at as usize != 0 && at.read() as usize != 0 {
+        all.push(copied(at.read()));
+        at = at.at(1);
     }
 
     all

@@ -80,7 +80,7 @@ fn errors() {
 
 #[test]
 fn environment() {
-    assert!(env::args().len() >= 1);
+    assert!(env::args().len() >= 1 && file::exists(&env::args()[0]));
     assert!(env::var("PATH").some() && env::var("LEM_HAS_NO_SUCH").none());
 }
 

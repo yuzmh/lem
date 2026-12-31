@@ -318,8 +318,9 @@ makecopies (emitter_t &e)
     rename ("bcmp", f);
 }
 
-/* Make `main`.  In a program of tests or benches, its arguments are the number
-   of the function to run, and how often.  */
+/* Make `main`, which keeps its arguments for `std`.  In a program of tests or
+   benches, its arguments are the number of the function to run, and how often.
+ */
 static void
 makemain (emitter_t &e)
 {
@@ -330,6 +331,21 @@ makemain (emitter_t &e)
         target.iswasi ? "__main_argc_argv" : "main", e.m);
 
     e.b.SetInsertPoint (BasicBlock::Create (e.c, "", f));
+
+    /* `std` has the same variable, but weak, for a library that C calls.  */
+    if (target.haslibc)
+    {
+        GlobalVariable *args = e.m.getNamedGlobal ("__lem_args");
+
+        if (!args)
+            args = new GlobalVariable (
+                e.m, ptr, false, GlobalValue::ExternalLinkage,
+                ConstantPointerNull::get (cast<PointerType> (ptr)),
+                "__lem_args");
+
+        args->setLinkage (GlobalValue::ExternalLinkage);
+        e.b.CreateStore (f->getArg (1), args);
+    }
 
     if (options.run == run_main)
     {
