@@ -1,23 +1,21 @@
-// What the files for the system share: why C did not do something, and its texts.
+// What depends on the system. `host` is the file for the one of this build, and all others have the
+// same functions in theirs, so no other module asks which system it is.
 
 use alloc::Str;
 use core::{fmt::Write, utf8};
 
+#[when(unix)]
+pub use unix as host;
+
+#[when(os == "windows")]
+pub use windows as host;
+
+#[when(os == "wasi")]
+pub use wasi as host;
+
 extern "C" {
     fn strerror(code: i32) -> *const u8;
     fn strlen(text: *const u8) -> usize;
-
-    #[when(os == "linux" && abi != "android")]
-    #[name("__errno_location")]
-    fn place() -> *const i32;
-
-    #[when(apple || os == "freebsd" || os == "dragonfly")]
-    #[name("__error")]
-    fn place() -> *const i32;
-
-    #[when(!(os == "linux" && abi != "android" || apple || os == "freebsd" || os == "dragonfly"))]
-    #[name("__errno")]
-    fn place() -> *const i32;
 }
 
 // The number that the system has for a reason. It prints as the text of the system.
@@ -39,7 +37,7 @@ impl Error {
     // Why the last function of C failed.
     pub fn last() -> Self {
         #[unsafe(mem, ffi)]
-        Self(place().read())
+        Self(host::place().read())
     }
 
     pub const fn code(&self) -> i32 {
