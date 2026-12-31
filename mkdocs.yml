@@ -19,8 +19,8 @@ exclude_docs: |
 
 theme:
   name: material
-  logo: assets/logo.svg
-  favicon: assets/logo.svg
+  logo: assets/slice.svg
+  favicon: assets/slice.svg
   font: { text: Geist, code: Geist Mono }
   icon:
     repo: fontawesome/brands/github
