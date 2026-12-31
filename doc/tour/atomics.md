@@ -113,13 +113,9 @@ fn doubled() {
 
 ## Threads
 
-LEM does not make threads. Take them from C, such as `pthread_create`, and give them memory through
-pointers. The compiler cannot see what such a thread borrows, so keeping the memory alive is your
-duty.
-
-What it can check is a type. One that other threads can have has the trait `Send`, by itself if all
-that is in it does. Raw pointers and objects do not have it, and atomics always do. Ask for it with
-a bound:
+[`std::thread`](../cask/thread.md) runs functions in threads. What another thread gets has the trait
+`Send`. A type has it by itself if all that is in it does. Raw pointers and objects do not have it,
+and atomics always do. Ask for it with a bound:
 
 ```rust
 fn start<F: fn() + Send>(f: F) {

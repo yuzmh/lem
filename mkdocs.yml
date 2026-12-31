@@ -140,6 +140,7 @@ nav:
       - std: cask/std.md
       - Files and the system: cask/sys.md
       - The network: cask/net.md
+      - Threads: cask/thread.md
       - Math: cask/math.md
       - json: cask/json.md
       - Vec: cask/vec.md

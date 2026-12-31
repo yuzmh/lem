@@ -11,8 +11,6 @@ version 0.1.0, the first one. What it can do is shown in the [tour](tour/index.m
   body, so a change there can break its callers. A function that calls itself, and a call through
   a function value or a trait object, may borrow from all parameters. See [What functions
   return](tour/returns.md#the-price).
-- **No format strings.** `println!` and `fmt!` write values one behind the other. There is no way
-  to ask for a width, a number of digits after the point, or another base.
 - **No `impl Trait` as a parameter.** Write `fn f<T: Trait>(x: T)`.
 - **No `..=` in a slice.** `a[..=2]` is an error. Write `a[..3]`.
 - **No `async` or `await`.** [Tasks](tour/tasks.md) are generators, and there is no executor.
@@ -24,14 +22,13 @@ version 0.1.0, the first one. What it can do is shown in the [tour](tour/index.m
 
 The [standard casks](cask/index.md) are small. There is nothing for:
 
-- files, directories, processes and the environment;
-- reading what is typed, or the arguments of the program: `main` has no parameters;
-- threads, locks and channels, except for [atomics](tour/atomics.md);
-- the network;
-- time, random numbers, and functions of math such as `sin` or `log`;
-- formats such as JSON.
+- channels, locks that wait without spinning, and threads that go on by themselves;
+- the network outside of Linux, encryption, and HTTP;
+- dates and time zones;
+- formats other than JSON.
 
-Take these from C; see [Calling C](tour/ffi.md). Such code needs `#[unsafe(ffi)]`.
+Take these from C; see [Calling C](tour/ffi.md). Such code needs `#[unsafe(ffi)]`. `std` is for
+systems like Unix, and is tested on Linux on x86-64 only.
 
 ## The tools
 

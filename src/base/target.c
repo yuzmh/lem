@@ -134,7 +134,8 @@ enum
     s_linux = 16,
     s_freebsd = 32,
     s_wasi = 64,
-    s_bare = 128
+    s_bare = 128,
+    s_threads = 256
 };
 
 /* The systems: their names, the processors that they run on, and their ABIs,
@@ -143,7 +144,8 @@ enum
 static const struct os
 {
     const char *name, *llvm, *archs, *abis;
-    uint8_t has, format;
+    uint16_t has;
+    uint8_t format;
 } systems[] = {
     { "linux", "unknown-linux",
       "x86_64 x86 aarch64 aarch64_be arm armeb thumb thumbeb riscv64 riscv32 "
@@ -172,17 +174,18 @@ static const struct os
 
     { "freebsd", "unknown-freebsd",
       "x86_64 x86 aarch64 arm riscv64 powerpc64le powerpc64 powerpc sparc64",
-      "", s_libc | s_unix | s_freebsd, f_elf },
+      "", s_libc | s_unix | s_freebsd | s_threads, f_elf },
     { "netbsd", "unknown-netbsd",
       "x86_64 x86 aarch64 aarch64_be arm armeb riscv64 riscv32 powerpc "
       "mips64el "
       "mips64 mipsel mips sparc64 sparc m68k",
-      "", s_libc | s_unix, f_elf },
+      "", s_libc | s_unix | s_threads, f_elf },
     { "openbsd", "unknown-openbsd",
       "x86_64 x86 aarch64 arm riscv64 powerpc64 powerpc mips64el mips64 "
       "sparc64",
-      "", s_libc | s_unix, f_elf },
-    { "dragonfly", "unknown-dragonfly", "x86_64", "", s_libc | s_unix, f_elf },
+      "", s_libc | s_unix | s_threads, f_elf },
+    { "dragonfly", "unknown-dragonfly", "x86_64", "",
+      s_libc | s_unix | s_threads, f_elf },
     { "solaris", "pc-solaris", "x86_64 x86 sparc64 sparc", "", s_libc | s_unix,
       f_elf },
     { "aix", "ibm-aix", "powerpc64 powerpc", "", s_libc | s_unix, f_xcoff },
@@ -552,6 +555,7 @@ settarget (const char *name)
         .ismusl = y->has & b_musl,
         .isandroid = y->has & b_android,
         .isunix = x->has & s_unix,
+        .hasthreads = x->has & s_threads,
         .iswindows = x->has & s_windows,
         .islinux = x->has & s_linux,
         .isfreebsd = x->has & s_freebsd,

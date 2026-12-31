@@ -29,6 +29,7 @@ The casks are small; [What LEM does not do yet](../limits.md) lists what is miss
 | [std](std.md)                     | printing, floats, lines                          |
 | [Files and the system](sys.md)    | files, arguments, programs, time, random numbers |
 | [The network](net.md)             | connections with `Tcp`                           |
+| [Threads](thread.md)              | work on several processors at once               |
 | [json](json.md)                   | reading and writing JSON                         |
 | [Math](math.md)                   | `sin`, `ln`, `pow`                               |
 | [Vec](vec.md)                     | a list that grows                                |

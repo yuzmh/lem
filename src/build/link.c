@@ -369,6 +369,9 @@ elf (const char *texts, const nums_t *libraries, bool ishelped)
 
     if (haslibc)
     {
+        if (target.hasthreads)
+            arg ("-lpthread");
+
         arg ("-lm");
         arg ("-lc");
     }

@@ -12,11 +12,24 @@
 - `&` of a macro, a block, an `if` or a `match` can become a reference to a part, as in
   `f(&text!("a"))` for a `&str`.
 - The trait `Send` tells what other threads can have. Each `static` has to have it.
+- What comes out of a list of references, as with `pop`, no longer borrows the list.
+- `a.0.1` is a part of a part.
+- A folder of a module can have its own items in `mod.em`, and macros of other files make their items
+  before a `use` looks for them.
 - `enable` and the like on an `impl` or an `extern` block count for what is in it, and those of a
   trait no longer count for its impls.
 - A pattern `Name::word { x }` for a struct `Name` is an error.
 - An attribute as `#![name]` in a block that does not exist or has no meaning there is an error.
 - A condition of a trait can name parameters of the type `()`.
+
+### The casks
+
+- `std` has files, folders, arguments, other programs, time, random numbers, the network, math and
+  [threads](doc/cask/thread.md). A part that no program names is not read.
+- `json` reads and writes JSON.
+- `core::form` has columns, `hex` and `bin`, and `std::fixed` a number of digits.
+- `format!` is `fmt!`, and the functions of `core::iter` are those of the trait `Iter`.
+- Floats are written without a library for C, and lists have `iter()`.
 
 ## 0.1.0
 
