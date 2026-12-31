@@ -25,7 +25,7 @@ character. A raw text `r"a\b"` has no escapes, and `r#"say "hi""#` can hold quot
 
 A text has no index, since a character can take several bytes:
 
-```text
+```lem
 fn main() {
     let s = "hello";
 

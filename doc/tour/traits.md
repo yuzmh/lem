@@ -62,7 +62,7 @@ fn totals() {
 
 Calling it with a type that has no `impl` is an error at the call:
 
-```text
+```lem
 trait Area {
     fn area(&self) -> u32;
 }

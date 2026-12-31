@@ -33,7 +33,7 @@ fn pointer() {
 `*const T` and `*mut T` are pointers: addresses without any check. Making one is safe; using it is
 not:
 
-```text
+```lem
 fn main() {
     let x = 1u32;
     let p = &x as *const u32;

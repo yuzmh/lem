@@ -29,7 +29,7 @@ first ten.
 
 This is the whole trait for `+`:
 
-```text
+```lem
 #[op(add)]
 #[open]
 pub trait Add {

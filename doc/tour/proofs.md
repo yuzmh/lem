@@ -25,7 +25,7 @@ fn found() {
 
 The `if` gives the facts that the index needs. Without it:
 
-```text
+```lem
 #[no_panic]
 fn get(a: &[u8], i: usize) -> u8 {
     a[i] // error: nothing proves that an index out of bounds never happens here

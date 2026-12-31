@@ -8,7 +8,7 @@ compiler cannot follow.
 The stack has a pointer to memory, the number of elements, and the room. The invariant says that the
 number never exceeds the room.
 
-```text
+```lem
 #[inv(self.len <= self.cap)]
 struct Stack<T> {
     at: *mut T,

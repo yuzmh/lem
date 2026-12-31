@@ -56,7 +56,7 @@ A function that calls itself, or a call through a [function value](closures.md) 
 
 A value that the function owns ends with the function, so it cannot be returned by reference.
 
-```text
+```lem
 fn make() -> &u32 {
     let x = 5;
 
@@ -122,7 +122,7 @@ fn stored() {
 After the call, `l` borrows `b` too. So a list of references, `Vec<&T>`, needs nothing special:
 `push` stores its parameter, and the list borrows it from then on.
 
-```text
+```lem
 use alloc::Vec;
 
 fn main() {

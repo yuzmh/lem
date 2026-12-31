@@ -34,7 +34,7 @@ lem add ../maths -n numbers              # the source calls it `numbers`
 
 The name is what the source uses, and only what is `pub` can be used:
 
-```text
+```lem
 use json::parse;
 
 fn main() {

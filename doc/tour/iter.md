@@ -134,7 +134,7 @@ fn filtered() {
 
 It cannot yield a reference into its own variables, since they move with the generator:
 
-```text
+```lem
 fn f() -> impl Iter<&u32> {
     let x = 1;
 

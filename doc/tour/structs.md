@@ -23,7 +23,7 @@ fn points() {
 
 `Point { x: 3, y: 4 }` makes a value, and `p.x` reads a field. Every field has to be given:
 
-```text
+```lem
 struct Point {
     x: i32,
     y: i32,

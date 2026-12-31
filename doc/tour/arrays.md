@@ -40,7 +40,7 @@ fn repeated() {
 
 An index that is too large never reads other memory. If the compiler knows it, it is an error:
 
-```text
+```lem
 fn main() {
     let a = [1, 2, 3];
 
@@ -120,7 +120,7 @@ fn double() {
 
 A loop needs the `&`:
 
-```text
+```lem
 fn main() {
     for x in [1, 2, 3] {} // error: `[i32; 3]` cannot be the values of a loop; borrow it
 }

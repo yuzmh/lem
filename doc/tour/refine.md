@@ -26,7 +26,7 @@ A `Percent` can be used wherever the rule is needed, and `part` knows that `p` i
 A value becomes a `Percent` where one is expected: in a `let`, a call, a field or a result. A value
 that the compiler sees is wrong is an error.
 
-```text
+```lem
 type Percent = u8 where self <= 100;
 
 fn main() {

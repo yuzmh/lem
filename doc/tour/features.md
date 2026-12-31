@@ -38,7 +38,7 @@ fn small_floats() {
 `f16`, `f80` and `f128` are off until something enables them. All other features are on. The list is
 in the [reference](../ref/features.md).
 
-```text
+```lem
 #[disable(float)]
 fn f() {
     let x = 1.5; // error: `float` is not enabled here
@@ -52,7 +52,7 @@ fn main() {}
 What is forbidden stays so for code that comes from elsewhere: a macro that expands to it, or a
 generic function that is used with such a type.
 
-```text
+```lem
 #![forbid(float)]
 
 fn half(x: f32) -> f32 { // error: `float` is forbidden here

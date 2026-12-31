@@ -3,8 +3,8 @@
 Part of the LEM project, under the MIT License.
 SPDX-License-Identifier: MIT
 
-Blocks marked `lem` get them, and those marked `rust` too: that is what GitHub
-knows, and what the tests compile."""
+Blocks marked `rust` get them, which is what GitHub knows and the tests compile,
+and those marked `lem`, which nobody compiles."""
 
 from pygments.lexer import RegexLexer, bygroups, include, words
 from pygments.lexers._mapping import LEXERS
@@ -58,6 +58,11 @@ class LemLexer(RegexLexer):
             (r"[A-Z]\w*", Name.Class),
             (r"[a-z_]\w*(?=::[^<])", Name.Namespace),
             (r"[a-z_]\w*(?=\(|::<)", Name.Function),
+            # Fields, parameters, and what else gets a type or a value by name.
+            (r"(\.)([a-z_]\w*\b)(?!\(|::<)", bygroups(Punctuation, Name.Property)),
+            (r"[a-z_]\w*(?=\s*:(?!:))", Name.Property),
+            (r"_\b", Keyword.Constant),
+            (r"\.\.=?", Operator),
             (r"\w+", Name),
             (r"[-+*/%&|^!=<>?~@]+", Operator),
             (r"[.,;:]", Punctuation),

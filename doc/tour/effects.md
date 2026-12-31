@@ -29,7 +29,7 @@ fn means() {
 
 A promise is part of the interface: a later change that breaks it is an error.
 
-```text
+```lem
 #[pure]
 fn set(x: &mut u32) { // error: `set` may change memory of others
     *x = 1;
@@ -40,7 +40,7 @@ fn main() {}
 
 The message stands at the attribute. `no_alloc` names the call that allocates:
 
-```text
+```lem
 #[no_alloc]
 fn list() -> usize { // error: `list` may allocate memory
     alloc::vec!(1).len()
@@ -80,7 +80,7 @@ fn trusted() {
 
 `#[must_use]` on a function or a type makes a warning of a result that nobody uses.
 
-```text
+```lem
 #[must_use]
 fn one() -> u32 {
     1

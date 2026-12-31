@@ -113,7 +113,7 @@ A generic function is checked where it is written, and again for every set of ty
 with. An error about a type, such as a missing operator, points into the function, and a note shows
 the call that led there.
 
-```text
+```lem
 struct P;
 
 fn larger<T>(a: T, b: T) -> T {

@@ -41,7 +41,7 @@ cmake --workflow --preset release
 - Every function has a comment that says what it does. Comments in its body say why.
 - New behavior has a test, and a place in `doc/`. The examples there and in `README.md` run as
   tests: a block marked `rust` compiles without the others. Mark parts, and what has to fail, as
-  `text`.
+  `lem`.
 - A program that is accepted and should not be is the worst kind of mistake. It gets a line in
   `test/bad/` before it gets a fix.
 - A claim about speed needs a measurement, with the old and the new version in turns.

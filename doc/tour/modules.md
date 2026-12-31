@@ -20,7 +20,7 @@ missing.
 
 `use` brings a name into the module. Without it, write the whole path.
 
-```text
+```lem
 use shapes::Square;          // from src/shapes.em
 use math::area::{self, circle as disk};
 ```
@@ -62,7 +62,7 @@ fn modules() {
 An item, a field or a function is visible in its own module and in the modules inside it. `pub`
 makes it visible to everyone.
 
-```text
+```lem
 mod shapes {
     pub fn area() {}
 
@@ -77,7 +77,7 @@ fn main() {
 Fields are private too. A struct with a private field cannot be made outside its module, so its
 functions decide what goes into it:
 
-```text
+```lem
 mod shapes {
     pub struct Square {
         side: u32,

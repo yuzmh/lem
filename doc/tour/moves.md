@@ -28,7 +28,7 @@ fn main() {
 Passing the value to a function, or giving it to another variable, _moves_ it. The old name has
 nothing after that. So two names never give the same memory back.
 
-```text
+```lem
 use alloc::Str;
 
 fn eat(s: Str) {}
@@ -48,7 +48,7 @@ The message says that `name` was already moved by the first call.
 The compiler follows every way. If a value was moved on only one of them, using it afterwards is an
 error too.
 
-```text
+```lem
 use alloc::Str;
 
 fn eat(s: Str) {}

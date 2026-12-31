@@ -130,7 +130,7 @@ fn hints() {
 A build is for one processor, which `-a` or [`cpu`](machine.md) names. `target` allows more
 instructions for one function:
 
-```text
+```lem
 #[target(avx2)]
 fn fast(a: &[f32]) -> f32 { ... }
 ```

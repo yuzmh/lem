@@ -139,7 +139,7 @@ means where the call is. So a macro cannot reach a variable of the caller that i
 
 `error("text")` stops the macro, with an error at the call. Say what was expected.
 
-```text
+```lem
 macro one() -> Expr {
     error("give me something"); // error: give me something
     quote { 1 }

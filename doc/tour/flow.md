@@ -42,7 +42,7 @@ fn value() {
 
 Both ways have to give the same type:
 
-```text
+```lem
 fn main() {
     let x = if true { 1 } else { "one" }; // error: expected `i32`, but this is `&str`
 }

@@ -29,6 +29,7 @@
   --md-code-hl-string-color: #3f6d0c;
   --md-code-hl-number-color: #ae4500;
   --type: #0b6e7f;
+  --field: #7d4a12;
   --line: #f5b800;
 }
 
@@ -63,6 +64,7 @@
   --md-code-hl-string-color: #a9d673;
   --md-code-hl-number-color: #ffab70;
   --type: #6fd0dc;
+  --field: #e3c48f;
   --line: #ffd21f;
 }
 
@@ -98,6 +100,10 @@
 /* What the lexer of LEM tells apart, beyond what the theme has colors for. */
 .highlight :is(.kt, .nc, .na) {
   color: var(--type);
+}
+
+.highlight .py {
+  color: var(--field);
 }
 
 .highlight :is(.nb, .fm, .nv) {
