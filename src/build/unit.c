@@ -135,7 +135,7 @@ issmall (inst_t i)
     const mir_t *m = F (i)->mir;
     uint32_t n = 0;
 
-    if (F (i)->isinline)
+    if (F (i)->inlining == in_hint || F (i)->inlining == in_always)
         return true;
 
     for (uint32_t k = 0; k < m->order.n; k++)

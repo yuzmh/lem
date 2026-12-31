@@ -294,6 +294,15 @@ enum
     st_bad
 };
 
+/* Whether callers get a copy of a function.  */
+enum
+{
+    in_any, /* As it seems best.  */
+    in_hint,
+    in_always,
+    in_never
+};
+
 struct inst
 {
     const char *name;
@@ -321,7 +330,8 @@ struct inst
     uint32_t maker; /* Of a generator, or 0.  */
     uint8_t part;   /* Which of its functions this is.  */
     inst_t calls;   /* It only checks what this function asks for.  */
-    bool isextern, isinline;
+    bool isextern;
+    uint8_t inlining;
     bool isnamed;  /* Its name is for the linker, and as in C.  */
     bool isweak;   /* Another one may replace it.  */
     bool isfun;    /* It is that of a closure.  */

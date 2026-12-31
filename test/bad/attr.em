@@ -9,6 +9,12 @@ fn b() {}
 #[cold(1)] //! `cold` has no arguments
 fn c() {}
 
+#[inline(often)] //! write `always` or `never`
+fn often() {}
+
+#[inline(always, never)] //! `inline` needs other arguments
+fn both() {}
+
 #[align(3)] //! a power of two up to 4096
 struct D {
     n: u8,

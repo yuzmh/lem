@@ -22,8 +22,8 @@ keyhead (lemkey_t *k, inst_t i)
 
     keyadd (k, f->name, strlen (f->name));
     keynum (k, T (f->result)->hash);
-    keynum (k, f->effects | f->isextern << 8 | f->isinline << 9
-                   | f->istaken << 10);
+    keynum (k, f->effects | f->isextern << 8 | f->istaken << 9
+                   | f->inlining << 10);
 
     if (f->decl)
     {
@@ -32,9 +32,8 @@ keyhead (lemkey_t *k, inst_t i)
         node_t own = attrof (attrs, "target");
 
         keynum (k, (attrof (attrs, "cold") != 0)
-                       | (attrof (attrs, "hot") != 0) << 1
-                       | (attrof (attrs, "noinline") != 0) << 2
-                       | f->isnamed << 3 | f->isweak << 4);
+                       | (attrof (attrs, "hot") != 0) << 1 | f->isnamed << 2
+                       | f->isweak << 3);
         keyadd (k, section, section ? strlen (section) : 0);
 
         if (own)

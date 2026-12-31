@@ -63,7 +63,8 @@ impl Vec<T> {
     }
 
     #[cold]
-    #[noinline]
+    #[inline(never)]
+    #[post(self.cap - self.len >= more)]
     fn grow(&mut self, more: usize) {
         // Twice the room each time, so that a `push` costs the same on average.
         self.set_capacity((self.len + more).max(self.cap.saturating_mul(2)).max(4));

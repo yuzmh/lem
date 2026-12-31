@@ -478,7 +478,7 @@ finishfun (struct fun *f, const type_t *params, type_t result, uint32_t pos)
                            .env = g->env,
                            .expr = f->node,
                            .isfun = true,
-                           .isinline = true,
+                           .inlining = in_hint,
                            .state = st_work };
     begin (i, g->env, result);
     g->fun = f;

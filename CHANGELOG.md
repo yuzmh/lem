@@ -52,6 +52,7 @@ This will be version 0.2.0.
   `lem check`.
 - [Symbols](doc/how/sym.md) are short, such as `_L5twice`, and `lem -d` reads them.
 - `#[expose]` replaces `#[export]`.
+- `#[inline(never)]` replaces `#[noinline]`, and `#[inline(always)]` is new.
 - `lem new .` replaces `lem init`.
 - Programs are in `out/`, and the cache is in the hidden folder `.lem/`. Both were in `build/`.
 - `run` and `test` use no passes of LLVM.

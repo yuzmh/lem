@@ -20,12 +20,12 @@ enum Any {
     Nothing,
 }
 
-#[noinline]
+#[inline(never)]
 fn row(n: u64) -> Row {
     Row { a: [n, n + 1, n + 2, n + 3], n }
 }
 
-#[noinline]
+#[inline(never)]
 fn change(r: Row) -> Row {
     let mut to = r;
 
@@ -33,7 +33,7 @@ fn change(r: Row) -> Row {
     to
 }
 
-#[noinline]
+#[inline(never)]
 fn spoil(r: Row) -> u64 {
     let mut own = r;
 
@@ -42,7 +42,7 @@ fn spoil(r: Row) -> u64 {
     own.n
 }
 
-#[noinline]
+#[inline(never)]
 fn mixed(r: &Row) -> Row {
     Row { a: [r.a[3], r.a[2], r.a[1], r.a[0]], n: r.n + 1 }
 }
@@ -90,7 +90,7 @@ fn copies_stay_apart() {
     assert!(both.x.n == 3 && both.y.n == 3);
 }
 
-#[noinline]
+#[inline(never)]
 fn choose(is: bool, n: u64) -> Row {
     let a = row(n);
     let mut b = row(n + 100);
@@ -141,7 +141,7 @@ fn loops_bring_old_values() {
     assert!(x == row(2) && y == row(1));
 }
 
-#[noinline]
+#[inline(never)]
 fn any(k: u32) -> Any {
     let r = row(k as u64);
 

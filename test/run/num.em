@@ -38,7 +38,7 @@ fn wide() {
     assert!(c + 1 == -170141183460469231731687303715884105727);
 }
 
-#[noinline]
+#[inline(never)]
 fn some(n: u8) -> u8 {
     n
 }

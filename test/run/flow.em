@@ -152,7 +152,7 @@ fn stop() {
     panic!();
 }
 
-#[noinline]
+#[inline(never)]
 fn some(n: u8) -> u8 {
     n
 }

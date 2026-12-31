@@ -44,7 +44,7 @@ generator (inst_t i)
     *F (next) = (instinfo_t){ .name = print ("next of %s", f->name),
                               .params = listof (&self, 1),
                               .result = result,
-                              .isinline = true,
+                              .inlining = in_hint,
                               .lends = { 0, 1 },
                               .maker = number,
                               .part = g_next };
@@ -121,7 +121,7 @@ instof (decl_t d, type_t self, list_t args)
         layout (f->result);
 
     f->isextern = D (d)->isextern;
-    f->isinline = attrof (D (d)->attrs, "inline");
+    f->inlining = inliningof (D (d)->attrs);
 
     for (uint32_t k = D (d)->nimpl; k < countof (args); k++)
         text = print ("%s%s%s", text, *text ? ", " : "",

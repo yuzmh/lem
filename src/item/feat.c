@@ -105,6 +105,26 @@ attrof (list_t attrs, const char *name)
     return 0;
 }
 
+uint8_t
+inliningof (list_t attrs)
+{
+    node_t a = attrof (attrs, "inline");
+
+    if (!a)
+        return in_any;
+
+    if (!countof (N (a)->b))
+        return in_hint;
+
+    const tree_t *x = N (itemof (N (a)->b, 0));
+    const char *how = x->kind == n_name && !x->c ? textof (x->a) : "";
+
+    if (strcmp (how, "always") && strcmp (how, "never"))
+        fail (x->pos, "write `always` or `never`");
+
+    return *how == 'a' ? in_always : in_never;
+}
+
 /* Where an attribute can stand.  */
 enum
 {
@@ -148,7 +168,7 @@ static const struct
     { "gen", w_enum, 0, 0 },
     { "global", w_static, 0, 0 },
     { "hot", w_fn, 0, 0 },
-    { "inline", w_fn, 0, 0 },
+    { "inline", w_fn, 0, 1 },
     { "inv", w_struct, 1, 99 },
     { "likely", w_if, 0, 0 },
     { "must_use", w_fn | w_type, 0, 0 },
@@ -156,7 +176,6 @@ static const struct
     { "native", w_fn, 0, 0 },
     { "no_alloc", w_fn, 0, 0 },
     { "no_panic", w_fn, 0, 0 },
-    { "noinline", w_fn, 0, 0 },
     { "op", w_other, 1, 1 },
     { "open", w_other, 0, 0 },
     { "packed", w_struct, 0, 0 },
@@ -262,6 +281,9 @@ checkattrs (list_t attrs, node_t n)
 
         if (!strcmp (name, "op") && N (itemof (x->b, 0))->kind != n_name)
             fail (x->pos, "write the name of an operator, such as `add`");
+
+        if (!strcmp (name, "inline"))
+            inliningof (attrs);
 
         /* An enum also has numbers, which `tagof` checks.  */
         node_t first = itemof (x->b, 0);

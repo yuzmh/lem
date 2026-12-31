@@ -49,12 +49,12 @@ struct Pair {
     b: usize,
 }
 
-#[noinline]
+#[inline(never)]
 fn grow(p: &mut Pair) {
     p.a += 10;
 }
 
-#[noinline]
+#[inline(never)]
 fn by_call(p: &mut Pair, all: &[u8; 4]) -> u8 {
     if p.a < 4 {
         grow(p);
@@ -69,7 +69,7 @@ fn a_call_changes_it() {
     by_call(&mut Pair { a: 1, b: 0 }, &[1, 2, 3, 4]);
 }
 
-#[noinline]
+#[inline(never)]
 fn by_part(p: &mut Pair, all: &[u8; 4]) -> u8 {
     if p.a < 4 {
         let r = &mut p.a;
@@ -86,7 +86,7 @@ fn a_reference_changes_it() {
     by_part(&mut Pair { a: 1, b: 0 }, &[1, 2, 3, 4]);
 }
 
-#[noinline]
+#[inline(never)]
 fn by_pointer(p: &mut Pair, all: &[u8; 4]) -> u8 {
     let at = &mut p.a as *mut usize;
 
@@ -104,7 +104,7 @@ fn a_pointer_changes_it() {
     by_pointer(&mut Pair { a: 1, b: 0 }, &[1, 2, 3, 4]);
 }
 
-#[noinline]
+#[inline(never)]
 fn by_whole(p: &mut Pair, q: Pair, all: &[u8; 4]) -> u8 {
     if p.a < 4 {
         *p = q;
@@ -119,7 +119,7 @@ fn the_whole_changes_it() {
     by_whole(&mut Pair { a: 1, b: 0 }, Pair { a: 8, b: 0 }, &[1, 2, 3, 4]);
 }
 
-#[noinline]
+#[inline(never)]
 fn by_loop(p: &mut Pair, all: &[u8; 4]) -> u32 {
     let mut sum = 0u32;
 
@@ -140,7 +140,7 @@ fn a_loop_changes_it() {
     by_loop(&mut Pair { a: 0, b: 0 }, &[1, 2, 3, 4]);
 }
 
-#[noinline]
+#[inline(never)]
 fn by_index(n: &mut [usize; 4], i: usize, j: usize, all: &[u8; 4]) -> u8 {
     if i < 4 && j < 4 && n[i] < 4 {
         n[j] = keep(100);
@@ -155,7 +155,7 @@ fn an_element_changes_it() {
     by_index(&mut [0; 4], 2, 2, &[1, 2, 3, 4]);
 }
 
-#[noinline]
+#[inline(never)]
 fn others_stay(p: &mut Pair, q: &mut Pair, all: &[u8; 4]) -> u8 {
     if p.a < 4 {
         q.a = 50;
@@ -195,7 +195,7 @@ struct Node {
     n: usize,
 }
 
-#[noinline]
+#[inline(never)]
 fn around(p: *mut Node, all: &[u8; 4]) -> u8 {
     #[unsafe(mem)]
     {
@@ -220,7 +220,7 @@ fn a_list_that_is_a_circle() {
     }
 }
 
-#[noinline]
+#[inline(never)]
 fn step(i: &mut usize) {
     *i += 1;
 }

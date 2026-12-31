@@ -549,7 +549,7 @@ const fn rem(a: f64, b: f64) -> f64 {
 }
 
 // The remainder of `x * 2^more / y`, for numbers of up to 53 bits.
-#[noinline]
+#[inline(never)]
 const fn many(from: u64, by: u64, all: u32) -> u64 {
     // The bits at the end of `by` that are 0 leave room for larger steps.
     let low = by.trailing_zeros().min(52).min(all);

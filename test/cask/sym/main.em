@@ -6,7 +6,7 @@ mod inner {
     }
 
     impl Pair<T, N> {
-        #[noinline]
+        #[inline(never)]
         pub fn first<F: fn(&T) -> u32>(&self, f: F) -> u32 {
             f(&self.all[N - 1])
         }
@@ -15,7 +15,7 @@ mod inner {
 
 use inner::Pair;
 
-#[noinline]
+#[inline(never)]
 fn twice(x: u32) -> u32 {
     x * 2
 }

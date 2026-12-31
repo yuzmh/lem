@@ -44,12 +44,12 @@ struct Tight {
     c: u32,
 }
 
-#[noinline]
+#[inline(never)]
 fn two(p: Two) -> Two {
     Two { x: p.y, y: p.x }
 }
 
-#[noinline]
+#[inline(never)]
 fn mixed(p: Mixed) -> Mixed {
     Mixed {
         a: p.a + 1,
@@ -58,7 +58,7 @@ fn mixed(p: Mixed) -> Mixed {
     }
 }
 
-#[noinline]
+#[inline(never)]
 fn three(p: Three) -> Three {
     Three {
         a: p.b,
@@ -67,7 +67,7 @@ fn three(p: Three) -> Three {
     }
 }
 
-#[noinline]
+#[inline(never)]
 fn many(p: Many) -> Many {
     Many {
         a: p.e,
@@ -78,14 +78,14 @@ fn many(p: Many) -> Many {
     }
 }
 
-#[noinline]
+#[inline(never)]
 fn fill(r: Refs) {
     for i in 0..r.to.len() {
         r.to[i] = r.from[i] + 1;
     }
 }
 
-#[noinline]
+#[inline(never)]
 fn next(s: Shape) -> Shape {
     match s {
         Dot => Shape::Circle(1.5),
@@ -95,7 +95,7 @@ fn next(s: Shape) -> Shape {
     }
 }
 
-#[noinline]
+#[inline(never)]
 fn size(s: &Shape) -> f64 {
     match s {
         Dot => 0.0,
@@ -105,7 +105,7 @@ fn size(s: &Shape) -> f64 {
     }
 }
 
-#[noinline]
+#[inline(never)]
 fn tight(p: Tight) -> Tight {
     Tight {
         a: p.a + 1,
@@ -114,7 +114,7 @@ fn tight(p: Tight) -> Tight {
     }
 }
 
-#[noinline]
+#[inline(never)]
 fn floats(all: [f32; 4]) -> [f32; 4] {
     [all[3], all[2], all[1], all[0]]
 }
@@ -211,13 +211,13 @@ struct Port {
     at: usize,
 }
 
-#[noinline]
+#[inline(never)]
 fn peek(p: Port) -> u32 {
     #[unsafe(mem)]
     (p.at as *const u32).read()
 }
 
-#[noinline]
+#[inline(never)]
 fn poke(p: Port, x: u32) {
     #[unsafe(mem)]
     (p.at as *mut u32).write(x);
@@ -236,4 +236,44 @@ fn address_in_a_number() {
     poke(Port { at }, 3);
 
     assert!(one == 2 && peek(Port { at }) == 3);
+}
+
+#[inline(always)]
+fn often(all: Three, n: u64) -> Three {
+    let mut to = all;
+
+    for i in 0..n {
+        to.a += i;
+        to.b += to.a;
+        to.c += to.b % 7;
+    }
+
+    if n > 2 {
+        to.b -= 1;
+    }
+
+    to
+}
+
+#[inline(always)]
+fn down(n: u64) -> u64 {
+    if n == 0 { 0 } else { 1 + down(n - 1) }
+}
+
+#[inline(always)]
+fn even(n: u64) -> bool {
+    n == 0 || odd(n - 1)
+}
+
+#[inline(always)]
+fn odd(n: u64) -> bool {
+    n > 0 && even(n - 1)
+}
+
+#[test]
+fn always_in_the_caller() {
+    let t = often(often(Three { a: 1, b: 2, c: 3 }, 3), 1);
+
+    assert!(t.a == 4 && t.b == 12 && t.c == 18);
+    assert!(down(20) == 20 && even(10) && odd(7));
 }

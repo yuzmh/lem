@@ -1,6 +1,6 @@
 enum Shape { Dot, Box { w: u8, name: &str } }
 
-#[noinline]
+#[inline(never)]
 fn show(s: Shape, all: &[u32], i: usize) -> u32 {
     let first = all[0];
 

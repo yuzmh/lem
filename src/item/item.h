@@ -234,6 +234,9 @@ void tellmacro (decl_t d);
 /* Return the attribute NAME of a list, or 0.  */
 node_t attrof (list_t attrs, const char *name);
 
+/* Return what `inline` in ATTRS says.  */
+uint8_t inliningof (list_t attrs);
+
 /* Return F after the attributes enable, disable and forbid in ATTRS.  */
 feats_t scoped (feats_t f, list_t attrs);
 

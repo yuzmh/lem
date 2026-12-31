@@ -144,7 +144,7 @@ impl Arena {
 
 // Takes `size` bytes from a new chunk.
 #[cold]
-#[noinline]
+#[inline(never)]
 fn more(s: &mut State, size: usize, align: usize, over: bool) -> *mut u8 {
     if over || size > usize::max_value() / 4 {
         panic!();

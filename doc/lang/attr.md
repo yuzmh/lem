@@ -71,8 +71,9 @@ These are hints. They never change what a program does.
 
 | Attribute                   | On        | Meaning                                                   |
 | --------------------------- | --------- | --------------------------------------------------------- |
-| `inline`                    | functions | copy it into its callers                                  |
-| `noinline`                  | functions | never do so                                               |
+| `inline`                    | functions | better copy it into its callers                           |
+| `inline(always)`            | functions | always do so, also if it is large; `raw` has no copies    |
+| `inline(never)`             | functions | never do so                                               |
 | `hot`                       | functions | runs often: optimize it more                              |
 | `cold`                      | functions | runs rarely: keep it out of the way                       |
 | `likely`, `unlikely`        | `if`      | its condition is mostly true, or mostly false             |

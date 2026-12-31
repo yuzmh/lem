@@ -185,7 +185,7 @@ pub fn product(a: u64, b: u64) -> (u64, u64) {
 // The same by halves, where 128 bits would need a library. In a function of its own, LLVM does
 // not see that it could be one product of 128 bits.
 #[when(word == "32")]
-#[noinline]
+#[inline(never)]
 pub fn product(a: u64, b: u64) -> (u64, u64) {
     let (a1, a0) = (a >> 32, a & 0xffffffff);
     let (b1, b0) = (b >> 32, b & 0xffffffff);

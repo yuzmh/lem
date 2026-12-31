@@ -14,8 +14,10 @@
 #define smallsize 14
 #define largesize 80
 
-/* What a function gets at most from others.  */
+/* What a function gets at most from others, and from those that always go into
+   their callers.  */
 #define mostgrowth 2000
+#define mostalways 20000
 
 /* Return whether function I is small enough for others.  */
 static bool
@@ -23,22 +25,26 @@ issmall (inst_t i)
 {
     const instinfo_t *f = F (i);
     const mir_t *m = f->mir;
-    uint32_t most = f->isinline ? largesize : smallsize, count = 0;
+    bool isalways = f->inlining == in_always;
+    uint32_t most = isalways                 ? UINT32_MAX
+                    : f->inlining == in_hint ? largesize
+                                             : smallsize;
+    uint32_t count = 0;
 
     if (f->isextern || f->isweak || f->glue || (!f->decl && !f->isfun)
         || m->order.n > most / 3 + 1)
         return false;
 
-    if (attrof (D (f->decl)->attrs, "noinline")
-        || attrof (D (f->decl)->attrs, "cold")
+    if (f->inlining == in_never
+        || (attrof (D (f->decl)->attrs, "cold") && !isalways)
         || attrof (D (f->decl)->attrs, "target"))
         return false;
 
     each (t, f->params)
-        if (!isscalar (t) && layout (t)->size > 16)
+        if (!isalways && !isscalar (t) && layout (t)->size > 16)
             return false;
 
-    if (!isscalar (f->result) && layout (f->result)->size > 32)
+    if (!isalways && !isscalar (f->result) && layout (f->result)->size > 32)
         return false;
 
     eachblock (number, m)
@@ -254,7 +260,9 @@ inlines (inst_t i)
             const mir_t *small
                 = s->kind == s_call && s->fn != i ? F (s->fn)->small : NULL;
 
-            if (!small || growth > mostgrowth)
+            if (!small
+                || growth > (F (s->fn)->inlining == in_always ? mostalways
+                                                              : mostgrowth))
                 continue;
 
             growth += small->places.n;

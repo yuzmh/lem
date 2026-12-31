@@ -263,10 +263,12 @@ declare (emitter_t &e, inst_t i)
         f->addFnAttr ("target-features", all);
     }
 
-    if (attrof (attrs, "noinline"))
-        f->addFnAttr (Attribute::NoInline);
-    else if (x->isinline)
-        f->addFnAttr (Attribute::InlineHint);
+    static const Attribute::AttrKind inlining[]
+        = { Attribute::None, Attribute::InlineHint, Attribute::AlwaysInline,
+            Attribute::NoInline };
+
+    if (x->inlining)
+        f->addFnAttr (inlining[x->inlining]);
 
     /* What own.c, loan.c and eff.c have made sure of.  */
     if (!x->isextern)

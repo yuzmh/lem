@@ -193,7 +193,7 @@ fn tables() {
     assert!(KNOWN == 8);
 }
 
-#[noinline]
+#[inline(never)]
 fn opaque(n: usize) -> usize {
     n
 }

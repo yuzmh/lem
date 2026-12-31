@@ -2,7 +2,7 @@
 
 type Percent = u8 where self <= 100;
 
-#[noinline]
+#[inline(never)]
 fn some(n: u8) -> u8 {
     n
 }
