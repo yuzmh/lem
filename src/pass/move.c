@@ -311,21 +311,12 @@ conflicts (struct mover *x, const ways_t *ways)
 static bool
 isplain (const mir_t *m, uint32_t place)
 {
-    const place_t *p = m->places.at + place;
-    type_t t = m->locals.at[p->local].type;
-
-    for (uint32_t i = 0; i < p->n; i++)
-    {
-        proj_t y = m->projs.at[p->first + i];
-
-        if ((y.kind != p_field && y.kind != p_variant)
-            || layout (baseof (t))->ispacked)
+    eachstep (x, m, place)
+        if ((x.step.kind != p_field && x.step.kind != p_variant)
+            || layout (baseof (x.t))->ispacked)
             return false;
 
-        t = steptype (t, y);
-    }
-
-    return !layout (baseof (t))->ispacked;
+    return !layout (baseof (m->places.at[place].type))->ispacked;
 }
 
 /* Return whether A and B are the same place.  */

@@ -361,20 +361,11 @@ uses (struct fun *f, const mir_t *m, uint32_t place, uint8_t how)
     if (!x)
         return;
 
-    type_t t = m->locals.at[p->local].type;
-
     /* Behind a shared reference or a pointer, the variable itself is only
        read.  */
-    for (uint32_t i = 0; i < p->n; i++)
-    {
-        proj_t s = m->projs.at[p->first + i];
-        const typeinfo_t *y = T (baseof (t));
-
-        if (s.kind == p_deref && (y->kind == t_ptr || !y->ismut))
+    eachstep (s, m, place)
+        if (s.step.kind == p_deref && (s.on->kind == t_ptr || !s.on->ismut))
             how = by_copy;
-
-        t = steptype (t, s);
-    }
 
     if (how == by_copy && !layout (m->locals.at[p->local].type)->iscopy)
         how = by_ref;

@@ -542,6 +542,37 @@ void callees (mir_t *m, nums_t *list);
 /* Return the type that the step X from a T leads to.  */
 type_t steptype (type_t t, proj_t x);
 
+/* The step I of a place, from something of the type T, which without conditions
+   is an ON.  */
+struct pace
+{
+    uint32_t i;
+    proj_t step;
+    type_t t;
+    const typeinfo_t *on;
+};
+
+/* Go to the step X->i of PLACE, and return whether there is one.  */
+static inline bool
+stepat (const mir_t *m, uint32_t place, struct pace *x)
+{
+    const place_t *p = m->places.at + place;
+
+    x->t = x->i ? steptype (x->t, x->step) : m->locals.at[p->local].type;
+    x->on = T (baseof (x->t));
+
+    if (x->i == p->n)
+        return false;
+
+    x->step = m->projs.at[p->first + x->i];
+
+    return true;
+}
+
+/* Run what follows for each step X of PLACE in M.  */
+#define eachstep(x, m, place)                                                  \
+    for (struct pace x = { 0 }; stepat (m, place, &x); x.i++)
+
 /* Return the function D for these types, with known parameters.  */
 inst_t instof (decl_t d, type_t self, list_t args);
 

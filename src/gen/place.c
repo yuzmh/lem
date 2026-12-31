@@ -44,23 +44,15 @@ static bool
 ismutable (uint32_t place)
 {
     place_t p = M->places.at[place];
-    type_t t = M->locals.at[p.local].type;
     bool ismut = M->locals.at[p.local].ismut || istemp (placeof (p.local));
     bool isonly = true;
 
-    for (uint32_t i = 0; i < p.n; i++)
-    {
-        proj_t x = M->projs.at[p.first + i];
-        const typeinfo_t *y = T (baseof (t));
-
-        if (x.kind == p_deref)
+    eachstep (x, M, place)
+        if (x.step.kind == p_deref)
         {
-            isonly = y->ismut && (isonly || y->kind == t_ptr);
+            isonly = x.on->ismut && (isonly || x.on->kind == t_ptr);
             ismut = isonly;
         }
-
-        t = steptype (t, x);
-    }
 
     return ismut;
 }

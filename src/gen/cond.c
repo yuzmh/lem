@@ -173,17 +173,15 @@ void
 guard (uint32_t place, bool isborrow, uint32_t pos)
 {
     place_t p = M->places.at[place];
-    type_t t = M->locals.at[p.local].type;
 
-    for (uint32_t i = 0; i < p.n; i++)
+    eachstep (x, M, place)
     {
-        proj_t x = M->projs.at[p.first + i];
-        type_t base = baseof (t);
+        type_t base = baseof (x.t);
 
-        if (x.kind == p_field && hasinv (base))
+        if (x.step.kind == p_field && hasinv (base))
         {
             decl_t d = T (base)->decl;
-            sym_t name = N (itemof (N (D (d)->node)->c, x.a))->a;
+            sym_t name = N (itemof (N (D (d)->node)->c, x.step.a))->a;
             bool isread = false;
 
             each (a, D (d)->attrs)
@@ -199,11 +197,9 @@ guard (uint32_t place, bool isborrow, uint32_t pos)
 
             if (isread)
             {
-                push (&M->places, (place_t){ p.local, base, p.first, i });
+                push (&M->places, (place_t){ p.local, base, p.first, x.i });
                 invariant (M->places.n - 1, 1, pos);
             }
         }
-
-        t = steptype (t, x);
     }
 }

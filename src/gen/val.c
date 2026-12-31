@@ -117,19 +117,14 @@ val_t
 refto (uint32_t place, bool ismut, uint32_t pos)
 {
     type_t t = typeref (placetype (place), ismut);
-    const place_t *p = M->places.at + place;
-    bool isbehind = false;
+    bool isbehind = false, ispacked = false;
 
-    type_t at = M->locals.at[p->local].type;
-    bool ispacked = false;
-
-    for (uint32_t i = 0; i < p->n; i++)
+    eachstep (x, M, place)
     {
-        proj_t x = M->projs.at[p->first + i];
+        bool isderef = x.step.kind == p_deref;
 
-        isbehind |= x.kind == p_deref;
-        ispacked = x.kind != p_deref && (ispacked || T (baseof (at))->ispacked);
-        at = steptype (at, x);
+        isbehind |= isderef;
+        ispacked = !isderef && (ispacked || x.on->ispacked);
     }
 
     if (ispacked && layout (placetype (place))->align > 1)
@@ -137,7 +132,7 @@ refto (uint32_t place, bool ismut, uint32_t pos)
                    "only be copied");
 
     if (!isbehind)
-        M->locals.at[p->local].isborrowed = true;
+        M->locals.at[M->places.at[place].local].isborrowed = true;
 
     return moved (
         give ((stmt_t){ .kind = s_ref, .op = ismut, .place = place }, t, pos));
@@ -147,29 +142,22 @@ refto (uint32_t place, bool ismut, uint32_t pos)
 static void
 splits (uint32_t place, uint32_t pos)
 {
-    const place_t *p = M->places.at + place;
-    type_t t = M->locals.at[p->local].type;
-
-    if (M->locals.at[p->local].isapart)
+    if (M->locals.at[M->places.at[place].local].isapart)
         return;
 
-    for (uint32_t i = 0; i < p->n; i++)
+    eachstep (x, M, place)
     {
-        proj_t x = M->projs.at[p->first + i];
-
-        if (x.kind != p_field)
+        if (x.step.kind != p_field)
             fail (pos,
                   "a `%s` cannot be moved out of what contains it; take it "
                   "apart with a pattern, or borrow it",
                   typetext (placetype (place)));
 
-        if (layout (baseof (t))->isown)
+        if (layout (baseof (x.t))->isown)
             fail (pos,
                   "a `%s` cannot be taken apart, as it has a function "
                   "`drop`",
-                  typetext (t));
-
-        t = steptype (t, x);
+                  typetext (x.t));
     }
 
     M->issplit = true;

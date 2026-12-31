@@ -92,20 +92,16 @@ placename (const mir_t *m, uint32_t place)
     const place_t *p = m->places.at + place;
     const local_t *l = m->locals.at + p->local;
     const char *name = textof (l->name);
-    type_t t = l->type;
 
     if (!l->name || !p->n)
         return nameof (m, p->local);
 
-    for (uint32_t i = 0; i < p->n; i++)
+    eachstep (x, m, place)
     {
-        proj_t x = m->projs.at[p->first + i];
-
-        if (x.kind != p_field)
+        if (x.step.kind != p_field)
             break;
 
-        name = print ("%s.%s", name, partname (baseof (t), -1, x.a));
-        t = steptype (t, x);
+        name = print ("%s.%s", name, partname (baseof (x.t), -1, x.step.a));
     }
 
     return print ("`%s`", name);

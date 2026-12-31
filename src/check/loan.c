@@ -62,20 +62,10 @@ rowof (const struct borrower *o, const uint64_t *set, uint32_t place)
 static bool
 isbehind (const mir_t *m, uint32_t place, uint32_t from, bool isref)
 {
-    const place_t *p = m->places.at + place;
-    type_t t = m->locals.at[p->local].type;
-
-    for (uint32_t i = 0; i < p->n; i++)
-    {
-        proj_t x = m->projs.at[p->first + i];
-        const typeinfo_t *y = T (baseof (t));
-
-        if (x.kind == p_deref && i >= from
-            && y->kind == (isref ? t_ref : t_ptr))
+    eachstep (x, m, place)
+        if (x.step.kind == p_deref && x.i >= from
+            && x.on->kind == (isref ? t_ref : t_ptr))
             return true;
-
-        t = steptype (t, x);
-    }
 
     return false;
 }
@@ -116,31 +106,22 @@ loansof (const struct borrower *o, const uint64_t *set, uint32_t place,
          bool isref, uint64_t *to)
 {
     const mir_t *m = o->m;
-    const place_t *p = m->places.at + place;
     const uint64_t *row = rowof (o, set, place);
     uint32_t w = o->lwidth, steps = 0, first = 0;
-    type_t t = m->locals.at[p->local].type;
     uint64_t now[w], next[w];
 
-    for (uint32_t i = 0; i < p->n; i++)
-    {
-        proj_t x = m->projs.at[p->first + i];
-        const typeinfo_t *y = T (baseof (t));
-
-        if (x.kind == p_deref && y->kind == t_ptr)
+    eachstep (x, m, place)
+        if (x.step.kind == p_deref && x.on->kind == t_ptr)
             put1 (to, 0);
-        else if (x.kind == p_deref)
+        else if (x.step.kind == p_deref)
         {
             /* A new reference also borrows from each &mut on the way, but
                behind a shared one, only this counts.  */
-            if (!y->ismut)
+            if (!x.on->ismut)
                 first = steps;
 
             steps++;
         }
-
-        t = steptype (t, x);
-    }
 
     if (!row)
         return;
