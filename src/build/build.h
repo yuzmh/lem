@@ -62,6 +62,7 @@ struct options
     bool istold;   /* Good tests show what they print.  */
     bool isstrict; /* Warnings are errors.  */
     unsigned jobs;
+    const char *proof;  /* Where to write why borrows are right, or NULL.  */
     const char *root;   /* The folder with the system of the target.  */
     const char *runner; /* What runs programs of the target, or NULL.  */
     nums_t defines;     /* Pairs of a name and a value, for `when`.  */

@@ -13,8 +13,9 @@ __typeof__ (insts) insts;
 /* The loans of all parameters are in one number.  */
 #define mostparams 60
 
-/* A function that needs itself with ever larger types has a longer name each
-   time.  */
+/* A function that needs itself with ever larger types gets one that is deeper,
+   or has a longer name, each time.  */
+#define mostdepth 100
 #define mostname 8000
 
 /* Return whether the tree N has a `yield` that is not in a function in it.  */
@@ -184,7 +185,12 @@ declare (inst_t i, decl_t d, type_t self, list_t args)
     if (*text)
         f->name = print ("%s<%s>", f->name, text);
 
-    if (strlen (f->name) > mostname)
+    bool isdeep = e.self && T (e.self)->depth > mostdepth;
+
+    each (a, args)
+        isdeep |= T (a)->depth > mostdepth;
+
+    if (isdeep || strlen (f->name) > mostname)
         fail (x->pos, "this function needs itself with ever larger types");
 
     if (n > mostparams)

@@ -37,6 +37,7 @@ These belong to one command:
 | `test`       | `-p`         | shows what good tests print, too                           |
 | `check`      | `-c`         | shows the checks that stay for run time                    |
 | `check`      | `-m`         | shows the [code of LEM](../tool/debug.md#look-at-the-code) |
+| `check`      | `-p FILE`    | writes [why borrows are right](../how/proof.md)            |
 | `update`     | `-l`         | only lists the casks that this one needs, and theirs       |
 
 `list` shows what there is for `-x`, `-a`, `-i` and `-s`, such as `lem build -x list`. A flag wins

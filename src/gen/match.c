@@ -259,11 +259,11 @@ part (const struct look *l, uint32_t place, uint32_t i)
 
 /* Go to NO unless V holds.  */
 static void
-only (val_t v, uint32_t no)
+only (val_t v, uint32_t no, uint32_t pos)
 {
     uint32_t yes = addblock (g->m);
 
-    branch (v, yes, no);
+    branch (hold (v, pos), yes, no);
     g->cur = yes;
 }
 
@@ -372,7 +372,7 @@ test (node_t n, uint32_t place, uint32_t no)
             only (operate (l.rest < 0 ? o_eq : o_ge,
                            lengthof (again (place), x->pos),
                            number (ty_usize, l.n), ty_bool, x->pos),
-                  no);
+                  no, x->pos);
 
         for (uint32_t i = 0; i < l.n; i++)
             if (look (l.inner[i], itemof (l.types, i)).shape != a_all)
@@ -387,7 +387,7 @@ test (node_t n, uint32_t place, uint32_t no)
             val_t is = { opnd (v_copy, placeof (tag)), tagof (of) };
 
             if (countof (T (of)->fields) > 1)
-                only (isvariant (is, of, l.variant, x->pos), no);
+                only (isvariant (is, of, l.variant, x->pos), no, x->pos);
         }
 
         for (uint32_t i = 0; i < l.n; i++)
@@ -408,26 +408,26 @@ test (node_t n, uint32_t place, uint32_t no)
             span (n, of, &low, &high);
 
             if (x->a)
-                only (binary (o_ge, v, exprto (x->a, of), x->pos), no);
+                only (binary (o_ge, v, exprto (x->a, of), x->pos), no, x->pos);
 
             v = loadfrom (again (place), x->pos);
 
             if (x->b)
                 only (
                     binary (x->op ? o_le : o_lt, v, exprto (x->b, of), x->pos),
-                    no);
+                    no, x->pos);
         }
         else if (x->kind == n_part)
-            only (binary (o_eq, v, exprto (x->a, of), x->pos), no);
+            only (binary (o_eq, v, exprto (x->a, of), x->pos), no, x->pos);
         else if (x->kind == n_bind)
         {
             node_t name = addnode (n_name, 0, x->pos, x->a, 0, 0, 0);
 
             N (name)->mark = x->mark;
-            only (binary (o_eq, v, exprto (name, of), x->pos), no);
+            only (binary (o_eq, v, exprto (name, of), x->pos), no, x->pos);
         }
         else
-            only (binary (o_eq, v, exprto (n, of), x->pos), no);
+            only (binary (o_eq, v, exprto (n, of), x->pos), no, x->pos);
         break;
     }
 

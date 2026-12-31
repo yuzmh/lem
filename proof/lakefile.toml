@@ -1,0 +1,9 @@
+name = "proof"
+defaultTargets = ["Lem", "audit"]
+
+[[lean_lib]]
+name = "Lem"
+
+[[lean_exe]]
+name = "audit"
+root = "Main"

@@ -31,6 +31,7 @@ cmake --workflow --preset release
 | `test/run/`                  | programs whose `#[test]` functions pass, optimized and not       |
 | `test/bad/`                  | wrong programs; `//! text` stands behind each line with an error |
 | `test/cask/`, `test/target/` | whole casks and targets; a `test.cmake` says what to do          |
+| `proof/`                     | the rules for borrows, proven in Lean, and their checker         |
 | `bench/`                     | the measurements                                                 |
 | `doc/`                       | the documentation, whose examples run as tests                   |
 

@@ -2,6 +2,9 @@
 /build/
 /CMakeUserPresets.json
 
+# What Lean builds in proof/
+.lake/
+
 # What `lem` writes, in every cask
 .lem/
 out/

@@ -16,9 +16,6 @@ extern "C"
 /* Check moves and borrows, and make drops explicit.  */
 void own (inst_t i);
 
-/* Check all loans of I, and find what its result borrows.  */
-void borrows (inst_t i);
-
 /* Return a name for the local L in an error.  */
 const char *nameof (const mir_t *m, uint32_t l);
 

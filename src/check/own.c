@@ -17,7 +17,7 @@
    parameters, and it may store some behind others.  Which these are follows
    from its body, and is all that a caller has to know.  */
 
-#include "lem.h"
+#include "check/own.h"
 #include <string.h>
 
 /* Return a name for the local L in an error.  */
@@ -31,26 +31,6 @@ nameof (const mir_t *m, uint32_t l)
 
 /* Values.  */
 
-/* What can lose its value on its own: a local, or a field that is moved out of
-   one.  A struct with such a field has all its fields as parts.  */
-struct part
-{
-    uint32_t place, inner; /* The part for the first field, or 0.  */
-    uint32_t first, n;     /* The numbers of the parts in it without any.  */
-};
-
-struct owner
-{
-    mir_t *m;
-    vec (struct part) parts;
-    uint32_t *number; /* The part of each local that is watched, or 0.  */
-    uint32_t nlocals, nwatch, width;
-    uint64_t *sets;   /* For each block: which may have a value at its start,
-                         and then which may have none.  */
-    uint32_t *places; /* The place of each number.  */
-    uint32_t *flags;  /* The local with the flag of each, or 0.  */
-};
-
 struct step
 {
     struct owner *o;
@@ -59,9 +39,7 @@ struct step
     bool ischecked;
 };
 
-/* Return the smallest part with PLACE in it, and whether it is all of it, or
-   NULL if nobody watches it.  */
-static const struct part *
+const struct part *
 partof (const struct owner *o, uint32_t place, bool *isall)
 {
     const place_t *p = o->m->places.at + place;
@@ -468,8 +446,13 @@ own (inst_t i)
     struct owner o = { .m = F (i)->mir };
     mir_t *m = o.m;
 
-    borrows (i);
+    struct borrower b = { 0 };
+
+    borrows (&b, i);
     values (&o);
+
+    if (options.proof)
+        certify (&o, &b, i);
 
     eachblock (n, m)
     {
@@ -490,4 +473,12 @@ own (inst_t i)
     done (o.places);
     done (o.sets);
     done (o.flags);
+
+    done (b.holder);
+    done (b.memory);
+    done (b.lent);
+    done (b.first);
+    done (b.held);
+    done (b.live);
+    vecdrop (&b.loans);
 }

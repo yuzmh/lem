@@ -518,6 +518,9 @@ bool istemp (uint32_t place);
 
 /* Go to the block YES or NO.  */
 void cond (node_t n, uint32_t yes, uint32_t no);
+
+/* The same if V holds, which `hold` has to keep if it is a place of the
+   program: no check looks at what ends a block.  */
 void branch (val_t v, uint32_t yes, uint32_t no);
 void jump (uint32_t to);
 

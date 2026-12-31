@@ -24,6 +24,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAX = ["-o", "max"]
+MOST = 600 << 20  # Bytes that the compiler may use for one program.
 TOKEN = re.compile(r"\w+|\s+|//.*|\"[^\"]*\"|[^\w\s]")
 ODD = ["0", "-1", "&", "&mut ", "*", "{", "}", "(", ")", "<", ">", "::", "self", "Self", "#",
        "return ", "match ", "..", "\0", "é", str(2**128 - 1)]
@@ -69,18 +70,38 @@ def change(rnd, texts):
     return "".join(parts)
 
 
+def resident(pid):
+    """Return the bytes of memory that a process uses."""
+    try:
+        with open(f"/proc/{pid}/statm", encoding="ascii") as file:
+            return int(file.read().split()[1]) * resource.getpagesize()
+    except (OSError, IndexError):
+        return 0
+
+
 def survives(lem, path):
     """Return what went wrong if the compiler did not survive PATH."""
-    try:
-        done = subprocess.run([lem, "check", path], cwd=os.path.dirname(path),
-                              capture_output=True, timeout=30)
-    except subprocess.TimeoutExpired:
-        return "it does not end"
+    end = time.time() + 30
 
-    if done.returncode in (0, 1) and b"runtime error" not in done.stderr:
+    with subprocess.Popen([lem, "check", path], cwd=os.path.dirname(path),
+                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as run:
+        while True:
+            try:
+                err = run.communicate(timeout=0.02)[1]
+                break
+            except subprocess.TimeoutExpired:
+                # Many of these at once would take all memory of the computer.
+                bad = ("it takes too much memory" if resident(run.pid) > MOST
+                       else "it does not end" if time.time() > end else None)
+
+                if bad:
+                    run.kill()
+                    return bad
+
+    if run.returncode in (0, 1) and b"runtime error" not in err:
         return None
 
-    return done.stderr.decode(errors="replace")[:1500] or f"exit {done.returncode}"
+    return err.decode(errors="replace")[:1500] or f"exit {run.returncode}"
 
 
 def break_(lem, seconds, seed):

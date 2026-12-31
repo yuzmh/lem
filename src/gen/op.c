@@ -327,7 +327,7 @@ cond (node_t n, uint32_t yes, uint32_t no)
         jump (yes);
     }
     else
-        branch (exprto (n, ty_bool), yes, no);
+        branch (hold (exprto (n, ty_bool), x->pos), yes, no);
 }
 
 /* Return the function that the operator OP calls for a T, or 0.  */

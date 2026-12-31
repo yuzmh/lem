@@ -3,7 +3,7 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#include "lem.h"
+#include "check/own.h"
 #include <string.h>
 
 /* Loans.
@@ -18,36 +18,6 @@
    reference borrows from holds the loans as well.  Memory of a parameter
    belongs to the caller, so for each there is one more holder, which lives
    until the end, and the caller learns what it got.  */
-
-struct loan
-{
-    uint32_t place, pos;
-    uint32_t next; /* The one before it of the same local.  */
-    bool ismut;
-};
-
-/* Number 0 is that of memory behind pointers, and then come those of the
-   parameters.  */
-struct borrower
-{
-    mir_t *m;
-    uint32_t *holder; /* Of each local with references, plus 1.  */
-    uint32_t *memory; /* The same for the memory behind each parameter.  */
-    uint32_t nholders, hwidth;
-    vec (struct loan) loans;
-    uint32_t *lent;  /* The last loan of each local, or 0.  */
-    uint32_t *first; /* The first loan of each block.  */
-    uint32_t nparams, lwidth;
-    bool isstoring; /* A parameter leads to memory that keeps references.  */
-    uint64_t *held; /* For each block, the loans of each holder.  */
-    uint64_t *live; /* For each block, who is read after its start.  */
-};
-
-#define whole(i) (i) /* Parameter I with all that it holds.  */
-#define inner(o, i) ((o)->nparams + (i)) /* What is behind it.  */
-#define firstloan(o) (2 * (o)->nparams + 1)
-
-#define heldby(set, o, h) ((set) + (size_t)(h) * (o)->lwidth)
 
 /* Return the row of the local of PLACE in SET, or NULL.  */
 static const uint64_t *
@@ -173,9 +143,7 @@ gather (mir_t *m, opnd_t *o, void *data)
         loansof (x->o, x->set, indexof (*o), false, x->to);
 }
 
-/* Return what F does with loans.  One that calls itself, or that nobody knows,
-   may do all that its types allow.  */
-static const instinfo_t *
+const instinfo_t *
 summaryof (inst_t f)
 {
     if (!f)
@@ -964,32 +932,23 @@ number (struct borrower *o)
 }
 
 void
-borrows (inst_t inst)
+borrows (struct borrower *o, inst_t inst)
 {
-    mir_t *m = F (inst)->mir;
-    struct borrower x = { .m = m, .nparams = countof (F (inst)->params) };
-    struct borrower *o = &x;
+    mir_t *m = o->m = F (inst)->mir;
 
+    o->nparams = countof (F (inst)->params);
     o->holder = zeros (m->locals.n, sizeof *o->holder);
 
     for (uint32_t l = 0; l < m->locals.n; l++)
         if (borrowing (m->locals.at[l].type))
             o->holder[l] = ++o->nholders;
 
-    if (o->nholders)
-    {
-        number (o);
+    if (!o->nholders)
+        return;
 
-        /* Without a loan or a way to hand one on, nothing can be wrong.  */
-        if (o->loans.n > firstloan (o) || o->holder[0] || o->isstoring)
-            check (o, inst);
-    }
+    number (o);
 
-    done (o->holder);
-    done (o->memory);
-    done (o->lent);
-    done (o->first);
-    done (o->held);
-    done (o->live);
-    vecdrop (&o->loans);
+    /* Without a loan or a way to hand one on, nothing can be wrong.  */
+    if (o->loans.n > firstloan (o) || o->holder[0] || o->isstoring)
+        check (o, inst);
 }

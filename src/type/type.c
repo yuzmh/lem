@@ -14,6 +14,20 @@ __typeof__ (types) types;
 
 static map_t typeby_hash, natives;
 
+/* Return N with the depth that its parts give it.  */
+static typeinfo_t
+deep (typeinfo_t n)
+{
+    uint8_t most = n.of ? T (n.of)->depth : 0;
+
+    each (x, n.args)
+        most = T (x)->depth > most ? T (x)->depth : most;
+
+    n.depth = most + (most < UINT8_MAX);
+
+    return n;
+}
+
 /* Return the number of the type like N.  */
 static type_t
 add (typeinfo_t n)
@@ -50,7 +64,7 @@ add (typeinfo_t n)
     if (!*at)
     {
         *at = types.n;
-        types.at[types.n++] = n;
+        types.at[types.n++] = deep (n);
     }
 
     return *at;
@@ -68,7 +82,7 @@ fixall (list_t list)
 static type_t
 addown (typeinfo_t n)
 {
-    types.at[types.n] = n;
+    types.at[types.n] = deep (n);
 
     return types.n++;
 }

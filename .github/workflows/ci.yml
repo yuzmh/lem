@@ -78,6 +78,19 @@ jobs:
             "$lem" test "$file" -x linux/aarch64 -r "$SYSROOT" -e qemu-aarch64
           done
 
+  proof:
+    name: Proof of the rules for borrows
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    timeout-minutes: 20
+    steps:
+      - run: pacman -Syu --noconfirm --needed $PACKAGES elan-lean
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: cmake --preset release
+      - run: cmake --build build
+      - run: ctest --preset release -R proof
+
   docs:
     name: Documentation
     runs-on: ubuntu-24.04

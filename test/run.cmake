@@ -11,6 +11,7 @@
 #   bad    check that the errors of FILE are where they belong
 #   doc    compile the examples of a page, and run their tests
 #   std    check a copy of a cask, and run its tests, optimized and not
+#   proof  let AUDIT, the checker of proof/, look at all programs in FILE
 #   cask   copy the folder FILE, and follow its test.cmake
 
 cmake_minimum_required(VERSION 3.25)
@@ -168,6 +169,24 @@ elseif(KIND STREQUAL "std")
   lem(. 0 check -w)
   lem(. 0 test)
   lem(. 0 test ${MAX})
+elseif(KIND STREQUAL "proof")
+  file(GLOB programs "${FILE}/*.em")
+  # This one is only right with `lem test`.
+  list(FILTER programs EXCLUDE REGEX "/when.em$")
+
+  foreach(program ${programs})
+    get_filename_component(name "${program}" NAME_WE)
+    lem(. 0 check -p "${name}.txt" "${program}")
+  endforeach()
+
+  file(GLOB texts "${WORK}/*.txt")
+  execute_process(COMMAND "${AUDIT}" ${texts} RESULT_VARIABLE code
+                  OUTPUT_VARIABLE out ERROR_VARIABLE out)
+  message("${out}")
+
+  if(NOT code EQUAL 0)
+    message(FATAL_ERROR "the proven checker does not accept all of them")
+  endif()
 elseif(KIND STREQUAL "cask")
   copy()
   include("${WORK}/test.cmake")

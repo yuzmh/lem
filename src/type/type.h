@@ -87,6 +87,7 @@ struct type
     uint8_t bits;
     uint8_t borrows; /* Of `borrowing`: 0 unknown, 1 no, 2 yes.  */
     uint8_t keeps;   /* The same of `keepsown`.  */
+    uint8_t depth;   /* How many types are around the innermost one in it.  */
 
     bool ismut : 1;     /* For references and pointers.  */
     bool isopen : 1;    /* It stands for the integer type OF.  */
@@ -249,6 +250,9 @@ void limitsof (type_t t, wide_t *low, wide_t *high);
 
 /* Return whether a T can have references in it, or behind pointers in it.  */
 bool borrowing (type_t t);
+
+/* Return whether something that a T refers to can have references in it.  */
+bool borrowsdeep (type_t t);
 
 /* Return whether a reference in a T can be one to a part of this T.  */
 bool keepsown (type_t t);

@@ -144,5 +144,6 @@ nav:
       - Settings of the machine: ref/machine.md
   - Internals:
       - how/stages.md
+      - how/proof.md
       - how/sym.md
       - how/why.md

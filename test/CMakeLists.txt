@@ -8,6 +8,7 @@ function(lem_test name kind file)
   add_test(NAME ${name}
            COMMAND ${CMAKE_COMMAND} -DLEM=$<TARGET_FILE:lem> -DKIND=${kind}
                    "-DFILE=${file}"
+                   "-DAUDIT=${PROJECT_SOURCE_DIR}/proof/.lake/build/bin/audit"
                    "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/work/${name}"
                    -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
   set_tests_properties(${name} PROPERTIES TIMEOUT 200)
@@ -68,3 +69,22 @@ endforeach()
 lem_fuzz(break break 10)
 set_tests_properties(fuzz.break PROPERTIES RUN_SERIAL ON
                      ENVIRONMENT ASAN_OPTIONS=detect_leaks=0:use_sigaltstack=0)
+
+# The proof of the rules for borrows, and what the compiler claims, if Lean is
+# there.
+find_program(LEM_LAKE lake)
+
+if(LEM_LAKE)
+  set(proof "${PROJECT_SOURCE_DIR}/proof")
+  set(audit "${proof}/.lake/build/bin/audit")
+
+  add_test(NAME proof.rules COMMAND "${LEM_LAKE}" build
+           WORKING_DIRECTORY "${proof}")
+  add_test(NAME proof.wrong COMMAND "${audit}" "${proof}/test/wrong.txt")
+  lem_test(proof.right proof "${CMAKE_CURRENT_SOURCE_DIR}/run")
+
+  set_tests_properties(proof.rules PROPERTIES FIXTURES_SETUP proof TIMEOUT 600)
+  set_tests_properties(proof.wrong proof.right PROPERTIES FIXTURES_REQUIRED proof)
+  set_tests_properties(proof.wrong PROPERTIES
+                       PASS_REGULAR_EXPRESSION "\n0 right, 12 wrong")
+endif()

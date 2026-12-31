@@ -588,6 +588,26 @@ borrowing (type_t t)
 }
 
 bool
+borrowsdeep (type_t t)
+{
+    nums_t all = { 0 };
+    bool is = false;
+
+    collect (t, false, &all);
+
+    for (uint32_t i = 0; i < all.n && !is; i++)
+    {
+        const typeinfo_t *x = T (all.at[i]);
+
+        is = x->kind == t_dyn || (x->kind == t_ref && borrowing (x->of));
+    }
+
+    vecdrop (&all);
+
+    return is;
+}
+
+bool
 keepsown (type_t t)
 {
     typeinfo_t *x = layout (t);

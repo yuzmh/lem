@@ -57,5 +57,7 @@ The first version. [What LEM does not do yet](doc/limits.md) lists what is missi
   thirty settings for the code, LLVM and the linker.
 - A [cache](doc/tool/cache.md) for objects and proofs. It has an end at 1 GB, makes damaged files
   again, and can be copied to another computer.
+- `lem check -p` writes why moves and borrows are right, and a [checker proven in
+  Lean](doc/how/proof.md) reads it again.
 - Information for [debuggers](doc/tool/debug.md), short [symbols](doc/how/sym.md), and `lem -d` to
   read them.

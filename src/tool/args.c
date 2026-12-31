@@ -115,6 +115,8 @@ static const struct flag
       "show the checks that stay for run time", NULL },
     { "Output", 'm', f_yes, in (c_check), &args.ismir, NULL,
       "print MIR before its passes", NULL },
+    { "Output", 'p', f_text, in (c_check), &options.proof, "FILE",
+      "write why moves and borrows are right", NULL },
     { "Output", 't', f_yes, any, &options.istimed, NULL,
       "show how long each step takes", NULL },
     { "Output", 'w', f_yes, any, &options.isstrict, NULL, "warnings are errors",
