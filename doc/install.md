@@ -112,5 +112,5 @@ A program only needs the library for C, and the libraries that it names with
 
 ## Files that LEM writes
 
-LEM writes to the folder of the cask: programs to `out/`, and the [cache](tool/cache.md) to `.lem/`.
-Both can be deleted at any time. Standard casks from the net go to `~/.lemlang`.
+LEM writes to the folder of the cask: programs and the [cache](tool/cache.md) go to `out/`, which
+can be deleted at any time. Standard casks from the net go to `~/.lem`.

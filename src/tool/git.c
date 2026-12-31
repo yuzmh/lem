@@ -193,7 +193,7 @@ download (const struct depend *d, const char *want, const char *folder)
 static const char *
 placeof (sym_t name, const char *commit)
 {
-    return print (hidden "/cask/%s-%.16s", textof (name), commit);
+    return print (outside "/cask/%s-%.16s", textof (name), commit);
 }
 
 void
@@ -209,7 +209,7 @@ prunecasks (void)
         *mapat (&kept, hashof (name, strlen (name), 0)) = 1;
     }
 
-    removeothers (hidden "/cask", &kept);
+    removeothers (outside "/cask", &kept);
     mapdrop (&kept);
 }
 
@@ -234,9 +234,9 @@ fetch (const struct depend *d, bool isnew)
     }
 
     const char *new
-        = print (hidden "/cask/%s.%ld", textof (d->name), processid ());
+        = print (outside "/cask/%s.%ld", textof (d->name), processid ());
 
-    makefolder (hidden "/cask");
+    makefolder (outside "/cask");
     removeall (new);
 
     bool isknown = l && !isnew;

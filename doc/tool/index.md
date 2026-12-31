@@ -15,7 +15,7 @@ On this page: what `lem` can do, and how it reports errors. All flags are in the
 | `lem bench [FILE]`      | runs the [measurements](bench.md)                                  |
 | `lem add PLACE`, `a`    | adds a [dependency](dep.md) to `cask.lem`                          |
 | `lem prune`, `p`        | removes what [no program needs](cache.md#make-it-smaller) any more |
-| `lem clean`             | removes `out/` and `.lem/`                                         |
+| `lem clean`             | removes `out/`, with programs and the cache                        |
 | `lem update`, `u`       | takes the newest versions of the [dependencies](dep.md#casklock)   |
 
 `lem -h` lists them, `lem build -h` explains one, `lem -v` tells the version, and `lem -d` reads the

@@ -93,8 +93,8 @@ extern struct args args;
 /* Read the command line.  After a mistake or `-h`, this does not return.  */
 void readargs (int argc, char **argv);
 
-/* The folder for all that can be made again, and the one for programs.  */
-#define hidden ".lem"
+/* The folder for all that can be made again: programs, in a folder for each
+   profile, and the cache beside them.  */
 #define outside "out"
 
 /* What the profiles are if nothing changes them.  */

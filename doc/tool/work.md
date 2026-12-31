@@ -12,7 +12,7 @@ shop/
   cask.lock        the commits for all casks
   front/           a cask, with its cask.lem
   lib/prices/      another one
-  out/  .lem/      programs and the cache of all casks
+  out/             programs and the cache of all casks
 ```
 
 The `cask.lem` of the workspace has the section `[work]`:

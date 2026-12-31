@@ -23,7 +23,7 @@ expect("no cask `nothing`")
 
 # All that is written is in one place.
 foreach(folder app lib/maths lib/words)
-  if(EXISTS "${WORK}/${folder}/${OUT}" OR EXISTS "${WORK}/${folder}/${HIDDEN}")
+  if(EXISTS "${WORK}/${folder}/${OUT}")
     message(FATAL_ERROR "${folder} has folders of its own")
   endif()
 endforeach()

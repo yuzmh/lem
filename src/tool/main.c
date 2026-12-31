@@ -265,7 +265,7 @@ compile (void *data)
         setoptions (cask);
     }
 
-    cacheopen (hidden);
+    cacheopen (outside);
     setstamp ();
     keyadd (&stamp, main, strlen (main));
 
@@ -601,9 +601,9 @@ makecask (void)
 static void
 makesmall (void)
 {
-    if (exists (hidden))
+    if (exists (outside "/last"))
     {
-        cacheopen (hidden);
+        cacheopen (outside);
         openlock ();
         cacheprune ();
         prunecasks ();
@@ -652,11 +652,7 @@ run (int argc, char **argv)
         return makesmall (), 0;
 
     if (args.command == c_clean)
-    {
-        bool isgone = removeall (outside);
-
-        return !removeall (hidden) || !isgone;
-    }
+        return !removeall (outside);
 
     if ((!args.file || args.command == c_add) && !here)
         die ("there is no cask.lem; `lem new .` makes one");

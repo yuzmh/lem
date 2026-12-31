@@ -62,4 +62,4 @@ Not yet. See [What LEM does not do yet](limits.md).
 
 ## How do I remove what LEM has made?
 
-`lem clean`, or delete `out/` and `.lem/`. `lem prune` only removes what is of no use any more.
+`lem clean`, or delete `out/`. `lem prune` only removes what is of no use any more.

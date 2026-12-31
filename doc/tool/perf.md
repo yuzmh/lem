@@ -84,7 +84,7 @@ LLVM makes vectors of simple loops alone. If it does not:
 | use `-o dev` or `-o raw` for tests             | LLVM takes most of the time of a build      |
 | divide large files into modules                | functions of a module are compiled together |
 | use `&dyn` for large functions with many types | each set of types is compiled               |
-| keep `.lem/`                                   | it has all that did not change              |
+| keep `out/`                                    | it has all that did not change              |
 
 `-t` shows where the time goes.
 
@@ -95,12 +95,12 @@ The first table compiles a made-up program of 1000 functions, the same in each l
 ten call one another in a row:
 
 | ms                              | lem | clang | rustc |
-| ------------------------------- | --: | ----: | ----: |
-| only look for errors            |  16 |    49 |   315 |
-| debug build                     |  51 |   183 |   500 |
-| optimized build                 | 670 |  1660 |  2850 |
+| ------------------------------- | --- | ----- | ----- |
+| only look for errors            | 16  | 49    | 315   |
+| debug build                     | 51  | 183   | 500   |
+| optimized build                 | 670 | 1660  | 2850  |
 | optimized, one function changed | 130 |       |       |
-| nothing changed                 |   2 |       |       |
+| nothing changed                 | 2   |       |       |
 
 The C program is one file, so clang only uses one thread. `lem` uses all twelve, and so does `rustc`
 where it can: an optimized build is one unit for it here, for the fastest program.
@@ -108,8 +108,8 @@ where it can: an optimized build is one unit for it here, for the fastest progra
 These programs do the same work in each language, optimized with `-O3` and LTO. The size is without
 symbols:
 
-| ms, and KB                 |     lem |    clang |     rustc |
-| -------------------------- | ------: | -------: | --------: |
+| ms, and KB                 | lem     | clang    | rustc     |
+| -------------------------- | ------- | -------- | --------- |
 | `body`: planets            | 190 / 7 | 167 / 18 | 165 / 283 |
 | `hash`: a table            | 150 / 3 | 145 / 14 | 149 / 279 |
 | `mat`: products            | 205 / 5 | 207 / 14 | 206 / 282 |

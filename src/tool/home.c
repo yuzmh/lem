@@ -8,7 +8,7 @@
 
    1. the one that `cask.lem` names, with `core = ...` under `[dep]`,
    2. `std/core` beside the compiler, or in `share/lem` of its installation,
-   3. `~/.lemlang/VERSION/core`, for which LEM_HOME can name another folder.
+   3. `~/.lem/VERSION/core`, for which LEM_HOME can name another folder.
 
    What is in none of them is read from the net, once for each version.  Every
    program has `core`, and the others when a path names them.  */
@@ -89,7 +89,7 @@ stdfolder (void)
         die ("there is neither HOME nor LEM_HOME, so nothing says where `core` "
              "is");
 
-    own = own ? own : print ("%s/.lemlang", home);
+    own = own ? own : print ("%s/.lem", home);
 
     const char *to = print ("%s/%s", own, LEM_VERSION);
 

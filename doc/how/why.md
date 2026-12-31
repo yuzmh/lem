@@ -106,7 +106,7 @@ nobody sees what was written before. In `max`, 400 functions with nine checks ea
 
 **Each cask has its own cache.** Six programs with `alloc` that share one compile 21 units in place
 of 66 with `-o dev`, but that only saves 5 ms for each, and nothing with `-o max`. Copies of one
-cask would gain, and for these it is enough to copy `.lem/`.
+cask would gain, and for these it is enough to copy `out/`.
 
 **The whole front end runs each time.** It takes about 1 ms for 1000 lines. Finding out what could
 be left out would cost as much, and could be wrong.

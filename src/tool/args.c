@@ -28,7 +28,8 @@ static const struct command
     [c_bench] = { "bench", "[FILE]", "measure the functions with #[bench]" },
     [c_add] = { "add", "PLACE", "need another cask: a folder, or an address" },
     [c_prune] = { "prune", "", "remove what no program needs any more" },
-    [c_clean] = { "clean", "", "remove " outside " and " hidden },
+    [c_clean]
+    = { "clean", "", "remove " outside ", the programs and the cache" },
     [c_update] = { "update", "", "take the newest casks from Git" },
 };
 

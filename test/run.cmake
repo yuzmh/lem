@@ -28,10 +28,9 @@ else()
   set(NOTHING /dev/null)
 endif()
 
-# What `lem` calls its flags and the folders that it writes.
+# What `lem` calls its flags and the folder that it writes.
 set(MAX -o max)
 set(OUT out)
-set(HIDDEN .lem)
 
 if(NOT DEFINED ENV{ASAN_OPTIONS})
   set(ENV{ASAN_OPTIONS} detect_leaks=0:use_sigaltstack=0)
@@ -169,7 +168,7 @@ endfunction()
 # Copies the folder FILE to WORK, without what `lem` wrote there.
 function(copy)
   file(COPY "${FILE}/" DESTINATION "${WORK}"
-       PATTERN ${HIDDEN} EXCLUDE PATTERN ${OUT} EXCLUDE)
+       PATTERN ${OUT} EXCLUDE)
 endfunction()
 
 if(KIND STREQUAL "run")

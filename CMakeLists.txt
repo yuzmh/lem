@@ -190,7 +190,6 @@ install(CODE "file(REMOVE_RECURSE
   \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/lem/std\")")
 # Running the tests of a cask leaves a cache and results in its folder.
 install(DIRECTORY std DESTINATION ${CMAKE_INSTALL_DATADIR}/lem
-        PATTERN .lem EXCLUDE
         PATTERN out EXCLUDE
         PATTERN test EXCLUDE)
 if(LEM_EMIT)

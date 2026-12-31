@@ -9,13 +9,13 @@ lem(app 0 run)
 expect("one")
 
 # Half of a file, as after the computer has stopped, is made again.
-file(GLOB objects "${WORK}/app/.lem/obj/*")
+file(GLOB objects "${WORK}/app/${OUT}/obj/*")
 
 foreach(object ${objects})
   file(WRITE "${object}" "")
 endforeach()
 
-file(REMOVE_RECURSE "${WORK}/app/${OUT}")
+file(REMOVE_RECURSE "${WORK}/app/${OUT}/dev")
 lem(app 0 run)
 expect("one")
 
@@ -36,19 +36,19 @@ if(NOT linked EQUAL 0)
   file(COPY "${folder}/std/" DESTINATION "${WORK}/bin/std")
 endif()
 file(COPY "${WORK}/app/" DESTINATION "${WORK}/copy")
-file(REMOVE_RECURSE "${WORK}/copy/${OUT}")
+file(REMOVE_RECURSE "${WORK}/copy/${OUT}/dev")
 set(LEM "${WORK}/bin/${program}")
 lem(copy 0 build -o dev -t)
 expect("LLVM for 0 units")
 
 # The oldest files go when there are too many bytes.
-set(old "${WORK}/copy/.lem/obj/old")
+set(old "${WORK}/copy/${OUT}/obj/old")
 # Two gigabytes that are a day old.
 execute_process(COMMAND "${PYTHON}" -c "import os, sys, time
 with open(sys.argv[1], 'wb') as file: file.truncate(2 << 30)
 then = time.time() - 86400
 os.utime(sys.argv[1], (then, then))" "${old}" COMMAND_ERROR_IS_FATAL ANY)
-file(REMOVE "${WORK}/copy/.lem/last/clean")
+file(REMOVE "${WORK}/copy/${OUT}/last/clean")
 file(WRITE "${WORK}/copy/src/main.em" "fn main() { println!(\"two\"); }\n")
 lem(copy 0 run)
 expect("two")
@@ -57,7 +57,7 @@ if(EXISTS "${old}")
   message(FATAL_ERROR "the cache has no end")
 endif()
 
-file(GLOB objects "${WORK}/copy/.lem/obj/*")
+file(GLOB objects "${WORK}/copy/${OUT}/obj/*")
 
 if(NOT objects)
   message(FATAL_ERROR "new files went with the old one")

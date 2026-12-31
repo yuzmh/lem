@@ -24,7 +24,7 @@ writeignore (const char *folder)
     const char *path = print ("%s/.gitignore", folder);
 
     if (!exists (path))
-        writenew (path, "/" hidden "/\n/" outside "/\n");
+        writenew (path, "/" outside "/\n");
 }
 
 void

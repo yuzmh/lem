@@ -7,7 +7,7 @@ foreach(name flow match move op own)
 
   foreach(args "check" "build;-b;mir;-o;raw" "build;-b;mir;-o;dev"
                 "build;-b;mir;-o;max")
-    file(REMOVE_RECURSE "${WORK}/.lem")
+    file(REMOVE_RECURSE "${WORK}/${OUT}")
     lem(. 0 ${args} -t ${name}.em)
 
     if(NOT out MATCHES "[0-9]+ checks: [^;]+")

@@ -57,7 +57,7 @@ same way, for `std` too. Give yours another name if it is not meant to.
 ## Where the casks are
 
 `lem` looks for the standard casks in the folder `std` beside it, in `share/lem/std` of an
-installation, and in `~/.lemlang/VERSION`. If they are nowhere, it reads them once from the Git
-repository in the variable `LEM_STD`. `LEM_HOME` names another folder than `~/.lemlang`.
+installation, and in `~/.lem/VERSION`. If they are nowhere, it reads them once from the Git
+repository in the variable `LEM_STD`. `LEM_HOME` names another folder than `~/.lem`.
 
 Next: [Cookbook](../cook/index.md).

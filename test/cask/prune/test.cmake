@@ -1,6 +1,6 @@
 # `lem prune` keeps what the programs that are there are made of.
 function(objects name)
-  file(GLOB all "${WORK}/app/.lem/obj/*")
+  file(GLOB all "${WORK}/app/${OUT}/obj/*")
   list(LENGTH all count)
   set(${name} ${count} PARENT_SCOPE)
 endfunction()
@@ -38,7 +38,7 @@ lem(app 0 build -o dev -t)
 expect("LLVM for 0 units")
 
 # Without programs, nothing is needed.
-file(REMOVE_RECURSE "${WORK}/app/${OUT}")
+file(REMOVE_RECURSE "${WORK}/app/${OUT}/dev" "${WORK}/app/${OUT}/max")
 lem(app 0 prune)
 objects(left)
 

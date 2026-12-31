@@ -17,8 +17,8 @@ app/
 `lem new .` does the same in the folder where you are. `-l` makes a library, with `src/lib.em` in
 place of `src/main.em`. All commands also work in folders inside a cask.
 
-`lem` writes `out/PROFILE/`, the [cache](cache.md) `.lem/`, and `cask.lock` once there is a
-dependency from Git. Put `cask.lock` into Git, and leave out the other two.
+`lem` writes `out/`, with a folder for each profile and the [cache](cache.md), and `cask.lock` once
+there is a dependency from Git. Put `cask.lock` into Git, and leave `out/` out.
 
 ## cask.lem
 

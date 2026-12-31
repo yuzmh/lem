@@ -2,16 +2,18 @@
 
 On this page: what `lem` keeps between builds, and how to remove it.
 
-`lem` keeps what took long to make, in the hidden folder `.lem/` of the cask:
+`lem` keeps what took long to make in the folder `out/` of the cask, beside the programs:
 
-| What                    | Why                                          |
-| ----------------------- | -------------------------------------------- |
-| object files            | LLVM takes most of the time of a build       |
-| answers of proofs       | Z3 is only asked once about a condition      |
-| sources of dependencies | those from Git, at the commit of `cask.lock` |
+| Folder       | What it has                     | Why                                          |
+| ------------ | ------------------------------- | -------------------------------------------- |
+| `out/obj/`   | object files                    | LLVM takes most of the time of a build       |
+| `out/proof/` | answers of proofs               | Z3 is only asked once about a condition      |
+| `out/cask/`  | sources of dependencies         | those from Git, at the commit of `cask.lock` |
+| `out/last/`  | what each program was made from | nothing is read again if nothing changed     |
+| `out/lto/`   | what the linker keeps           | [LTO](prof.md#lto) takes long                |
 
-The folder can be deleted at any time. The next build is slower then, and makes the same program.
-`lem clean` removes it together with `out/`.
+All of `out/` can be deleted at any time, and `lem clean` does that. The next build is slower then,
+and makes the same programs.
 
 ## Make it smaller
 
@@ -53,7 +55,7 @@ nothing again.
 
 ## In CI
 
-Keep `.lem/` between two runs to save time. Keys do not depend on the path or the time, so it can be
+Keep `out/` between two runs to save time. Keys do not depend on the path or the time, so it can be
 copied to another folder or computer with the same `lem`. Only builds with `-g` need the same path,
 which debuggers look for.
 

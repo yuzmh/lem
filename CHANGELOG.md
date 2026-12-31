@@ -68,6 +68,9 @@
 
 ### The tools
 
+- The cache is in `out/`, beside the programs, and there is no folder `.lem/` in a cask any more.
+  Standard casks from the net go to `~/.lem`, and no longer to `~/.lemlang`. What the old folders
+  have is not read; delete them.
 - The compiler runs on macOS, Windows with MinGW and FreeBSD, and no longer only on Linux. It is
   made for musl, NetBSD and OpenBSD too, where nobody has tried it. It links programs for its own system with the SDK of macOS and
   the libraries of MinGW.

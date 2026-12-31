@@ -43,7 +43,7 @@ lem(app 2 run)
 
 # Only the new commit is needed.
 lem(app 0 prune)
-file(GLOB casks "${WORK}/app/.lem/cask/*")
+file(GLOB casks "${WORK}/app/${OUT}/cask/*")
 list(LENGTH casks count)
 
 if(NOT count EQUAL 1)
