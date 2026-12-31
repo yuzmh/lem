@@ -38,6 +38,7 @@ struct borrower
     uint32_t *lent;  /* The last loan of each local, or 0.  */
     uint32_t *first; /* The first loan of each block.  */
     uint32_t nparams, lwidth;
+    bool isstoring; /* A parameter leads to memory that keeps references.  */
     uint64_t *held; /* For each block, the loans of each holder.  */
     uint64_t *live; /* For each block, who is read after its start.  */
 };
@@ -784,7 +785,10 @@ number (struct borrower *o)
 
     for (uint32_t i = 1; i <= o->nparams; i++)
         if (isstore (m->locals.at[i].type))
+        {
             o->memory[i] = ++o->nholders;
+            o->isstoring = true;
+        }
 
     for (uint32_t i = 0; i < firstloan (o); i++)
         push (&o->loans, (struct loan){ 0 });
@@ -828,7 +832,10 @@ borrows (inst_t inst)
     if (o->nholders)
     {
         number (o);
-        check (o, inst);
+
+        /* Without a loan or a way to hand one on, nothing can be wrong.  */
+        if (o->loans.n > firstloan (o) || o->holder[0] || o->isstoring)
+            check (o, inst);
     }
 
     done (o->holder);
