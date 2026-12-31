@@ -114,6 +114,9 @@ void storepart (emitter_t &e, type_t t, const part_t &p, Value *v, Value *at);
 Value *gather (emitter_t &e, type_t t, Value *at);
 void scatter (emitter_t &e, type_t t, Value *v, Value *at);
 
+/* Return whether V is zero, or the address of a constant that is.  */
+bool iszero (Value *v);
+
 /* Copy a T from FROM to TO.  */
 void copy (emitter_t &e, type_t t, Value *from, Value *to);
 

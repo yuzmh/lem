@@ -40,8 +40,8 @@ check (emitter_t &e, Value *is, const stmt_t *s, bool isgood)
 
     auto stop = e.m.getOrInsertFunction (
         PANIC,
-        FunctionType::get (e.b.getVoidTy (),
-                           { e.b.getPtrTy (), e.b.getInt32Ty () }, false));
+        FunctionType::get (e.b.getVoidTy (), { e.b.getPtrTy () }, false));
+    bool isown = roleof (r_panic) && options.run == run_main;
 
     if (auto *f = dyn_cast<Function> (stop.getCallee ()); f && f->empty ())
     {
@@ -50,11 +50,17 @@ check (emitter_t &e, Value *is, const stmt_t *s, bool isgood)
         f->setDoesNotThrow ();
         f->addFnAttr (Attribute::Cold);
         f->addFnAttr (Attribute::NoInline);
+
+        /* Nobody sees what the program wrote before, unless it has a function
+           of its own for this.  */
+        if (!isown)
+            f->setMemoryEffects (MemoryEffects::inaccessibleMemOnly ()
+                                 | MemoryEffects::argMemOnly (ModRefInfo::Ref));
     }
 
     /* While a program is written, the numbers help more than small code.  */
     if (s->kind == s_bound && options.level <= l_dev && target.haslibc
-        && !target.iswindows && (!roleof (r_panic) || options.run != run_main))
+        && !target.iswindows && !isown)
     {
         auto tell = e.m.getOrInsertFunction (
             INDEX,
@@ -66,7 +72,8 @@ check (emitter_t &e, Value *is, const stmt_t *s, bool isgood)
         e.b.CreateCall (tell, { operand (e, s->a), operand (e, s->b) });
     }
 
-    e.b.CreateCall (stop, { texts, e.b.getInt32 (e.check) });
+    e.b.CreateCall (
+        stop, { e.b.CreateConstGEP1_32 (e.b.getInt32Ty (), texts, e.check) });
     e.b.CreateUnreachable ();
     e.b.SetInsertPoint (next);
 }

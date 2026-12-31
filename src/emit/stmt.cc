@@ -138,7 +138,13 @@ rawtag (emitter_t &e, type_t t, Value *at, uint64_t v, bool isset)
     at = offset (e, at, x->tagat);
 
     if (!isset)
-        return e.b.CreateAlignedLoad (type, at, align);
+    {
+        LoadInst *v = e.b.CreateAlignedLoad (type, at, align);
+
+        v->setMetadata (LLVMContext::MD_noundef, MDNode::get (e.c, {}));
+
+        return v;
+    }
 
     e.b.CreateAlignedStore (
         ispointer
@@ -187,8 +193,6 @@ gettag (emitter_t &e, type_t t, Value *at)
             most = std::max (most, k);
 
         auto *load = cast<LoadInst> (is);
-
-        load->setMetadata (LLVMContext::MD_noundef, MDNode::get (e.c, {}));
 
         if (most < type->getBitMask ())
             load->setMetadata (LLVMContext::MD_range,
@@ -318,19 +322,19 @@ fill (emitter_t &e, const stmt_t *s)
     type_t t = baseof (e.mir->places.at[s->dst].type);
     const typeinfo_t *x = layout (t), *y = layout (x->of);
     Value *at = address (e, s->dst), *v = operand (e, s->a);
-    auto *known = dyn_cast<Constant> (v);
 
     /* The caller of `unset` sets what it reads.  */
     if (!x->size || s->op)
         return;
 
-    if (isscalar (x->of) && ((known && known->isNullValue ()) || y->size == 1))
+    if (iszero (v) || (isscalar (x->of) && y->size == 1))
     {
-        Value *byte = known && known->isNullValue ()
+        Value *byte = iszero (v)
                           ? e.b.getInt8 (0)
                           : e.b.CreateIntCast (v, e.b.getInt8Ty (), false);
 
         e.b.CreateMemSet (at, byte, x->size, Align (x->align));
+
         return;
     }
 
@@ -342,8 +346,9 @@ fill (emitter_t &e, const stmt_t *s)
     e.b.SetInsertPoint (body);
 
     PHINode *i = e.b.CreatePHI (e.word, 2);
-    Value *to = e.b.CreateInBoundsGEP (
-        ArrayType::get (e.b.getInt8Ty (), y->size), at, i);
+    Value *to = e.b.CreateGEP (
+        ArrayType::get (e.b.getInt8Ty (), y->size), at, i, "",
+        GEPNoWrapFlags::inBounds () | GEPNoWrapFlags::noUnsignedWrap ());
 
     if (isscalar (x->of))
         storeto (e, x->of, v, to);
@@ -529,9 +534,10 @@ statement (emitter_t &e, const stmt_t *s)
             of = types.at[of].of;
 
         Value *high = operand (e, m->lists.at[s->list + 1]);
-        Value *at = e.b.CreateInBoundsGEP (
+        Value *at = e.b.CreateGEP (
             ArrayType::get (e.b.getInt8Ty (), layout (of)->size),
-            half (e, a, 0), n);
+            half (e, a, 0), n, "",
+            GEPNoWrapFlags::inBounds () | GEPNoWrapFlags::noUnsignedWrap ());
 
         write (e, s->dst, both (e, at, e.b.CreateNUWSub (high, n)));
         break;

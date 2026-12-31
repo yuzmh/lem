@@ -99,7 +99,8 @@ texts (bytes_t *data, inst_t i)
 
     for (uint32_t k = 0; k < ends.n && ends.n > 1; k++)
     {
-        uint32_t at = ends.at[k] + ends.n * sizeof at;
+        /* From where this number itself is, so one address tells all.  */
+        uint32_t at = ends.at[k] + (ends.n - k) * sizeof at;
 
         add (data, &at, sizeof at);
     }

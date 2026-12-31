@@ -323,7 +323,7 @@ loadfrom (emitter_t &e, type_t t, Value *at, bool isexact)
         v->setMetadata (LLVMContext::MD_range, MDBuilder (e.c).createRange (
                                                    APInt (8, 0), APInt (8, 2)));
 
-        return e.b.CreateTrunc (v, e.b.getInt1Ty ());
+        return e.b.CreateTrunc (v, e.b.getInt1Ty (), "", true);
     }
 
     if (isfat (t))
@@ -437,15 +437,40 @@ scatter (emitter_t &e, type_t t, Value *v, Value *at)
                    all.size () == 1 ? v : e.b.CreateExtractValue (v, i), at);
 }
 
+/* Return whether V is zero, or the address of a constant that is.  */
+bool
+iszero (Value *v)
+{
+    if (auto *g = dyn_cast<GlobalVariable> (v))
+        return g->hasPrivateLinkage () && g->getInitializer ()->isNullValue ();
+
+    auto *c = dyn_cast<Constant> (v);
+
+    return c && c->isNullValue ();
+}
+
 /* Copy a T from FROM to TO.  */
 void
 copy (emitter_t &e, type_t t, Value *from, Value *to)
 {
-    const typeinfo_t *x = layout (t);
+    uint64_t size = layout (t)->size;
 
-    if (from != to)
+    if (from == to)
+        return;
+
+    if (!iszero (from))
+    {
         e.b.CreateMemCpy (to, alignof_ (e, t, to), from, alignof_ (e, t, from),
-                          x->size);
+                          size);
+
+        return;
+    }
+
+    /* Zeros need no copy in the program.  */
+    e.b.CreateMemSet (to, e.b.getInt8 (0), size, alignof_ (e, t, to));
+
+    if (from->use_empty ())
+        cast<GlobalVariable> (from)->eraseFromParent ();
 }
 
 /* Return new memory for a T.  */

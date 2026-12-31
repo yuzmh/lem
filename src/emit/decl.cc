@@ -144,7 +144,9 @@ factsof (emitter_t &e, list_t list, uint32_t n, type_t of, bool isobject,
         {
             AttrBuilder x (e.c);
 
+            /* Only the function itself has it, up to its end.  */
             addaddress (x, t);
+            x.addDeadOnReturnAttr (DeadOnReturnInfo (layout (t)->size));
             add (x);
         }
 

@@ -176,7 +176,7 @@ setattributes (Module &m)
             f.addFnAttr (Attribute::MinSize);
         }
 
-        if (options.isdebug)
+        if (options.isdebug && options.level <= l_dev)
             f.addFnAttr ("frame-pointer", "all");
     }
 }

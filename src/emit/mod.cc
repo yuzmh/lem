@@ -86,8 +86,9 @@ makehandler (emitter_t &e, Function *f, Value *text, Value *size)
     makestop (e);
 }
 
-/* Make the function that ends the program after a failed check: it prints text
-   number K behind AT.  */
+/* Make the function that ends the program after a failed check.  It gets the
+   address of a number, which says how far behind it the text for this is.  The
+   next one tells the same of the next text.  */
 static void
 makepanic (emitter_t &e)
 {
@@ -95,9 +96,9 @@ makepanic (emitter_t &e)
     Type *ptr = e.b.getPtrTy (), *none = e.b.getVoidTy ();
     auto *f = cast<Function> (
         e.m.getOrInsertFunction (PANIC,
-                                 FunctionType::get (none, { ptr, i32 }, false))
+                                 FunctionType::get (none, { ptr }, false))
             .getCallee ());
-    Value *at = f->getArg (0), *k = f->getArg (1);
+    Value *at = f->getArg (0);
 
     share (*f);
     f->addFnAttr (Attribute::Cold);
@@ -105,13 +106,12 @@ makepanic (emitter_t &e)
     f->addFnAttr (Attribute::NoReturn);
     e.b.SetInsertPoint (BasicBlock::Create (e.c, "", f));
 
-    Value *place = e.b.CreateGEP (i32, at, e.b.CreateZExtOrTrunc (k, word));
-    Value *from = e.b.CreateLoad (i32, place);
-    Value *to = e.b.CreateLoad (i32, e.b.CreateConstGEP1_64 (i32, place, 1));
-
+    Value *from = e.b.CreateLoad (i32, at);
+    Value *to = e.b.CreateLoad (i32, e.b.CreateConstGEP1_64 (i32, at, 1));
     Value *text = e.b.CreateGEP (e.b.getInt8Ty (), at,
                                  e.b.CreateZExtOrTrunc (from, word));
-    Value *size = e.b.CreateZExtOrTrunc (e.b.CreateSub (to, from), word);
+    Value *size = e.b.CreateZExtOrTrunc (
+        e.b.CreateAdd (e.b.CreateSub (to, from), e.b.getInt32 (4)), word);
 
     if (roleof (r_panic) && options.run == run_main)
     {

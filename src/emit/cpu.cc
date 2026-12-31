@@ -172,8 +172,13 @@ assembly (emitter_t &e, const stmt_t *s)
         params.push_back (args.back ()->getType ());
     }
 
+    bool isfar = false;
+
     each (c, x->clobbers)
+    {
+        isfar |= !strcmp (textof (c), "memory");
         add ("~{" + std::string (textof (c)) + "}");
+    }
 
     bool isx86 = e.m.getTargetTriple ().isX86 ();
 
@@ -191,6 +196,9 @@ assembly (emitter_t &e, const stmt_t *s)
         args);
 
     c->setDoesNotThrow ();
+
+    if (!isfar)
+        c->setMemoryEffects (MemoryEffects::inaccessibleOrArgMemOnly ());
 
     if (!s->dst)
         return;
