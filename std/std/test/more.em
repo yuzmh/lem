@@ -40,6 +40,20 @@ fn reading_and_writing_in_turn() {
     }
 }
 
+#[when(unix)]
+extern "C" {
+    fn geteuid() -> u32;
+}
+
+// Whether this runs as the root of a Unix, who can write to all files.
+fn root() -> bool {
+    #[when(unix)]
+    return #[unsafe(ffi)] geteuid() == 0;
+
+    #[when(!unix)]
+    false
+}
+
 #[test]
 fn second_names() {
     let here = dir::temp().get();
@@ -52,7 +66,7 @@ fn second_names() {
     same!(&*file::text(&b).get(), "xy");
 
     file::set_readonly(&a, true).get();
-    assert!(!file::info(&a).get().writable);
+    same!(file::info(&a).get().writable, root());
     file::set_readonly(&a, false).get();
     assert!(file::info(&a).get().writable);
 }

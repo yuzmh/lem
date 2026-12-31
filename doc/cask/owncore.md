@@ -19,7 +19,7 @@ can take its place.
 | `tuple`           | a function                | what writes an `impl` for tuples                        |
 | `panic`           | a function                | what a failed check calls                               |
 | `rem`             | a function                | `%` of floats                                           |
-| `alloc`, `global` | a trait, a static         | [where memory comes from](heap.md#your-own-allocator)   |
+| `alloc`, `global` | a trait, a static         | [where memory comes from](arena.md#your-own-allocator)  |
 | `args`            | a static with a `name`    | gets the address of the arguments when a program starts |
 | `send`            | a trait without functions | what other threads can have                             |
 | `open`            | a trait                   | an `impl` may have other types in its functions         |

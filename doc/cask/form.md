@@ -5,14 +5,14 @@ On this page: how to line values up, and how to write numbers in another base.
 `println!` writes its arguments one behind the other. To write one in another way, wrap it in a
 function of `core::form`:
 
-| Function                            | Writes                                                         |
-| ----------------------------------- | -------------------------------------------------------------- |
-| `right(x, n)`                       | `x` with spaces before it, so that it has `n` characters       |
-| `left(x, n)`                        | the same with spaces behind it                                 |
-| `center(x, n)`                      | the same with spaces on both sides                             |
-| `hex(x)`, `bin(x)`                  | an integer in base 16 or 2, as it is in memory                 |
-| `digits(x, base, n)`                | an integer in base 2 to 36, with zeros for at least `n` digits |
-| [`std::fixed(x, n)`](std.md#floats) | a float with `n` digits behind the point                       |
+| Function                        | Writes                                                         |
+| ------------------------------- | -------------------------------------------------------------- |
+| `right(x, n)`                   | `x` with spaces before it, so that it has `n` characters       |
+| `left(x, n)`                    | the same with spaces behind it                                 |
+| `center(x, n)`                  | the same with spaces on both sides                             |
+| `hex(x)`, `bin(x)`              | an integer in base 16 or 2, as it is in memory                 |
+| `digits(x, base, n)`            | an integer in base 2 to 36, with zeros for at least `n` digits |
+| [`std::fixed(x, n)`](floats.md) | a float with `n` digits behind the point                       |
 
 ```rust
 use core::form::{digits, hex, left, right};

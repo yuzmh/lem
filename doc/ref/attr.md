@@ -64,7 +64,7 @@ fn squares() {
 | `dyn`                | structs                | one that owns a value behind a pointer can own an [object](../tour/objects.md#owning-an-object) |
 
 [Others](../cask/owncore.md) tell the compiler what the items of `core` are for, and
-`global` names an [allocator](../cask/heap.md#your-own-allocator).
+`global` names an [allocator](../cask/arena.md#your-own-allocator).
 
 ## Speed
 

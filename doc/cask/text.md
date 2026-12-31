@@ -83,7 +83,7 @@ fn read() {
 }
 ```
 
-Integers and `bool` come from `core`, floats from [`std`](std.md#floats).
+Integers and `bool` come from `core`, floats from [`std`](floats.md).
 
 ## Bytes
 
