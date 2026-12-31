@@ -14,6 +14,7 @@ floats.
 | `Drop`                                      | the trait whose `drop` runs at the [end of a value](own.md#the-end-of-a-value)           |
 | `Add Sub Mul Div Rem And Or Xor Shl Shr`    | traits for [operators](struct.md#operators), each with one such as `AddAssign` for `+=`  |
 | `Neg Not Index IndexMut Deref DerefMut`     | traits for `-x`, `!x`, `a[i]` and `*x`                                                   |
+| `From`                                      | the trait with which [`?`](fn.md#errors) makes another type of errors                    |
 | `Iter`                                      | the trait for [`for`](fn.md#values-for-loops)                                            |
 | `Ordering`                                  | what `<=>` returns: `Less`, `Same` or `Greater`                                          |
 | `Parse`, `Write`                            | what a text can become, and where one can go                                             |
@@ -137,6 +138,7 @@ cask can take its place:
 | `op(add)`         | a trait with one function | an operator: `add sub mul div rem and or xor shl shr eq cmp not neg` |
 | `op(add_assign)`  | a trait with one function | `+=` and so on, for the ten of two values                            |
 | `op(index)`       | a trait with one function | `a[i]`; also `index_mut`, `deref`, `deref_mut` and `next` for `for`  |
+| `op(from)`        | a trait with one function | how `?` makes another type of errors                                 |
 | `drop`            | a trait with one function | the end of a value                                                   |
 | `copy`            | a trait without functions | values that are copied                                               |
 | `gen`             | an enum like `Option`     | what the `next` of a generator returns                               |

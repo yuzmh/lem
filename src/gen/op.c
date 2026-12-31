@@ -16,6 +16,21 @@ coerce (val_t v, type_t want, uint32_t pos)
     if (v.t == want || !want)
         return v;
 
+    /* A value waited for its type.  */
+    if (T (v.t)->kind == t_later)
+    {
+        settle (v.t, want, pos);
+
+        return coerce (loadfrom (indexof (v.o), pos), want, pos);
+    }
+
+    if (T (want)->kind == t_later)
+    {
+        settle (want, fixed (v.t), pos);
+
+        return coerce (v, want, pos);
+    }
+
     /* The first use of a number without a type gives it one.  */
     if (T (v.t)->isopen && T (baseof (want))->kind == t_int)
     {

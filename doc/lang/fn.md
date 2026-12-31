@@ -141,6 +141,49 @@ fn counting() {
 A borrowed variable stays borrowed as long as the closure is used, as with any other reference. So
 `n` can be read again after the last call of `add`.
 
+## Closures that leave
+
+A closure that a function returns takes with it what it uses. `impl fn(...)` is its type, and
+`Box<dyn fn(...)>` one for several closures, which can also be stored:
+
+```rust
+use alloc::box::Box;
+
+fn adder(n: u32) -> impl fn(u32) -> u32 {
+    |x| x + n
+}
+
+fn counter() -> impl fn() -> u32 {
+    let mut n = 0u32;
+
+    || {
+        n += 1;
+        n
+    }
+}
+
+fn pick(up: bool, n: u32) -> Box<dyn fn(u32) -> u32> {
+    if up {
+        return Box::new(|x| x + n);
+    }
+
+    Box::new(|x| x - n)
+}
+
+#[test]
+fn leaving() {
+    let mut next = counter();
+
+    next();
+
+    assert!(adder(2)(3) == 5 && next() == 2);
+    assert!(pick(true, 1)(5) == 6 && pick(false, 1)(5) == 4);
+}
+```
+
+One in a `dyn fn` cannot change what it took, and can be called more than once. A closure that uses
+a reference still borrows, so it cannot outlive what the reference is for.
+
 ## Functions that take functions
 
 Each closure has a type of its own, that nobody can write. A parameter for it has a type in `<>`
@@ -227,6 +270,36 @@ fn trying() {
         Err(Digit(c)) => assert!(c == 'x'),
         _ => panic!(),
     }
+}
+```
+
+If the function returns another type of errors, `?` makes one with the trait `From`:
+
+```rust
+struct Small(u8);
+
+enum Wrong {
+    Size(u8),
+    Other,
+}
+
+impl From<Small> for Wrong {
+    fn from(x: Small) -> Self {
+        Wrong::Size(x.0)
+    }
+}
+
+fn small(x: u8) -> Result<u8, Small> {
+    if x < 10 { Err(Small(x)) } else { Ok(x) }
+}
+
+fn next(x: u8) -> Result<u32, Wrong> {
+    Ok(small(x)? as u32 + 1)
+}
+
+#[test]
+fn converted() {
+    assert!(matches!(next(5), Err(Wrong::Size(5))) && matches!(next(20), Ok(21)));
 }
 ```
 

@@ -72,7 +72,8 @@ enum kind
     t_struct,
     t_enum,
     t_refine,
-    t_value /* A number as an argument in <>.  */
+    t_value, /* A number as an argument in <>.  */
+    t_later  /* A DECL<...> that a later use tells: number VALUE of these.  */
 };
 
 /* Values of these have no known size, so they are behind a reference.  */
@@ -232,6 +233,10 @@ type_t baseof (type_t t);
    type that its first use tells: SETTYPE sets it, REAL returns it, or T itself
    if it is not known, and FIXED makes it an i32 in this case.  */
 type_t typeopen (void);
+
+/* Return a new type that a later use tells: D<...>, or anything if D is 0.  It
+   is number I of these.  */
+type_t typelater (decl_t d, uint32_t i);
 void settype (type_t t, type_t to);
 type_t real (type_t t);
 type_t fixed (type_t t);

@@ -477,6 +477,8 @@ value (node_t n, type_t want)
 
         if (of && T (placetype (p))->isopen && T (of)->kind == t_int)
             settype (placetype (p), of);
+        else if (of && T (placetype (p))->kind == t_later)
+            settle (placetype (p), of, pos);
 
         if (x->op)
         {

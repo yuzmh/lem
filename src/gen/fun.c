@@ -348,6 +348,8 @@ outername (node_t n)
     if (!l.type)
         fail (pos_ (n), "`%s` has no value here", textof (l.name));
 
+    fixed (l.type);
+
     uint32_t to = addlocal (M, l.type, l.name, l.pos);
 
     M->locals.at[to].ismut = l.ismut || l.islate;
@@ -785,7 +787,7 @@ isfunction (node_t n)
 
 /* Give the waiting closure F the types in WANT.  */
 static void
-settle (struct fun *f, list_t want, uint32_t pos)
+settlefun (struct fun *f, list_t want, uint32_t pos)
 {
     list_t from = N (f->node)->a;
     uint32_t count = countof (from), params[count + 1];
@@ -808,7 +810,7 @@ function (node_t n, list_t want, bool isitem)
     uint32_t l = x->kind == n_name ? findname (n) : 0;
 
     if (l && iswaiting (M->locals.at[l].type))
-        settle (U (M->locals.at[l].type), want, pos);
+        settlefun (U (M->locals.at[l].type), want, pos);
 
     sym_t rest = 0;
     decl_t d = l || x->kind != n_name ? 0 : pathof (n, &g->env, &rest, NULL);
@@ -845,7 +847,7 @@ tofn (val_t *v, type_t want, uint32_t pos)
     struct fun *f = U (v->t);
 
     if (!f->inst)
-        settle (f, T (want)->args, pos);
+        settlefun (f, T (want)->args, pos);
 
     if (f->all.n || !iscallable (v->t, want))
         return false;
@@ -1174,7 +1176,7 @@ isobject (type_t t, type_t as, uint32_t pos)
         return implements (t, x->decl, x->args);
 
     if (T (t)->kind == t_closure && !U (t)->inst)
-        settle (U (t), T (x->of)->args, pos);
+        settlefun (U (t), T (x->of)->args, pos);
 
     if (!iscallable (t, x->of))
         return false;
@@ -1470,6 +1472,8 @@ closefuns (void)
 {
     if (!g->haswaiting)
         return;
+
+    closelater ();
 
     for (uint32_t i = 0; i < M->locals.n; i++)
         if (iswaiting (real (M->locals.at[i].type)))

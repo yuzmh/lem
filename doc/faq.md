@@ -9,7 +9,6 @@
   all are tested.
 - **A body is a part of the interface.** What a result may borrow follows from the body of a
   function, so a change there can break its callers; see [Ownership](lang/own.md#functions).
-- **A trait has functions only**: no types, no constants and no parameters in `<>`.
 - **An index of your own type is a `usize`**, and no range.
 - **A macro sees trees, not types**; see [Limits](lang/macro.md#limits).
 - **Limits of the compiler**: 60 parameters of a function, 64 parameters in `<>`, 256 levels of

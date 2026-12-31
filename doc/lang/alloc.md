@@ -7,7 +7,7 @@ cask](core.md) and needs no line in `cask.lem`: a program has it as soon as it n
 | --------- | ---------------------------------------------------------- |
 | `Vec<T>`  | a list that grows                                          |
 | `String`  | a text that grows                                          |
-| `Box<T>`  | one value on the heap                                      |
+| `Box<T>`  | one value on the heap, also as a `Box<dyn Trait>`          |
 | `Rc<T>`   | a value with several owners                                |
 | `Arena`   | many values that end together                              |
 | `Heap<N>` | an allocator over `N` bytes, for programs without a system |

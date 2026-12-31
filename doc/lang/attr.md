@@ -61,6 +61,7 @@ fn squares() {
 | `packed`             | structs           | no padding                                                                              |
 | `align(n)`           | structs, `static` | begins at a multiple of `n`                                                             |
 | `open`               | traits            | an `impl` can have other types in its functions, as [operators](struct.md#operators) do |
+| `dyn`                | structs           | one that owns a value behind a pointer can own an [object](generic.md#objects-with-an-owner) |
 
 [Others](core.md#a-core-of-your-own) tell the compiler what the items of `core` are for, and
 `global` names an [allocator](alloc.md#your-own-allocator).

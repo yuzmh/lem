@@ -7,7 +7,13 @@ This will be version 0.2.0.
 **Added**
 
 - Functions as values, with the type `fn(A) -> B`, and closures.
-- Trait objects: `&dyn Trait` and `&mut dyn Trait`.
+- Trait objects: `&dyn Trait`, `&mut dyn Trait` and `Box<dyn Trait>`, also of functions, as in
+  `Box<dyn fn(u32) -> u32>`.
+- `-> impl Trait` and `-> impl fn(u32) -> u32`, so a function can return a closure.
+- Traits with parameters, types and constants, traits that need others, `where`, and constants in an
+  `impl`.
+- `?` makes another type of errors with the trait `From`.
+- `let mut v = Vec::new();` can get its type from a later use, as from `v.push(1u32)`.
 - References in containers, such as `Vec<&T>`: a function may store what it gets.
 - Generators, with `gen<T>`, `yield` and `yield each`. Tasks are made of them. The bound `G: gen<T>`
   takes all that `for` can go through.

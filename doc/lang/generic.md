@@ -39,6 +39,26 @@ fn types() {
 - An `impl` has the parameters of its type, and does not declare them again.
 - The types follow from the arguments or from the wanted result. Where nothing tells them, write
   them behind `::`, as in `larger::<u8>`. `_` leaves one open.
+
+The value of a `let` that is one call, or one struct or variant, can wait for its first use:
+
+```rust
+use alloc::vec::Vec;
+
+#[test]
+fn later() {
+    let mut all = Vec::new();
+    let mut last = None;
+
+    all.push(3u32); // so it is a Vec<u32>
+    last = Some(true);
+
+    assert!(all.len() == 1 && last == Some(true));
+}
+```
+
+That use is a call of a method with a value, an assignment, or a place that wants a type. Before
+it, nothing else can be done with the variable, not even a `match`.
 - The compiler makes one function for each set of types, so a generic one is as fast as others.
 
 ## Numbers in `<>`
@@ -121,7 +141,159 @@ fn traits() {
 - `F: fn(T) -> U` is a bound for [functions and closures](fn.md#functions-that-take-functions), and
   `G: gen<T>` for [what `for` can go through](fn.md#values-for-loops).
 - Native types can have traits, too. An `impl` stands in the cask of the type or of the trait.
-- A trait has functions only, and no parameters of its own.
+
+Long bounds can stand behind `where`, also for types that are made of others:
+
+```rust
+trait Name {
+    fn name(&self) -> u32;
+}
+
+struct Boxed<T> {
+    x: T,
+}
+
+impl Name for u32 {
+    fn name(&self) -> u32 {
+        *self
+    }
+}
+
+impl Name for Boxed<T>
+where
+    T: Name,
+{
+    fn name(&self) -> u32 {
+        self.x.name() + 1
+    }
+}
+
+fn both<A, B>(a: &A, b: &B) -> u32
+where
+    A: Name,
+    Boxed<B>: Name,
+{
+    a.name()
+}
+
+#[test]
+fn conditions() {
+    assert!(both(&Boxed { x: 1u32 }, &2u32) == 2);
+}
+```
+
+### Traits that need others
+
+`trait Loud: Name` is only for types that have `Name`, so its functions can use it. A bound
+`T: Loud` gives both:
+
+```rust
+trait Name {
+    fn name(&self) -> u32;
+}
+
+trait Loud: Name {
+    fn loud(&self) -> u32 {
+        self.name() * 10
+    }
+}
+
+impl Name for u32 {
+    fn name(&self) -> u32 {
+        *self
+    }
+}
+
+impl Loud for u32 {}
+
+fn shout<T: Loud>(x: &T) -> u32 {
+    x.loud() + x.name()
+}
+
+#[test]
+fn needs() {
+    assert!(shout(&2u32) == 22);
+}
+```
+
+### Constants and types
+
+A trait can also ask for constants and types. An `impl` gives them, and `T::NAME` or `Self::NAME`
+reads them. A constant with a value is there for all types:
+
+```rust
+trait Steps {
+    const MOST: u32 = 100;
+
+    type Item;
+
+    fn step(&mut self) -> Option<Self::Item>;
+}
+
+struct Down(u32);
+
+impl Steps for Down {
+    type Item = u32;
+
+    fn step(&mut self) -> Option<u32> {
+        if self.0 == 0 {
+            return None;
+        }
+
+        self.0 -= 1;
+        Some(self.0)
+    }
+}
+
+fn sum<S: Steps<Item = u32>>(mut s: S) -> u32 {
+    let mut all = 0;
+
+    while let Some(x) = s.step() && all < S::MOST {
+        all += x;
+    }
+
+    all
+}
+
+#[test]
+fn items() {
+    assert!(sum(Down(4)) == 6);
+}
+```
+
+`type Item: Copy;` asks for more, and the bound `Steps<Item = u32>` only takes types with this
+`Item`. An `impl` without a trait can have constants, too.
+
+### Traits with parameters
+
+A type can have such a trait once for each argument. What the program does with the result, or the
+arguments, tell which one it means:
+
+```rust
+trait To<T> {
+    fn to(&self) -> T;
+}
+
+impl To<u8> for bool {
+    fn to(&self) -> u8 {
+        if *self { 1 } else { 0 }
+    }
+}
+
+impl To<&str> for bool {
+    fn to(&self) -> &str {
+        if *self { "yes" } else { "no" }
+    }
+}
+
+#[test]
+fn parameters() {
+    let n: u8 = true.to();
+    let s: &str = false.to();
+
+    assert!(n == 1 && s == "no");
+}
+```
 
 ## Trait objects
 
@@ -176,8 +348,85 @@ It is two pointers: one to the value, and one to a table with the functions of i
 call goes through memory, and nothing is known about the function behind it. Use a type in `<>`
 where the types are known, and an object where they are mixed. `&mut dyn Area` can change the value.
 
-A function of the trait with other parameters in `<>`, or without `self`, cannot be called on an
-object.
+A function of the trait with other parameters in `<>`, without `self`, or with `impl` as its result
+cannot be called on an object.
+
+### Objects with an owner
+
+`Box<dyn Area>` owns the value, so it can leave the function and be stored. A `Box<T>` becomes one
+where it is wanted:
+
+```rust
+use alloc::box::Box;
+use alloc::vec::Vec;
+
+trait Area {
+    fn area(&self) -> u32;
+}
+
+struct Square(u32);
+struct Dot;
+
+impl Area for Square {
+    fn area(&self) -> u32 {
+        self.0 * self.0
+    }
+}
+
+impl Area for Dot {
+    fn area(&self) -> u32 {
+        0
+    }
+}
+
+fn shapes() -> Vec<Box<dyn Area>> {
+    let mut all = Vec::<Box<dyn Area>>::new();
+
+    all.push(Box::new(Square(3)));
+    all.push(Box::new(Dot));
+    all
+}
+
+#[test]
+fn owned() {
+    let all = shapes();
+
+    assert!(all[0].area() + all[1].area() == 9);
+}
+```
+
+The table also has the size of the value and what ends it. A type of your own can do this with
+`#[dyn]` on a struct that has its value behind a pointer.
+
+## Results without a name
+
+`-> impl Area` returns one type that has the trait, without saying which. The caller can do with it
+what the trait has, and the call stays as fast as with the type itself:
+
+```rust
+trait Area {
+    fn area(&self) -> u32;
+}
+
+struct Square(u32);
+
+impl Area for Square {
+    fn area(&self) -> u32 {
+        self.0 * self.0
+    }
+}
+
+fn shape(n: u32) -> impl Area {
+    Square(n)
+}
+
+#[test]
+fn hidden() {
+    assert!(shape(3).area() == 9);
+}
+```
+
+It also is how a function returns [a closure](fn.md#closures-that-leave).
 
 ## When errors show
 

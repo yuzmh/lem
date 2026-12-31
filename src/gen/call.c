@@ -39,7 +39,7 @@ infer (node_t n, type_t t, decl_t d, uint32_t *args)
     const tree_t *x = N (n);
     const typeinfo_t *y = T (t);
 
-    if (!t || t == ty_never)
+    if (!t || t == ty_never || y->kind == t_later)
         return;
 
     switch (x->kind)
@@ -381,6 +381,160 @@ inferwant (struct fit *f, node_t n, type_t want)
         }
 }
 
+/* Values whose type a later use tells.  */
+
+/* What makes one: a call of a function, or a struct or variant with the parts
+   V.  It gets an empty block where the value belongs.  */
+struct later
+{
+    struct fit f;
+    val_t *v;
+    uint32_t count;
+    int variant; /* Of an enum, or -1.  */
+    uint32_t block, next, local;
+    uint32_t granted, pos;
+};
+
+static vec (struct later) laters;
+
+/* Return the struct or enum that a value of F is, or 0 if this is not clear. */
+static decl_t
+headof (const struct fit *f)
+{
+    decl_t d = f->d;
+    env_t e = { .mod = D (d)->mod, .feats = D (d)->feats };
+    sym_t rest;
+
+    if (D (d)->kind != n_fn)
+        return d;
+
+    node_t n = itemof (N (D (d)->node)->d, 0);
+
+    if (D (d)->impl && N (n)->kind == n_name && !N (n)->c
+        && !strcmp (textof (N (n)->a), "Self"))
+    {
+        n = N (D (d)->impl)->a;
+        e.mod = D (d)->home;
+    }
+
+    if (N (n)->kind != n_name
+        || (!N (n)->c && nameat (D (d)->generics, N (n)->a) >= 0))
+        return 0;
+
+    decl_t to = pathof (n, &e, &rest, NULL);
+
+    return to && !rest && (D (to)->kind == n_struct || D (to)->kind == n_enum)
+               ? to
+               : 0;
+}
+
+/* Let the value of F with the COUNT parts V wait if its type is not known, and
+   set TO to it.  Otherwise return false.  */
+static bool
+waits (struct fit *f, val_t *v, uint32_t count, int variant, uint32_t pos,
+       val_t *to)
+{
+    bool isknown = true;
+
+    fittrait (f);
+
+    each (x, D (f->d)->generics)
+    {
+        (void)x;
+        isknown &= f->args[i_x] != 0;
+    }
+
+    if (isknown)
+        return false;
+
+    val_t *all = take ((count + 1) * sizeof *all);
+    uint32_t block = addblock (M), next = addblock (M);
+
+    /* Its parts are computed here.  */
+    for (uint32_t i = 0; i < count; i++)
+        all[i] = v[i].o ? hold (v[i], pos) : v[i];
+
+    type_t t = typelater (headof (f), laters.n);
+    uint32_t l = temp (t, pos);
+
+    jump (block);
+    g->cur = next;
+    g->haswaiting = true;
+    push (&laters, (struct later){ *f, all, count, variant, block, next, l,
+                                   g->granted, pos });
+
+    *to = loadfrom (placeof (l), pos);
+
+    return true;
+}
+
+void
+settle (type_t t, type_t as, uint32_t pos)
+{
+    struct later x = laters.at[T (t)->value];
+    uint32_t cur = g->cur, granted = g->granted, owned = g->owned.n;
+    decl_t d = x.f.d;
+    val_t v;
+
+    if (T (as)->kind == t_later)
+        fail (pos, "nothing tells the type of this yet");
+
+    decl_t head = T (t)->decl;
+
+    if (head && T (baseof (as))->decl != head)
+        fail (pos, "expected `%s`, but this is `%s`", typetext (as),
+              typetext (t));
+
+    if (x.variant == -2)
+        infer (itemof (N (D (d)->node)->d, 0), as, d, x.f.args);
+    else
+        each (a, T (baseof (as))->args)
+            x.f.args[i_a] = a;
+
+    g->cur = x.block;
+    g->granted = x.granted;
+
+    list_t list = allknown (&x.f, x.pos);
+
+    if (x.variant == -2)
+    {
+        type_t self = x.f.self;
+
+        if (!self && D (d)->impl)
+            self = envof (d, 0, list).self;
+
+        v = callinst (instof (d, self, list), x.v, x.count, x.pos);
+    }
+    else
+        v = make (typenamed (x.variant < 0 ? t_struct : t_enum, d, list),
+                  x.variant < 0 ? 0 : x.variant, x.v, x.count, x.pos);
+
+    settype (t, v.t);
+
+    for (uint32_t i = 0; i < M->locals.n; i++)
+        M->locals.at[i].type = real (M->locals.at[i].type);
+
+    storeto (placeof (x.local), v, x.pos);
+    jump (x.next);
+    g->cur = cur;
+    g->granted = granted;
+
+    /* What it needed on the way has moved.  */
+    g->owned.n = owned;
+}
+
+void
+closelater (void)
+{
+    for (uint32_t i = 0; i < M->locals.n; i++)
+    {
+        type_t t = real (M->locals.at[i].type);
+
+        if (T (t)->kind == t_later)
+            allknown (&laters.at[T (t)->value].f, laters.at[T (t)->value].pos);
+    }
+}
+
 /* Compute COUNT values for the trees of types TYPES, and write them to TO.
    Numbers without a type wait for the others.  */
 static void
@@ -512,6 +666,9 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
     node_t trees[count + 1], values[count + 1];
     val_t v[count + 1];
     uint32_t order[count + 1];
+    bool canwait = g->canwait;
+
+    g->canwait = false;
 
     if (i > 255)
         fail (pos, "an enum with values has at most 256 variants");
@@ -601,6 +758,11 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
 
     if (base)
         fillup (d, base, sorted, pos);
+
+    val_t later;
+
+    if (canwait && waits (&f, sorted, count, i < 0 ? -1 : i, pos, &later))
+        return later;
 
     type_t t = typenamed (i < 0 ? t_struct : t_enum, d, allknown (&f, pos));
 
@@ -899,6 +1061,10 @@ val_t
 call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
       type_t want, uint32_t pos)
 {
+    bool canwait = g->canwait;
+
+    g->canwait = false;
+
     if (D (d)->next && self)
         d = choose_ (d, self, object != 0, &args, want, pos);
 
@@ -936,10 +1102,30 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
 
     fitall (&f, trees + first, values + first, count - first, v + first);
 
+    val_t later;
+
+    if (canwait && !object && itemof (x->d, 0)
+        && N (itemof (x->d, 0))->kind != n_some
+        && waits (&f, v, count, -2, pos, &later))
+        return later;
+
+    bool islater = object && T (placetype (object))->kind == t_later;
+
+    if (islater)
+        each (a, D (d)->generics)
+            if (!f.args[i_a])
+                fail (pos,
+                      "nothing tells what `%s` is in the type of this, "
+                      "which needs one at its `let`",
+                      textof (N (a)->a));
+
     list_t list = allknown (&f, pos);
 
     if (!self && D (d)->impl)
         self = envof (d, 0, list).self;
+
+    if (islater)
+        settle (placetype (object), self, pos);
 
     if (object)
     {
@@ -1483,8 +1669,15 @@ callmethod (node_t n, type_t want)
 
     for (;;)
     {
-        type_t t = fixed (placetype (p));
+        type_t t = placetype (p);
+        bool islater = T (t)->kind == t_later;
+
+        t = islater ? t : fixed (t);
+
         decl_t d = methodof (t, x->b);
+
+        if (islater && (!d || D (d)->next))
+            fixed (t);
 
         if (!d && T (t)->kind == t_refine)
         {
@@ -1517,6 +1710,9 @@ callmethod (node_t n, type_t want)
             if (!countof (params)
                 || strcmp (textof (N (itemof (params, 0))->a), "self"))
                 fail (x->pos, "`%s` has no parameter `self`", text);
+
+            if (islater)
+                return call (d, 0, x->d, p, x->c, want, x->pos);
 
             if (dropof (t) == d)
                 fail (x->pos, "values are dropped at the end of their scope");

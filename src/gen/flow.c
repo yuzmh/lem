@@ -61,7 +61,15 @@ let (node_t n)
         return;
     }
 
+    /* A call like `Vec::new ()` may leave its type to a later use.  */
+    uint8_t kind = N (x->c)->kind;
+
+    g->canwait = !t && y->kind == n_bind && !g->mode
+                 && (kind == n_call || kind == n_name);
+
     val_t v = t ? exprto (x->c, t) : expr (x->c, 0);
+
+    g->canwait = false;
 
     if (v.t == ty_never)
         v = (val_t){ 0, t ? t : ty_unit };

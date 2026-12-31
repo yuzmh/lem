@@ -162,6 +162,13 @@ typeopen (void)
 }
 
 type_t
+typelater (decl_t d, uint32_t i)
+{
+    return addown ((typeinfo_t){
+        .kind = t_later, .state = 3, .isopen = true, .decl = d, .value = i });
+}
+
+type_t
 real (type_t t)
 {
     while (T (t)->isopen && T (t)->of)
@@ -184,6 +191,9 @@ type_t
 fixed (type_t t)
 {
     t = real (t);
+
+    if (T (t)->kind == t_later)
+        layout (t);
 
     if (T (t)->isopen)
         T (t)->of = ty_i32;
@@ -386,6 +396,8 @@ typetext (type_t number)
     {
     case t_none:
         return "?";
+    case t_later:
+        return t->decl ? print ("%s<_>", declpath (t->decl)) : "_";
     case t_never:
         return "never";
     case t_bool:

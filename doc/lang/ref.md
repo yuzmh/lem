@@ -37,6 +37,8 @@ Escapes: `\n \t \r \0 \\ \" \'`, `\x41`, `\u{e9}`. Comments: `// ...` and `/* ..
 | `&T`, `&mut T`                     | a reference                       | of a `usize`     |
 | `&[T]`, `&mut [T]`, `&str`         | a reference with a length         | of two `usize`   |
 | `&dyn Trait`, `&mut dyn Trait`     | a reference with a table          | of two `usize`   |
+| `&dyn fn(T) -> U`                  | the same for what can be called   | of two `usize`   |
+| `impl Trait`, `impl fn(T) -> U`    | a result whose type has no name   | of this type     |
 | `*const T`, `*mut T`               | a pointer                         | of a `usize`     |
 | `fn(T, U) -> V`                    | a function                        | of a `usize`     |
 | `range<T>`                         | `a..b` as a value                 | of two `T`       |
@@ -57,6 +59,8 @@ More in [Values and types](value.md).
 | `enum E { A, B = 5, C(T), D { x: T } }`         | an enum                                              |
 | `impl S { }`, `impl Trait for S { }`            | functions of a type                                  |
 | `trait T { fn f(&self); fn g() { } }`           | a trait                                              |
+| `trait T<U>: A { type V; const N: u32; }`       | with a parameter, a type and a constant; needs `A`   |
+| `fn f<T>() where T: A, S<T>: B { }`             | with bounds behind `where`, also for an `impl`       |
 | `type T<N: usize> = U where self < N;`          | another name for a type, with a condition or without |
 | `const N: T = x;`, `static N: T = x;`           | [constants](const.md)                                |
 | `macro m(x: Expr) -> Expr { }`                  | a [macro](macro.md)                                  |
@@ -158,7 +162,7 @@ Those at the top bind the strongest. Operators of one row go from left to right.
 | safety         | `unsafe`                                                                         |
 | features       | `enable disable forbid`                                                          |
 | choice         | `when test bench`                                                                |
-| types          | `derive try bare repr packed align open`                                         |
+| types          | `derive try bare repr packed align open dyn`                                      |
 | speed          | `inline hot cold likely unlikely vectorize unroll target`               |
 | linking        | `expose name section weak`                                                       |
 | messages       | `deprecated allow deny`                                                          |

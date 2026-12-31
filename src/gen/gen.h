@@ -66,6 +66,8 @@ struct gen
     uint32_t nfuns;  /* The closures in it so far.  */
     node_t returned; /* The value of the `return` in work, or 0.  */
     bool haswaiting; /* It had one without types.  */
+    bool canwait;    /* The value in work is that of a `let`, whose type can
+                        follow later.  */
     vec (struct indexed) indexed; /* The calls of `index` so far.  */
     decl_t called;                /* The last function that it called.  */
     uint32_t tag;                 /* The tag that a `match` has read, or 0,  */
@@ -100,6 +102,12 @@ struct fit
     type_t wish; /* The object that the result is for is called like this, */
     uint32_t wishof; /* and this one of the names is what is in it.  */
 };
+
+/* Let the later type T be AS, and make its value where it waits.  */
+void settle (type_t t, type_t as, uint32_t pos);
+
+/* Fail for the first value of this function whose type nothing tells.  */
+void closelater (void);
 
 /* Begin the function I, whose result is a T.  */
 struct gen *begin (inst_t i, env_t e, type_t t);
