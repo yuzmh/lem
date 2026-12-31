@@ -57,6 +57,7 @@ static const struct
     [r_alloc] = { name_alloc, 0, "an allocator", n_trait, anycount },
     [r_global] = { name_global, 0, "all memory", n_static, 0 },
     [r_rem] = { name_rem, 0, "`%` of floats", n_fn, 0 },
+    [r_args] = { name_args, 0, "the arguments", n_static, 0 },
 };
 
 static decl_t roles[r_count];
@@ -120,6 +121,9 @@ addroles (decl_t d)
 
         if (D (d)->kind != known[r].kind)
             fail (pos, "`%s` has no meaning here", textof (name));
+
+        if (r == r_args && !attrof (D (d)->attrs, name_name))
+            fail (pos, "`args` also needs a `name`");
 
         if (known[r].kind == n_trait && known[r].count != anycount)
             checkcount (d, known[r].count, pos);

@@ -80,7 +80,7 @@ fn results() {
 | Module       | What is in it                                                           |
 | ------------ | ----------------------------------------------------------------------- |
 | `core::cmp`  | `min max`                                                               |
-| `core::iter` | [`map filter fold sum count any all`](iter.md)                          |
+| `core::op`   | [the functions of `Iter`](iter.md)                                      |
 | `core::mem`  | `take keep align_up swap replace`                                       |
 | `core::ptr`  | `null null_mut drop_all`, for [unsafe code](../tour/unsafe.md)          |
 | `core::utf8` | `check decode encode`: [bytes and texts](text.md#bytes-that-are-a-text) |

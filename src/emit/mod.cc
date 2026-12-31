@@ -332,16 +332,17 @@ makemain (emitter_t &e)
 
     e.b.SetInsertPoint (BasicBlock::Create (e.c, "", f));
 
-    /* `std` has the same variable, but weak, for a library that C calls.  */
-    if (target.haslibc)
+    /* Whoever reads the arguments has the same variable, but weak, as a library
+       that C calls has no such start.  */
+    if (decl_t d = roleof (r_args))
     {
-        GlobalVariable *args = e.m.getNamedGlobal ("__lem_args");
+        const char *name = attrtext (D (d)->attrs, name_name);
+        GlobalVariable *args = e.m.getNamedGlobal (name);
 
         if (!args)
             args = new GlobalVariable (
                 e.m, ptr, false, GlobalValue::ExternalLinkage,
-                ConstantPointerNull::get (cast<PointerType> (ptr)),
-                "__lem_args");
+                ConstantPointerNull::get (cast<PointerType> (ptr)), name);
 
         args->setLinkage (GlobalValue::ExternalLinkage);
         e.b.CreateStore (f->getArg (1), args);

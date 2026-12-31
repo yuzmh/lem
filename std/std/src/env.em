@@ -11,8 +11,8 @@ extern "C" {
 }
 
 // The address of the words, which the start of the program sets. In a library for C it stays 0.
+#[args, weak]
 #[name("__lem_args")]
-#[weak]
 static ARGS: Atomic<usize> = Atomic::new(0);
 
 // The words of the command line. The first one is the name of the program.

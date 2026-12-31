@@ -223,6 +223,8 @@ build (const inst_t *roots, uint32_t n, const char *path,
                 keyadd (&j->key, marks.data.at, marks.data.n);
             }
 
+            keynum (&j->key, roleof (r_args) != 0);
+
             for (uint32_t k = 0; k < n; k++)
                 keyhead (&j->key, roots[k]);
         }

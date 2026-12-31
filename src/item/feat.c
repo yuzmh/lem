@@ -153,6 +153,7 @@ static const struct
     [name_atomic] = { w_struct, 0, 0 },
     [name_alloc] = { w_other, 0, 0 },
     [name_allow] = { w_scope, 1, 9 },
+    [name_args] = { w_static, 0, 0 },
     [name_bare] = { w_enum, 0, 0 },
     [name_bench] = { w_fn, 0, 0 },
     [name_cold] = { w_fn, 0, 0 },

@@ -18,9 +18,9 @@
     /* The kinds of trees.  */                                                 \
     x (Expr) x (Type) x (Item) x (Items)                                       \
     /* The attributes.  */                                                     \
-    x (align) x (alloc) x (atomic) x (allow) x (bare) x (bench) x (cold)       \
-    x (copy) x (deprecated) x (derive) x (drop) x (dyn)   \
-    x (enable) x (expose) x (forbid) x (global) x (inline) x (late)    \
+    x (align) x (alloc) x (atomic) x (allow) x (args) x (bare) x (bench)       \
+    x (cold) x (copy) x (deprecated) x (derive) x (drop) x (dyn) x (enable)    \
+    x (expose) x (forbid) x (global) x (inline) x (late)                       \
     x (inv) x (likely) x (must_use) x (no_alloc) x (no_panic) x (op)           \
     x (open) x (packed) x (panic) x (post) x (pre) x (pure) x (rem) x (repr)   \
     x (section) x (target) x (test) x (try) x (tuple) x (unlikely)             \
