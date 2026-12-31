@@ -111,6 +111,11 @@ void beginfit (struct fit *f, list_t explicit_, uint32_t pos);
    those that are known.  */
 void infer (node_t n, type_t t, decl_t d, uint32_t *args);
 
+/* Return the blob, or the value, of D, a constant in an impl, for the type T.
+ */
+uint32_t constvalue (decl_t d, type_t t);
+val_t ownconst (decl_t d, type_t t, uint32_t pos);
+
 /* Return the list of the arguments in <>, or fail if one is unknown.  */
 list_t allknown (struct fit *f, uint32_t pos);
 

@@ -259,9 +259,11 @@ typefn (list_t sign)
 }
 
 type_t
-typedyn (decl_t trait)
+typedyn (decl_t trait, list_t args)
 {
-    return add ((typeinfo_t){ .kind = t_dyn, .decl = trait });
+    fixall (args);
+
+    return add ((typeinfo_t){ .kind = t_dyn, .decl = trait, .args = args });
 }
 
 type_t
@@ -414,7 +416,9 @@ typetext (type_t number)
     case t_atomic:
         return print ("atomic<%s>", typetext (t->of));
     case t_dyn:
-        return print ("dyn %s", declpath (t->decl));
+        return print (countof (t->args) ? "dyn %s<%s>" : "dyn %s",
+                      declpath (t->decl),
+                      listtext (t->args, countof (t->args)));
     case t_gen:
         return t->value ? print ("gen<%s> of %s", typetext (t->of),
                                  F (gens.at[t->value].make)->name)

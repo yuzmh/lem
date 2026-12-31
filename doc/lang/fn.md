@@ -45,11 +45,11 @@ the whole block, and nowhere else. They do not see the variables around them:
 fn area(w: u32, h: u32) -> u32 {
     const MOST: u32 = 100;
 
-    limited(w) * limited(h)
-
     fn limited(x: u32) -> u32 {
         if x < MOST { x } else { MOST }
     }
+
+    limited(w) * limited(h)
 }
 
 #[test]

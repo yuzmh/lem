@@ -885,6 +885,22 @@ leavewith (val_t v, uint32_t pos)
     stop (e_return);
 }
 
+/* Return V, a part of an error, as a T: as it is, or as the trait for this
+   makes one of it.  */
+static val_t
+aserror (val_t v, type_t t, uint32_t pos)
+{
+    decl_t trait = roleof (r_from);
+    list_t args = listof (&v.t, 1);
+
+    if (v.t == t || !trait || !implements (t, trait, args))
+        return coerce (v, t, pos);
+
+    decl_t d = methodin (t, trait, args, rolename (r_from));
+
+    return callinst (instof (d, t, implargs (d, t)), &v, 1, pos);
+}
+
 /* Return what the first variant of N has, or leave with its second one.  */
 val_t
 attempt (node_t n)
@@ -946,7 +962,7 @@ attempt (node_t n)
             const list_t want = T (itemof (layout (to)->fields, 1))->args;
 
             for (uint32_t k = 0; k < count; k++)
-                values[k] = coerce (values[k], itemof (want, k), pos);
+                values[k] = aserror (values[k], itemof (want, k), pos);
 
             leavewith (make (to, 1, values, count, pos), pos);
         }

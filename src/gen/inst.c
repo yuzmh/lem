@@ -73,6 +73,15 @@ ismaybe (type_t t)
     return kind == t_ref || kind == t_fn;
 }
 
+/* Return how a T has the trait of D, as `<u8 as From<bool>>`.  */
+static const char *
+asimpl (decl_t d, type_t t)
+{
+    type_t as = typedyn (D (d)->trait, traitargs (d, t));
+
+    return print ("<%s as %s>", typetext (t), typetext (as) + strlen ("dyn "));
+}
+
 inst_t
 instof (decl_t d, type_t self, list_t args)
 {
@@ -134,6 +143,8 @@ instof (decl_t d, type_t self, list_t args)
 
     if (f->isnamed)
         f->name = own ? own : textof (D (d)->name);
+    else if (e.self && D (d)->trait && countof (D (D (d)->trait)->generics))
+        f->name = print ("%s::%s", asimpl (d, e.self), textof (D (d)->name));
     else if (e.self && D (d)->impl)
         f->name = print ("%s::%s", typetext (e.self), textof (D (d)->name));
     else
@@ -404,17 +415,43 @@ checkimpl (decl_t d)
         fail (pos_ (D (d)->node), "the trait `%s` has no function `%s`",
               declpath (trait), textof (D (d)->name));
 
-    if (countof (N (D (d)->node)->c) != countof (N (want)->c))
+    if (N (want)->kind != D (d)->kind)
+        fail (pos_ (D (d)->node), "`%s` is something else in the trait `%s`",
+              textof (D (d)->name), declpath (trait));
+
+    if (D (d)->kind == n_type)
+        return;
+
+    if (D (d)->kind == n_fn
+        && countof (N (D (d)->node)->c) != countof (N (want)->c))
         fail (pos_ (D (d)->node), "`%s` has %u parameters in the trait `%s`",
               textof (D (d)->name), countof (N (want)->c), declpath (trait));
 
-    if (countof (D (d)->generics) || attrof (D (trait)->attrs, "open"))
+    if (D (d)->nhead || D (d)->ismany || attrof (D (trait)->attrs, "open")
+        || (D (d)->kind == n_fn && countof (N (D (d)->node)->b)))
         return;
 
     env_t mine = envof (d, 0, 0);
-    env_t other
-        = { .mod = D (trait)->mod, .self = mine.self, .feats = D (d)->feats };
+
+    mine.args = implargs (d, mine.self);
+
+    env_t other = { .mod = D (trait)->mod,
+                    .self = mine.self,
+                    .names = D (trait)->generics,
+                    .args = traitargs (d, mine.self),
+                    .feats = D (d)->feats,
+                    .of = D (d)->of };
     const tree_t *a = N (D (d)->node), *b = N (want);
+
+    if (a->kind == n_const)
+    {
+        if (resolve (a->b, &mine) != resolve (b->b, &other))
+            fail (a->pos, "`%s` has another type than in the trait `%s`",
+                  textof (D (d)->name), declpath (trait));
+
+        return;
+    }
+
     bool good = countof (a->c) == countof (b->c)
                 && !itemof (a->d, 0) == !itemof (b->d, 0);
 
@@ -449,19 +486,52 @@ checkdecl (decl_t d)
 
         break;
 
+    case n_impl:
+        checkneeds (d);
+        break;
+
     case n_type:
-        if (!countof (i->generics))
+        if (i->impl)
+        {
+            checkimpl (d);
+
+            if (!i->nhead && !i->ismany)
+                membertype (d, envof (d, 0, 0).self);
+        }
+        else if (!countof (i->generics))
             resolve (addnode (n_name, 0, N (i->node)->pos, i->name, 0, 0, 0),
                      &e);
         break;
 
     case n_const:
+        if (i->impl)
+        {
+            checkimpl (d);
+
+            if (!i->nhead && !i->ismany)
+                constvalue (d, envof (d, 0, 0).self);
+
+            break;
+        }
+
+        valueof (d);
+        break;
+
     case n_static:
         valueof (d);
         break;
 
     case n_trait:
         checkonce (d);
+
+        each (s, N (i->node)->d)
+        {
+            sym_t rest;
+            decl_t to = pathof (s, &e, &rest, NULL);
+
+            if (!to || rest || D (to)->kind != n_trait)
+                fail (pos_ (s), "this is not a trait");
+        }
         break;
 
     case n_use:
@@ -477,10 +547,14 @@ checkdecl (decl_t d)
             if (itemof (N (i->node)->d, 1))
                 fail (N (i->node)->pos, "a native function has no body");
         }
-        else if (countof (i->generics) || i->ismany)
+        else if (i->nhead || i->ismany || countof (N (i->node)->b))
             checkonce (d);
         else
-            ensure (instof (d, 0, 0), st_done);
+        {
+            type_t self = i->impl ? envof (d, 0, 0).self : 0;
+
+            ensure (instof (d, self, self ? implargs (d, self) : 0), st_done);
+        }
         break;
     }
 }

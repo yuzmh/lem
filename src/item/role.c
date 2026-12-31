@@ -47,6 +47,7 @@ static const struct
     [r_index] = { "op", "index", "`a[i]`", n_trait, 1 },
     [r_change] = { "op", "index_mut", "a change of `a[i]`", n_trait, 1 },
     [r_next] = { "op", "next", "`for`", n_trait, 1 },
+    [r_from] = { "op", "from", "an error of another type", n_trait, 1 },
     [r_drop] = { "drop", NULL, "the end of a value", n_trait, 1 },
     [r_copy] = { "copy", NULL, "a copy", n_trait, 0 },
     [r_gen] = { "gen", NULL, "a generator", n_enum, 0 },
@@ -135,7 +136,7 @@ checkglobal (decl_t d)
 
     valueof (d);
 
-    if (!implements (D (d)->type, trait))
+    if (!implements (D (d)->type, trait, 0))
         fail (N (D (d)->node)->pos,
               "`%s` has no impl of `%s`, so it gives no memory; the program "
               "needs a static with `#[global]` that has one",

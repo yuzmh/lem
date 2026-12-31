@@ -878,7 +878,7 @@ isfordyn (node_t n)
 {
     const tree_t *x = N (n);
 
-    if (!countof (x->c) || countof (x->b))
+    if (x->kind != n_fn || !countof (x->c) || countof (x->b))
         return false;
 
     each (p, x->c)
@@ -893,37 +893,79 @@ isfordyn (node_t n)
     return !hasself (itemof (x->d, 0));
 }
 
-/* Return the table of the functions that T has for TRAIT.  */
+/* A trait with its arguments, whose items an object has.  */
+struct part
+{
+    decl_t trait;
+    list_t args;
+};
+
+typedef vec (struct part) parts_t;
+
+/* Add TRAIT<ARGS> to ALL, and then the traits that it needs.  */
+static void
+addparts (parts_t *all, decl_t trait, list_t args)
+{
+    env_t e = { .mod = D (trait)->mod,
+                .names = D (trait)->generics,
+                .args = args,
+                .feats = D (trait)->feats };
+
+    for (uint32_t i = 0; i < all->n; i++)
+        if (typedyn (all->at[i].trait, all->at[i].args)
+            == typedyn (trait, args))
+            return;
+
+    push (all, (struct part){ trait, args });
+
+    each (s, N (D (trait)->node)->d)
+    {
+        sym_t rest;
+        decl_t to = pathof (s, &e, &rest, NULL);
+
+        if (to && !rest && D (to)->kind == n_trait && to != roleof (r_copy))
+            addparts (all, to, boundargs (s, to, &e));
+    }
+}
+
+/* Return the table of the functions that T has for the object type AS.  */
 static uint32_t
-tableof (type_t t, decl_t trait)
+tableof (type_t t, type_t as)
 {
     static map_t known;
-    uint32_t *at = mapat (&known, (uint64_t)t << 32 | trait);
+    uint32_t *at = mapat (&known, (uint64_t)t << 32 | as);
 
     if (*at)
         return *at;
 
-    list_t all = N (D (trait)->node)->c;
-    uint32_t n = countof (all), list[n + 1], i = *at = tables.n++;
+    uint32_t i = *at = tables.n++;
+    parts_t parts = { 0 };
+    nums_t list = { 0 };
 
-    for (uint32_t k = 0; k < n; k++)
-    {
-        node_t x = itemof (all, k);
+    addparts (&parts, T (as)->decl, T (as)->args);
 
-        list[k] = 0;
+    for (uint32_t k = 0; k < parts.n; k++)
+        each (x, N (D (parts.at[k].trait)->node)->c)
+        {
+            inst_t fn = 0;
 
-        if (!isfordyn (x))
-            continue;
+            if (isfordyn (x))
+            {
+                decl_t d = methodin (t, parts.at[k].trait, parts.at[k].args,
+                                     N (x)->a);
+                struct fit f = { .d = d, .self = t };
 
-        decl_t d = methodof (t, N (x)->a);
-        struct fit f = { .d = d, .self = t };
+                beginfit (&f, 0, 0);
+                fn = instof (d, t, allknown (&f, N (x)->pos));
+                F (fn)->istaken = true;
+            }
 
-        beginfit (&f, 0, 0);
-        list[k] = instof (d, t, allknown (&f, N (x)->pos));
-        F (list[k])->istaken = true;
-    }
+            push (&list, fn);
+        }
 
-    tables.at[i] = (table_t){ t, trait, listof (list, n) };
+    tables.at[i] = (table_t){ t, as, listof (list.at, list.n) };
+    vecdrop (&list);
+    vecdrop (&parts);
 
     return i;
 }
@@ -931,19 +973,18 @@ tableof (type_t t, decl_t trait)
 bool
 toobject (val_t *v, type_t want, uint32_t pos)
 {
-    const typeinfo_t *from = T (v->t), *to = T (want);
-    decl_t trait = T (to->of)->decl;
+    const typeinfo_t *from = T (v->t), *to = T (want), *as = T (to->of);
 
-    if (T (to->of)->kind != t_dyn || isfat (v->t))
+    if (as->kind != t_dyn || isfat (v->t))
         return false;
 
-    if (!implements (from->of, trait))
+    if (!implements (from->of, as->decl, as->args))
         fail (pos, "`%s` has no impl of the trait `%s`", typetext (from->of),
-              declpath (trait));
+              typetext (to->of) + strlen ("dyn "));
 
     constant_t c = { .type = ty_usize, .kind = c_table };
 
-    c.bits = c.a = tableof (from->of, trait);
+    c.bits = c.a = tableof (from->of, to->of);
     M->haslinks = true;
 
     val_t parts[] = { *v, { addconst (M, c), ty_usize } };
@@ -957,19 +998,38 @@ val_t
 callobject (uint32_t p, sym_t name, list_t args, uint32_t pos)
 {
     type_t t = baseof (placetype (p));
-    decl_t trait = T (t)->decl;
-    list_t all = N (D (trait)->node)->c;
     uint32_t k = 0, n = countof (args) + 1;
+    parts_t parts = { 0 };
+    struct part from = { 0 };
+    node_t f = 0;
 
-    while (k < countof (all) && N (itemof (all, k))->a != name)
-        k++;
+    addparts (&parts, T (t)->decl, T (t)->args);
 
-    if (k == countof (all))
+    for (uint32_t i = 0; i < parts.n && !f; i++)
+        each (x, N (D (parts.at[i].trait)->node)->c)
+        {
+            if (N (x)->a == name && N (x)->kind == n_fn)
+            {
+                f = x;
+                from = parts.at[i];
+                break;
+            }
+
+            k++;
+        }
+
+    vecdrop (&parts);
+
+    if (!f)
         fail (pos, "`%s` has no function `%s`", typetext (t), textof (name));
 
-    node_t f = itemof (all, k);
+    decl_t trait = from.trait;
     const tree_t *x = N (f);
-    env_t e = { .mod = D (trait)->mod, .self = t, .feats = D (trait)->feats };
+    env_t e = { .mod = D (trait)->mod,
+                .self = t,
+                .names = D (trait)->generics,
+                .args = from.args,
+                .feats = D (trait)->feats };
     uint32_t sign[n + 1], locals[n + 1];
     val_t v[n + 1];
     list_t attrs = x->attrs;

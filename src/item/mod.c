@@ -840,7 +840,7 @@ additem (decl_t mod, node_t n)
         D (d)->feats = scoped (feats, x->attrs);
 
         if (x->kind == n_fn || x->kind == n_struct || x->kind == n_enum
-            || x->kind == n_type)
+            || x->kind == n_type || x->kind == n_trait)
             D (d)->generics = x->b;
 
         if (D (d)->generics)

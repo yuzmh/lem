@@ -44,6 +44,12 @@ operators!(
     shr, Shr, shr, shr_assign, ShrAssign, shr_assign
 );
 
+// What `?` calls if the function returns another type of errors.
+#[op(from)]
+pub trait From<T> {
+    fn from(x: T) -> Self;
+}
+
 // `-a`
 #[op(neg)]
 #[open]

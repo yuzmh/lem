@@ -33,7 +33,12 @@ struct decl
     decl_t home;
     list_t attrs;
     list_t generics; /* Trees of what is in <>, first that of the impl.  */
-    uint32_t nimpl;  /* How many of these belong to the impl.  */
+    uint32_t
+        nimpl;      /* How many of these belong to the impl: the names of its
+                       type, and then those of its trait if the body is there. */
+    uint32_t nhead; /* How many are the names of the type.  */
+    decl_t of;      /* The declaration of the impl.  */
+    decl_t next;    /* The same in an impl of this trait with other <>.  */
     feats_t feats;
     decl_t target;      /* What a use stands for.  */
     type_t type;        /* Of a constant.  */
@@ -87,6 +92,7 @@ enum role
     r_deref, /* *x, and one that changes.  */
     r_deref_mut,
     r_next, /* The values of a loop.  */
+    r_from, /* What `?` makes of an error of another type.  */
     r_drop,
     r_copy,
     r_gen,   /* What `next` of a generator returns.  */
@@ -135,6 +141,7 @@ struct env
     type_t self;
     list_t names, args; /* The trees of the names, and their types.  */
     feats_t feats;
+    decl_t of; /* The impl that this is in, or 0.  */
 };
 
 typedef struct env env_t;
@@ -193,6 +200,40 @@ decl_t member (decl_t d, sym_t name, decl_t from, uint32_t pos);
 /* Return the function NAME for objects of type T, or 0.  */
 decl_t methodof (type_t t, sym_t name);
 
+/* The same for a function, a type or a constant.  */
+decl_t memberin (type_t t, sym_t name);
+
+/* Return the function NAME that T has from TRAIT with the arguments ARGS, or
+   0.  */
+decl_t methodin (type_t t, decl_t trait, list_t args, sym_t name);
+
+/* Return the arguments in <> that the type T tells for what D, a declaration in
+   an impl, has from this.  */
+list_t implargs (decl_t d, type_t t);
+
+/* Return the arguments that the impl of D has for its trait.  */
+list_t traitargs (decl_t d, type_t t);
+
+/* Return D, a type or a constant that T has.  If several impls of its trait
+   have one, it is that of the impl E is in, or that a bound in E tells for the
+   tree N of T.  */
+decl_t meantby (decl_t d, type_t t, node_t n, const env_t *e, uint32_t pos);
+
+/* Return the type that D, a type in an impl, is for the type T.  */
+type_t membertype (decl_t d, type_t t);
+
+/* Return the number of the last one of NAMES, which are parameters in <>, that
+   is called NAME, or -1.  */
+int nameat (list_t names, sym_t name);
+
+/* Return the types of the arguments that the bound B gives its trait, as E
+   knows them.  */
+list_t boundargs (node_t b, decl_t trait, const env_t *e);
+
+/* Return why a T does not fit the bound B, whose names are those of E, or
+   NULL.  */
+const char *misfit (type_t t, node_t b, const env_t *e);
+
 /* Return the function NAME that the reference T has as all types that are
    copied, or 0.  What it refers to comes before that.  */
 decl_t copymethod (type_t t, sym_t name);
@@ -212,8 +253,12 @@ void checkargs (decl_t d, list_t args, uint32_t pos);
 /* Return whether T is a function that can stand for AS, a type fn(...).  */
 bool iscallable (type_t t, type_t as);
 
-/* Return whether T has an impl of TRAIT.  */
-bool implements (type_t t, decl_t trait);
+/* Return whether T has an impl of TRAIT with the arguments ARGS, or with any if
+   this is 0.  */
+bool implements (type_t t, decl_t trait, list_t args);
+
+/* Check the impl D: all that its trait needs of the type is there.  */
+void checkneeds (decl_t d);
 
 /* Return what a loop over a T gives, or 0 if there is none.  */
 type_t givenby (type_t t);

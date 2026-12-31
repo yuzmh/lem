@@ -111,7 +111,7 @@ void
 refined (type_t t, uint32_t local, uint8_t mode, uint32_t pos)
 {
     decl_t d = T (t)->decl;
-    env_t e = { D (d)->mod, 0, D (d)->generics, T (t)->args, D (d)->feats };
+    env_t e = envof (d, 0, T (t)->args);
     struct outside o = inside (e, mode, y_refine, pos);
 
     bindname (symof ("self"), 0, local);
@@ -132,7 +132,7 @@ invariant (uint32_t place, uint8_t mode, uint32_t pos)
 {
     type_t t = placetype (place);
     decl_t d = T (t)->decl;
-    env_t e = { D (d)->mod, t, D (d)->generics, T (t)->args, D (d)->feats };
+    env_t e = envof (d, t, T (t)->args);
 
     if (g->mode)
         return;

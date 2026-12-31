@@ -656,13 +656,15 @@ onefn (decl_t d, node_t n)
 {
     const tree_t *x = N (n);
 
-    if (x->ismacro || !itemof (x->d, 1))
+    if (x->kind != n_fn || x->ismacro || !itemof (x->d, 1))
         return;
 
     o.d = d;
     o.vars.n = 0;
     o.env = (env_t){ .mod = D (d)->mod,
-                     .names = D (d)->kind == n_fn ? D (d)->generics : x->b,
+                     .names = D (d)->kind == n_fn
+                                  ? D (d)->generics
+                                  : concat (D (d)->generics, x->b),
                      .feats = D (d)->feats };
 
     each (p, x->c)

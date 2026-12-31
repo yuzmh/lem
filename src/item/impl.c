@@ -84,6 +84,41 @@ typekey (type_t t, decl_t d)
     return d ? d : t <= ty_last ? t | 1u << 31 : 0;
 }
 
+/* Return whether N, an item of a trait or an impl, only says what others have
+   to give.  */
+static bool
+isbare (node_t n)
+{
+    const tree_t *x = N (n);
+
+    return x->kind == n_fn ? !itemof (x->d, 1) : !x->c;
+}
+
+/* Return what N, an item of an impl, is.  */
+static const char *
+wordof (node_t n)
+{
+    uint8_t kind = N (n)->kind;
+
+    return kind == n_fn ? "function" : kind == n_type ? "type" : "constant";
+}
+
+/* Tell D, an impl or something in it, what all in the impl have in COMMON.  */
+static void
+setowner (decl_t d, const declinfo_t *common)
+{
+    declinfo_t *i = D (d);
+
+    i->impl = common->impl;
+    i->home = common->home;
+    i->of = common->of;
+    i->trait = common->trait;
+    i->ismany = common->ismany;
+    i->generics = common->generics;
+    i->nimpl = common->nimpl;
+    i->nhead = common->nhead;
+}
+
 /* Add the functions of the impl N in MOD.  */
 void
 addimpl (decl_t mod, node_t n)
@@ -199,6 +234,9 @@ addimpl (decl_t mod, node_t n)
     /* `std` is a part of `core` that needs a system.  */
     bool isbase = iscore (mod) || rootof (mod) == stdmod;
 
+    decl_t own = adddecl (mod, n, 0);
+    uint32_t key = many ? many : typekey (native, d);
+
     if (N (n)->b)
     {
         trait = pathof (N (n)->b, &e, &rest, NULL);
@@ -212,20 +250,31 @@ addimpl (decl_t mod, node_t n)
         if (trait == roleof (r_drop) && !d)
             fail (pos, "only a struct or an enum has something to clean up");
 
-        uint32_t *at
-            = mapat (&impls, both (trait, many ? many : typekey (native, d)));
+        uint32_t *at = mapat (&impls, both (trait, key));
 
-        if (*at)
+        /* One with parameters can have several, for other arguments.  */
+        if (*at && !countof (D (trait)->generics))
             fail (pos, "the type already has an impl of this trait");
 
-        *at = n;
+        D (own)->next = *at;
+        *at = own;
 
         if (many && !isbase && rootof (D (trait)->mod) != rootof (mod))
             fail (pos, "only the cask of a trait can have an impl for many "
                        "types");
 
-        if (D (trait)->mod != mod && (!d || D (d)->mod != mod) && !many
-            && !(isbase && iscore (trait)))
+        bool isnear = D (trait)->mod == mod || (d && D (d)->mod == mod);
+
+        /* A type in its <> also tells that no other cask can have it.  */
+        each (x, N (N (n)->b)->b)
+            if (!isnear && N (x)->kind == n_name)
+            {
+                decl_t to = pathof (x, &e, &rest, NULL);
+
+                isnear = to && !rest && D (to)->mod == mod;
+            }
+
+        if (!isnear && !many && !(isbase && iscore (trait)))
             fail (pos, "an impl is in the module of the type or the trait");
     }
 
@@ -234,7 +283,16 @@ addimpl (decl_t mod, node_t n)
               : (many || D (rootof (mod))->isextern) && !isbase))
         fail (pos, "this impl belongs into the module of the type");
 
-    uint32_t key = many ? many : typekey (native, d);
+    const declinfo_t common = { .impl = n,
+                                .home = mod,
+                                .of = own,
+                                .trait = trait,
+                                .ismany = many != 0,
+                                .generics = generics,
+                                .nimpl = countof (generics),
+                                .nhead = countof (generics) };
+
+    setowner (own, &common);
 
     /* What the impl leaves out comes from the trait.  */
     nums_t all = { 0 };
@@ -250,8 +308,8 @@ addimpl (decl_t mod, node_t n)
             each (y, N (n)->c)
                 has |= N (y)->a == N (x)->a;
 
-            if (!has && !itemof (N (x)->d, 1))
-                fail (pos, "the function `%s` of the trait is missing",
+            if (!has && isbare (x))
+                fail (pos, "the %s `%s` of the trait is missing", wordof (x),
                       textof (N (x)->a));
 
             if (!has)
@@ -262,29 +320,36 @@ addimpl (decl_t mod, node_t n)
     {
         node_t x = all.at[i];
         bool isown = i < countof (N (n)->c);
+
+        if (isbare (x))
+            fail (N (x)->pos, N (x)->kind == n_fn ? "this function has no body"
+                                                  : "this has no value");
+
         decl_t f = adddecl (isown ? mod : D (trait)->mod, x, N (x)->a);
         declinfo_t *info = D (f);
         uint32_t *at = mapat (&methods, both (key, N (x)->a));
 
         checkattrs (info->attrs, x);
 
-        if (*at)
-            fail (N (x)->pos, "the type already has a function `%s`",
+        if (*at && (D (*at)->trait != trait || !trait || D (*at)->of == own))
+            fail (N (x)->pos, "the type already has a %s `%s`", wordof (x),
                   textof (N (x)->a));
 
+        info->next = *at;
         *at = f;
-        info->impl = n;
-        info->home = mod;
-        info->trait = trait;
-        info->ismany = many != 0;
+        setowner (f, &common);
         info->ispub |= trait != 0;
         info->feats = scoped (D (info->mod)->feats, info->attrs);
-        info->nimpl = countof (generics);
 
-        info->generics = concat (generics, N (x)->b);
+        /* The body of a trait uses the names of this.  */
+        if (!isown)
+        {
+            info->generics = concat (generics, D (trait)->generics);
+            info->nimpl = countof (info->generics);
+        }
 
-        if (!itemof (N (x)->d, 1))
-            fail (N (x)->pos, "this function has no body");
+        if (N (x)->kind == n_fn)
+            info->generics = concat (info->generics, N (x)->b);
     }
 
     vecdrop (&all);
@@ -316,8 +381,61 @@ needtuple (type_t t)
     makeitems (d, listof (names, n));
 }
 
+/* Return whether A and B have the same types.  */
+static bool
+issame (list_t a, list_t b)
+{
+    if (countof (a) != countof (b))
+        return false;
+
+    each (x, a)
+        if (x != itemof (b, i_x))
+            return false;
+
+    return true;
+}
+
+/* Return the arguments that T tells for the names of the type in an impl of
+   D.  */
+static list_t
+headargs (decl_t d, type_t t)
+{
+    const typeinfo_t *x = T (t);
+
+    if (!D (d)->nhead)
+        return 0;
+
+    if (x->kind != t_array && x->kind != t_slice)
+        return listof (&itemof (x->args, 0), countof (x->args));
+
+    uint32_t args[] = { x->of, typevalue (x->value, ty_usize) };
+
+    return listof (args, x->kind == t_array ? 2 : 1);
+}
+
+list_t
+traitargs (decl_t d, type_t t)
+{
+    d = D (d)->of;
+
+    if (!D (d)->trait || !countof (D (D (d)->trait)->generics))
+        return 0;
+
+    env_t e = envof (d, t, headargs (d, t));
+
+    return boundargs (N (D (d)->node)->b, D (d)->trait, &e);
+}
+
+list_t
+implargs (decl_t d, type_t t)
+{
+    list_t own = headargs (d, t);
+
+    return D (d)->nimpl > D (d)->nhead ? concat (own, traitargs (d, t)) : own;
+}
+
 decl_t
-methodof (type_t t, sym_t name)
+memberin (type_t t, sym_t name)
 {
     needtuple (t);
 
@@ -325,6 +443,25 @@ methodof (type_t t, sym_t name)
     decl_t d = key ? mapget (&methods, both (key, name)) : 0;
 
     return d ? d : findmany (&methods, name, t, false);
+}
+
+decl_t
+methodof (type_t t, sym_t name)
+{
+    decl_t d = memberin (t, name);
+
+    return d && D (d)->kind == n_fn ? d : 0;
+}
+
+decl_t
+methodin (type_t t, decl_t trait, list_t args, sym_t name)
+{
+    decl_t d = methodof (t, name);
+
+    while (d && D (d)->next && !issame (traitargs (d, t), args))
+        d = D (d)->next;
+
+    return d && D (d)->trait == trait ? d : 0;
 }
 
 decl_t
@@ -400,6 +537,9 @@ onlyreads (decl_t trait)
     {
         list_t params = N (f)->c;
 
+        if (N (f)->kind != n_fn)
+            return false;
+
         if (!countof (params)
             || strcmp (textof (N (itemof (params, 0))->a), "self")
             || N (N (itemof (params, 0))->b)->kind != n_ref
@@ -415,8 +555,50 @@ onlyreads (decl_t trait)
     return true;
 }
 
+/* Return whether the trait FROM<ARGS> needs TRAIT<WANT>, or is this.  */
+static bool
+inherits (decl_t from, list_t args, decl_t trait, list_t want, type_t self)
+{
+    const declinfo_t *i = D (from);
+
+    if (from == trait)
+        return !want || issame (args, want);
+
+    env_t e = envof (from, self, args);
+
+    each (s, N (i->node)->d)
+    {
+        sym_t rest;
+        decl_t to = pathof (s, &e, &rest, NULL);
+
+        if (to && !rest && D (to)->kind == n_trait
+            && inherits (to, boundargs (s, to, &e), trait, want, self))
+            return true;
+    }
+
+    return false;
+}
+
+/* Return whether T fits what is behind `where` in the impl D.  */
+static bool
+holds (decl_t d, type_t t)
+{
+    env_t e = envof (d, t, headargs (d, t));
+
+    each (w, N (D (d)->node)->d)
+    {
+        type_t of = resolve (N (w)->a, &e);
+
+        each (b, N (w)->b)
+            if (misfit (of, b, &e))
+                return false;
+    }
+
+    return true;
+}
+
 bool
-implements (type_t t, decl_t trait)
+implements (type_t t, decl_t trait, list_t args)
 {
     needtuple (t);
 
@@ -424,15 +606,67 @@ implements (type_t t, decl_t trait)
 
     /* A call finds what is behind a reference.  */
     if (T (t)->kind == t_ref && !T (t)->ismut && onlyreads (trait))
-        return implements (baseof (T (t)->of), trait)
-               || implements (T (t)->of, trait)
+        return implements (baseof (T (t)->of), trait, args)
+               || implements (T (t)->of, trait, args)
                || mapget (&impls, both (trait, many_copy));
 
     if (T (t)->kind == t_dyn)
-        return T (t)->decl == trait;
+        return inherits (T (t)->decl, T (t)->args, trait, args, t);
 
-    return (key && mapget (&impls, both (trait, key)))
-           || findmany (&impls, trait, t, true);
+    decl_t d = key ? mapget (&impls, both (trait, key)) : 0;
+
+    for (d = d ? d : findmany (&impls, trait, t, true); d; d = D (d)->next)
+        if ((!countof (args) || issame (traitargs (d, t), args))
+            && holds (d, t))
+            return true;
+
+    return false;
+}
+
+void
+checkneeds (decl_t d)
+{
+    decl_t trait = D (d)->trait;
+    uint32_t pos = N (D (d)->node)->pos;
+
+    /* What depends on types in <> is only known with them.  */
+    if (!trait || D (d)->ismany || D (d)->nhead)
+        return;
+
+    type_t self = envof (d, 0, 0).self;
+    list_t args = traitargs (d, self);
+    env_t e = envof (trait, self, args);
+
+    for (decl_t o = D (d)->next; o; o = D (o)->next)
+        if (issame (traitargs (o, self), args))
+            fail (pos, "the type already has an impl of this trait");
+
+    each (s, N (D (trait)->node)->d)
+    {
+        const char *why = misfit (self, s, &e);
+
+        if (why)
+            fail (pos, "%s, which `%s` needs", why, declpath (trait));
+    }
+
+    each (x, N (D (trait)->node)->c)
+    {
+        const tree_t *y = N (x);
+        decl_t own = y->kind == n_type ? memberin (self, y->a) : 0;
+
+        while (own && D (own)->of != d)
+            own = D (own)->next;
+
+        if (own && y->op)
+            each (b, y->b)
+            {
+                const char *why = misfit (membertype (own, self), b, &e);
+
+                if (why)
+                    fail (pos, "%s, as the type `%s` has to", why,
+                          textof (y->a));
+            }
+    }
 }
 
 type_t

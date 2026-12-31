@@ -54,6 +54,54 @@ constant (uint32_t b, type_t t)
     return (val_t){ addconst (M, c), t };
 }
 
+uint32_t
+constvalue (decl_t d, type_t t)
+{
+    static map_t known;
+    uint32_t *at = mapat (&known, (uint64_t)d << 32 | t);
+    env_t e = envof (d, t, implargs (d, t));
+    const tree_t *x = N (D (d)->node);
+    type_t of = resolve (x->b, &e);
+    uint32_t b = *at;
+
+    if (b == ~0u)
+        fail (x->pos, "the value of `%s` needs itself", textof (x->a));
+
+    if (!b)
+    {
+        trap_t trap;
+
+        if (layout (of)->isdrop || T (baseof (of))->kind == t_ptr)
+            fail (x->pos, "a `%s` cannot be a constant", typetext (of));
+
+        if (!trapped (&trap))
+        {
+            *mapat (&known, (uint64_t)d << 32 | t) = 0;
+            untrap (&trap);
+            leave ();
+        }
+
+        *at = ~0u;
+        b = blobof (x->c, of, &e);
+        *mapat (&known, (uint64_t)d << 32 | t) = b;
+        untrap (&trap);
+    }
+
+    return b;
+}
+
+val_t
+ownconst (decl_t d, type_t t, uint32_t pos)
+{
+    env_t e = envof (d, t, implargs (d, t));
+    type_t of = resolve (N (D (d)->node)->b, &e);
+
+    needs (g->env.feats, T (of)->feats, pos);
+    mention (d, pos);
+
+    return constant (constvalue (d, t), of);
+}
+
 /* Return the address of the static D.  */
 static val_t
 staticof (decl_t d)
@@ -85,12 +133,11 @@ argument (node_t n)
 {
     const tree_t *x = N (n);
 
-    if (x->kind == n_name && !x->c && g->env.args)
-        each (y, g->env.names)
-            if (N (y)->a == x->a)
-                return T (itemof (g->env.args, i_y));
+    int own = x->kind == n_name && !x->c && g->env.args
+                  ? nameat (g->env.names, x->a)
+                  : -1;
 
-    return NULL;
+    return own < 0 ? NULL : T (itemof (g->env.args, own));
 }
 
 /* Return the value of the path N.  */

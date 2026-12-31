@@ -14,8 +14,21 @@ static void
 inferbounds (list_t bounds, type_t t, decl_t d, uint32_t *args)
 {
     each (b, bounds)
+    {
+        const tree_t *x = N (b);
+
         if (isgenbound (b))
-            infer (itemof (N (b)->b, 0), givenby (t), d, args);
+            infer (itemof (x->b, 0), givenby (t), d, args);
+        else if (x->kind == n_name)
+            each (a, x->b)
+            {
+                /* `Iter<Item = T>` tells it, too.  */
+                decl_t own = N (a)->kind == n_init ? memberin (t, N (a)->a) : 0;
+
+                if (own && D (own)->kind == n_type)
+                    infer (N (a)->b, membertype (own, t), d, args);
+            }
+    }
 }
 
 /* Set the names in <> of D that the type T for the tree N tells.  ARGS has
@@ -32,22 +45,34 @@ infer (node_t n, type_t t, decl_t d, uint32_t *args)
     switch (x->kind)
     {
     case n_name:
+    {
+        if (x->c)
+            break;
+
         /* Self has the names of the impl.  */
-        if (!x->c && !strcmp (textof (x->a), "Self") && D (d)->impl)
-            infer (N (D (d)->impl)->a, t, d, args);
+        if (!strcmp (textof (x->a), "Self") && D (d)->impl)
+        {
+            list_t own = implargs (D (d)->of, t);
 
-        if (!x->c)
-            each (p, D (d)->generics)
-                if (N (p)->a == x->a)
-                {
-                    if (!args[i_p])
-                    {
-                        args[i_p] = fixed (t);
-                        inferbounds (N (p)->b, args[i_p], d, args);
-                    }
+            for (uint32_t i = 0; i < D (d)->nhead && i < countof (own); i++)
+                args[i] = args[i] ? args[i] : fixed (itemof (own, i));
 
-                    return;
-                }
+            break;
+        }
+
+        int own = nameat (D (d)->generics, x->a);
+
+        if (own >= 0)
+        {
+            if (!args[own])
+            {
+                args[own] = fixed (t);
+                inferbounds (N (itemof (D (d)->generics, own))->b, args[own], d,
+                             args);
+            }
+
+            return;
+        }
 
         if (countof (x->b) && countof (x->b) == countof (y->args))
             each (a, x->b)
@@ -57,6 +82,7 @@ infer (node_t n, type_t t, decl_t d, uint32_t *args)
             infer (itemof (x->b, 0), y->of, d, args);
 
         break;
+    }
 
     case n_ref:
     case n_ptr:
@@ -109,16 +135,26 @@ isunknown (node_t n, decl_t d, const uint32_t *args)
     switch (x->kind)
     {
     case n_name:
-        if (!x->c)
-            each (p, D (d)->generics)
-                if (N (p)->a == x->a)
-                    return !args[i_p];
+    {
+        if (x->c)
+            return isunknown (x->c, d, args);
+
+        int own = nameat (D (d)->generics, x->a);
+
+        if (own >= 0)
+            return !args[own];
+
+        if (D (d)->impl && !strcmp (textof (x->a), "Self"))
+            for (uint32_t i = 0; i < D (d)->nhead; i++)
+                if (!args[i])
+                    return true;
 
         each (a, x->b)
             if (isunknown (a, d, args))
                 return true;
 
         return false;
+    }
 
     case n_repeat:
         return isunknown (x->a, d, args) || isunknown (x->b, d, args);
@@ -195,11 +231,33 @@ explicit (struct fit *f, list_t from, uint32_t first, uint32_t pos)
     }
 }
 
+/* Set the arguments of the trait whose body F has, once its type is known.  */
+static void
+fittrait (struct fit *f)
+{
+    const declinfo_t *i = D (f->d);
+
+    if (i->nimpl == i->nhead || f->args[i->nhead])
+        return;
+
+    for (uint32_t k = 0; k < i->nhead; k++)
+        if (!f->args[k])
+            return;
+
+    type_t t
+        = f->self ? f->self : envof (i->of, 0, listof (f->args, i->nhead)).self;
+
+    each (a, traitargs (f->d, t))
+        f->args[i->nhead + i_a] = a;
+}
+
 /* Return the list of the arguments in <>, or fail if one is unknown.  */
 list_t
 allknown (struct fit *f, uint32_t pos)
 {
     uint32_t count = countof (D (f->d)->generics);
+
+    fittrait (f);
 
     for (uint32_t i = 0; i < count; i++)
         if (!f->args[i])
@@ -209,8 +267,7 @@ allknown (struct fit *f, uint32_t pos)
 
     list_t l = listof (f->args, count);
 
-    if (count)
-        checkargs (f->d, l, pos);
+    checkargs (f->d, l, pos);
 
     return l;
 }
@@ -223,18 +280,11 @@ beginfit (struct fit *f, list_t explicit_, uint32_t pos)
     if (countof (D (d)->generics) > mostnames)
         fail (pos, "there are more than %d parameters in <>", mostnames);
 
-    const typeinfo_t *self = T (f->self);
+    if (f->self && D (d)->impl)
+        each (a, implargs (d, f->self))
+            f->args[i_a] = a;
 
-    if ((self->kind == t_array || self->kind == t_slice) && D (d)->nimpl)
-    {
-        f->args[0] = self->of;
-
-        if (self->kind == t_array)
-            f->args[1] = typevalue (self->value, ty_usize);
-    }
-    else
-        for (uint32_t i = 0; f->self && i < D (d)->nimpl; i++)
-            f->args[i] = itemof (self->args, i);
+    fittrait (f);
 
     explicit (f, explicit_,
               countof (explicit_) == countof (D (d)->generics) ? 0
@@ -254,16 +304,17 @@ signfor (node_t n, const struct fit *f, bool *isitem)
     if (x->kind == n_sign)
         return n;
 
-    if (x->kind == n_name && !x->c)
-        each (g, D (f->d)->generics)
-            if (N (g)->a == x->a)
-                each (b, N (g)->b)
-                    if (N (b)->kind == n_sign)
-                    {
-                        *isitem = true;
+    int own
+        = x->kind == n_name && !x->c ? nameat (D (f->d)->generics, x->a) : -1;
 
-                        return b;
-                    }
+    if (own >= 0)
+        each (b, N (itemof (D (f->d)->generics, own))->b)
+            if (N (b)->kind == n_sign)
+            {
+                *isitem = true;
+
+                return b;
+            }
 
     return 0;
 }
@@ -318,6 +369,8 @@ fitall (struct fit *f, const node_t *types_, const node_t *values,
     for (int late = 0; late < 2; late++)
         for (uint32_t i = 0; i < count; i++)
         {
+            fittrait (f);
+
             type_t t = late && to[i].t ? 0 : typeof_ (types_[i], f);
 
             bool isitem;
@@ -659,11 +712,164 @@ callopen (decl_t d, list_t args, uint32_t pos)
     return callinst (i, v, count, pos);
 }
 
+/* Return whether a value of the type FROM can be where a TO is wanted.  */
+static bool
+mayfit (type_t from, type_t to)
+{
+    const typeinfo_t *x = T (from), *y = T (to);
+
+    if (from == to || from == ty_never || baseof (from) == baseof (to))
+        return true;
+
+    if (x->isopen)
+        return T (baseof (to))->kind == t_int;
+
+    if (x->kind != t_ref || y->kind != t_ref || (y->ismut && !x->ismut))
+        return false;
+
+    const typeinfo_t *a = T (x->of);
+
+    return x->of == y->of
+           || (a->kind == t_array && T (y->of)->kind == t_slice
+               && a->of == T (y->of)->of)
+           || (T (y->of)->kind == t_dyn && !isfat (from)
+               && implements (x->of, T (y->of)->decl, T (y->of)->args));
+}
+
+/* The functions that a call may be for: the same one of a trait, in several
+   impls with other arguments.  */
+struct choice
+{
+    struct fit *f;
+    uint32_t n;
+};
+
+/* Leave only those of C whose parameter I takes a T, or whose result is one if
+   I is -1.  Without any, leave all if ISHINT.  */
+static void
+narrow (struct choice *c, int i, type_t t, bool ishint)
+{
+    bool good[c->n + 1];
+    uint32_t left = 0;
+
+    for (uint32_t k = 0; k < c->n; k++)
+    {
+        const tree_t *x = N (D (c->f[k].d)->node);
+        node_t n = i < 0 ? itemof (x->d, 0) : N (itemof (x->c, i))->b;
+        type_t to = n ? typeof_ (n, c->f + k) : ty_unit;
+
+        good[k] = !to || (i < 0 ? to == t : mayfit (t, to));
+        left += good[k];
+    }
+
+    if (!left && ishint)
+        return;
+
+    left = 0;
+
+    for (uint32_t k = 0; k < c->n; k++)
+        if (good[k])
+            c->f[left++] = c->f[k];
+
+    c->n = left;
+}
+
+/* Return which of the functions like D this call of a SELF is for: the
+   arguments tell it, or the type WANT, or the bounds of the function in work.
+   ARGS gets names for what had to run for this.  */
+static decl_t
+choose_ (decl_t d, type_t self, bool isobject, list_t *args, type_t want,
+         uint32_t pos)
+{
+    struct choice c = { 0 };
+    uint32_t most = 0;
+
+    for (decl_t o = d; o; o = D (o)->next)
+        most++;
+
+    c.f = take (most * sizeof *c.f);
+
+    for (decl_t o = d; o; o = D (o)->next)
+    {
+        c.f[c.n] = (struct fit){ .d = o, .self = self };
+        beginfit (c.f + c.n++, 0, pos);
+    }
+
+    nums_t all = { 0 };
+
+    each (a, *args)
+        push (&all, a);
+
+    for (uint32_t k = 0; k < all.n && c.n > 1; k++)
+    {
+        node_t a = all.at[k];
+
+        if (isfunction (a))
+            continue;
+
+        /* A value without a type yet fits where one of its kind does.  */
+        uint32_t l = keep (expr (a, 0), pos_ (a));
+        sym_t name = symof (print ("argument %u", k));
+        bool isopen = T (M->locals.at[l].type)->isopen;
+
+        bindname (name, 0, l);
+        all.at[k] = addnode (n_name, 0, pos_ (a), name, 0, 0, 0);
+        narrow (&c, k + isobject, M->locals.at[l].type, false);
+
+        if (isopen && c.n > 1)
+            narrow (&c, k + isobject, ty_i32, true);
+    }
+
+    *args = listof (all.at, all.n);
+    vecdrop (&all);
+
+    if (!c.n)
+        fail (pos, "no impl of `%s` for `%s` has a `%s` for these values",
+              declpath (D (d)->trait), typetext (self), textof (D (d)->name));
+
+    if (c.n > 1 && want)
+        narrow (&c, -1, want, true);
+
+    /* `T: Into<u32>` says which one a generic function means.  */
+    each (g_, g->env.names)
+        each (b, c.n > 1 && g->env.args && itemof (g->env.args, i_g_) == self
+                     ? N (g_)->b
+                     : 0)
+        {
+            sym_t rest;
+            decl_t to
+                = N (b)->kind == n_name ? pathof (b, &g->env, &rest, NULL) : 0;
+
+            if (to != D (d)->trait)
+                continue;
+
+            type_t as = typedyn (to, boundargs (b, to, &g->env));
+
+            for (uint32_t k = 0; k < c.n; k++)
+                if (typedyn (to, traitargs (c.f[k].d, self)) == as)
+                {
+                    c.f[0] = c.f[k];
+                    c.n = 1;
+                }
+        }
+
+    if (c.n > 1)
+        fail (pos,
+              "nothing tells which `%s` of `%s` this is, as with a type for "
+              "the result",
+              textof (D (d)->name), declpath (D (d)->trait));
+
+    return c.f[0].d;
+}
+
 /* Call D with the trees ARGS.  OBJECT is the place before the dot, or 0.  */
 val_t
 call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
       type_t want, uint32_t pos)
 {
+    if (D (d)->next && self)
+        d = choose_ (d, self, object != 0, &args, want, pos);
+
     const tree_t *x = N (D (d)->node);
     uint32_t count = countof (x->c), first = object != 0;
     struct fit f = { .d = d };
@@ -1036,11 +1242,25 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
                               memberof (T (baseof (t))->decl, rest), list,
                               isnamed, 0, baseof (t), pos);
 
-        decl_t f = methodof (t ? t : typenamed (0, d, 0), rest);
+        decl_t f = memberin (t ? t : typenamed (0, d, 0), rest);
 
-        if (!f || isnamed)
-            fail (x->pos, "`%s` has no function `%s`",
-                  t ? typetext (t) : declpath (d), textof (rest));
+        if (f && D (f)->kind == n_const && !isnamed)
+        {
+            if (!t)
+                fail (x->pos, "write the arguments in <> of `%s`",
+                      declpath (d));
+
+            f = meantby (f, t, owner, &g->env, x->pos);
+
+            val_t v = ownconst (f, t, pos);
+
+            return iscall ? callvalue (placeof (keep (v, pos)), list, pos) : v;
+        }
+
+        if (!f || isnamed || D (f)->kind != n_fn)
+            fail (x->pos, "`%s` has no %s `%s`",
+                  t ? typetext (t) : declpath (d),
+                  iscall ? "function" : "value", textof (rest));
 
         if (dropof (t ? t : typenamed (0, d, 0)) == f)
             fail (pos, "values are dropped at the end of their scope");

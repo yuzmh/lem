@@ -35,7 +35,7 @@ tableof (emitter_t &e, uint32_t i)
 {
     const table_t *t = tables.at + i;
     const char *name = mangled (
-        't', print ("%s as %s", typetext (t->type), declpath (t->trait)));
+        't', print ("%s as %s", typetext (t->type), typetext (t->as) + 4));
 
     if (GlobalVariable *known = e.m.getGlobalVariable (name, true))
         return known;

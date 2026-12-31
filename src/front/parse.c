@@ -214,6 +214,15 @@ readargs_ (void)
         else if (p.now.kind == k_int || p.now.kind == k_true
                  || p.now.kind == k_false)
             n = readliteral ();
+        else if (p.now.kind == k_name && p.next.kind == k_set)
+        {
+            /* What a type of the trait has to be: `Iter<Item = u32>`.  */
+            uint32_t pos = p.now.pos;
+            sym_t s = readname ("a name");
+
+            nexttoken ();
+            n = addnode (n_init, 0, pos, s, readtype (), 0, 0);
+        }
         else
             n = readtype ();
 
@@ -324,6 +333,61 @@ readattrs (bool isinner)
     return since (start);
 }
 
+/* Return the bounds here, with `+` between them.  FIRST is one that is read
+   already, or 0.  */
+static list_t
+readbounds (node_t first)
+{
+    uint32_t start = p.stack.n;
+
+    first = first ? first : readtype ();
+    push (&p.stack, first);
+
+    while (accept (k_add))
+    {
+        first = readtype ();
+        push (&p.stack, first);
+    }
+
+    return since (start);
+}
+
+/* Return what is behind `where`.  The bounds of the names in PARAMS go to
+   these.  */
+static list_t
+readwhere (list_t params)
+{
+    uint32_t start = p.stack.n;
+
+    if (!accept (k_where))
+        return 0;
+
+    while (p.now.kind != k_begin && p.now.kind != k_semi)
+    {
+        uint32_t pos = p.now.pos;
+        node_t t = readtype (), own = 0;
+
+        expect (k_colon, "`:`");
+
+        list_t bounds = readbounds (0);
+
+        if (isident (t))
+            each (g, params)
+                if (N (g)->a == N (t)->a)
+                    own = g;
+
+        if (own)
+            N (own)->b = concat (N (own)->b, bounds);
+        else
+            push (&p.stack, addnode (n_where, 0, pos, t, bounds, 0, 0));
+
+        if (!accept (k_comma))
+            break;
+    }
+
+    return since (start);
+}
+
 /* Return the parameters in <>, if there are any.  */
 static list_t
 readgenerics (void)
@@ -335,7 +399,7 @@ readgenerics (void)
 
     while (p.now.kind != k_gt)
     {
-        uint32_t pos = p.now.pos, inner = p.stack.n;
+        uint32_t pos = p.now.pos;
         sym_t s = readname ("the name of a parameter");
         list_t bounds = 0;
         node_t of = 0;
@@ -349,17 +413,7 @@ readgenerics (void)
                 && typeby (N (first)->a))
                 of = first;
             else
-            {
-                push (&p.stack, first);
-
-                while (accept (k_add))
-                {
-                    first = readtype ();
-                    push (&p.stack, first);
-                }
-
-                bounds = since (inner);
-            }
+                bounds = readbounds (first);
         }
 
         push (&p.stack, addnode (n_generic, 0, pos, s, bounds, of, 0));
@@ -462,12 +516,14 @@ function (bool isconst, bool ismacro)
     expect (k_close, "`)`");
 
     list_t l = since (start);
-    uint32_t rest[2] = { accept (k_arrow) ? readtype () : 0, 0 };
+    uint32_t rest[3] = { accept (k_arrow) ? readtype () : 0, 0, 0 };
+
+    rest[2] = readwhere (params);
 
     if (!accept (k_semi))
         rest[1] = readblock ();
 
-    node_t n = addnode (n_fn, isopen, pos, s, params, l, listof (rest, 2));
+    node_t n = addnode (n_fn, isopen, pos, s, params, l, listof (rest, 3));
 
     N (n)->isconst = isconst || ismacro;
     N (n)->ismacro = ismacro;
@@ -654,7 +710,10 @@ itemwith (list_t attrs, uint8_t only)
         kind = k_fn;
     }
 
-    if (only && kind != k_fn && kind != only)
+    bool istype = only == k_impl && kind == k_type;
+    bool isconstant = only == k_impl && kind == k_const;
+
+    if (only && kind != k_fn && kind != only && !istype && !isconstant)
         missing ("`fn`");
 
     if (kind >= k_as && kind <= k_yield)
@@ -735,7 +794,9 @@ itemwith (list_t attrs, uint8_t only)
             t = readtype ();
         }
 
-        n = addnode (n_impl, 0, pos, t, trait, items (k_fn), 0);
+        list_t where = readwhere (0);
+
+        n = addnode (n_impl, 0, pos, t, trait, items (k_impl), where);
         break;
     }
 
@@ -743,14 +804,28 @@ itemwith (list_t attrs, uint8_t only)
     {
         sym_t s = readname ("the name of a trait");
 
-        n = addnode (n_trait, 0, pos, s, 0, items (k_fn), 0);
+        list_t params = readgenerics ();
+        list_t supers = accept (k_colon) ? readbounds (0) : 0;
+
+        n = addnode (n_trait, 0, pos, s, params, items (k_impl), supers);
         break;
     }
 
     case k_type:
     {
         sym_t s = readname ("the name of a type");
-        list_t params = readgenerics ();
+
+        if (istype && (p.now.kind == k_colon || p.now.kind == k_semi))
+        {
+            /* A trait only says what the type can do.  */
+            list_t bounds = accept (k_colon) ? readbounds (0) : 0;
+
+            expect (k_semi, "`;`");
+            n = addnode (n_type, 1, pos, s, bounds, 0, 0);
+            break;
+        }
+
+        list_t params = istype ? 0 : readgenerics ();
 
         expect (k_set, "`=`");
 
@@ -770,8 +845,9 @@ itemwith (list_t attrs, uint8_t only)
 
         node_t t = readtype ();
 
-        /* One of another language has its value there.  */
-        bool isbare = kind == only && p.now.kind == k_semi;
+        /* One of another language has its value there, and one of a trait can
+           leave it to the impls.  */
+        bool isbare = (kind == only || isconstant) && p.now.kind == k_semi;
 
         if (!isbare)
             expect (k_set, "`=`");

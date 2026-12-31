@@ -503,7 +503,7 @@ extern table (asm_t) asms;
 struct table
 {
     type_t type;
-    decl_t trait;
+    type_t as;  /* The type dyn Trait.  */
     list_t all; /* Functions, or 0 for those that no object has.  */
 };
 

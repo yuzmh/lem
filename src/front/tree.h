@@ -237,17 +237,19 @@ extern const char *const signs[];
     x (param, "sn_m")   /* name, type; op is 1 for mut */                      \
     x (generic, "sln")  /* name, bounds, type of a value */                    \
     x (member, "snl")   /* name, type, attributes; op is 1 for pub */          \
+    x (where, "nl")     /* type, bounds */                                     \
     x (variant, "slnl") /* name, members, number, attributes; op is 1 with     \
                            names */                                            \
                                                                                \
     /* Items, whose last field has their attributes.  */                       \
-    x (fn, "sllll")     /* name, <>, parameters, [result, body];   \
-                           op is 1 with `...` */             \
+    x (fn, "sllll")     /* name, <>, parameters, [result, body, list of where];\
+                           op is 1 with `...` */                               \
     x (struct, "sll_l") /* name, <>, members */                                \
     x (enum, "sll_l")   /* name, <>, variants */                               \
-    x (impl, "nnl_l")   /* type, trait, functions */                           \
-    x (trait, "sll_l")  /* name, <>, functions */                              \
-    x (type, "slnnl")   /* name, <>, type, condition */                        \
+    x (impl, "nnlll")   /* type, trait, items, list of where */                \
+    x (trait, "sllll")  /* name, <>, items, the traits that it needs */        \
+    x (type, "slnnl")   /* name, <>, type, condition; in a trait, op is 1 and  \
+                           the bounds are in place of <> */                    \
     x (const, "snn_l")  /* name, type, value */                                \
     x (static, "snn_l")                                                        \
     x (use, "ns__l")    /* path, new name */                                   \
