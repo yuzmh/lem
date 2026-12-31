@@ -15,6 +15,7 @@ fn at(all: &[u8], i: usize) -> u8 {
 }
 
 fn main() {
+    print!("before");
     #[when(seven)]
     at(&[1, 2], 7);
 

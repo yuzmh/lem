@@ -4,7 +4,7 @@ foreach(level raw dev min max)
   function(stops text)
     lem(. 0 build -o ${level} ${ARGN})
     execute_process(COMMAND "${WORK}/${OUT}/${level}/panic" RESULT_VARIABLE code
-                    OUTPUT_QUIET ERROR_VARIABLE out)
+                    OUTPUT_VARIABLE before ERROR_VARIABLE out)
 
     if(NOT code MATCHES "abort|Abort|134")
       message(FATAL_ERROR "the program ended with ${code}")
@@ -12,6 +12,11 @@ foreach(level raw dev min max)
 
     if(NOT out STREQUAL "mine: ${text}\n")
       message(FATAL_ERROR "${level} wrote:\n${out}")
+    endif()
+
+    # The library for C kept this until then.
+    if(NOT before STREQUAL "before")
+      message(FATAL_ERROR "${level} lost what it printed: ${before}")
     endif()
   endfunction()
 

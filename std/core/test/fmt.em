@@ -91,12 +91,3 @@ fn pointers_are_addresses() {
     write!(&mut to, 0x1234 as usize as *const u8);
     assert!(to.text().starts_with("0x") && to.text().ends_with("1234"));
 }
-
-#[test]
-fn printing_long_and_short_pieces() {
-    let long = [120u8; 700];
-
-    println!(core::utf8::check(&long).get(), " ", 1);
-    eprint!("short ", 2.5, "\n");
-    print!();
-}
