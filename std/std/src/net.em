@@ -1,143 +1,26 @@
-// Connections in the network, on Linux.
+// Connections and datagrams in the network. A place is a text, `name:port`, such as
+// `example.org:80` or `[::1]:80`, and `:80` is all networks of this computer.
 
-use core::ptr;
-use sys::{again, checked, ended, Error};
+use alloc::{Str, Vec};
+use sys::{copied, ended, host, Error};
 
-// One of the addresses that `getaddrinfo` finds.
-#[repr(c)]
-struct Info {
-    flags: i32,
-    family: i32,
-    kind: i32,
-    protocol: i32,
-    size: u32,
-    at: *const u8,
-    name: *const u8,
-    next: *const Info,
-}
+// A socket of the system, which closes when it ends.
+struct Socket(host::Socket);
 
-extern "C" {
-    fn getaddrinfo(
-        host: *const u8,
-        port: *const u8,
-        want: *const Info,
-        to: *mut *const Info,
-    ) -> i32;
-    fn freeaddrinfo(all: *const Info);
-    fn socket(family: i32, kind: i32, protocol: i32) -> i32;
-    fn listen(file: i32, waiting: i32) -> i32;
-    fn accept4(file: i32, from: *mut u8, size: *mut u32, how: i32) -> i32;
-    fn setsockopt(file: i32, level: i32, what: i32, to: *const i32, size: u32) -> i32;
-    fn getsockname(file: i32, to: *mut u8, size: *mut u32) -> i32;
-    fn send(file: i32, from: *const u8, size: usize, how: i32) -> isize;
-    fn recv(file: i32, to: *mut u8, size: usize, how: i32) -> isize;
-
-    #[name("shutdown")]
-    fn end(file: i32, how: i32) -> i32;
-
-    #[name("connect")]
-    fn connected(file: i32, to: *const u8, size: u32) -> i32;
-
-    #[name("bind")]
-    fn bound(file: i32, to: *const u8, size: u32) -> i32;
-
-    #[name("close")]
-    fn shut(file: i32) -> i32;
-}
-
-// The kind of a connection, and how to take a port that was just in use. MIPS has numbers of its
-// own.
-#[when(!(arch == "mips" || arch == "mipsel" || arch == "mips64" || arch == "mips64el"))]
-const HOW: (i32, i32, i32) = (1, 1, 2);
-
-#[when(arch == "mips" || arch == "mipsel" || arch == "mips64" || arch == "mips64el")]
-const HOW: (i32, i32, i32) = (2, 0xffff, 4);
-
-// Programs that this one starts do not get its sockets.
-const OWN: i32 = 0x80000;
-// A connection that was cut is an error, and no signal.
-const QUIET: i32 = 0x4000;
-
-// A connection that loses nothing and keeps the order.
-pub struct Tcp(i32);
-
-impl Tcp {
-    // Connects to a server, such as `example.org:80` or `[::1]:80`.
-    pub fn new(place: &str) -> Result<Self, Error> {
-        opened(place, false)
-    }
-
-    // Waits for bytes, and returns how many came. 0 means that the other end is done.
-    pub fn read(&mut self, to: &mut [u8]) -> Result<usize, Error> {
-        Ok(again(|| #[unsafe(ffi)] recv(self.0, to as *mut u8, to.len(), 0))? as usize)
-    }
-
-    // Sends all of `bytes`.
-    pub fn put(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        let mut at = 0usize;
-
-        while at < bytes.len() {
-            let left = &bytes[at..];
-
-            at += again(|| #[unsafe(ffi)] send(self.0, left as *const u8, left.len(), QUIET))?
-                as usize;
-        }
-
-        Ok(())
-    }
-
-    // Tells the other end that no more comes. What it sends can still be read.
-    pub fn done(&mut self) -> Result<(), Error> {
-        checked(#[unsafe(ffi)] end(self.0, 1))?;
-        Ok(())
-    }
-}
-
-impl Drop for Tcp {
+impl Drop for Socket {
     fn drop(&mut self) {
-        #[unsafe(ffi)]
-        shut(self.0);
+        host::close(self.0);
     }
 }
 
-// Waits for connections.
-pub struct Listener(Tcp);
-
-impl Listener {
-    // Listens at a place such as `127.0.0.1:80`, or `:80` for all networks. Port 0 is any free
-    // one.
-    pub fn new(place: &str) -> Result<Self, Error> {
-        let socket = opened(place, true)?;
-
-        checked(#[unsafe(ffi)] listen(socket.0, 128))?;
-        Ok(Self(socket))
-    }
-
-    pub fn port(&self) -> Result<u16, Error> {
-        // All kinds of addresses have the port behind two bytes, the higher byte first.
-        let mut at = [0u8; 128];
-        let mut size = 128u32;
-
-        checked(
-            #[unsafe(ffi)]
-            getsockname(self.0.0, &mut at as *mut u8, &mut size as *mut u32),
-        )?;
-        Ok((at[2] as u16) << 8 | at[3] as u16)
-    }
-
-    // Waits for the next connection.
-    pub fn accept(&self) -> Result<Tcp, Error> {
-        let file = again(
-            || #[unsafe(ffi)]
-            accept4(self.0.0, ptr::null_mut::<u8>(), ptr::null_mut::<u32>(), OWN),
-        )?;
-
-        Ok(Tcp(file))
-    }
-}
-
-// A socket for `place`, at the first of its addresses that works.
-fn opened(place: &str, serves: bool) -> Result<Tcp, Error> {
+// Calls `f` with each address of `place`, until one call does what it is for. The error is that of
+// the last one.
+fn tried<F: fn(i32, i32, &[u8]) -> Result<(), Error>>(
+    place: &str,
+    udp: bool,
+    serves: bool,
+    f: F,
+) -> Result<(), Error> {
     let mut colon = place.len();
 
     while colon > 0 && place.bytes()[colon - 1] != ':' {
@@ -149,61 +32,197 @@ fn opened(place: &str, serves: bool) -> Result<Tcp, Error> {
     }
 
     let name = place.sub(0, colon - 1);
-    let host = ended(name.strip_start("[").or(name).strip_end("]").or(name))?;
+    let name = ended(name.strip_start("[").or(name).strip_end("]").or(name))?;
     let port = ended(place.sub(colon, place.len()))?;
-    let want = Info {
-        flags: serves as i32,
-        family: 0,
-        kind: HOW.0,
-        protocol: 0,
-        size: 0,
-        at: ptr::null::<u8>(),
-        name: ptr::null::<u8>(),
-        next: ptr::null::<Info>(),
-    };
-    let mut all = ptr::null::<Info>();
-    let mut result: Result<Tcp, Error> = Err(Error::MISSING);
+    let mut f = f;
+    let mut result: Result<(), Error> = Err(Error::MISSING);
 
-    #[unsafe(mem, ffi)]
+    #[unsafe(mem)]
     {
-        let found = getaddrinfo(
-            if name.empty() { ptr::null::<u8>() } else { host.bytes() as *const u8 },
-            port.bytes() as *const u8,
-            &want as *const Info,
-            &mut all as *mut *const Info,
-        );
+        let name = if name.len() == 1 { 0 as usize as *const u8 } else { name.bytes() as *const u8 };
 
-        if found != 0 {
-            return result;
-        }
-
-        let mut next = all;
-
-        while next as usize != 0 && result.err() {
-            result = tried(&*next, serves);
-            next = (*next).next;
-        }
-
-        freeaddrinfo(all);
+        host::resolve(name, port.bytes() as *const u8, udp, serves, |family, protocol, at| {
+            result = f(family, protocol, at);
+            result.ok()
+        })?;
     }
 
     result
 }
 
-fn tried(x: &Info, serves: bool) -> Result<Tcp, Error> {
-    #[unsafe(ffi)]
-    {
-        let s = Tcp(checked(socket(x.family, x.kind | OWN, x.protocol))?);
-        let yes = 1i32;
+// A socket for the first address of `place` that `f` can do its work with.
+fn opened<F: fn(host::Socket, &[u8]) -> Result<(), Error>>(
+    place: &str,
+    udp: bool,
+    serves: bool,
+    f: F,
+) -> Result<Socket, Error> {
+    let mut found: Option<Socket> = None;
+    let mut f = f;
 
-        checked(
-            if serves {
-                setsockopt(s.0, HOW.1, HOW.2, &yes as *const i32, 4);
-                bound(s.0, x.at, x.size)
-            } else {
-                connected(s.0, x.at, x.size)
-            },
-        )?;
-        Ok(s)
+    tried(place, udp, serves, |family, protocol, at| {
+        let s = Socket(host::socket(family, udp, protocol)?);
+
+        f(s.0, at)?;
+        found = Some(s);
+        Ok(())
+    })?;
+
+    Ok(found.get())
+}
+
+// An address as a text, such as `127.0.0.1:80` or `[::1]:80`, or without the port.
+fn text(at: &[u8], whole: bool) -> Result<Str, Error> {
+    let mut name = [0u8; 128];
+    let mut port = [0u8; 16];
+
+    host::numbers(at, &mut name, &mut port)?;
+
+    let name = #[unsafe(mem)] copied(&name as *const u8);
+
+    if !whole {
+        return Ok(name);
+    }
+
+    let six = name.bytes().has(&':');
+    let mut all = Str::from(if six { "[" } else { "" });
+
+    all += &*name;
+    all += if six { "]:" } else { ":" };
+    all += &*#[unsafe(mem)] copied(&port as *const u8);
+    Ok(all)
+}
+
+// The port of this end. All kinds of addresses have it behind two bytes, the higher byte first.
+fn port_of(s: &Socket) -> Result<u16, Error> {
+    let mut at = [0u8; 128];
+
+    host::name(s.0, false, &mut at)?;
+    Ok((at[2] as u16) << 8 | at[3] as u16)
+}
+
+// Whether a read or a write failed because it took longer than its `limit`.
+pub fn late(e: Error) -> bool {
+    e.code() == host::LATE
+}
+
+// The addresses of a name, such as `127.0.0.1` for `localhost`.
+pub fn lookup(name: &str) -> Result<Vec<Str>, Error> {
+    let name = ended(name)?;
+    let mut all = Vec::new();
+
+    #[unsafe(mem)]
+    host::resolve(name.bytes() as *const u8, 0 as usize as *const u8, false, false, |_, _, at| {
+        if let Ok(x) = text(at, false) {
+            all.push(x);
+        }
+
+        false
+    })?;
+
+    Ok(all)
+}
+
+// A connection that loses nothing and keeps the order.
+pub struct Tcp(Socket);
+
+impl Tcp {
+    // Connects to a server.
+    pub fn new(place: &str) -> Result<Self, Error> {
+        Ok(Tcp(opened(place, false, false, host::connect)?))
+    }
+
+    // Waits for bytes, and returns how many came. 0 means that the other end is done.
+    pub fn read(&mut self, to: &mut [u8]) -> Result<usize, Error> {
+        let (n, _) = host::take(self.0.0, to, &mut [])?;
+
+        Ok(n)
+    }
+
+    // Sends all of `bytes`.
+    pub fn put(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        let mut at = 0usize;
+
+        while at < bytes.len() {
+            at += host::give(self.0.0, &bytes[at..], &[])?;
+        }
+
+        Ok(())
+    }
+
+    // Tells the other end that no more comes. What it sends can still be read.
+    pub fn done(&mut self) -> Result<(), Error> {
+        host::done(self.0.0)
+    }
+
+    // The address of the other end.
+    pub fn peer(&self) -> Result<Str, Error> {
+        let mut at = [0u8; 128];
+        let size = host::name(self.0.0, true, &mut at)?;
+
+        text(&at[..size], true)
+    }
+
+    // A `read` or a `put` that takes longer than `nanos` fails, so that `late` is true of the
+    // error. 0 is no limit, which is the usual.
+    pub fn limit(&mut self, nanos: u64) -> Result<(), Error> {
+        host::limit(self.0.0, nanos)
+    }
+}
+
+// Waits for connections.
+pub struct Listener(Socket);
+
+impl Listener {
+    // Listens at a place such as `127.0.0.1:80`. Port 0 is any free one.
+    pub fn new(place: &str) -> Result<Self, Error> {
+        Ok(Listener(opened(place, false, true, host::serve)?))
+    }
+
+    pub fn port(&self) -> Result<u16, Error> {
+        port_of(&self.0)
+    }
+
+    // Waits for the next connection.
+    pub fn accept(&self) -> Result<Tcp, Error> {
+        Ok(Tcp(Socket(host::accept(self.0.0)?)))
+    }
+}
+
+// Datagrams, which may get lost or change their order, but stay whole.
+pub struct Udp(Socket);
+
+impl Udp {
+    // At a place such as `127.0.0.1:0`, where others can send to.
+    pub fn new(place: &str) -> Result<Self, Error> {
+        Ok(Udp(opened(place, true, true, host::bind)?))
+    }
+
+    pub fn port(&self) -> Result<u16, Error> {
+        port_of(&self.0)
+    }
+
+    // Sends one datagram to `place`.
+    pub fn send(&mut self, bytes: &[u8], place: &str) -> Result<(), Error> {
+        let s = self.0.0;
+
+        tried(place, true, false, |_, _, at| {
+            host::give(s, bytes, at)?;
+            Ok(())
+        })
+    }
+
+    // Waits for a datagram, and returns how many of its bytes are in `to`, and where it came from.
+    // What has no room in `to` is lost.
+    pub fn recv(&mut self, to: &mut [u8]) -> Result<(usize, Str), Error> {
+        let mut at = [0u8; 128];
+        let (n, size) = host::take(self.0.0, to, &mut at)?;
+
+        Ok((n, text(&at[..size], true)?))
+    }
+
+    // As `Tcp::limit`, for `send` and `recv`.
+    pub fn limit(&mut self, nanos: u64) -> Result<(), Error> {
+        host::limit(self.0.0, nanos)
     }
 }
