@@ -3,15 +3,17 @@
    Part of the LEM project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   A file is named by a hash of all that it was made from, so it is never wrong,
-   and never has to be compared or replaced.  Files that a build uses get a new
-   time, and once a day those that nobody has used for two weeks go.  */
+   A file is named by a hash of all that it was made from, so it is never old.
+   Behind that is a hash of its bytes, as a computer that stops can leave half
+   of a file.  Files that a build uses get a new time.  Once an hour, those go
+   that nobody has used for two weeks, and the oldest if all are too large.  */
 
 #include "build/unit.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <ftw.h>
+#include <link.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,12 +25,25 @@ lemkey_t stamp;
 static const char *cachedir;
 const char *statedir;
 
-/* The folders of the cache.  */
+/* The folders of the cache, and for each the names of its files by the first
+   half of their keys.  */
 static const char *const kinds[] = { "obj", "proof" };
+static vec (char *) names[countin (kinds)];
+static map_t numbers[countin (kinds)];
 
 /* How many seconds a file stays without use, and between two looks.  */
 #define mostage (14 * 24 * 3600)
-#define cleaning (24 * 3600)
+#define cleaning 3600
+
+/* How many seconds the time of a file that is used can be wrong.  */
+#define mostlate (24 * 3600)
+
+/* How many bytes stay.  */
+#define mostbytes ((uint64_t)1 << 30)
+
+/* The digits of a key, and of a hash.  */
+#define keydigits 32
+#define sumdigits 16
 
 void
 makefolder (const char *path)
@@ -118,67 +133,175 @@ cacheopen (const char *folder)
         makefolder (print ("%s/%s", folder, kinds[i]));
 }
 
-char *
-cachepath (lemkey_t key, const char *kind)
+/* Return the hash that the name of a file with these BYTES ends with.  */
+static uint64_t
+sumof (const void *bytes, size_t size)
 {
-    return print ("%s/%s/%016" PRIx64 "%016" PRIx64, cachedir, kind, key.a,
-                  key.b);
+    return hashof (bytes, size, size);
+}
+
+/* Return the number of KIND in `kinds`.  */
+static size_t
+numberof_ (const char *kind)
+{
+    size_t k = 0;
+
+    while (strcmp (kinds[k], kind))
+        k++;
+
+    return k;
+}
+
+/* Read which files the folder number K has.  */
+static void
+readnames (size_t k)
+{
+    DIR *d = opendir (print ("%s/%s", cachedir, kinds[k]));
+
+    push (&names[k], NULL);
+
+    for (struct dirent *x; d && (x = readdir (d));)
+    {
+        uint64_t key;
+
+        if (strlen (x->d_name) != keydigits + sumdigits
+            || sscanf (x->d_name, "%16" SCNx64, &key) != 1)
+            continue;
+
+        *mapat (&numbers[k], key) = names[k].n;
+        push (&names[k], print ("%s", x->d_name));
+    }
+
+    if (d)
+        closedir (d);
 }
 
 char *
-cacheload (lemkey_t key, const char *kind, size_t *size)
+cacheload (lemkey_t key, const char *kind, size_t *size, char **path)
 {
-    return cachedir ? readall (cachepath (key, kind), size) : NULL;
-}
+    size_t k = numberof_ (kind);
 
-void
-cachesave (lemkey_t key, const char *kind, const void *bytes, size_t size)
-{
-    /* Without the cache all works too, only slower.  */
-    if (cachedir)
-        writeall (cachepath (key, kind), bytes, size);
-}
+    if (!cachedir)
+        return NULL;
 
-bool
-cachehas (const char *path)
-{
+    if (!names[k].n)
+        readnames (k);
+
+    uint32_t at = mapget (&numbers[k], key.a);
+    uint64_t second, sum;
+
+    if (!at
+        || sscanf (names[k].at[at] + keydigits / 2, "%16" SCNx64 "%16" SCNx64,
+                   &second, &sum)
+               != 2
+        || second != key.b)
+        return NULL;
+
+    char *file = print ("%s/%s/%s", cachedir, kind, names[k].at[at]);
+    char *bytes = readall (file, size);
     struct stat info;
 
-    if (stat (path, &info))
-        return false;
+    if (!bytes)
+        return NULL;
 
-    /* Once a day is enough.  */
-    if (info.st_mtim.tv_sec + cleaning < time (NULL))
-        utimensat (AT_FDCWD, path, NULL, 0);
+    if (sumof (bytes, *size) != sum)
+    {
+        unlink (file);
+        free (bytes);
 
-    return true;
+        return NULL;
+    }
+
+    if (!stat (file, &info) && info.st_mtim.tv_sec + mostlate < time (NULL))
+        utimensat (AT_FDCWD, file, NULL, 0);
+
+    if (path)
+        *path = file;
+
+    return bytes;
+}
+
+char *
+cachefind (lemkey_t key, const char *kind)
+{
+    char *path = NULL;
+    size_t size;
+
+    free (cacheload (key, kind, &size, &path));
+
+    return path;
+}
+
+char *
+cachesave (lemkey_t key, const char *kind, const void *bytes, size_t size)
+{
+    if (!cachedir)
+        return NULL;
+
+    char *path = print ("%s/%s/%016" PRIx64 "%016" PRIx64 "%016" PRIx64,
+                        cachedir, kind, key.a, key.b, sumof (bytes, size));
+
+    return writeall (path, bytes, size) ? path : NULL;
+}
+
+/* A file of the cache.  */
+struct entry
+{
+    int64_t time;
+    uint64_t size;
+    const char *path;
+};
+
+/* Compare two files by their time, the newest one first.  */
+static int
+bytime (const void *a, const void *b)
+{
+    int64_t x = ((const struct entry *)a)->time;
+    int64_t y = ((const struct entry *)b)->time;
+
+    return (x < y) - (x > y);
 }
 
 void
 cacheclean (void)
 {
     char *last = print ("%s/last/clean", cachedir);
+    vec (struct entry) all = { 0 };
     struct stat info;
     time_t today = time (NULL);
+    uint64_t bytes = 0;
 
     if (!stat (last, &info) && info.st_mtim.tv_sec + cleaning > today)
         return;
 
     writeall (last, "", 0);
 
-    for (size_t i = 0; i < countin (kinds); i++)
+    for (size_t k = 0; k < countin (kinds); k++)
     {
-        DIR *folder = opendir (print ("%s/%s", cachedir, kinds[i]));
+        DIR *d = opendir (print ("%s/%s", cachedir, kinds[k]));
 
-        for (struct dirent *x; folder && (x = readdir (folder));)
-            if (*x->d_name != '.'
-                && !fstatat (dirfd (folder), x->d_name, &info, 0)
-                && info.st_mtim.tv_sec + mostage < today)
-                unlinkat (dirfd (folder), x->d_name, 0);
+        for (struct dirent *x; d && (x = readdir (d));)
+            if (*x->d_name != '.' && !fstatat (dirfd (d), x->d_name, &info, 0))
+                push (&all, (struct entry){ info.st_mtim.tv_sec, info.st_size,
+                                            print ("%s/%s/%s", cachedir,
+                                                   kinds[k], x->d_name) });
 
-        if (folder)
-            closedir (folder);
+        if (d)
+            closedir (d);
     }
+
+    if (all.n)
+        qsort (all.at, all.n, sizeof *all.at, bytime);
+
+    for (uint32_t i = 0; i < all.n; i++)
+    {
+        bytes += all.at[i].size;
+
+        if (bytes > mostbytes || all.at[i].time + mostage < today)
+            unlink (all.at[i].path);
+    }
+
+    vecdrop (&all);
 }
 
 char *
@@ -196,7 +319,7 @@ cacheprune (void)
 
     *mapat (&kept, nameof_ ("clean")) = 1;
 
-    /* The key of a program, its path, and those of its objects.  */
+    /* Those of the programs that are there, and of what these are made.  */
     for (struct dirent *x; d && (x = readdir (d));)
     {
         size_t size;
@@ -207,9 +330,9 @@ cacheprune (void)
         if (!text)
             continue;
 
-        char *path = text + sizeof (lemkey_t);
+        char *path = text + sizeof (struct made);
 
-        if (size > sizeof (lemkey_t) && !access (path, F_OK))
+        if (size > sizeof (struct made) && !access (path, F_OK))
         {
             *mapat (&kept, nameof_ (statepath (path, false))) = 1;
             *mapat (&kept, nameof_ (statepath (path, true))) = 1;
@@ -225,7 +348,13 @@ cacheprune (void)
         closedir (d);
 
     removeothers (statedir, &kept);
-    removeothers (print ("%s/obj", cachedir), &kept);
+    char *proof = cachefind (toolkey (), "proof");
+
+    if (proof)
+        *mapat (&kept, nameof_ (proof)) = 1;
+
+    for (size_t k = 0; k < countin (kinds); k++)
+        removeothers (print ("%s/%s", cachedir, kinds[k]), &kept);
 
     /* Only the linker knows what these are for, and makes them again.  */
     removeall (print ("%s/lto", cachedir));
@@ -261,28 +390,92 @@ ownfile (const char *name)
                                : near;
 }
 
-/* Add the file at PATH to the stamp.  Its size and its time have to do, as to
-   read it would take longer than all else.  */
-static void
-stampfile (const char *path)
+/* Add the number to K that the linker made of the file FD, and return whether
+   it has one.  */
+static bool
+addbuild (lemkey_t *k, int fd)
 {
+    ElfW (Ehdr) head;
+    ElfW (Phdr) part;
+    _Alignas (8) char notes[4096];
+
+    if (pread (fd, &head, sizeof head, 0) != sizeof head
+        || memcmp (head.e_ident, ELFMAG, SELFMAG))
+        return false;
+
+    for (int i = 0; i < head.e_phnum; i++)
+    {
+        if (pread (fd, &part, sizeof part, head.e_phoff + i * sizeof part)
+            != sizeof part)
+            return false;
+
+        if (part.p_type != PT_NOTE || part.p_filesz > sizeof notes
+            || pread (fd, notes, part.p_filesz, part.p_offset)
+                   != (ssize_t)part.p_filesz)
+            continue;
+
+        for (size_t at = 0; at + sizeof (ElfW (Nhdr)) <= part.p_filesz;)
+        {
+            const ElfW (Nhdr) *n = (const void *)(notes + at);
+            size_t name = at + sizeof *n,
+                   from = name + ((n->n_namesz + 3) & ~3u);
+
+            at = (from + n->n_descsz + part.p_align - 1) & -part.p_align;
+
+            if (from + n->n_descsz > part.p_filesz)
+                break;
+
+            if (n->n_type == NT_GNU_BUILD_ID && n->n_namesz == 4
+                && !memcmp (notes + name, "GNU", 4))
+                return keyadd (k, notes + from, n->n_descsz), true;
+        }
+    }
+
+    return false;
+}
+
+/* Add the file at PATH to K: to read all of it would take longer than all else,
+   so without a number its size and its time have to do.  */
+static void
+addtool (lemkey_t *k, const char *path)
+{
+    int fd = open (path, O_RDONLY | O_CLOEXEC);
     struct stat info;
 
-    if (stat (path, &info))
+    if (fd < 0)
         return;
 
-    keynum (&stamp, info.st_size);
-    keynum (&stamp, info.st_ino);
-    keynum (&stamp, info.st_mtim.tv_sec);
-    keynum (&stamp, info.st_mtim.tv_nsec);
+    if (!addbuild (k, fd) && !fstat (fd, &info))
+    {
+        keynum (k, info.st_size);
+        keynum (k, info.st_mtim.tv_sec);
+    }
+
+    close (fd);
+}
+
+lemkey_t
+toolkey (void)
+{
+    static lemkey_t key;
+
+    if (!key.a)
+    {
+        addtool (&key, "/proc/self/exe");
+        addtool (&key, ownfile ("liblemgen.so"));
+        addtool (&key, LEM_LLVM);
+        addtool (&key, LEM_Z3);
+    }
+
+    return key;
 }
 
 void
 setstamp (void)
 {
-    stampfile ("/proc/self/exe");
-    stampfile (ownfile ("liblemgen.so"));
-    stampfile (LEM_LLVM);
+    char folder[4096];
+
+    stamp = toolkey ();
     keynum (&stamp, options.level | options.lto << 8 | options.output << 16
                         | options.run << 24);
     keynum (&stamp, options.isdebug);
@@ -299,6 +492,10 @@ setstamp (void)
             keytext (&stamp, value);
         }
     }
+
+    /* Debuggers look for the sources from here.  */
+    if (options.isdebug && getcwd (folder, sizeof folder))
+        keytext (&stamp, folder);
 
     if (options.root)
         keytext (&stamp, options.root);

@@ -45,7 +45,8 @@ This will be version 0.2.0.
 - Libraries, object files and text as results, with `-b`.
 - Information for debuggers, with `-g`.
 - LTO, thin or full.
-- `lem prune` removes from the cache what no program needs any more.
+- `lem prune` removes from the cache what no program needs any more. The cache has an end at 1 GB,
+  makes damaged files again, and can be copied to another computer.
 - The command `update`, `lem test -b` for measurements, and the folders `test/` and `bench/`. `-h`
   explains each command, and `-v` tells the version.
 

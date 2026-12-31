@@ -225,10 +225,10 @@ writetexts (const texts_t *t)
 
     keyadd (&key, made, size);
 
-    char *path = cachepath (key, "obj");
+    char *path = cachefind (key, "obj");
 
-    if (!cachehas (path) && !writeall (path, made, size))
-        die ("cannot write %s", path);
+    if (!path && !(path = cachesave (key, "obj", made, size)))
+        die ("cannot write to the cache");
 
     if (!issimple)
         free (made);

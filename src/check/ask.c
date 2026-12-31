@@ -7,6 +7,7 @@
 #include <dlfcn.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <z3.h>
 
 /* Z3.  */
@@ -34,8 +35,12 @@ static struct
 /* What Z3 may do for one condition, in its own steps.  */
 #define moststeps "200000"
 
-/* The answers from before, plus 1: 1 for no, and 2 for yes.  */
+/* The answers from before, by the first half of the key: 1 for no and 2 for
+   yes, and above that a part of the second half.  */
 static map_t answers;
+
+/* The file with them, or NULL.  */
+static char *answersfile;
 static bool isloaded, ischanged;
 
 /* Load Z3.  Return false if it is not there.  */
@@ -243,7 +248,7 @@ static void
 loadanswers (void)
 {
     size_t size;
-    char *text = cacheload ((lemkey_t){ 0, 0 }, "proof", &size);
+    char *text = cacheload (toolkey (), "proof", &size, &answersfile);
 
     isloaded = true;
 
@@ -257,7 +262,7 @@ loadanswers (void)
         memcpy (entry, text + i, 16);
 
         if (entry[0])
-            *mapat (&answers, entry[0]) = entry[1] == 2 ? 2 : 1;
+            *mapat (&answers, entry[0]) = entry[1];
     }
 
     free (text);
@@ -279,7 +284,10 @@ proveclose (void)
             all[n++] = answers.values[i];
         }
 
-    cachesave ((lemkey_t){ 0, 0 }, "proof", all, (size_t)n * 8);
+    char *new = cachesave (toolkey (), "proof", all, (size_t)n * 8);
+
+    if (new && answersfile && strcmp (new, answersfile))
+        unlink (answersfile);
     done (all);
 }
 
@@ -321,13 +329,13 @@ byz3 (uint8_t op, uint32_t a, uint32_t b)
         keynum (&q.key, mapget (&q.number, f->b));
     }
 
-    uint32_t *at = mapat (&answers, q.key.a | 1);
+    uint32_t *at = mapat (&answers, q.key.a | 1), rest = q.key.b << 2;
 
-    if (*at)
+    if (*at && *at >> 2 == rest >> 2)
         proofs.fromcache++;
     else
     {
-        *at = ask (&q, op, a, b) ? 2 : 1;
+        *at = rest | (ask (&q, op, a, b) ? 2 : 1);
         ischanged = true;
     }
 
@@ -335,7 +343,7 @@ byz3 (uint8_t op, uint32_t a, uint32_t b)
     vecdrop (&q.facts);
     mapdrop (&q.number);
 
-    return *at == 2;
+    return (*at & 3) == 2;
 }
 
 /* Return whether Z3 proves that E is TRUTH.  */

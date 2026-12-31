@@ -502,7 +502,7 @@ addlto (void)
     arg ("--thinlto-cache-dir=%s/../lto", statedir);
 
     if (target.format != f_coff)
-        arg ("--thinlto-cache-policy=prune_after=336h");
+        arg ("--thinlto-cache-policy=prune_after=336h:cache_size_bytes=1g");
 
     /* Each function says what it is for, but not the file around them.  */
     if (target.format == f_elf && !target.ishost)
@@ -588,7 +588,13 @@ linkall (const char *path, const nums_t *libraries, const char *texts,
         die ("cannot write %s: %s", path, strerror (errno));
 
     if (!good)
+    {
         unlink (new);
+
+        /* LLVM does not see when a file that it kept is damaged.  */
+        if (options.lto)
+            removeall (print ("%s/../lto", statedir));
+    }
 
     return good;
 }

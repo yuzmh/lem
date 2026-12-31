@@ -17,6 +17,14 @@ struct job
     bool isdone;
 };
 
+/* What is known of a program begins with this.  Then come its path, and those
+   of all that it was linked from.  */
+struct made
+{
+    lemkey_t key;
+    uint64_t sum; /* Of its bytes.  */
+};
+
 struct works
 {
     vec (struct job) jobs;

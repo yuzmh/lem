@@ -49,6 +49,13 @@ cpulist (bool iscpus)
     w.show (iscpus);
 }
 
+/* Return whether the units are object files, which the cache keeps.  */
+static bool
+iscached (void)
+{
+    return options.output < out_asm;
+}
+
 /* Make object files until there are no more to make.  */
 void *
 work (void *data)
@@ -71,8 +78,13 @@ work (void *data)
 
         w.emit (&j->u, &bytes, &size);
 
-        if (!writeall (j->path, bytes, size))
-            die ("cannot write %s", j->path);
+        if (iscached ())
+            j->path = cachesave (j->key, "obj", bytes, size);
+        else if (!writeall (j->path, bytes, size))
+            j->path = NULL;
+
+        if (!j->path)
+            die ("cannot write what LLVM made");
 
         free (bytes);
     }

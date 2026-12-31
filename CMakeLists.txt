@@ -37,11 +37,15 @@ foreach(part ELF MinGW COFF MachO Wasm Common)
 endforeach()
 
 find_path(LEM_Z3_INCLUDE z3.h REQUIRED)
+find_library(LEM_Z3 z3 REQUIRED)
 find_program(LEM_RE2C re2c REQUIRED)
 file(REAL_PATH "${LEM_LIBLLVM}" LEM_LLVM_FILE)
 message(STATUS "Using LLVM ${LLVM_PACKAGE_VERSION}")
 
 add_compile_options(-Wall -Wextra)
+
+# The cache knows a compiler by this number, which the linker makes of its bytes.
+add_link_options(-Wl,--build-id=sha1)
 
 if(LEM_SANITIZE)
   add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
@@ -59,7 +63,7 @@ file(GLOB LEM_SOURCES CONFIGURE_DEPENDS src/*/*.c)
 add_executable(lem ${LEM_SOURCES} "${CMAKE_CURRENT_BINARY_DIR}/lex.c")
 target_include_directories(lem PRIVATE src ${LEM_Z3_INCLUDE})
 target_compile_definitions(lem PRIVATE _GNU_SOURCE LEM_LLVM="${LEM_LLVM_FILE}"
-                           LEM_STD="${LEM_STD}")
+                           LEM_Z3="${LEM_Z3}" LEM_STD="${LEM_STD}")
 target_link_libraries(lem PRIVATE m ${CMAKE_DL_LIBS})
 set_target_properties(lem PROPERTIES ENABLE_EXPORTS ON
                       INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)

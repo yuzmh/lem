@@ -63,6 +63,57 @@ copyto (const char *from, const char *to)
     return good;
 }
 
+/* Return a hash of the program at PATH, or 0.  */
+static uint64_t
+sumofprogram (const char *path)
+{
+    size_t size;
+    char *bytes = readall (path, &size);
+    uint64_t sum = bytes ? hashof (bytes, size, 1) : 0;
+
+    free (bytes);
+
+    return sum;
+}
+
+/* Return whether KNOWN says that the program at PATH has the key KEY.  */
+static bool
+issame (const char *known, const lemkey_t *key, const char *path)
+{
+    size_t size;
+    char *text = readall (known, &size);
+    struct made old = { 0 };
+
+    if (text && size > sizeof old)
+        memcpy (&old, text, sizeof old);
+
+    free (text);
+
+    return !memcmp (&old.key, key, sizeof *key) && old.sum
+           && old.sum == sumofprogram (path);
+}
+
+/* Write to KNOWN what the program at PATH with the key KEY was made from.  */
+static void
+remember (const char *known, const lemkey_t *key, const char *path,
+          const char *texts)
+{
+    struct made new = { *key, sumofprogram (path) };
+    chars_t all = { 0 };
+
+    addbytes (&all, &new, sizeof new);
+    addbytes (&all, path, strlen (path) + 1);
+
+    for (uint32_t i = 0; i < w.jobs.n; i++)
+        addbytes (&all, w.jobs.at[i].path, strlen (w.jobs.at[i].path) + 1);
+
+    if (texts)
+        addbytes (&all, texts, strlen (texts) + 1);
+
+    writeall (known, all.at, all.n);
+    vecdrop (&all);
+}
+
 bool
 build (const inst_t *roots, uint32_t n, const char *path,
        const nums_t *libraries)
@@ -164,9 +215,7 @@ build (const inst_t *roots, uint32_t n, const char *path,
                 keyhead (&j->key, roots[k]);
         }
 
-        j->path = isobject ? cachepath (j->key, "obj") : (char *)path;
-        j->isdone = isobject && cachehas (j->path);
-        left += !j->isdone;
+        j->path = (char *)path;
         keyadd (&whole, &j->key, sizeof j->key);
     }
 
@@ -174,6 +223,21 @@ build (const inst_t *roots, uint32_t n, const char *path,
         keysym (&whole, libraries->at[i]);
 
     double ready = now (), made = ready;
+
+    /* A program from the same parts is the same, if nobody changed it.  */
+    char *known = isobject ? statepath (path, false) : NULL;
+    bool good = known && issame (known, &whole, path);
+
+    for (uint32_t i = 0; !good && i < w.jobs.n; i++)
+    {
+        struct job *j = w.jobs.at + i;
+
+        if (isobject)
+            j->path = cachefind (j->key, "obj");
+
+        j->isdone = isobject && j->path;
+        left += !j->isdone;
+    }
 
     if (left)
     {
@@ -183,45 +247,18 @@ build (const inst_t *roots, uint32_t n, const char *path,
         made = now ();
     }
 
-    bool good = true;
-
-    if (isobject)
+    if (isobject && !good)
     {
-        /* A program from the same parts is the same.  */
-        char *known = statepath (path, false);
-        size_t size;
-        char *old = readall (known, &size);
+        startllvm ();
+        unlink (known);
+        good = iswhole () ? copyto (w.jobs.at[0].path, path)
+                          : linkall (path, libraries, texts, needshelp (&all));
 
-        good = old && size > sizeof whole && !memcmp (old, &whole, sizeof whole)
-               && !access (path, R_OK);
-        free (old);
-
-        if (!good)
-        {
-            startllvm ();
-            unlink (known);
-            good = iswhole ()
-                       ? copyto (w.jobs.at[0].path, path)
-                       : linkall (path, libraries, texts, needshelp (&all));
-
-            chars_t state = { 0 };
-
-            addbytes (&state, &whole, sizeof whole);
-            addbytes (&state, path, strlen (path) + 1);
-
-            for (uint32_t i = 0; i < w.jobs.n; i++)
-                addbytes (&state, w.jobs.at[i].path,
-                          strlen (w.jobs.at[i].path) + 1);
-
-            if (texts)
-                addbytes (&state, texts, strlen (texts) + 1);
-
-            if (good)
-                writeall (known, state.at, state.n);
-
-            vecdrop (&state);
-        }
+        if (good)
+            remember (known, &whole, path, texts);
     }
+
+    good |= !isobject;
 
     if (options.istimed)
         fprintf (stderr,

@@ -20,7 +20,7 @@ The folder can be deleted at any time. The next build is slower then, and makes 
 - what the linker keeps for [LTO](prof.md#lto), since nothing tells which programs need it.
 
 Programs stay, and the next build only has to do the LTO again. Without that, files go by themselves
-when no build has needed them for two weeks.
+when no build has needed them for two weeks, and the oldest ones go when there is more than 1 GB.
 
 ## When it is used
 
@@ -30,7 +30,7 @@ depends on:
 
 - the functions in it, and those that it copies from other units;
 - the profile, the processor and the other flags;
-- `lem` itself, and the version of LLVM.
+- `lem` itself, LLVM and Z3.
 
 A unit whose key is there already is not compiled. So nothing has to be tracked, and a file that is
 too old cannot be used by mistake. A change that does not matter, such as a comment, compiles
@@ -52,6 +52,10 @@ nothing again.
 ## In CI
 
 Keep `.lem/` between two runs to save time. Keys do not depend on the path or the time, so it can be
-copied to another computer with the same `lem`.
+copied to another folder or computer with the same `lem`. Only builds with `-g` need the same path,
+which debuggers look for.
+
+Each file has a hash of its bytes in its name. One that is damaged, such as after a computer has
+stopped in the middle of a build, is made again.
 
 If you suspect the cache, compare: a build after `lem clean` has the same bytes as one before.

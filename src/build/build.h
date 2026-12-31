@@ -96,22 +96,28 @@ extern uint64_t nremoved, removed;
 /* Remove what is in FOLDER and has no name in KEPT, by its hash.  */
 void removeothers (const char *folder, const map_t *kept);
 
-/* The cache: a folder for each KIND of file, named by its key.  All of it can
-   be made again.  CACHEOPEN sets the folder.  */
+/* The cache: a folder for each KIND of file, named by its key and a hash of its
+   bytes.  All of it can be made again.  CACHEOPEN sets the folder.  */
 void cacheopen (const char *folder);
 
 /* The folder for what lem knows of earlier builds.  */
 extern const char *statedir;
 
-char *cachepath (lemkey_t key, const char *kind);
-char *cacheload (lemkey_t key, const char *kind, size_t *size);
-void cachesave (lemkey_t key, const char *kind, const void *bytes, size_t size);
+/* Return the bytes for KEY and their SIZE, or NULL.  A damaged file is none. If
+   PATH is not NULL, it gets the path.  */
+char *cacheload (lemkey_t key, const char *kind, size_t *size, char **path);
 
-/* Return whether the cache has the file at PATH, and remember that somebody
-   needed it.  */
-bool cachehas (const char *path);
+/* Return the path for KEY, or NULL.  */
+char *cachefind (lemkey_t key, const char *kind);
 
-/* Remove what nobody has needed for long.  */
+/* Write the file for KEY and return its path, or NULL if that fails.  */
+char *cachesave (lemkey_t key, const char *kind, const void *bytes,
+                 size_t size);
+
+/* Return what says which compiler this is, with the libraries it uses.  */
+lemkey_t toolkey (void);
+
+/* Remove what nobody has needed for long, and the oldest if it is too much.  */
 void cacheclean (void);
 
 /* Remove all that no program needs that is still there.  */
