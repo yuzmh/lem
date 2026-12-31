@@ -122,9 +122,9 @@ setoptions (const cask_t *x)
 {
     findtarget (x);
 
-    int usual = args.command == c_build || args.isbench ? l_max
-                : x && x->level >= 0                    ? x->level
-                                                        : l_dev;
+    int usual = args.command == c_build || args.command == c_bench ? l_max
+                : x && x->level >= 0                               ? x->level
+                                                                   : l_dev;
 
     options.level = args.level >= 0 ? args.level : usual;
 
@@ -618,9 +618,9 @@ main (int argc, char **argv)
         options.jobs
             = sched_getaffinity (0, sizeof mine, &mine) ? 1 : CPU_COUNT (&mine);
 
-    options.run = args.command != c_test ? run_main
-                  : args.isbench         ? run_bench
-                                         : run_test;
+    options.run = args.command == c_test    ? run_test
+                  : args.command == c_bench ? run_bench
+                                            : run_main;
     p.start = now ();
     startall ();
 

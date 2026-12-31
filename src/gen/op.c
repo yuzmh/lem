@@ -151,9 +151,6 @@ ensurethat (val_t v, uint8_t why, opnd_t text, uint32_t pos)
 val_t
 binary (op_t op, val_t a, val_t b, uint32_t pos)
 {
-    static const char *const signs[]
-        = { "+",  "-", "*",  "/", "%",  "&",  "|",  "^",  "<<",  ">>", "==",
-            "!=", "<", "<=", ">", ">=", "+%", "-%", "*%", "<=>", "&&", "||" };
     bool iscompare = op >= o_eq && op <= o_ge;
     bool isshift = op == o_shl || op == o_shr;
 

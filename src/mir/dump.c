@@ -64,10 +64,6 @@ dump (inst_t i)
             "len",   "make",    "fill", "tag",  "call", "offset", "check",
             "bound", "assume",  "drop", "dead", "tree", "quote",  "atomic",
             "asm",   "compare", "copy", "phi" };
-    static const char *const ops[]
-        = { "+",  "-",  "*",  "/",   "%",  "&",  "|", "^",
-            "<<", ">>", "==", "!=",  "<",  "<=", ">", ">=",
-            "+%", "-%", "*%", "<=>", "&&", "||", "!", "neg" };
     mir_t *m = F (i)->mir;
 
     printf ("fn %s -> %s\n", F (i)->name, typetext (F (i)->result));
@@ -89,7 +85,7 @@ dump (inst_t i)
             printf ("%s", kinds[s->kind]);
 
             if (s->kind == s_bin || s->kind == s_un)
-                printf (" `%s`", ops[s->op]);
+                printf (" `%s`", signs[s->op]);
 
             if (s->kind == s_call)
                 printf (" %s", s->fn   ? F (s->fn)->name

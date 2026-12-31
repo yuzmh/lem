@@ -311,7 +311,6 @@ again:
     "#"   { end (give (k_hash)); }
     "$"   { end (give (k_dollar)); }
     "?"   { end (give (k_try)); }
-    "@"   { end (give (k_at)); }
     "="   { end (give (k_set)); }
     "+"   { end (give (k_add)); }
     "-"   { end (give (k_sub)); }

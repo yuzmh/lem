@@ -62,9 +62,6 @@ uwide_t integer (const struct frame *f, opnd_t o);
 /* Return word I of O, an address or a length.  */
 uint64_t word (const struct frame *f, opnd_t o, int i);
 
-/* Return the address of PLACE without its last LESS steps.  */
-char *address (const struct frame *f, uint32_t place, uint32_t less);
-
 /* Fail as the program would.  */
 void stopped (const mir_t *m, const stmt_t *s);
 

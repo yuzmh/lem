@@ -76,7 +76,6 @@ enum token
     k_hash,
     k_dollar,
     k_try,
-    k_at,
     k_set,
 
     /* Operators, in the order of enum op.  */
@@ -169,6 +168,9 @@ enum op
 };
 
 typedef enum op op_t;
+
+/* How each operator is written.  */
+extern const char *const signs[];
 
 /* The kinds of trees, with what their fields are: a tree (n), a list of trees
    (l), a name (s), the expansion that a name comes from (m), or something else

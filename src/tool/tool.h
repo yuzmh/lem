@@ -62,6 +62,7 @@ enum action
     c_run,
     c_check,
     c_test,
+    c_bench,
     c_prune,
     c_clean,
     c_update
@@ -78,7 +79,7 @@ struct args
     int level, lto, output; /* Each is -1 if nothing is said.  */
     struct machine machine;
     bool islibrary, iswork; /* What `new` makes.  */
-    bool isbench, islist, ismir;
+    bool islist, ismir;
     bool issettings; /* Only show the settings of the machine.  */
 };
 

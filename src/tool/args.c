@@ -24,7 +24,8 @@ static const struct command
     [c_build] = { "build", "[FILE]", "build a cask, or one file" },
     [c_run] = { "run", "[FILE] [-- ARGUMENTS]", "build and run it" },
     [c_check] = { "check", "[FILE]", "only look for errors" },
-    [c_test] = { "test", "[FILE]", "run the tests, or the measurements" },
+    [c_test] = { "test", "[FILE]", "run the functions with #[test]" },
+    [c_bench] = { "bench", "[FILE]", "measure the functions with #[bench]" },
     [c_prune] = { "prune", "", "remove what no program needs any more" },
     [c_clean] = { "clean", "", "remove " outside " and " hidden },
     [c_update] = { "update", "", "take the newest casks from Git" },
@@ -43,7 +44,8 @@ enum takes
 
 /* Sets of commands.  */
 #define in(c) (1 << (c))
-#define make (in (c_build) | in (c_run) | in (c_test))
+#define tests (in (c_test) | in (c_bench))
+#define make (in (c_build) | in (c_run) | tests)
 #define any (make | in (c_check))
 
 /* The names that `-l`, `-b` and so on take, up to a NULL.  */
@@ -67,9 +69,8 @@ static const struct flag
       "a workspace, for several casks", NULL },
     { "Flags", 'l', f_yes, in (c_update), &args.islist, NULL,
       "only list the casks, and change nothing", NULL },
-    { "Flags", 'b', f_yes, in (c_test), &args.isbench, NULL,
-      "measure the functions with #[bench]", NULL },
-    { "Flags", 'f', f_text, in (c_test), &args.filter, "TEXT",
+
+    { "Flags", 'f', f_text, tests, &args.filter, "TEXT",
       "only those with TEXT in their name", NULL },
     { "Flags", 'p', f_yes, in (c_test), &options.istold, NULL,
       "print what good tests print, too", NULL },
@@ -102,8 +103,8 @@ static const struct flag
       "change a setting, such as code=small", NULL },
     { "Target", 'r', f_text, make, &options.root, "FOLDER",
       "where the system of the target is", NULL },
-    { "Target", 'e', f_text, in (c_run) | in (c_test), &options.runner,
-      "PROGRAM", "what runs programs of the target", NULL },
+    { "Target", 'e', f_text, in (c_run) | tests, &options.runner, "PROGRAM",
+      "what runs programs of the target", NULL },
     { "Output", 'c', f_yes, in (c_check), &options.ischecks, NULL,
       "show the checks that stay for run time", NULL },
     { "Output", 'm', f_yes, in (c_check), &args.ismir, NULL,
@@ -147,54 +148,6 @@ line (const char *name, const char *what)
     printf ("  %-16s%s\n", name, what);
 }
 
-/* Explain the command C, or all of them if it is -1.  */
-static _Noreturn void
-help (int c)
-{
-    if (c < 0)
-    {
-        printf ("LEM " LEM_VERSION ", a systems language\n\n");
-        usage (stdout, c);
-        printf ("\nCommands:\n");
-
-        for (size_t i = 0; i < countin (commands); i++)
-            line (i == c_clean
-                      ? commands[i].name
-                      : print ("%s, %c", commands[i].name, *commands[i].name),
-                  commands[i].what);
-
-        printf ("\nFlags:\n");
-        line ("-h", "this help, or that of a command");
-        line ("-v", "the version");
-        line ("-d", "read a text, and write the names in it as in LEM");
-        exit (0);
-    }
-
-    printf ("lem %s: %s\n\n", commands[c].name, commands[c].what);
-    usage (stdout, c);
-
-    const char *group = NULL;
-
-    for (const struct flag *f = flags; f < flags + countin (flags); f++)
-    {
-        if (!(f->commands & in (c)))
-            continue;
-
-        if (!group || strcmp (group, f->group))
-            printf ("\n%s:\n", group = f->group);
-
-        line (print ("-%c%s%s", f->letter, f->value ? " " : "",
-                     f->value ? f->value : ""),
-              f->choices ? print ("%s: %s", f->what, joinnames (f->choices))
-                         : f->what);
-    }
-
-    if (in (c) & any)
-        printf ("\n`list` shows what there is for -x, -a, -i and -s.\n");
-
-    exit (0);
-}
-
 /* Say what is wrong with the command line for C, and end.  */
 static _Noreturn void
 wrong (int c, const char *text)
@@ -232,8 +185,8 @@ distance (const char *a, const char *b)
     return row[n];
 }
 
-/* Return the command that TEXT names, in full or by its letter.  `c` is check,
-   so that nobody removes things by mistake.  */
+/* Return the command that TEXT names, in full or by its letter.  The
+   first one with a letter has it, so nobody cleans who wants to check.  */
 static int
 findcommand (const char *text)
 {
@@ -243,8 +196,7 @@ findcommand (const char *text)
     {
         const char *name = commands[c].name;
 
-        if (!strcmp (name, text)
-            || (c != c_clean && *text == *name && !text[1]))
+        if (!strcmp (name, text) || (*text == *name && !text[1]))
             return c;
 
         if (strlen (text) > 2 && distance (text, name) <= 2)
@@ -254,6 +206,58 @@ findcommand (const char *text)
     wrong (-1, near < 0 ? print ("there is no command `%s`", text)
                         : print ("there is no command `%s`; do you mean `%s`?",
                                  text, commands[near].name));
+}
+
+/* Explain the command C, or all of them if it is -1.  */
+static _Noreturn void
+help (int c)
+{
+    if (c < 0)
+    {
+        printf ("LEM " LEM_VERSION ", a systems language\n\n");
+        usage (stdout, c);
+        printf ("\nCommands:\n");
+
+        for (size_t i = 0; i < countin (commands); i++)
+        {
+            const char *name = commands[i].name;
+            char letter[] = { *name, 0 };
+
+            line (findcommand (letter) == (int)i ? print ("%s, %c", name, *name)
+                                                 : name,
+                  commands[i].what);
+        }
+
+        printf ("\nFlags:\n");
+        line ("-h", "this help, or that of a command");
+        line ("-v", "the version");
+        line ("-d", "read a text, and write the names in it as in LEM");
+        exit (0);
+    }
+
+    printf ("lem %s: %s\n\n", commands[c].name, commands[c].what);
+    usage (stdout, c);
+
+    const char *group = NULL;
+
+    for (const struct flag *f = flags; f < flags + countin (flags); f++)
+    {
+        if (!(f->commands & in (c)))
+            continue;
+
+        if (!group || strcmp (group, f->group))
+            printf ("\n%s:\n", group = f->group);
+
+        line (print ("-%c%s%s", f->letter, f->value ? " " : "",
+                     f->value ? f->value : ""),
+              f->choices ? print ("%s: %s", f->what, joinnames (f->choices))
+                         : f->what);
+    }
+
+    if (in (c) & any)
+        printf ("\n`list` shows what there is for -x, -a, -i and -s.\n");
+
+    exit (0);
 }
 
 /* Return the flag LETTER of the command, or NULL.  */

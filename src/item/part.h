@@ -8,9 +8,8 @@
 
 #include "lem.h"
 
-/* Declarations by module and name, functions of impls by type and name, impls
-   by trait and type, and the first modules of dependencies by name.  */
-extern map_t symbols, methods, impls, roots;
+/* Functions of impls by type and name, and impls by trait and type.  */
+extern map_t methods, impls;
 
 #define both(a, b) ((uint64_t)(a) << 32 | (b))
 

@@ -35,7 +35,8 @@ local (const struct frame *f, uint32_t l)
     return f->at + f->m->program->slots[l];
 }
 
-char *
+/* Return the address of PLACE without its last LESS steps.  */
+static char *
 address (const struct frame *f, uint32_t place, uint32_t less)
 {
     const place_t *p = f->m->places.at + place;

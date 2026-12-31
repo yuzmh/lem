@@ -13,6 +13,11 @@
 __typeof__ (nodes) nodes;
 __typeof__ (lists) lists;
 
+const char *const signs[]
+    = { "+",  "-",   "*",  "/",  "%",  "&",   "|",   "^",  "<<",
+        ">>", "==",  "!=", "<",  "<=", ">",   ">=",  "+%", "-%",
+        "*%", "<=>", "&&", "||", "!",  "neg", "root" };
+
 /* The fields of each kind of tree, as in `treekinds`.  */
 static const char *const shapes[] = { "",
 #define x(name, fields) fields,

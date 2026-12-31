@@ -55,14 +55,14 @@ Only `[cask]` with a `name` has to be there. An unknown section or key is an err
 | `[target NAME]`  | changes a [target](#profiles-and-targets)               |
 | `[work]`         | the casks of a [workspace](#workspaces)                 |
 
-| Section   | Key                           | Meaning                                      | Without it            |
-| --------- | ----------------------------- | -------------------------------------------- | --------------------- |
-| `[cask]`  | `name`                        | small letters, digits and `_`                | an error              |
-|           | `version`                     | the version of the cask                      | `0.0.0`               |
-| `[build]` | `profile`                     | the [profile](prof.md) of `run` and `test`   | `dev`                 |
-|           | `target`                      | the [target](target.md) to build for         | this computer         |
+| Section   | Key                           | Meaning                                      | Without it |
+| --------- | ----------------------------- | -------------------------------------------- | ---------- |
+| `[cask]`  | `name`                        | small letters, digits and `_`                | an error   |
+|           | `version`                     | the version of the cask                      | `0.0.0`    |
+| `[build]` | `profile`                     | the [profile](prof.md) of `run` and `test`   | `dev`      |
+|           | `target`                      | the [target](target.md) to build for         | this computer |
 |           | `link`                        | [libraries](#libraries) of C                 | only that of C itself |
-| `[feat]`  | `enable`, `disable`, `forbid` | names of features, for all files of the cask |                       |
+| `[feat]`  | `enable`, `disable`, `forbid` | names of features, for all files of the cask |            |
 
 ### Profiles and targets
 
@@ -162,12 +162,12 @@ json = work
 `prices` is another cask here, and `json` comes from the `[dep]` of the workspace. So all casks use
 the same version of it.
 
-| Command              | In the folder of the workspace                | In that of a cask |
-| -------------------- | --------------------------------------------- | ----------------- |
-| `check build test`   | all casks, one after the other                | this cask         |
-| `run`                | the cask with a program, if there is only one | this cask         |
-| `update -l`          | all casks                                     | this cask         |
-| `update prune clean` | the whole workspace                           | the same          |
+| Command                  | In the folder of the workspace                | In that of a cask |
+| ------------------------ | --------------------------------------------- | ----------------- |
+| `check build test bench` | all casks, one after the other                | this cask         |
+| `run`                    | the cask with a program, if there is only one | this cask         |
+| `update -l`              | all casks                                     | this cask         |
+| `update prune clean`     | the whole workspace                           | the same          |
 
 `-k NAME` chooses one cask from everywhere: `lem run -k front`.
 

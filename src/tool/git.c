@@ -27,10 +27,9 @@ static vec (struct lock) locks;
 static bool ischanged;
 
 #define functions(x)                                                           \
-    x (libgit2_init) x (clone) x (clone_options_init) x (error_last)           \
-        x (revparse_single) x (object_peel) x (object_id) x (oid_tostr)        \
-            x (checkout_tree) x (checkout_options_init) x (object_free)        \
-                x (repository_free)
+    x (libgit2_init) x (clone) x (error_last) x (revparse_single)              \
+        x (object_peel) x (object_id) x (oid_tostr) x (checkout_tree)          \
+            x (checkout_options_init) x (object_free) x (repository_free)
 
 static struct
 {

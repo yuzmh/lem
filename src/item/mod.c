@@ -15,7 +15,11 @@
 
 __typeof__ (decls) decls;
 __typeof__ (probes) probes;
-map_t symbols, methods, impls, roots;
+map_t methods, impls;
+
+/* Declarations by module and name, and the first modules of dependencies by
+   name.  */
+static map_t symbols, roots;
 
 /* Modules.  */
 

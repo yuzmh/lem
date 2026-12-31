@@ -47,7 +47,7 @@ This will be version 0.2.0.
 - LTO, thin or full.
 - `lem prune` removes from the cache what no program needs any more. The cache has an end at 1 GB,
   makes damaged files again, and can be copied to another computer.
-- The command `update`, `lem test -b` for measurements, and the folders `test/` and `bench/`. `-h`
+- The command `update`, `lem bench` for measurements, and the folders `test/` and `bench/`. `-h`
   explains each command, and `-v` tells the version.
 
 **Changed**

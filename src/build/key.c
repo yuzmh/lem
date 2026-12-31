@@ -4,7 +4,6 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "build/unit.h"
-#include <string.h>
 
 /* Keys.  */
 

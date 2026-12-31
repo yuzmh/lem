@@ -5,7 +5,7 @@ in the order that usually pays most.
 
 ## Measure
 
-Use [`lem test -b`](test.md#measurements), or `perf` with a build with `-g`. Never measure `lem run`
+Use [`lem bench`](test.md#measurements), or `perf` with a build with `-g`. Never measure `lem run`
 without `-o max`: it is made for fast builds.
 
 ## Checks

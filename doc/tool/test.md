@@ -76,7 +76,7 @@ fn compared() {
 
 ## Measurements
 
-A function with `#[bench]` is measured by `lem test -b`, which tells how long one call takes. They
+A function with `#[bench]` is measured by `lem bench`, which tells how long one call takes. They
 stand in the folder `bench/`, or next to what they measure:
 
 ```rust
@@ -99,8 +99,8 @@ fn sums() {
 ```
 
 ```sh
-lem test -b
-lem test -b -f sums -o max
+lem bench
+lem bench -f sums -a native
 ```
 
 `keep(x)` returns `x`, and the optimizer knows nothing about it. So it neither computes the result

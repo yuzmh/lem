@@ -7,7 +7,6 @@
    program gets the number of the function to run, and how often.  */
 
 #include "tool/tool.h"
-#include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
