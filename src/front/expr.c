@@ -8,6 +8,9 @@
 
 /* Expressions.  */
 
+static node_t readbinary (int level);
+static node_t behind (node_t n, int level);
+
 /* Return values with commas between them, up to the token END.  */
 list_t
 readvalues (uint8_t end, const char *want)
@@ -70,27 +73,39 @@ readvalues (uint8_t end, const char *want)
     return since (start);
 }
 
-/* Return a condition: a value, or `let pattern = value`.  */
+/* Return a condition: values and `let pattern = value`, with `&&` between.
+   With NONEW, a block follows it.  */
 static node_t
-readcond (void)
+readcond (bool nonew)
 {
-    bool nonew = p.nonew;
-    uint32_t pos = p.now.pos;
-    node_t n;
-
-    p.nonew = true;
-
-    if (accept (k_let))
-    {
-        node_t x = readpattern ();
-
-        expect (k_set, "`=`");
-        n = addnode (n_is, 0, pos, x, readexpr (), 0, 0);
-    }
-    else
-        n = readexpr ();
+    bool old = p.nonew, haslet = false;
+    node_t n = 0;
 
     p.nonew = nonew;
+
+    do
+    {
+        uint32_t pos = p.now.pos;
+        node_t x;
+
+        if (accept (k_let))
+        {
+            haslet = true;
+            x = readpattern ();
+            expect (k_set, "`=`");
+            x = addnode (n_is, 0, pos, x, readbinary (4), 0, 0);
+        }
+        else
+            x = readbinary (4);
+
+        n = n ? addnode (n_bin, o_both, pos, n, x, 0, 0) : x;
+    } while (accept (k_both));
+
+    if (haslet && p.now.kind == k_either)
+        fail (p.now.pos, "a condition with `let` can only have `&&`");
+
+    n = behind (n, 0);
+    p.nonew = old;
 
     return n;
 }
@@ -104,7 +119,7 @@ choice (void)
     deeper ();
     expect (k_if, "`if`");
 
-    node_t cond = readcond (), yes = readblock (), no = 0;
+    node_t cond = readcond (true), yes = readblock (), no = 0;
 
     if (accept (k_else))
         no = p.now.kind == k_if ? choice () : readblock ();
@@ -122,7 +137,7 @@ readarm (void)
 
     bool isoff = p.isoff;
     uint32_t pos = p.now.pos;
-    node_t x = readpattern (), cond = accept (k_if) ? readexpr () : 0;
+    node_t x = readpattern (), cond = accept (k_if) ? readcond (false) : 0;
 
     expect (k_then, "`=>`");
 
@@ -470,6 +485,53 @@ readclosure (void)
                     t ? readblock () : readexpr (), 0);
 }
 
+/* Return the loop here, or a block that `break` can leave, called LABEL.  */
+static node_t
+readloop (sym_t label)
+{
+    uint32_t pos = p.now.pos;
+    uint8_t kind = p.now.kind;
+
+    if (kind == k_begin)
+        return addnode (n_loop, 1, pos, readblock (), label, 0, 0);
+
+    if (kind != k_while && kind != k_loop && kind != k_for)
+        missing ("a loop or a block");
+
+    nexttoken ();
+
+    if (kind == k_loop)
+        return addnode (n_loop, 0, pos, readblock (), label, 0, 0);
+
+    if (kind == k_while)
+    {
+        node_t cond = readcond (true);
+
+        return addnode (n_while, 0, pos, cond, readblock (), label, 0);
+    }
+
+    node_t x = readpattern ();
+    bool nonew = p.nonew;
+
+    expect (k_in, "`in`");
+    p.nonew = true;
+
+    node_t from = readexpr ();
+
+    p.nonew = nonew;
+
+    return addnode (n_for, 0, pos, x, from, readblock (), label);
+}
+
+/* Return the label here, or 0.  */
+static sym_t
+readlabel (void)
+{
+    sym_t s = p.now.value;
+
+    return accept (k_label) ? s : 0;
+}
+
 /* Return an expression that is not made of others by operators.  */
 static node_t
 primary (void)
@@ -550,34 +612,20 @@ primary (void)
     case k_if:
         return choice ();
 
+    case k_label:
+    {
+        sym_t label = p.now.value;
+
+        nexttoken ();
+        expect (k_colon, "`:`");
+
+        return readloop (label);
+    }
+
     case k_while:
-    {
-        nexttoken ();
-
-        node_t cond = readcond ();
-
-        return addnode (n_while, 0, pos, cond, readblock (), 0, 0);
-    }
-
     case k_loop:
-        nexttoken ();
-        return addnode (n_loop, 0, pos, readblock (), 0, 0, 0);
-
     case k_for:
-    {
-        nexttoken ();
-
-        node_t x = readpattern ();
-
-        expect (k_in, "`in`");
-        p.nonew = true;
-
-        node_t from = readexpr ();
-
-        p.nonew = nonew;
-
-        return addnode (n_for, 0, pos, x, from, readblock (), 0);
-    }
+        return readloop (0);
 
     case k_match:
     {
@@ -598,10 +646,11 @@ primary (void)
 
         nexttoken ();
 
+        sym_t label = kind == n_break ? readlabel () : 0;
         bool isbare = p.now.kind == k_semi || p.now.kind == k_finish
                       || p.now.kind == k_comma || p.now.kind == k_close;
 
-        return addnode (kind, 0, pos, isbare ? 0 : readexpr (), 0, 0, 0);
+        return addnode (kind, 0, pos, isbare ? 0 : readexpr (), label, 0, 0);
     }
 
     case k_yield:
@@ -626,7 +675,7 @@ primary (void)
 
     case k_continue:
         nexttoken ();
-        return addnode (n_continue, 0, pos, 0, 0, 0, 0);
+        return addnode (n_continue, 0, pos, readlabel (), 0, 0, 0);
 
     case k_dollar:
     case k_name:
@@ -689,8 +738,6 @@ primary (void)
 
     return 0;
 }
-
-static node_t readbinary (int level);
 
 /* Return what is in `[]`: also a range that has no first or last number.  */
 static node_t
@@ -840,8 +887,13 @@ static const uint8_t binds[]
 static node_t
 readbinary (int level)
 {
-    node_t n = unary ();
+    return behind (unary (), level);
+}
 
+/* Return N with the operators behind it that bind at least like LEVEL.  */
+static node_t
+behind (node_t n, int level)
+{
     for (;;)
     {
         uint32_t pos = p.now.pos;
@@ -938,8 +990,8 @@ statement (node_t *last)
         deeper ();
 
         list_t attrs = readattrs (false);
-        bool isoff = p.isoff;
-        node_t n = statement (last);
+        bool isoff = p.isoff, isown = isitem ();
+        node_t n = isown ? itemwith (attrs, 0) : statement (last);
 
         p.depth--;
 
@@ -952,7 +1004,7 @@ statement (node_t *last)
             return addnode (n_do, 0, pos, n, 0, 0, 0);
         }
 
-        if (!countof (attrs))
+        if (!countof (attrs) || isown)
             return n;
 
         if (!*last)
@@ -963,21 +1015,26 @@ statement (node_t *last)
         return 0;
     }
 
+    if (isitem ())
+        return readitem (0);
+
     if (accept (k_let))
     {
         node_t x = readpattern ();
         node_t t = accept (k_colon) ? readtype () : 0;
         node_t value = accept (k_set) ? readexpr () : 0;
+        node_t other = value && accept (k_else) ? readblock () : 0;
 
         expect (k_semi, "`;`");
 
-        return addnode (n_let, 0, pos, x, t, value, 0);
+        return addnode (n_let, 0, pos, x, t, value, other);
     }
 
     /* A statement that ends with a brace is complete: `if a {} *b = 1`.  */
     bool isbrace = p.now.kind == k_begin || p.now.kind == k_if
                    || p.now.kind == k_while || p.now.kind == k_loop
-                   || p.now.kind == k_for || p.now.kind == k_match;
+                   || p.now.kind == k_for || p.now.kind == k_match
+                   || p.now.kind == k_label;
     node_t n = isbrace && p.now.kind != k_begin ? primary ()
                : isbrace                        ? readblock ()
                                                 : readexpr ();
@@ -1005,6 +1062,7 @@ readblock (void)
     p.nonew = false;
 
     list_t attrs = readattrs (true);
+    bool hasitems = false;
 
     while (p.now.kind != k_finish && !last)
     {
@@ -1013,8 +1071,11 @@ readblock (void)
 
         node_t n = statement (&last);
 
-        if (!last)
-            push (&p.stack, n);
+        if (last)
+            break;
+
+        hasitems |= N (n)->kind >= n_fn;
+        push (&p.stack, n);
     }
 
     uint32_t end = p.now.pos;
@@ -1023,5 +1084,5 @@ readblock (void)
     p.nonew = nonew;
     p.depth--;
 
-    return addnode (n_block, 0, pos, since (start), last, attrs, end);
+    return addnode (n_block, hasitems, pos, since (start), last, attrs, end);
 }

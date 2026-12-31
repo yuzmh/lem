@@ -416,6 +416,9 @@ macroin (decl_t mod, sym_t name)
 
     d = mapget (&symbols, both (mod, name));
 
+    if (!d && D (mod)->isblock)
+        return macroin (D (mod)->mod, name);
+
     if (!d || D (d)->kind != n_use || D (d)->state == 1)
         return 0;
 
@@ -484,9 +487,55 @@ macroof (node_t n, decl_t from)
 }
 
 decl_t
-lookup (decl_t mod, sym_t name)
+lookupin (decl_t mod, sym_t name)
 {
     return follow (mapget (&symbols, both (mod, name)));
+}
+
+decl_t
+lookup (decl_t mod, sym_t name)
+{
+    decl_t d = lookupin (mod, name);
+
+    return d || !D (mod)->isblock ? d : lookup (D (mod)->mod, name);
+}
+
+decl_t
+blockof (node_t n, decl_t mod, sym_t name, feats_t feats, uint32_t from)
+{
+    static map_t known;
+    uint32_t *at = mapat (&known, n);
+
+    if (*at)
+        return *at;
+
+    /* No program can write this name, and each block has its own.  */
+    uint32_t count = 1;
+    sym_t own;
+
+    do
+        own = symof (print ("%s{%u}", textof (name), count++));
+    while (mapget (&symbols, both (mod, own)));
+
+    uint32_t before = making;
+
+    making = from;
+
+    decl_t d = adddecl (mod, 0, own);
+
+    *at = d;
+    *mapat (&symbols, both (mod, own)) = d;
+    D (d)->isblock = true;
+    D (d)->feats = feats;
+
+    each (x, N (n)->a)
+        if (N (x)->kind >= n_fn)
+            collectone (d, x);
+
+    making = before;
+    settle ();
+
+    return d;
 }
 
 decl_t

@@ -166,8 +166,8 @@ aspattern (node_t n)
     if (x->kind == n_call)
         return addnode (n_part, 0, x->pos, x->a, patterns (x->b), 0, 0);
 
-    if (x->kind == n_tuple)
-        return addnode (n_tuple, 0, x->pos, patterns (x->a), 0, 0, 0);
+    if (x->kind == n_tuple || x->kind == n_array)
+        return addnode (x->kind, 0, x->pos, patterns (x->a), 0, 0, 0);
 
     if (x->kind == n_items)
         return addnode (n_items, 0, x->pos, patterns (x->a), 0, 0, 0);

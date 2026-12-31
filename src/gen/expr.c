@@ -263,7 +263,7 @@ isfixed (node_t n)
         return x->op == o_neg && isfixed (x->a);
 
     case n_init:
-        return isfixed (x->b);
+        return x->a && isfixed (x->b);
 
     case n_ref:
         return !x->op && isfixed (x->a);
@@ -532,45 +532,7 @@ value (node_t n, type_t want)
 
     case n_break:
     case n_continue:
-    {
-        if (!g->loops.n)
-            fail (pos, "this is not in a loop");
-
-        struct loop *l = g->loops.at + g->loops.n - 1;
-        val_t v = { 0, ty_unit };
-
-        if (x->kind == n_break && x->a)
-        {
-            if (!l->isloop)
-                fail (pos, "only `loop` has a value");
-
-            v = expr (x->a, l->want);
-            l = g->loops.at + g->loops.n - 1;
-
-            if (!l->want)
-                l->want = v.t;
-
-            v = coerce (v, l->want, pos);
-
-            if (!l->result && !isempty (v.t))
-                l->result = addlocal (M, v.t, 0, pos);
-
-            if (l->result)
-                storeto (placeof (l->result), v, pos);
-        }
-        else if (x->kind == n_break && l->result)
-            fail (pos, "this `break` needs a value, as another one has");
-
-        l->isleft |= x->kind == n_break;
-
-        uint32_t to = x->kind == n_break ? l->end : l->next;
-
-        leavescopes (l->depth, pos);
-        jump (to);
-        g->cur = addblock (M);
-
-        return (val_t){ 0, ty_never };
-    }
+        return leave_ (n);
 
     case n_yield:
         return yield (n);
@@ -585,8 +547,8 @@ value (node_t n, type_t want)
     }
 
     case n_is:
-        fail (pos, "`let` as a condition belongs directly into `if` or "
-                   "`while`");
+        fail (pos, "`let` as a condition belongs into `if`, `while` or an "
+                   "arm");
     }
 
     fail (pos, "this is not a value");

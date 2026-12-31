@@ -16,6 +16,7 @@ enum shape
     a_all,   /* It fits everything: a name, or _.  */
     a_ref,   /* It is for what the reference points to.  */
     a_make,  /* Variant I of an enum, a struct or a tuple.  */
+    a_list,  /* Some elements of an array or a slice.  */
     a_value, /* A number, a range of them, or a constant.  */
     a_some   /* One of several.  */
 };
@@ -28,13 +29,69 @@ struct look
     uint32_t n;    /* The number of parts.  */
     node_t *inner; /* Their patterns, or 0 for those left out.  */
     list_t types;
+    int rest;             /* Of a list: how many are before the `..`, or -1.  */
+    node_t pattern, name; /* The list, and the name of its rest.  */
 };
+
+/* Return the pattern in N, which can give all of its value a name, too.  */
+static node_t
+unnamed (node_t n)
+{
+    while (n && N (n)->kind == n_bind && N (n)->b)
+        n = N (n)->b;
+
+    return n;
+}
+
+/* Set L to the elements of a T that the list N is for.  */
+static void
+looklist (struct look *l, node_t n, type_t t)
+{
+    const typeinfo_t *y = T (t);
+    list_t all = N (n)->a;
+    uint32_t count = countof (all), types_[count + 1];
+
+    if (y->kind != t_array && y->kind != t_slice)
+        fail (pos_ (n), "this pattern does not fit a `%s`", typetext (t));
+
+    l->shape = a_list;
+    l->rest = -1;
+    l->pattern = n;
+    l->inner = take ((count + 1) * sizeof *l->inner);
+
+    each (x, all)
+    {
+        const tree_t *e = N (unnamed (x));
+
+        if (e->kind != n_any || !e->op)
+        {
+            types_[l->n] = y->of;
+            l->inner[l->n++] = x;
+            continue;
+        }
+
+        if (l->rest >= 0)
+            fail (e->pos, "there is one `..` in a list at most");
+
+        l->rest = i_x;
+        l->name = N (x)->kind == n_bind ? x : 0;
+    }
+
+    l->types = listof (types_, l->n);
+
+    if (y->kind == t_array
+        && (l->rest < 0 ? l->n != y->value : l->n > y->value))
+        fail (pos_ (n), "this pattern does not fit a `%s`", typetext (t));
+}
 
 /* Return what the pattern N is for a T, or fail if it cannot be one.  */
 static struct look
 look (node_t n, type_t t)
 {
     struct look l = { .variant = -1 };
+
+    n = unnamed (n);
+
     const tree_t *x = N (n);
     const typeinfo_t *y = T (baseof (t));
     int variant = -1;
@@ -73,6 +130,11 @@ look (node_t n, type_t t)
 
     switch (x->kind)
     {
+    case n_array:
+        looklist (&l, n, t);
+
+        return l;
+
     case n_tuple:
         if (y->kind != t_tuple || countof (y->args) != countof (x->a))
             fail (x->pos, "this pattern does not fit a `%s`", typetext (t));
@@ -107,7 +169,7 @@ look (node_t n, type_t t)
 
             l.types = y->fields;
         }
-        else if (x->kind == n_bind)
+        else if (x->kind == n_bind || (x->kind == n_part && !x->b))
             return l.shape = a_value, l;
         else
             fail (x->pos, "this pattern does not fit a `%s`", typetext (t));
@@ -162,10 +224,33 @@ look (node_t n, type_t t)
     return l;
 }
 
+/* Return a local with the index of part I of the list in PLACE.  Those behind
+   the `..` count from its end.  */
+static uint32_t
+indexin (const struct look *l, uint32_t place, uint32_t i)
+{
+    uint32_t pos = pos_ (l->pattern);
+    val_t at = number (ty_usize, i);
+
+    if (l->rest >= 0 && i >= (uint32_t)l->rest)
+        at = operate (o_sub, lengthof (place, pos), number (ty_usize, l->n - i),
+                      ty_usize, pos);
+
+    uint32_t to = keep (at, pos);
+
+    M->locals.at[to].list = l->pattern;
+
+    return to;
+}
+
 /* Return the part I of PLACE.  */
 static uint32_t
 part (const struct look *l, uint32_t place, uint32_t i)
 {
+    if (l->shape == a_list)
+        return stepto (place, p_index, indexin (l, place, i),
+                       itemof (l->types, i));
+
     if (l->variant >= 0)
         place = stepto (place, p_variant, l->variant, l->parts);
 
@@ -230,12 +315,27 @@ test (node_t n, uint32_t place, uint32_t no)
 {
     type_t t = placetype (place);
     struct look l = look (n, t);
+
+    n = unnamed (n);
+
     const tree_t *x = N (n);
 
     switch (l.shape)
     {
     case a_ref:
         test (n, deref (place), no);
+        break;
+
+    case a_list:
+        if (T (baseof (t))->kind == t_slice && (l.n || l.rest < 0))
+            only (operate (l.rest < 0 ? o_eq : o_ge,
+                           lengthof (again (place), x->pos),
+                           number (ty_usize, l.n), ty_bool, x->pos),
+                  no);
+
+        for (uint32_t i = 0; i < l.n; i++)
+            if (look (l.inner[i], itemof (l.types, i)).shape != a_all)
+                test (l.inner[i], part (&l, again (place), i), no);
         break;
 
     case a_make:
@@ -261,11 +361,18 @@ test (node_t n, uint32_t place, uint32_t no)
 
         if (x->kind == n_range)
         {
-            only (binary (o_ge, v, exprto (x->a, of), x->pos), no);
+            if (x->a)
+                only (binary (o_ge, v, exprto (x->a, of), x->pos), no);
+
             v = loadfrom (again (place), x->pos);
-            only (binary (x->op ? o_le : o_lt, v, exprto (x->b, of), x->pos),
-                  no);
+
+            if (x->b)
+                only (
+                    binary (x->op ? o_le : o_lt, v, exprto (x->b, of), x->pos),
+                    no);
         }
+        else if (x->kind == n_part)
+            only (binary (o_eq, v, exprto (x->a, of), x->pos), no);
         else if (x->kind == n_bind)
         {
             node_t name = addnode (n_name, 0, x->pos, x->a, 0, 0, 0);
@@ -304,6 +411,9 @@ test (node_t n, uint32_t place, uint32_t no)
 static bool
 hasnames (node_t n, type_t t)
 {
+    if (n && unnamed (n) != n)
+        return true;
+
     struct look l = look (n, t);
 
     if (l.shape == a_all)
@@ -312,7 +422,10 @@ hasnames (node_t n, type_t t)
     if (l.shape == a_ref)
         return hasnames (n, T (baseof (t))->of);
 
-    if (l.shape == a_make)
+    if (l.name)
+        return true;
+
+    if (l.shape == a_make || l.shape == a_list)
         for (uint32_t i = 0; i < l.n; i++)
             if (hasnames (l.inner[i], itemof (l.types, i)))
                 return true;
@@ -325,12 +438,144 @@ hasnames (node_t n, type_t t)
     return false;
 }
 
+/* Let the name in N stand for the value in PLACE, or for a reference to it as
+   MODE says.  */
+static void
+bindone (node_t n, uint32_t place, int mode)
+{
+    type_t t = placetype (place);
+    const tree_t *x = N (n);
+    val_t v;
+
+    if (mode == 2)
+        guard (place, true, x->pos);
+
+    if (mode)
+        v = refto (place, mode == 2, x->pos);
+    else if (t == ty_unit)
+        v = (val_t){ 0, t };
+    else
+        v = (val_t){ opnd (layout (t)->iscopy ? v_copy : v_move, place), t };
+
+    uint32_t to = temp (v.t, x->pos);
+
+    storeto (placeof (to), v, x->pos);
+    g->m->locals.at[to].name = x->a;
+    g->m->locals.at[to].ismut = x->op;
+    bindname (x->a, x->mark, to);
+}
+
+/* Let the name of the rest of the list L in PLACE stand for a slice.  */
+static void
+bindrest (const struct look *l, uint32_t place, int mode)
+{
+    const tree_t *x = N (l->name);
+    type_t of = T (baseof (placetype (place)))->of;
+
+    if (!mode)
+        fail (x->pos,
+              "the rest is a part of the array; borrow this to name it");
+
+    if (mode == 2)
+        guard (place, true, x->pos);
+
+    uint32_t first = keep (number (ty_usize, l->rest), x->pos);
+    val_t len = operate (o_sub, lengthof (again (place), x->pos),
+                         number (ty_usize, l->n), ty_usize, x->pos);
+
+    M->locals.at[first].list = l->pattern;
+    place = stepto (again (place), p_index, first, of);
+
+    val_t v[] = { refto (place, mode == 2, x->pos), len };
+
+    v[1] = hold (len, x->pos);
+
+    uint32_t to = keep (
+        make (typeref (typeslice (of), mode == 2), 0, v, 2, x->pos), x->pos);
+
+    M->locals.at[to].name = x->a;
+    M->locals.at[to].ismut = x->op;
+    bindname (x->a, x->mark, to);
+}
+
+static void bindto (node_t n, uint32_t place, bool ismoved, int mode);
+
+/* Set the names of the pattern N that fits, one of several, which all have the
+   same ones.  */
+static void
+bindsome (node_t n, uint32_t place, bool ismoved, int mode)
+{
+    const tree_t *x = N (n);
+    uint32_t end = addblock (M), first = g->vars.n, last = first;
+
+    each (y, x->a)
+    {
+        bool islast = i_y + 1 == countof (x->a);
+        uint32_t next = islast ? 0 : addblock (M);
+
+        if (!islast)
+            test (y, again (place), next);
+
+        bindto (y, again (place), ismoved, mode);
+
+        if (!i_y)
+            last = g->vars.n;
+        else if (g->vars.n - last != last - first)
+            fail (pos_ (y), "all patterns with `|` need the same names");
+
+        for (uint32_t i = last; i_y && i < g->vars.n; i++)
+        {
+            struct var new = g->vars.at[i];
+            uint32_t k = first;
+
+            while (k < last
+                   && (g->vars.at[k].name != new.name
+                       || g->vars.at[k].mark != new.mark))
+                k++;
+
+            uint32_t to = k < last ? g->vars.at[k].local : 0;
+
+            if (!to || M->locals.at[to].type != M->locals.at[new.local].type)
+                fail (pos_ (y), "`%s` is not the same in all patterns with `|`",
+                      textof (new.name));
+
+            storeto (placeof (to), loadfrom (placeof (new.local), x->pos),
+                     x->pos);
+        }
+
+        g->vars.n = last;
+        jump (end);
+        g->cur = islast ? end : next;
+    }
+}
+
 /* Set the names in N.  MODE is 1 behind a reference, and 2 behind one with
    `mut`.  */
 static void
 bindto (node_t n, uint32_t place, bool ismoved, int mode)
 {
     type_t t = placetype (place);
+    node_t inner = unnamed (n);
+    bool isdrop = ismoved && layout (t)->isdrop;
+
+    if (inner != n)
+    {
+        bool isboth = hasnames (inner, t);
+
+        if (isboth && !mode && !layout (t)->iscopy)
+            fail (pos_ (n),
+                  "the value moves to `%s`, so its parts can have no "
+                  "names; borrow it",
+                  textof (N (n)->a));
+
+        bindone (n, again (place), mode);
+
+        if (isboth)
+            bindto (N (n)->b, place, ismoved, mode);
+
+        return;
+    }
+
     struct look l = look (n, t);
     const tree_t *x = N (n);
 
@@ -338,28 +583,8 @@ bindto (node_t n, uint32_t place, bool ismoved, int mode)
     {
     case a_all:
         if (n && x->kind == n_bind)
-        {
-            val_t v;
-
-            if (mode == 2)
-                guard (place, true, x->pos);
-
-            if (mode)
-                v = refto (place, mode == 2, x->pos);
-            else if (t == ty_unit)
-                v = (val_t){ 0, t };
-            else
-                v = (val_t){ opnd (layout (t)->iscopy ? v_copy : v_move, place),
-                             t };
-
-            uint32_t to = temp (v.t, x->pos);
-
-            storeto (placeof (to), v, x->pos);
-            g->m->locals.at[to].name = x->a;
-            g->m->locals.at[to].ismut = x->op;
-            bindname (x->a, x->mark, to);
-        }
-        else if (ismoved && layout (t)->isdrop)
+            bindone (n, place, mode);
+        else if (isdrop)
             put (s_drop, n ? x->pos : 0)->place = place;
         break;
 
@@ -382,11 +607,28 @@ bindto (node_t n, uint32_t place, bool ismoved, int mode)
             bindto (l.inner[i], part (&l, again (place), i), ismoved, mode);
         break;
 
+    case a_list:
+        if (!mode && ismoving (n, t))
+            fail (x->pos,
+                  "the elements of a `%s` cannot be moved out of it; "
+                  "borrow it",
+                  typetext (t));
+
+        for (uint32_t i = 0; i < l.n; i++)
+            if (hasnames (l.inner[i], itemof (l.types, i)))
+                bindto (l.inner[i], part (&l, again (place), i), false, mode);
+
+        if (l.name)
+            bindrest (&l, again (place), mode);
+
+        if (isdrop)
+            put (s_drop, x->pos)->place = place;
+        break;
+
     case a_some:
         if (hasnames (n, t))
-            fail (x->pos, "there are no names in a pattern with `|`");
-
-        if (ismoved && layout (t)->isdrop)
+            bindsome (n, place, ismoved, mode);
+        else if (isdrop)
             put (s_drop, x->pos)->place = place;
         break;
     }
@@ -398,15 +640,39 @@ bindall (node_t n, uint32_t place, bool ismoved)
     bindto (n, place, ismoved, 0);
 }
 
+void
+takeapart (node_t n, uint32_t place, uint32_t pos)
+{
+    bool ismoved = ismoving (n, placetype (place));
+
+    if (ismoved)
+    {
+        uint32_t l = keep (loadfrom (place, pos), pos);
+
+        M->locals.at[l].isapart = true;
+        place = placeof (l);
+    }
+
+    bindall (n, place, ismoved);
+}
+
 bool
 ismoving (node_t n, type_t t)
 {
+    if (n && N (n)->kind == n_bind && N (n)->b)
+        return !layout (t)->iscopy;
+
     struct look l = look (n, t);
 
     if (l.shape == a_all)
         return n && N (n)->kind == n_bind && !layout (t)->iscopy;
 
-    if (l.shape == a_make)
+    if (l.shape == a_some)
+        each (x, N (n)->a)
+            if (ismoving (x, t))
+                return true;
+
+    if (l.shape == a_make || l.shape == a_list)
         for (uint32_t i = 0; i < l.n; i++)
             if (ismoving (l.inner[i], itemof (l.types, i)))
                 return true;
@@ -436,13 +702,65 @@ addrow (struct rows *to, const node_t *inner, uint32_t n, const node_t *row,
     to->n++;
 }
 
+/* Add the ROW with N as its first pattern, or one row for each of several.  */
+static void
+spread (struct rows *to, node_t n, const node_t *row, uint32_t width)
+{
+    n = unnamed (n);
+
+    if (n && N (n)->kind == n_alt)
+        each (x, N (n)->a)
+            spread (to, x, row, width);
+    else
+        addrow (to, &n, 1, row, width);
+}
+
+/* Set AT to the number that the pattern N is, or return false.  */
+static bool
+isnumber (node_t n, wide_t *at)
+{
+    const tree_t *x = N (n);
+    bool isneg = x->kind == n_un;
+
+    x = isneg ? N (x->a) : x;
+
+    if (x->kind != n_int || ints.at[x->a] >> 64)
+        return false;
+
+    *at = isneg ? -(wide_t)ints.at[x->a] : (wide_t)ints.at[x->a];
+
+    return true;
+}
+
+/* Set LOW and HIGH to the first and the last T that fit the pattern N, or
+   return false if this is not known here.  */
+static bool
+span (node_t n, type_t t, wide_t *low, wide_t *high)
+{
+    const tree_t *x = N (n);
+
+    if (x->kind != n_range)
+        return isnumber (n, low) && (*high = *low, true);
+
+    *low = typemin (t);
+    *high = typemax (t);
+
+    if ((x->a && !isnumber (x->a, low)) || (x->b && !isnumber (x->b, high)))
+        return false;
+
+    *high -= x->b && !x->op;
+
+    return true;
+}
+
 static bool covers (const struct rows *r, const type_t *of);
 
 /* Return whether the rows of R that fit variant I of a T, whose parts have the
-   types in PARTS, cover everything.  */
+   types in PARTS, cover everything.  If AT is not NULL, it is the number that
+   has to fit.  */
 static bool
 coverspart (const struct rows *r, const type_t *of, type_t t, int i,
-            list_t parts)
+            list_t parts, const wide_t *at)
 {
     uint32_t n = countof (parts), width = n + r->width - 1;
     struct rows next = { .width = width };
@@ -458,13 +776,29 @@ coverspart (const struct rows *r, const type_t *of, type_t t, int i,
     {
         const node_t *row = r->cells.at + (size_t)k * r->width;
         struct look l = look (row[0], t);
+        wide_t low, high;
 
         if (l.shape == a_all)
             addrow (&next, NULL, n, row, r->width);
         else if (l.shape == a_make && l.variant == i)
             addrow (&next, l.inner, n, row, r->width);
+        else if (l.shape == a_list && (l.rest < 0 ? l.n == n : l.n <= n))
+        {
+            /* What `..` stands for is there, and fits all.  */
+            uint32_t before = l.rest < 0 ? n : (uint32_t)l.rest;
+            node_t all[n + 1];
+
+            memset (all, 0, sizeof all);
+            memcpy (all, l.inner, before * sizeof *all);
+            memcpy (all + n - (l.n - before), l.inner + before,
+                    (l.n - before) * sizeof *all);
+            addrow (&next, all, n, row, r->width);
+        }
         else if (l.shape == a_value && N (row[0])->kind == n_bool
                  && (int)N (row[0])->a == i)
+            addrow (&next, NULL, 0, row, r->width);
+        else if (l.shape == a_value && at && span (row[0], t, &low, &high)
+                 && low <= *at && *at <= high)
             addrow (&next, NULL, 0, row, r->width);
     }
 
@@ -473,6 +807,84 @@ coverspart (const struct rows *r, const type_t *of, type_t t, int i,
     vecdrop (&next.cells);
 
     return good;
+}
+
+/* Return whether the rows of R, whose first patterns are lists of a T, cover
+   all lengths that it can have.  */
+static bool
+coverslists (const struct rows *r, const type_t *of, type_t t)
+{
+    uint32_t before = 0, behind = 0, most = 0, from = 0;
+    bool isarray = T (t)->kind == t_array;
+
+    for (uint32_t k = 0; k < r->n; k++)
+    {
+        struct look l = look (r->cells.at[(size_t)k * r->width], t);
+
+        if (l.shape != a_list)
+            continue;
+
+        if (l.rest < 0)
+            most = l.n + !isarray > most ? l.n + !isarray : most;
+        else
+        {
+            before = (uint32_t)l.rest > before ? (uint32_t)l.rest : before;
+            behind = l.n - l.rest > behind ? l.n - l.rest : behind;
+        }
+    }
+
+    /* Longer ones have nothing more that a pattern looks at.  */
+    most = before + behind > most ? before + behind : most;
+
+    if (isarray)
+        from = most = T (t)->value < most ? (uint32_t)T (t)->value : most;
+
+    type_t types_[most + 1];
+
+    for (uint32_t i = 0; i < most; i++)
+        types_[i] = T (t)->of;
+
+    for (uint32_t n = from; n <= most; n++)
+        if (!coverspart (r, of, t, -2, listof (types_, n), NULL))
+            return false;
+
+    return true;
+}
+
+/* Return whether the rows of R cover all numbers of the type T.  */
+static bool
+coversnumbers (const struct rows *r, const type_t *of, type_t t)
+{
+    /* Only rows for all numbers are sure to fit.  */
+    if (coverspart (r, of, t, -2, 0, NULL))
+        return true;
+
+    if (T (t)->kind != t_int || T (t)->bits > 64)
+        return false;
+
+    /* Something changes only where a pattern begins, or behind its end.  */
+    wide_t low = typemin (t), high;
+
+    if (!coverspart (r, of, t, -2, 0, &low))
+        return false;
+
+    for (uint32_t k = 0; k < r->n; k++)
+    {
+        node_t n = r->cells.at[(size_t)k * r->width];
+
+        if (look (n, t).shape != a_value || !span (n, t, &low, &high))
+            continue;
+
+        high++;
+
+        if ((low >= typemin (t) && low <= typemax (t)
+             && !coverspart (r, of, t, -2, 0, &low))
+            || (high <= typemax (t) && high >= typemin (t)
+                && !coverspart (r, of, t, -2, 0, &high)))
+            return false;
+    }
+
+    return true;
 }
 
 /* Return whether each value fits one of the rows.  */
@@ -485,18 +897,13 @@ covers (const struct rows *r, const type_t *of)
     /* Several patterns in one are several rows.  */
     struct rows flat = { .width = r->width };
     type_t t = baseof (of[0]);
-    bool isref = false, ismade = false, isbool = false, good;
+    bool isref = false, ismade = false, isbool = false, islist = false, good;
 
     for (uint32_t k = 0; k < r->n; k++)
     {
         const node_t *row = r->cells.at + (size_t)k * r->width;
-        struct look l = look (row[0], t);
 
-        if (l.shape == a_some)
-            each (x, N (row[0])->a)
-                addrow (&flat, &x, 1, row, r->width);
-        else
-            addrow (&flat, row, 1, row, r->width);
+        spread (&flat, row[0], row, r->width);
     }
 
     for (uint32_t k = 0; k < flat.n; k++)
@@ -506,6 +913,7 @@ covers (const struct rows *r, const type_t *of)
 
         isref |= l.shape == a_ref;
         ismade |= l.shape == a_make;
+        islist |= l.shape == a_list;
         isbool |= l.shape == a_value && N (n)->kind == n_bool;
     }
 
@@ -523,18 +931,19 @@ covers (const struct rows *r, const type_t *of)
 
         for (uint32_t i = 0; good && i < countof (layout (t)->fields); i++)
             good = coverspart (&flat, of, t, i,
-                               T (itemof (T (t)->fields, i))->args);
+                               T (itemof (T (t)->fields, i))->args, NULL);
     }
     else if (ismade)
-        good = coverspart (&flat, of, t, -1,
-                           T (t)->kind == t_tuple ? T (t)->args
-                                                  : layout (t)->fields);
+        good = coverspart (
+            &flat, of, t, -1,
+            T (t)->kind == t_tuple ? T (t)->args : layout (t)->fields, NULL);
+    else if (islist)
+        good = coverslists (&flat, of, t);
     else if (isbool)
-        good = coverspart (&flat, of, t, 0, 0)
-               && coverspart (&flat, of, t, 1, 0);
+        good = coverspart (&flat, of, t, 0, 0, NULL)
+               && coverspart (&flat, of, t, 1, 0, NULL);
     else
-        /* Only rows for all numbers are sure to fit.  */
-        good = coverspart (&flat, of, t, -2, 0);
+        good = coversnumbers (&flat, of, t);
 
     vecdrop (&flat.cells);
 

@@ -114,9 +114,17 @@ inits (bool ispattern, bool *open)
         bool isoff = p.isoff;
         uint32_t pos = p.now.pos;
 
-        if (ispattern && accept (k_to))
+        if (p.now.kind == k_to)
         {
-            *open = true;
+            nexttoken ();
+
+            /* What the pattern leaves out, or where the rest is from.  */
+            if (ispattern)
+                *open = true;
+            else
+                push (&p.stack, addnode (n_init, 0, pos, 0, readexpr (), 0, 0));
+
+            accept (k_comma);
             break;
         }
 
@@ -192,6 +200,39 @@ readliteral (void)
     fail (t.pos, "expected a value before %s", tokentext (t));
 }
 
+/* Return whether a number can begin here.  */
+static bool
+isnumber (void)
+{
+    return p.now.kind == k_int || p.now.kind == k_float || p.now.kind == k_sub;
+}
+
+/* Return a part of a list: a pattern, or `..` for as many as there are.  */
+static node_t
+listpattern (void)
+{
+    uint32_t pos = p.now.pos;
+
+    if (p.now.kind != k_to || p.next.kind == k_int || p.next.kind == k_sub)
+        return readpattern ();
+
+    nexttoken ();
+
+    return addnode (n_any, 1, pos, 0, 0, 0, 0);
+}
+
+/* Return the name S, and the pattern behind its `@` if there is one.  */
+static node_t
+binding (sym_t s, bool ismut, uint32_t pos)
+{
+    node_t inner = 0;
+
+    if (accept (k_at))
+        inner = p.now.kind == k_to ? listpattern () : onepattern ();
+
+    return addnode (n_bind, ismut, pos, s, inner, 0, 0);
+}
+
 /* Return a pattern without `|`.  */
 node_t
 onepattern (void)
@@ -202,7 +243,7 @@ onepattern (void)
     {
     case k_mut:
         nexttoken ();
-        return addnode (n_bind, 1, pos, readname ("a name"), 0, 0, 0);
+        return binding (readname ("a name"), true, pos);
 
     case k_dollar:
     case k_name:
@@ -234,32 +275,45 @@ onepattern (void)
         }
 
         if (N (n)->kind == n_splice)
-            return addnode (n_bind, 0, pos, splicedname (N (n)->a), 0, 0, 0);
+            return binding (splicedname (N (n)->a), false, pos);
 
         /* A name alone may be a constant or a variant, too, which only its
            declaration tells.  */
         if (!N (n)->c && !N (n)->b)
-            return addnode (n_bind, 0, pos, N (n)->a, 0, 0, 0);
+            return binding (N (n)->a, false, pos);
 
         return addnode (n_part, 0, pos, n, 0, 0, 0);
     }
 
     case k_open:
         nexttoken ();
-        readseq (readpattern, k_close, "`)`");
+
+        /* One pattern without a comma only stands in parentheses.  */
+        if (!readseq (readpattern, k_close, "`)`") && p.stack.n == start + 1)
+            return p.stack.at[--p.stack.n];
 
         return addnode (n_tuple, 0, pos, since (start), 0, 0, 0);
 
+    case k_left:
+        nexttoken ();
+        readseq (listpattern, k_right, "`]`");
+
+        return addnode (n_array, 0, pos, since (start), 0, 0, 0);
+
     default:
     {
-        node_t n = readliteral ();
+        bool isbelow = p.now.kind == k_to || p.now.kind == k_upto;
+        node_t n = isbelow ? 0 : readliteral ();
 
         if (p.now.kind == k_to || p.now.kind == k_upto)
         {
             bool isupto = p.now.kind == k_upto;
 
             nexttoken ();
-            n = addnode (n_range, isupto, pos, n, readliteral (), 0, 0);
+
+            node_t to = isbelow || isupto || isnumber () ? readliteral () : 0;
+
+            n = addnode (n_range, isupto, pos, n, to, 0, 0);
         }
 
         return n;

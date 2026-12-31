@@ -95,6 +95,11 @@ node_t readpattern (void);
    it has to be a function or begin with the token ONLY.  */
 node_t readitem (uint8_t only);
 
+/* Return whether an item of a block begins here, and read it behind its
+   attributes ATTRS.  */
+bool isitem (void);
+node_t itemwith (list_t attrs, uint8_t only);
+
 /* The same without `|`.  */
 node_t onepattern (void);
 

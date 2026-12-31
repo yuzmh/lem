@@ -99,7 +99,11 @@ checkall (decl_t root, const char *filter)
             inst_t f = instof (d, 0, 0);
             type_t r = F (f)->result;
 
-            if (r != ty_unit && r != ty_never && (r != ty_i32 || test))
+            inst_t whole = ismain ? triedmain (f) : 0;
+
+            if (whole)
+                f = whole;
+            else if (r != ty_unit && r != ty_never && (r != ty_i32 || test))
                 fail (pos, "this function returns nothing%s",
                       test ? "" : ", or an i32");
 

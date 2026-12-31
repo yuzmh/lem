@@ -182,7 +182,8 @@ fn texts() {
 ```
 
 The escapes are `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'`, `\x41` for a byte, and `\u{e9}` for a
-character. For a function of C, end the text with `\0` and convert it, as in
+character. A `\` at the end of a line joins it with the next one, without the spaces that this
+begins with. In `r"a\b"`, and in `r#"a "b" c"#`, nothing has a meaning. For a function of C, end the text with `\0` and convert it, as in
 `"text\0" as *const u8`. The cask `core` has [functions of texts](core.md#texts-and-numbers), and
 `alloc` has a [`String`](alloc.md#texts) that grows.
 
@@ -250,3 +251,35 @@ fn flow() {
 - `for x in g` calls `g.next()` until there is nothing left. This works for [generators](gen.md),
   and for each type with a function [`next`](fn.md#values-for-loops).
 - `break x` gives a `loop` its value.
+
+A label is a name with `'` before a loop. `break` and `continue` with it are for this loop, and not
+for the nearest one. A block can have a label, too, and `break` leaves it with a value:
+
+```rust
+fn pair(a: &[u32], sum: u32) -> u32 {
+    'all: for x in a {
+        for y in a {
+            if *x + *y == sum {
+                break 'all;
+            }
+
+            if *y > sum {
+                continue 'all;
+            }
+        }
+    }
+
+    'size: {
+        if sum < 10 {
+            break 'size 1;
+        }
+
+        2
+    }
+}
+
+#[test]
+fn labels() {
+    assert!(pair(&[1, 2, 3], 5) == 1 && pair(&[1], 50) == 2);
+}
+```

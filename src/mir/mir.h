@@ -85,6 +85,7 @@ struct local
     type_t type;
     sym_t name;
     uint32_t pos;
+    node_t list; /* Of an index in a pattern: this, whose indices differ.  */
     bool ismut, isparam;
     bool isread;     /* The program names it somewhere.  */
     bool isborrowed; /* Something has its address.  */
@@ -543,6 +544,10 @@ bool isvarying (inst_t i);
 
 /* Do all work up to STATE for function I, or leave if it has an error.  */
 void ensure (inst_t i, uint8_t state);
+
+/* Return a function that calls `main`, the instance I, and returns 1 if that
+   fails, or 0 if it cannot.  */
+inst_t triedmain (inst_t i);
 
 /* Make the MIR of I.  */
 void generate (inst_t i);

@@ -30,7 +30,8 @@ struct loop
     uint32_t depth;     /* The scopes outside of it.  */
     uint32_t result;    /* The local that `break` sets, or 0.  */
     type_t want;
-    bool isloop, isleft;
+    sym_t label;
+    bool isloop, isleft, isblock; /* `loop`, `break`, and only a block.  */
 };
 
 /* A call of `index`, which becomes one of `indexmut` if its place changes.  */
@@ -53,6 +54,7 @@ struct gen
     uint32_t cur;     /* The block that grows.  */
     uint32_t granted; /* The unsafe capabilities here.  */
     uint32_t hidden;  /* Names before this belong to others.  */
+    uint32_t made;    /* The call of a macro that made this code, or 0.  */
     uint32_t at;      /* If this is not 0, statements get this position.  */
     uint8_t mode;     /* 1 in a check, and 2 in an assumption.  */
     uint8_t why;
@@ -312,6 +314,9 @@ val_t endless (node_t n, type_t want);
 
 val_t forloop (node_t n);
 
+/* Leave a loop, or go on with it: the `break` or the `continue` N.  */
+val_t leave_ (node_t n);
+
 /* Stop before the body of a generator, whose parameters are there.  */
 void firstyield (uint32_t pos);
 
@@ -329,6 +334,9 @@ val_t attempt (node_t n);
 
 /* Assign.  */
 val_t set (node_t n);
+
+/* Return the attribute `try` of the enum T, or 0.  */
+node_t tryof (type_t t);
 
 /* Forget the function in work.  */
 void finish (void);
@@ -442,6 +450,9 @@ void test (node_t n, uint32_t place, uint32_t no);
 
 /* Set the names in N.  If ISMOVED, all that has no name is dropped.  */
 void bindall (node_t n, uint32_t place, bool ismoved);
+
+/* The same for the value in PLACE, which is moved if a name takes it.  */
+void takeapart (node_t n, uint32_t place, uint32_t pos);
 
 /* Return whether N takes a value that cannot be copied out of a T.  */
 bool ismoving (node_t n, type_t t);

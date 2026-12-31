@@ -223,6 +223,53 @@ forward (inst_t i)
     leavewith (callinst (f->calls, v, n, 0), 0);
 }
 
+inst_t
+triedmain (inst_t i)
+{
+    type_t t = baseof (F (i)->result);
+
+    if (!tryof (t))
+        return 0;
+
+    decl_t d = F (i)->decl;
+    uint32_t pos = posof (d);
+    node_t good = itemof (N (D (T (t)->decl)->node)->c, 0);
+
+    if (itemof (T (itemof (layout (t)->fields, 0))->args, 0) != ty_unit)
+        fail (pos, "`main` returns nothing when all is well, as with "
+                   "`Result<(), E>`");
+
+    /* match main () { Ok(_) => 0, _ => 1 } */
+    node_t any = addnode (n_any, 0, pos, 0, 0, 0, 0);
+    node_t name = addnode (n_name, 0, pos, D (d)->name, 0, 0, 0);
+    node_t first = addnode (n_name, 0, pos, N (good)->a, 0, 0, 0);
+    node_t arms[2];
+
+    for (int k = 0; k < 2; k++)
+    {
+        ints.at[ints.n] = k;
+
+        node_t value = addnode (n_int, 0, pos, ints.n++, 0, 0, 0);
+        node_t x
+            = k ? any : addnode (n_part, 0, pos, first, listof (&any, 1), 0, 0);
+
+        arms[k] = addnode (n_arm, 0, pos, x, 0, value, 0);
+    }
+
+    node_t run = addnode (n_call, 0, pos, name, 0, 0, 0);
+    inst_t all = insts.n++;
+
+    *F (all) = (instinfo_t){
+        .decl = d,
+        .expr = addnode (n_match, 0, pos, run, listof (arms, 2), 0, 0),
+        .env = { .mod = D (d)->mod, .feats = D (d)->feats },
+        .result = ty_i32,
+        .name = "start",
+    };
+
+    return all;
+}
+
 /* Make the value of I, which has no declaration.  */
 static void
 whole (inst_t i)

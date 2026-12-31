@@ -348,6 +348,7 @@ pattern (node_t n, struct seen as)
     {
     case n_bind:
         know (x->a, x->mark, as);
+        pattern (x->b, as);
         break;
 
     case n_part:
@@ -449,7 +450,8 @@ object (const tree_t *x)
 
     each (i, x->b)
     {
-        if (d && !rest && D (d)->kind == n_struct && memberof (d, N (i)->a) < 0)
+        if (d && !rest && D (d)->kind == n_struct && N (i)->a
+            && memberof (d, N (i)->a) < 0)
             fail (N (i)->pos, "`%s` has no field `%s`", declpath (d),
                   textof (N (i)->a));
 
@@ -556,11 +558,19 @@ visit (node_t n)
         break;
 
     case n_block:
+    {
+        decl_t mod = o.env.mod;
+
+        if (x->op)
+            o.env.mod = blockof (n, mod, D (o.d)->name, o.env.feats, 0);
+
         each (s, x->a)
             visit (s);
         visit (x->b);
+        o.env.mod = mod;
         o.vars.n = outer;
         break;
+    }
 
     case n_if:
         visit (x->a);
@@ -628,6 +638,7 @@ visit (node_t n)
     {
         type (x->b);
         visit (x->c);
+        visit (x->d);
 
         struct seen as = x->b   ? (struct seen){ x->b, o.d }
                          : x->c ? seenof (x->c)

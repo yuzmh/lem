@@ -35,4 +35,7 @@ void addimpl (decl_t mod, node_t n);
 /* Call the macro D with ARGS, and add its items to the module that it is in. */
 void makeitems (decl_t d, list_t args);
 
+/* The same as `lookup`, but without what is around the block MOD.  */
+decl_t lookupin (decl_t mod, sym_t name);
+
 #endif /* LEM_PART_H */

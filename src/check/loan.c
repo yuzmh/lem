@@ -496,6 +496,12 @@ touches (const mir_t *m, uint32_t place, uint32_t lent)
         if (x.kind == p_field && y.kind == p_field && x.a != y.a)
             return false;
 
+        /* Two parts of the same list in a pattern.  */
+        if (x.kind == p_index && y.kind == p_index && x.a != y.a
+            && m->locals.at[x.a].list
+            && m->locals.at[x.a].list == m->locals.at[y.a].list)
+            return false;
+
         /* Different steps only are at a variant, whose parts may overlap.  */
         if (x.kind != y.kind)
             return true;

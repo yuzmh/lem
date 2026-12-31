@@ -1,0 +1,264 @@
+//! Patterns, and leaving loops by name.
+
+use alloc::string::String;
+
+enum Shape {
+    Round(u32),
+    Flat(u32),
+    Full { n: u32, big: bool },
+    Empty,
+}
+
+struct Point {
+    x: u32,
+    y: u32,
+    z: u32,
+}
+
+struct Names {
+    first: String,
+    last: String,
+}
+
+fn ends(s: &[u32]) -> u32 {
+    match s {
+        [] => 0,
+        [x] => *x,
+        [x, .., y] => *x * 10 + *y,
+    }
+}
+
+fn sum(s: &[u32]) -> u32 {
+    match s {
+        [] => 0,
+        [x, rest @ ..] => *x + sum(rest),
+    }
+}
+
+fn inner(s: &[u32]) -> usize {
+    match s {
+        [_, all @ .., _] => all.len(),
+        _ => 100,
+    }
+}
+
+fn split(s: &mut [u32]) {
+    if let [a, rest @ ..] = s {
+        *a += 1;
+
+        for r in rest {
+            *r += 10;
+        }
+
+        *a += 1;
+    }
+}
+
+fn swap(s: &mut [u32]) {
+    if let [a, .., b] = s {
+        let old = *a;
+
+        *a = *b;
+        *b = old;
+    }
+}
+
+#[test]
+fn lists() {
+    assert!(ends(&[]) == 0 && ends(&[4]) == 4 && ends(&[1, 2, 3]) == 13);
+    assert!(sum(&[1, 2, 3, 4]) == 10);
+    assert!(inner(&[1, 2, 3, 4]) == 2 && inner(&[1, 2]) == 0 && inner(&[1]) == 100);
+
+    let mut a = [1u32, 2, 3];
+    let [x, _, z] = a;
+
+    split(&mut a);
+    assert!(a == [3, 12, 13] && x == 1 && z == 3);
+    swap(&mut a);
+    assert!(a == [13, 12, 3]);
+
+    let names = [Some(String::from("two")), None];
+
+    match &names {
+        [Some(s), None] => assert!(s.len() == 3),
+        _ => panic!(),
+    }
+}
+
+fn size(s: &Shape) -> u32 {
+    match s {
+        Round(n) | Flat(n) | Full { n, .. } => *n,
+        Empty => 100,
+    }
+}
+
+fn deep(s: Option<Shape>) -> u32 {
+    match s {
+        Some(Round(n) | Flat(n)) => n,
+        Some(Full { n, big: true }) => n + 1,
+        Some(Full { .. } | Empty) => 50,
+        None => 7,
+    }
+}
+
+fn owned(s: Result<String, String>) -> usize {
+    match s {
+        Ok(x) | Err(x) => x.len(),
+    }
+}
+
+#[test]
+fn several() {
+    assert!(size(&Round(3)) == 3 && size(&Full { n: 4, big: false }) == 4 && size(&Empty) == 100);
+    assert!(deep(Some(Flat(4))) == 4 && deep(Some(Empty)) == 50 && deep(None) == 7);
+    assert!(deep(Some(Full { n: 1, big: true })) == 2);
+    assert!(owned(Ok(String::from("a"))) == 1 && owned(Err(String::from("abc"))) == 3);
+}
+
+fn range(x: u8) -> u8 {
+    match x {
+        ..=9 => 1,
+        10..100 => 2,
+        100.. => 3,
+    }
+}
+
+fn sign(x: i8) -> i8 {
+    match x {
+        -128..0 => -1,
+        0 => 0,
+        1..=127 => 1,
+    }
+}
+
+fn named(x: u32) -> u32 {
+    match x {
+        n @ 1..=9 => n * 2,
+        n @ (10 | 20) => n,
+        _ => 0,
+    }
+}
+
+#[test]
+fn numbers() {
+    assert!(range(9) == 1 && range(10) == 2 && range(100) == 3 && range(255) == 3);
+    assert!(sign(-128) == -1 && sign(0) == 0 && sign(127) == 1);
+    assert!(named(3) == 6 && named(20) == 20 && named(11) == 0);
+}
+
+fn next(x: Option<u32>) -> u32 {
+    let Some(x) = x else {
+        return 99;
+    };
+
+    x + 1
+}
+
+fn given(x: Option<String>) -> String {
+    let Some(x) = x else {
+        return String::from("none");
+    };
+
+    x
+}
+
+fn chain(a: Option<u32>, b: Option<u32>) -> u32 {
+    if let Some(x) = a && x > 2 && let Some(y) = b && y < x {
+        x * 10 + y
+    } else if a == None || b == None {
+        1
+    } else {
+        2
+    }
+}
+
+#[test]
+fn conditions() {
+    assert!(next(None) == 99 && next(Some(4)) == 5);
+    assert!(given(Some(String::from("hey"))).len() == 3 && given(None).len() == 4);
+    assert!(chain(Some(5), Some(3)) == 53 && chain(None, None) == 1);
+    assert!(chain(Some(1), Some(1)) == 2);
+
+    /* What the pattern names is not there without it.  */
+    let x = 7u32;
+    let a: Option<u32> = None;
+
+    assert!(if let Some(x) = a { x } else { x + 1 } == 8);
+}
+
+fn leaving() -> u32 {
+    let mut n = 0u32;
+
+    'outer: for i in 0..10 {
+        let mut j = 0;
+
+        while true {
+            if j == i {
+                continue 'outer;
+            }
+
+            if i == 5 {
+                break 'outer;
+            }
+
+            n += 1;
+            j += 1;
+        }
+    }
+
+    n
+}
+
+fn found() -> u32 {
+    'a: loop {
+        let mut i = 0u32;
+
+        loop {
+            i += 1;
+
+            if i == 7 {
+                break 'a i * 2;
+            }
+        }
+    }
+}
+
+fn staged(x: u32) -> u32 {
+    'b: {
+        if x > 5 {
+            break 'b 1;
+        }
+
+        if x > 2 {
+            break 'b 2;
+        }
+
+        3
+    }
+}
+
+#[test]
+fn labels() {
+    assert!(leaving() == 10 && found() == 14);
+    assert!(staged(9) == 1 && staged(3) == 2 && staged(0) == 3);
+}
+
+#[test]
+fn others() {
+    let p = Point { x: 1, y: 2, z: 3 };
+    let q = Point { y: 9, ..p };
+
+    assert!(q.x == 1 && q.y == 9 && q.z == 3 && p.y == 2);
+
+    let a = Names { first: String::from("ab"), last: String::from("b") };
+    let b = Names { first: String::from("c"), ..a };
+
+    assert!(b.first.len() == 1 && b.last.len() == 1);
+}
+
+#[test]
+fn texts() {
+    assert!(r"a\n" == "a\\n" && r#"say "x""# == "say \"x\"");
+    assert!("one \
+             two" == "one two");
+}

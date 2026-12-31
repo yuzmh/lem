@@ -286,6 +286,29 @@ fitfunction (struct fit *f, node_t n, node_t sign, bool isitem)
     return v;
 }
 
+/* Return the best type for the value VALUE of a parameter like the tree N, when
+   F does not know all of it.  The elements of a list do not depend on how many
+   there are.  */
+static type_t
+hint (node_t n, struct fit *f, node_t value)
+{
+    const tree_t *x = N (n), *y = N (value);
+
+    if (x->kind == n_ref && y->kind == n_ref)
+    {
+        type_t t = hint (x->a, f, y->a);
+
+        return t ? typeref (t, x->op) : 0;
+    }
+
+    if (x->kind != n_repeat || (y->kind != n_array && y->kind != n_repeat))
+        return 0;
+
+    type_t of = typeof_ (x->a, f);
+
+    return of ? typeslice (of) : 0;
+}
+
 /* Compute COUNT values for the trees of types TYPES, and write them to TO.
    Numbers without a type wait for the others.  */
 static void
@@ -305,7 +328,8 @@ fitall (struct fit *f, const node_t *types_, const node_t *values,
                 continue;
 
             to[i] = isfun ? fitfunction (f, values[i], sign, isitem)
-                          : expr (values[i], t);
+                          : expr (values[i],
+                                  t ? t : hint (types_[i], f, values[i]));
 
             if (!t)
                 infer (types_[i], to[i].t, f->d, f->args);
@@ -345,6 +369,51 @@ makein (uint32_t l, uint32_t variant, const val_t *v, uint32_t count,
          pos);
 }
 
+/* Set those of the fields V of the struct D that are not there to what the one
+   in PLACE has.  */
+static void
+fillup (decl_t d, uint32_t place, val_t *v, uint32_t pos)
+{
+    type_t t = baseof (placetype (place));
+    const typeinfo_t *x = layout (t);
+    bool ismoved = false;
+
+    each (of, x->fields)
+        ismoved |= !v[i_of].t && !layout (of)->iscopy;
+
+    if (ismoved && x->isown)
+        fail (pos, "a `%s` cannot be taken apart, as it has a function `drop`",
+              typetext (t));
+
+    if (ismoved)
+    {
+        /* The rest of it ends here.  */
+        uint32_t l = keep (loadfrom (place, pos), pos);
+
+        M->locals.at[l].isapart = true;
+        place = placeof (l);
+    }
+
+    each (of, x->fields)
+    {
+        const tree_t *m = N (itemof (N (D (d)->node)->c, i_of));
+        uint32_t from = stepto (again (place), p_field, i_of, of);
+
+        if (v[i_of].t)
+        {
+            if (ismoved && layout (of)->isdrop)
+                put (s_drop, pos)->place = from;
+
+            continue;
+        }
+
+        if (!m->op && !sees (g->env.mod, D (d)->mod))
+            fail (pos, "the field `%s` is private", textof (m->a));
+
+        v[i_of] = isempty (of) ? (val_t){ 0, of } : loadfrom (from, pos);
+    }
+}
+
 /* Return variant I of the enum D, or the struct D, with the values in LIST.
    They are in order, or have names.  */
 static val_t
@@ -364,8 +433,30 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
 
     memset (v, 0, sizeof v);
 
-    if (countof (list) != count)
-        fail (pos, "there are %u values, and not %u", count, countof (list));
+    uint32_t given = countof (list), base = 0;
+
+    /* The fields that are left out come from another one.  */
+    if (isnamed && given && !N (itemof (list, given - 1))->a)
+    {
+        node_t from = N (itemof (list, --given))->b;
+
+        if (i >= 0)
+            fail (pos_ (from),
+                  "only a struct can have the rest of another one");
+
+        base = derefall (place (from));
+
+        type_t t = baseof (placetype (base));
+
+        if (T (t)->decl != d)
+            fail (pos_ (from), "this is a `%s`, and not a `%s`", typetext (t),
+                  declpath (d));
+
+        want = t;
+    }
+
+    if (base ? given > count : given != count)
+        fail (pos, "there are %u values, and not %u", count, given);
 
     /* Without names, the fields have numbers, which can be used as names.  */
     if (count && !isnamed
@@ -380,7 +471,7 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
             if (!f.args[k])
                 f.args[k] = itemof (T (baseof (want))->args, k);
 
-    for (uint32_t k = 0; k < count; k++)
+    for (uint32_t k = 0; k < given; k++)
     {
         node_t n = itemof (list, k);
 
@@ -414,12 +505,17 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
         trees[k] = m->b;
     }
 
-    fitall (&f, trees, values, count, v);
+    fitall (&f, trees, values, given, v);
 
     val_t sorted[count + 1];
 
-    for (uint32_t k = 0; k < count; k++)
+    memset (sorted, 0, sizeof sorted);
+
+    for (uint32_t k = 0; k < given; k++)
         sorted[order[k]] = v[k];
+
+    if (base)
+        fillup (d, base, sorted, pos);
 
     type_t t = typenamed (i < 0 ? t_struct : t_enum, d, allknown (&f, pos));
 
@@ -878,6 +974,10 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
     }
 
     decl_t d = pathof (path, &g->env, &rest, &owner);
+
+    /* A module only has a meaning before `::`.  */
+    if (d && D (d)->kind == n_mod && !x->c)
+        d = ambient (x->a, g->env.mod);
 
     if (!d && !rest)
     {

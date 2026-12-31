@@ -44,6 +44,8 @@ fn structs() {
 - A function with `self` is called behind a dot. `&self` reads the value, `&mut self` changes it,
   and `self` takes it away from its owner.
 - `Point { x, y }` is short for `Point { x: x, y: y }`. All fields have to be there.
+- `Point { x: 1, ..p }` takes all others from `p`. If one of them cannot be copied, this takes `p`
+  apart, so nobody can use it any more.
 - An `impl` stands in the module of its type.
 
 ## Enums

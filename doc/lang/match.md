@@ -34,10 +34,15 @@ with a condition does not count for this.
 | ----------------------------------- | --------------------------------------------------- |
 | `x`, `mut x`                        | everything, with a name                             |
 | `_`                                 | everything, without a name                          |
+| `x @ 1..5`                          | what fits the pattern behind `@`, with a name       |
 | `5`, `-1`, `'a'`, `true`            | this value                                          |
 | `LIMIT`                             | the value of a constant with this name              |
 | `1..5`, `1..=5`                     | a number from 1 to below 5, or up to 5              |
-| `a \| b`                            | what fits one of them. There are no names in it.    |
+| `5..`, `..5`, `..=5`                | a number from 5 on, below 5, or up to 5             |
+| `a \| b`                            | what fits one of them; both have the same names     |
+| `[a, b]`                            | an array or a slice with two elements               |
+| `[a, .., b]`                        | one with at least two: the first and the last       |
+| `[a, rest @ ..]`                    | the same, where `rest` is the slice of all others   |
 | `(a, b)`                            | a tuple                                             |
 | `Point { x, y: 0 }`                 | a struct whose fields fit. `x` is short for `x: x`. |
 | `Point { x, .. }`                   | the same, without the other fields                  |
@@ -61,6 +66,41 @@ fn nested() {
 ```
 
 A name that is a variant or a constant means this one. Any other name is new.
+
+## Lists
+
+A pattern in `[]` is for an array, or for a slice behind a reference. One `..` in it stands for all
+elements that the others leave, also for none:
+
+```rust
+fn sum(all: &[u32]) -> u32 {
+    match all {
+        [] => 0,
+        [x, rest @ ..] => *x + sum(rest),
+    }
+}
+
+fn swap_ends(all: &mut [u32]) {
+    if let [a, .., b] = all {
+        let old = *a;
+
+        *a = *b;
+        *b = old;
+    }
+}
+
+#[test]
+fn lists() {
+    let mut all = [1u32, 2, 3];
+    let [first, ..] = all;
+
+    swap_ends(&mut all);
+    assert!(sum(&all) == 6 && all[0] == 3 && first == 1);
+}
+```
+
+The names are for different elements, so all of them can change at once. The elements of an array
+that cannot be copied stay in it: borrow it, and the names are references.
 
 ## Behind a reference
 
@@ -122,7 +162,37 @@ fn halves() {
 }
 ```
 
-`let` as a condition belongs directly into `if` or `while`, and cannot be joined with `&&`.
+`&&` joins such conditions with others, in `if`, `while`, and behind the `if` of an arm. Each sees
+the names of those before it. There is no `||` beside them, as the names would be missing then.
+
+```rust
+fn both(a: Option<u32>, b: Option<u32>) -> u32 {
+    if let Some(x) = a && x > 2 && let Some(y) = b { x + y } else { 0 }
+}
+
+#[test]
+fn joined() {
+    assert!(both(Some(3), Some(4)) == 7 && both(Some(1), Some(4)) == 0);
+}
+```
+
+`let ... else` is for the other way round: the names stay, and what does not fit leaves. The block
+behind `else` has to end with `return`, `break`, `continue` or `panic!`.
+
+```rust
+fn next(x: Option<u32>) -> u32 {
+    let Some(x) = x else {
+        return 0;
+    };
+
+    x + 1
+}
+
+#[test]
+fn others() {
+    assert!(next(Some(4)) == 5 && next(None) == 0);
+}
+```
 
 ## Taking apart
 

@@ -38,6 +38,26 @@ fn calls() {
 What the result of a function borrows follows from its body; see [Ownership](own.md#functions).
 Attributes say more about a function, such as its [conditions](cond.md) and [effects](effect.md).
 
+A block can have items of its own: functions, types, constants, macros and `use`. They are there in
+the whole block, and nowhere else. They do not see the variables around them:
+
+```rust
+fn area(w: u32, h: u32) -> u32 {
+    const MOST: u32 = 100;
+
+    limited(w) * limited(h)
+
+    fn limited(x: u32) -> u32 {
+        if x < MOST { x } else { MOST }
+    }
+}
+
+#[test]
+fn inside() {
+    assert!(area(2, 1000) == 200);
+}
+```
+
 ## Functions as values
 
 `fn(A, B) -> C` is the type of a function. Its values are copied, and are as large as a pointer:
@@ -243,6 +263,8 @@ fn own() {
     }
 }
 ```
+
+`main` can return a `Result<(), E>`, too. The program ends with the status 1 then if it fails.
 
 A mistake in the program itself is no error of this kind. It ends the program with `panic!()`, or
 with an [`assert!`](cond.md) that fails. Nothing can catch this.

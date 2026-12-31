@@ -6,6 +6,7 @@
    Each text has a zero behind it, so no rule has to ask for the end.  */
 
 #include "lem.h"
+#include <string.h>
 
 __typeof__ (ints) ints;
 
@@ -250,7 +251,22 @@ again:
 
     digits name { end (give (k_bad)); }
 
-    ["] ([^"\\\x00] | escape)* ["]
+    "r" "#"* ["]
+    {
+        /* Nothing has a meaning in it but as many `#` as before it.  */
+        const char *first = YYCURSOR, *last = first;
+        size_t n = first - start - 2;
+
+        while (*last && (*last != '"' || strspn (last + 1, "#") < n))
+            last++;
+
+        YYCURSOR = *last ? last + 1 + n : last;
+        t = give (*last ? k_text : k_bad);
+        t.value = intern (first, last - first);
+        end (t);
+    }
+
+    ["] ([^"\\\x00] | escape | "\\" "\r"? "\n")* ["]
     {
         /* A character never takes more bytes than its escape.  */
         char *text = take (YYCURSOR - start), *to = text;
@@ -261,6 +277,13 @@ again:
 
         while (p < YYCURSOR - 1)
         {
+            /* The line goes on where the next one has its first letter.  */
+            if (*p == '\\' && (p[1] == '\n' || p[1] == '\r'))
+            {
+                p += 1 + strspn (p + 1, " \t\r\n");
+                continue;
+            }
+
             unsigned n = character (&p, to, &code);
 
             if (!n)
@@ -292,6 +315,14 @@ again:
         end (t);
     }
 
+    ['] name
+    {
+        t = give (k_label);
+        t.value = intern (start + 1, YYCURSOR - start - 1);
+        end (t);
+    }
+
+    "@"   { end (give (k_at)); }
     "("   { end (give (k_open)); }
     ")"   { end (give (k_close)); }
     "["   { end (give (k_left)); }

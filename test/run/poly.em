@@ -89,3 +89,18 @@ fn values() {
     assert!(Grid::<u8, 3, 2>::size() == 6);
     assert!(size_of::<Grid<u16, 5, 5>>() == 50);
 }
+
+fn many<N: usize>(a: [u32; N]) -> usize {
+    N + a[0] as usize
+}
+
+fn lent<N: usize>(a: &[u64; N], b: &mut [u8; N]) -> usize {
+    b[0] += 1;
+    N + a[1] as usize
+}
+
+#[test]
+fn lengths_told() {
+    assert!(many([1, 2, 3]) == 4 && many([7; 2]) == 9);
+    assert!(lent(&[1, 2, 3], &mut [1, 2, 3]) == 5);
+}

@@ -22,6 +22,7 @@ struct decl
     bool ispub, isextern;
     bool isnamed;  /* Something uses it.  */
     bool ismany;   /* Of a function: its impl is for many types.  */
+    bool isblock;  /* Of a module: a block, which sees what is around it.  */
     bool isnative; /* The compiler has the body of this function.  */
     bool iscopy;   /* Of a type: it is copied, and not moved.  */
     sym_t name;
@@ -181,6 +182,10 @@ void checkdecl (decl_t d);
 
 /* Return the declaration called NAME in MOD, or 0.  */
 decl_t lookup (decl_t mod, sym_t name);
+
+/* Return the module for the items in the block N, which is in the function
+   called NAME of the module MOD.  The call FROM of a macro made it, or 0.  */
+decl_t blockof (node_t n, decl_t mod, sym_t name, feats_t feats, uint32_t from);
 
 /* Return the declaration for one more name behind D, seen from module FROM.  */
 decl_t member (decl_t d, sym_t name, decl_t from, uint32_t pos);

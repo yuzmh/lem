@@ -307,9 +307,12 @@ macro (node_t n, type_t want)
         leave ();
     }
 
+    uint32_t before = g->made, own = expansions.n;
     node_t made = expand (instof (d, 0, 0), args, x->pos, path->mark, false);
 
+    g->made = own;
     v = expr (made, want);
+    g->made = before;
     untrap (&t);
     depth--;
 

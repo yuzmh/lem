@@ -584,10 +584,37 @@ import (node_t before, bool ispub, list_t attrs)
     return n;
 }
 
+bool
+isitem (void)
+{
+    switch (p.now.kind)
+    {
+    case k_fn:
+    case k_struct:
+    case k_enum:
+    case k_impl:
+    case k_trait:
+    case k_const:
+    case k_static:
+    case k_type:
+    case k_use:
+    case k_macro:
+    case k_extern:
+        return true;
+    }
+
+    return false;
+}
+
 node_t
 readitem (uint8_t only)
 {
-    list_t attrs = readattrs (false);
+    return itemwith (readattrs (false), only);
+}
+
+node_t
+itemwith (list_t attrs, uint8_t only)
+{
     bool isoff = p.isoff, ispub = accept (k_pub), isconst = false;
     uint32_t pos = p.now.pos, start = p.stack.n;
     uint8_t kind = p.now.kind;

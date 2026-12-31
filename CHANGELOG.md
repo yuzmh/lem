@@ -11,6 +11,12 @@ This will be version 0.2.0.
 - References in containers, such as `Vec<&T>`: a function may store what it gets.
 - Generators, with `gen<T>`, `yield` and `yield each`. Tasks are made of them. The bound `G: gen<T>`
   takes all that `for` can go through.
+- Patterns for lists, as `[first, .., last]` and `[x, rest @ ..]`, names for a whole value, as
+  `n @ 1..5`, ranges without an end, and names in patterns with `|`.
+- `let ... else`, and `let` in conditions with `&&`.
+- Labels for loops and blocks: `'a: loop`, `break 'a x`, `continue 'a`.
+- `Point { x: 1, ..p }`, items in functions, and a `main` that returns a `Result`.
+- Texts without escapes, as `r"a\b"`, and `\` at the end of a line.
 - Traits for all operators, also for `+=`, `a[i]` and `*a`, and the operator `<=>`. `+%=`, `-%=` and
   `*%=` wrap.
 - `atomic<T>` with all orders, and `asm!`, also with registers that the compiler chooses.

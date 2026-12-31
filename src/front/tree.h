@@ -76,6 +76,8 @@ enum token
     k_hash,
     k_dollar,
     k_try,
+    k_at,
+    k_label, /* 'name, before a loop or behind `break`.  */
     k_set,
 
     /* Operators, in the order of enum op.  */
@@ -193,21 +195,23 @@ extern const char *const signs[];
     x (index, "nn")                                                            \
     x (try, "n")                                                               \
     x (range, "nn")     /* op is 1 with the end */                             \
-    x (new, "nl")       /* path, list of init */                               \
+    x (new, "nl")       /* path, list of init; the last one has no name for    \
+                           `..x` */                                            \
     x (init, "sn")      /* name, value or pattern */                           \
     x (tuple, "l")      /* also a type and a pattern */                        \
-    x (array, "l")                                                             \
+    x (array, "l")      /* also a pattern */                                   \
     x (repeat, "nn")    /* also the type [T; N] */                             \
-    x (block, "lnl_")   /* statements, last value, attributes, its end */      \
+    x (block, "lnl_")   /* statements, last value, attributes, its end;        \
+                           op is 1 with items among the statements */          \
     x (if, "nnn")                                                              \
     x (is, "nn")        /* let pattern = value, as a condition */              \
-    x (while, "nn")                                                            \
-    x (loop, "n")                                                              \
-    x (for, "nnn")      /* pattern, values, body */                            \
+    x (while, "nns")    /* the last one is a label */                          \
+    x (loop, "ns")      /* op is 1 for a block that `break` can leave */       \
+    x (for, "nnns")     /* pattern, values, body, label */                     \
     x (match, "nl")                                                            \
     x (arm, "nnn")      /* pattern, condition, value */                        \
-    x (break, "n")                                                             \
-    x (continue, "")                                                           \
+    x (break, "ns")     /* value, label */                                     \
+    x (continue, "s")                                                          \
     x (return, "n")                                                            \
     x (yield, "n")      /* a value; op is 1 for all of another one */       \
     x (closure, "lnn")  /* list of let, type or 0, body */                     \
@@ -217,10 +221,11 @@ extern const char *const signs[];
     x (splice, "_")     /* the expression behind $ */                          \
     x (items, "l")      /* what is not one tree, in a macro */                 \
     x (with, "ln")      /* attributes, tree */                                 \
-    x (let, "nnn")      /* pattern, type, value */                             \
+    x (let, "nnnn")     /* pattern, type, value, block for all others */       \
     x (do, "n")         /* an expression as a statement */                     \
-    x (any, "")         /* the pattern _ */                                    \
-    x (bind, "s__m")    /* a pattern that is a name; op is 1 for mut */        \
+    x (any, "")         /* the pattern _; op is 1 for .. in a list */          \
+    x (bind, "sn_m")    /* a pattern: name @ another one, or only the name;    \
+                           op is 1 for mut */                                  \
     x (part, "nl")      /* a pattern: variant (patterns) */                    \
     x (fields, "nl")    /* a pattern: path { list of init }; op is 1 for .. */ \
     x (alt, "l")        /* a pattern: a | b */                                 \

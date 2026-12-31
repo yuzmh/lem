@@ -69,7 +69,15 @@ findpath (node_t n, const env_t *e, sym_t *rest, node_t *owner)
 
     if (!x->c)
     {
-        decl_t d = lookup (mod, x->a);
+        decl_t d = 0;
+
+        /* One in a block that came with it is nearer.  */
+        for (decl_t m = e->mod; x->mark && !d && D (m)->isblock; m = D (m)->mod)
+            if (D (m)->from == x->mark)
+                d = lookupin (m, x->a);
+
+        if (!d)
+            d = lookup (mod, x->a);
 
         if (!d)
             d = lookup (rootof (mod), x->a);

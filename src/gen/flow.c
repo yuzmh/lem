@@ -9,6 +9,29 @@
 
 /* Statements and blocks.  */
 
+/* Declare the names of the let N, whose value is a T if this is not 0, or run
+   its `else`, which has to leave.  */
+static void
+letelse (node_t n, type_t t)
+{
+    const tree_t *x = N (n);
+    uint32_t p = t ? placeof (keep (exprto (x->c, t), x->pos)) : place (x->c);
+    uint32_t no = addblock (M);
+
+    test (x->a, again (p), no);
+
+    uint32_t yes = g->cur;
+
+    g->cur = no;
+
+    if (block (x->d, 0).t != ty_never)
+        fail (pos_ (x->d), "this has to leave, as with `return` or `break`");
+
+    M->blocks.at[g->cur].end = e_stop;
+    g->cur = yes;
+    takeapart (x->a, p, x->pos);
+}
+
 /* Declare the names of a let.  */
 void
 let (node_t n)
@@ -29,6 +52,12 @@ let (node_t n)
         put (s_dead, x->pos)->place = p;
         bindname (y->a, y->mark, l);
 
+        return;
+    }
+
+    if (x->d)
+    {
+        letelse (n, t);
         return;
     }
 
@@ -60,7 +89,8 @@ let (node_t n)
     }
 
     if (!iscertain (x->a, v.t))
-        fail (y->pos, "this pattern does not cover all values; use `if let`");
+        fail (y->pos, "this pattern does not cover all values; use `else` or "
+                      "`if let`");
 
     uint32_t l = keep (v, x->pos);
     bool ismoved = ismoving (x->a, v.t);
@@ -164,9 +194,15 @@ block (node_t n, type_t want)
 {
     const tree_t *x = N (n);
     feats_t feats = g->env.feats;
+    decl_t mod = g->env.mod, d = F (g->inst)->decl;
     val_t v = { 0, ty_unit };
 
     g->env.feats = scoped (feats, x->c);
+
+    if (x->op)
+        g->env.mod = blockof (n, mod, d ? D (d)->name : symof ("value"),
+                              g->env.feats, g->made);
+
     enter ();
 
     bool isleft = false;
@@ -174,6 +210,9 @@ block (node_t n, type_t want)
     each (s, x->a)
     {
         const tree_t *y = N (s);
+
+        if (y->kind >= n_fn)
+            continue;
 
         if (y->kind == n_let)
             let (s);
@@ -212,6 +251,7 @@ block (node_t n, type_t want)
 
     v = quitwith (v, x->b ? pos_ (x->b) : x->d, x->d);
     g->env.feats = feats;
+    g->env.mod = mod;
 
     return v;
 }
@@ -264,7 +304,19 @@ choose (node_t n, type_t want)
     g->cur = no;
 
     if (x->c)
+    {
+        /* The names of the condition are only for what it let pass.  */
+        uint32_t from = g->scopes.at[g->scopes.n - 1], n_ = g->vars.n - from;
+        struct var hidden[n_ + 1];
+
+        memcpy (hidden, g->vars.at + from, n_ * sizeof *hidden);
+
+        for (uint32_t i = 0; i < n_; i++)
+            g->vars.at[from + i].name = 0;
+
         meet (expr (x->c, t), &l, &t, pos_ (x->c), pos_ (x->c));
+        memcpy (g->vars.at + from, hidden, n_ * sizeof *hidden);
+    }
 
     jump (end);
     g->cur = end;
@@ -288,20 +340,18 @@ repeat (uint32_t head, struct hints hints)
     M->blocks.at[g->cur].hints = hints;
 }
 
-/* Begin a loop at HEAD whose `continue` goes to NEXT, and return the hints
-   for it.  */
+/* Begin a loop called LABEL at HEAD whose `continue` goes to NEXT, and return
+   the hints for it.  */
 static struct hints
-openloop (uint32_t head, uint32_t next, uint32_t end, bool isloop, type_t want)
+openloop (sym_t label, uint32_t head, uint32_t next, uint32_t end)
 {
     struct hints hints = { g->unroll, g->vector };
 
     g->unroll = g->vector = 0;
     jump (head);
-    push (&g->loops, (struct loop){ .next = next,
-                                    .end = end,
-                                    .depth = g->scopes.n,
-                                    .isloop = isloop,
-                                    .want = want });
+    push (&g->loops,
+          (struct loop){
+              .next = next, .end = end, .depth = g->scopes.n, .label = label });
     g->cur = head;
 
     return hints;
@@ -313,7 +363,7 @@ whileloop (node_t n)
     const tree_t *x = N (n);
     uint32_t head = addblock (M), body = addblock (M), no = addblock (M);
     uint32_t end = addblock (M);
-    struct hints hints = openloop (head, head, end, false, 0);
+    struct hints hints = openloop (x->c, head, head, end);
 
     enter ();
     cond (x->a, body, no);
@@ -330,15 +380,105 @@ whileloop (node_t n)
     return (val_t){ 0, ty_unit };
 }
 
+/* Leave the loop number I with V.  */
+static void
+leaveloop (uint32_t i, val_t v, uint32_t pos)
+{
+    struct loop *l = g->loops.at + i;
+
+    if (v.t == ty_never)
+        return;
+
+    if (!l->want)
+        l->want = v.t;
+
+    v = coerce (v, l->want, pos);
+
+    if (!l->result && !isempty (v.t))
+        l->result = addlocal (M, v.t, 0, pos);
+
+    if (l->result)
+        storeto (placeof (l->result), v, pos);
+
+    l->isleft = true;
+    leavescopes (l->depth, pos);
+    jump (l->end);
+    g->cur = addblock (M);
+}
+
+val_t
+leave_ (node_t n)
+{
+    const tree_t *x = N (n);
+    bool isbreak = x->kind == n_break;
+    sym_t label = isbreak ? x->b : x->a;
+    uint32_t i = g->loops.n;
+
+    /* Without a label, it is for the first loop around it.  */
+    while (i
+           && (label ? g->loops.at[i - 1].label != label
+                     : g->loops.at[i - 1].isblock))
+        i--;
+
+    if (!i && label)
+        fail (x->pos, "nothing around this has the label `'%s`",
+              textof (label));
+
+    if (!i--)
+        fail (x->pos, "this is not in a loop");
+
+    struct loop l = g->loops.at[i];
+    val_t done = { 0, ty_never };
+
+    if (!isbreak)
+    {
+        if (l.isblock)
+            fail (x->pos, "only a loop can go on");
+
+        leavescopes (l.depth, x->pos);
+        jump (l.next);
+        g->cur = addblock (M);
+
+        return done;
+    }
+
+    if (x->a && !l.isloop)
+        fail (x->pos, "only `loop` has a value");
+
+    if (!x->a && l.result)
+        fail (x->pos, "this `break` needs a value, as another one has");
+
+    leaveloop (i, x->a ? expr (x->a, l.want) : (val_t){ 0, ty_unit }, x->pos);
+
+    return done;
+}
+
 val_t
 endless (node_t n, type_t want)
 {
     const tree_t *x = N (n);
     uint32_t head = addblock (M), end = addblock (M);
-    struct hints hints = openloop (head, head, end, true, want);
+    struct hints hints = openloop (x->b, head, head, end);
+    struct loop *own = g->loops.at + g->loops.n - 1;
 
-    exprto (x->a, ty_unit);
-    repeat (head, hints);
+    own->isloop = true;
+    own->isblock = x->op;
+    own->want = want;
+
+    if (x->op)
+    {
+        /* The end of the block gives its value, too.  */
+        val_t v = expr (x->a, want);
+
+        leaveloop (g->loops.n - 1, v, pos_ (x->a));
+        M->blocks.at[g->cur].end = e_stop;
+    }
+    else
+    {
+        exprto (x->a, ty_unit);
+        repeat (head, hints);
+    }
+
     g->cur = end;
 
     struct loop l = g->loops.at[--g->loops.n];
@@ -350,7 +490,7 @@ endless (node_t n, type_t want)
         return loadfrom (placeof (l.result), x->pos);
     }
 
-    return (val_t){ 0, l.isleft ? ty_unit : ty_never };
+    return (val_t){ 0, l.isleft ? l.want : ty_never };
 }
 
 /* Run the body of the loop N for the number in the local AT from LOW to before
@@ -370,7 +510,7 @@ count (node_t n, val_t low, val_t high, bool isupto, uint32_t list, bool ismut)
     high = hold (high, pos);
     M->locals.at[at].ismut = true;
 
-    struct hints hints = openloop (head, next, end, false, 0);
+    struct hints hints = openloop (x->d, head, next, end);
     val_t now = { opnd (v_copy, placeof (at)), t };
 
     branch (operate (isupto ? o_le : o_lt, now, high, ty_bool, pos), body, end);
@@ -429,8 +569,7 @@ count (node_t n, val_t low, val_t high, bool isupto, uint32_t list, bool ismut)
     g->loops.n--;
 }
 
-/* Return the attribute `try` of the enum T, or 0.  */
-static node_t
+node_t
 tryof (type_t t)
 {
     t = baseof (t);
@@ -453,7 +592,7 @@ iterate (node_t n, uint32_t object, decl_t d)
     const tree_t *x = N (n);
     uint32_t pos = x->pos, head = addblock (M), body = addblock (M);
     uint32_t no = addblock (M), end = addblock (M);
-    struct hints hints = openloop (head, head, end, false, 0);
+    struct hints hints = openloop (x->d, head, head, end);
 
     enter ();
 

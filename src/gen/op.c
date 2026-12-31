@@ -304,18 +304,7 @@ cond (node_t n, uint32_t yes, uint32_t no)
         uint32_t p = place (x->b);
 
         test (x->a, again (p), no);
-
-        bool ismoved = ismoving (x->a, placetype (p));
-
-        if (ismoved)
-        {
-            uint32_t l = keep (loadfrom (p, x->pos), x->pos);
-
-            M->locals.at[l].isapart = true;
-            p = placeof (l);
-        }
-
-        bindall (x->a, p, ismoved);
+        takeapart (x->a, p, x->pos);
         jump (yes);
     }
     else

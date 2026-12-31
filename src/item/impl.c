@@ -98,9 +98,13 @@ addimpl (decl_t mod, node_t n)
     uint32_t many = 0;
 
     /* These words mean many types, unless something has the name.  */
-    if (isident (head) && !typeby (N (head)->a)
-        && !pathof (head, &e, &rest, NULL))
-        many = manyof (textof (N (head)->a));
+    if (isident (head) && !typeby (N (head)->a))
+    {
+        decl_t other = pathof (head, &e, &rest, NULL);
+
+        if (!other || D (other)->kind == n_mod)
+            many = manyof (textof (N (head)->a));
+    }
 
     if (N (head)->kind == n_name && !many)
     {
