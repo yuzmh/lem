@@ -73,7 +73,7 @@ isgiven (sym_t name, decl_t d)
             if (N (g)->a == name)
                 return true;
 
-    return !strcmp (textof (name), "Self");
+    return name == name_Self;
 }
 
 /* Return whether the type N of the declaration in DATA has such a name in it,
@@ -112,9 +112,8 @@ type (node_t n)
     {
         sym_t rest;
 
-        if (!x->c && !isgiven (x->a, o.d) && !typeby (x->a)
-            && strcmp (textof (x->a), "gen") && strcmp (textof (x->a), "atomic")
-            && strcmp (textof (x->a), "range")
+        if (!x->c && !isgiven (x->a, o.d) && !typeby (x->a) && x->a != name_gen
+            && x->a != name_atomic && x->a != name_range
             && !pathof (n, &o.env, &rest, NULL))
             fail (x->pos, "there is no type `%s`", textof (x->a));
         break;
@@ -148,7 +147,7 @@ structof (struct seen s)
     const tree_t *x = N (s.type);
     decl_t d = 0;
 
-    if (iscalled (s.type, "Self"))
+    if (identof (s.type) == name_Self)
     {
         node_t impl = D (s.in)->impl;
 
@@ -209,12 +208,6 @@ method (sym_t name, uint32_t pos)
 {
     static map_t all;
     static decl_t last;
-    static const char *const natives[]
-        = { "len",  "bytes", "at",       "read",     "write",  "next",
-            "load", "store", "swap",     "cas",      "add",    "sub",
-            "and",  "or",    "xor",      "min",      "max",    "get",
-            "name", "kind",  "text",     "number",   "isenum", "count",
-            "type", "field", "variants", "generics", "istext" };
 
     for (; last < decls.n; last++)
         if (last && D (last)->kind == n_fn && D (last)->impl)
@@ -223,14 +216,9 @@ method (sym_t name, uint32_t pos)
             each (f, N (D (last)->node)->c)
                 *mapat (&all, N (f)->a) = 1;
 
-    if (mapget (&all, name))
-        return;
-
-    for (size_t i = 0; i < sizeof natives / sizeof *natives; i++)
-        if (!strcmp (textof (name), natives[i]))
-            return;
-
-    fail (pos, "no type has a function `%s`", textof (name));
+    /* What native types and trees can do stands together in word.h.  */
+    if (!mapget (&all, name) && (name < name_len || name > name_istext))
+        fail (pos, "no type has a function `%s`", textof (name));
 }
 
 /* Check that the variant NAME of D has COUNT values, if this is not -1.  */
@@ -286,7 +274,7 @@ path (node_t n, int count)
 
         if (!d && before->kind == n_name && !before->c
             && !isgiven (before->a, o.d) && !typeby (before->a)
-            && strcmp (textof (before->a), "atomic"))
+            && before->a != name_atomic)
             fail (before->pos, "there is no type `%s`", textof (before->a));
 
         /* The functions of a type come from anywhere, but variants do not.  */
@@ -374,9 +362,9 @@ macrocall (const tree_t *x)
     if (name->kind != n_name)
         return;
 
-    const char *text = name->c ? "" : textof (name->a);
+    sym_t text = identof (x->a);
 
-    if (!strcmp (text, "assert") || !strcmp (text, "panic"))
+    if (text == name_assert || text == name_panic)
     {
         each (a, x->b)
             visit (a);
@@ -384,7 +372,7 @@ macrocall (const tree_t *x)
         return;
     }
 
-    if (!strcmp (text, "asm"))
+    if (text == name_asm)
         return;
 
     decl_t d = macroof (x->a, o.env.mod);
@@ -434,7 +422,7 @@ visit (node_t n)
             visit (x->a);
 
         /* An order is only a name here.  */
-        if (f->kind == n_name && f->c && !strcmp (textof (f->a), "fence"))
+        if (f->kind == n_name && f->c && f->a == name_fence)
             break;
 
         each (a, x->b)
@@ -619,20 +607,19 @@ conditions (decl_t d)
         each (p, x->c)
             know (N (p)->a, N (p)->mark, (struct seen){ N (p)->b, d });
 
-    know (symof ("self"), 0, (struct seen){ 0, 0 });
+    know (name_self, 0, (struct seen){ 0, 0 });
 
     if (iscondition)
         visit (x->d);
 
     each (a, D (d)->attrs)
     {
-        const char *name = textof (N (a)->a);
+        sym_t name = N (a)->a;
 
-        if (!strcmp (name, "post"))
-            know (symof ("result"), 0, (struct seen){ 0, 0 });
+        if (name == name_post)
+            know (name_result, 0, (struct seen){ 0, 0 });
 
-        if (!strcmp (name, "pre") || !strcmp (name, "post")
-            || !strcmp (name, "inv"))
+        if (name == name_pre || name == name_post || name == name_inv)
             each (c, N (a)->b)
                 visit (c);
     }

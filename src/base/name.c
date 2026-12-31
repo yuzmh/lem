@@ -23,9 +23,6 @@ intern (const char *text, size_t size)
 {
     uint64_t hash = hashof (text, size, 0) | 1;
 
-    if (!names.at)
-        reserve (&names);
-
     for (;; hash += 2)
     {
         uint32_t *at = mapat (&nameby, hash);
@@ -44,6 +41,19 @@ intern (const char *text, size_t size)
         if (n->size == size && !memcmp (n->text, text, size))
             return *at;
     }
+}
+
+void
+namestart (void)
+{
+#define oneword(name) #name,
+    static const char *const all[] = { words (oneword) };
+#undef oneword
+
+    reserve (&names);
+
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++)
+        symof (all[i]);
 }
 
 sym_t

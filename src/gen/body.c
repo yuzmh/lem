@@ -368,12 +368,12 @@ declared (inst_t i)
     }
 
     /* What callers have made sure of.  */
-    if (attrof (D (d)->attrs, "pre"))
+    if (attrof (D (d)->attrs, name_pre))
     {
         struct outside o = inside (e, 2, y_pre, x->pos);
 
         bindparams (d, NULL);
-        requireall (D (d)->attrs, "pre");
+        requireall (D (d)->attrs, name_pre);
         back (o);
     }
 

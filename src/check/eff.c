@@ -81,12 +81,13 @@ promises (inst_t i)
 {
     static const struct
     {
-        const char *name, *text;
+        uint16_t name;
         uint8_t set;
+        const char *text;
     } all[] = {
-        { "pure", "change memory of others", ef_write | ef_other },
-        { "no_alloc", "allocate memory", ef_alloc },
-        { "no_panic", "end the program", ef_panic },
+        { name_pure, ef_write | ef_other, "change memory of others" },
+        { name_no_alloc, ef_alloc, "allocate memory" },
+        { name_no_panic, ef_panic, "end the program" },
     };
 
     decl_t d = F (i)->decl;

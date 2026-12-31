@@ -140,7 +140,7 @@ iswild (node_t n)
 {
     const tree_t *x = N (n);
 
-    return n && x->kind == n_name && !x->c && !strcmp (textof (x->a), "_");
+    return n && x->kind == n_name && !x->c && x->a == name__;
 }
 
 /* Return N, which stands where a pattern is, as one.  */
@@ -311,12 +311,12 @@ copytree (node_t n, uint32_t mark, node_t (*splice) (node_t, void *),
     return copy (n, &c);
 }
 
-bool
-iscalled (node_t n, const char *text)
+sym_t
+identof (node_t n)
 {
     const tree_t *x = N (n);
 
-    return x->kind == n_name && !x->c && !strcmp (textof (x->a), text);
+    return x->kind == n_name && !x->c ? x->a : 0;
 }
 
 bool

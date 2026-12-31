@@ -118,7 +118,7 @@ bool
 isprogram (const inst_t *roots, uint32_t n)
 {
     return options.run != run_main
-           || (n && !strcmp (textof (D (F (roots[0])->decl)->name), "main"));
+           || (n && D (F (roots[0])->decl)->name == name_main);
 }
 
 bool

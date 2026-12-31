@@ -43,14 +43,13 @@ checkused (decl_t d)
         = { [n_fn] = "the function",    [n_struct] = "the struct",
             [n_enum] = "the enum",      [n_type] = "the type",
             [n_const] = "the constant", [n_static] = "the static" };
-    static const char *const uses[]
-        = { "test", "bench", "expose", "name", "weak" };
+    static const uint16_t uses[]
+        = { name_test, name_bench, name_expose, name_name, name_weak };
     const declinfo_t *i = D (d);
 
     if (i->isnamed || i->ispub || i->isextern || i->from || !i->node
         || !isours (d) || i->kind >= sizeof words / sizeof *words
-        || !words[i->kind] || N (i->node)->ismacro
-        || !strcmp (textof (i->name), "main"))
+        || !words[i->kind] || N (i->node)->ismacro || i->name == name_main)
         return;
 
     for (size_t k = 0; k < sizeof uses / sizeof *uses; k++)
@@ -66,7 +65,7 @@ checkall (decl_t root, const char *filter)
     nums_t roots = { 0 };
     map_t exposed = { 0 };
     bool istest = options.run != run_main;
-    const char *name = options.run == run_test ? "test" : "bench";
+    sym_t name = options.run == run_test ? name_test : name_bench;
 
     for (decl_t d = 1; d < decls.n; d++)
     {
@@ -84,10 +83,10 @@ checkall (decl_t root, const char *filter)
 
         declinfo_t *i = D (d);
         bool ismain = !istest && i->kind == n_fn && i->mod == root
-                      && !strcmp (textof (i->name), "main") && !i->impl;
-        bool ismarked
-            = i->kind == n_fn && isours (d)
-              && (attrof (i->attrs, "test") || attrof (i->attrs, "bench"));
+                      && i->name == name_main && !i->impl;
+        bool ismarked = i->kind == n_fn && isours (d)
+                        && (attrof (i->attrs, name_test)
+                            || attrof (i->attrs, name_bench));
 
         if (ismain || ismarked)
         {
@@ -132,7 +131,7 @@ checkall (decl_t root, const char *filter)
         }
 
         /* Others may call an exposed function.  */
-        if (i->kind == n_fn && attrof (i->attrs, "expose"))
+        if (i->kind == n_fn && attrof (i->attrs, name_expose))
         {
             if (countof (i->generics))
                 fail (N (i->node)->pos, "what is exposed has nothing in <>");
@@ -172,7 +171,7 @@ checkall (decl_t root, const char *filter)
 
     /* The program comes first.  */
     for (uint32_t i = 0; i < roots.n; i++)
-        if (!strcmp (textof (D (F (roots.at[i])->decl)->name), "main"))
+        if (D (F (roots.at[i])->decl)->name == name_main)
         {
             uint32_t first = roots.at[0];
 

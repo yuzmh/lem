@@ -6,6 +6,7 @@
 #ifndef LEM_BASE_H
 #define LEM_BASE_H
 
+#include "base/word.h"
 #include <inttypes.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -151,6 +152,9 @@ void keytext (lemkey_t *k, const char *text);
 void keysym (lemkey_t *k, sym_t s);
 
 /* Names.  */
+
+/* Give the names of word.h their numbers.  This comes before all others.  */
+void namestart (void);
 
 /* Return the number of the text of SIZE bytes, which may have zeros.  */
 sym_t intern (const char *text, size_t size);

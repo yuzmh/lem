@@ -27,7 +27,7 @@ generator (inst_t i)
     decl_t option = needrole (r_gen, x->pos);
     uint32_t number = gens.n++;
 
-    if (f->isextern || attrof (D (f->decl)->attrs, "post"))
+    if (f->isextern || attrof (D (f->decl)->attrs, name_post))
         fail (x->pos, "a generator is in LEM, and has no `post`");
 
     type_t t = typegen (of, number, f->name);
@@ -143,7 +143,7 @@ instof (decl_t d, type_t self, list_t args)
     node_t result = itemof (x->d, 0);
     bool issome = result && N (result)->kind == n_some;
 
-    if (issome && (!itemof (x->d, 1) || attrof (D (d)->attrs, "post")))
+    if (issome && (!itemof (x->d, 1) || attrof (D (d)->attrs, name_post)))
         fail (x->pos, "`impl` as a result needs a body, and no `post`");
 
     f->result = issome ? 0 : result ? resolve (result, &e) : ty_unit;
@@ -158,10 +158,10 @@ instof (decl_t d, type_t self, list_t args)
         text = print ("%s%s%s", text, *text ? ", " : "",
                       typetext (itemof (args, k)));
 
-    const char *own = attrtext (D (d)->attrs, "name");
+    const char *own = attrtext (D (d)->attrs, name_name);
 
-    f->isnamed = f->isextern || own || attrof (D (d)->attrs, "expose");
-    f->isweak = attrof (D (d)->attrs, "weak") != 0;
+    f->isnamed = f->isextern || own || attrof (D (d)->attrs, name_expose);
+    f->isweak = attrof (D (d)->attrs, name_weak) != 0;
 
     if (f->isnamed)
         f->name = own ? own : textof (D (d)->name);
@@ -197,13 +197,13 @@ instof (decl_t d, type_t self, list_t args)
 
         f->effects = ef_all;
 
-        if (attrof (D (d)->attrs, "pure"))
+        if (attrof (D (d)->attrs, name_pure))
             f->effects &= ~(ef_write | ef_other);
 
-        if (attrof (D (d)->attrs, "no_alloc"))
+        if (attrof (D (d)->attrs, name_no_alloc))
             f->effects &= ~ef_alloc;
 
-        if (attrof (D (d)->attrs, "no_panic"))
+        if (attrof (D (d)->attrs, name_no_panic))
             f->effects &= ~ef_panic;
     }
 
@@ -404,7 +404,7 @@ valueof (decl_t d)
 
     i->blob = blobof (x->c, i->type, &e);
 
-    node_t align = attrof (i->attrs, "align");
+    node_t align = attrof (i->attrs, name_align);
 
     if (align && attrnumber (align, 4096) > blobs.at[i->blob].align)
         blobs.at[i->blob].align = attrnumber (align, 4096);
@@ -453,17 +453,17 @@ checkimpl (decl_t d)
         fail (pos_ (D (d)->node), "`%s` has %u parameters in the trait `%s`",
               textof (D (d)->name), countof (N (want)->c), declpath (trait));
 
-    node_t cap = attrof (D (d)->attrs, "unsafe");
-    node_t given = attrof (N (want)->attrs, "unsafe");
+    node_t cap = attrof (D (d)->attrs, name_unsafe);
+    node_t given = attrof (N (want)->attrs, name_unsafe);
 
     /* Who only knows the trait has to know what is unsafe.  */
     if ((cap && featset (cap) & ~(given ? featset (given) : 0))
-        || attrof (D (d)->attrs, "target"))
+        || attrof (D (d)->attrs, name_target))
         fail (pos_ (D (d)->node),
               "`%s` is not unsafe like this in the trait `%s`",
               textof (D (d)->name), declpath (trait));
 
-    if (D (d)->nhead || D (d)->ismany || attrof (D (trait)->attrs, "open")
+    if (D (d)->nhead || D (d)->ismany || attrof (D (trait)->attrs, name_open)
         || (D (d)->kind == n_fn && countof (N (D (d)->node)->b)))
         return;
 
@@ -605,7 +605,7 @@ checkdecl (decl_t d)
         if (i->impl)
             checkimpl (d);
         else if (countof (N (i->node)->c)
-                 && N (itemof (N (i->node)->c, 0))->a == symof ("self"))
+                 && N (itemof (N (i->node)->c, 0))->a == name_self)
             fail (pos_ (itemof (N (i->node)->c, 0)),
                   "only functions in an `impl` or a trait have `self`");
 

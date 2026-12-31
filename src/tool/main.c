@@ -600,6 +600,9 @@ main (int argc, char **argv)
     cpu_set_t mine;
     trap_t t;
 
+    /* Options have names too.  */
+    namestart ();
+
     if (!trapped (&t))
         return 1;
 

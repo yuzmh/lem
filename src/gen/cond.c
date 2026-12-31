@@ -27,8 +27,7 @@ isplain (node_t n)
     case n_deref:
         return isplain (x->a);
     case n_method:
-        return !strcmp (textof (x->b), "len") && !countof (x->c)
-               && isplain (x->a);
+        return x->b == name_len && !countof (x->c) && isplain (x->a);
     case n_bin:
         return x->op != o_div && x->op != o_rem && x->op != o_shl
                && x->op != o_shr && x->op != o_either && x->op != o_both
@@ -98,10 +97,10 @@ back (struct outside o)
 
 /* Check or assume all conditions of the attribute NAME.  */
 void
-requireall (list_t attrs, const char *name)
+requireall (list_t attrs, sym_t name)
 {
     each (a, attrs)
-        if (!strcmp (textof (N (a)->a), name))
+        if (N (a)->a == name)
             each (x, N (a)->b)
                 require (x);
 }
@@ -114,7 +113,7 @@ refined (type_t t, uint32_t local, uint8_t mode, uint32_t pos)
     env_t e = envof (d, 0, T (t)->args);
     struct outside o = inside (e, mode, y_refine, pos);
 
-    bindname (symof ("self"), 0, local);
+    bindname (name_self, 0, local);
     require (N (D (d)->node)->d);
     back (o);
 }
@@ -123,7 +122,7 @@ refined (type_t t, uint32_t local, uint8_t mode, uint32_t pos)
 bool
 hasinv (type_t t)
 {
-    return T (t)->kind == t_struct && attrof (D (T (t)->decl)->attrs, "inv");
+    return T (t)->kind == t_struct && attrof (D (T (t)->decl)->attrs, name_inv);
 }
 
 /* Check or assume the invariant of the struct in PLACE.  */
@@ -141,8 +140,8 @@ invariant (uint32_t place, uint8_t mode, uint32_t pos)
     uint32_t l = keep (r, pos);
     struct outside o = inside (e, mode, y_inv, pos);
 
-    bindname (symof ("self"), 0, l);
-    requireall (D (d)->attrs, "inv");
+    bindname (name_self, 0, l);
+    requireall (D (d)->attrs, name_inv);
     back (o);
 }
 
@@ -153,10 +152,10 @@ mentions (node_t n, void *data)
 {
     const tree_t *x = N (n);
 
-    if (x->kind == n_field && iscalled (x->a, "self"))
+    if (x->kind == n_field && identof (x->a) == name_self)
         return x->b == *(sym_t *)data;
 
-    return x->kind == n_macro || iscalled (n, "self")
+    return x->kind == n_macro || identof (n) == name_self
            || anypart (n, mentions, data);
 }
 
@@ -178,7 +177,7 @@ guard (uint32_t place, bool isborrow, uint32_t pos)
             bool isread = false;
 
             each (a, D (d)->attrs)
-                if (!strcmp (textof (N (a)->a), "inv"))
+                if (N (a)->a == name_inv)
                     each (y, N (a)->b)
                         isread |= mentions (y, &name);
 

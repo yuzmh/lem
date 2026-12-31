@@ -118,8 +118,8 @@ findpath (node_t n, const env_t *e, sym_t *rest, node_t *owner)
     if (!d && !before->c)
     {
         /* Names in <>, Self and native types are for the caller.  */
-        bool isname = typeby (before->a) || !strcmp (textof (before->a), "Self")
-                      || !strcmp (textof (before->a), "atomic");
+        bool isname = typeby (before->a) || before->a == name_Self
+                      || before->a == name_atomic;
 
         each (g, e->names)
             isname |= N (g)->a == before->a;
@@ -155,14 +155,9 @@ pathof (node_t n, const env_t *e, sym_t *rest, node_t *owner)
 int
 treekind (node_t n)
 {
-    static const char *const names[] = { "Expr", "Type", "Item", "Items" };
+    sym_t name = n ? identof (n) : 0;
 
-    if (n && isident (n))
-        for (int i = 0; i < 4; i++)
-            if (!strcmp (textof (N (n)->a), names[i]))
-                return i + 1;
-
-    return 0;
+    return name >= name_Expr && name <= name_Items ? name - name_Expr + 1 : 0;
 }
 
 int
@@ -213,7 +208,7 @@ argument (node_t n, node_t g, const env_t *e)
 bool
 isgenbound (node_t b)
 {
-    return iscalled (b, "gen") && countof (N (b)->b) == 1;
+    return identof (b) == name_gen && countof (N (b)->b) == 1;
 }
 
 list_t
@@ -416,7 +411,7 @@ static type_t
 resolvepath (node_t n, const env_t *e)
 {
     const tree_t *x = N (n);
-    const char *text = textof (x->a);
+    sym_t text = x->a;
 
     if (!x->c)
     {
@@ -430,10 +425,10 @@ resolvepath (node_t n, const env_t *e)
         if (native)
             return native;
 
-        if (!strcmp (text, "Self") && e->self)
+        if (text == name_Self && e->self)
             return e->self;
 
-        if (!strcmp (text, "atomic"))
+        if (text == name_atomic)
         {
             if (countof (x->b) != 1)
                 fail (x->pos, "`atomic` needs a type in <>");
@@ -441,11 +436,10 @@ resolvepath (node_t n, const env_t *e)
             return typeatomic (resolve (itemof (x->b, 0), e), x->pos);
         }
 
-        if (!strcmp (text, "gen") && countof (x->b) == 1
-            && !lookup (e->mod, x->a))
+        if (text == name_gen && countof (x->b) == 1 && !lookup (e->mod, x->a))
             return typegen (resolve (itemof (x->b, 0), e), 0, NULL);
 
-        if (!strcmp (text, "range"))
+        if (text == name_range)
         {
             if (countof (x->b) != 1)
                 fail (x->pos, "`range` needs a type of integers in <>");
@@ -472,24 +466,25 @@ resolvepath (node_t n, const env_t *e)
         decl_t own = memberin (of, rest);
 
         if (!own || D (own)->kind != n_type)
-            fail (x->pos, "`%s` has no type `%s`", typetext (of), text);
+            fail (x->pos, "`%s` has no type `%s`", typetext (of),
+                  textof (text));
 
         return membertype (meantby (own, of, e, x->pos), of);
     }
 
     if (!d)
-        fail (x->pos, "there is no type `%s`", text);
+        fail (x->pos, "there is no type `%s`", textof (text));
 
     declinfo_t *i = D (d);
 
     if (i->kind != n_struct && i->kind != n_enum && i->kind != n_type)
-        fail (x->pos, "`%s` is not a type", text);
+        fail (x->pos, "`%s` is not a type", textof (text));
 
     uint32_t count = countof (i->generics), args[count + 1];
 
     if (countof (x->b) != count)
-        fail (x->pos, "`%s` needs %u arguments in <>, and not %u", text, count,
-              countof (x->b));
+        fail (x->pos, "`%s` needs %u arguments in <>, and not %u",
+              textof (text), count, countof (x->b));
 
     for (uint32_t k = 0; k < count; k++)
         args[k] = argument (itemof (x->b, k), itemof (i->generics, k), e);
@@ -672,7 +667,7 @@ numbersof (type_t t)
             if (numbers[k] == next)
                 fail (v->pos, "two variants have the number %u", next);
 
-        node_t repr = attrof (D (d)->attrs, "repr");
+        node_t repr = attrof (D (d)->attrs, name_repr);
 
         if (repr && (wide_t)next > typemax (tagof (t)))
             fail (v->pos, "the number %u does not fit into a `%s`", next,

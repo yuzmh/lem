@@ -93,10 +93,9 @@ start (const char *path, uint32_t i, uint64_t n, int file)
 static bool
 ispanic (decl_t d)
 {
-    node_t a = attrof (D (d)->attrs, "test");
+    node_t a = attrof (D (d)->attrs, name_test);
 
-    return countof (N (a)->b)
-           && !strcmp (textof (N (itemof (N (a)->b, 0))->a), "panic");
+    return countof (N (a)->b) && N (itemof (N (a)->b, 0))->a == name_panic;
 }
 
 /* Print what the test T has printed.  */

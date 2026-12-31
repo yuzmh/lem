@@ -14,6 +14,10 @@ const char *const featnames[numfeatures] = {
 #undef x
 };
 
+#define x(name) name_##name,
+static const uint16_t features[] = { featurelist (x) };
+#undef x
+
 uint32_t
 featset (node_t a)
 {
@@ -21,12 +25,11 @@ featset (node_t a)
 
     each (x, N (a)->b)
     {
-        const char *name
-            = N (x)->kind == n_name && !N (x)->c ? textof (N (x)->a) : "";
-        uint32_t one = !strcmp (name, "unsafe") ? f_unsafe : 0;
+        sym_t name = identof (x);
+        uint32_t one = name == name_unsafe ? f_unsafe : 0;
 
         for (int i = 0; i < numfeatures; i++)
-            if (!strcmp (featnames[i], name))
+            if (features[i] == name)
                 one = bit (i);
 
         if (!one)
@@ -50,9 +53,9 @@ scoped (feats_t f, list_t attrs)
 {
     each (a, attrs)
     {
-        const char *name = textof (N (a)->a);
+        sym_t name = N (a)->a;
 
-        if (!strcmp (name, "enable"))
+        if (name == name_enable)
         {
             uint32_t set = featset (a);
 
@@ -65,13 +68,13 @@ scoped (feats_t f, list_t attrs)
 
             f.on |= set;
         }
-        else if (!strcmp (name, "disable"))
+        else if (name == name_disable)
             f.on &= ~featset (a);
-        else if (!strcmp (name, "allow"))
+        else if (name == name_allow)
             f.unused = u_allow;
-        else if (!strcmp (name, "deny"))
+        else if (name == name_deny)
             f.unused = u_deny;
-        else if (!strcmp (name, "forbid"))
+        else if (name == name_forbid)
         {
             uint32_t set = featset (a);
 
@@ -96,10 +99,10 @@ needs (feats_t f, uint32_t want, uint32_t pos)
 /* Attributes.  */
 
 node_t
-attrof (list_t attrs, const char *name)
+attrof (list_t attrs, sym_t name)
 {
     each (a, attrs)
-        if (!strcmp (textof (N (a)->a), name))
+        if (N (a)->a == name)
             return a;
 
     return 0;
@@ -108,7 +111,7 @@ attrof (list_t attrs, const char *name)
 uint8_t
 inliningof (list_t attrs)
 {
-    node_t a = attrof (attrs, "inline");
+    node_t a = attrof (attrs, name_inline);
 
     if (!a)
         return in_any;
@@ -116,13 +119,13 @@ inliningof (list_t attrs)
     if (!countof (N (a)->b))
         return in_hint;
 
-    const tree_t *x = N (itemof (N (a)->b, 0));
-    const char *how = x->kind == n_name && !x->c ? textof (x->a) : "";
+    node_t x = itemof (N (a)->b, 0);
+    sym_t how = identof (x);
 
-    if (strcmp (how, "always") && strcmp (how, "never"))
-        fail (x->pos, "write `always` or `never`");
+    if (how != name_always && how != name_never)
+        fail (N (x)->pos, "write `always` or `never`");
 
-    return *how == 'a' ? in_always : in_never;
+    return how == name_always ? in_always : in_never;
 }
 
 /* Where an attribute can stand.  */
@@ -146,72 +149,60 @@ enum
 
 static const struct
 {
-    const char *name;
     uint16_t where;
     uint8_t least, most; /* How many arguments it has.  */
 } known[] = {
-    { "align", w_struct | w_static, 1, 1 },
-    { "alloc", w_other, 0, 0 },
-    { "allow", w_scope, 1, 9 },
-    { "bare", w_enum, 0, 0 },
-    { "bench", w_fn, 0, 0 },
-    { "cold", w_fn, 0, 0 },
-    { "copy", w_other, 0, 0 },
-    { "deny", w_scope, 1, 9 },
-    { "deprecated", w_item, 0, 1 },
-    { "derive", w_type, 1, 99 },
-    { "disable", w_scope, 1, 99 },
-    { "drop", w_other, 0, 0 },
-    { "dyn", w_struct, 0, 0 },
-    { "enable", w_scope, 1, 99 },
-    { "expose", w_fn | w_static, 0, 0 },
-    { "forbid", w_scope, 1, 99 },
-    { "gen", w_enum, 0, 0 },
-    { "global", w_static, 0, 0 },
-    { "hot", w_fn, 0, 0 },
-    { "inline", w_fn, 0, 1 },
-    { "inv", w_struct, 1, 99 },
-    { "likely", w_if, 0, 0 },
-    { "must_use", w_fn | w_type, 0, 0 },
-    { "name", w_fn | w_static, 1, 1 },
-    { "no_alloc", w_fn, 0, 0 },
-    { "no_panic", w_fn, 0, 0 },
-    { "op", w_other, 1, 1 },
-    { "open", w_other, 0, 0 },
-    { "packed", w_struct, 0, 0 },
-    { "panic", w_fn, 0, 0 },
-    { "post", w_fn, 1, 99 },
-    { "pre", w_fn, 1, 99 },
-    { "pure", w_fn, 0, 0 },
-    { "rem", w_fn, 0, 0 },
-    { "repr", w_type, 1, 1 },
-    { "section", w_fn | w_static, 1, 1 },
-    { "target", w_fn, 1, 99 },
-    { "test", w_fn, 0, 1 },
-    { "try", w_enum, 0, 0 },
-    { "tuple", w_fn, 0, 0 },
-    { "unlikely", w_if, 0, 0 },
-    { "unroll", w_loop, 1, 1 },
-    { "unsafe", w_fn | w_code, 1, 3 },
-    { "vectorize", w_loop, 0, 1 },
-    { "weak", w_fn | w_static, 0, 0 },
+    [name_align] = { w_struct | w_static, 1, 1 },
+    [name_alloc] = { w_other, 0, 0 },
+    [name_allow] = { w_scope, 1, 9 },
+    [name_bare] = { w_enum, 0, 0 },
+    [name_bench] = { w_fn, 0, 0 },
+    [name_cold] = { w_fn, 0, 0 },
+    [name_copy] = { w_other, 0, 0 },
+    [name_deny] = { w_scope, 1, 9 },
+    [name_deprecated] = { w_item, 0, 1 },
+    [name_derive] = { w_type, 1, 99 },
+    [name_disable] = { w_scope, 1, 99 },
+    [name_drop] = { w_other, 0, 0 },
+    [name_dyn] = { w_struct, 0, 0 },
+    [name_enable] = { w_scope, 1, 99 },
+    [name_expose] = { w_fn | w_static, 0, 0 },
+    [name_forbid] = { w_scope, 1, 99 },
+    [name_gen] = { w_enum, 0, 0 },
+    [name_global] = { w_static, 0, 0 },
+    [name_hot] = { w_fn, 0, 0 },
+    [name_inline] = { w_fn, 0, 1 },
+    [name_inv] = { w_struct, 1, 99 },
+    [name_likely] = { w_if, 0, 0 },
+    [name_must_use] = { w_fn | w_type, 0, 0 },
+    [name_name] = { w_fn | w_static, 1, 1 },
+    [name_no_alloc] = { w_fn, 0, 0 },
+    [name_no_panic] = { w_fn, 0, 0 },
+    [name_op] = { w_other, 1, 1 },
+    [name_open] = { w_other, 0, 0 },
+    [name_packed] = { w_struct, 0, 0 },
+    [name_panic] = { w_fn, 0, 0 },
+    [name_post] = { w_fn, 1, 99 },
+    [name_pre] = { w_fn, 1, 99 },
+    [name_pure] = { w_fn, 0, 0 },
+    [name_rem] = { w_fn, 0, 0 },
+    [name_repr] = { w_type, 1, 1 },
+    [name_section] = { w_fn | w_static, 1, 1 },
+    [name_target] = { w_fn, 1, 99 },
+    [name_test] = { w_fn, 0, 1 },
+    [name_try] = { w_enum, 0, 0 },
+    [name_tuple] = { w_fn, 0, 0 },
+    [name_unlikely] = { w_if, 0, 0 },
+    [name_unroll] = { w_loop, 1, 1 },
+    [name_unsafe] = { w_fn | w_code, 1, 3 },
+    [name_vectorize] = { w_loop, 0, 1 },
+    [name_weak] = { w_fn | w_static, 0, 0 },
 };
-
-/* Return the number of the attribute NAME in `known`, or -1.  */
-static int
-findattr (const char *name)
-{
-    for (size_t i = 0; i < sizeof known / sizeof *known; i++)
-        if (!strcmp (known[i].name, name))
-            return i;
-
-    return -1;
-}
 
 bool
 isattr (sym_t name)
 {
-    return findattr (textof (name)) >= 0;
+    return name < sizeof known / sizeof *known && known[name].where;
 }
 
 /* Return where the tree N has its attributes.  */
@@ -261,56 +252,54 @@ checkattrs (list_t attrs, node_t n)
     each (a, attrs)
     {
         const tree_t *x = N (a);
-        const char *name = textof (x->a);
-        int i = findattr (name);
+        sym_t name = x->a;
 
-        if (i < 0)
-            fail (x->pos, "there is no attribute `%s`", name);
+        if (!isattr (name))
+            fail (x->pos, "there is no attribute `%s`", textof (name));
 
-        if (!(known[i].where & where))
-            fail (x->pos, "`%s` has no meaning here", name);
+        if (!(known[name].where & where))
+            fail (x->pos, "`%s` has no meaning here", textof (name));
 
-        if (countof (x->b) < known[i].least || countof (x->b) > known[i].most)
+        if (countof (x->b) < known[name].least
+            || countof (x->b) > known[name].most)
             fail (x->pos,
-                  known[i].most ? "`%s` needs other arguments"
-                                : "`%s` has no arguments",
-                  name);
+                  known[name].most ? "`%s` needs other arguments"
+                                   : "`%s` has no arguments",
+                  textof (name));
 
         /* Only the first of these would count.  */
-        if (known[i].most <= 3 || !strcmp (name, "target"))
+        if (known[name].most <= 3 || name == name_target)
             each (y, attrs)
                 if (y != a && i_y < i_a && N (y)->a == x->a)
-                    fail (x->pos, "there already is a `%s`", name);
+                    fail (x->pos, "there already is a `%s`", textof (name));
 
         /* These are texts.  */
-        if (!strcmp (name, "name") || !strcmp (name, "section")
-            || !strcmp (name, "deprecated"))
+        if (name == name_name || name == name_section
+            || name == name_deprecated)
             each (y, x->b)
                 if (N (y)->kind != n_text)
                     fail (N (y)->pos, "a text is expected");
 
-        if (!strcmp (name, "op") && N (itemof (x->b, 0))->kind != n_name)
+        if (name == name_op && N (itemof (x->b, 0))->kind != n_name)
             fail (x->pos, "write the name of an operator, such as `add`");
 
-        if (!strcmp (name, "inline"))
+        if (name == name_inline)
             inliningof (attrs);
 
-        if (!strcmp (name, "unsafe") && featset (a) & ~f_unsafe)
+        if (name == name_unsafe && featset (a) & ~f_unsafe)
             fail (x->pos, "this is no unsafe capability");
 
         /* An enum also has numbers, which `tagof` checks.  */
         node_t first = itemof (x->b, 0);
 
-        if (!strcmp (name, "repr") && where == w_struct
-            && (N (first)->kind != n_name
-                || strcmp (textof (N (first)->a), "c")))
+        if (name == name_repr && where == w_struct
+            && (N (first)->kind != n_name || N (first)->a != name_c))
             fail (N (first)->pos, "a struct has `repr(c)`; its address is "
                                   "for `align`");
 
-        if (!strcmp (name, "allow") || !strcmp (name, "deny"))
+        if (name == name_allow || name == name_deny)
             each (y, x->b)
-                if (N (y)->kind != n_name
-                    || strcmp (textof (N (y)->a), "unused"))
+                if (N (y)->kind != n_name || N (y)->a != name_unused)
                     fail (N (y)->pos,
                           "the only warning with a name is `unused`");
     }
@@ -324,7 +313,7 @@ attrarg (node_t a, uint32_t i)
 }
 
 const char *
-attrtext (list_t attrs, const char *name)
+attrtext (list_t attrs, sym_t name)
 {
     return attrarg (attrof (attrs, name), 0);
 }
@@ -350,7 +339,7 @@ void
 mention (decl_t d, uint32_t pos)
 {
     static map_t seen;
-    node_t old = d ? attrof (D (d)->attrs, "deprecated") : 0;
+    node_t old = d ? attrof (D (d)->attrs, name_deprecated) : 0;
 
     if (!d)
         return;
@@ -360,7 +349,7 @@ mention (decl_t d, uint32_t pos)
     if (!old || *mapat (&seen, pos + 1))
         return;
 
-    const char *text = attrtext (D (d)->attrs, "deprecated");
+    const char *text = attrtext (D (d)->attrs, name_deprecated);
 
     *mapat (&seen, pos + 1) = 1;
     warn (pos, "`%s` is deprecated%s%s", declpath (d), text ? ": " : "",

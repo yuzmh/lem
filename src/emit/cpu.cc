@@ -141,7 +141,7 @@ assembly (emitter_t &e, const stmt_t *s)
     {
         const Triple &to = e.m.getTargetTriple ();
 
-        if (strcmp (textof (name), "any"))
+        if (name != name_any)
             return "{" + std::string (textof (name)) + "}";
 
         return !t->isFloatingPointTy ()         ? "r"
@@ -176,7 +176,7 @@ assembly (emitter_t &e, const stmt_t *s)
 
     each (c, x->clobbers)
     {
-        isfar |= !strcmp (textof (c), "memory");
+        isfar |= c == name_memory;
         add ("~{" + std::string (textof (c)) + "}");
     }
 

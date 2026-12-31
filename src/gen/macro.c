@@ -85,7 +85,8 @@ jointrees (val_t a, val_t b, uint32_t pos)
 val_t
 maketree (sym_t name, list_t args, uint32_t pos)
 {
-    static const char *const names[] = { "ident", "text", "number", "error" };
+    static const uint16_t names[]
+        = { name_ident, name_text, name_number, name_error };
 
     uint32_t count = countof (args);
 
@@ -95,7 +96,7 @@ maketree (sym_t name, list_t args, uint32_t pos)
     for (int i = 0; i < 4; i++)
     {
         /* A name can have a number at its end, and a text another one.  */
-        if (strcmp (textof (name), names[i]) || count > (i <= tr_text ? 2 : 1))
+        if (name != names[i] || count > (i <= tr_text ? 2 : 1))
             continue;
 
         type_t want = i == tr_number ? ty_usize : typeref (ty_str, false);
@@ -128,20 +129,22 @@ asktree (uint32_t at, sym_t name, list_t args, uint32_t pos)
 {
     static const struct
     {
-        const char *name;
+        uint16_t name;
         uint8_t op, args;
         type_t type;
     } all[] = {
-        { "name", tr_name, 0, 0 },          { "isenum", tr_isenum, 0, ty_bool },
-        { "count", tr_count, 0, ty_usize }, { "field", tr_field, 1, ty_tree },
-        { "type", tr_type, 0, ty_tree },    { "istext", tr_istext, 0, ty_bool },
-        { "text", tr_said, 0, 0 },
+        { name_name, tr_name, 0, 0 },
+        { name_isenum, tr_isenum, 0, ty_bool },
+        { name_count, tr_count, 0, ty_usize },
+        { name_field, tr_field, 1, ty_tree },
+        { name_type, tr_type, 0, ty_tree },
+        { name_istext, tr_istext, 0, ty_bool },
+        { name_text, tr_said, 0, 0 },
     };
 
     for (size_t i = 0; i < sizeof all / sizeof *all; i++)
     {
-        if (strcmp (all[i].name, textof (name))
-            || all[i].args != countof (args))
+        if (all[i].name != name || all[i].args != countof (args))
             continue;
 
         opnd_t o = loadfrom (at, pos).o;
@@ -265,12 +268,11 @@ macro (node_t n, type_t want)
     static uint32_t depth;
     const tree_t *x = N (n);
     const tree_t *path = N (x->a);
-    const char *name = path->kind != n_name || path->c ? "" : textof (path->a);
+    sym_t name = identof (x->a);
 
     needs (g->env.feats, bit (i_macro), x->pos);
 
-    if (!strcmp (name, "assert")
-        && (countof (x->b) == 1 || countof (x->b) == 2))
+    if (name == name_assert && (countof (x->b) == 1 || countof (x->b) == 2))
     {
         val_t v = exprto (itemof (x->b, 0), ty_bool);
 
@@ -279,7 +281,7 @@ macro (node_t n, type_t want)
         return (val_t){ 0, ty_unit };
     }
 
-    if (!strcmp (name, "panic") && countof (x->b) <= 1)
+    if (name == name_panic && countof (x->b) <= 1)
     {
         ensurethat (number (ty_bool, 0), y_panic, saying (x->b, 0), x->pos);
         stop (e_stop);
@@ -287,7 +289,7 @@ macro (node_t n, type_t want)
         return (val_t){ 0, ty_never };
     }
 
-    if (!strcmp (name, "asm"))
+    if (name == name_asm)
         return assembly (x->b, x->pos);
 
     decl_t d = macroof (x->a, g->env.mod);

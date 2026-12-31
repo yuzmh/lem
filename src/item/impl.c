@@ -23,14 +23,14 @@ enum
 
 /* Return the key for the name NAME of core, or 0.  */
 static uint32_t
-manyof (const char *name)
+manyof (sym_t name)
 {
-    return !strcmp (name, "copy")     ? many_copy
-           : !strcmp (name, "scalar") ? many_scalar
-           : !strcmp (name, "int")    ? many_int
-           : !strcmp (name, "float")  ? many_float
-           : !strcmp (name, "list")   ? many_list
-                                      : 0;
+    return name == name_copy     ? many_copy
+           : name == name_scalar ? many_scalar
+           : name == name_int    ? many_int
+           : name == name_float  ? many_float
+           : name == name_list   ? many_list
+                                 : 0;
 }
 
 /* Return the value of the first of the keys of T that MAP has with OTHER.
@@ -164,7 +164,7 @@ headnames (node_t n, decl_t d, uint32_t *many)
     if (x->kind == n_repeat)
     {
         names[count++] = newname (x->b, 0);
-        N (names[1])->c = addnode (n_name, 0, x->pos, symof ("usize"), 0, 0, 0);
+        N (names[1])->c = addnode (n_name, 0, x->pos, name_usize, 0, 0, 0);
     }
 
     return listof (names, count);
@@ -189,7 +189,7 @@ addimpl (decl_t mod, node_t n)
 
         /* These words mean many types, unless something has the name.  */
         if (!native && isident (head) && (!d || D (d)->kind == n_mod)
-            && (many = manyof (textof (N (head)->a))))
+            && (many = manyof (N (head)->a)))
             d = rest = 0;
     }
 
@@ -460,7 +460,7 @@ bool
 hasself (node_t n, void *data)
 {
     return n
-           && ((N (n)->kind == n_name && !strcmp (textof (N (n)->a), "Self"))
+           && ((N (n)->kind == n_name && N (n)->a == name_Self)
                || anypart (n, hasself, data));
 }
 
@@ -470,7 +470,7 @@ isselfref (node_t n)
 {
     const tree_t *x = N (n);
 
-    return x->kind == n_ref && !x->op && iscalled (x->a, "Self");
+    return x->kind == n_ref && !x->op && identof (x->a) == name_Self;
 }
 
 /* Return whether all functions of TRAIT take `&self`, and other values only as
@@ -485,8 +485,7 @@ onlyreads (decl_t trait)
         if (N (f)->kind != n_fn)
             return false;
 
-        if (!countof (params)
-            || strcmp (textof (N (itemof (params, 0))->a), "self")
+        if (!countof (params) || N (itemof (params, 0))->a != name_self
             || N (N (itemof (params, 0))->b)->kind != n_ref
             || N (N (itemof (params, 0))->b)->op
             || hasself (itemof (N (f)->d, 0), NULL))

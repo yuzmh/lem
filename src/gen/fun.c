@@ -247,7 +247,7 @@ guarded (inst_t i)
 {
     static map_t known;
 
-    if (!attrof (D (F (i)->decl)->attrs, "pre"))
+    if (!attrof (D (F (i)->decl)->attrs, name_pre))
         return i;
 
     uint32_t *at = mapat (&known, i);

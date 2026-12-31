@@ -188,8 +188,8 @@ static Constant *
 staticof (emitter_t &e, decl_t d)
 {
     list_t attrs = decls.at[d].attrs;
-    const char *own = attrtext (attrs, "name");
-    bool isnamed = own || attrof (attrs, "expose");
+    const char *own = attrtext (attrs, name_name);
+    bool isnamed = own || attrof (attrs, name_expose);
     const char *name = own       ? own
                        : isnamed ? textof (decls.at[d].name)
                                  : mangled ('s', declpath (d));
@@ -231,10 +231,10 @@ staticof (emitter_t &e, decl_t d)
     if (isnamed)
         g->setVisibility (GlobalValue::DefaultVisibility);
 
-    if (isnamed || attrof (attrs, "weak"))
+    if (isnamed || attrof (attrs, name_weak))
         g->setLinkage (GlobalValue::WeakAnyLinkage);
 
-    if (const char *section = attrtext (attrs, "section"))
+    if (const char *section = attrtext (attrs, name_section))
         g->setSection (section);
 
     g->setAlignment (Align (std::max (x->align, 1u)));

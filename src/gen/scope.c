@@ -134,8 +134,7 @@ findname (node_t n)
     if (x->mark && g->mode)
         for (uint32_t i = g->vars.n; i-- > g->hidden;)
             if (!g->vars.at[i].mark && g->vars.at[i].name == x->a
-                && (!strcmp (textof (x->a), "self")
-                    || !strcmp (textof (x->a), "result")))
+                && (x->a == name_self || x->a == name_result))
                 return g->vars.at[i].local;
 
     return outername (n);

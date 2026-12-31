@@ -36,8 +36,8 @@ issmall (inst_t i)
         return false;
 
     if (f->inlining == in_never
-        || (attrof (D (f->decl)->attrs, "cold") && !isalways)
-        || attrof (D (f->decl)->attrs, "target"))
+        || (attrof (D (f->decl)->attrs, name_cold) && !isalways)
+        || attrof (D (f->decl)->attrs, name_target))
         return false;
 
     each (t, f->params)

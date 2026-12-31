@@ -53,8 +53,8 @@ sym_t readname (const char *what);
 /* Pass what follows `$` and return a tree that stands for it.  */
 node_t splice (void);
 
-/* Return whether the token is a name with this TEXT.  */
-bool isword (const char *text);
+/* Return whether the token is this NAME.  */
+bool isword (sym_t name);
 
 /* Go one level deeper.  */
 void deeper (void);

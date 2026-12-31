@@ -27,11 +27,11 @@ keyhead (lemkey_t *k, inst_t i)
     if (f->decl)
     {
         list_t attrs = D (f->decl)->attrs;
-        const char *section = attrtext (attrs, "section");
-        node_t own = attrof (attrs, "target");
+        const char *section = attrtext (attrs, name_section);
+        node_t own = attrof (attrs, name_target);
 
-        keynum (k, (attrof (attrs, "cold") != 0)
-                       | (attrof (attrs, "hot") != 0) << 1 | f->isnamed << 2
+        keynum (k, (attrof (attrs, name_cold) != 0)
+                       | (attrof (attrs, name_hot) != 0) << 1 | f->isnamed << 2
                        | f->isweak << 3);
         keytext (k, section ? section : "");
 
@@ -193,7 +193,7 @@ keyopnd (mir_t *m, opnd_t *o, void *data)
 
             each (a, attrs)
             {
-                const char *text = attrtext (attrs, textof (N (a)->a));
+                const char *text = attrtext (attrs, N (a)->a);
 
                 keysym (x->k, N (a)->a);
 

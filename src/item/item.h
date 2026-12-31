@@ -285,7 +285,7 @@ void checkattrs (list_t attrs, node_t n);
 /* Return the text or the name that is argument I of the attribute A, or NULL.
    ATTRTEXT is for the first one of the attribute NAME.  */
 const char *attrarg (node_t a, uint32_t i);
-const char *attrtext (list_t attrs, const char *name);
+const char *attrtext (list_t attrs, sym_t name);
 
 /* Return the number that the attribute A has, a power of two up to MOST, or 0
    if it has none.  */
@@ -301,7 +301,7 @@ void unused (feats_t f, uint32_t pos, const char *what, const char *name);
 void tellmacro (decl_t d);
 
 /* Return the attribute NAME of a list, or 0.  */
-node_t attrof (list_t attrs, const char *name);
+node_t attrof (list_t attrs, sym_t name);
 
 /* Return what `inline` in ATTRS says.  */
 uint8_t inliningof (list_t attrs);

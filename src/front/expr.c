@@ -49,7 +49,7 @@ readvalues (uint8_t end, const char *want)
             if (isasm && p.now.kind == k_in)
             {
                 p.now.kind = k_name;
-                p.now.value = symof ("in");
+                p.now.value = name_in;
             }
 
             p.isasm = false;
@@ -232,7 +232,8 @@ istype (void)
         is = p.next.kind == k_const || p.next.kind == k_mut;
     else if (p.now.kind == k_fn)
         is = true;
-    else if (isword ("dyn") && (p.next.kind == k_name || p.next.kind == k_fn))
+    else if (isword (name_dyn)
+             && (p.next.kind == k_name || p.next.kind == k_fn))
         is = true;
     else if (p.now.kind == k_left || p.now.kind == k_open)
     {
@@ -657,7 +658,7 @@ primary (void)
     {
         nexttoken ();
 
-        bool iseach = isword ("each") && p.next.kind != k_semi
+        bool iseach = isword (name_each) && p.next.kind != k_semi
                       && p.next.kind != k_dot && p.next.kind != k_open;
 
         if (iseach)
@@ -680,7 +681,7 @@ primary (void)
     case k_dollar:
     case k_name:
     {
-        if (isword ("quote") && p.next.kind == k_begin)
+        if (isword (name_quote) && p.next.kind == k_begin)
         {
             nexttoken ();
             return addnode (n_quote, 0, pos, readquote (), 0, 0, 0);
@@ -693,19 +694,17 @@ primary (void)
             nexttoken ();
             nexttoken ();
 
-            bool wasasm = p.isasm, isname = N (n)->kind == n_name;
-            const char *name = isname && !N (n)->c && !isspliced (N (n)->a)
-                                   ? textof (N (n)->a)
-                                   : "";
+            bool wasasm = p.isasm;
+            sym_t name = identof (n);
 
-            p.isasm = !strcmp (name, "asm");
+            p.isasm = name == name_asm;
 
             list_t args = p.isasm ? readvalues (k_close, "`)`") : readtrees ();
 
             p.isasm = wasasm;
 
             /* The same as #[when(...)], as a value.  */
-            if (!strcmp (name, "when"))
+            if (name == name_when)
             {
                 if (countof (args) != 1)
                     fail (pos, "write `when!(condition)`");
@@ -805,7 +804,7 @@ postfix (node_t n)
             if (p.now.kind == k_type)
             {
                 p.now.kind = k_name;
-                p.now.value = symof ("type");
+                p.now.value = name_type;
             }
 
             sym_t s = readname ("the name of a field");

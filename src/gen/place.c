@@ -117,11 +117,13 @@ changeable (uint32_t place, uint32_t pos)
                   typetext (self),
                   isderef ? "a change of `*x`" : "a change of `a[i]`");
 
-        const char *const bad[] = { "pre", "post", "unsafe", "target" };
+        static const uint16_t bad[]
+            = { name_pre, name_post, name_unsafe, name_target };
 
         for (int i = 0; i < 4; i++)
             if (attrof (D (d)->attrs, bad[i]))
-                fail (pos, "`%s` cannot have `%s`", declpath (d), bad[i]);
+                fail (pos, "`%s` cannot have `%s`", declpath (d),
+                      textof (bad[i]));
 
         needspublic (d, pos);
 
@@ -370,9 +372,7 @@ fieldof (uint32_t place, sym_t name, uint32_t pos)
     }
     else if (x->kind == t_range)
     {
-        i = !strcmp (textof (name), "start") ? 0
-            : !strcmp (textof (name), "end") ? 1
-                                             : -1;
+        i = name == name_start ? 0 : name == name_end ? 1 : -1;
 
         if (i >= 0)
             return stepto (place, p_field, i, x->of);
@@ -396,11 +396,11 @@ needspublic (decl_t d, uint32_t pos)
 void
 needsunsafe (decl_t d, const char *doing, uint32_t pos)
 {
-    node_t cap = attrof (D (d)->attrs, "unsafe");
+    node_t cap = attrof (D (d)->attrs, name_unsafe);
     uint32_t caps
         = (cap ? featset (cap) : 0) | (D (d)->isextern ? bit (i_ffi) : 0);
-    node_t uses = attrof (D (d)->attrs, "target");
-    node_t has = attrof (D (F (g->inst)->decl)->attrs, "target");
+    node_t uses = attrof (D (d)->attrs, name_target);
+    node_t has = attrof (D (F (g->inst)->decl)->attrs, name_target);
     const char *x, *y;
 
     /* The processor that runs this may not know its instructions, unless this

@@ -129,11 +129,11 @@ splice (void)
     return addnode (n_splice, 0, pos, readsplice (), 0, 0, 0);
 }
 
-/* Return whether the token is a name with this TEXT.  */
+/* Return whether the token is this NAME.  */
 bool
-isword (const char *text)
+isword (sym_t name)
 {
-    return p.now.kind == k_name && !strcmp (textof (p.now.value), text);
+    return p.now.kind == k_name && p.now.value == name;
 }
 
 /* Pass a `>`, which may be the first half of `>>`.  */
@@ -313,7 +313,7 @@ readattrs (bool isinner)
 
             list_t args = accept (k_open) ? readvalues (k_close, "`)`") : 0;
 
-            if (!strcmp (textof (s), "when"))
+            if (s == name_when)
             {
                 if (countof (args) != 1)
                     fail (pos, "write `when(condition)`");
@@ -443,13 +443,13 @@ selfparam (void)
     else if (isref && p.next.kind == k_name)
         nexttoken ();
     else if (p.now.kind == k_mut && p.next.kind == k_name
-             && !strcmp (textof (p.next.value), "self"))
+             && p.next.value == name_self)
     {
         nexttoken ();
         ismut = true;
     }
 
-    if (!isword ("self"))
+    if (!isword (name_self))
     {
         if (isref)
             missing ("`self`");
@@ -463,7 +463,7 @@ selfparam (void)
     if (!isref && accept (k_colon))
         t = readtype ();
     else
-        t = addnode (n_name, 0, pos, symof ("Self"), 0, 0, 0);
+        t = addnode (n_name, 0, pos, name_Self, 0, 0, 0);
 
     if (isref)
         t = addnode (n_ref, ismut, pos, t, 0, 0, 0);
@@ -670,7 +670,7 @@ import (node_t before, bool ispub, list_t attrs)
     sym_t name = readname ("a name");
 
     /* In braces, `self` is the module before them.  */
-    if (before && name == symof ("self"))
+    if (before && name == name_self)
     {
         n = before;
         name = N (n)->a;
@@ -926,7 +926,7 @@ itemwith (list_t attrs, uint8_t only)
     }
 
     case k_extern:
-        if (p.now.kind == k_text && strcmp (textof (p.now.value), "C"))
+        if (p.now.kind == k_text && p.now.value != name_C)
             fail (p.now.pos, "the only other language is \"C\"");
 
         expect (k_text, "`\"C\"`");

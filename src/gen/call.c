@@ -209,13 +209,13 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
 {
     decl_t d = F (i)->decl;
     list_t attrs = D (d)->attrs;
-    bool haspre = attrof (attrs, "pre"), haspost = attrof (attrs, "post");
+    bool haspre = attrof (attrs, name_pre), haspost = attrof (attrs, name_post);
     uint32_t locals[count + 1];
 
     needsunsafe (d, "calling", pos);
     g->called = d;
 
-    if (g->mode && !N (D (d)->node)->isconst && !attrof (attrs, "pure"))
+    if (g->mode && !N (D (d)->node)->isconst && !attrof (attrs, name_pure))
         fail (pos, "a condition only calls functions that are `const` or "
                    "`#[pure]`");
 
@@ -236,7 +236,7 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
         struct outside o = inside (e, 1, y_pre, pos);
 
         bindparams (d, locals);
-        requireall (attrs, "pre");
+        requireall (attrs, name_pre);
         back (o);
     }
 
@@ -255,11 +255,11 @@ callinst (inst_t i, val_t *v, uint32_t count, uint32_t pos)
             else
                 isknown = false;
 
-        bindname (symof ("result"), 0, l);
+        bindname (name_result, 0, l);
 
         /* What needs a value that the call took is not known.  */
         if (isknown)
-            requireall (attrs, "post");
+            requireall (attrs, name_post);
 
         back (o);
     }
@@ -527,7 +527,7 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
         type_t t = resolve (N (itemof (x->c, 0))->b, &e);
 
         /* Its conditions read the arguments when it is borrowed already.  */
-        if (attrof (D (d)->attrs, "pre"))
+        if (attrof (D (d)->attrs, name_pre))
             for (uint32_t i = first; i < count; i++)
                 v[i] = hold (v[i], pos);
 
@@ -573,7 +573,7 @@ variantof (node_t n, type_t t)
     {
         decl_t d = pathof (n, &g->env, &rest, NULL);
 
-        if (iscalled (x->c, "Self"))
+        if (identof (x->c) == name_Self)
             d = T (baseof (g->env.self))->decl;
 
         if (d != T (t)->decl)
@@ -604,7 +604,7 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
     if (x->kind != n_name)
         fail (pos, "this is not a struct");
 
-    if (iscalled (path, "Self") && g->env.self)
+    if (identof (path) == name_Self && g->env.self)
     {
         /* Self has the arguments of the type.  */
         type_t t = baseof (g->env.self);
@@ -652,12 +652,12 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
         const tree_t *before = N (owner);
         bool isname = before->kind == n_name;
 
-        if (!d && iscall && iscalled (owner, "atomic"))
+        if (!d && iscall && identof (owner) == name_atomic)
         {
-            if (!strcmp (textof (rest), "fence"))
+            if (rest == name_fence)
                 return fence (list, pos);
 
-            if (!strcmp (textof (rest), "new"))
+            if (rest == name_new)
                 return newatomic (
                     list, countof (before->b) ? resolve (owner, &g->env) : want,
                     pos);
@@ -747,10 +747,10 @@ static bool
 callpointer (uint32_t p, type_t t, const tree_t *x, val_t *v)
 {
     const typeinfo_t *y = T (t);
-    const char *text = textof (x->b);
+    sym_t text = x->b;
     uint32_t count = countof (x->c);
 
-    if (!strcmp (text, "at") && count == 1)
+    if (text == name_at && count == 1)
     {
         val_t a = hold (loadfrom (p, x->pos), x->pos);
         val_t i = exprto (itemof (x->c, 0), ty_usize);
@@ -760,10 +760,10 @@ callpointer (uint32_t p, type_t t, const tree_t *x, val_t *v)
     }
 
     /* Each access to a register of a device counts.  */
-    bool isdevice = !strcmp (text, "peek") || !strcmp (text, "poke");
-    bool isget = (!strcmp (text, "read") || !strcmp (text, "peek")) && !count;
-    bool isset = (!strcmp (text, "write") || !strcmp (text, "poke"))
-                 && count == 1 && y->ismut;
+    bool isdevice = text == name_peek || text == name_poke;
+    bool isget = (text == name_read || text == name_peek) && !count;
+    bool isset
+        = (text == name_write || text == name_poke) && count == 1 && y->ismut;
 
     if (!isget && !isset)
         return false;
@@ -777,7 +777,7 @@ callpointer (uint32_t p, type_t t, const tree_t *x, val_t *v)
     if (isdevice
         && (!isscalar (y->of) || isfat (y->of)
             || T (baseof (y->of))->kind == t_ref))
-        fail (x->pos, "`%s` is for numbers and pointers", text);
+        fail (x->pos, "`%s` is for numbers and pointers", textof (text));
 
     uint32_t at
         = deref (isdevice ? placeof (keep (loadfrom (p, x->pos), x->pos)) : p);
@@ -806,7 +806,7 @@ callmethod (node_t n, type_t want)
 {
     const tree_t *x = N (n);
     uint32_t p = place (x->a), last = 0;
-    const char *text = textof (x->b);
+    sym_t text = x->b;
 
     for (;;)
     {
@@ -841,9 +841,8 @@ callmethod (node_t n, type_t want)
         {
             node_t params = N (D (d)->node)->c;
 
-            if (!countof (params)
-                || strcmp (textof (N (itemof (params, 0))->a), "self"))
-                fail (x->pos, "`%s` has no parameter `self`", text);
+            if (!countof (params) || N (itemof (params, 0))->a != name_self)
+                fail (x->pos, "`%s` has no parameter `self`", textof (text));
 
             if (dropof (t) == d)
                 fail (x->pos, "values are dropped at the end of their scope");
@@ -858,7 +857,7 @@ callmethod (node_t n, type_t want)
 
         val_t v;
 
-        if (y->kind == t_gen && !strcmp (text, "next") && !countof (x->c))
+        if (y->kind == t_gen && text == name_next && !countof (x->c))
             return callnext (p, x->pos);
 
         if (t == ty_tree)
@@ -869,10 +868,10 @@ callmethod (node_t n, type_t want)
 
         /* What native types can do.  */
         if ((y->kind == t_slice || y->kind == t_array || y->kind == t_str)
-            && !strcmp (text, "len") && !countof (x->c))
+            && text == name_len && !countof (x->c))
             return lengthof (p, x->pos);
 
-        if (y->kind == t_str && !strcmp (text, "bytes") && !countof (x->c))
+        if (y->kind == t_str && text == name_bytes && !countof (x->c))
         {
             /* A text is a slice of bytes, and only its type changes.  */
             v = refto (p, false, x->pos);
@@ -890,7 +889,7 @@ callmethod (node_t n, type_t want)
 
             if (!inner)
                 fail (x->pos, "`%s` has no function `%s`",
-                      typetext (placetype (p)), text);
+                      typetext (placetype (p)), textof (text));
 
             p = inner;
             last = 0;

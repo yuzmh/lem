@@ -13,49 +13,49 @@
 
 static const struct
 {
-    const char *attr, *text; /* The argument, or NULL.  */
-    const char *what;        /* For who has no `core`.  */
-    uint8_t kind, count;     /* Of a trait: how many functions it has.  */
+    uint16_t attr, text; /* The argument, or 0.  */
+    const char *what;    /* For who has no `core`.  */
+    uint8_t kind, count; /* Of a trait: how many functions it has.  */
 #define anycount 255
 } known[r_count] = {
-    [o_add] = { "op", "add", "`+`", n_trait, 1 },
-    [o_sub] = { "op", "sub", "`-`", n_trait, 1 },
-    [o_mul] = { "op", "mul", "`*`", n_trait, 1 },
-    [o_div] = { "op", "div", "`/`", n_trait, 1 },
-    [o_rem] = { "op", "rem", "`%`", n_trait, 1 },
-    [o_and] = { "op", "and", "`&`", n_trait, 1 },
-    [o_or] = { "op", "or", "`|`", n_trait, 1 },
-    [o_xor] = { "op", "xor", "`^`", n_trait, 1 },
-    [o_shl] = { "op", "shl", "`<<`", n_trait, 1 },
-    [o_shr] = { "op", "shr", "`>>`", n_trait, 1 },
-    [o_eq] = { "op", "eq", "`==`", n_trait, 1 },
-    [o_cmp] = { "op", "cmp", "`<=>`", n_trait, 1 },
-    [o_not] = { "op", "not", "`!`", n_trait, 1 },
-    [o_neg] = { "op", "neg", "`-`", n_trait, 1 },
-    [r_deref] = { "op", "deref", "`*`", n_trait, 1 },
-    [r_deref_mut] = { "op", "deref_mut", "a change of `*x`", n_trait, 1 },
-    [r_assign + o_add] = { "op", "add_assign", "`+=`", n_trait, 1 },
-    [r_assign + o_sub] = { "op", "sub_assign", "`-=`", n_trait, 1 },
-    [r_assign + o_mul] = { "op", "mul_assign", "`*=`", n_trait, 1 },
-    [r_assign + o_div] = { "op", "div_assign", "`/=`", n_trait, 1 },
-    [r_assign + o_rem] = { "op", "rem_assign", "`%=`", n_trait, 1 },
-    [r_assign + o_and] = { "op", "and_assign", "`&=`", n_trait, 1 },
-    [r_assign + o_or] = { "op", "or_assign", "`|=`", n_trait, 1 },
-    [r_assign + o_xor] = { "op", "xor_assign", "`^=`", n_trait, 1 },
-    [r_assign + o_shl] = { "op", "shl_assign", "`<<=`", n_trait, 1 },
-    [r_assign + o_shr] = { "op", "shr_assign", "`>>=`", n_trait, 1 },
-    [r_index] = { "op", "index", "`a[i]`", n_trait, 1 },
-    [r_change] = { "op", "index_mut", "a change of `a[i]`", n_trait, 1 },
-    [r_next] = { "op", "next", "`for`", n_trait, 1 },
-    [r_from] = { "op", "from", "an error of another type", n_trait, 1 },
-    [r_drop] = { "drop", NULL, "the end of a value", n_trait, 1 },
-    [r_copy] = { "copy", NULL, "a copy", n_trait, 0 },
-    [r_gen] = { "gen", NULL, "a generator", n_enum, 0 },
-    [r_tuple] = { "tuple", NULL, "a tuple", n_fn, 0 },
-    [r_panic] = { "panic", NULL, "a failed check", n_fn, 0 },
-    [r_alloc] = { "alloc", NULL, "an allocator", n_trait, anycount },
-    [r_global] = { "global", NULL, "all memory", n_static, 0 },
-    [r_rem] = { "rem", NULL, "`%` of floats", n_fn, 0 },
+    [o_add] = { name_op, name_add, "`+`", n_trait, 1 },
+    [o_sub] = { name_op, name_sub, "`-`", n_trait, 1 },
+    [o_mul] = { name_op, name_mul, "`*`", n_trait, 1 },
+    [o_div] = { name_op, name_div, "`/`", n_trait, 1 },
+    [o_rem] = { name_op, name_rem, "`%`", n_trait, 1 },
+    [o_and] = { name_op, name_and, "`&`", n_trait, 1 },
+    [o_or] = { name_op, name_or, "`|`", n_trait, 1 },
+    [o_xor] = { name_op, name_xor, "`^`", n_trait, 1 },
+    [o_shl] = { name_op, name_shl, "`<<`", n_trait, 1 },
+    [o_shr] = { name_op, name_shr, "`>>`", n_trait, 1 },
+    [o_eq] = { name_op, name_eq, "`==`", n_trait, 1 },
+    [o_cmp] = { name_op, name_cmp, "`<=>`", n_trait, 1 },
+    [o_not] = { name_op, name_not, "`!`", n_trait, 1 },
+    [o_neg] = { name_op, name_neg, "`-`", n_trait, 1 },
+    [r_deref] = { name_op, name_deref, "`*`", n_trait, 1 },
+    [r_deref_mut] = { name_op, name_deref_mut, "a change of `*x`", n_trait, 1 },
+    [r_assign + o_add] = { name_op, name_add_assign, "`+=`", n_trait, 1 },
+    [r_assign + o_sub] = { name_op, name_sub_assign, "`-=`", n_trait, 1 },
+    [r_assign + o_mul] = { name_op, name_mul_assign, "`*=`", n_trait, 1 },
+    [r_assign + o_div] = { name_op, name_div_assign, "`/=`", n_trait, 1 },
+    [r_assign + o_rem] = { name_op, name_rem_assign, "`%=`", n_trait, 1 },
+    [r_assign + o_and] = { name_op, name_and_assign, "`&=`", n_trait, 1 },
+    [r_assign + o_or] = { name_op, name_or_assign, "`|=`", n_trait, 1 },
+    [r_assign + o_xor] = { name_op, name_xor_assign, "`^=`", n_trait, 1 },
+    [r_assign + o_shl] = { name_op, name_shl_assign, "`<<=`", n_trait, 1 },
+    [r_assign + o_shr] = { name_op, name_shr_assign, "`>>=`", n_trait, 1 },
+    [r_index] = { name_op, name_index, "`a[i]`", n_trait, 1 },
+    [r_change] = { name_op, name_index_mut, "a change of `a[i]`", n_trait, 1 },
+    [r_next] = { name_op, name_next, "`for`", n_trait, 1 },
+    [r_from] = { name_op, name_from, "an error of another type", n_trait, 1 },
+    [r_drop] = { name_drop, 0, "the end of a value", n_trait, 1 },
+    [r_copy] = { name_copy, 0, "a copy", n_trait, 0 },
+    [r_gen] = { name_gen, 0, "a generator", n_enum, 0 },
+    [r_tuple] = { name_tuple, 0, "a tuple", n_fn, 0 },
+    [r_panic] = { name_panic, 0, "a failed check", n_fn, 0 },
+    [r_alloc] = { name_alloc, 0, "an allocator", n_trait, anycount },
+    [r_global] = { name_global, 0, "all memory", n_static, 0 },
+    [r_rem] = { name_rem, 0, "`%` of floats", n_fn, 0 },
 };
 
 static decl_t roles[r_count];
@@ -78,28 +78,30 @@ addroles (decl_t d)
 {
     each (a, D (d)->attrs)
     {
-        const char *name = textof (N (a)->a), *text = attrarg (a, 0);
+        sym_t name = N (a)->a;
+        const char *text = attrarg (a, 0);
+        sym_t first = text ? symof (text) : 0;
         uint32_t pos = N (a)->pos;
         int r = 0;
 
-        if (!strcmp (name, "bare"))
+        if (name == name_bare)
             push (&bares, d);
 
         while (r < r_count
-               && (!known[r].attr || strcmp (known[r].attr, name)
-                   || (known[r].text && strcmp (known[r].text, text))))
+               && (known[r].attr != name
+                   || (known[r].text && known[r].text != first)))
             r++;
 
         if (r == r_count)
         {
-            if (!strcmp (name, "op"))
+            if (name == name_op)
                 fail (pos, "there is no operator `%s` for a trait", text);
 
             continue;
         }
 
         if (D (d)->kind != known[r].kind)
-            fail (pos, "`%s` has no meaning here", name);
+            fail (pos, "`%s` has no meaning here", textof (name));
 
         if (known[r].kind == n_trait && known[r].count != anycount
             && countof (N (D (d)->node)->c) != known[r].count)
@@ -145,7 +147,7 @@ currentof (decl_t d)
 {
     static decl_t good;
 
-    if (!d || D (d)->kind != n_static || !attrof (D (d)->attrs, "global"))
+    if (!d || D (d)->kind != n_static || !attrof (D (d)->attrs, name_global))
         return d;
 
     d = roles[r_global];
@@ -167,8 +169,8 @@ needrole (uint8_t r, uint32_t pos)
 {
     if (!roles[r])
         fail (pos, "nothing is there for %s; `core` has it with `#[%s%s%s%s]`",
-              known[r].what, known[r].attr, known[r].text ? "(" : "",
-              known[r].text ? known[r].text : "", known[r].text ? ")" : "");
+              known[r].what, textof (known[r].attr), known[r].text ? "(" : "",
+              textof (known[r].text), known[r].text ? ")" : "");
 
     return roles[r];
 }

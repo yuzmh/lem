@@ -243,7 +243,7 @@ declare (emitter_t &e, inst_t i)
         f->setVisibility (GlobalValue::HiddenVisibility);
         f->setCallingConv (
             x->istaken || options.level <= l_dev ? CallingConv::C
-            : attrof (attrs, "cold") && !ismemory && x->result != ty_never
+            : attrof (attrs, name_cold) && !ismemory && x->result != ty_never
                     && target.format != f_wasm && target.word == 8
                     && (target.isx86 || target.object == EM_AARCH64)
                 ? CallingConv::PreserveMost
@@ -253,16 +253,16 @@ declare (emitter_t &e, inst_t i)
     if (x->result == ty_never)
         f->setDoesNotReturn ();
 
-    if (attrof (attrs, "cold"))
+    if (attrof (attrs, name_cold))
         f->addFnAttr (Attribute::Cold);
 
-    if (attrof (attrs, "hot"))
+    if (attrof (attrs, name_hot))
         f->addFnAttr (Attribute::Hot);
 
-    if (const char *section = attrtext (attrs, "section"))
+    if (const char *section = attrtext (attrs, name_section))
         f->setSection (section);
 
-    if (node_t own = attrof (attrs, "target"))
+    if (node_t own = attrof (attrs, name_target))
     {
         std::string all;
 

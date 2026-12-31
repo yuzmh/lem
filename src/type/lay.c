@@ -67,13 +67,13 @@ arrange (typeinfo_t *t, list_t fields, bool iskept)
 
 /* Return whether the attributes of T ask for this ARG of NAME.  */
 static bool
-isasked (const typeinfo_t *t, const char *name, const char *arg)
+isasked (const typeinfo_t *t, sym_t name, sym_t arg)
 {
     node_t a = attrof (D (t->decl)->attrs, name);
 
     if (a)
         each (x, N (a)->b)
-            if (N (x)->kind == n_name && !strcmp (textof (N (x)->a), arg))
+            if (N (x)->kind == n_name && N (x)->a == arg)
                 return true;
 
     return false;
@@ -429,14 +429,14 @@ arrangenamed (typeinfo_t *t, type_t number)
 {
     list_t parts = partsof (number);
     list_t attrs = D (t->decl)->attrs;
-    node_t align = attrof (attrs, "align");
-    bool isrepr = attrof (attrs, "repr") != 0;
+    node_t align = attrof (attrs, name_align);
+    bool isrepr = attrof (attrs, name_repr) != 0;
 
     t->isown = dropof (number) != 0;
-    t->ispacked = attrof (attrs, "packed") != 0;
+    t->ispacked = attrof (attrs, name_packed) != 0;
 
     if (t->kind == t_struct)
-        arrange (t, parts, isasked (t, "repr", "c"));
+        arrange (t, parts, isasked (t, name_repr, name_c));
     else
     {
         uint32_t n = countof (parts), offsets[n + 1];
@@ -621,11 +621,11 @@ narrow (struct limits *x, node_t n, type_t t, const env_t *e)
     if (c->op < o_eq || c->op > o_ge || c->op == o_ne)
         return;
 
-    bool isleft = iscalled (c->a, "self");
+    bool isleft = identof (c->a) == name_self;
     node_t to = isleft ? c->b : c->a;
 
     /* Only what surely is a constant.  */
-    if ((!isleft && !iscalled (c->b, "self")) || iscalled (to, "self")
+    if ((!isleft && identof (c->b) != name_self) || identof (to) == name_self
         || (N (to)->kind != n_int
             && (N (to)->kind != n_name || N (to)->b || N (to)->c)))
         return;
@@ -877,7 +877,7 @@ newlayout (type_t t)
 type_t
 tagof (type_t t)
 {
-    node_t repr = attrof (D (T (t)->decl)->attrs, "repr");
+    node_t repr = attrof (D (T (t)->decl)->attrs, name_repr);
 
     /* An enum of C is an int, and others can have a type that they name.  */
     if (repr)
@@ -888,7 +888,7 @@ tagof (type_t t)
         if (T (to)->kind == t_int && T (to)->bits <= 32 && !T (to)->issigned)
             return to;
 
-        if (N (x)->kind != n_name || strcmp (textof (N (x)->a), "c"))
+        if (N (x)->kind != n_name || N (x)->a != name_c)
             fail (N (x)->pos, "`repr` has `c`, or u8, u16 or u32 for an enum");
 
         return ty_u32;

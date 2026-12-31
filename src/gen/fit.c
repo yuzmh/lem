@@ -51,7 +51,7 @@ infer (node_t n, type_t t, decl_t d, uint32_t *args)
             break;
 
         /* Self has the names of the impl.  */
-        if (!strcmp (textof (x->a), "Self") && D (d)->impl)
+        if (x->a == name_Self && D (d)->impl)
         {
             list_t own = implargs (D (d)->of, t);
 
@@ -139,7 +139,7 @@ isunknown (node_t n, void *data)
         if (own >= 0)
             return !f->args[own];
 
-        if (D (f->d)->impl && !strcmp (textof (x->a), "Self"))
+        if (D (f->d)->impl && x->a == name_Self)
             for (uint32_t i = 0; i < D (f->d)->nhead; i++)
                 if (!f->args[i])
                     return true;
@@ -337,7 +337,7 @@ void
 inferwant (struct fit *f, node_t n, type_t want)
 {
     const typeinfo_t *x = T (baseof (want));
-    bool isowner = x->kind == t_struct && attrof (D (x->decl)->attrs, "dyn");
+    bool isowner = x->kind == t_struct && attrof (D (x->decl)->attrs, name_dyn);
     uint32_t known[countof (D (f->d)->generics) + 1];
 
     if (x->kind == t_later)

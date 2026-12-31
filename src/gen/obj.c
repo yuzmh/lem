@@ -26,7 +26,7 @@ isfordyn (node_t n)
         const tree_t *y = N (p);
 
         if (i_p ? hasself (y->b, NULL)
-                : strcmp (textof (y->a), "self") || N (y->b)->kind != n_ref)
+                : y->a != name_self || N (y->b)->kind != n_ref)
             return false;
     }
 
@@ -214,7 +214,7 @@ toowner (val_t *v, type_t want, uint32_t pos)
     const typeinfo_t *from = T (v->t), *to = T (want);
     type_t of = 0, as = 0;
 
-    if (!attrof (D (from->decl)->attrs, "dyn"))
+    if (!attrof (D (from->decl)->attrs, name_dyn))
         return false;
 
     each (a, to->args)
@@ -345,7 +345,7 @@ callobject (uint32_t p, sym_t name, list_t args, uint32_t pos)
     uint32_t sign[n + 1], locals[n + 1];
     val_t v[n + 1];
     list_t attrs = x->attrs;
-    node_t cap = attrof (attrs, "unsafe");
+    node_t cap = attrof (attrs, name_unsafe);
 
     if (!isfordyn (f))
         fail (pos,
@@ -371,7 +371,7 @@ callobject (uint32_t p, sym_t name, list_t args, uint32_t pos)
 
     v[0] = refto (p, T (sign[0])->ismut, pos);
 
-    if (attrof (attrs, "pre"))
+    if (attrof (attrs, name_pre))
     {
         for (uint32_t i = 0; i < n; i++)
         {
@@ -387,7 +387,7 @@ callobject (uint32_t p, sym_t name, list_t args, uint32_t pos)
 
         each (q, x->c)
             bindname (N (q)->a, 0, locals[i_q]);
-        requireall (attrs, "pre");
+        requireall (attrs, name_pre);
         back (o);
     }
 

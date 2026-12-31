@@ -234,7 +234,7 @@ struct outside inside (env_t e, uint8_t mode, uint8_t why, uint32_t pos);
 void back (struct outside o);
 
 /* Check or assume all conditions of the attribute NAME.  */
-void requireall (list_t attrs, const char *name);
+void requireall (list_t attrs, sym_t name);
 
 /* Check or assume that LOCAL fits the refinement T.  */
 void refined (type_t t, uint32_t local, uint8_t mode, uint32_t pos);

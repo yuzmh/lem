@@ -161,7 +161,7 @@ look (node_t n, type_t t)
             sym_t rest;
             decl_t d = pathof (path, &g->env, &rest, NULL);
 
-            if (!strcmp (textof (N (path)->a), "Self") && g->env.self)
+            if (N (path)->a == name_Self && g->env.self)
                 d = T (baseof (g->env.self))->decl;
 
             if (d != y->decl)

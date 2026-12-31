@@ -14,14 +14,9 @@ __typeof__ (asms) asms;
 int
 ordernamed (sym_t name)
 {
-    static const char *const names[]
-        = { "relaxed", "acquire", "release", "acqrel", "seqcst" };
+    int order = (int)name - name_relaxed;
 
-    for (int i = 0; i < 5; i++)
-        if (!strcmp (names[i], textof (name)))
-            return i;
-
-    return -1;
+    return order >= 0 && order <= or_seqcst ? order : -1;
 }
 
 /* Return the order that the tree N says, or -1.  */
@@ -76,22 +71,22 @@ callatomic (uint32_t p, sym_t name, list_t args, uint32_t pos, val_t *v)
 {
     static const struct
     {
-        const char *name;
+        uint16_t name;
         uint8_t count;
     } all[] = {
-        [at_load] = { "load", 0 }, [at_store] = { "store", 1 },
-        [at_swap] = { "swap", 1 }, [at_add] = { "add", 1 },
-        [at_sub] = { "sub", 1 },   [at_and] = { "and", 1 },
-        [at_or] = { "or", 1 },     [at_xor] = { "xor", 1 },
-        [at_min] = { "min", 1 },   [at_max] = { "max", 1 },
-        [at_cas] = { "cas", 2 },
+        [at_load] = { name_load, 0 }, [at_store] = { name_store, 1 },
+        [at_swap] = { name_swap, 1 }, [at_add] = { name_add, 1 },
+        [at_sub] = { name_sub, 1 },   [at_and] = { name_and, 1 },
+        [at_or] = { name_or, 1 },     [at_xor] = { name_xor, 1 },
+        [at_min] = { name_min, 1 },   [at_max] = { name_max, 1 },
+        [at_cas] = { name_cas, 2 },
     };
 
     type_t t = T (baseof (placetype (p)))->of;
     uint8_t kind = T (t)->kind;
     int op = 0, order = or_seqcst;
 
-    while (op < at_fence && strcmp (all[op].name, textof (name)))
+    while (op < at_fence && all[op].name != name)
         op++;
 
     if (op == at_fence)
@@ -104,11 +99,11 @@ callatomic (uint32_t p, sym_t name, list_t args, uint32_t pos, val_t *v)
 
     if ((countof (args) != n && countof (args) != n + 1) || order < 0)
         fail (pos, "`%s` has %u parameters, and an order such as `relaxed`",
-              all[op].name, n);
+              textof (all[op].name), n);
 
     if ((op == at_load && (order == or_release || order == or_acqrel))
         || (op == at_store && (order == or_acquire || order == or_acqrel)))
-        fail (pos, "a `%s` cannot have this order", all[op].name);
+        fail (pos, "a `%s` cannot have this order", textof (all[op].name));
 
     if (g->mode)
         fail (pos, "a condition cannot read what changes at any time");
@@ -118,7 +113,7 @@ callatomic (uint32_t p, sym_t name, list_t args, uint32_t pos, val_t *v)
     if (op >= at_add && op <= at_max && kind != t_int
         && !(isbits && kind == t_bool))
         fail (pos, "an `%s` has no function `%s`",
-              typetext (baseof (placetype (p))), all[op].name);
+              typetext (baseof (placetype (p))), textof (all[op].name));
 
     val_t a[2] = { { 0, 0 }, { 0, 0 } };
 
@@ -188,22 +183,19 @@ assembly (list_t args, uint32_t pos)
     {
         const tree_t *x = N (itemof (args, i));
         node_t call = x->kind == n_reg ? x->a : itemof (args, i);
-        const char *what
-            = N (call)->kind == n_call && N (N (call)->a)->kind == n_name
-                  ? textof (N (N (call)->a)->a)
-                  : "";
-        bool isboth = !strcmp (what, "inout");
+        sym_t what = N (call)->kind == n_call ? identof (N (call)->a) : 0;
+        bool isboth = what == name_inout;
 
         if (x->kind != n_reg)
         {
-            if (strcmp (what, "clobber"))
+            if (what != name_clobber)
                 fail (x->pos, "expected in, out, inout or clobber");
 
             names[nnames++] = textarg (call, 0);
             continue;
         }
 
-        if (isboth || !strcmp (what, "in"))
+        if (isboth || what == name_in)
         {
             val_t v = hold (expr (x->b, 0), pos);
 
@@ -219,7 +211,7 @@ assembly (list_t args, uint32_t pos)
             push (&new.in, textarg (call, 0));
             push (&new.ties, 0);
         }
-        else if (strcmp (what, "out"))
+        else if (what != name_out)
             fail (x->pos, "expected in, out, inout or clobber");
     }
 
@@ -228,21 +220,20 @@ assembly (list_t args, uint32_t pos)
     for (uint32_t i = 1; i < count; i++)
     {
         const tree_t *x = N (itemof (args, i));
-        const char *what
-            = x->kind == n_reg ? textof (N (N (x->a)->a)->a) : "clobber";
+        sym_t what = x->kind == n_reg ? N (N (x->a)->a)->a : name_clobber;
 
-        if (!strcmp (what, "clobber"))
+        if (what == name_clobber)
             continue;
 
         uint32_t nth = nregs++;
 
-        if (strcmp (what, "out"))
+        if (what != name_out)
             nins++;
 
-        if (!strcmp (what, "in"))
+        if (what == name_in)
             continue;
 
-        if (!strcmp (what, "inout"))
+        if (what == name_inout)
             new.ties.at[nins - 1] = nouts + 1;
 
         /* It stands where the argument does.  */

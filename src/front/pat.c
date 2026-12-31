@@ -85,7 +85,7 @@ readtype (void)
 
     case k_dollar:
     case k_name:
-        if (isword ("dyn") && (p.next.kind == k_name || p.next.kind == k_fn))
+        if (isword (name_dyn) && (p.next.kind == k_name || p.next.kind == k_fn))
         {
             nexttoken ();
             n = p.now.kind == k_fn ? readtype () : readpath (true);
@@ -255,7 +255,7 @@ onepattern (void)
     case k_dollar:
     case k_name:
     {
-        if (isword ("_"))
+        if (isword (name__))
         {
             nexttoken ();
             return addnode (n_any, 0, pos, 0, 0, 0, 0);
@@ -382,7 +382,7 @@ addnames (node_t n, void *data)
             if (names->at[i] == x->a)
                 report (x->pos, "there already is a `%s` here", textof (x->a));
 
-        if (!isspliced (x->a) && strcmp (textof (x->a), "_"))
+        if (!isspliced (x->a) && x->a != name__)
             push (names, x->a);
     }
 

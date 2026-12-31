@@ -329,7 +329,7 @@ prove (inst_t i)
     v.isahead = v.isnow = v.hasraw = false;
     v.memory.n = 0;
     v.ends = zeros (m->blocks.n, sizeof *v.ends);
-    v.isstrict = d && attrof (D (d)->attrs, "no_panic");
+    v.isstrict = d && attrof (D (d)->attrs, name_no_panic);
     v.all.n = v.facts.n = v.of.n = v.sets.n = v.makes.n = 0;
     push (&v.all, (struct shown){ 0 });
     push (&v.facts, (struct fact){ 0 });

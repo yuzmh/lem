@@ -904,7 +904,7 @@ additem (decl_t mod, node_t n)
         if (x->kind == n_struct || x->kind == n_enum)
         {
             each (a, x->attrs)
-                if (!strcmp (textof (N (a)->a), "derive"))
+                if (N (a)->a == name_derive)
                     each (y, N (a)->b)
                         later (mod, n, y, true);
 

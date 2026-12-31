@@ -1,0 +1,52 @@
+/* word.h - The names that mean something to the compiler.
+
+   Part of the LEM project, under the MIT License.
+   SPDX-License-Identifier: MIT
+
+   They are the first ones, so each has a number that C knows, and to compare
+   two names compares two numbers.  */
+
+#ifndef LEM_WORD_H
+#define LEM_WORD_H
+
+#define words(x)                                                               \
+    /* What native types can do, and trees in macros.  */                      \
+    x (len) x (bytes) x (at) x (read) x (write) x (peek) x (poke) x (next)     \
+        x (load) x (store) x (swap) x (add) x (sub) x (and) x (or) x (xor) x ( \
+            min) x (max) x (cas) x (name) x (isenum) x (count) x (field)       \
+            x (type) x (text) x (                                              \
+                istext) /* The orders of atomics, and the kinds of trees.  */  \
+        x (relaxed) x (acquire) x (release) x (acqrel) x (seqcst) x (Expr)     \
+            x (Type) x (Item) x (Items) /* The attributes.  */                 \
+        x (align) x (alloc) x (allow) x (bare) x (bench) x (cold) x (copy) x ( \
+            deny) x (deprecated) x (derive) x (disable) x (drop) x (dyn)       \
+            x (enable) x (expose) x (forbid) x (gen) x (global) x (hot) x (    \
+                inline) x (inv) x (likely) x (must_use) x (no_alloc)           \
+                x (no_panic) x (op) x (open) x (packed) x (panic) x (post) x ( \
+                    pre) x (pure) x (rem) x (repr) x (section) x (target)      \
+                    x (test) x (try) x (tuple) x (unlikely) x (unroll)         \
+                        x (unsafe) x (vectorize) x (                           \
+                            weak) /* The operators that a trait can be for. */ \
+        x (mul) x (div) x (shl) x (shr) x (eq) x (cmp) x (not) x (neg)         \
+            x (deref) x (deref_mut) x (add_assign) x (sub_assign)              \
+                x (mul_assign) x (div_assign) x (rem_assign) x (and_assign)    \
+                    x (or_assign) x (xor_assign) x (shl_assign) x (shr_assign) \
+                        x (index) x (index_mut) x (from) /* The features.  */  \
+        x (f16) x (f80) x (f128) x (range) x (macro) x (float) x (generic)     \
+            x (mem) x (ffi) x (asm) x (atomic) /* Others.  */                  \
+        x (_) x (always) x (any) x (assert) x (C) x (c) x (clobber) x (each)   \
+            x (end) x (error) x (fence) x (given) x (ident) x (in) x (inout)   \
+                x (int) x (list) x (main) x (memory) x (never) x (new)         \
+                    x (number) x (out) x (quote) x (result) x (scalar)         \
+                        x (Self) x (self) x (start) x (unused) x (usize)       \
+                            x (value) x (when)
+
+enum word
+{
+    name_none,
+#define oneword(name) name_##name,
+    words (oneword)
+#undef oneword
+};
+
+#endif /* LEM_WORD_H */

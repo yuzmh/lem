@@ -323,8 +323,8 @@ void readlate (node_t n);
 #define isspliced(s) ((s) >> 31)
 #define splicedname(n) ((n) | 1u << 31)
 
-/* Return whether N is the name TEXT without a path.  */
-bool iscalled (node_t n, const char *text);
+/* Return the name that N is, which can have <> but no path, or 0.  */
+sym_t identof (node_t n);
 
 /* Return whether IS holds for a tree right below N, where DATA is for it.  */
 bool anypart (node_t n, bool (*is) (node_t, void *), void *data);

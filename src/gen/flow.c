@@ -113,22 +113,22 @@ with (node_t n, type_t want, uint32_t *isplace)
 
     each (a, x->a)
     {
-        const char *name = textof (N (a)->a);
+        sym_t name = N (a)->a;
 
-        if (!strcmp (name, "unsafe"))
+        if (name == name_unsafe)
         {
             uint32_t set = featset (a);
 
             needs (g->env.feats, set, N (a)->pos);
             g->granted |= set;
         }
-        else if (!strcmp (name, "likely"))
+        else if (name == name_likely)
             g->odds = 1;
-        else if (!strcmp (name, "unlikely"))
+        else if (name == name_unlikely)
             g->odds = 2;
-        else if (!strcmp (name, "unroll"))
+        else if (name == name_unroll)
             g->unroll = attrnumber (a, 128);
-        else if (!strcmp (name, "vectorize"))
+        else if (name == name_vectorize)
         {
             g->vector = attrnumber (a, 128);
             g->vector = g->vector ? g->vector : 255;
@@ -177,8 +177,8 @@ isused (node_t n, type_t t)
     if (isempty (t) || (kind != n_call && kind != n_method))
         return;
 
-    if ((d && attrof (D (d)->attrs, "must_use"))
-        || (g->called && attrof (D (g->called)->attrs, "must_use")))
+    if ((d && attrof (D (d)->attrs, name_must_use))
+        || (g->called && attrof (D (g->called)->attrs, name_must_use)))
         warn (pos_ (n),
               "nobody uses this `%s`; use `let _ = ...` if this is "
               "right",
@@ -224,7 +224,7 @@ block (node_t n, type_t want)
     g->env.feats = scoped (feats, x->c);
 
     if (x->op)
-        g->env.mod = blockof (n, mod, d ? D (d)->name : symof ("value"),
+        g->env.mod = blockof (n, mod, d ? D (d)->name : name_value,
                               g->env.feats, g->made);
 
     enter ();
@@ -595,7 +595,7 @@ tryof (type_t t)
     if (T (t)->kind != t_enum)
         return 0;
 
-    node_t a = attrof (D (T (t)->decl)->attrs, "try");
+    node_t a = attrof (D (T (t)->decl)->attrs, name_try);
 
     if (a && countof (layout (t)->fields) != 2)
         fail (N (a)->pos, "an enum with `#[try]` has two variants");
@@ -812,7 +812,7 @@ yield (node_t n)
     if (x->op)
     {
         /* All values of another one.  */
-        sym_t name = symof ("given");
+        sym_t name = name_given;
         node_t v = addnode (n_name, 0, x->pos, name, 0, 0, 0);
 
         v = addnode (n_yield, 0, x->pos, v, 0, 0, 0);
@@ -878,7 +878,7 @@ leavewith (val_t v, uint32_t pos)
 
     decl_t d = F (g->inst)->decl;
 
-    if (d && attrof (D (d)->attrs, "post") && !isempty (t))
+    if (d && attrof (D (d)->attrs, name_post) && !isempty (t))
     {
         struct outside o = inside (g->env, 1, y_post, pos);
 
@@ -886,8 +886,8 @@ leavewith (val_t v, uint32_t pos)
 
         uint32_t l = keep (v, pos);
 
-        bindname (symof ("result"), 0, l);
-        requireall (D (d)->attrs, "post");
+        bindname (name_result, 0, l);
+        requireall (D (d)->attrs, name_post);
         back (o);
         v = loadfrom (placeof (l), pos);
     }
@@ -1156,7 +1156,7 @@ set (node_t n)
                     x->pos);
         v = coerce (v, placetype (to), x->pos);
     }
-    else if (N (x->a)->kind == n_name && !strcmp (textof (N (x->a)->a), "_"))
+    else if (N (x->a)->kind == n_name && N (x->a)->a == name__)
     {
         v = expr (x->b, 0);
 
