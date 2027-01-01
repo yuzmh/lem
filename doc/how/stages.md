@@ -118,16 +118,18 @@ The passes on MIR make it smaller before LLVM sees it. They pay twice: less code
 better programs without LLVM. They only remove, join and move what is there, and never what a
 program can notice:
 
-| Pass     | What it does                                                  |
-| -------- | ------------------------------------------------------------- |
-| `cfg`    | joins blocks, and takes shorter ways through choices it knows |
-| `move`   | builds a struct where it goes, and not elsewhere first        |
-| `ssa`    | sets each value only once                                     |
-| `gvn`    | finds what was computed, or read from memory, already         |
-| `unpack` | takes structs and enums apart that nobody needs as a whole    |
-| `dce`    | removes what nobody reads                                     |
-| `inline` | copies small functions into their callers                     |
-| `yield`  | makes generators into state machines                          |
+| Pass     | What it does                                               |
+| -------- | ---------------------------------------------------------- |
+| `cfg`    | joins blocks                                               |
+| `move`   | builds a struct where it goes, and not elsewhere first     |
+| `ssa`    | sets each value only once                                  |
+| `gvn`    | finds what was computed, or read from memory, already      |
+| `unpack` | takes structs and enums apart that nobody needs as a whole |
+| `dce`    | removes what nobody reads                                  |
+| `inline` | copies small functions into their callers                  |
+| `yield`  | makes generators into state machines                       |
+
+`move` only runs in `dev`: in `min` and `max`, LLVM makes programs without it that are as fast.
 
 `move`, `unpack` and `dce` only make better programs. They come after the proofs, so that each
 profile proves the same, and `melo check` leaves them out. If they find something, `ssa` and `gvn`

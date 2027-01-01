@@ -28,10 +28,9 @@ improve (mir_t *m)
 {
     bool isnew = unpack (m);
 
-    if (isnew)
-        shortcut (m);
-
-    if (options.level > l_raw)
+    /* With its own passes, LLVM makes programs without this that are as fast.
+     */
+    if (options.level == l_dev)
         isnew |= places (m);
 
     if (isnew)

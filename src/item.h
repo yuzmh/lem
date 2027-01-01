@@ -66,6 +66,7 @@ struct decl
     list_t choice;   /* Of an impl: its types in <>, with 0 for new names.  */
     decl_t trait;    /* Of a function: the trait that its impl is for.  */
     uint32_t from;   /* The call of a macro that made it, or 0.  */
+    uint64_t hash;   /* Of its path, or 0.  */
 };
 
 typedef struct decl declinfo_t;
@@ -229,6 +230,9 @@ const char *lastname (const char *name);
 
 /* Return the name of D with its modules.  */
 const char *declpath (decl_t d);
+
+/* Return a hash of it, which each declaration only makes once.  */
+uint64_t pathhash (decl_t d);
 
 /* Check the declaration D, apart from the bodies of functions.  */
 void checkdecl (decl_t d);

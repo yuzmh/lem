@@ -389,6 +389,23 @@ declpath (decl_t d)
     return print ("%s::%s", declpath (i->mod), textof (i->name));
 }
 
+uint64_t
+pathhash (decl_t d)
+{
+    /* All threads that come here at once write the same.  */
+    uint64_t h = __atomic_load_n (&D (d)->hash, __ATOMIC_RELAXED);
+
+    if (!h)
+    {
+        const char *path = declpath (d);
+
+        h = hashof (path, strlen (path), 1);
+        __atomic_store_n (&D (d)->hash, h, __ATOMIC_RELAXED);
+    }
+
+    return h;
+}
+
 bool
 sees (decl_t from, decl_t mod)
 {

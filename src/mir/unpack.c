@@ -590,6 +590,10 @@ takeapart (struct unpacker *x)
             addparts (m, m->locals.at[l].type, l);
         }
 
+    /* Most functions need all of them as a whole.  */
+    if (m->locals.n == x->nold)
+        return;
+
     eachblock (n, m)
         rewrite (x, m->blocks.at + n);
 
@@ -669,10 +673,11 @@ forget (struct unpacker *x, uint32_t nplaces)
 
     for (uint32_t i = 1; i < nplaces; i++)
     {
-        c.by = (int)x->reads[i];
-        countplace (m, i, &c, true);
-        c.by = (int)x->writes[i];
-        countplace (m, i, &c, false);
+        if ((c.by = (int)x->reads[i]))
+            countplace (m, i, &c, true);
+
+        if ((c.by = (int)x->writes[i]))
+            countplace (m, i, &c, false);
     }
 
     c.by = -1;

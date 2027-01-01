@@ -65,6 +65,23 @@ typedef uint32_t inst_t; /* A function with known types.  */
         (v)->at[(v)->n++] = item_;                                             \
     } while (0)
 
+/* Add COUNT items from FROM, which can be in V: this looks at it after V has
+   grown.  */
+#define pushall(v, from, count)                                                \
+    do                                                                         \
+    {                                                                          \
+        uint32_t more_ = (count);                                              \
+                                                                               \
+        if ((v)->cap - (v)->n < more_)                                         \
+            (v)->at                                                            \
+                = grow ((v)->at, &(v)->cap, sizeof *(v)->at, (v)->n + more_);  \
+                                                                               \
+        if (more_)                                                             \
+            memcpy ((v)->at + (v)->n, from, more_ * sizeof *(v)->at);          \
+                                                                               \
+        (v)->n += more_;                                                       \
+    } while (0)
+
 /* Make V a list of N items that are all zeros.  */
 #define vecfill(v, count)                                                      \
     do                                                                         \

@@ -86,9 +86,7 @@ bare (block_t b)
 void
 copymir (mir_t *to, const mir_t *from)
 {
-#define all(list)                                                              \
-    for (uint32_t i = 0; i < from->list.n; i++)                                \
-    push (&to->list, from->list.at[i])
+#define all(list) pushall (&to->list, from->list.at, from->list.n)
 
     all (locals);
     all (places);
@@ -106,8 +104,7 @@ copymir (mir_t *to, const mir_t *from)
 
         *b = bare (*b);
 
-        for (uint32_t j = 0; j < old->stmts.n; j++)
-            push (&b->stmts, old->stmts.at[j]);
+        pushall (&b->stmts, old->stmts.at, old->stmts.n);
     }
 #undef all
 }
@@ -170,8 +167,7 @@ insert (mir_t *m, uint32_t b, uint32_t k, const mir_t *from, inst_t f)
         push (&m->constants, c);
     }
 
-    for (uint32_t i = 0; i < from->lists.n; i++)
-        push (&m->lists, from->lists.at[i]);
+    pushall (&m->lists, from->lists.at, from->lists.n);
 
     for (uint32_t i = 0; i < from->blocks.n; i++)
     {
@@ -224,8 +220,7 @@ insert (mir_t *m, uint32_t b, uint32_t k, const mir_t *from, inst_t f)
                         .dst = call.dst,
                         .a = opnd (v_move, addplace (m, x.locals)) });
 
-    for (uint32_t j = k + 1; j < old->stmts.n; j++)
-        push (&rest.stmts, old->stmts.at[j]);
+    pushall (&rest.stmts, old->stmts.at + k + 1, old->stmts.n - k - 1);
 
     old->stmts.n = k;
 
@@ -268,12 +263,11 @@ void
 inlines (inst_t i)
 {
     mir_t *m = F (i)->mir;
-    uint32_t growth = 0, count = m->order.n;
+    uint32_t growth = 0;
     bool isnew = false;
     nums_t work = { 0 };
 
-    for (uint32_t n = 0; n < count; n++)
-        push (&work, m->order.at[n]);
+    pushall (&work, m->order.at, m->order.n);
 
     for (uint32_t n = 0; n < work.n; n++)
     {

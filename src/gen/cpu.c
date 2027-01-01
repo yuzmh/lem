@@ -147,9 +147,7 @@ assembly (list_t args, uint32_t pos)
     uint32_t list = M->lists.n;
 
     push (&M->lists, new.in.n);
-
-    for (uint32_t i = 0; i < new.in.n; i++)
-        push (&M->lists, in[i]);
+    pushall (&M->lists, in, new.in.n);
 
     stmt_t s = { .kind = s_asm,
                  .dst = dst,

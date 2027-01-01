@@ -762,9 +762,7 @@ addrow (struct rows *to, const node_t *inner, uint32_t n, const node_t *row,
     for (uint32_t i = 0; i < n; i++)
         push (&to->cells, inner ? inner[i] : 0);
 
-    for (uint32_t i = 1; i < width; i++)
-        push (&to->cells, row[i]);
-
+    pushall (&to->cells, row + 1, width - 1);
     to->n++;
 }
 

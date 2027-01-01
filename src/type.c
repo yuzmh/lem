@@ -30,15 +30,13 @@ deep (typeinfo_t n)
 static type_t
 add (typeinfo_t n)
 {
-    uint64_t parts[]
-        = { n.kind,
-            n.ismut,
-            n.issigned,
-            n.bits,
-            n.value,
-            n.of ? T (n.of)->hash : 0,
-            n.decl ? hashof (declpath (n.decl), strlen (declpath (n.decl)), 1)
-                   : 0 };
+    uint64_t parts[] = { n.kind,
+                         n.ismut,
+                         n.issigned,
+                         n.bits,
+                         n.value,
+                         n.of ? T (n.of)->hash : 0,
+                         n.decl ? pathhash (n.decl) : 0 };
 
     n.hash = hashof (parts, sizeof parts, 0);
 

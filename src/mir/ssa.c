@@ -464,9 +464,7 @@ ssa (mir_t *m)
                                 .dst = addplace (m, v.phis.at[k - 1].local),
                                 .list = v.phis.at[k - 1].list });
 
-            for (uint32_t k = 0; k < b->stmts.n; k++)
-                push (&new.stmts, b->stmts.at[k]);
-
+            pushall (&new.stmts, b->stmts.at, b->stmts.n);
             vecdrop (&b->stmts);
             *b = new;
         }

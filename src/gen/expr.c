@@ -255,8 +255,7 @@ widefloat (const char *text, bool isquad)
         for (int i = 0; i < shift / 32; i++)
             push (&high, 0);
 
-        for (uint32_t i = 0; i < b.n; i++)
-            push (&high, b.at[i]);
+        pushall (&high, b.at, b.n);
 
         b = high;
 

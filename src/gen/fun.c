@@ -534,9 +534,7 @@ replace (struct fun *f, mir_t *m, uint32_t self)
 
     block_t *first = m->blocks.at + 1;
 
-    for (uint32_t j = 0; j < first->stmts.n; j++)
-        push (&begin, first->stmts.at[j]);
-
+    pushall (&begin, first->stmts.at, first->stmts.n);
     vecdrop (&first->stmts);
     first->stmts = begin;
 }

@@ -369,8 +369,7 @@ begin (const char *folder, const cask_t *w)
     p->feats = w->feats;
     memcpy (p->profiles, w->profiles, sizeof p->profiles);
 
-    for (uint32_t i = 0; i < w->goals.n; i++)
-        push (&p->goals, w->goals.at[i]);
+    pushall (&p->goals, w->goals.at, w->goals.n);
 
     return p;
 }

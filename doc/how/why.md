@@ -107,6 +107,16 @@ up to 10 % larger.
 **A unit copies about 700 statements.** All others waited for the unit of a `main` that calls 100
 functions, and the build took 770 ms in place of 610.
 
+**Small functions are copied before LLVM sees them.** Left to LLVM alone, three programs with
+collections run 10 to 16 % slower in `max`, and five programs 16 % slower in `dev`, where LLVM
+copies nothing. A lower limit for `#[inline]` makes programs 2 % smaller and 1 to 5 % slower. The
+proofs need the copies as well, to know what `len` does.
+
+**Each pass has to pay.** Without `unpack`, the three programs run 3 % slower in `max`, and without
+`move` 5 % in `dev`. In `max` they run 1 % faster without `move`, so it only runs in `dev` now. A
+pass that took shorter ways through known choices changed nothing that could be measured. It had 170
+lines, and is gone.
+
 **No order for the units, and no own settings for `malloc`.** To begin with the largest units, or to
 ask the system for memory less often, made no build faster.
 

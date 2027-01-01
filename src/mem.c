@@ -183,13 +183,7 @@ addbytes (chars_t *b, const void *from, size_t size)
 {
     uint32_t at = b->n;
 
-    while (b->cap - b->n < size)
-        b->at = grow (b->at, &b->cap, 1, 0);
-
-    if (size)
-        memcpy (b->at + at, from, size);
-
-    b->n += size;
+    pushall (b, from, size);
 
     return at;
 }
