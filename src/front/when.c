@@ -20,56 +20,37 @@ settingof (sym_t name)
         if (options.defines.at[i - 2] == name)
             return textof (options.defines.at[i - 1]);
 
-    bool is;
-
-    switch (name)
+    const struct
     {
-    case name_target:
-        return target.name;
-    case name_os:
-        return target.os;
-    case name_arch:
-        return target.arch;
-    case name_abi:
-        return target.abi;
-    case name_word:
-        return target.word == 8 ? "64" : target.word == 4 ? "32" : "16";
-    case name_cpu:
-        return machine.cpu ? machine.cpu : target.cpu;
-    case name_profile:
-        return levels[options.level];
-    case name_test:
-        is = options.run == run_test;
-        break;
-    case name_bench:
-        is = options.run == run_bench;
-        break;
-    case name_debug:
-        is = options.isdebug;
-        break;
-    case name_unix:
-        is = target.isunix;
-        break;
-    case name_apple:
-        is = target.format == f_macho;
-        break;
-    case name_libc:
-        is = target.haslibc;
-        break;
-    case name_root:
-        is = target.hasroot;
-        break;
-    case name_big:
-        is = target.isbig;
-        break;
-    case name_little:
-        is = !target.isbig;
-        break;
-    default:
-        is = false;
-    }
+        sym_t name;
+        const char *text;
+    } all[] = {
+        { name_target, target.name },
+        { name_os, target.os },
+        { name_arch, target.arch },
+        { name_abi, target.abi },
+        { name_word, print ("%u", 8 * target.word) },
+        { name_cpu, machine.cpu ? machine.cpu : target.cpu },
+        { name_profile, levels[options.level] },
 
-    return is ? "true" : NULL;
+#define yes(is) (is) ? "true" : NULL
+        { name_test, yes (options.run == run_test) },
+        { name_bench, yes (options.run == run_bench) },
+        { name_debug, yes (options.isdebug) },
+        { name_unix, yes (target.isunix) },
+        { name_apple, yes (target.format == f_macho) },
+        { name_libc, yes (target.haslibc) },
+        { name_root, yes (target.hasroot) },
+        { name_big, yes (target.isbig) },
+        { name_little, yes (!target.isbig) },
+#undef yes
+    };
+
+    for (size_t i = 0; i < countin (all); i++)
+        if (all[i].name == name)
+            return all[i].text;
+
+    return NULL;
 }
 
 /* Return the only name in N.  */

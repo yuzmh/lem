@@ -191,25 +191,17 @@ folded (mir_t *m, const stmt_t *s)
     if (!b || T (of)->kind != t_int)
         return 0;
 
-    /* X and a number that changes nothing.  */
-    switch ((op_t)s->op)
-    {
-    case o_add:
-    case o_addw:
-    case o_sub:
-    case o_subw:
-    case o_shl:
-    case o_shr:
-    case o_or:
-    case o_xor:
-        return !b->bits && valuein (m, s->a) ? s->a : 0;
-    case o_mul:
-    case o_mulw:
-    case o_div:
-        return b->bits == 1 && valuein (m, s->a) ? s->a : 0;
-    default:
-        return 0;
-    }
+    /* X and a number that changes nothing, which is one less than here.  */
+    static const uint8_t same[] = {
+        [o_add] = 1, [o_addw] = 1, [o_sub] = 1, [o_subw] = 1,
+        [o_shl] = 1, [o_shr] = 1,  [o_or] = 1,  [o_xor] = 1,
+        [o_mul] = 2, [o_mulw] = 2, [o_div] = 2, [o_cmp] = 0,
+    };
+
+    return s->op < countin (same) && same[s->op] && b->bits == same[s->op] - 1u
+                   && valuein (m, s->a)
+               ? s->a
+               : 0;
 }
 
 /* Return where the result of S belongs, which is 0 if nothing before it in

@@ -206,40 +206,20 @@ isattr (sym_t name)
 static uint32_t
 whereof (node_t n)
 {
-    switch (n ? N (n)->kind : n_mod)
-    {
-    case n_fn:
-        return w_fn;
-    case n_struct:
-        return w_struct;
-    case n_enum:
-        return w_enum;
-    case n_static:
-        return w_static;
-    case n_mod:
-        return w_block;
-    case n_block:
-        return w_block | w_expr;
-    case n_member:
-    case n_variant:
-        return w_member;
-    case n_trait:
-    case n_type:
-    case n_const:
-    case n_use:
-    case n_extern:
-        return w_other;
-    case n_impl:
-        return w_other | w_impl;
-    case n_if:
-        return w_if;
-    case n_while:
-    case n_loop:
-    case n_for:
-        return w_loop;
-    }
+    static const uint16_t all[] = {
+        [n_fn] = w_fn,         [n_struct] = w_struct,
+        [n_enum] = w_enum,     [n_static] = w_static,
+        [n_mod] = w_block,     [n_block] = w_block | w_expr,
+        [n_member] = w_member, [n_variant] = w_member,
+        [n_trait] = w_other,   [n_type] = w_other,
+        [n_const] = w_other,   [n_use] = w_other,
+        [n_extern] = w_other,  [n_impl] = w_other | w_impl,
+        [n_if] = w_if,         [n_while] = w_loop,
+        [n_loop] = w_loop,     [n_for] = w_loop,
+    };
+    uint32_t kind = n ? N (n)->kind : n_mod;
 
-    return w_expr;
+    return kind < countin (all) && all[kind] ? all[kind] : w_expr;
 }
 
 void

@@ -697,23 +697,13 @@ import (node_t before, bool ispub, list_t attrs)
 bool
 isitem (void)
 {
-    switch (p.now.kind)
-    {
-    case k_fn:
-    case k_struct:
-    case k_enum:
-    case k_impl:
-    case k_trait:
-    case k_const:
-    case k_static:
-    case k_type:
-    case k_use:
-    case k_macro:
-    case k_extern:
-        return true;
-    }
+    static const bool all[] = {
+        [k_fn] = true,    [k_struct] = true, [k_enum] = true,   [k_impl] = true,
+        [k_trait] = true, [k_const] = true,  [k_static] = true, [k_type] = true,
+        [k_use] = true,   [k_macro] = true,  [k_extern] = true,
+    };
 
-    return false;
+    return p.now.kind < countin (all) && all[p.now.kind];
 }
 
 node_t

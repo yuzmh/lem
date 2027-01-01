@@ -17,6 +17,41 @@
 
 #include "emit/emit.h"
 
+/* The functions that LLVM has as they are, without and with a sign.  */
+static const struct
+{
+    native q;
+    Intrinsic::ID id, withsign;
+    bool istwice; /* The first number comes two times.  */
+} direct[] = {
+
+#define same(q, id) { q, Intrinsic::id, Intrinsic::id, false }
+#define both(q, id, withsign) { q, Intrinsic::id, Intrinsic::withsign, false }
+    same (q_bswap, bswap),
+    same (q_bitrev, bitreverse),
+    { q_rotl, Intrinsic::fshl, Intrinsic::fshl, true },
+    { q_rotr, Intrinsic::fshr, Intrinsic::fshr, true },
+    same (q_pext, pext),
+    same (q_pdep, pdep),
+    same (q_clmul, clmul),
+    both (q_add_over, uadd_with_overflow, sadd_with_overflow),
+    both (q_sub_over, usub_with_overflow, ssub_with_overflow),
+    both (q_mul_over, umul_with_overflow, smul_with_overflow),
+    both (q_add_sat, uadd_sat, sadd_sat),
+    both (q_sub_sat, usub_sat, ssub_sat),
+    both (q_min, umin, smin),
+    both (q_max, umax, smax),
+    same (q_sign, copysign),
+    same (q_sqrt, sqrt),
+    same (q_floor, floor),
+    same (q_ceil, ceil),
+    same (q_trunc, trunc),
+    same (q_round, round),
+    same (q_even, roundeven),
+#undef same
+#undef both
+};
+
 Value *
 mathof (emitter_t &e, const stmt_t *s)
 {
@@ -32,10 +67,6 @@ mathof (emitter_t &e, const stmt_t *s)
     {
         return e.b.CreateBinaryIntrinsic (issigned ? withsign : id, a, b);
     };
-    auto turned = [&] (Intrinsic::ID id)
-    {
-        return e.b.CreateIntrinsic (id, { of }, { a, a, b });
-    };
     auto counted = [&] (Intrinsic::ID id)
     {
         return e.b.CreateZExtOrTrunc (
@@ -43,12 +74,17 @@ mathof (emitter_t &e, const stmt_t *s)
                                  { a, e.b.getInt1 (s->sure & sure_some) }),
             to);
     };
-    auto over = [&] (Intrinsic::ID id, Intrinsic::ID withsign)
-    {
-        e.over = two (id, withsign);
+    for (const auto &x : direct)
+        if (x.q == s->op && !(x.q >= q_add_over && x.q <= q_mul_over))
+            return x.istwice ? e.b.CreateIntrinsic (x.id, { of }, { a, a, b })
+                   : b       ? two (x.id, x.withsign)
+                             : one (x.id);
+        else if (x.q == s->op)
+        {
+            e.over = two (x.id, x.withsign);
 
-        return e.b.CreateExtractValue (e.over, 1);
-    };
+            return e.b.CreateExtractValue (e.over, 1);
+        }
 
     /* The least number if V is below zero, and the most otherwise.  */
     auto closest = [&] (Value *v) -> Value *
@@ -72,20 +108,6 @@ mathof (emitter_t &e, const stmt_t *s)
         return counted (Intrinsic::cttz);
     case q_popcnt:
         return e.b.CreateZExtOrTrunc (one (Intrinsic::ctpop), to);
-    case q_bswap:
-        return one (Intrinsic::bswap);
-    case q_bitrev:
-        return one (Intrinsic::bitreverse);
-    case q_rotl:
-        return turned (Intrinsic::fshl);
-    case q_rotr:
-        return turned (Intrinsic::fshr);
-    case q_pext:
-        return e.b.CreateBinaryIntrinsic (Intrinsic::pext, a, b);
-    case q_pdep:
-        return e.b.CreateBinaryIntrinsic (Intrinsic::pdep, a, b);
-    case q_clmul:
-        return e.b.CreateBinaryIntrinsic (Intrinsic::clmul, a, b);
     case q_mul_high:
     {
         unsigned bits = of->getIntegerBitWidth ();
@@ -128,23 +150,6 @@ mathof (emitter_t &e, const stmt_t *s)
                           e.b.CreateIsNull (a)),
             all, closest (a));
     }
-    case q_add_over:
-        return over (Intrinsic::uadd_with_overflow,
-                     Intrinsic::sadd_with_overflow);
-    case q_sub_over:
-        return over (Intrinsic::usub_with_overflow,
-                     Intrinsic::ssub_with_overflow);
-    case q_mul_over:
-        return over (Intrinsic::umul_with_overflow,
-                     Intrinsic::smul_with_overflow);
-    case q_add_sat:
-        return two (Intrinsic::uadd_sat, Intrinsic::sadd_sat);
-    case q_sub_sat:
-        return two (Intrinsic::usub_sat, Intrinsic::ssub_sat);
-    case q_min:
-        return two (Intrinsic::umin, Intrinsic::smin);
-    case q_max:
-        return two (Intrinsic::umax, Intrinsic::smax);
     case q_abs:
         if (of->isIntegerTy ())
             return e.b.CreateIntrinsic (
@@ -152,20 +157,6 @@ mathof (emitter_t &e, const stmt_t *s)
                 { a, e.b.getInt1 (s->sure & sure_nsw) });
 
         return one (Intrinsic::fabs);
-    case q_sign:
-        return e.b.CreateBinaryIntrinsic (Intrinsic::copysign, a, b);
-    case q_sqrt:
-        return one (Intrinsic::sqrt);
-    case q_floor:
-        return one (Intrinsic::floor);
-    case q_ceil:
-        return one (Intrinsic::ceil);
-    case q_trunc:
-        return one (Intrinsic::trunc);
-    case q_round:
-        return one (Intrinsic::round);
-    case q_even:
-        return one (Intrinsic::roundeven);
     default:
         return e.b.CreateIntrinsic (Intrinsic::expect, { of },
                                     { a, e.b.getInt1 (s->op == q_likely) });

@@ -355,28 +355,9 @@ quoted (void)
             kind = q_fields;
     }
 
-    switch (p.now.kind)
-    {
-    case k_dollar:
-    case k_hash:
-        if (issplice)
-            kind = q_items;
-        break;
-    case k_struct:
-    case k_enum:
-    case k_impl:
-    case k_trait:
-    case k_mod:
-    case k_static:
-    case k_const:
-    case k_macro:
-    case k_use:
-    case k_extern:
-    case k_type:
-    case k_pub:
-    case k_fn:
+    if (isitem () || p.now.kind == k_mod || p.now.kind == k_pub
+        || (issplice && (p.now.kind == k_dollar || p.now.kind == k_hash)))
         kind = q_items;
-    }
 
     /* Only arms have a `=>` outside of all braces.  */
     if (kind == q_block)

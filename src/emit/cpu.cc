@@ -95,17 +95,12 @@ atomic (emitter_t &e, const stmt_t *s)
 
     default:
     {
-        AtomicRMWInst::BinOp op
-            = s->op == at_swap  ? AtomicRMWInst::Xchg
-              : s->op == at_add ? AtomicRMWInst::Add
-              : s->op == at_sub ? AtomicRMWInst::Sub
-              : s->op == at_and ? AtomicRMWInst::And
-              : s->op == at_or  ? AtomicRMWInst::Or
-              : s->op == at_xor ? AtomicRMWInst::Xor
-              : s->op == at_min
-                  ? x->issigned ? AtomicRMWInst::Min : AtomicRMWInst::UMin
-              : x->issigned ? AtomicRMWInst::Max
-                            : AtomicRMWInst::UMax;
+        using how = AtomicRMWInst;
+        static const how::BinOp ops[]
+            = { how::Xchg, how::Add,  how::Sub,  how::And, how::Or,
+                how::Xor,  how::UMin, how::UMax, how::Min, how::Max };
+        how::BinOp op
+            = ops[s->op - at_swap + (x->issigned && s->op >= at_min ? 2 : 0)];
 
         old = e.b.CreateAtomicRMW (op, at, v[0], align, order);
     }
