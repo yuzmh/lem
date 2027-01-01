@@ -9,16 +9,7 @@ use lex::word;
 use mir::{Body, Stage};
 use tree::{Form, ISMACRO};
 use types::{lay, path, reference};
-use world::{fail, got, wrong, World, I32, NEVER, STR, UNIT};
-
-// What a program is made for.
-#[bare]
-#[derive(Copy, Equal)]
-pub enum Run {
-    Main,
-    Test,
-    Bench,
-}
+use world::{fail, got, wrong, Run, World, I32, NEVER, STR, UNIT};
 
 // Warns if nothing uses `d`, which only its own cask could.
 fn check_used(d: u32, w: &mut World) {

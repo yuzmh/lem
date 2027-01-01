@@ -1,10 +1,10 @@
 use alloc::{fmt, Str, Vec};
 use ids::Op;
 use melo::{
-    check::all::{check, check_lib, Run}, ids, item::{mods, native::Native}, mir::{calc, dump},
+    check::all::{check, check_lib}, ids, item::{mods, native::Native}, mir::{calc, dump},
     target, types, world,
 };
-use world::{World, I8, U128, U8, USUAL};
+use world::{Run, World, I8, U128, U8, USUAL};
 
 // A world with `core` and the program in `text`, all of which was checked.
 fn checked(text: &str) -> World {
@@ -184,6 +184,16 @@ fn floats() {
     same!(on(Op::Div, 1, long(16384, first)), 0);
     same!(on(Op::Div, 3, long(16384, first)), 2);
     same!(calc::cast(world::F32, f16, __bits::<u32>(0.1f32) as u128, &w), 0x2e66);
+
+    // A third, and the two others, as floats of 128 bits.
+    let wide = |op: Op, a: u128, b: u128| calc::binary(op, world::F128, a, b, false, &w).get();
+    let of = |n: u32| calc::cast(world::U32, world::F128, n as u128, &w);
+    let third = wide(Op::Div, of(1), of(3));
+
+    same!(third, 0x3ffd5555555555555555555555555555);
+    same!(wide(Op::Mul, third, of(3)), of(1));
+    same!(wide(Op::Rem, of(7), of(4)), of(3));
+    same!(wide(Op::Lt, third, of(1)), 1);
     same!(calc::cast(U128, world::F32, !0, &w),
         __bits::<u32>(340282366920938463463374607431768211456.0f32) as u128);
 }

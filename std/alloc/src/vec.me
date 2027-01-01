@@ -1,8 +1,10 @@
-// A list that grows. It derefs to a slice, so all that slices can do works on it.
+// A list that grows. It derefs to a slice, so all that slices can do works on it. For C, it is an
+// address and two numbers.
 
 use core::ptr;
 use heap::inside;
 
+#[repr(c)]
 pub struct Vec<T> {
     // Room for `cap` values, of which the first `len` are there.
     at: *mut T,

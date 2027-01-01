@@ -524,14 +524,16 @@ addtexts (Module &m, const texts_t *t)
         g->setVisibility (GlobalValue::HiddenVisibility);
         g->setAlignment (Align (4));
 
-        if (GlobalVariable *old = m.getGlobalVariable (x->name))
+        const char *name = x->name;
+
+        if (GlobalVariable *old = m.getGlobalVariable (name))
         {
             old->replaceAllUsesWith (g);
             g->takeName (old);
             old->eraseFromParent ();
         }
         else
-            g->setName (x->name);
+            g->setName (name);
     }
 }
 

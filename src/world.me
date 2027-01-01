@@ -7,15 +7,16 @@
 use alloc::{fmt, Map, Str, Vec};
 use err::{Bad, Errors};
 use gen::{Code, Gen};
-use ids::Kind;
+use ids::{Kind, Names};
 use prove::{ask::Asked, Proofs};
 use item::mods;
-use lex::{names::Names, word, Tokens};
+use lex::{names, word, Tokens};
 use mir::run::Running;
-use target::Target;
+use target::{Machine, Target};
 use tree::{given::Given, Form, List, Node, Trees};
 
 // A source. Positions count through all files, and 0 is none.
+#[repr(c)]
 pub struct Source {
     pub path: Str,
     // With `lex::PAD` zeros behind it.
@@ -62,6 +63,7 @@ pub const ALL: u32 = 0xffff;
 pub const USUAL: u32 = 0x1ff & !(bit(Feat::F16) | bit(Feat::F80) | bit(Feat::F128));
 
 // What a scope may use, and what no scope inside it can turn on again.
+#[repr(c)]
 #[derive(Copy, Equal, Default)]
 pub struct Feats {
     pub on: u16,
@@ -79,6 +81,7 @@ pub enum State {
 }
 
 // A declaration: an item of a module, a module itself, or a part of an impl.
+#[repr(c)]
 #[derive(Copy)]
 pub struct Decl {
     pub form: Form,
@@ -132,6 +135,7 @@ pub struct Decl {
 }
 
 // A type. Equal types have the same number, so comparing two is comparing numbers.
+#[repr(c)]
 #[derive(Copy)]
 pub struct Type {
     pub kind: Kind,
@@ -162,6 +166,8 @@ pub struct Type {
     pub is_packed: bool,
     // It has a function `drop` of its own.
     pub is_own: bool,
+    // Of an enum: the type of its tag, which is U8, U16 or U32, or 0 if nobody has asked.
+    pub tag: u8,
     pub align: u16,
     // The element, or what a reference points to.
     pub of: u32,
@@ -211,6 +217,7 @@ pub const LAST: u32 = F128;
 // An enum without a tag: its variant `big` has a field that never is one of `count` values from
 // `first` on, and these stand for the other variants. The field is an `as_` at `tag_at` of the
 // enum.
+#[repr(c)]
 #[derive(Copy, Default)]
 pub struct Niche {
     pub as_: u32,
@@ -221,6 +228,7 @@ pub struct Niche {
 
 // What names mean in a declaration: its module, the type Self, and the arguments for the names in
 // <>. Those not known yet are 0.
+#[repr(c)]
 #[derive(Copy, Default)]
 pub struct Env {
     pub home: u32,
@@ -276,7 +284,7 @@ pub struct Waiting {
 
 pub struct World {
     pub target: Target,
-    pub names: Names,
+    pub names: names::Names,
     pub trees: Trees,
     pub errors: Errors,
     pub given: Given,
@@ -327,13 +335,16 @@ pub struct World {
     pub here: u32,
     pub run: Running,
     pub make: Make,
+    pub machine: Machine,
+    // The folder of the standard casks.
+    pub std: Str,
     pub proofs: Proofs,
     pub asked: Asked,
 }
 
 // How much the compiler does to make a program fast.
 #[bare]
-#[derive(Copy, Equal, Order, Default)]
+#[derive(Copy, Equal, Order, Default, Names)]
 pub enum Level {
     Raw,
     #[default]
@@ -342,10 +353,48 @@ pub enum Level {
     Max,
 }
 
+// What the linker optimizes over all units.
+#[bare]
+#[derive(Copy, Equal, Default, Names)]
+pub enum Lto {
+    #[default]
+    Off,
+    Thin,
+    Full,
+}
+
+// What a build makes: a program, libraries, one object file, or a text. Or it only checks.
+#[bare]
+#[derive(Copy, Equal, Order, Default, Names)]
+pub enum Output {
+    Exe,
+    Dyn,
+    Lib,
+    Obj,
+    Asm,
+    Llvm,
+    Mir,
+    #[default]
+    Nothing,
+}
+
+// What the program does with its functions.
+#[bare]
+#[derive(Copy, Equal, Default)]
+pub enum Run {
+    #[default]
+    Main,
+    Test,
+    Bench,
+}
+
 // What the command line asks for.
 #[derive(Copy, Default)]
 pub struct Make {
     pub level: Level,
+    pub lto: Lto,
+    pub output: Output,
+    pub run: Run,
     // Debuggers want to see each variable.
     pub is_debug: bool,
     // The checks that stay are shown.
@@ -374,7 +423,7 @@ impl World {
     pub fn new(target: Target, feats: Feats) -> Self {
         let mut w = Self {
             target,
-            names: Names::new(),
+            names: names::Names::new(),
             trees: Trees::new(),
             errors: Errors::default(),
             given: Given::new(),
@@ -401,7 +450,8 @@ impl World {
             types: Vec::new(),
             known: Map::new(),
             natives: Map::new(),
-            niches: Vec::new(),
+            // 0 is none.
+            niches: Vec::of([Niche::default()]),
             limits: Vec::new(),
             begun: Vec::new(),
             is_trial: false,
@@ -410,6 +460,8 @@ impl World {
             here: 0,
             run: Running::new(),
             make: Make::default(),
+            machine: Machine::default(),
+            std: Str::new(),
             proofs: Proofs::default(),
             asked: Asked::default(),
         };

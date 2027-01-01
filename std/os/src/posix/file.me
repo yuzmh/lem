@@ -4,6 +4,7 @@
 #![when(unix || os == "wasi")]
 
 use alloc::{Str, Vec};
+use core::ptr;
 use c::{again, checked, copied, ended};
 use info::{How, Kind};
 use posix::env;
@@ -43,6 +44,7 @@ extern "C" {
     fn pointed(target: *const u8, path: *const u8) -> i32;
 
     fn chmod(path: *const u8, mode: u32) -> i32;
+    fn utimes(path: *const u8, times: *const i64) -> i32;
 }
 
 pub fn open(path: &str, how: How) -> Result<i32, Error> {
@@ -117,6 +119,14 @@ pub fn set_readonly(path: &str, readonly: bool) -> Result<(), Error> {
     let path = ended(path)?;
 
     checked(#[unsafe(ffi)] chmod(path.bytes() as *const u8, mode))?;
+    Ok(())
+}
+
+// Makes the file as new as if it was written now.
+pub fn touch(path: &str) -> Result<(), Error> {
+    let path = ended(path)?;
+
+    checked(#[unsafe(ffi)] utimes(path.bytes() as *const u8, ptr::null()))?;
     Ok(())
 }
 

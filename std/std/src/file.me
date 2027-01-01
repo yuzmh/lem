@@ -1,11 +1,11 @@
 // Files: read or written as a whole, or step by step as a `File`.
 
-use alloc::{Str, Vec};
+use alloc::{fmt, Str, Vec};
 use core::fmt::Write;
 use io::{Buffered, Stream};
 use os::{file as native, Error};
 
-pub use os::file::{copy, exists, link, remove, rename, set_readonly, symlink, Info, Kind};
+pub use os::file::{copy, exists, link, remove, rename, set_readonly, symlink, touch, Info, Kind};
 
 // The number that the system has for an open file.
 pub struct Handle {
@@ -162,6 +162,26 @@ fn whole(path: &str, bytes: &[u8], how: native::How) -> Result<(), Error> {
 // Makes a file with these bytes, in place of one that was there.
 pub fn write(path: &str, bytes: &[u8]) -> Result<(), Error> {
     whole(path, bytes, native::How::Create)
+}
+
+// The same in one step: nobody ever sees a part of it, and if something fails, what was there
+// stays.
+pub fn replace(path: &str, bytes: &[u8]) -> Result<(), Error> {
+    static COUNT: Atomic<u32> = Atomic::new(0);
+
+    // No other program and no other thread has the same one.
+    let new = fmt!(path, ".", os::time::now(), "-", COUNT.add(1, Relaxed));
+    let mut result = write(&new, bytes);
+
+    if result.ok() {
+        result = rename(&new, path);
+    }
+
+    if result.err() {
+        let _ = remove(&new);
+    }
+
+    result
 }
 
 // Adds bytes behind what a file has, and makes it if there is none.

@@ -3,6 +3,7 @@
 
 use ids::{Kind, Op};
 use item::native::Native;
+use mir::soft::Soft;
 use types::{least, most, wrap};
 use world::World;
 
@@ -64,253 +65,45 @@ fn ordered(op: Op, order: Ordering) -> u128 {
     is as u128
 }
 
-// Floats. An f128 has all values of the others, so they are computed in it: that is as good as to
-// round sums, products and quotients of at most 53 bits once. An f80 is too wide for that.
-
-const SIGN: u128 = 1 << 127;
-
-// The float with these bits.
-fn real(v: u128, size: u8) -> f128 {
-    match size {
-        16 => __bits::<f16>(v as u16) as f128,
-        32 => __bits::<f32>(v as u32) as f128,
-        64 => __bits::<f64>(v as u64) as f128,
-        // The first bit of its number stands there, and that of an f128 does not.
-        80 => __bits::<f128>(
-            v >> 79 << 127 | (v >> 64 & 0x7fff) << 112 | (v & !0u64 as u128 >> 1) << 49),
-        _ => __bits::<f128>(v),
-    }
-}
-
-// The bits of `x` as a float with `size` bits, rounded once to even.
-fn bits(x: f128, size: u8) -> u128 {
-    match size {
-        16 => __bits::<u16>(x as f16) as u128,
-        32 => __bits::<u32>(x as f32) as u128,
-        64 => __bits::<u64>(x as f64) as u128,
-        80 => narrow(x),
-        _ => __bits::<u128>(x),
-    }
-}
-
-// The same for 80 bits, without that this computer needs such floats.
-fn narrow(x: f128) -> u128 {
-    let v = __bits::<u128>(x);
-    let (sign, power, m) = (v >> 127 << 79, (v >> 112 & 0x7fff) as i32, v & (1u128 << 112) - 1);
-
-    if power == 0x7fff {
-        return sign | 0x7fffu128 << 64 | 1u128 << 63 | m >> 49;
-    }
-
-    let m = m | if power != 0 { 1u128 << 112 } else { 0 };
-
-    Long { is_less: sign != 0, e: power.max(1) - 16383 - 112, m }.bits()
-}
-
-fn is_negative(x: f128) -> bool {
-    __bits::<u128>(x) & SIGN != 0
-}
-
-// `x` with the sign of `y`.
-fn sign_of(x: f128, y: f128) -> f128 {
-    if is_negative(x) != is_negative(y) { -x } else { x }
-}
-
-// The whole number next to `x` that `q` asks for.
-fn nearest(q: Native, x: f128) -> f128 {
-    // From here on all are whole, and so are infinity and what is no number.
-    let end = (1u128 << 112) as f128;
-
-    if !(x < end && x > -end) {
-        return x;
-    }
-
-    let mut n = x as i128;
-    let rest = x - n as f128;
-    let half = sign_of(rest, 1.0);
-    let is_less = rest < 0.0;
-    let is_moved = match q {
-        Floor => is_less,
-        Ceil => rest > 0.0,
-        Round => half >= 0.5,
-        Even => half > 0.5 || half == 0.5 && n & 1 != 0,
-        _ => false,
-    };
-
-    if is_moved {
-        n += if is_less { -1 } else { 1 };
-    }
-
-    sign_of(n as f128, x)
-}
-
-// What is left of `x` after the whole times of `y`, which is exact.
-fn left_of(x: f128, y: f128) -> f128 {
-    let (mut a, b) = (sign_of(x, 1.0), sign_of(y, 1.0));
-
-    if !(a - a == 0.0) || !(b > 0.0) {
-        return (x * y) / (x * y);
-    }
-
-    // Half of infinity would never be less.
-    if b - b != 0.0 {
-        return x;
-    }
-
-    let mut step = b;
-
-    while step <= a / 2.0 {
-        step *= 2.0;
-    }
-
-    while step >= b {
-        if a >= step {
-            a -= step;
-        }
-
-        step /= 2.0;
-    }
-
-    sign_of(a, x)
-}
-
-// A float of 80 bits that is no infinity: its sign, and `m` times 2 to the power of `e`.
-#[derive(Copy)]
-struct Long {
-    is_less: bool,
-    e: i32,
-    m: u128,
-}
-
-impl Long {
-    fn from(v: u128) -> Self {
-        let e = (v >> 64 & 0x7fff) as i32;
-
-        Self { is_less: v >> 79 & 1 != 0, e: e.max(1) - LONG, m: v as u64 as u128 }
-    }
-
-    // Its bits, rounded to even. If something below the last bit of `m` was left out, that is set,
-    // and `m` has more than 65 bits.
-    fn bits(self) -> u128 {
-        let sign = (self.is_less as u128) << 79;
-
-        if self.m == 0 {
-            return sign;
-        }
-
-        // How many bits are too many. Small numbers have fewer.
-        let over = (64 - self.m.clz() as i32).max(1 - LONG - self.e);
-        let mut m = if over <= 0 { self.m << -over as u32 } else {
-            let (low, high) = split(self.m, over as u32);
-            let half = 1u128 << (over - 1).min(127) as u32;
-
-            high + (over <= 128 && (low > half || low == half && high & 1 != 0)) as u128
-        };
-        let mut e = self.e + over + LONG;
-
-        if m >> 64 != 0 {
-            m >>= 1;
-            e += 1;
-        }
-
-        if e >= 0x7fff {
-            return sign | 0x7fffu128 << 64 | 1u128 << 63;
-        }
-
-        // Without its first bit, the power is written as 0.
-        sign | if m >> 63 != 0 { (e as u128) << 64 } else { 0 } | m
-    }
-}
-
-// What the power of a float with 80 bits has more than that of its last bit.
-const LONG: i32 = 16383 + 63;
-
-// The lower `n` bits of `m`, and the others.
-fn split(m: u128, n: u32) -> (u128, u128) {
-    if n >= 128 { (m, 0) } else { (m & (1u128 << n) - 1, m >> n) }
-}
-
-// The sum, the product or the quotient of two such numbers, of which a divisor is not 0.
-fn long(op: Op, a: u128, b: u128) -> u128 {
-    let (x, mut y) = (Long::from(a), Long::from(b));
-    let is_less = x.is_less != y.is_less;
-
-    if op == Op::Mul {
-        return Long { is_less, e: x.e + y.e, m: x.m * y.m }.bits();
-    }
-
-    if op == Op::Div {
-        // With the first bits in the same place, the quotient has 64 or 65 bits, and two more.
-        let (i, j) = (x.m.clz(), y.m.clz());
-        let (n, by) = (x.m << i, y.m << j >> 64);
-        let (high, left) = (n / by, n % by);
-        let m = high << 2 | (left << 2) / by;
-
-        if x.m == 0 {
-            return Long { is_less, e: 0, m: 0 }.bits();
-        }
-
-        return Long {
-            is_less,
-            e: x.e - i as i32 - y.e + j as i32 - 64 - 2 - 1,
-            m: m << 1 | ((left << 2) % by != 0) as u128,
-        }.bits();
-    }
-
-    y.is_less ^= op == Op::Sub;
-
-    // The one with the larger power gets room for the other one.
-    let (x, y) = if x.e < y.e { (y, x) } else { (x, y) };
-    let room = (x.e - y.e).min(62);
-    let (low, high) = split(y.m, (x.e - y.e - room) as u32);
-    let (m, n) = (x.m << room as u32, high);
-    let e = x.e - room;
-
-    // What is left out only matters if it is there.
-    let (m, n, e) = if low != 0 { (m << 1, n << 1 | 1, e - 1) } else { (m, n, e) };
-
-    if x.is_less == y.is_less {
-        return Long { is_less: x.is_less, e, m: m + n }.bits();
-    }
-
-    if m == n {
-        return Long { is_less: false, e, m: 0 }.bits();
-    }
-
-    if m > n {
-        Long { is_less: x.is_less, e, m: m - n }.bits()
-    } else {
-        Long { is_less: y.is_less, e, m: n - m }.bits()
-    }
-}
+// Floats. Those of 32 and 64 bits are computed by the processor, as they are the same everywhere.
 
 fn float(op: Op, size: u8, a: u128, b: u128) -> u128 {
-    let (x, y) = (real(a, size), real(b, size));
-    let (ends, is_zero) = (x - x == 0.0 && y - y == 0.0, y == 0.0);
+    let is_number = op as u8 <= Op::Rem as u8;
 
-    if size == 80 && ends
-        && (matches!(op, Op::Add | Op::Sub | Op::Mul) || op == Op::Div && !is_zero)
-    {
-        return long(op, a, b);
+    if is_number && op != Op::Rem && (size == 32 || size == 64) {
+        if size == 64 {
+            let (x, y) = (__bits::<f64>(a as u64), __bits::<f64>(b as u64));
+
+            return __bits::<u64>(match op {
+                Add => x + y,
+                Sub => x - y,
+                Mul => x * y,
+                _ => x / y,
+            }) as u128;
+        }
+
+        let (x, y) = (__bits::<f32>(a as u32), __bits::<f32>(b as u32));
+
+        return __bits::<u32>(match op {
+            Add => x + y,
+            Sub => x - y,
+            Mul => x * y,
+            _ => x / y,
+        }) as u128;
     }
 
-    let v = match op {
-        Add => x + y,
-        Sub => x - y,
-        Mul => x * y,
-        Div => x / y,
-        Rem => left_of(x, y),
-        // Nothing is equal to what is no number, and nothing less.
-        Eq => return (x == y) as u128,
-        Ne => return (x != y) as u128,
-        Lt => return (x < y) as u128,
-        Le => return (x <= y) as u128,
-        Gt => return (x > y) as u128,
-        Ge => return (x >= y) as u128,
-        _ => return if x < y { 0 } else if x == y { 1 } else { 2 },
-    };
+    let (x, y) = (Soft::from(a, size), Soft::from(b, size));
 
-    bits(v, size)
+    if is_number {
+        return x.by(op, y).bits(size);
+    }
+
+    // Nothing is equal to what is no number, and nothing less.
+    match x.order(y) {
+        Some(order) => ordered(op, order),
+        None if op == Op::Cmp => 2,
+        None => (op == Op::Ne) as u128,
+    }
 }
 
 // What `op` makes of two numbers of the type `t`, or None if that is nothing.
@@ -350,14 +143,18 @@ pub fn math(q: Native, t: u32, a: u128, b: u128, w: &World) -> u128 {
     let y = w.t(t);
 
     if y.kind == Kind::Float {
-        let x = real(a, y.bits);
-
         return match q {
             Abs => a & !(1u128 << (y.bits - 1) as u32),
             Sign => a & !(1u128 << (y.bits - 1) as u32) | b & 1u128 << (y.bits - 1) as u32,
             // For an f32, that of an f64 is the same once it is rounded.
-            Sqrt => bits((x as f64).sqrt() as f128, y.bits),
-            Floor | Ceil | Trunc | Round | Even => bits(nearest(q, x), y.bits),
+            Sqrt => {
+                let x = __bits::<f64>(Soft::from(a, y.bits).bits(64) as u64);
+
+                Soft::from(__bits::<u64>(x.sqrt()) as u128, 64).bits(y.bits)
+            },
+            Floor | Ceil | Trunc | Round | Even => {
+                Soft::from(a, y.bits).nearest(q).bits(y.bits)
+            },
             _ => a,
         };
     }
@@ -444,49 +241,26 @@ pub fn cast(from: u32, to: u32, a: u128, w: &World) -> u128 {
 
     if y.kind == Kind::Float {
         // Directly, so that it is rounded once.
-        return if is_float { bits(real(a, x.bits), y.bits) } else { from_whole(
-            a, x.is_signed, y.bits) };
+        let is_less = !is_float && x.is_signed && (a as i128) < 0;
+        let v = if is_float { Soft::from(a, x.bits) } else {
+            Soft::whole(if is_less { 0 -% a } else { a }, is_less)
+        };
+
+        return v.bits(y.bits);
     }
 
     if !is_float {
         return wrap(to, a, w);
     }
 
-    let v = real(a, x.bits);
-    let (low, high) = (least(to, w), most(to, w));
+    let (m, is_less) = Soft::from(a, x.bits).integer();
+
+    if is_less {
+        let low = least(to, w);
+
+        return if m >= 0 -% low as u128 { low as u128 } else { 0 -% m };
+    }
 
     // The largest u128 has no place in an i128.
-    if y.bits == 128 && !y.is_signed {
-        return v as u128;
-    }
-
-    if v != v { 0 } else if v <= low as f128 { low as u128 } else if v >= high as f128 {
-        high as u128
-    } else {
-        v as i128 as u128
-    }
-}
-
-fn from_whole(a: u128, is_signed: bool, size: u8) -> u128 {
-    let is_less = is_signed && (a as i128) < 0;
-    let n = if is_less { 0 -% a } else { a };
-    let top = 128 - n.clz();
-
-    // More than an f128 has: the last bit says that there were others.
-    let (n, by) = if top > 113 {
-        let by = top - 113;
-
-        (n >> by | (size < 128 && n & (1u128 << by) - 1 != 0) as u128, by)
-    } else {
-        (n, 0)
-    };
-    let v = if size == 128 {
-        if is_signed { a as i128 as f128 } else { a as f128 }
-    } else {
-        let x = n as f128 * (1u128 << by) as f128;
-
-        if is_less { -x } else { x }
-    };
-
-    bits(v, size)
+    m.min(if y.bits == 128 && !y.is_signed { !0 } else { most(to, w) as u128 })
 }

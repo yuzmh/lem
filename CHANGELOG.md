@@ -70,6 +70,8 @@ the old names.
   `find`.
 - `Str`, `Vec`, `Box`, `Rc` and `Arc` compare with what is in them, as `name == "a"`, `v == [1, 2]`
   and `match &name { "a" => 1, _ => 2 }`. `same!(name, "a")` needs no `&*` any more.
+- `file::replace` writes a file in one step, and `file::touch` makes it new. `env::own` is the path
+  of the program itself.
 - [`os::dll`](doc/cask/os.md) loads a library while the program runs, and finds functions in it.
 - The calls of the system are a cask of their own, [`os`](doc/cask/os.md), in place of
   `std::sys`. It is the only cask that calls C. `std::Error` is `os::Error`, and `env::exit` is

@@ -42,7 +42,7 @@ atomic (emitter_t &e, const stmt_t *s)
 
     type_t t = baseof (m->places.at[s->place].type);
 
-    if (s->op >= at_peek)
+    if (s->op == at_peek || s->op == at_poke)
     {
         Value *to = address (e, s->place);
 

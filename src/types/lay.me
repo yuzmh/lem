@@ -7,6 +7,7 @@ use gen::make;
 use ids::{Kind, Op};
 use item::{attr, impls, paths};
 use lex::word;
+use mir::run::bits_at;
 use tree::{Form, List, Node};
 use types::{is_unsized, least, most, real, text, wrap};
 use world::{fail, wrong, Env, Niche, STR, State, Type, U16, U32, U8, USIZE, World};
@@ -273,6 +274,16 @@ fn narrow(t: &mut Type, parts: List, size: u64, w: &mut World) -> Result<bool, B
 
 // The type that carries the number of the variants of `t`.
 pub fn tag_of(t: u32, w: &mut World) -> Result<u32, Bad> {
+    if w.t(t).tag == 0 {
+        let tag = find_tag(t, w)?;
+
+        w.types[t as usize].tag = tag as u8;
+    }
+
+    Ok(w.t(t).tag as u32)
+}
+
+fn find_tag(t: u32, w: &mut World) -> Result<u32, Bad> {
     let x = *w.t(t);
     let repr = attr::find(w.d(x.decl).attrs, word::REPR, w);
 
@@ -305,6 +316,19 @@ pub fn tag_size(t: u32, w: &mut World) -> Result<u32, Bad> {
     let of = if x.niche != 0 { w.niches[x.niche as usize].as_ } else { tag_of(t, w)? };
 
     Ok(if w.kind(of) == Kind::Int { w.t(of).bits as u32 / 8 } else { w.target.word })
+}
+
+// Which variant the `t` at `at` is, as the compiler has it in memory.
+pub fn variant_at(t: u32, at: u64, w: &World) -> usize {
+    let x = w.t(t);
+    let of = if x.niche != 0 { w.niches[x.niche as usize].as_ } else { x.tag as u32 };
+    let size = w.t(of).size;
+    let most = if size < 8 { (1u64 << 8 * size as u32) - 1 } else { !0 };
+    let is = bits_at(at + x.tag_at as u64, size) as u64;
+    let same = |v: usize| tag_for(t, v as u32, w).map(|tag| tag & most) == Some(is);
+
+    // What no tag stands for is the variant that has a field there.
+    (0..w.count(x.numbers)).find(|v| same(*v)).or(w.niches[x.niche as usize].big as usize)
 }
 
 // The number of the variant whose tag is `is`.
@@ -786,6 +810,7 @@ fn arrange(number: u32, w: &mut World) -> Result<(), Bad> {
     // What others found out on the way stays.
     t.borrows = w.t(number).borrows;
     t.stores = w.t(number).stores;
+    t.tag = w.t(number).tag;
     t.keeps = w.t(number).keeps;
     w.types[number as usize] = t;
     Ok(())

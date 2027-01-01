@@ -21,6 +21,7 @@ fn main() {
 | `vars()`           | all variables, as pairs of name and value            |
 | `set(name, value)` | sets one for this program and those it starts        |
 | `home()`           | the folder of the user, or `None`                    |
+| `own()`            | the path of the program itself, or `None`            |
 
 A value that is not UTF-8 makes `var` give a text with `U+FFFD` in its place. `set` fails for a
 name with `=` or a zero.

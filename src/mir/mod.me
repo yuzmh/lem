@@ -38,7 +38,7 @@ pub const fn has_place(o: Opnd) -> bool {
 
 // A step to a part of a place.
 #[bare]
-#[derive(Copy, Equal)]
+#[derive(Copy, Equal, Names)]
 pub enum Go {
     Deref,
     // Field number `a`.
@@ -49,6 +49,7 @@ pub enum Go {
     Variant,
 }
 
+#[repr(c)]
 #[derive(Copy, Equal)]
 pub struct Step {
     pub go: Go,
@@ -56,6 +57,7 @@ pub struct Step {
 }
 
 // A place in memory: a local, and steps from there.
+#[repr(c)]
 #[derive(Copy)]
 pub struct Place {
     pub local: u32,
@@ -83,6 +85,7 @@ pub enum Is {
     Asm,
 }
 
+#[repr(c)]
 #[derive(Copy)]
 pub struct Constant {
     pub bits: u128,
@@ -93,6 +96,7 @@ pub struct Constant {
     pub is_far: bool,
 }
 
+#[repr(c)]
 #[derive(Copy, Default)]
 pub struct Local {
     pub t: u32,
@@ -228,6 +232,7 @@ pub const SAME: u8 = 4;
 pub const PLUS: u8 = 8;
 pub const SOME: u8 = 16;
 
+#[repr(c)]
 #[derive(Copy, Default)]
 pub struct Stmt {
     pub kind: Do,
@@ -291,7 +296,7 @@ pub enum Ask {
 
 // How a block ends.
 #[bare]
-#[derive(Copy, Equal, Default)]
+#[derive(Copy, Equal, Default, Names)]
 pub enum End {
     #[default]
     None,
@@ -304,6 +309,7 @@ pub enum End {
     Stop,
 }
 
+#[repr(c)]
 #[derive(Default)]
 pub struct Block {
     pub stmts: Vec<Stmt>,
@@ -348,6 +354,7 @@ impl Block {
     }
 }
 
+#[repr(c)]
 pub struct Mir {
     // 0 is the result, then the parameters.
     pub locals: Vec<Local>,
@@ -752,6 +759,7 @@ pub enum Part {
 }
 
 // A function with known types.
+#[repr(c)]
 #[derive(Default)]
 pub struct Inst {
     pub name: Str,
@@ -820,6 +828,7 @@ pub struct Maker {
 }
 
 // Bytes that the compiler computed. Addresses in them are those of this process.
+#[repr(c)]
 pub struct Blob {
     pub bytes: Vec<u64>,
     pub size: u64,
@@ -828,6 +837,7 @@ pub struct Blob {
 }
 
 // Instructions of the processor, and their registers. One called `any` is chosen by LLVM.
+#[repr(c)]
 pub struct Asm {
     pub text: u32,
     pub in_: Vec<u32>,
@@ -840,6 +850,7 @@ pub struct Asm {
 }
 
 // The functions of a type for a trait, for objects.
+#[repr(c)]
 #[derive(Copy)]
 pub struct Table {
     pub t: u32,

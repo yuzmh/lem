@@ -1,0 +1,392 @@
+// Short names for the linker.
+//
+// A symbol is `_M`, then `_` and a letter if it is no function, and then the name in Melo in two
+// steps:
+//
+// 1. Each part of the name gets a letter: `u32` is `m`, `&mut ` is `Q`, and any word its length and
+//    itself. Nothing stands for `::` between two words, and `E` closes all kinds of brackets.
+// 2. What was there before is not written again: `B` and two digits say where it is and how long.
+//
+// Both can be undone, and there is no hash, so two names never get one symbol, and a symbol only
+// depends on its name. doc/how/sym.md has the letters.
+
+use alloc::{fmt, Str, Vec};
+
+// Words of the language.
+const WORDS: [(&str, u8); 22] = [
+    ("i8", 'a'), ("bool", 'b'), ("f64", 'd'), ("str", 'e'), ("f32", 'f'), ("gen", 'g'),
+    ("u8", 'h'), ("isize", 'i'), ("usize", 'j'), ("f16", 'k'), ("i32", 'l'), ("u32", 'm'),
+    ("i128", 'n'), ("u128", 'o'), ("f80", 'p'), ("f128", 'q'), ("i16", 's'), ("u16", 't'),
+    ("Expr", 'v'), ("i64", 'x'), ("u64", 'y'), ("never", 'z'),
+];
+
+// All other parts with what closes them, or 0. The longer ones come first.
+const MARKS: [(&str, u8, u8); 20] = [
+    ("checked ", 'H', 0), ("next of ", 'L', 0), ("*const ", 'P', 0), ("drop ", 'J', 0),
+    ("&mut ", 'Q', 0), ("*mut ", 'O', 0), ("dyn ", 'D', 0), (" -> ", 'Y', 0), (" of ", 'G', 0),
+    (" as ", 'U', 0), ("fn(", 'F', ')'), (", ", '_', 0), ("::", 'N', 0), ("&", 'R', 0),
+    ("<", 'I', '>'), ("[", 'S', ']'), ("(", 'T', ')'), ("{", 'K', '}'), ("/", 'M', 0),
+    ("mut fn(", 'Z', ')'),
+];
+
+// Digits of what is there already.
+const DIGITS: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+// What is shorter is written again. `B` can name so many places with one digit, and `C` with two.
+const LEAST: usize = 4;
+const NEAR: usize = 62;
+const FAR: usize = NEAR * NEAR;
+
+// What stands before the next part. `::` belongs between a word and another one.
+#[bare]
+#[derive(Copy, Equal)]
+enum Before {
+    Nothing,
+    Word,
+    Number,
+}
+
+// Where a name is read or written: the brackets that are open, and what comes before.
+struct Walk {
+    open: Vec<u8>,
+    before: Before,
+}
+
+fn is_word(c: u8) -> bool {
+    c.alnum() || c == '_'
+}
+
+fn word_len(text: &[u8]) -> usize {
+    text.pos(|c| !is_word(*c)).or(text.len())
+}
+
+fn digits_len(text: &[u8]) -> usize {
+    text.pos(|c| !c.digit()).or(text.len())
+}
+
+// How many digits `text` begins with if they are a number, or 0.
+fn number_len(text: &[u8]) -> usize {
+    let n = digits_len(text);
+
+    if n == word_len(text) && (n < 2 || text[0] != '0') { n } else { 0 }
+}
+
+// Writes the first part of `all` to `to`, and returns its length.
+fn put_part(to: &mut Vec<u8>, w: &mut Walk, all: &[u8]) -> usize {
+    let (mut text, mut n) = (all, 0usize);
+
+    if all.starts("::".bytes()) && w.before == Before::Word && word_len(&all[2..]) > 0
+        && number_len(&all[2..]) == 0
+    {
+        text = &all[2..];
+        n = 2;
+    } else if w.before == Before::Word && is_word(text[0]) {
+        return put_odd(to, w, text[0]);
+    }
+
+    if text.starts("()".bytes()) {
+        to.push('u');
+        w.before = Before::Word;
+        return 2;
+    }
+
+    for (start, letter) in &[("; ", 'A' as u8), ("-", 'W' as u8), ("", 'V' as u8)] {
+        let k = start.len();
+        let digits = if text.starts(start.bytes()) { number_len(&text[k..]) } else { 0 };
+
+        if digits > 0 {
+            to.push(*letter);
+            to.extend(&text[k..k + digits]);
+            w.before = Before::Number;
+            return digits + k;
+        }
+    }
+
+    // A word behind `::` is only a word.
+    if n == 0 && let Some(x) = MARKS.iter().find(|x| text.starts(x.0.bytes())) {
+        to.push(x.1);
+
+        if x.2 != 0 {
+            w.open.push(x.2);
+        }
+
+        w.before = Before::Nothing;
+        return x.0.len();
+    }
+
+    if let Some(c) = w.open.last() && *c == text[0] {
+        to.push('E');
+        w.open.pop();
+        w.before = Before::Word;
+        return 1;
+    }
+
+    let size = word_len(text);
+
+    if size == 0 {
+        return put_odd(to, w, text[0]);
+    }
+
+    w.before = Before::Word;
+
+    if let Some(x) = WORDS.iter().find(|x| *x.0.bytes() == text[..size]) {
+        to.push(x.1);
+        return n + size;
+    }
+
+    to.extend(fmt!(size).bytes());
+
+    // The length ends here.
+    if text[0] == '_' || text[0].digit() {
+        to.push('_');
+    }
+
+    to.extend(&text[..size]);
+    n + size
+}
+
+// Writes anything else, such as a byte of a letter of another language.
+fn put_odd(to: &mut Vec<u8>, w: &mut Walk, c: u8) -> usize {
+    to.extend(&['X', DIGITS.bytes()[(c >> 4) as usize], DIGITS.bytes()[(c & 15) as usize]]);
+    w.before = Before::Nothing;
+    1
+}
+
+// The longest parts from number `k` on that `all` has before: where, and the number of the part
+// behind them. This is only worth it if it saves something.
+fn earlier(all: &[u8], starts: &[u32], k: usize) -> Option<(usize, usize)> {
+    let at = starts[k] as usize;
+    let (mut most, mut found) = (0usize, None::<(usize, usize)>);
+
+    if at < LEAST || all.len() - at < LEAST {
+        return None;
+    }
+
+    let rest = &all[at..all.len().min(at + LEAST + NEAR - 1)];
+
+    for i in 0..(at - LEAST + 1).min(FAR) {
+        // Parts that are equal have all of these.
+        if all[i] != rest[0] || all[i + 1] != rest[1] || all[i + 2] != rest[2]
+            || all[i + 3] != rest[3]
+        {
+            continue;
+        }
+
+        let old = &all[i..at];
+        let mut n = LEAST;
+
+        while n < old.len() && n < rest.len() && old[n] == rest[n] {
+            n += 1;
+        }
+
+        let mut end = k;
+
+        while end + 1 < starts.len() && starts[end + 1] as usize <= at + n {
+            end += 1;
+        }
+
+        let n = starts[end] as usize - at;
+        let cost = if i < NEAR { 3usize } else { 4 };
+
+        if n >= LEAST && n > cost + most {
+            most = n - cost;
+            found = Some((i, end));
+        }
+    }
+
+    found
+}
+
+// The symbol for `name`, with `kind` as its letter if that is not 0.
+pub fn mangled(kind: u8, name: &str) -> Str {
+    let (text, digits) = (name.bytes(), DIGITS.bytes());
+    let mut all = Vec::<u8>::with(text.len() * 2);
+    let mut to = Vec::<u8>::with(text.len() + 4);
+    let mut starts = Vec::<u32>::with(32);
+    let mut w = Walk { open: Vec::new(), before: Before::Nothing };
+    let (mut at, mut k) = (0usize, 0usize);
+
+    while at < text.len() {
+        starts.push(all.len() as u32);
+        at += put_part(&mut all, &mut w, &text[at..]);
+    }
+
+    starts.push(all.len() as u32);
+    to.extend("_M".bytes());
+
+    if kind != 0 {
+        to.extend(&['_', kind]);
+    }
+
+    while k + 1 < starts.len() {
+        let at = starts[k] as usize;
+
+        let Some((from, next)) = earlier(&all, &starts, k) else {
+            to.extend(&all[at..starts[k + 1] as usize]);
+            k += 1;
+            continue;
+        };
+
+        to.push(if from < NEAR { 'B' } else { 'C' });
+
+        if from >= NEAR {
+            to.push(digits[from / NEAR]);
+        }
+
+        to.push(digits[from % NEAR]);
+        to.push(digits[starts[next] as usize - at - LEAST]);
+        k = next;
+    }
+
+    Str::lossy(&to)
+}
+
+// The length of the part that `text` begins with.
+fn part_len(text: &[u8]) -> Option<usize> {
+    let digits = digits_len(text);
+
+    if digits > 5 {
+        return None;
+    }
+
+    if digits > 0 {
+        let mut n = text[..digits].iter().fold(0usize, |n, c| n * 10 + (*c - '0') as usize);
+
+        n += digits + (text.get(digits) == Some(&'_')) as usize;
+        return if n <= text.len() { Some(n) } else { None };
+    }
+
+    match text[0] {
+        'X' if text.len() < 3 => None,
+        'X' => u8::parse_base(&Str::lossy(&text[1..3]), 16).map(|_| 3),
+        'A' | 'V' | 'W' => Some(1 + digits_len(&text[1..])),
+        _ => Some(1),
+    }
+}
+
+// Writes what the part `text` means to `to`, if it means something.
+fn show_part(to: &mut Vec<u8>, w: &mut Walk, text: &[u8]) -> Option<()> {
+    let word = WORDS.iter().find(|x| x.1 == text[0]);
+    let was = w.before;
+
+    w.before = if word.some() || text[0].digit() { Before::Word } else { Before::Nothing };
+
+    if was == Before::Word && w.before == Before::Word {
+        to.extend("::".bytes());
+    }
+
+    if let Some(x) = word {
+        to.extend(x.0.bytes());
+        return Some(());
+    }
+
+    if text[0].digit() {
+        let digits = digits_len(text);
+
+        to.extend(&text[digits + (text.get(digits) == Some(&'_')) as usize..]);
+        return Some(());
+    }
+
+    if let Some(x) = MARKS.iter().find(|x| x.1 == text[0]) {
+        to.extend(x.0.bytes());
+
+        if x.2 != 0 {
+            w.open.push(x.2);
+        }
+
+        return Some(());
+    }
+
+    match text[0] {
+        'u' => {
+            to.extend("()".bytes());
+            w.before = Before::Word;
+        },
+        'E' => {
+            to.push(w.open.pop()?);
+            w.before = Before::Word;
+        },
+        'A' | 'V' | 'W' if text.len() > 1 => {
+            to.extend(match text[0] {
+                'A' => "; ",
+                'W' => "-",
+                _ => "",
+            }.bytes());
+            to.extend(&text[1..]);
+            w.before = Before::Number;
+        },
+        'X' => to.push(u8::parse_base(&Str::lossy(&text[1..]), 16)?),
+        _ => return None,
+    }
+
+    Some(())
+}
+
+// The number that one of the digits after `B` or `C` stands for.
+fn digit_at(text: &[u8], i: usize) -> Option<usize> {
+    DIGITS.bytes().find(text.get(i)?)
+}
+
+// The name in Melo that `symbol` stands for.
+pub fn demangled(symbol: &str) -> Option<Str> {
+    let mut text = symbol.bytes();
+    let mut all = Vec::<u8>::new();
+    let mut to = Vec::<u8>::new();
+    let mut w = Walk { open: Vec::new(), before: Before::Nothing };
+
+    if !symbol.starts("_M") {
+        return None;
+    }
+
+    text = &text[2..];
+
+    let kind = if text.len() > 1 && text[0] == '_' { text[1] } else { 0 };
+    let of = match kind {
+        0 => "",
+        's' => "static ",
+        't' => "table of ",
+        'p' => "places of ",
+        'x' => "melo ",
+        _ => return None,
+    };
+
+    text = &text[if kind != 0 { 2 } else { 0 }..];
+
+    // First what stands for something before it.
+    while text.len() > 0 {
+        if text[0] != 'B' && text[0] != 'C' {
+            let n = part_len(text)?;
+
+            all.extend(&text[..n]);
+            text = &text[n..];
+            continue;
+        }
+
+        let far = (text[0] == 'C') as usize;
+        let from = if far > 0 { digit_at(text, 1)? * NEAR } else { 0 } + digit_at(text, far + 1)?;
+        let size = digit_at(text, far + 2)? + LEAST;
+
+        if from + size > all.len() {
+            return None;
+        }
+
+        for i in from..from + size {
+            let c = all[i];
+
+            all.push(c);
+        }
+
+        text = &text[far + 3..];
+    }
+
+    let mut rest = &all[..];
+
+    while rest.len() > 0 {
+        let n = part_len(rest)?;
+
+        show_part(&mut to, &mut w, &rest[..n])?;
+        rest = &rest[n..];
+    }
+
+    Some(fmt!(of, Str::lossy(&to)))
+}

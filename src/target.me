@@ -577,3 +577,69 @@ pub fn all() -> impl Iter<Str> {
         }
     }
 }
+
+// This computer, as far as the compiler runs on it.
+#[when(os == "linux")]
+const OS: &str = "linux";
+
+#[when(os == "macos")]
+const OS: &str = "macos";
+
+#[when(os == "windows")]
+const OS: &str = "windows";
+
+#[when(os == "freebsd")]
+const OS: &str = "freebsd";
+
+#[when(os == "netbsd")]
+const OS: &str = "netbsd";
+
+#[when(os == "openbsd")]
+const OS: &str = "openbsd";
+
+#[when(os == "dragonfly")]
+const OS: &str = "dragonfly";
+
+#[when(os == "wasi")]
+const OS: &str = "wasi";
+
+#[when(arch == "x86_64")]
+pub const ARCH: &str = "x86_64";
+
+#[when(arch == "x86")]
+pub const ARCH: &str = "x86";
+
+#[when(arch == "aarch64")]
+pub const ARCH: &str = "aarch64";
+
+#[when(arch == "arm")]
+pub const ARCH: &str = "arm";
+
+#[when(arch == "riscv64")]
+pub const ARCH: &str = "riscv64";
+
+#[when(arch == "loongarch64")]
+pub const ARCH: &str = "loongarch64";
+
+#[when(arch == "powerpc64le")]
+pub const ARCH: &str = "powerpc64le";
+
+#[when(arch == "s390x")]
+pub const ARCH: &str = "s390x";
+
+#[when(arch == "wasm32")]
+pub const ARCH: &str = "wasm32";
+
+#[when(abi == "gnu")]
+const ABI: &str = "-gnu";
+
+#[when(abi == "musl")]
+const ABI: &str = "-musl";
+
+#[when(abi != "gnu" && abi != "musl")]
+const ABI: &str = "";
+
+// The name of the target that this computer is.
+pub fn host() -> Str {
+    fmt!(OS, "/", ARCH, ABI)
+}

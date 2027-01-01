@@ -108,6 +108,148 @@
     x (e_return, 3) \
     x (e_yield, 4) \
     x (e_stop, 5)
+
+#define nativeids(x) \
+    x (q_none, 0) \
+    x (q_size, 1) \
+    x (q_align, 2) \
+    x (q_size_val, 3) \
+    x (q_align_val, 4) \
+    x (q_plain, 5) \
+    x (q_needs_drop, 6) \
+    x (q_type_name, 7) \
+    x (q_type_id, 8) \
+    x (q_tag, 9) \
+    x (q_bits, 10) \
+    x (q_unset, 11) \
+    x (q_slice, 12) \
+    x (q_slice_mut, 13) \
+    x (q_text, 14) \
+    x (q_drop, 15) \
+    x (q_copy, 16) \
+    x (q_fill, 17) \
+    x (q_compare, 18) \
+    x (q_peek, 19) \
+    x (q_poke, 20) \
+    x (q_assume, 21) \
+    x (q_unreachable, 22) \
+    x (q_trap, 23) \
+    x (q_prefetch, 24) \
+    x (q_pause, 25) \
+    x (q_cycles, 26) \
+    x (q_break, 27) \
+    x (q_caller, 28) \
+    x (q_frame, 29) \
+    x (q_file, 30) \
+    x (q_line, 31) \
+    x (q_column, 32) \
+    x (q_load, 33) \
+    x (q_store, 34) \
+    x (q_swap, 35) \
+    x (q_add_at, 36) \
+    x (q_sub_at, 37) \
+    x (q_and_at, 38) \
+    x (q_or_at, 39) \
+    x (q_xor_at, 40) \
+    x (q_min_at, 41) \
+    x (q_max_at, 42) \
+    x (q_cas, 43) \
+    x (q_fence, 44) \
+    x (q_clz, 45) \
+    x (q_ctz, 46) \
+    x (q_popcnt, 47) \
+    x (q_bswap, 48) \
+    x (q_bitrev, 49) \
+    x (q_rotl, 50) \
+    x (q_rotr, 51) \
+    x (q_pext, 52) \
+    x (q_pdep, 53) \
+    x (q_clmul, 54) \
+    x (q_mul_high, 55) \
+    x (q_add_over, 56) \
+    x (q_sub_over, 57) \
+    x (q_mul_over, 58) \
+    x (q_add_sat, 59) \
+    x (q_sub_sat, 60) \
+    x (q_mul_sat, 61) \
+    x (q_shl_sat, 62) \
+    x (q_min, 63) \
+    x (q_max, 64) \
+    x (q_abs, 65) \
+    x (q_sign, 66) \
+    x (q_sqrt, 67) \
+    x (q_floor, 68) \
+    x (q_ceil, 69) \
+    x (q_trunc, 70) \
+    x (q_round, 71) \
+    x (q_even, 72) \
+    x (q_likely, 73) \
+    x (q_unlikely, 74) \
+    x (q_add, 75) \
+    x (q_sub, 76) \
+    x (q_mul, 77) \
+    x (q_div, 78) \
+    x (q_rem, 79) \
+    x (q_and, 80) \
+    x (q_or, 81) \
+    x (q_xor, 82) \
+    x (q_shl, 83) \
+    x (q_shr, 84) \
+    x (q_eq, 85) \
+    x (q_ne, 86) \
+    x (q_lt, 87) \
+    x (q_le, 88) \
+    x (q_gt, 89) \
+    x (q_ge, 90) \
+    x (q_add_wrap, 91) \
+    x (q_sub_wrap, 92) \
+    x (q_mul_wrap, 93) \
+    x (q_neg, 94) \
+    x (q_not, 95) \
+    x (q_cast, 96) \
+    x (q_pick, 97) \
+    x (q_shuffle, 98) \
+    x (q_sum, 99) \
+    x (q_product, 100) \
+    x (q_least, 101) \
+    x (q_most, 102) \
+    x (q_mask, 103) \
+    x (q_lanes, 104)
+
+#define levelids(x) \
+    x (l_raw, 0) \
+    x (l_dev, 1) \
+    x (l_min, 2) \
+    x (l_max, 3)
+
+#define ltoids(x) \
+    x (lto_off, 0) \
+    x (lto_thin, 1) \
+    x (lto_full, 2)
+
+#define outputids(x) \
+    x (out_exe, 0) \
+    x (out_dyn, 1) \
+    x (out_lib, 2) \
+    x (out_obj, 3) \
+    x (out_asm, 4) \
+    x (out_llvm, 5) \
+    x (out_mir, 6) \
+    x (out_nothing, 7)
+
+#define wordids(x) \
+    x (name_cold, 62) \
+    x (name_expose, 70) \
+    x (name_name, 44) \
+    x (name_section, 89) \
+    x (name_target, 90) \
+    x (name_weak, 98) \
+    x (name_any, 135) \
+    x (name_memory, 149)
+
+#define roleids(x) \
+    x (r_panic, 45) \
+    x (r_args, 49)
 /* clang-format on */
 
 #endif /* MELO_IDS_H */

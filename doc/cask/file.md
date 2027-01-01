@@ -24,17 +24,18 @@ What can fail returns a `Result` with an [`Error`](os.md#errors) of the system, 
 
 ## Whole files
 
-| Function              | What it does                               | Fails when                  |
-| --------------------- | ------------------------------------------ | --------------------------- |
-| `read(path)`          | the bytes, as a `Vec<u8>`                  | there is no file            |
-| `text(path)`          | the text                                   | it is not UTF-8 (`INVALID`) |
-| `lines(path)`         | the lines, one `Result<Str, Error>` each   | gives the error and ends    |
-| `write(path, bytes)`  | makes the file, in place of one            | the folder is missing       |
-| `append(path, bytes)` | adds behind what is there, or makes it     | the folder is missing       |
-| `copy(from, to)`      | a second file with content and permissions | `from` is missing           |
-| `rename(from, to)`    | another name, in place of a file with it   | they are on different disks |
-| `remove(path)`        | removes a file, a link or an empty folder  | a folder that is not empty  |
-| `exists(path)`        | whether there is something with the name   | never; returns `false`      |
+| Function               | What it does                                | Fails when                  |
+| ---------------------- | ------------------------------------------- | --------------------------- |
+| `read(path)`           | the bytes, as a `Vec<u8>`                   | there is no file            |
+| `text(path)`           | the text                                    | it is not UTF-8 (`INVALID`) |
+| `lines(path)`          | the lines, one `Result<Str, Error>` each    | gives the error and ends    |
+| `write(path, bytes)`   | makes the file, in place of one             | the folder is missing       |
+| `replace(path, bytes)` | the same in one step, so nobody sees a part | the folder is missing       |
+| `append(path, bytes)`  | adds behind what is there, or makes it      | the folder is missing       |
+| `copy(from, to)`       | a second file with content and permissions  | `from` is missing           |
+| `rename(from, to)`     | another name, in place of a file with it    | they are on different disks |
+| `remove(path)`         | removes a file, a link or an empty folder   | a folder that is not empty  |
+| `exists(path)`         | whether there is something with the name    | never; returns `false`      |
 
 `lines` reads the file as you go, so a large one needs little memory:
 
@@ -68,6 +69,7 @@ got two
 | `link(from, to)`          | a second name for the same file     |
 | `symlink(target, path)`   | a link at `path` that says `target` |
 | `set_readonly(path, yes)` | forbids writing, or allows it again |
+| `touch(path)`             | makes it as new as if written now   |
 
 A `link` is another name, so a change through one shows through the other, and the file stays until
 both are removed. `symlink` keeps the text of `target`: a relative one is read from the folder of

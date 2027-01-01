@@ -27,6 +27,9 @@ extern "C" {
     fn SetFileAttributesW(path: *const u16, attributes: u32) -> i32;
     fn GetFileAttributesExW(path: *const u16, level: i32, to: *mut Attributes) -> i32;
     fn GetTempPathW(room: u32, to: *mut u16) -> u32;
+    fn GetSystemTimeAsFileTime(to: *mut (u32, u32));
+    fn _get_osfhandle(file: i32) -> usize;
+    fn SetFileTime(file: usize, a: *const u8, b: *const u8, new: *const (u32, u32)) -> i32;
 }
 
 // The attributes of files.
@@ -221,6 +224,24 @@ pub fn set_readonly(path: &str, readonly: bool) -> Result<(), Error> {
         let new = if readonly { old | READONLY } else { old & !READONLY };
 
         done(SetFileAttributesW(at, new))
+    }
+}
+
+// Makes the file as new as if it was written now.
+pub fn touch(path: &str) -> Result<(), Error> {
+    let file = open(path, How::Append)?;
+    let mut now = (0u32, 0u32);
+
+    #[unsafe(ffi)]
+    {
+        GetSystemTimeAsFileTime(&mut now as *mut (u32, u32));
+
+        let set = SetFileTime(_get_osfhandle(file), ptr::null(), ptr::null(),
+            &now as *const (u32, u32));
+        let result = done(set);
+
+        close(file);
+        result
     }
 }
 

@@ -1,0 +1,208 @@
+// What a program needs: the functions that others call, or that constants lead to.
+
+use alloc::Vec;
+use gen::make;
+use ids::Kind;
+use mir::{each_opnd, index_of, kind_of, run::word_at, Mir, Stage, CONST};
+use types::{array, known_array, lay};
+use world::{World, U8};
+
+// An address in the bytes of a value: that of a function, or of another value.
+#[repr(c)]
+#[derive(Copy, Default)]
+pub struct Link {
+    // Where in the bytes.
+    pub at: u64,
+    // The type of what is there, or 0 for a function.
+    pub t: u32,
+    pub fun: u32,
+    pub to: u64,
+    // Of an object.
+    pub table: u32,
+}
+
+// Where the bytes of the blob `b` are.
+pub fn blob_at(b: u32, w: &World) -> u64 {
+    &w.c.blobs[b as usize].bytes[..] as *const u64 as usize as u64
+}
+
+// The type of what the reference `t`, whose second word is `n`, leads to. An array can have a type
+// that nobody has used yet, and is an element and a count then.
+fn behind(t: u32, n: u64, w: &World) -> (u32, Option<u64>) {
+    let of = w.t(lay::below(t, w)).of;
+    let x = w.t(of);
+
+    match x.kind {
+        Slice => (x.of, Some(n)),
+        Str => (U8, Some(n)),
+        Dyn => (w.c.tables[n as usize].t, None),
+        _ => (of, None),
+    }
+}
+
+// Calls `see` for each address in the `t` at `from`, which begins at `base`. The last argument is
+// how many elements are behind it, if it leads to several of the type `t`.
+fn each_link<F: fn(Link, Option<u64>)>(t: u32, from: u64, base: u64, see: &mut F, w: &World) {
+    let t = lay::below(t, w);
+    let x = w.t(t);
+
+    if !x.has_link {
+        return;
+    }
+
+    match x.kind {
+        Ref => {
+            let n = if lay::is_fat(t, w) { word_at(from + w.target.word as u64, w) } else { 0 };
+            let (of, count) = behind(t, n, w);
+            let table = if w.kind(x.of) == Kind::Dyn { n as u32 } else { 0 };
+            let link = Link { at: base, t: of, fun: 0, to: word_at(from, w), table };
+
+            see(link, count);
+        },
+        Fn => {
+            let link = Link { at: base, fun: word_at(from, w) as u32, ..Link::default() };
+
+            see(link, None);
+        },
+        Array => {
+            let size = w.t(x.of).size;
+
+            for i in 0..x.value {
+                each_link(x.of, from + i * size, base + i * size, see, w);
+            }
+        },
+        Enum => {
+            let v = lay::variant_at(t, from, w);
+            let at = w.item(x.places, v) as u64;
+
+            each_link(w.item(x.fields, v), from + at, base + at, see, w);
+        },
+        _ => {
+            for i in 0..w.count(x.fields) {
+                let at = w.item(x.places, i) as u64;
+
+                each_link(w.item(x.fields, i), from + at, base + at, see, w);
+            }
+        },
+    }
+}
+
+// The same once all that it leads to has a type.
+pub fn links(t: u32, at: u64, w: &World) -> Vec<Link> {
+    let mut all = Vec::<Link>::new();
+
+    each_link(t, at, 0, &mut |link: Link, count: Option<u64>| {
+        all.push(match count {
+            Some(n) => Link { t: known_array(link.t, n, w), ..link },
+            None => link,
+        });
+    }, w);
+
+    all
+}
+
+// Gives types to all that the `t` at `at` leads to, and adds the functions there to `to`.
+fn callees_in(t: u32, at: u64, to: &mut Vec<u32>, w: &mut World) {
+    let mut all = Vec::<(Link, Option<u64>)>::new();
+
+    each_link(t, at, 0, &mut |link: Link, count: Option<u64>| all.push((link, count)), w);
+
+    for (link, count) in &all {
+        let t = match *count {
+            Some(n) => array(link.t, n, w),
+            None => link.t,
+        };
+
+        if link.fun != 0 {
+            to.push(link.fun);
+        } else if lay::layout(t, w).ok() {
+            callees_in(t, link.to, to, w);
+        }
+
+        if link.table != 0 {
+            add_table(link.table, to, w);
+        }
+    }
+}
+
+fn add_table(i: u32, to: &mut Vec<u32>, w: &World) {
+    let x = w.c.tables[i as usize];
+
+    for f in w.trees.of(x.all) {
+        if *f != 0 {
+            to.push(*f);
+        }
+    }
+
+    if x.end != 0 {
+        to.push(x.end);
+    }
+}
+
+// Adds all functions that `m` calls or takes to `to`.
+pub fn callees(m: &Mir, to: &mut Vec<u32>, w: &mut World) {
+    let mut constants = Vec::<u32>::new();
+
+    for n in &m.order {
+        for s in &m.blocks[*n as usize].stmts {
+            if s.fun != 0 {
+                to.push(s.fun);
+            }
+
+            if m.has_links {
+                each_opnd(m, s, |o| if kind_of(o) == CONST { constants.push(index_of(o)); });
+            }
+        }
+    }
+
+    for i in &constants {
+        let c = m.constants[*i as usize];
+
+        match c.is {
+            Function => to.push(c.a),
+            Table => add_table(c.a, to, w),
+            Blob => callees_in(c.t, blob_at(c.a, w), to, w),
+            At => callees_in(w.t(lay::below(c.t, w)).of, blob_at(c.a, w), to, w),
+            Static if !w.d(c.a).is_extern => {
+                let b = w.d(c.a).blob;
+
+                callees_in(w.t(lay::below(c.t, w)).of, blob_at(b, w), to, w);
+            },
+            _ => {},
+        }
+    }
+}
+
+// Adds all functions that those in `all` need, and finishes them.
+pub fn reach(all: &mut Vec<u32>, w: &mut World) {
+    let (mut list, mut i) = (Vec::<u32>::new(), 0usize);
+
+    for f in all.iter() {
+        w.c.insts[*f as usize].is_used = true;
+    }
+
+    while i < all.len() {
+        let Some(m) = w.c.insts[all[i] as usize].mir.take() else {
+            i += 1;
+            continue;
+        };
+
+        list.clear();
+        callees(&m, &mut list, w);
+        w.c.insts[all[i] as usize].mir = Some(m);
+        i += 1;
+
+        for f in &list {
+            if replace(&mut w.c.insts[*f as usize].is_used, true) {
+                continue;
+            }
+
+            let _ = make::ensure(*f, Stage::Done, w);
+            let x = &w.c.insts[*f as usize];
+
+            if !x.is_extern && x.stage == Stage::Done {
+                all.push(*f);
+            }
+        }
+    }
+}

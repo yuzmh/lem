@@ -9,6 +9,10 @@ fn lines_and_appending() {
     let here = dir::temp().get();
     let path = path::join(&here, "a.txt");
 
+    file::replace(&path, "none\n".bytes()).get();
+    file::replace(&path, "".bytes()).get();
+    file::touch(&path).get();
+    assert!(file::touch("/no/such/file").err());
     file::append(&path, "one\n".bytes()).get();
     file::append(&path, "two\n".bytes()).get();
 

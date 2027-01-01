@@ -1,4 +1,3 @@
 # The compiler of Melo, in Melo. It is not done: `melo.c` is the one that builds it.
 name = melo
 version = 0.1.0
-enable = f16 f128

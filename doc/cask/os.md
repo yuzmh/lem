@@ -64,20 +64,20 @@ there for a system does not compile.
 
 ## Files by number
 
-| Function                                                                     | What it does                                  |
-| ---------------------------------------------------------------------------- | --------------------------------------------- |
-| `open(path, how)`                                                            | a number; `How::Read`, `Create`, `Append` ... |
-| `read(at, &mut b)`                                                           | how many bytes came, 0 at the end             |
-| `write(at, b)`, `write_all`                                                  | writes some, or all                           |
-| `drain(at, &mut v)`                                                          | adds all that is left to a `Vec<u8>`          |
-| `seek(at, n, from)`                                                          | jumps; `from` is 0 start, 1 here, 2 end       |
-| `close(at)`                                                                  | closes it: nothing else does                  |
-| `input()`                                                                    | the number of the input                       |
-| `info(path, follow)`                                                         | an [`Info`](file.md#what-is-known-of-a-file)  |
-| `read_dir(path)`, `make_dir`                                                 | a folder to step through, and a new folder    |
-| `here`, `go`, `absolute`                                                     | the current folder and full paths             |
-| `remove`, `rename`, `copy`                                                   | as in [`std::file`](file.md)                  |
-| `link`, `symlink`, `set_readonly`, `exists`, `writable`, `temp_dir`, `issep` |                                               |
+| Function                                                                              | What it does                                  |
+| ------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `open(path, how)`                                                                     | a number; `How::Read`, `Create`, `Append` ... |
+| `read(at, &mut b)`                                                                    | how many bytes came, 0 at the end             |
+| `write(at, b)`, `write_all`                                                           | writes some, or all                           |
+| `drain(at, &mut v)`                                                                   | adds all that is left to a `Vec<u8>`          |
+| `seek(at, n, from)`                                                                   | jumps; `from` is 0 start, 1 here, 2 end       |
+| `close(at)`                                                                           | closes it: nothing else does                  |
+| `input()`                                                                             | the number of the input                       |
+| `info(path, follow)`                                                                  | an [`Info`](file.md#what-is-known-of-a-file)  |
+| `read_dir(path)`, `make_dir`                                                          | a folder to step through, and a new folder    |
+| `here`, `go`, `absolute`                                                              | the current folder and full paths             |
+| `remove`, `rename`, `copy`                                                            | as in [`std::file`](file.md)                  |
+| `link`, `symlink`, `set_readonly`, `touch`, `exists`, `writable`, `temp_dir`, `issep` |                                               |
 
 A number that is not closed stays open until the program ends.
 
@@ -128,6 +128,9 @@ const FILE: &str = "libSystem.dylib";
 
 #[when(os == "windows")]
 const FILE: &str = "msvcrt.dll";
+
+#[when(!(os == "linux" || os == "macos" || os == "windows"))]
+const FILE: &str = "libc.so";
 
 fn main() -> Result<(), os::Error> {
     let libc = Dll::open(FILE)?;

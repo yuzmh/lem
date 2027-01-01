@@ -1,0 +1,285 @@
+// The cache.
+//
+// A file is named by a hash of all that it was made from, so it is never old. Behind that is a hash
+// of its bytes, as a computer that stops can leave half of a file. Files that a build uses get a
+// new time. Once an hour, those go that nobody has used for two weeks, and the oldest if all are
+// too large.
+
+use alloc::{fmt, Map, Set, Str, Vec};
+use core::{form::digits, utf8};
+use key::Key;
+use std::{dir, file, path, time, Error};
+
+// The folders of the cache.
+#[bare]
+#[derive(Copy, Equal)]
+pub enum Part {
+    Obj,
+    Proof,
+    Lib,
+}
+
+const PARTS: [&str; 3] = ["obj", "proof", "lib"];
+
+// How many seconds a file stays without use, how many are between two looks, and by how many the
+// time of a file that is used can be wrong.
+const AGE: u64 = 14 * 24 * 3600;
+const LOOK: u64 = 3600;
+const LATE: u64 = 24 * 3600;
+
+// How many bytes stay.
+const BYTES: u64 = 1u64 << 30;
+
+const SECOND: u64 = 1000000000;
+
+pub struct Cache {
+    folder: Str,
+    // For each part, the names of its files by the first half of their keys, once it was read.
+    names: [Option<Map<u64, Str>>; 3],
+}
+
+// The hash that the name of a file with these bytes ends with.
+fn sum_of(bytes: &[u8]) -> u64 {
+    core::hash::bytes(bytes, bytes.len() as u64)
+}
+
+// The three numbers in the name of a file.
+fn part_name(name: &str) -> Option<(u64, u64, u64)> {
+    if name.len() != 48 || name.bytes().iter().any(|c| !c.ascii()) {
+        return None;
+    }
+
+    let number = |from: usize| u64::parse_base(name.sub(from, from + 16), 16);
+
+    Some((number(0)?, number(16)?, number(32)?))
+}
+
+impl Cache {
+    // That in `folder`, which is made if it is not there.
+    pub fn open(folder: &str) -> Result<Self, Error> {
+        for part in &PARTS {
+            dir::make(&fmt!(folder, "/", *part))?;
+        }
+
+        dir::make(&fmt!(folder, "/last"))?;
+        Ok(Self { folder: Str::from(folder), names: [None, None, None] })
+    }
+
+    // The path of the file with `key` if there is one, without a look at its bytes.
+    fn path(&mut self, key: Key, part: Part) -> Option<(Str, u64)> {
+        let i = part as usize;
+        let folder = fmt!(self.folder, "/", PARTS[i], "/");
+
+        if self.names[i].none() {
+            let mut all = Map::new();
+
+            for name in &dir::list(&folder).or_default() {
+                if let Some((a, _, _)) = part_name(name) {
+                    all.put(a, name.clone());
+                }
+            }
+
+            self.names[i] = Some(all);
+        }
+
+        let name = self.names[i].as_ref()?.get(&key.a)?;
+        let (_, b, sum) = part_name(name)?;
+
+        if b == key.b { Some((fmt!(folder, *name), sum)) } else { None }
+    }
+
+    // The bytes of the file with `key`, and its path.
+    pub fn load(&mut self, key: Key, part: Part) -> Option<(Vec<u8>, Str)> {
+        let (path, sum) = self.path(key, part)?;
+        let bytes = file::read(&path).value()?;
+
+        if sum_of(&bytes) != sum {
+            let _ = file::remove(&path);
+            return None;
+        }
+
+        if file::info(&path).value()?.modified + LATE * SECOND < time::unix() {
+            let _ = file::touch(&path);
+        }
+
+        Some((bytes, path))
+    }
+
+    // Writes a file with these bytes, and returns its path. Several threads can do this at once.
+    pub fn save(&self, key: Key, part: Part, bytes: &[u8]) -> Result<Str, Error> {
+        let sum = sum_of(bytes);
+        let name = fmt!(digits(key.a, 16, 16), digits(key.b, 16, 16), digits(sum, 16, 16));
+        let path = fmt!(self.folder, "/", PARTS[part as usize], "/", name);
+
+        file::replace(&path, bytes)?;
+        Ok(path)
+    }
+
+    // The path of what is known of the program at `path`, or of what it was read from.
+    pub fn state(&self, path: &str, is_read: bool) -> Str {
+        let name = digits(path.hash(0), 16, 16);
+
+        fmt!(self.folder, "/last/", name, if is_read { ".files" } else { "" })
+    }
+
+    // The folder where the linker keeps what it has compiled.
+    pub fn lto(&self) -> Str {
+        fmt!(self.folder, "/lto")
+    }
+
+    // Once an hour, removes what is too old, and what is too much.
+    pub fn clean(&self) {
+        let (last, today) = (fmt!(self.folder, "/last/clean"), time::unix());
+        let mut all = Vec::<(u64, u64, Str)>::new();
+        let mut bytes = 0u64;
+
+        if let Ok(x) = file::info(&last) && x.modified + LOOK * SECOND > today {
+            return;
+        }
+
+        let _ = file::write(&last, &[]);
+
+        for part in &PARTS {
+            let folder = fmt!(self.folder, "/", *part, "/");
+
+            for name in &dir::list(&folder).or_default() {
+                let path = fmt!(folder, *name);
+
+                if let Ok(x) = file::info(&path) {
+                    all.push((x.modified, x.size, path));
+                }
+            }
+        }
+
+        all.sort_by(|a, b| a.0 > b.0);
+
+        for (modified, size, path) in &all {
+            bytes += *size;
+
+            if bytes > BYTES || *modified + AGE * SECOND < today {
+                let _ = file::remove(path);
+            }
+        }
+    }
+
+    // Removes what no program that is there is made of. `proof` is the key of the answers of Z3.
+    pub fn prune(&mut self, proof: Key, gone: &mut Gone) -> Result<(), Error> {
+        let states = fmt!(self.folder, "/last");
+        let mut kept = Set::<Str>::new();
+
+        kept.add(Str::from("clean"));
+
+        for name in &dir::list(&states)? {
+            let Ok(bytes) = file::read(&fmt!(states, "/", *name)) else {
+                continue;
+            };
+            let Some((program, parts)) = Made::read(&bytes) else {
+                continue;
+            };
+
+            if name.has(".") || !file::exists(program) {
+                continue;
+            }
+
+            kept.add(name.clone());
+            kept.add(fmt!(*name, ".files"));
+
+            for part in parts.split("\0") {
+                kept.add(Str::from(path::name(part)));
+            }
+        }
+
+        if let Some((path, _)) = self.path(proof, Part::Proof) {
+            kept.add(Str::from(path::name(&path)));
+        }
+
+        gone.others(&states, &kept)?;
+
+        for part in &PARTS {
+            gone.others(&fmt!(self.folder, "/", *part), &kept)?;
+        }
+
+        // Only the linker knows what these are for, and makes them again.
+        gone.all(&fmt!(self.folder, "/lto"))
+    }
+}
+
+// What was removed.
+#[derive(Default)]
+pub struct Gone {
+    pub files: u64,
+    pub bytes: u64,
+}
+
+impl Gone {
+    // Removes a file, or a folder with all in it. Nothing there is fine.
+    pub fn all(&mut self, path: &str) -> Result<(), Error> {
+        let Ok(x) = file::info(path) else {
+            return Ok(());
+        };
+
+        if x.kind == file::Kind::Folder {
+            for name in &dir::list(path)? {
+                self.all(&fmt!(path, "/", *name))?;
+            }
+        } else {
+            self.files += 1;
+            self.bytes += x.size;
+        }
+
+        file::remove(path)
+    }
+
+    // Removes all in `folder` whose names are not in `kept`.
+    pub fn others(&mut self, folder: &str, kept: &Set<Str>) -> Result<(), Error> {
+        for name in &dir::list(folder).or_default() {
+            if !kept.has(name) {
+                self.all(&fmt!(folder, "/", *name))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+// What a program was made from, which the file about it begins with: the key of all its parts, and
+// a hash of its bytes. Then come its path, and those of its parts, with zeros between them.
+pub struct Made {}
+
+impl Made {
+    const HEAD: usize = 24;
+
+    pub fn write(key: Key, program: &[u8], path: &str, parts: &[Str]) -> Vec<u8> {
+        let mut all = Vec::<u8>::new();
+
+        for x in &[key.a, key.b, sum_of(program)] {
+            for i in 0..8 {
+                all.push((*x >> (8 * i)) as u8);
+            }
+        }
+
+        all.extend(path.bytes());
+
+        for part in parts {
+            all.push(0);
+            all.extend(part.bytes());
+        }
+
+        all
+    }
+
+    // The path of the program, and those of its parts.
+    fn read(bytes: &[u8]) -> Option<(&str, &str)> {
+        if bytes.len() <= Self::HEAD {
+            return None;
+        }
+
+        utf8::check(&bytes[Self::HEAD..])?.cut("\0")
+    }
+
+    // Whether `bytes` say that `program` was made with `key`.
+    pub fn is_same(bytes: &[u8], key: Key, program: &[u8]) -> bool {
+        bytes.len() > Self::HEAD
+            && bytes[..Self::HEAD] == Self::write(key, program, "", &[])[..]
+    }
+}

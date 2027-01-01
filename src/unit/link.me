@@ -1,0 +1,678 @@
+// Makes the arguments of the linker.
+//
+// A program needs the library for C, and the few instructions with which this starts a program.
+// Nothing of a compiler for C belongs to it: only a program with numbers that the processor cannot
+// divide, or floats that it does not know, gets the functions for these from compiler-rt.
+//
+// Each format of object files has its own LLD, with its own arguments. What belongs to a system is
+// looked for in the folder that `-r` names, or where the packages of Linux have it.
+
+use alloc::{fmt, Str, Vec};
+use ids::Kind;
+use std::{dir, env, file, path};
+use target::{Format, EM_386, EM_AARCH64, EM_ARM, EM_MIPS, EM_X86_64};
+use types::lay;
+use unit::Plan;
+use world::{Level, Lto, Output, World};
+
+// What loads a program and its libraries: that of a system, or that of a processor with Linux.
+const LOADERS: [(&str, &str); 18] = [
+    ("freebsd", "/libexec/ld-elf.so.1"),
+    ("netbsd", "/usr/libexec/ld.elf_so"),
+    ("openbsd", "/usr/libexec/ld.so"),
+    ("dragonfly", "/usr/libexec/ld-elf.so.2"),
+    ("x86_64", "/lib64/ld-linux-x86-64.so.2"),
+    ("x86", "/lib/ld-linux.so.2"),
+    ("aarch64", "/lib/ld-linux-aarch64.so.1"),
+    ("aarch64_be", "/lib/ld-linux-aarch64_be.so.1"),
+    ("arm", "/lib/ld-linux-armhf.so.3"),
+    ("riscv64", "/lib/ld-linux-riscv64-lp64d.so.1"),
+    ("riscv32", "/lib/ld-linux-riscv32-ilp32d.so.1"),
+    ("loongarch64", "/lib64/ld-linux-loongarch-lp64d.so.1"),
+    ("powerpc64le", "/lib64/ld64.so.2"),
+    ("powerpc64", "/lib64/ld64.so.1"),
+    ("mips64el", "/lib64/ld.so.1"),
+    ("mips64", "/lib64/ld.so.1"),
+    ("s390x", "/lib/ld64.so.1"),
+    ("sparc64", "/lib64/ld-linux.so.2"),
+];
+
+// What the linker does, and what it cannot do.
+struct Link {
+    w: &World,
+    plan: &Plan,
+    args: Vec<Str>,
+    wrong: Str,
+}
+
+// Whether `name` is like `pattern`, where `*` is any text.
+fn is_like(name: &str, pattern: &str) -> bool {
+    let Some((first, rest)) = pattern.cut("*") else {
+        return name == pattern;
+    };
+
+    name.starts(first) && (first.len()..name.len() + 1).any(|i| {
+        is_like(name.sub(i, name.len()), rest)
+    })
+}
+
+// The last file that `pattern` fits, whose folders can have a `*` too.
+pub fn find(pattern: &str) -> Option<Str> {
+    let Some((before, rest)) = pattern.cut("*") else {
+        return if file::exists(pattern) { Some(Str::from(pattern)) } else { None };
+    };
+    let (folder, start) = before.rcut("/").or((".", before));
+    let (first, more) = rest.cut("/").or((rest, ""));
+    let like = fmt!(start, "*", first);
+    let mut names = dir::list(folder).or_default();
+
+    names.sort();
+
+    for i in 0..names.len() {
+        let name = &names[names.len() - 1 - i];
+
+        if is_like(name, &like) {
+            let next = fmt!(folder, "/", *name, if more != "" { "/" } else { "" }, more);
+
+            if let Some(x) = find(&next) {
+                return Some(x);
+            }
+        }
+    }
+
+    None
+}
+
+// Where the system of this computer has its files, before `/lib` and `/usr`.
+#[when(apple)]
+pub fn system_root() -> Str {
+    // Where `xcrun` would look, which is another program.
+    let tools = "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk";
+    let app = "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/\
+        MacOSX.sdk";
+
+    env::var("SDKROOT").or(Str::from(
+        if file::exists(tools) || !file::exists(app) { tools } else { app }))
+}
+
+#[when(os == "windows")]
+pub fn system_root() -> Str {
+    // The toolchain that the compiler is in, or where MSYS2 puts it.
+    let own = env::own().map(|x| fmt!(path::parent(&x), "/..")).or_default();
+
+    if let Some(x) = env::var("MSYSTEM_PREFIX") {
+        x
+    } else if file::exists(&fmt!(own, "/lib/crt2.o")) {
+        own
+    } else {
+        Str::from("C:/msys64/ucrt64")
+    }
+}
+
+#[when(!apple && os != "windows")]
+pub fn system_root() -> Str {
+    Str::new()
+}
+
+// The files around a program of ELF: those before it, and those behind. The first one has to be
+// there.
+fn frame(w: &World) -> (&[&str], &[&str]) {
+    let x = &w.target;
+
+    if x.is_freebsd {
+        (&["Scrt1.o", "crti.o", "crtbeginS.o"], &["crtendS.o", "crtn.o"])
+    } else if !x.is_linux {
+        (&["crt0.o", "crti.o", "crtbegin.o"], &["crtend.o", "crtn.o"])
+    } else if x.is_musl {
+        (&["crt1.o", "crti.o"], &["crtn.o"])
+    } else if x.is_android {
+        (&["crtbegin_dynamic.o"], &["crtend_android.o"])
+    } else {
+        (&["Scrt1.o"], &[])
+    }
+}
+
+// Whether the functions in `all` use numbers that the processor does not have.
+pub fn needs_help(all: &[u32], w: &World) -> bool {
+    all.iter().any(|i| {
+        w.c.insts[*i as usize].mir.as_ref().get().places[1..].iter().any(|p| {
+            let t = lay::at(p.t, w);
+
+            (t.kind == Kind::Int || t.kind == Kind::Float) && t.bits != 8
+                && (t.bits as u32 > w.target.word * 8 || t.kind == Kind::Float && t.bits < 32)
+        })
+    })
+}
+
+impl Link {
+    fn add(&mut self, arg: &str) {
+        self.args.push(Str::from(arg));
+    }
+
+    // Adds a flag and its value.
+    fn pair(&mut self, flag: &str, value: &str) {
+        self.add(flag);
+        self.add(value);
+    }
+
+    fn fail(&mut self, text: Str) {
+        if self.wrong == "" {
+            self.wrong = text;
+        }
+    }
+
+    // The value of a setting of the machine, or what is usual.
+    fn given(&self, key: &str, usual: &str) -> Str {
+        let value = self.w.machine.get(key);
+
+        Str::from(if value != "" { value } else { usual })
+    }
+
+    // What GCC and the packages of Linux call the target.
+    fn usual_name(&self) -> Str {
+        let x = &self.w.target;
+        let arch = match x.object {
+            EM_ARM => "arm",
+            EM_386 => "i686",
+            _ => x.arch,
+        };
+
+        if x.is_windows {
+            return fmt!(arch, "-w64-mingw32");
+        }
+
+        fmt!(arch, "-", x.os, if x.env != "" { "-" } else { "" }, x.env)
+    }
+
+    // The path of the file `name` of the target's system.
+    fn system_file(&self, name: &str) -> Option<Str> {
+        let (x, usual) = (&self.w.target, self.usual_name());
+        let is_host = self.plan.is_host;
+        let root = if let Some(root) = &self.plan.root {
+            root.clone()
+        } else if is_host {
+            system_root()
+        } else {
+            fmt!("/usr/", usual)
+        };
+
+        // A system for two sizes of addresses has a second folder.
+        if self.plan.root.none() && !is_host && x.object == EM_386 && target::ARCH == "x86_64"
+            && x.is_linux
+        {
+            for folder in &["/usr/lib32/", "/usr/lib/i386-linux-gnu/"] {
+                let path = fmt!(*folder, name);
+
+                if file::exists(&path) {
+                    return Some(path);
+                }
+            }
+        }
+
+        for folder in &["lib", "usr/lib", "lib64", "usr/lib64"] {
+            let path = fmt!(root, "/", *folder, "/", name);
+
+            if file::exists(&path) {
+                return Some(path);
+            }
+
+            // Android has a folder for each version behind this.
+            let more = if x.is_android { "/24/" } else { "/" };
+            let path = fmt!(root, "/", *folder, "/", usual, more, name);
+
+            if file::exists(&path) {
+                return Some(path);
+            }
+        }
+
+        None
+    }
+
+    fn need(&mut self, name: &str) -> Str {
+        let Some(path) = self.system_file(name) else {
+            self.fail(fmt!("cannot find ", name, " of ", self.w.target.name,
+                "; -r names the folder with its system"));
+
+            return Str::new();
+        };
+
+        path
+    }
+
+    // Adds the file `name` of the system if it is there.
+    fn try_file(&mut self, name: &str) {
+        if let Some(path) = self.system_file(name) {
+            self.args.push(path);
+        }
+    }
+
+    // Looks for libraries in the folder of `file`.
+    fn folder_of(&mut self, file: &str) {
+        self.args.push(fmt!("-L", path::parent(file)));
+    }
+
+    // Adds the functions for numbers that the processor does not have.
+    fn helper(&mut self) {
+        let x = &self.w.target;
+        let (usual, is_host) = (self.usual_name(), self.plan.is_host);
+        let arch = if x.object == EM_386 { "i386" } else { x.arch };
+
+        // The libraries of the compilers for C that are here. Those of MinGW are in the folder of
+        // its toolchain.
+        let here = if is_host && x.is_windows { system_root() } else { Str::from("/usr") };
+
+        // The BSDs have it with their other libraries.
+        let found = ["libclang_rt.builtins.a", "libcompiler_rt.a", "libgcc.a"].iter()
+            .map(|name| self.system_file(name)).find(|path| path.some()).or(None);
+        let found = found.or_else(|| [
+            fmt!(here, "/lib/clang/*/lib/", arch, "*", x.os, "*/libclang_rt.builtins.a"),
+            fmt!(here, "/lib/clang/*/lib/", x.os, "/libclang_rt.builtins-", arch, ".a"),
+            fmt!(here, "/lib/llvm-*/lib/clang/*/lib/", x.os, "/libclang_rt.builtins-", arch, ".a"),
+            fmt!(here, "/lib/gcc/", usual, "/*/libgcc.a"),
+            if x.object == EM_386 {
+                fmt!(here, "/lib/gcc/x86_64*linux*/*/32/libgcc.a")
+            } else {
+                fmt!(here, "/lib/gcc/", x.arch, "*linux*/*/libgcc.a")
+            },
+        ].iter().map(|x| find(x)).find(|path| path.some()).or(None).or_default());
+
+        if found != "" {
+            self.args.push(found);
+        } else if is_host {
+            self.fail(Str::from("cannot find libclang_rt.builtins.a, which this program needs for \
+                its numbers"));
+        }
+    }
+
+    fn loader(&self) -> Str {
+        let x = &self.w.target;
+
+        if x.is_android {
+            return Str::from(if x.word == 8 { "/system/bin/linker64" } else {
+                "/system/bin/linker"
+            });
+        }
+
+        // Linux has one for each processor, and other systems for all.
+        let name = if x.is_linux { x.arch } else { x.os };
+
+        Str::from(LOADERS.iter().find(|l| l.0 == name).map(|l| l.1).or("/lib/ld.so.1"))
+    }
+
+    // Adds the object files of the program, and the libraries that it names.
+    fn parts(&mut self, files: &[Str]) {
+        for file in files {
+            self.args.push(file.clone());
+        }
+
+        if self.w.make.output == Output::Lib {
+            return;
+        }
+
+        for name in &self.plan.libraries {
+            // A path is a library or a script for the linker.
+            let is_path = name.has("/") || name.has(".");
+
+            self.args.push(if is_path { name.clone() } else { fmt!("-l", *name) });
+        }
+    }
+
+    // Adds what makes a program smaller, which takes a moment.
+    fn small(&mut self) {
+        let w = self.w;
+        let is_small = w.make.level > Level::Dev;
+        let strip = self.given("strip", if is_small && !w.make.is_debug { "all" } else { "none" });
+
+        if w.machine.get("gc") != "no" {
+            self.add("--gc-sections");
+        }
+
+        self.add(if is_small { "-O2" } else { "-O0" });
+
+        if w.target.format != Format::Wasm {
+            let icf = self.given("icf", if is_small { "all" } else { "none" });
+
+            self.args.push(fmt!("--icf=", icf));
+        }
+
+        if strip != "none" {
+            self.add(if strip == "all" { "-s" } else { "-S" });
+        }
+
+        // All addresses are known when the program starts, so there is no code that finds them
+        // later, and nobody can change them.
+        if w.target.format == Format::Elf && w.target.has_libc
+            && (is_small || w.machine.get("bind") != "")
+        {
+            let bind = self.given("bind", "now");
+
+            self.pair("-z", &bind);
+        }
+    }
+
+    fn elf(&mut self, files: &[Str]) {
+        let (w, x) = (self.w, &self.w.target);
+        let is_exe = w.make.output == Output::Exe;
+        let is_static = !x.has_libc || x.is_musl;
+        let (before, behind) = frame(w);
+
+        self.add(if w.make.output == Output::Dyn {
+            "-shared"
+        } else if is_static {
+            "-static"
+        } else if w.machine.get("reloc") == "static" {
+            "-no-pie"
+        } else {
+            "-pie"
+        });
+
+        // A library can be a script, whose paths begin at the root.
+        if let Some(root) = &self.plan.root {
+            self.args.push(fmt!("--sysroot=", *root));
+        }
+
+        self.add("--as-needed");
+        self.small();
+
+        if x.object != EM_MIPS {
+            self.add("--hash-style=gnu");
+        }
+
+        // Only tools read the table of sections.
+        if w.make.level == Level::Min && !w.make.is_debug && is_exe && x.has_libc {
+            self.pair("-z", "nosectionheader");
+        }
+
+        // No system maps such a program by pages, unless a script says so.
+        if x.is_bare && is_exe && w.machine.get("script") == "" {
+            self.add("-n");
+        }
+
+        for (key, flag, more) in &[
+            ("script", "-T", ""), ("entry", "-e", ""), ("stack", "-z", "stack-size="),
+            ("soname", "-soname", ""), ("rpath", "-rpath", ""),
+        ] {
+            let value = w.machine.get(*key);
+
+            if value != "" {
+                self.pair(*flag, &fmt!(*more, value));
+            }
+        }
+
+        if w.machine.get("id") != "" {
+            self.args.push(fmt!("--build-id=", w.machine.get("id")));
+        }
+
+        if is_exe && !is_static {
+            let loader = self.given("loader", &self.loader());
+
+            self.pair("-dynamic-linker", &loader);
+        }
+
+        if x.has_libc {
+            let first = self.need(before[0]);
+
+            self.folder_of(&first);
+
+            if is_exe {
+                self.args.push(first);
+
+                for name in &before[1..] {
+                    self.try_file(*name);
+                }
+            }
+        }
+
+        self.parts(files);
+
+        if x.has_libc {
+            if x.has_threads {
+                self.add("-lpthread");
+            }
+
+            self.add("-lm");
+            self.add("-lc");
+        }
+
+        if self.plan.is_helped {
+            self.helper();
+        }
+
+        // A library that is linked for good needs these again.
+        if is_static && x.has_libc {
+            self.add("-lc");
+        }
+
+        if x.has_libc && is_exe {
+            for name in behind {
+                self.try_file(*name);
+            }
+        }
+    }
+
+    // For Windows, with the libraries of MinGW.
+    fn coff(&mut self, files: &[Str]) {
+        let x = &self.w.target;
+
+        if x.abi != "gnu" {
+            self.fail(Str::from("only the linker of Microsoft knows its libraries; -b obj makes an \
+                object file for it"));
+        }
+
+        let first = self.need("crt2.o");
+
+        self.pair("-m", match x.object {
+            EM_X86_64 => "i386pep",
+            EM_AARCH64 => "arm64pe",
+            _ => "i386pe",
+        });
+        self.small();
+
+        // The same text gives the same bytes, at any time.
+        self.add("--no-insert-timestamp");
+
+        if self.w.make.output == Output::Dyn {
+            self.add("-shared");
+            self.pair("-e", if x.object == EM_386 { "_DllMainCRTStartup@12" } else {
+                "DllMainCRTStartup"
+            });
+
+            let start = self.need("dllcrt2.o");
+
+            self.args.push(start);
+        } else {
+            self.add(&first);
+        }
+
+        self.folder_of(&first);
+        self.parts(files);
+
+        // These need one another.
+        self.add("--start-group");
+
+        for name in &[
+            "mingw32", "moldname", "mingwex", "msvcrt", "advapi32", "shell32", "user32", "kernel32",
+        ] {
+            self.args.push(fmt!("-l", *name));
+        }
+
+        self.helper();
+        self.add("--end-group");
+    }
+
+    // For the systems of Apple.
+    fn macho(&mut self, files: &[Str]) {
+        let (w, x) = (self.w, &self.w.target);
+        let root = if let Some(root) = &self.plan.root {
+            root.clone()
+        } else if self.plan.is_host {
+            system_root()
+        } else {
+            self.fail(fmt!("-r names the folder of the SDK for ", x.name));
+            Str::new()
+        };
+
+        self.pair("-arch", if x.object == EM_AARCH64 { "arm64" } else { "x86_64" });
+        self.pair("-platform_version", x.os);
+
+        // The oldest version, and that of the SDK.
+        self.pair(&x.system, &x.system);
+        self.pair("-syslibroot", &root);
+
+        if w.make.output == Output::Dyn {
+            self.add("-dylib");
+        }
+
+        if w.make.level > Level::Dev {
+            if w.machine.get("gc") != "no" {
+                self.add("-dead_strip");
+            }
+
+            self.args.push(fmt!("--icf=", self.given("icf", "safe")));
+            self.add("-O2");
+
+            if !w.make.is_debug && w.machine.get("strip") != "none" {
+                self.add(if w.machine.get("strip") == "debug" { "-S" } else { "-x" });
+            }
+        }
+
+        self.parts(files);
+        self.add("-lSystem");
+    }
+
+    fn wasm(&mut self, files: &[Str]) {
+        let (w, x) = (self.w, &self.w.target);
+
+        if x.word == 8 {
+            self.add("-mwasm64");
+        }
+
+        self.small();
+
+        // What the stack needs too much of ends the program, and is not other data.
+        self.add("--stack-first");
+
+        let stack = fmt!("stack-size=", self.given("stack", "1048576"));
+
+        self.pair("-z", &stack);
+
+        // The host calls what is exported.
+        if !x.has_libc || w.make.output == Output::Dyn {
+            self.add("--no-entry");
+        }
+
+        self.add("--export-dynamic");
+
+        if x.has_libc {
+            let first = match self.system_file("wasm32-wasi/crt1-command.o") {
+                Some(path) => path,
+                None => self.need("crt1-command.o"),
+            };
+
+            self.folder_of(&first);
+
+            if w.make.output == Output::Exe {
+                self.args.push(first);
+            }
+        }
+
+        self.parts(files);
+
+        if x.has_libc {
+            self.add("-lc");
+        }
+
+        if self.plan.is_helped {
+            self.helper();
+        }
+    }
+
+    // Adds what the linker needs to optimize all units.
+    fn lto(&mut self, cache: &str) {
+        let (w, x) = (self.w, &self.w.target);
+        let level = if w.make.level == Level::Min { 2 } else { 3 };
+
+        self.args.push(fmt!("--lto-O", level));
+        self.args.push(fmt!("--lto-CGO", level));
+
+        // The same as `newmachine` says.
+        if w.machine.get("fuse") != "yes" {
+            self.pair("-mllvm", "-fp-contract=off");
+        }
+
+        if x.format == Format::Macho {
+            self.pair("-cache_path_lto", cache);
+            return;
+        }
+
+        self.args.push(fmt!("--thinlto-jobs=", self.plan.jobs));
+        self.args.push(fmt!("--thinlto-cache-dir=", cache));
+
+        if x.format != Format::Coff {
+            self.add("--thinlto-cache-policy=prune_after=336h:cache_size_bytes=1g");
+        }
+
+        // Each function says what it is for, but not the file around them.
+        if x.format == Format::Elf && !self.plan.is_host {
+            self.args.push(fmt!("--plugin-opt=mcpu=", self.given("cpu", x.cpu)));
+
+            if x.features != "" {
+                self.args.push(fmt!("--plugin-opt=-mattr=", x.features));
+            }
+        }
+    }
+}
+
+// The settings that only the linker of ELF has.
+const ONLY_ELF: [&str; 7] = ["script", "entry", "loader", "bind", "id", "soname", "rpath"];
+
+// The arguments for a program or a library of `files`, which is made at `to`. With LTO, what was
+// compiled is kept in the folder `cache`.
+pub fn args(files: &[Str], to: &str, cache: &str, plan: &Plan, w: &World) -> Result<Vec<Str>, Str> {
+    let mut l = Link { w, plan, args: Vec::new(), wrong: Str::new() };
+    let x = &w.target;
+
+    if x.format != Format::Elf && let Some(key) = ONLY_ELF.iter().find(|k| w.machine.get(k) != "") {
+        return Err(fmt!("the linker for ", x.name, " has no setting `", *key, "`"));
+    }
+
+    l.add(match x.format {
+        Elf | Coff => "ld.lld",
+        Macho => "ld64.lld",
+        _ => "wasm-ld",
+    });
+
+    match x.format {
+        Elf => l.elf(files),
+        Coff => l.coff(files),
+        Macho => l.macho(files),
+        Wasm => l.wasm(files),
+        _ => return Err(fmt!("Melo cannot link programs for ", x.name,
+            " yet; -b obj makes an object file")),
+    }
+
+    if w.make.lto != Lto::Off {
+        l.lto(cache);
+    }
+
+    // The same options as for the units; LLVM has one list of them.
+    let fuse = if w.machine.get("fuse") != "yes" { " -disable-fp-call-folding" } else { "" };
+    let vector = if w.machine.get("vector") == "none" {
+        " -vectorize-loops=false -vectorize-slp=false"
+    } else {
+        ""
+    };
+
+    for word in fmt!(w.machine.get("llvm"), fuse, vector).words() {
+        l.pair("-mllvm", word);
+    }
+
+    for word in w.machine.get("args").words() {
+        l.add(word);
+    }
+
+    l.args.push(fmt!("--threads=", plan.jobs.min(8)));
+    l.pair("-o", to);
+
+    if l.wrong != "" { Err(l.wrong) } else { Ok(l.args) }
+}

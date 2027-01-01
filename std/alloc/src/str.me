@@ -3,6 +3,7 @@
 use core::{fmt::Write, utf8};
 use heap::inside;
 
+#[repr(c)]
 pub struct Str {
     all: Vec<u8>,
 }

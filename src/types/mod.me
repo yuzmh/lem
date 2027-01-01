@@ -12,6 +12,7 @@ pub const NONE: Type = Type {
     bits: 0,
     borrows: 0,
     stores: 0,
+    tag: 0,
     keeps: 0,
     depth: 0,
     is_mut: false,
@@ -68,16 +69,20 @@ fn addown(n: Type, w: &mut World) -> u32 {
     t
 }
 
+// The hash of `n` without its declaration and its arguments.
+fn head_hash(n: &Type, w: &World) -> u64 {
+    let h = mix(n.kind as u64, n.is_mut as u64 | (n.is_signed as u64) << 1 | (n.bits as u64) << 8);
+    let h = mix(h, n.value);
+
+    if n.of != 0 { mix(h, w.t(n.of).hash) } else { h }
+}
+
 // The number of the type like `n`.
 fn add(n: Type, w: &mut World) -> u32 {
     let mut own = n;
-    let mut h =
-        mix(n.kind as u64, n.is_mut as u64 | (n.is_signed as u64) << 1 | (n.bits as u64) << 8);
-
-    h = mix(h, n.value);
+    let mut h = head_hash(&n, w);
 
     if n.of != 0 {
-        h = mix(h, w.t(n.of).hash);
         own.feats |= w.t(n.of).feats;
     }
 
@@ -270,6 +275,11 @@ pub fn pointer(to: u32, is_mut: bool, w: &mut World) -> u32 {
 
 pub fn array(of: u32, n: u64, w: &mut World) -> u32 {
     around(Kind::Array, of, false, n, w)
+}
+
+// The same if it is there already, or 0.
+pub fn known_array(of: u32, n: u64, w: &World) -> u32 {
+    got(&w.known, head_hash(&Type { kind: Kind::Array, of, value: n, ..NONE }, w))
 }
 
 pub fn slice(of: u32, w: &mut World) -> u32 {

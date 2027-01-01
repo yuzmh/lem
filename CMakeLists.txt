@@ -163,9 +163,22 @@ if(MELO_EMIT)
   target_link_libraries(melogen PRIVATE melo ${MELO_LLD} ${MELO_LIBLLVM})
   set(MELO_EMITTED_TARGET melogen)
 
+  # The same for the compiler in Melo, which shows its own lists.
+  add_library(melogen_self MODULE ${MELO_EMITTED})
+  set_target_properties(melogen_self PROPERTIES OUTPUT_NAME melogen
+                        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/self")
+  target_compile_definitions(melogen_self PRIVATE MELO_SELF)
+  target_include_directories(melogen_self PRIVATE llvm)
+  target_include_directories(melogen_self SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS}
+                             ${MELO_LLD_INCLUDE})
+  target_compile_options(melogen_self PRIVATE -fno-rtti -fno-exceptions
+                         -Wno-unused-parameter)
+  target_link_libraries(melogen_self PRIVATE ${MELO_LLD} ${MELO_LIBLLVM})
+
   # LLD is not in a DLL there, and needs these itself.
   if(WIN32)
     target_link_libraries(melogen PRIVATE z zstd)
+    target_link_libraries(melogen_self PRIVATE z zstd)
   endif()
 endif()
 

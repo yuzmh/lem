@@ -2,6 +2,10 @@
 // `header` writes them for C: `melo run` makes `llvm/ids.h` new.
 
 use alloc::{fmt, Str, Vec};
+use item::{native::Native, role};
+use lex::word;
+use mir::{Do, End, Go};
+use world::{Level, Lto, Output};
 
 // The names of the variants of an enum, and all of them in order.
 pub macro Names(item: Item) -> Items {
@@ -84,77 +88,26 @@ pub enum Kind {
     Later, // One that a later use tells.
 }
 
-// The kinds of operands: nothing, a place that is read, one that is given away, or a constant.
-#[bare]
-#[derive(Copy, Equal, Debug, Names)]
-pub enum Operand {
-    None,
-    Copy,
-    Move,
-    Const,
-}
+// A name of Melo as one of C: `MulSat` is `mul_sat`.
+fn lower(name: &str) -> Str {
+    let mut to = Str::new();
 
-// One step of the way to a place.
-#[bare]
-#[derive(Copy, Equal, Debug, Names)]
-pub enum Step {
-    Deref,
-    Field,
-    Index,
-    Variant,
-}
+    for (i, c) in name.indices() {
+        if i > 0 && c >= 'A' && c <= 'Z' {
+            to += "_";
+        }
 
-// What a statement does.
-#[bare]
-#[derive(Copy, Equal, Debug, Names)]
-pub enum Does {
-    None,
-    Use,
-    Bin,
-    Un,
-    Cast,
-    Ref,
-    Addr,
-    Len,
-    Make,
-    Fill,
-    Tag,
-    Call,
-    Offset,
-    Check,
-    Bound,
-    Assume,
-    Drop,
-    Dead,
-    Tree,
-    Quote,
-    Atomic,
-    Asm,
-    Compare,
-    Copy,
-    Math,
-    Does,
-    Lanes,
-    Phi,
-}
+        to.push(c);
+    }
 
-// How a block ends.
-#[bare]
-#[derive(Copy, Equal, Debug, Names)]
-pub enum End {
-    None,
-    Goto,
-    If,
-    Return,
-    Yield,
-    Stop,
+    to.lower()
 }
 
 fn list(to: &mut Str, what: &str, prefix: &str, names: &[&str]) {
     *to += &fmt!("\n#define ", what, "(x)");
 
-    for i in 0..names.len() {
-        *to += &fmt!(" \\\n    x (", prefix, "_", Str::from(names[i]).lower(), ", ", i, ")");
+    for (i, name) in names.iter().index() {
+        *to += &fmt!(" \\\n    x (", prefix, "_", lower(*name), ", ", i, ")");
     }
 
     *to += "\n";
@@ -178,10 +131,29 @@ pub fn header() -> Str {
 
     list(&mut to, "opids", "o", &Op::NAMES);
     list(&mut to, "typeids", "t", &Kind::NAMES);
-    list(&mut to, "operandids", "v", &Operand::NAMES);
-    list(&mut to, "stepids", "p", &Step::NAMES);
-    list(&mut to, "stmtids", "s", &Does::NAMES);
+    list(&mut to, "operandids", "v", &["None", "Copy", "Move", "Const"]);
+    list(&mut to, "stepids", "p", &Go::NAMES);
+    list(&mut to, "stmtids", "s", &Do::NAMES);
     list(&mut to, "endids", "e", &End::NAMES);
+    list(&mut to, "nativeids", "q", &Native::NAMES);
+    list(&mut to, "levelids", "l", &Level::NAMES);
+    list(&mut to, "ltoids", "lto", &Lto::NAMES);
+    list(&mut to, "outputids", "out", &Output::NAMES);
+
+    // Words for attributes.
+    to += "\n#define wordids(x)";
+
+    for (name, number) in &[
+        ("cold", word::COLD), ("expose", word::EXPOSE), ("name", word::NAME),
+        ("section", word::SECTION), ("target", word::TARGET), ("weak", word::WEAK),
+        ("any", word::ANY),
+        ("memory", word::MEMORY),
+    ] {
+        to += &fmt!(" \\\n    x (name_", *name, ", ", *number, ")");
+    }
+
+    to += &fmt!("\n\n#define roleids(x) \\\n    x (r_panic, ", role::PANIC, ") \\\n    x (r_args, ",
+        role::ARGS, ")\n");
     to += "/* clang-format on */\n\n#endif /* MELO_IDS_H */\n";
     to
 }

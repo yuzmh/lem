@@ -42,7 +42,11 @@ fileof (debug_t &d, uint32_t pos, uint32_t *line, uint32_t *column)
     DIFile *&to = d.files[f];
 
     if (!to)
-        to = d.b.createFile (f->path, d.folder);
+    {
+        const char *path = f->path;
+
+        to = d.b.createFile (path, d.folder);
+    }
 
     if (!pos)
         *line = *column = 0;
