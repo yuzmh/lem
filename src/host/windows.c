@@ -75,9 +75,29 @@ mapmemory (size_t size, bool islazy)
 const void *
 mapfile (const char *path, size_t *size, int *file)
 {
+    /* Nobody can replace a file that is mapped here, so this reads it.  */
+    HANDLE h
+        = CreateFileA (path, GENERIC_READ,
+                       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                       NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    LARGE_INTEGER n;
+    DWORD got = 0;
+    void *at = NULL;
+
     *file = -1;
 
-    return readall (path, size);
+    if (h == INVALID_HANDLE_VALUE)
+        return NULL;
+
+    if (GetFileSizeEx (h, &n) && n.QuadPart && n.QuadPart <= MAXDWORD)
+        at = mapmemory (n.QuadPart, false);
+
+    if (at && ReadFile (h, at, n.QuadPart, &got, NULL))
+        *size = got;
+
+    CloseHandle (h);
+
+    return got ? at : NULL;
 }
 
 bool

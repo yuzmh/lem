@@ -42,6 +42,7 @@ struct prover
     map_t known;         /* Expressions by hash.  */
     nums_t of;           /* The expression of each local, or 0.  */
     vec (stmt_t *) sets; /* The statement that sets each value.  */
+    uint32_t pos;        /* Of the check that is tried.  */
     uint32_t dead;       /* The facts here contradict one another.  */
     uint32_t steps;      /* What is left of the time for one condition.  */
     bool isstrict;       /* No check may stay.  */

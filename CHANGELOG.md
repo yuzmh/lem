@@ -86,8 +86,8 @@ the old names.
   made for musl, NetBSD and OpenBSD too, where nobody has tried it. It links programs for its own
   system with the SDK of macOS and the libraries of MinGW.
 - `-DMELO_EMIT=OFF` builds a `melo` without LLVM, which only looks for errors.
-- A proof that needs Z3 says that its library cannot be loaded, and no longer that it cannot be
-  proven.
+- A proof that needs Z3 says where it is when this library cannot be loaded, and no longer that it
+  cannot be proven.
 - Programs in `dev` are faster, as they read what they know from memory only once, and structs and
   enums that nobody needs as a whole are taken apart.
 - `cask.melo` is simpler. What was in `[cask]`, `[build]`, `[feat]` and `[work]` stands at the top,

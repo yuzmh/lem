@@ -133,6 +133,7 @@ trycheck (stmt_t *s)
 
     tally (all);
     v.steps = mosttries;
+    v.pos = s->pos;
 
     if (s->kind == s_check)
     {

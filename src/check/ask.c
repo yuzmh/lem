@@ -42,12 +42,12 @@ static map_t answers;
 static char *answersfile;
 static bool isloaded, ischanged;
 
-/* Load Z3, or end.  */
-static void
+/* Load Z3, and return whether it is there.  */
+static bool
 startz3 (void)
 {
     if (z.library)
-        return;
+        return true;
 
     z.library = openshared ("z3", NULL);
 
@@ -56,8 +56,7 @@ startz3 (void)
         z.library = openlibrary (MELO_Z3);
 
     if (!z.library)
-        die ("this proof needs Z3, whose library cannot be loaded: %s",
-             libraryerror ());
+        return false;
 
 #define x(name)                                                                \
     z.name = (__typeof__ (z.name))symbolof (z.library, "Z3_" #name);           \
@@ -72,6 +71,8 @@ startz3 (void)
     z.s = z.mk_simple_solver (z.c);
     z.solver_inc_ref (z.c, z.s);
     z.sort = z.mk_int_sort (z.c);
+
+    return true;
 }
 
 /* A question: the expressions that matter, each with a number.  */
@@ -174,8 +175,6 @@ relation (uint8_t op, Z3_ast a, Z3_ast b)
 static bool
 ask (const struct question *q, uint8_t op, uint32_t a, uint32_t b)
 {
-    startz3 ();
-
     Z3_ast at[q->exprs.n];
 
     z.solver_push (z.c, z.s);
@@ -330,9 +329,12 @@ byz3 (uint8_t op, uint32_t a, uint32_t b)
         loadanswers ();
 
     uint32_t *at = mapat (&answers, q.key.a | 1), rest = q.key.b << 2;
+    bool isknown = *at && *at >> 2 == rest >> 2, isthere = true;
 
-    if (*at && *at >> 2 == rest >> 2)
+    if (isknown)
         tally (fromcache);
+    else if (!startz3 ())
+        isthere = false;
     else
     {
         *at = rest | (ask (&q, op, a, b) ? 2 : 1);
@@ -345,6 +347,10 @@ byz3 (uint8_t op, uint32_t a, uint32_t b)
     vecdrop (&q.exprs);
     vecdrop (&q.facts);
     mapdrop (&q.number);
+
+    if (!isthere)
+        fail (v.pos, "this proof needs Z3, whose library cannot be loaded: %s",
+              libraryerror ());
 
     return isproven;
 }
