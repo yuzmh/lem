@@ -1,6 +1,6 @@
 # The proof of the rules for borrows
 
-`melo` checks who owns and who borrows what in about 1500 lines of C. This folder has the rules of
+`melo` checks who owns and who borrows what in about 1600 lines of C. This folder has the rules of
 these checks, a proof that they are right, and a small checker that looks at the work of the
 compiler again. It needs [Lean 4](https://lean-lang.org), and nothing else.
 
@@ -39,6 +39,6 @@ accepts a function, then on each way through it
 - **Calls.** A call does what the function it calls says of itself. Each function is checked against
   that, but that this is enough for the whole program is not proven.
 - **Some functions.** References to what has references itself, generators, functions that store
-  references, and references into patterns for lists are not in the model. `audit` counts them: 185
-  of 2155 functions of `test/run`.
+  references, and references into patterns for lists are not in the model. `audit` counts them: 263
+  of 2826 functions of `test/run`. It accepts all others.
 - **The rest.** `unsafe` code, conditional drops, the later passes, LLVM and the linker are trusted.

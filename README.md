@@ -51,6 +51,7 @@ This prints `Full costs 1999` and `Less(25) costs 1499`. `#[no_panic]` is a proo
 - **Its programs are fast and small.** LLVM makes them, about as fast as those of clang and rustc.
 - **It is safe.** Outside `#[unsafe]` code there is no freed memory, no index out of bounds, no
   overflow without notice and no value that changes while others read it. There is no collector.
+- **Its rules for borrows are proven**, in [Lean 4](#proven-rules-for-borrows).
 - **It is one program.** `melo` builds, tests, measures and links, also for
   [other systems](doc/tool/target.md), and takes casks from Git.
 
@@ -82,12 +83,10 @@ compile as it is. These are the main differences:
 [tasks]: doc/tour/tasks.md
 [core]: doc/cask/owncore.md
 
-Having no lifetimes has a price. What a function borrows follows from its body, so a change there
-can break its callers.
-
 ## No lifetimes
 
-There is nothing to annotate. The compiler sees that the result borrows from `a` or `b`:
+There is nothing to annotate. The compiler reads in the body that the result borrows from `a` or
+`b`:
 
 ```rust
 fn longest(a: &str, b: &str) -> &str {
@@ -110,6 +109,21 @@ longest.me:10:25: note: it is borrowed here, and the reference is still used lat
    10 |     let r = longest(&a, &b);
       |                         ^
 ```
+
+[What functions return](doc/tour/returns.md) explains how this works, and what it means for a
+library.
+
+## Proven rules for borrows
+
+The rules that decide who may use a value, and when, have a formal proof in
+[Lean 4](proof/README.md). It is about a small checker: in a function that this one accepts, no
+reference is used after its value changed or was moved, and nothing is read that has no value.
+
+The proof is about the rules. The check inside `melo` is written in C, and that code is not proven
+yet, which is planned. Until then the two work together: `melo check -p` writes down what the
+compiler found out about each function, and the proven checker looks at it again. The tests do so
+for each change, and it accepts all 2500 functions in them that its model covers. [The proof for
+borrows](doc/how/proof.md) says which ones those are.
 
 ## Functions that pause
 
@@ -155,19 +169,18 @@ fn stops() {
 | optimized build       | **635** | 1600  | 2700  |
 
 In [eight benchmarks](doc/tool/perf.md#measurements), optimized programs of Melo take 3 to 7 KB
-without symbols. Seven run within 5 % of the same program in C built by clang, and one is 14 %
-slower. All numbers are from a Ryzen 5 5500 with 12 threads, with clang 23.1.7 and rustc 1.101. The
+without symbols. Seven run within 5 % of the same program in C built by clang, and `body` takes 14 %
+longer. All numbers are from a Ryzen 5 5500 with 12 threads, with clang 23.1.7 and rustc 1.101. The
 C program of the first table is one file, so clang uses one thread there.
 
 ## Where it stands
 
-Version 0.1.0 is the first one. The language of the [tour](doc/tour/index.md), the
-[standard casks](doc/cask/index.md) and the [tool](doc/tool/index.md) work, and the examples of
-the documentation run as tests.
+Melo is at version 0.1.0. The language of the [tour](doc/tour/index.md), the
+[standard casks](doc/cask/index.md) and the [tool](doc/tool/index.md) work. Each change is tested on
+Linux, macOS, Windows and FreeBSD, and the examples of the documentation run as tests.
 
-It is young, and the language may still change. It runs on Linux, macOS, Windows and
-FreeBSD, whose tests run for each change. There is no formatter, no language server and no registry
-of casks. [What Melo does not do yet](doc/limits.md) has the whole list.
+Before 1.0, the language may still change. A formatter, a language server and a registry of casks do
+not exist yet. [What Melo does not do yet](doc/limits.md) has the whole list.
 
 ## Try it
 
