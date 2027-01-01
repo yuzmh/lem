@@ -62,6 +62,7 @@ the old names.
 
 ### The casks
 
+- `std::pages` has files and large areas of zeros as memory, on Unix and Windows.
 - `alloc::Bins` is a fast allocator with lists for each thread: `#[global] static MEMORY: Bins =
   Bins {};`.
 - Slices have `rpos` and `count`, what has `Iter` has `pos`, `Option` has `ok_or_else`, and `Vec`

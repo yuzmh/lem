@@ -69,6 +69,7 @@ pub const fn flags(how: How) -> i32 {
 
     own | match how {
         How::Read => 0,
+        How::Change => 2,
         How::Create => write | create | trunc,
         How::Append => write | create | append,
         How::New => write | create | excl,

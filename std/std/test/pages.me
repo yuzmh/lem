@@ -1,0 +1,39 @@
+use std::{file, pages::{Pages, View}, path};
+
+#[test]
+fn zeros() {
+    let mut all = Pages::new(10 << 20).get();
+
+    same!(all.len(), 10 << 20);
+    assert!(all[0] == 0 && all[all.len() - 1] == 0);
+    all[5000] = 7;
+    same!(all[5000], 7);
+    all.sync().get();
+    same!(Pages::new(0).get().len(), 0);
+}
+
+#[test]
+fn files() {
+    let folder = std::dir::temp().get();
+    let path = path::join(&folder, "text");
+
+    file::write(&path, "some text".bytes()).get();
+    same!(#[unsafe(mem)] View::of(&path).get()[..], *"some text".bytes());
+
+    #[when(!(os == "wasi"))]
+    {
+        let mut all = #[unsafe(mem)] Pages::of(&path).get();
+
+        all[5..].set("TEXT".bytes());
+        all.sync().get();
+        drop_it(all);
+        same!(file::text(&path).get(), "some TEXT");
+    }
+
+    file::write(&path, &[]).get();
+    same!(#[unsafe(mem)] View::of(&path).get().len(), 0);
+    file::remove(&path).get();
+    assert!(#[unsafe(mem)] View::of(&path).err());
+}
+
+fn drop_it(all: Pages) {}

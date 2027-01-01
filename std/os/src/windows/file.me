@@ -53,6 +53,7 @@ pub fn open(path: &str, how: How) -> Result<i32, Error> {
     let flags: i32 = 0x8080
         | match how {
             How::Read => 0,
+            How::Change => 2,
             How::Create => 0x301,
             How::Append => 0x109,
             How::New => 0x501,

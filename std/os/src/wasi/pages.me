@@ -1,0 +1,60 @@
+// Files and zeros as memory. This system cannot map files, so they are read.
+
+#![when(os == "wasi")]
+
+use core::ptr;
+
+extern "C" {
+    fn calloc(n: usize, size: usize) -> *mut u8;
+    fn pread(file: i32, to: *mut u8, size: usize, from: i64) -> isize;
+}
+
+// Reads the first `size` bytes of a file, or gives as many zeros. `size` is not 0. A file never
+// changes with the memory, so none can be `is_mut`.
+pub fn map(file: Option<i32>, size: usize, is_mut: bool) -> Result<*mut u8, Error> {
+    if file.some() && is_mut {
+        return Err(Error::INVALID);
+    }
+
+    let at = #[unsafe(ffi)] calloc(size, 1);
+
+    if at as usize == 0 {
+        return Err(Error::last());
+    }
+
+    let mut n = 0usize;
+
+    while n < if file.some() { size } else { 0 } {
+        let more = #[unsafe(mem, ffi)] pread(file.get(), at.at(n), size - n, n as i64);
+
+        if more < 0 {
+            let why = Error::last();
+
+            #[unsafe(ffi)]
+            heap::free(at);
+
+            return Err(why);
+        }
+
+        // A file that got shorter ends with zeros.
+        if more == 0 {
+            break;
+        }
+
+        n += more as usize;
+    }
+
+    Ok(at)
+}
+
+// Gives back what `map` returned for `size` bytes.
+#[unsafe(mem)]
+pub fn unmap(at: *mut u8, size: usize) {
+    #[unsafe(ffi)]
+    heap::free(at);
+}
+
+#[unsafe(mem)]
+pub fn sync(at: *mut u8, size: usize) -> Result<(), Error> {
+    Ok(())
+}

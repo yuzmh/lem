@@ -141,6 +141,7 @@ nav:
       - std: cask/std.md
       - Input and output: cask/io.md
       - Files: cask/file.md
+      - Files as memory: cask/pages.md
       - Folders: cask/dir.md
       - Paths: cask/path.md
       - Programs: cask/proc.md

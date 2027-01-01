@@ -29,6 +29,7 @@ pub const fn flags(how: How) -> i32 {
     // `O_RDONLY`, `O_WRONLY`, `O_CREAT`, `O_TRUNC`, `O_APPEND` and `O_EXCL`.
     match how {
         How::Read => 0x4000000,
+        How::Change => 0x4000000 | 0x10000000,
         How::Create => 0x10000000 | 0x1000 | 0x8000,
         How::Append => 0x10000000 | 0x1000 | 1,
         How::New => 0x10000000 | 0x1000 | 0x4000,

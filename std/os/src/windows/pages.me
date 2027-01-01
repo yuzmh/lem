@@ -1,0 +1,67 @@
+// Files and zeros as memory.
+
+#![when(os == "windows")]
+
+use core::ptr;
+use windows::error::{done, last};
+
+extern "C" {
+    fn _get_osfhandle(file: i32) -> usize;
+    fn CloseHandle(handle: usize) -> i32;
+    fn CreateFileMappingW(
+        file: usize,
+        security: *const u8,
+        can: u32,
+        high: u32,
+        low: u32,
+        name: *const u16,
+    ) -> usize;
+    fn MapViewOfFile(map: usize, can: u32, high: u32, low: u32, size: usize) -> *mut u8;
+    fn UnmapViewOfFile(at: *const u8) -> i32;
+    fn FlushViewOfFile(at: *const u8, size: usize) -> i32;
+}
+
+const READONLY: u32 = 2;
+const READWRITE: u32 = 4;
+const VIEW_WRITE: u32 = 2;
+const VIEW_READ: u32 = 4;
+
+// Maps the first `size` bytes of a file, or as many zeros. `size` is not 0. What changes in the
+// memory changes the file.
+pub fn map(file: Option<i32>, size: usize, is_mut: bool) -> Result<*mut u8, Error> {
+    #[unsafe(ffi)]
+    {
+        let handle = match file {
+            Some(file) => _get_osfhandle(file),
+            None => usize::MAX,
+        };
+        let (high, low) = ((size as u64 >> 32) as u32, (size as u64 & 0xffffffff) as u32);
+        let all = CreateFileMappingW(handle, ptr::null::<u8>(),
+            if is_mut { READWRITE } else { READONLY }, high, low, ptr::null::<u16>());
+
+        if all == 0 {
+            return Err(last());
+        }
+
+        let at = MapViewOfFile(all, if is_mut { VIEW_WRITE } else { VIEW_READ }, 0, 0, size);
+        let why = last();
+
+        // The memory keeps what it needs.
+        CloseHandle(all);
+
+        if at as usize == 0 { Err(why) } else { Ok(at) }
+    }
+}
+
+// Gives back what `map` returned for `size` bytes.
+#[unsafe(mem)]
+pub fn unmap(at: *mut u8, size: usize) {
+    #[unsafe(ffi)]
+    UnmapViewOfFile(at);
+}
+
+// Writes what has changed to the file.
+#[unsafe(mem)]
+pub fn sync(at: *mut u8, size: usize) -> Result<(), Error> {
+    done(#[unsafe(ffi)] FlushViewOfFile(at, size))
+}

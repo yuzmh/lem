@@ -26,11 +26,12 @@ pub struct Info {
     pub ino: u64,
 }
 
-// What a file is opened for: to read, to write anew or behind what is there, or to make one that
-// was not there, which only its owner can read.
+// What a file is opened for: to read, to change what is there, to write anew or behind it, or to
+// make one that was not there, which only its owner can read.
 #[derive(Clone, Copy, Equal)]
 pub enum How {
     Read,
+    Change,
     Create,
     Append,
     New,

@@ -10,7 +10,7 @@ use item::role;
 use key::Key;
 use lex::word;
 use mir::E_PANIC;
-use std::{file, thread, time::Timer};
+use std::{file, pages::View, thread, time::Timer};
 use target::SETTINGS;
 use unit::{
     cache::{Cache, Made, Part}, divide, hash::Hasher, link, reach, text, view::{Back, Work}, Plan,
@@ -137,6 +137,12 @@ fn write(path: &str, bytes: &[u8]) -> Result<(), std::Error> {
     }
 }
 
+// The program at `path`, which is large. Only a build changes it, and there is one at a time.
+fn program(path: &str) -> Result<View, std::Error> {
+    #[unsafe(mem)]
+    View::of(path)
+}
+
 // Compiles the units that are not in the cache, and returns where all are, and how many it had
 // to compile.
 fn compile(
@@ -258,7 +264,7 @@ pub fn build(plan: &mut Plan, tools: Key, back: Result<Back, std::Error>, cache:
     // A program from the same parts is the same, if nobody changed it.
     let state = cache.state(&plan.path, false);
 
-    if is_object && let Ok(old) = file::read(&state) && let Ok(bytes) = file::read(&plan.path)
+    if is_object && let Ok(old) = file::read(&state) && let Ok(bytes) = program(&plan.path)
         && Made::is_same(&old, whole, &bytes)
     {
         if plan.is_timed {
@@ -288,7 +294,7 @@ pub fn build(plan: &mut Plan, tools: Key, back: Result<Back, std::Error>, cache:
         join(&files, plan, cache, &back, w)?;
     }
 
-    if let Ok(bytes) = file::read(&plan.path) {
+    if let Ok(bytes) = program(&plan.path) {
         let _ = file::replace(&state, &Made::write(whole, &bytes, &plan.path, &files));
     }
 

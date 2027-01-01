@@ -1,0 +1,103 @@
+// Memory that the system gives page by page: files that are memory, and large areas of zeros.
+//
+// A page is only read, or taken, when something looks at it. So a large file costs nothing until
+// then, and two programs with the same file share its pages.
+
+use os::{file::{self, How}, pages as native, Error};
+
+// A file to read.
+pub struct View {
+    all: Pages,
+}
+
+// A file that changes with its memory, or zeros.
+pub struct Pages {
+    at: *mut u8,
+    size: usize,
+}
+
+fn open(path: &str, is_mut: bool) -> Result<Pages, Error> {
+    let file = file::open(path, if is_mut { How::Change } else { How::Read })?;
+    let made = file::seek(file, 0, 2).then(|size| Pages::with(Some(file), size as usize, is_mut));
+
+    // The memory stays without it.
+    file::close(file);
+    made
+}
+
+impl View {
+    // The bytes of the file at `path`, for which the caller promises that nobody changes it
+    // meanwhile.
+    #[unsafe(mem)]
+    pub fn of(path: &str) -> Result<Self, Error> {
+        Ok(Self { all: open(path, false)? })
+    }
+}
+
+impl Deref for View {
+    #[inline]
+    fn deref(&self) -> &[u8] {
+        &self.all
+    }
+}
+
+impl Pages {
+    fn with(file: Option<i32>, size: usize, is_mut: bool) -> Result<Self, Error> {
+        // No system maps nothing.
+        let at = if size == 0 { 1 as usize as *mut u8 } else { native::map(file, size, is_mut)? };
+
+        Ok(Self { at, size })
+    }
+
+    // `size` zeros, which take no memory before something is written there.
+    pub fn new(size: usize) -> Result<Self, Error> {
+        Self::with(None, size, true)
+    }
+
+    // The bytes of the file at `path`, which changes with them and keeps its size. The caller
+    // promises that nobody else changes it meanwhile.
+    #[when(!(os == "wasi"))]
+    #[unsafe(mem)]
+    pub fn of(path: &str) -> Result<Self, Error> {
+        open(path, true)
+    }
+
+    // Waits until the file has what was written here. It gets this by itself, too, but later.
+    pub fn sync(&self) -> Result<(), Error> {
+        if self.size == 0 {
+            return Ok(());
+        }
+
+        #[unsafe(mem)]
+        native::sync(self.at, self.size)
+    }
+}
+
+impl Deref for Pages {
+    #[inline]
+    fn deref(&self) -> &[u8] {
+        #[unsafe(mem)]
+        __slice(self.at as *const u8, self.size)
+    }
+}
+
+impl DerefMut for Pages {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut [u8] {
+        #[unsafe(mem)]
+        __slice_mut(self.at, self.size)
+    }
+}
+
+impl Drop for Pages {
+    fn drop(&mut self) {
+        if self.size > 0 {
+            #[unsafe(mem)]
+            native::unmap(self.at, self.size);
+        }
+    }
+}
+
+// One thread can give them to another one, and only who has `&mut` changes them.
+#[unsafe(mem)]
+impl Send for Pages {}
