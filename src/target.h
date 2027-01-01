@@ -71,6 +71,7 @@ struct target
     bool isbig;      /* The first byte of a number is its largest.  */
     bool isx86, ishost;
     bool hasroot;       /* An instruction for square roots of f32 and f64.  */
+    bool hassimd;       /* Registers of 16 bytes for several numbers.  */
     const char *system; /* The oldest version of it that programs run on.  */
     bool haslibc;       /* There is a library for C.  */
     bool hasthreads;    /* Threads are in a library of their own.  */

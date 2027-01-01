@@ -1,0 +1,31 @@
+use core::kind::{Ascii, Below, Char, Index32, Percent, Pow2, Some32};
+
+fn pick(a: &[u8; 16], i: Below<16>) -> u8 {
+    a[i]
+}
+
+fn divided(n: u32, by: Some32) -> u32 {
+    n / by
+}
+
+#[test]
+fn numbers_with_rules() {
+    let c: Ascii = 'a';
+    let e: Char = 0xe9;
+    let half: Percent = 50;
+    let page: Pow2 = 4096;
+
+    same!((pick(&[7; 16], 3), divided(9, 3), c, e, half, page), (7, 3, 97, 233, 50, 4096));
+    same!((__size::<Option<Some32>>(), __size::<Option<Index32>>()), (4, 4));
+    same!(__size::<Option<Percent>>(), 1);
+}
+
+#[inline(never)]
+fn three() -> usize {
+    core::mem::keep(3)
+}
+
+#[test(panic)]
+fn three_is_no_power_of_two() {
+    let _: Pow2 = three();
+}

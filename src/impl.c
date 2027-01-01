@@ -153,7 +153,7 @@ typekey (type_t t, decl_t d)
     if (t && T (t)->decl)
         d = T (t)->decl;
 
-    if (T (t)->kind == t_tuple && t != ty_unit)
+    if (T (t)->kind == t_tuple)
         return many_tuple + countof (T (t)->args);
 
     if (T (t)->kind == t_gen)
@@ -240,7 +240,7 @@ headnames (node_t n, decl_t d, decl_t mod, uint32_t *many)
 
     /* `impl Show for (A, B)`, for all types A and B, `impl [T]`, and
        `impl Show for [T; N]`, for all lengths N.  */
-    if (x->kind == n_tuple && count)
+    if (x->kind == n_tuple)
         *many = many_tuple + count;
     else if (x->kind == n_slice || x->kind == n_repeat)
     {
@@ -454,7 +454,7 @@ needtuple (type_t t)
 {
     decl_t d = roleof (r_tuple);
 
-    if (T (t)->kind != t_tuple || t == ty_unit || !d)
+    if (T (t)->kind != t_tuple || !d)
         return;
 
     uint32_t n = countof (T (t)->args), names[n];

@@ -1,0 +1,352 @@
+// Places for values that a hash leads to: open addressing, as in the table known as SwissTable.
+// Each slot has a tag of one byte with 7 bits of a hash, and one step compares a whole group of
+// tags. So most values that are not there are not even looked at.
+//
+// It knows neither keys nor hashes: who uses it says what is the same, and what the hash of a value
+// is when all move. `Map` and `Intern` are made of it.
+
+use group::{Group, EMPTY, GONE, WIDE};
+
+pub struct Table<T> {
+    // The tags. The first ones come again behind the last, so that a group can begin anywhere.
+    // Before them are the values, of which the first is the last one in memory.
+    tags: *mut u8,
+    // The number of slots, which is a power of two, less 1.
+    mask: usize,
+    // How many values can still go into slots that had none.
+    left: usize,
+    len: usize,
+}
+
+// Its memory belongs to nobody else, and changes only through `&mut`.
+#[unsafe(mem)]
+impl Send for Table<T> {}
+
+// The tags of a table without slots: one that is never taken.
+static NOTHING: [u8; 2 * WIDE] = [EMPTY; 2 * WIDE];
+
+// How many of so many slots can be in use: seven of eight, and one always has none.
+#[inline]
+const fn most(mask: usize) -> usize {
+    if mask < 8 { mask } else { (mask + 1) / 8 * 7 }
+}
+
+// The slots that `n` values need, less 1.
+const fn maskfor(n: usize) -> usize {
+    if n < 8 {
+        if n < 4 { 3 } else { 7 }
+    } else {
+        (n * 8 / 7).next_pow2() - 1
+    }
+}
+
+#[inline(always)]
+const fn tagof(hash: u64) -> u8 {
+    (hash >> 57) as u8
+}
+
+// The first free slot for `hash`. There has to be one.
+#[inline]
+#[unsafe(mem)]
+fn freein(tags: *const u8, mask: usize, hash: u64) -> usize {
+    let mut at = hash as usize & mask;
+    let mut step = 0usize;
+
+    #[unsafe(mem)]
+    loop {
+        let free = Group::at(tags.at(at)).free();
+
+        if !free.none() {
+            let i = at +% free.first() & mask;
+
+            // A table with fewer slots than a group has free tags behind them, which stand for
+            // slots that may be taken.
+            return if *tags.at(i) < GONE { Group::at(tags).free().first() } else { i };
+        }
+
+        step +%= WIDE;
+        at = at +% step & mask;
+    }
+}
+
+// Sets the tag of a slot, and the one behind the last that repeats it.
+#[inline(always)]
+#[unsafe(mem)]
+fn mark(tags: *mut u8, mask: usize, i: usize, tag: u8) {
+    #[unsafe(mem)]
+    {
+        *tags.at(i) = tag;
+        *tags.at((i -% WIDE & mask) +% WIDE) = tag;
+    }
+}
+
+impl Table<T> {
+    // An empty table, which needs no memory yet.
+    pub const fn new() -> Self {
+        Self {
+            tags: &NOTHING as *const [u8; 2 * WIDE] as *mut u8,
+            mask: 0,
+            left: 0,
+            len: 0,
+        }
+    }
+
+    pub const fn len(&self) -> usize {
+        self.len
+    }
+
+    pub const fn empty(&self) -> bool {
+        self.len == 0
+    }
+
+    // Where the value of slot `i` is. It has one if `find`, `add` or `taken` gave the slot.
+    #[inline(always)]
+    pub fn at(&self, i: usize) -> *mut T {
+        #[unsafe(mem)]
+        (self.tags as *mut T).at(!i)
+    }
+
+    // The slot of the value with this hash that `same` says yes to.
+    #[inline]
+    pub fn find<F: fn(&T) -> bool>(&self, hash: u64, same: F) -> Option<usize> {
+        let mut at = hash as usize & self.mask;
+        let mut step = 0usize;
+
+        #[unsafe(mem)]
+        loop {
+            let group = Group::at(self.tags.at(at));
+            let mut all = group.same(tagof(hash));
+
+            while !all.none() {
+                let i = at +% all.first() & self.mask;
+
+                if same(&*self.at(i)) {
+                    return Some(i);
+                }
+
+                all = all.rest();
+            }
+
+            if !group.empty().none() {
+                return None;
+            }
+
+            step +%= WIDE;
+            at = at +% step & self.mask;
+        }
+    }
+
+    // Puts a value that is not there into a slot, and returns which one. `hashof` gives the hash of
+    // a value, in case all have to move.
+    #[inline]
+    pub fn add<F: fn(&T) -> u64>(&mut self, hash: u64, x: T, hashof: F) -> usize {
+        #[unsafe(mem)]
+        {
+            let mut i = freein(self.tags, self.mask, hash);
+
+            // One that had a value before can be taken again.
+            if self.left == 0 && *self.tags.at(i) == EMPTY {
+                self.grow(1, hashof);
+                i = freein(self.tags, self.mask, hash);
+            }
+
+            self.left -%= (*self.tags.at(i) == EMPTY) as usize;
+            self.len +%= 1;
+            mark(self.tags, self.mask, i, tagof(hash));
+            self.at(i).write(x);
+            i
+        }
+    }
+
+    // Takes the value out of a slot that has one.
+    #[unsafe(mem)]
+    pub fn take(&mut self, i: usize) -> T {
+        self.forget(i);
+
+        #[unsafe(mem)]
+        self.at(i).read()
+    }
+
+    // Lets a slot be free. Who owned the value in it now owns it alone.
+    fn forget(&mut self, i: usize) {
+        #[unsafe(mem)]
+        {
+            let before = Group::at(self.tags.at(i -% WIDE & self.mask)).empty();
+            let behind = Group::at(self.tags.at(i)).empty();
+
+            // If no group around it was full, then no search went past it, and may end here.
+            if before.behind() + behind.first() < WIDE {
+                mark(self.tags, self.mask, i, EMPTY);
+                self.left += 1;
+            } else {
+                mark(self.tags, self.mask, i, GONE);
+            }
+        }
+
+        self.len -= 1;
+    }
+
+    // The slots that have a value.
+    #[inline]
+    pub fn taken(&self) -> impl Iter<usize> {
+        let mut at = 0usize;
+
+        while at <= self.mask {
+            #[unsafe(mem)]
+            let mut full = Group::at(self.tags.at(at)).full();
+
+            while !full.none() {
+                yield at +% full.first();
+                full = full.rest();
+            }
+
+            at += WIDE;
+        }
+    }
+
+    // Keeps the values that `fits` says yes to, which can change them.
+    pub fn keep<F: fn(&mut T) -> bool>(&mut self, fits: F) {
+        for i in 0..self.mask + 1 {
+            #[unsafe(mem)]
+            if *self.tags.at(i) < GONE && !fits(&mut *self.at(i)) {
+                self.forget(i);
+                __drop(self.at(i));
+            }
+        }
+    }
+
+    // Makes room for `more` values.
+    pub fn reserve<F: fn(&T) -> u64>(&mut self, more: usize, hashof: F) {
+        if more > self.left {
+            self.grow(more, hashof);
+        }
+    }
+
+    // More slots, or as many new ones if most only had a value once.
+    #[cold]
+    #[inline(never)]
+    fn grow<F: fn(&T) -> u64>(&mut self, more: usize, hashof: F) {
+        let need = self.len + more;
+        let most = most(self.mask);
+
+        self.rehash(maskfor(if need <= most / 2 { most } else { need.max(most + 1) }), hashof);
+    }
+
+    // Gives back the slots that the values do not need.
+    pub fn shrink<F: fn(&T) -> u64>(&mut self, hashof: F) {
+        if self.len == 0 {
+            *self = Self::new();
+        } else if maskfor(self.len) < self.mask {
+            self.rehash(maskfor(self.len), hashof);
+        }
+    }
+
+    // Ends all values. The slots stay.
+    pub fn clear(&mut self) {
+        self.end();
+
+        if self.mask != 0 {
+            #[unsafe(mem)]
+            __fill(self.tags, EMPTY, self.mask + 1 + WIDE);
+        }
+
+        self.left = most(self.mask);
+        self.len = 0;
+    }
+
+    // Ends all values, whose slots nobody reads any more.
+    fn end(&mut self) {
+        if __needs_drop::<T>() {
+            for i in self.taken() {
+                #[unsafe(mem)]
+                __drop(self.at(i));
+            }
+        }
+    }
+
+    // A table without values that has `mask + 1` slots.
+    fn sized(mask: usize) -> Self {
+        let slots = mask + 1;
+        let values = heap::bytes(slots, __size::<T>());
+
+        #[unsafe(mem)]
+        {
+            let tags = heap::take(values + slots + WIDE, __align::<T>()).at(values);
+
+            __fill(tags, EMPTY, slots + WIDE);
+            Self { tags, mask, left: most(mask), len: 0 }
+        }
+    }
+
+    // Moves all to `mask + 1` new slots.
+    fn rehash<F: fn(&T) -> u64>(&mut self, mask: usize, hashof: F) {
+        let mut to = Self::sized(mask);
+
+        #[unsafe(mem)]
+        for i in self.taken() {
+            let hash = hashof(&*self.at(i));
+            let k = freein(to.tags, mask, hash);
+
+            mark(to.tags, mask, k, tagof(hash));
+            to.at(k).write(self.at(i).read());
+        }
+
+        to.len = self.len;
+        to.left -= self.len;
+        swap(self, &mut to);
+        to.give();
+    }
+
+    // Gives back the memory of all slots, and has none then.
+    fn give(&mut self) {
+        if self.mask != 0 {
+            let values = (self.mask + 1) * __size::<T>();
+
+            #[unsafe(mem)]
+            heap::give_bytes(
+                (self.tags as usize - values) as *mut u8,
+                values + self.mask + 1 + WIDE,
+                __align::<T>(),
+            );
+            self.mask = 0;
+            self.tags = &NOTHING as *const [u8; 2 * WIDE] as *mut u8;
+        }
+    }
+}
+
+impl Drop for Table<T> {
+    fn drop(&mut self) {
+        self.end();
+        self.give();
+    }
+}
+
+impl Clone for Table<T> {
+    fn clone(&self) -> Self {
+        if self.len == 0 {
+            return Self::new();
+        }
+
+        // Each value gets the same slot, so nobody has to make a hash.
+        let mut to = Self::sized(self.mask);
+
+        #[unsafe(mem)]
+        {
+            for i in self.taken() {
+                to.at(i).write(T::clone(&*self.at(i)));
+            }
+
+            __copy(self.tags, to.tags, self.mask + 1 + WIDE);
+        }
+
+        to.left = self.left;
+        to.len = self.len;
+        to
+    }
+}
+
+impl Default for Table<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}

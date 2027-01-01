@@ -1,4 +1,5 @@
-// A set of small numbers, one bit for each.
+// A set of small numbers, one bit for each. What takes two sets goes through 64 numbers of both in
+// one step, or through several times as many with vectors.
 
 use core::fmt::{listed, Write};
 
@@ -15,6 +16,28 @@ impl Bits {
     // An empty set with room for the numbers below `n`.
     pub fn with(n: usize) -> Self {
         Self { all: Vec::with(n.div_up(64)) }
+    }
+
+    // The set of all numbers below `n`.
+    pub fn below(n: usize) -> Self {
+        let mut all = Vec::repeat(!0u64, n / 64);
+
+        if n % 64 != 0 {
+            all.push((1u64 << (n % 64) as u32) - 1);
+        }
+
+        Self { all }
+    }
+
+    // All numbers of a generator, or of what else `for` can go through.
+    pub fn from<G: Iter<usize>>(all: G) -> Self {
+        let mut to = Self::new();
+
+        for n in all {
+            to.add(n);
+        }
+
+        to
     }
 
     pub fn has(&self, n: usize) -> bool {
@@ -62,6 +85,61 @@ impl Bits {
         !self.all.iter().any(|x| *x != 0)
     }
 
+    // Adds all of `other`, and returns whether one was new.
+    pub fn join(&mut self, other: &Self) -> bool {
+        if other.all.len() > self.all.len() {
+            self.all.resize(other.all.len(), 0);
+        }
+
+        let n = other.all.len();
+
+        changed(&mut self.all[..n], &other.all, |a, b| a | b)
+    }
+
+    // Keeps only those that are in `other`, too, and returns whether one is gone.
+    pub fn meet(&mut self, other: &Self) -> bool {
+        let n = self.all.len().min(other.all.len());
+        let gone = self.all[n..].iter().any(|x| *x != 0);
+
+        self.all.trunc(n);
+        changed(&mut self.all, &other.all[..n], |a, b| a & b) || gone
+    }
+
+    // Takes all of `other` out, and returns whether one is gone.
+    pub fn cut(&mut self, other: &Self) -> bool {
+        let n = self.all.len().min(other.all.len());
+
+        changed(&mut self.all[..n], &other.all[..n], |a, b| a & !b)
+    }
+
+    // Whether one number is in both.
+    pub fn meets(&self, other: &Self) -> bool {
+        let n = self.all.len().min(other.all.len());
+
+        some(&self.all[..n], &other.all[..n], |a, b| a & b)
+    }
+
+    // Whether the other set has all numbers of this one.
+    pub fn subset(&self, other: &Self) -> bool {
+        let n = self.all.len().min(other.all.len());
+
+        !some(&self.all[..n], &other.all[..n], |a, b| a & !b)
+            && !self.all[n..].iter().any(|x| *x != 0)
+    }
+
+    // The smallest number that is at least `n`.
+    pub fn next(&self, n: usize) -> Option<usize> {
+        let mut i = n / 64;
+        let mut x = *self.all.get(i)? >> (n % 64) as u32 << (n % 64) as u32;
+
+        while x == 0 {
+            i += 1;
+            x = *self.all.get(i)?;
+        }
+
+        Some(i * 64 + x.ctz() as usize)
+    }
+
     // The numbers, from the smallest on.
     pub fn iter(&self) -> impl Iter<usize> {
         for i in 0..self.all.len() {
@@ -73,6 +151,49 @@ impl Bits {
             }
         }
     }
+}
+
+// Sets each number of `to` to what `f` makes of it and the one of `by`, and returns whether one is
+// another now. LLVM makes vectors of it, as it has no way out before the end.
+#[inline]
+fn changed<F: fn(u64, u64) -> u64>(to: &mut [u64], by: &[u64], f: F) -> bool {
+    assert!(to.len() == by.len());
+
+    let mut all = 0u64;
+
+    for i in 0..to.len() {
+        let x = f(to[i], by[i]);
+
+        all |= x ^ to[i];
+        to[i] = x;
+    }
+
+    all != 0
+}
+
+// Whether `f` is not 0 for one pair of numbers. It looks at 8 pairs between two questions.
+#[inline]
+fn some<F: fn(u64, u64) -> u64>(a: &[u64], b: &[u64], f: F) -> bool {
+    assert!(a.len() == b.len());
+
+    let mut at = 0usize;
+
+    while at < a.len() {
+        let end = at + 8usize.min(a.len() - at);
+        let mut all = 0u64;
+
+        for i in at..end {
+            all |= f(a[i], b[i]);
+        }
+
+        if all != 0 {
+            return true;
+        }
+
+        at = end;
+    }
+
+    false
 }
 
 impl Default for Bits {

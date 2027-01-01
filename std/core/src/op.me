@@ -231,6 +231,17 @@ pub trait Iter<T> {
         n
     }
 
+    // The first value that fits.
+    fn find<F: fn(&T) -> bool>(self, fits: F) -> Option<T> {
+        for x in self {
+            if fits(&x) {
+                return Some(x);
+            }
+        }
+
+        None
+    }
+
     // Stops at the first value that fits.
     fn any<F: fn(T) -> bool>(self, fits: F) -> bool {
         for x in self {

@@ -28,6 +28,11 @@ impl Hash for i128 {
 
 impl Hash for list {
     const fn hash(&self, seed: u64) -> u64 {
+        // The same bytes are the same values, so their memory says all.
+        if plain(self) > 0 {
+            return raw(self, seed);
+        }
+
         let mut all = mix(seed, self.len() as u64);
 
         for x in self {
@@ -40,47 +45,92 @@ impl Hash for list {
 
 impl Hash for str {
     const fn hash(&self, seed: u64) -> u64 {
-        let data = self.bytes();
-        let n = data.len();
-        // The length tells zeros at the end apart.
-        let mut all = seed ^ (n as u64) *% 0x9e3779b97f4a7c15;
-        let mut last = 0u64;
-
-        if n >= 8 {
-            let mut at = 0usize;
-
-            // Whole words, and then the last eight bytes, which may overlap them.
-            while n - at > 8 {
-                all = fold(all, utf8::word(data, at));
-                at += 8;
-            }
-
-            last = utf8::word(data, n - 8);
-        } else {
-            for i in 0..n {
-                last = last | (data[i] as u64) << (8 * i) as u32;
-            }
-        }
-
-        mix(all, last)
+        bytes(self.bytes(), seed)
     }
 }
 
-// A cheap step for each word of a long key; `mix` at the end spreads all bits.
-const fn fold(all: u64, word: u64) -> u64 {
-    let x = (all ^ word) *% 0x9e3779b97f4a7c15;
-
-    x ^ x >> 29
+// What `__plain` tells of the elements.
+const fn plain<T>(all: &[T]) -> u32 {
+    __plain::<T>()
 }
 
-// The end of SplitMix64: each bit of both numbers changes about half of the result. It has no
-// product of 128 bits, which processors of 32 bits would need a library for.
-pub const fn mix(seed: u64, n: u64) -> u64 {
-    let mut x = (seed +% 0x9e3779b97f4a7c15) ^ n;
+// The hash of the memory of the elements.
+const fn raw<T>(all: &[T], seed: u64) -> u64 {
+    #[unsafe(mem)]
+    bytes(__slice(all as *const T as *const u8, all.len() * __size::<T>()), seed)
+}
 
-    x = (x ^ x >> 30) *% 0xbf58476d1ce4e5b9;
-    x = (x ^ x >> 27) *% 0x94d049bb133111eb;
-    x ^ x >> 31
+// Digits of pi, as numbers that nobody has chosen.
+const A: u64 = 0x243f6a8885a308d3;
+const B: u64 = 0x13198a2e03707345;
+const C: u64 = 0x9e3779b97f4a7c15;
+
+// The hash of bytes: one product for each 16 of them.
+pub const fn bytes(all: &[u8], seed: u64) -> u64 {
+    let n = all.len();
+    let mut state = seed ^ A;
+
+    if n > 16 {
+        let mut at = 0usize;
+
+        while n - at > 16 {
+            state = fold(utf8::word(all, at) ^ B, utf8::word(all, at + 8) ^ state);
+            at += 16;
+        }
+
+        // The last 16 bytes, which may overlap those before.
+        return end(utf8::word(all, n - 16), utf8::word(all, n - 8), state, n);
+    }
+
+    if n >= 8 {
+        return end(utf8::word(all, 0), utf8::word(all, n - 8), state, n);
+    }
+
+    if n >= 4 {
+        return end(half(all, 0), half(all, n - 4), state, n);
+    }
+
+    if n == 0 {
+        return end(0, 0, state, n);
+    }
+
+    end((all[0] as u64) << 8 | all[n / 2] as u64, all[n - 1] as u64, state, n)
+}
+
+// The length tells zeros at the end apart.
+#[inline]
+const fn end(a: u64, b: u64, state: u64, n: usize) -> u64 {
+    fold(fold(a ^ B, b ^ state) ^ n as u64, C)
+}
+
+// The four bytes from `at` on.
+#[inline]
+const fn half(all: &[u8], at: usize) -> u64 {
+    let b = &all[at..at + 4];
+
+    b[0] as u64 | (b[1] as u64) << 8 | (b[2] as u64) << 16 | (b[3] as u64) << 24
+}
+
+// Both halves of a product of 128 bits as one number, in which each bit of both counts.
+#[when(word == "64")]
+#[inline]
+const fn fold(a: u64, b: u64) -> u64 {
+    a *% b ^ __mul_high(a, b)
+}
+
+// Other processors would need a library for that product.
+#[when(word != "64")]
+const fn fold(a: u64, b: u64) -> u64 {
+    let x = (a ^ __rotl(b, 32)) *% 0xbf58476d1ce4e5b9;
+    let y = (x ^ x >> 29) *% 0x94d049bb133111eb;
+
+    y ^ y >> 32
+}
+
+// Puts one more number into a hash.
+#[inline]
+pub const fn mix(seed: u64, n: u64) -> u64 {
+    fold(seed ^ n ^ A, C)
 }
 
 pub macro Hash(item: Item) -> Items {

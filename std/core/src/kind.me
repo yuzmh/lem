@@ -1,0 +1,26 @@
+// Numbers with a rule. Where one is expected, the compiler proves the rule or checks it, and who
+// gets one can rely on it. An `Option` of most of them needs no more memory.
+
+// An index that always fits into `N` places.
+pub type Below<N: usize> = usize where self < N;
+
+// A number that is not 0, for what something is divided by.
+pub type Some8 = u8 where self != 0;
+pub type Some16 = u16 where self != 0;
+pub type Some32 = u32 where self != 0;
+pub type Some64 = u64 where self != 0;
+pub type SomeSize = usize where self != 0;
+
+// An index of 32 bits. The largest number is left for `None`.
+pub type Index32 = u32 where self < 0xffffffff;
+
+// A byte of ASCII.
+pub type Ascii = u8 where self < 128;
+
+// The number of a character in Unicode.
+pub type Char = u32 where self < 0xd800 || self >= 0xe000 && self <= 0x10ffff;
+
+pub type Percent = u8 where self <= 100;
+
+// A power of two, such as an alignment.
+pub type Pow2 = usize where self != 0 && self & (self - 1) == 0;

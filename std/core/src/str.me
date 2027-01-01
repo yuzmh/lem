@@ -44,40 +44,12 @@ impl str {
 
     // The position of the first place where `what` is.
     pub fn find(&self, what: &str) -> Option<usize> {
-        let (all, what) = (self.bytes(), what.bytes());
-
-        if what.len() == 0 {
-            return Some(0);
-        }
-
-        let mut at = utf8::byte(all, what[0], 0)?;
-
-        while !all[at..].starts(what) {
-            at = utf8::byte(all, what[0], at + 1)?;
-        }
-
-        Some(at)
+        if what.len() == 0 { Some(0) } else { seek::text(self.bytes(), what.bytes()) }
     }
 
     // The position of the last place where `what` is.
     pub fn rfind(&self, what: &str) -> Option<usize> {
-        let (all, what) = (self.bytes(), what.bytes());
-
-        if what.len() > all.len() {
-            return None;
-        }
-
-        let mut at = all.len() - what.len();
-
-        while !all[at..].starts(what) {
-            if at == 0 {
-                return None;
-            }
-
-            at -= 1;
-        }
-
-        Some(at)
+        if what.len() == 0 { Some(self.len()) } else { seek::last(self.bytes(), what.bytes()) }
     }
 
     pub fn has(&self, what: &str) -> bool {

@@ -44,7 +44,7 @@
     x (cask) x (casks) x (work) x (build) x (feat) x (dep) x (profile)         \
     x (version) x (link) x (debug) x (lto) x (root) x (run) x (script) x (std) \
     x (core) x (none) x (os) x (arch) x (abi) x (word) x (cpu) x (unix)        \
-    x (apple) x (libc) x (big) x (little)
+    x (apple) x (libc) x (big) x (little) x (simd)
 /* clang-format on */
 
 enum word

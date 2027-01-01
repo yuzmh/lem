@@ -1,0 +1,236 @@
+// Searches that look at 32 bytes at a time. Without `simd`, those for bytes look at 8 of them as
+// one number, and all others go through the elements.
+
+use core::utf8;
+
+// The first place from `from` on where the number `x` is, with vectors of `N`.
+#[when(simd)]
+#[inline]
+fn row<T, N: usize>(all: &[T], x: T, from: usize) -> Option<usize> {
+    let what = Simd::<T, N>::splat(x);
+    let mut at = from;
+
+    while at <= all.len() && all.len() - at >= N {
+        let found = Simd::<T, N>::from(&all[at..]).same(what).bits();
+
+        if found != 0 {
+            return Some(at + found.ctz() as usize);
+        }
+
+        at += N;
+    }
+
+    // The last vector also has numbers from before.
+    if at < all.len() && all.len() >= N {
+        let start = all.len() - N;
+        let found = Simd::<T, N>::from(&all[start..]).same(what).bits() >> (at - start) as u32;
+
+        return if found != 0 { Some(at + found.ctz() as usize) } else { None };
+    }
+
+    while at < all.len() {
+        if all[at] == x {
+            return Some(at);
+        }
+
+        at += 1;
+    }
+
+    None
+}
+
+// The first place from `from` on where the byte `x` is.
+#[when(simd)]
+pub fn byte(all: &[u8], x: u8, from: usize) -> Option<usize> {
+    row::<u8, 32>(all, x, from)
+}
+
+#[when(!simd)]
+pub fn byte(all: &[u8], x: u8, from: usize) -> Option<usize> {
+    let ones = 0x0101010101010101u64;
+    let mut at = from;
+
+    while at + 8 <= all.len() {
+        // A byte that is equal becomes 0, and only from the lowest such one on is a bit set here.
+        let y = utf8::word(all, at) ^ x as u64 *% ones;
+        let found = y -% ones & !y & ones << 7;
+
+        if found != 0 {
+            return Some(at + found.ctz() as usize / 8);
+        }
+
+        at += 8;
+    }
+
+    while at < all.len() {
+        if all[at] == x {
+            return Some(at);
+        }
+
+        at += 1;
+    }
+
+    None
+}
+
+// The elements as numbers `U`, which are as large and can be anywhere that they are.
+#[when(simd)]
+#[inline]
+#[unsafe(mem)]
+fn numbers<T, U, N: usize>(all: &[T], x: &T) -> Option<usize> {
+    #[unsafe(mem)]
+    row::<U, N>(__slice(all as *const T as *const U, all.len()), *(x as *const T as *const U), 0)
+}
+
+// The first index of an element that is equal to `x`.
+#[inline]
+pub fn first<T: Equal>(all: &[T], x: &T) -> Option<usize> {
+    // The same bytes are the same values.
+    #[when(simd)]
+    if __plain::<T>() != 0 && __size::<T>() == __align::<T>() {
+        #[unsafe(mem)]
+        match __size::<T>() {
+            1 => return numbers::<T, u8, 32>(all, x),
+            2 => return numbers::<T, u16, 16>(all, x),
+            4 => return numbers::<T, u32, 8>(all, x),
+            8 => return numbers::<T, u64, 4>(all, x),
+            _ => {},
+        }
+    }
+
+    for i in 0..all.len() {
+        if all[i] == *x {
+            return Some(i);
+        }
+    }
+
+    None
+}
+
+// The first place where all of `what` is, which has at least one byte. Where both its first and
+// its last byte are right, the rest is compared.
+pub fn text(all: &[u8], what: &[u8]) -> Option<usize> {
+    let n = what.len();
+
+    if n == 1 {
+        return byte(all, what[0], 0);
+    }
+
+    if n == 0 || n > all.len() {
+        return None;
+    }
+
+    let behind = all.len() - n;
+    let mut at = 0usize;
+
+    #[when(simd)]
+    {
+        let head = Simd::<u8, 32>::splat(what[0]);
+        let tail = Simd::<u8, 32>::splat(what[n - 1]);
+
+        while behind - at >= 31 {
+            let one = Simd::<u8, 32>::from(&all[at..]).same(head);
+            let two = Simd::<u8, 32>::from(&all[at + n - 1..]).same(tail);
+            let mut found = (one & two).bits();
+
+            while found != 0 {
+                let i = at + found.ctz() as usize;
+
+                if all[i..i + n] == *what {
+                    return Some(i);
+                }
+
+                found &= found - 1;
+            }
+
+            if behind - at < 32 {
+                return None;
+            }
+
+            at += 32;
+        }
+    }
+
+    while at <= behind {
+        at = byte(all, what[0], at)?;
+
+        if all[at..].starts(what) {
+            return Some(at);
+        }
+
+        at += 1;
+    }
+
+    None
+}
+
+// The last place where all of `what` is, which has at least one byte.
+pub fn last(all: &[u8], what: &[u8]) -> Option<usize> {
+    let n = what.len();
+
+    if n == 0 || n > all.len() {
+        return None;
+    }
+
+    // How many places are left to look at.
+    let mut left = all.len() - n + 1;
+
+    #[when(simd)]
+    {
+        let head = Simd::<u8, 32>::splat(what[0]);
+
+        while left >= 32 {
+            let mut found = Simd::<u8, 32>::from(&all[left - 32..]).same(head).bits();
+
+            while found != 0 {
+                let bit = 63 - found.clz();
+                let i = left - 32 + bit as usize;
+
+                if all[i..].starts(what) {
+                    return Some(i);
+                }
+
+                found ^= 1u64 << bit;
+            }
+
+            left -= 32;
+        }
+    }
+
+    while left > 0 {
+        left -= 1;
+
+        if all[left..].starts(what) {
+            return Some(left);
+        }
+    }
+
+    None
+}
+
+// How many bytes from `from` on are ASCII, up to the first one that is not.
+#[inline]
+pub fn ascii(all: &[u8], from: usize) -> usize {
+    let mut at = from;
+
+    #[when(simd)]
+    while at <= all.len() && all.len() - at >= 32 {
+        let high = Simd::<u8, 32>::from(&all[at..]).ge(Simd::splat(0x80)).bits();
+
+        if high != 0 {
+            return at - from + high.ctz() as usize;
+        }
+
+        at += 32;
+    }
+
+    while at + 8 <= all.len() && utf8::word(all, at) & 0x8080808080808080 == 0 {
+        at += 8;
+    }
+
+    while at < all.len() && all[at] < 0x80 {
+        at += 1;
+    }
+
+    at - from
+}

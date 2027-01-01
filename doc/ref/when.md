@@ -43,6 +43,7 @@ fn chosen() {
 | `debug`         | whether the program has information for debuggers                                                |
 | `test`, `bench` | whether `melo test` or `melo bench` builds this cask, and not one that needs it                  |
 | `root`          | whether the processor has an instruction for square roots                                        |
+| `simd`          | whether `core` and `alloc` use vectors; `-d simd=false` and `-d simd` choose it by hand          |
 | `has(f)`        | whether the processor of the build has this [feature](../tool/target.md#processors-and-features) |
 | others          | what the command line gives with `-d NAME=VALUE`, as a text                                      |
 

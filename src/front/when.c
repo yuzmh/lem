@@ -41,6 +41,7 @@ settingof (sym_t name)
         { name_apple, yes (target.format == f_macho) },
         { name_libc, yes (target.haslibc) },
         { name_root, yes (target.hasroot) },
+        { name_simd, yes (target.hassimd) },
         { name_big, yes (target.isbig) },
         { name_little, yes (!target.isbig) },
 #undef yes

@@ -1,0 +1,187 @@
+// A map that goes through its entries in the order in which their keys came, so what a program
+// writes does not depend on hashes. The entries are a list, and a table has their numbers.
+
+use core::fmt::Write;
+
+#[derive(Clone)]
+pub struct Dict<K, V> {
+    all: Vec<(K, V)>,
+    places: Table<u32>,
+}
+
+impl Dict<K, V> {
+    // An empty one, which needs no memory yet.
+    pub const fn new() -> Self {
+        Self { all: Vec::new(), places: Table::new() }
+    }
+
+    // An empty one with room for `n` keys.
+    pub fn with(n: usize) -> Self {
+        let mut to = Self { all: Vec::with(n), places: Table::new() };
+
+        to.places.reserve(n, |_| 0);
+        to
+    }
+
+    // The pairs that a generator gives. The last value of a key counts, at its first place.
+    pub fn from<G: Iter<(K, V)>>(all: G) -> Self {
+        let mut to = Self::new();
+
+        for (key, value) in all {
+            to.put(key, value);
+        }
+
+        to
+    }
+
+    pub const fn len(&self) -> usize {
+        self.places.len()
+    }
+
+    pub const fn empty(&self) -> bool {
+        self.places.empty()
+    }
+
+    // The place of `key` among the entries. `Q` is the key type, or what it stands for.
+    pub fn find<Q: Hash + Equal>(&self, key: &Q) -> Option<usize> {
+        self.slot(key, key.hash(0))
+    }
+
+    #[inline]
+    fn slot<Q: Equal>(&self, key: &Q, hash: u64) -> Option<usize> {
+        let all = &self.all;
+        let i = self.places.find(hash, |n| {
+            let k: &Q = &all[*n as usize].0;
+
+            *k == *key
+        })?;
+
+        #[unsafe(mem)]
+        Some(*self.places.at(i) as usize)
+    }
+
+    pub fn get<Q: Hash + Equal>(&self, key: &Q) -> Option<&V> {
+        let i = self.find(key)?;
+
+        Some(&self.all[i].1)
+    }
+
+    pub fn get_mut<Q: Hash + Equal>(&mut self, key: &Q) -> Option<&mut V> {
+        let i = self.find(key)?;
+
+        Some(&mut self.all[i].1)
+    }
+
+    pub fn has<Q: Hash + Equal>(&self, key: &Q) -> bool {
+        self.find(key).some()
+    }
+
+    // The entry at a place, such as `find` gives.
+    pub fn at(&self, i: usize) -> Option<(&K, &V)> {
+        let pair = self.all.get(i)?;
+
+        Some((&pair.0, &pair.1))
+    }
+
+    // Puts `value` under `key`, and returns what was there. A new key comes last.
+    pub fn put(&mut self, key: K, value: V) -> Option<V> {
+        let hash = key.hash(0);
+
+        match self.slot::<K>(&key, hash) {
+            Some(i) => Some(replace(&mut self.all[i].1, value)),
+            None => {
+                self.add(hash, key, value);
+                None
+            },
+        }
+    }
+
+    // The value under `key`, which is `value` if there was none.
+    pub fn or_put(&mut self, key: K, value: V) -> &mut V {
+        let hash = key.hash(0);
+        let i = match self.slot::<K>(&key, hash) {
+            Some(i) => i,
+            None => self.add(hash, key, value),
+        };
+
+        &mut self.all[i].1
+    }
+
+    fn add(&mut self, hash: u64, key: K, value: V) -> usize {
+        let n = self.all.len();
+
+        assert!(n <= 0xffffffff);
+        self.all.push((key, value));
+
+        let all = &self.all;
+
+        self.places.add(hash, n as u32, |i| all[*i as usize].0.hash(0));
+        n
+    }
+
+    // Takes the last entry out.
+    pub fn pop(&mut self) -> Option<(K, V)> {
+        let (key, value) = self.all.pop()?;
+        let n = self.all.len() as u32;
+
+        if let Some(i) = self.places.find(key.hash(0), |x| *x == n) {
+            #[unsafe(mem)]
+            self.places.take(i);
+        }
+
+        Some((key, value))
+    }
+
+    pub fn clear(&mut self) {
+        self.all.clear();
+        self.places.clear();
+    }
+
+    // Each key with its value, in the order of the keys.
+    pub fn iter(&self) -> impl Iter<(&K, &V)> {
+        for pair in &self.all {
+            yield (&pair.0, &pair.1);
+        }
+    }
+
+    pub fn keys(&self) -> impl Iter<&K> {
+        for pair in &self.all {
+            yield &pair.0;
+        }
+    }
+
+    pub fn values(&self) -> impl Iter<&V> {
+        for pair in &self.all {
+            yield &pair.1;
+        }
+    }
+}
+
+impl Default for Dict<K, V> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+// The same entries in the same order.
+impl Equal for Dict<K, V> {
+    fn equal(&self, other: &Self) -> bool {
+        self.all == other.all
+    }
+}
+
+impl Debug for Dict<K, V> {
+    fn debug<W: Write>(&self, to: &mut W) {
+        let mut before = "{";
+
+        for (key, value) in self.iter() {
+            to.write(before);
+            key.debug(to);
+            to.write(": ");
+            value.debug(to);
+            before = ", ";
+        }
+
+        to.write(if self.empty() { "{}" } else { "}" });
+    }
+}

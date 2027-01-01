@@ -26,7 +26,8 @@ enum
     a_root = 2,  /* An instruction for square roots.  */
     a_arm = 4,   /* The ABI says where floats are.  */
     a_apple = 8, /* This line is for the systems of Apple.  */
-    a_coff = 16  /* And this one for those with the files of Windows.  */
+    a_coff = 16, /* And this one for those with the files of Windows.  */
+    a_simd = 32  /* Registers of 16 bytes for several numbers.  */
 };
 
 /* The names of Melo and of LLVM, the part of LLVM that knows it, the usual
@@ -39,23 +40,25 @@ static const struct arch
     uint16_t object;
     uint8_t word, atomic, has;
 } archs[] = {
-    { "x86_64", "x86_64", "X86", "x86-64", "", "", em_x86_64, 8, 8, a_root },
-    { "x86", "i686", "X86", "i686", "+sse2", "", em_386, 4, 8, a_root },
+    { "x86_64", "x86_64", "X86", "x86-64", "", "", em_x86_64, 8, 8,
+      a_root | a_simd },
+    { "x86", "i686", "X86", "i686", "+sse2", "", em_386, 4, 8,
+      a_root | a_simd },
 
     { "aarch64", "arm64", "AArch64", "apple-a14", "+neon", "", em_aarch64, 8, 8,
-      a_root | a_apple },
+      a_root | a_apple | a_simd },
     { "aarch64", "aarch64", "AArch64", "generic", "+neon", "", em_aarch64, 8, 8,
-      a_root },
+      a_root | a_simd },
     { "aarch64_be", "aarch64_be", "AArch64", "generic", "+neon", "", em_aarch64,
-      8, 8, a_big | a_root },
+      8, 8, a_big | a_root | a_simd },
     { "aarch64_32", "arm64_32", "AArch64", "generic", "+neon", "", em_aarch64,
-      4, 8, a_root | a_apple },
+      4, 8, a_root | a_apple | a_simd },
     { "arm", "armv7", "ARM", "generic", "+vfp3,+neon", "aapcs", em_arm, 4, 8,
-      a_root | a_arm },
+      a_root | a_arm | a_simd },
     { "armeb", "armebv7", "ARM", "generic", "+vfp3,+neon", "aapcs", em_arm, 4,
-      8, a_big | a_root | a_arm },
+      8, a_big | a_root | a_arm | a_simd },
     { "thumb", "thumbv7", "ARM", "cortex-a9", "+vfp3,+neon", "aapcs", em_arm, 4,
-      8, a_root | a_arm | a_coff },
+      8, a_root | a_arm | a_coff | a_simd },
     { "thumb", "thumb", "ARM", "cortex-m3", "", "aapcs", em_arm, 4, 4, a_arm },
     { "thumbeb", "thumbeb", "ARM", "cortex-m3", "", "aapcs", em_arm, 4, 4,
       a_big | a_arm },
@@ -75,7 +78,7 @@ static const struct arch
       "ilp32d", em_loongarch, 4, 4, a_root },
 
     { "powerpc64le", "powerpc64le", "PowerPC", "ppc64le", "", "elfv2", em_ppc64,
-      8, 8, a_root },
+      8, 8, a_root | a_simd },
     { "powerpc64", "powerpc64", "PowerPC", "ppc64", "", "elfv2", em_ppc64, 8, 8,
       a_big },
     { "powerpcle", "powerpcle", "PowerPC", "ppc", "", "", em_ppc, 4, 4, 0 },
@@ -546,6 +549,7 @@ settarget (const char *name)
         .isbig = a->has & a_big,
         .isx86 = a->object == em_x86_64 || a->object == em_386,
         .hasroot = a->has & a_root && !issoft,
+        .hassimd = a->has & a_simd && !issoft,
         .haslibc = x->has & s_libc,
         .ismusl = y->has & b_musl,
         .isandroid = y->has & b_android,

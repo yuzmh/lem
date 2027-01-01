@@ -1,0 +1,144 @@
+// A row of tags in a hash table, which one step looks at together: 16 as a vector, or 8 as a number
+// without `simd`.
+
+// What a slot has in place of 7 bits of a hash: nothing since the table was made, or nothing any
+// more.
+pub const EMPTY: u8 = 0xff;
+pub const GONE: u8 = 0x80;
+
+#[when(simd)]
+mod rows {
+    use group::{Places, EMPTY, GONE};
+
+    // How many tags there are, and how many bits stand for one in an answer.
+    pub const WIDE: usize = 16;
+    pub const STEP: u32 = 1;
+
+    #[derive(Copy)]
+    pub struct Group {
+        all: Simd<u8, 16>,
+    }
+
+    impl Group {
+        #[inline(always)]
+        #[unsafe(mem)]
+        pub fn at(tags: *const u8) -> Self {
+            #[unsafe(mem)]
+            Self { all: Simd::of(*(tags as *const [u8; 16])) }
+        }
+
+        #[inline(always)]
+        pub fn same(self, tag: u8) -> Places {
+            Places::of(self.all.same(Simd::splat(tag)).bits())
+        }
+
+        // Those that no key has had.
+        #[inline(always)]
+        pub fn empty(self) -> Places {
+            self.same(EMPTY)
+        }
+
+        // Those that no key has now.
+        #[inline(always)]
+        pub fn free(self) -> Places {
+            Places::of(self.all.ge(Simd::splat(GONE)).bits())
+        }
+
+        #[inline(always)]
+        pub fn full(self) -> Places {
+            Places::of(self.all.lt(Simd::splat(GONE)).bits())
+        }
+    }
+}
+
+#[when(!simd)]
+mod rows {
+    use core::utf8;
+    use group::Places;
+
+    pub const WIDE: usize = 8;
+    pub const STEP: u32 = 8;
+
+    const ONES: u64 = 0x0101010101010101;
+
+    #[derive(Copy)]
+    pub struct Group {
+        all: u64,
+    }
+
+    impl Group {
+        #[inline(always)]
+        #[unsafe(mem)]
+        pub fn at(tags: *const u8) -> Self {
+            #[unsafe(mem)]
+            Self { all: utf8::word(&*(tags as *const [u8; 8]), 0) }
+        }
+
+        // It can also name the place behind a right one. The key tells in the end.
+        #[inline(always)]
+        pub fn same(self, tag: u8) -> Places {
+            let x = self.all ^ tag as u64 *% ONES;
+
+            Places::of(x -% ONES & !x & ONES << 7)
+        }
+
+        // Of the two kinds of free ones, only this has the second bit from the top.
+        #[inline(always)]
+        pub fn empty(self) -> Places {
+            Places::of(self.all & self.all << 1 & ONES << 7)
+        }
+
+        #[inline(always)]
+        pub fn free(self) -> Places {
+            Places::of(self.all & ONES << 7)
+        }
+
+        #[inline(always)]
+        pub fn full(self) -> Places {
+            Places::of(!self.all & ONES << 7)
+        }
+    }
+}
+
+use group::rows::STEP;
+pub use group::rows::{Group, WIDE};
+
+// The places in a group where something holds, from the first on.
+#[derive(Copy)]
+pub struct Places {
+    bits: u64,
+}
+
+impl Places {
+    #[inline(always)]
+    pub fn of(bits: u64) -> Self {
+        Self { bits }
+    }
+
+    #[inline(always)]
+    pub fn none(self) -> bool {
+        self.bits == 0
+    }
+
+    // The first place, and how many there are if nothing holds.
+    #[inline(always)]
+    pub fn first(self) -> usize {
+        if self.bits == 0 { WIDE } else { (self.bits.ctz() / STEP) as usize }
+    }
+
+    // How many there are behind the last place.
+    #[inline(always)]
+    pub fn behind(self) -> usize {
+        if self.bits == 0 {
+            WIDE
+        } else {
+            ((self.bits << 64 - WIDE as u32 * STEP).clz() / STEP) as usize
+        }
+    }
+
+    // The same without the first place.
+    #[inline(always)]
+    pub fn rest(self) -> Self {
+        Self { bits: self.bits & self.bits -% 1 }
+    }
+}

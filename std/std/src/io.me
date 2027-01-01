@@ -1,7 +1,7 @@
 // Reading and writing in large parts, for files, sockets and the input: whatever is a `Stream`.
 
 use alloc::{Str, Vec};
-use core::{fmt::Write, utf8};
+use core::{fmt::Write, seek, utf8};
 use os::Error;
 
 // What gives bytes, takes them, or both.
@@ -227,7 +227,7 @@ impl Buffered<S> {
         // Where the search for the end of the line goes on.
         let mut seen = self.at;
         let (from, mut to, next) = loop {
-            if let Some(i) = utf8::byte(&self.from[..self.end], 10, seen) {
+            if let Some(i) = seek::byte(&self.from[..self.end], 10, seen) {
                 break (self.at, i, i + 1);
             }
 

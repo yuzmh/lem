@@ -51,38 +51,44 @@ macro tuples(all: [Expr]) -> Items {
         };
     }
 
+    // A comma tells a tuple of one part from parentheses, and `()` has none.
+    let empty = all.len() == 0;
+    let all = if empty { quote { () } } else { quote { ($types,) } };
+    let clone = if empty { quote { () } } else { quote { ($clone,) } };
+    let first = if empty { quote { () } } else { quote { ($first,) } };
+
     quote {
-        impl Clone for ($types,) {
+        impl Clone for $all {
             fn clone(&self) -> Self {
-                ($clone,)
+                $clone
             }
         }
 
-        impl Default for ($types,) {
+        impl Default for $all {
             fn default() -> Self {
-                ($first,)
+                $first
             }
         }
 
-        impl Equal for ($types,) {
+        impl Equal for $all {
             fn equal(&self, other: &Self) -> bool {
                 $same
             }
         }
 
-        impl Order for ($types,) {
+        impl Order for $all {
             fn order(&self, other: &Self) -> Ordering {
                 $order
             }
         }
 
-        impl Hash for ($types,) {
+        impl Hash for $all {
             fn hash(&self, seed: u64) -> u64 {
                 $hash
             }
         }
 
-        impl Debug for ($types,) {
+        impl Debug for $all {
             fn debug<W: Write>(&self, to: &mut W) {
                 $shown;
                 to.write(")");

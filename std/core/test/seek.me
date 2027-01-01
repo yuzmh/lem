@@ -1,0 +1,74 @@
+use core::{hash::mix, seek};
+
+// What a search has to find, one place after another.
+fn slow(all: &[u8], what: &[u8]) -> (Option<usize>, Option<usize>) {
+    let mut first = None;
+    let mut last = None;
+
+    for i in 0..all.len() {
+        if all[i..].starts(what) {
+            if last.none() {
+                first = Some(i);
+            }
+
+            last = Some(i);
+        }
+    }
+
+    (first, last)
+}
+
+#[test]
+fn searches_agree() {
+    let mut all = [0u8; 150];
+
+    for seed in 0..400u64 {
+        for i in 0..150usize {
+            all[i] = 'a' + (mix(seed, i as u64) % 7 / 3) as u8;
+        }
+
+        let n = (mix(seed, 200) % 151) as usize;
+        let size = 1 + (mix(seed, 201) % 6) as usize;
+        let what = [97 + (seed % 3) as u8, 'a', 'b', 'a', 'a', 'c'];
+        let (first, last) = slow(&all[..n], &what[..size]);
+
+        same!(seek::text(&all[..n], &what[..size]), first);
+        same!(seek::last(&all[..n], &what[..size]), last);
+        same!(seek::byte(&all[..n], what[0], 0), slow(&all[..n], &what[..1]).0);
+        same!(all[..n].find(&what[0]), slow(&all[..n], &what[..1]).0);
+    }
+}
+
+#[test]
+fn numbers_of_each_size() {
+    let mut a = [0u16; 77];
+    let mut b = [0i32; 77];
+    let mut c = [0u64; 77];
+    let mut d = [0.0f32; 77];
+
+    for i in 0..77usize {
+        a[i] = 1;
+        b[i] = -1;
+        c[i] = 1;
+        d[i] = -0.0;
+        same!((a.find(&1), b.find(&-1), c.find(&1)), (Some(i), Some(i), Some(i)));
+        same!(d.find(&0.0), Some(0));
+        a[i] = 0;
+        b[i] = 0;
+        c[i] = 0;
+    }
+
+    same!((a.find(&1), b.find(&1), c.find(&1), d.find(&1.0)), (None, None, None, None));
+}
+
+#[test]
+fn ends_of_ascii() {
+    let mut all = ['x' as u8; 100];
+
+    for n in 0..100usize {
+        same!(seek::ascii(&all[..n], 0), n);
+        all[n] = 0x80;
+        same!(seek::ascii(&all, 0), n);
+        all[n] = 'x';
+    }
+}

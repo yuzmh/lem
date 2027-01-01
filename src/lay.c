@@ -708,7 +708,7 @@ narrow (struct limits *x, node_t n, type_t t, const env_t *e)
         return;
     }
 
-    if (c->op < o_eq || c->op > o_ge || c->op == o_ne)
+    if (c->op < o_eq || c->op > o_ge)
         return;
 
     bool isleft = identof (c->a) == name_self;
@@ -735,6 +735,13 @@ narrow (struct limits *x, node_t n, type_t t, const env_t *e)
 
     if (op == o_eq || op == o_ge || op == o_gt)
         x->low = v + (op == o_gt) > x->low ? v + (op == o_gt) : x->low;
+
+    /* Not one of both ends.  */
+    if (op == o_ne)
+    {
+        x->low += v == x->low;
+        x->high -= v == x->high;
+    }
 }
 
 void

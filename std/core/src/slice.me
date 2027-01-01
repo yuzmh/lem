@@ -89,13 +89,7 @@ impl [T] {
 
     // The first index of an element that is equal to `x`.
     pub fn find(&self, x: &T) -> Option<usize> {
-        for i in 0..self.len() {
-            if self[i] == *x {
-                return Some(i);
-            }
-        }
-
-        None
+        seek::first(self, x)
     }
 
     pub fn has(&self, x: &T) -> bool {

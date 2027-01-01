@@ -1,5 +1,7 @@
 // UTF-8. Positions count bytes.
 
+use core::seek;
+
 // The bytes as a text, if they are UTF-8.
 pub fn check(bytes: &[u8]) -> Option<&str> {
     let n = bytes.len();
@@ -7,14 +9,7 @@ pub fn check(bytes: &[u8]) -> Option<&str> {
 
     while at < n {
         if bytes[at] < 0x80 {
-            // ASCII is skipped eight bytes at a time.
-            while n - at >= 8 && word(bytes, at) & 0x8080808080808080 == 0 {
-                at += 8;
-            }
-
-            while at < n && bytes[at] < 0x80 {
-                at += 1;
-            }
+            at += seek::ascii(bytes, at);
         } else {
             at += decode(bytes, at)?.1;
         }
@@ -37,34 +32,6 @@ pub const fn word(bytes: &[u8], at: usize) -> u64 {
         | (b[5] as u64) << 40
         | (b[6] as u64) << 48
         | (b[7] as u64) << 56
-}
-
-// The first place from `from` on where the byte `c` is.
-pub fn byte(all: &[u8], c: u8, from: usize) -> Option<usize> {
-    let ones = 0x0101010101010101u64;
-    let mut at = from;
-
-    while at + 8 <= all.len() {
-        // A byte that is equal becomes 0, and only from the lowest such one on is a bit set here.
-        let x = word(all, at) ^ c as u64 *% ones;
-        let found = x -% ones & !x & ones << 7;
-
-        if found != 0 {
-            return Some(at + found.ctz() as usize / 8);
-        }
-
-        at += 8;
-    }
-
-    while at < all.len() {
-        if all[at] == c {
-            return Some(at);
-        }
-
-        at += 1;
-    }
-
-    None
 }
 
 // The character that begins at `at`, and how many bytes it takes. `None` if the bytes there are

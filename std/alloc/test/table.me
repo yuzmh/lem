@@ -1,0 +1,154 @@
+use alloc::{fmt, Bits, Intern, Map, Name, Str, Vec};
+use core::hash::mix;
+
+// Random steps on a map and on a list have to agree.
+fn steps(seed: u64, keys: u64, n: u64) {
+    let mut map = Map::<u64, Str>::new();
+    let mut all = Vec::<Option<u64>>::repeat(None, keys as usize);
+
+    for i in 0..n {
+        let r = mix(seed, i);
+        let k = (r >> 8) % keys;
+        let at = k as usize;
+
+        match r % 16 {
+            0..=6 => {
+                same!(map.put(k, fmt!(r)).some(), all[at].some());
+                all[at] = Some(r);
+            },
+            7..=12 => {
+                same!(map.remove(&k).some(), all[at].some());
+                all[at] = None;
+            },
+            13 => same!(map.get(&k).map(|x| x.clone()), all[at].map(|x| fmt!(x))),
+            14 if r >> 40 & 63 == 0 => {
+                map.keep(|k, _| *k % 3 != 0);
+
+                for j in 0..all.len() {
+                    if j % 3 == 0 {
+                        all[j] = None;
+                    }
+                }
+            },
+            15 if r >> 40 & 63 == 0 => map.shrink(),
+            15 if r >> 40 & 63 == 1 => map = map.clone(),
+            15 if r >> 40 & 255 == 2 => {
+                map.clear();
+                all.fill(None);
+            },
+            _ => {},
+        }
+
+        same!(map.len(), all.iter().filter(|x| x.some()).count());
+    }
+
+    for (k, v) in map.iter() {
+        same!(all[*k as usize].map(|x| fmt!(x)).or(Str::new()), *v);
+    }
+}
+
+#[test]
+fn a_map_is_like_a_list() {
+    for seed in 0..12u64 {
+        steps(seed, 1 + mix(seed, 7) % 300, 1500);
+    }
+}
+
+#[test]
+fn slots_are_used_again() {
+    let mut map = Map::<u32, u32>::with(100);
+
+    // Never more than 100 at once, so this needs no more slots than that.
+    for i in 0..20000u32 {
+        map.put(i, i);
+
+        if i >= 100 {
+            same!(map.remove(&(i - 100)), Some(i - 100));
+        }
+    }
+
+    same!(map.len(), 100);
+    assert!(map.has(&19999u32) && !map.has(&19899u32));
+}
+
+#[test]
+fn values_without_a_size() {
+    let mut map = Map::<(), ()>::new();
+
+    same!(map.put((), ()), None);
+    same!(map.put((), ()), Some(()));
+    same!(map.len(), 1);
+}
+
+#[test]
+fn names() {
+    let mut all = Intern::new();
+
+    assert!(all.empty() && all.get("a").none());
+
+    let a = all.put("a");
+    let none = all.put("");
+    let long = all.put("a much longer name than the others");
+
+    assert!(a != none && none != long);
+    same!(all.put("a"), a);
+    same!(all.get(""), Some(none));
+    same!(all.text(long), "a much longer name than the others");
+    same!((a.id(), none.id(), long.id(), all.len()), (0, 1, 2, 3));
+    same!(__size::<Option<Name>>(), 4);
+
+    for i in 0..3000u32 {
+        same!(all.put(&fmt!("x", i)).id(), i as usize + 3);
+    }
+
+    for (name, text) in all.iter() {
+        same!(all.get(text), Some(name));
+        same!(all.text(name), text);
+    }
+
+    all.clear();
+    same!(all.get("a"), None);
+    same!(all.put("b").id(), 0);
+}
+
+fn chosen(seed: u64, most: usize) -> Bits {
+    let mut all = Bits::new();
+
+    for i in 0..most {
+        if mix(seed, i as u64) % 5 == 0 {
+            all.add(i);
+        }
+    }
+
+    all
+}
+
+#[test]
+fn sets_of_bits() {
+    for seed in 0..40u64 {
+        let a = chosen(seed, (mix(seed, 1) % 1200) as usize);
+        let b = chosen(seed + 100, (mix(seed, 2) % 1200) as usize);
+        let mut both = a.clone();
+        let mut one = a.clone();
+        let mut only = a.clone();
+
+        same!(both.join(&b), !b.subset(&a));
+        same!(one.meet(&b), !a.subset(&b));
+        same!(only.cut(&b), a.meets(&b));
+        assert!(!both.join(&b) && !one.meet(&b) && !only.cut(&b));
+
+        for i in 0..1300usize {
+            same!(both.has(i), a.has(i) || b.has(i));
+            same!(one.has(i), a.has(i) && b.has(i));
+            same!(only.has(i), a.has(i) && !b.has(i));
+            same!(a.next(i), a.iter().find(|x| *x >= i));
+        }
+
+        same!(one.empty(), !a.meets(&b));
+        assert!(one.subset(&a) && one.subset(&b) && a.subset(&both));
+    }
+
+    same!(Bits::below(130).len(), 130);
+    same!(Bits::below(64), Bits::from(0..64usize));
+    assert!(Bits::below(0).empty());
+}

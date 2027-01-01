@@ -1,0 +1,69 @@
+use alloc::{fmt, vec, Dict, Id, Pool, Small, Str, Vec};
+
+#[test]
+fn short_lists() {
+    let mut a = Small::<u32, 4>::new();
+
+    assert!(a.empty() && a.pop() == None);
+
+    for i in 0..20u32 {
+        same!(a.grown(), i > 4);
+        a.push(i);
+        same!((a.len(), a[i as usize]), (i as usize + 1, i));
+    }
+
+    let b = a.clone();
+
+    a[3] = 7;
+    assert!(a != b && b.grown());
+    a.trunc(4);
+    same!(fmt!(a), "[0, 1, 2, 7]");
+    same!(a.pop(), Some(7));
+    a.extend(&[9; 30]);
+    same!((a.len(), a[2], a[32]), (33, 2, 9));
+
+    let none = Small::<u8, 0>::from(0..3u8);
+
+    same!(none[..], [0u8, 1, 2]);
+}
+
+struct Node {
+    name: Str,
+    next: Option<Id<Node>>,
+}
+
+#[test]
+fn a_pool_of_nodes() {
+    let mut all = Pool::<Node>::new();
+    let a = all.put(Node { name: Str::from("a"), next: None });
+    let b = all.put(Node { name: Str::from("b"), next: Some(a) });
+
+    all.at_mut(a).next = Some(b);
+
+    same!(all.at(all.at(a).next.get()).name, "b");
+    assert!(a != b && a < b && all.len() == 2);
+    same!(__size::<Option<Id<Node>>>(), 4);
+    same!(all.iter().count(), 2);
+}
+
+#[test]
+fn a_dict_keeps_the_order() {
+    let mut all = Dict::<Str, u32>::new();
+
+    for word in "one two three two one four".split(" ") {
+        *all.or_put(Str::from(word), 0) += 1;
+    }
+
+    same!(fmt!(all), "{one: 2, two: 2, three: 1, four: 1}");
+    same!((all.find("three"), all.get("four"), all.get("five")), (Some(2), Some(&1), None));
+    same!(all.put(Str::from("two"), 9), Some(2));
+    same!(all.pop().get().0, "four");
+    assert!(!all.has("four") && all.len() == 3);
+
+    for i in 0..500u32 {
+        all.put(fmt!(i), i);
+    }
+
+    same!((all.len(), all.find("499")), (503, Some(502)));
+    assert!(all.keys().zip(all.clone().keys()).all(|x| *x.0 == *x.1));
+}

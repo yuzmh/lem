@@ -97,7 +97,7 @@ pub const fn nowhere<T>() -> *mut T {
 }
 
 // Memory of `size` bytes. It ends the program if there is none left.
-fn take(size: usize, align: usize) -> *mut u8 {
+pub fn take(size: usize, align: usize) -> *mut u8 {
     if size == 0 {
         return align as *mut u8;
     }
