@@ -220,7 +220,7 @@ fn tell(found: (usize, usize), ready: u64, llvm: (u64, usize), linked: u64, w: &
 }
 
 // Builds what `plan` says. `w` has no errors.
-pub fn build(plan: &mut Plan, tools: Key, library: &str, cache: &mut Cache, w: &mut World)
+pub fn build(plan: &mut Plan, tools: Key, back: Result<Back, std::Error>, cache: &mut Cache, w: &mut World)
     -> Result<(), Str>
 {
     let (timer, mut all) = (Timer::new(), plan.roots.clone());
@@ -268,7 +268,7 @@ pub fn build(plan: &mut Plan, tools: Key, library: &str, cache: &mut Cache, w: &
         return Ok(());
     }
 
-    let back = Back::load(library).map_err(|e| fmt!("cannot load LLVM: ", e))?;
+    let back = back.map_err(|e| fmt!("cannot load LLVM: ", e))?;
     let (mut files, fresh) = compile(&units, &keys, &texts, plan, cache, &back, w)?;
     let made = timer.elapsed();
 

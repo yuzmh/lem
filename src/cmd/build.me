@@ -10,7 +10,7 @@ use key::Key;
 use lex::PAD;
 use mir::dump;
 use prove::ask;
-use std::{dir, env, file, path, proc::Cmd, time::{Timer, SEC}};
+use std::{dir, env, file, path, proc::Cmd, thread, time::{Timer, SEC}};
 use target::{Format, Machine, Target};
 use unit::{build::{self, took}, cache::{Cache, Part}, view::Back, Plan};
 use world::{Feats, Level, Lto, Make, Output, Run, World, USUAL};
@@ -431,6 +431,32 @@ fn world_of(
     Ok(w)
 }
 
+// Reads and checks what `job` is about. Returns the functions that somebody outside calls, and the
+// time when all was read.
+fn check(job: &Job, args: &Args, casks: &mut Casks, timer: &Timer, w: &mut World)
+    -> Result<(Vec<u32>, u64), Str>
+{
+    let own = job.cask.map(|i| casks.all[i].name.clone()).or_default();
+    let own = if own == "" { 0 } else { w.name(&own) };
+    let root = mods::load(&job.main, own, job.feats, job.cask.some(), w).or(0);
+
+    if let Some(i) = job.cask {
+        if own == lex::word::CORE && !args.is_alone {
+            home::add_usual(casks, job.cask, w)?;
+        }
+
+        for (kind, run) in &[("test", Run::Test), ("bench", Run::Bench)] {
+            if args.command == Command::Check || job.make.run == *run {
+                load_more(i, *kind, root, casks, w);
+            }
+        }
+    }
+
+    let read = timer.elapsed();
+
+    Ok((all::check(root, job.make.run, &args.filter, w), read))
+}
+
 // Does what the command asks for with one cask or file. Returns whether all is good.
 pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<bool, Str> {
     let (timer, c) = (Timer::new(), args.command);
@@ -471,38 +497,25 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
         return if c == Command::Run { Err(start(&made, args, casks)?) } else { Ok(true) };
     }
 
+    let answers = cache.load(tools, Part::Proof).map(|x| x.0).or_default();
+
     let mut w = world_of(job, args, &needs, &said, casks)?;
     let start_time = timer.elapsed();
 
-    if let Some((bytes, _)) = cache.load(tools, Part::Proof) {
-        w.proven.asked.read(&bytes);
-    }
+    w.proven.asked.read(&answers);
 
-    let own = job.cask.map(|i| casks.all[i].name.clone()).or_default();
-    let own = if own == "" { 0 } else { w.name(&own) };
-    let root = mods::load(&job.main, own, job.feats, job.cask.some(), &mut w).or(0);
-
-    if let Some(i) = job.cask {
-        if own == lex::word::CORE && !args.is_alone {
-            home::add_usual(casks, job.cask, &mut w)?;
-        }
-
-        for (kind, run) in &[("test", Run::Test), ("bench", Run::Bench)] {
-            if is_check || job.make.run == *run {
-                load_more(i, *kind, root, casks, &mut w);
-            }
-        }
-    }
-
-    let read = timer.elapsed();
-    let roots = all::check(root, job.make.run, &args.filter, &mut w);
-
-    if w.proven.asked.is_changed {
-        let _ = cache.save(tools, Part::Proof, &w.proven.asked.write());
-    }
+    // The library takes a while to load, and nobody needs it before the program is checked.
+    let (back, found) = thread::both(
+        || if is_check { None } else { Some(Back::load(&library())) },
+        || check(job, args, casks, &timer, &mut w));
+    let (roots, read) = found?;
 
     if args.is_timed {
         tell_times(start_time, read, timer.elapsed(), &w);
+    }
+
+    if w.proven.asked.is_changed {
+        let _ = cache.save(tools, Part::Proof, &w.proven.asked.write());
     }
 
     tell(&w);
@@ -560,7 +573,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
             is_timed: args.is_timed,
         };
 
-        build::build(&mut plan, tools, &library(), &mut cache, &mut w)
+        build::build(&mut plan, tools, back.get(), &mut cache, &mut w)
             .map_err(|e| fmt!("melo: ", e, "\n"))?;
 
         if is_kept {
