@@ -120,8 +120,13 @@ impl Str {
         assert!(at < self.len() && self.boundary(at));
 
         let (c, size) = utf8::decode(&self.all, at).get();
+        let n = self.len();
+        let all = &mut self.all[..] as *mut u8;
 
-        self.all.drain(at, at + size);
+        // What comes behind moves down, and no memory is taken, as `drain` would.
+        #[unsafe(mem)]
+        __copy(all.at(at + size), all.at(at), n - at - size);
+        self.all.trunc(n - size);
         c
     }
 

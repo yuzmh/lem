@@ -39,6 +39,7 @@ the page of [slices](slices.md) work on it.
 | `push(x)`                | adds at the end                                           |
 | `insert(i, x)`           | puts before index `i`; the rest moves                     |
 | `extend(&s)`             | adds clones of a slice                                    |
+| `push_all(g)`            | adds what a generator gives, such as `other.each()`       |
 | `append(&mut other)`     | moves all of another one, which is empty after            |
 | `resize(n, x)`           | makes it `n` long, with copies of `x`                     |
 | `pop()`                  | takes the last, or `None`                                 |

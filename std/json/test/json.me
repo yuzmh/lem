@@ -55,3 +55,21 @@ fn deep() {
 
     assert!(Json::read(&text).err());
 }
+
+// Texts are read and written eight bytes at a time, so each place in them has to count.
+#[test]
+fn signs_at_each_place() {
+    let mut inner = alloc::Str::new();
+
+    for _ in 0..20 {
+        inner += "é";
+
+        let text = fmt!("\"", inner, "\\n", inner, "\\\"", inner, "\\\\", inner, "\"");
+
+        again(&text, &text);
+    }
+
+    wrong("\"0123456789\u{1}\"", 11);
+    wrong("\"0123456789", 11);
+    again("\"0123456789 ~\u{7f}\"", "\"0123456789 ~\u{7f}\"");
+}

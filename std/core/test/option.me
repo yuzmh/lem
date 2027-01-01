@@ -59,3 +59,17 @@ fn nothing_to_get() {
 fn an_error_to_get() {
     Result::<u32, u32>::Err(1).get();
 }
+
+#[test]
+fn error_made_when_needed() {
+    let a: Option<u32> = Some(2);
+    let b: Option<u32> = None;
+    let mut made = 0;
+
+    same!(a.ok_or_else(|| {
+        made += 1;
+        "no"
+    }), Ok(2));
+    same!(b.ok_or_else(|| "none"), Err("none"));
+    same!(made, 0);
+}

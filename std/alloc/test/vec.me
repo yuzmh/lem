@@ -226,3 +226,17 @@ fn what_comes_out_does_not_borrow_the_list() {
     same!(*first + *last, 3);
     same!(all.each().map(|x| *x).sum(), 2);
 }
+
+#[test]
+fn takes_all_of_another() {
+    let mut v = vec!(1u32, 2);
+
+    v.push_all(vec!(3u32, 4).each());
+    v.push_all(5u32..7);
+    assert!(*v == [1, 2, 3, 4, 5, 6]);
+}
+
+#[test]
+fn copies_of_a_value() {
+    assert!(Vec::repeat(7u32, 0).empty() && *Vec::repeat(7u32, 3) == [7, 7, 7]);
+}

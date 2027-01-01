@@ -1,6 +1,6 @@
 // A hash table of keys and their values.
 
-use core::fmt::Write;
+use core::fmt::{paired, Write};
 
 #[derive(Clone)]
 pub struct Map<K, V> {
@@ -230,16 +230,6 @@ impl Equal for Map<K, V> {
 
 impl Debug for Map<K, V> {
     fn debug<W: Write>(&self, to: &mut W) {
-        let mut before = "{";
-
-        for (key, value) in self.iter() {
-            to.write(before);
-            key.debug(to);
-            to.write(": ");
-            value.debug(to);
-            before = ", ";
-        }
-
-        to.write(if self.empty() { "{}" } else { "}" });
+        paired(to, self.iter());
     }
 }

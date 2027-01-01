@@ -129,6 +129,22 @@ pub fn listed<W: Write, G>(to: &mut W, open: &str, all: G, close: &str) {
     to.write(close);
 }
 
+// Writes the pairs of a map as `{k: v}`, with commas between them.
+pub fn paired<W: Write, G>(to: &mut W, all: G) {
+    let mut before = "{";
+
+    for (key, value) in all {
+        to.write(before);
+        key.debug(to);
+        to.write(": ");
+        value.debug(to);
+        before = ", ";
+    }
+
+    // Without a pair, the `{` is not written yet.
+    to.write(if before == "{" { "{}" } else { "}" });
+}
+
 impl Debug for list {
     fn debug<W: Write>(&self, to: &mut W) {
         listed(to, "[", self, "]");

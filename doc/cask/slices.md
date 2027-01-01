@@ -39,7 +39,8 @@ fn changing() {
 | Function                    | Result                                             |
 | --------------------------- | -------------------------------------------------- |
 | `has(x)`, `find(x)`         | whether, and where, the first `x` is               |
-| `pos(f)`                    | where the first element with `f` is                |
+| `pos(f)`, `rpos(f)`         | where the first, or last, element with `f` is      |
+| `count(f)`                  | how many elements have `f`                         |
 | `starts(a)`, `ends(a)`      | the ends                                           |
 | `search(x)`, `search_by(f)` | in a sorted slice: `Ok(i)` if found, else `Err(i)` |
 
@@ -50,6 +51,8 @@ fn searching() {
 
     assert!(a.has(&2) && a.starts(&[1, 2]));
     same!(a.pos(|x| *x > 1), Some(1));
+    same!(a.rpos(|x| *x < 3), Some(1));
+    same!(a.count(|x| *x > 1), 3);
     same!(a.search(&3), Ok(2));
     same!(a.search(&5), Err(3));
 }
