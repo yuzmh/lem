@@ -146,6 +146,8 @@ set_target_properties(melo PROPERTIES ENABLE_EXPORTS ON)
 if(MELO_PROFILE STREQUAL make)
   target_compile_options(melo PRIVATE -fprofile-generate -fprofile-update=atomic)
   target_link_options(melo PRIVATE -fprofile-generate)
+  # It writes what it has counted when it ends as usual.
+  target_compile_definitions(melo PRIVATE MELO_PROFILED)
 elseif(MELO_PROFILE STREQUAL use)
   target_compile_options(melo PRIVATE -fprofile-use -fprofile-correction
                          -Wno-missing-profile)
@@ -184,12 +186,29 @@ if(MELO_EMIT)
   endif()
 endif()
 
+# The standard casks as the compiler knows them after reading, for each profile.
+if(NOT CMAKE_CROSSCOMPILING)
+  file(GLOB_RECURSE MELO_CASKS CONFIGURE_DEPENDS std/*/src/*.me)
+  file(GLOB MELO_HEADS CONFIGURE_DEPENDS std/*/cask.melo)
+  add_custom_command(
+    OUTPUT mlib.stamp
+    COMMAND ${CMAKE_COMMAND} "-DMELO=$<TARGET_FILE:melo>"
+            "-DTO=${CMAKE_BINARY_DIR}/mlib" -P "${PROJECT_SOURCE_DIR}/std/mlib.cmake"
+    COMMAND ${CMAKE_COMMAND} -E touch mlib.stamp
+    DEPENDS melo std/mlib.cmake ${MELO_CASKS} ${MELO_HEADS} VERBATIM)
+  add_custom_target(mlib ALL DEPENDS mlib.stamp)
+endif()
+
 install(TARGETS melo RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 # A file that an older version had would be a part of its cask.
 install(CODE "file(REMOVE_RECURSE
-  \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/melo/std\")")
+  \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/melo/std\"
+  \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/melo/mlib\")")
+install(DIRECTORY "${CMAKE_BINARY_DIR}/mlib"
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/melo OPTIONAL)
 # Running the tests of a cask leaves a cache and results in its folder.
 install(DIRECTORY std DESTINATION ${CMAKE_INSTALL_DATADIR}/melo
+        PATTERN mlib.cmake EXCLUDE
         PATTERN out EXCLUDE
         PATTERN test EXCLUDE)
 if(MELO_EMIT)

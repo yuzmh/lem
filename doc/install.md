@@ -58,9 +58,11 @@ cmake --build build
 ```
 
 `melo` loads the library `libmelogen.so`, or `libmelogen.dll` on Windows, when it has to make
-machine code. It looks for it in its own folder first, and in `../lib` after that. The [standard
-casks](cask/owncore.md#where-the-casks-are) are in the folder `std` of the source, or in
-`../share/melo/std`. So all of them belong together if you copy them.
+machine code. It looks for it in its own folder first, and in `../lib` after that. The
+[standard casks](cask/owncore.md#where-the-casks-are) are in the folder `std` of the source, or in
+`../share/melo/std`. Beside `std` is the folder `mlib`, where the build has prepared them for each
+[profile](tool/prof.md). Without it, the first build of each cask takes 45 ms longer. So all of them
+belong together if you copy them.
 
 To have it in the system:
 

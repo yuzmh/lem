@@ -34,8 +34,8 @@ settingof (sym_t name)
         { name_profile, levels[options.level] },
 
 #define yes(is) (is) ? "true" : NULL
-        { name_test, yes (options.run == run_test) },
-        { name_bench, yes (options.run == run_bench) },
+        { name_test, yes (options.run == run_test && !p.isextern) },
+        { name_bench, yes (options.run == run_bench && !p.isextern) },
         { name_debug, yes (options.isdebug) },
         { name_unix, yes (target.isunix) },
         { name_apple, yes (target.format == f_macho) },

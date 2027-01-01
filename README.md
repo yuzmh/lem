@@ -169,11 +169,12 @@ fn stops() {
 
 | ms for 1000 functions | melo    | clang | rustc |
 | --------------------- | ------- | ----- | ----- |
-| only look for errors  | **18**  | 49    | 301   |
-| debug build           | **90**  | 181   | 470   |
-| optimized build       | **602** | 1598  | 2738  |
+| only look for errors  | **17**  | 48    | 319   |
+| debug build           | **39**  | 175   | 487   |
+| optimized build       | **560** | 1565  | 2816  |
 
-Builds begin with an empty cache, and 40 ms of them prepare the standard casks, once for each cask.
+Builds begin with an empty cache. The standard casks come checked and optimized, and are not read
+again.
 
 In [eight benchmarks](doc/tool/perf.md#measurements), optimized programs of Melo take 3 to 7 KB
 without symbols, and run within 7 % of the same program in C built by clang. All numbers are from a

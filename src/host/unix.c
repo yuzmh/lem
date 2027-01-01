@@ -39,6 +39,14 @@ hoststart (const char *name)
 void
 endnow (int code)
 {
+    fflush (NULL);
+
+#ifndef MELO_PROFILED
+    /* LLVM has much to clean up that ends with the process anyway, and it may
+       still be loading.  */
+    _exit (code);
+#endif
+
     exit (code);
 }
 
@@ -400,8 +408,18 @@ onthreads (unsigned n, size_t stack, void *(*run) (void *))
     return started == n;
 }
 
+void
+inback (void *(*run) (void *))
+{
+    pthread_t thread;
+
+    if (!pthread_create (&thread, NULL, run, NULL))
+        pthread_detach (thread);
+}
+
 static pthread_mutex_t locks[numlocks]
-    = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER };
+    = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
+        PTHREAD_MUTEX_INITIALIZER };
 
 void
 takelock (enum mutex which)

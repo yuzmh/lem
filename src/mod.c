@@ -1095,7 +1095,7 @@ walkmods (struct store *w)
         declinfo_t *d = D (i);
 
         if (d->kind == n_mod)
-            walktext (w, &d->folder);
+            walkpath (w, &d->folder);
         else if (d->kind == n_struct || d->kind == n_enum)
             walkmap (w, &d->numbers);
     }

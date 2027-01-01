@@ -520,6 +520,7 @@ struct inst
     bool isused : 1;   /* It runs in the program, and not only in melo.  */
     bool isshared : 1; /* Other units call it.  */
     bool istried : 1;  /* Only a trial wanted it so far.  */
+    bool isbetter : 1; /* `improve` has run.  */
 };
 
 typedef struct inst instinfo_t;
@@ -568,6 +569,9 @@ void walkmir (struct store *w, mir_t **body, const char **kept);
 
 /* The file that KEPT is in.  */
 extern const char *keptfile;
+
+/* The standard casks are read for such a file, which builds use as well.  */
+extern bool ismakinglib;
 
 /* Write or read the bytes at AT, which are a T, and all that they refer to.  */
 void walkbytesof (struct store *w, type_t t, void *at);

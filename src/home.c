@@ -236,9 +236,11 @@ addstandards (const cask_t *p, melokey_t key)
 
         if (!readlib (key))
         {
+            ismakinglib = true;
             addcore (p, false);
             addstandard (p, false);
             writelib (key, before);
+            ismakinglib = false;
         }
 
         p = readagain (p);

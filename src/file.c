@@ -45,7 +45,7 @@ fileadd (const char *path, const char *text, size_t size)
     if (base + size >= UINT32_MAX)
         die ("the sources have more than 4 GB");
 
-    file_t f = { path, text, base, size, { 0 } };
+    file_t f = { .path = path, .text = text, .base = base, .size = size };
 
     push (&f.lines, 0);
 

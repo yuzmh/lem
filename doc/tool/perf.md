@@ -100,14 +100,13 @@ ten call one another in a row:
 
 | ms                              | melo | clang | rustc |
 | ------------------------------- | ---- | ----- | ----- |
-| only look for errors            | 18   | 49    | 301   |
-| debug build                     | 90   | 181   | 470   |
-| optimized build                 | 602  | 1598  | 2738  |
-| optimized, one function changed | 125  |       |       |
+| only look for errors            | 17   | 48    | 319   |
+| debug build                     | 39   | 175   | 487   |
+| optimized build                 | 560  | 1565  | 2816  |
+| optimized, one function changed | 118  |       |       |
 | nothing changed                 | 2    |       |       |
 
-The builds begin with an empty cache. 40 ms of each prepare [the standard
-casks](cache.md#when-it-is-used), which later builds of the same cask do not do again.
+The builds begin with an empty cache.
 
 The C program is one file, so clang only uses one thread. `melo` uses all twelve, and so does
 `rustc` where it can: an optimized build is one unit for it here, for the fastest program.

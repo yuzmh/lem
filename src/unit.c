@@ -9,26 +9,48 @@
 
 struct works w;
 
+/* Where the library is that knows LLVM.  */
+static const char *llvmpath;
+
+/* Load what makes machine code, unless that is done, and return NULL.  */
+static void *
+loadllvm (void *data)
+{
+    (void)data;
+    takelock (l_llvm);
+
+    void *library = w.emit ? NULL : openlibrary (llvmpath);
+
+    if (library)
+    {
+        w.texts = (write_t)symbolof (library, "melo_texts");
+        w.link = (link_t)symbolof (library, "melo_link");
+        w.pack = (pack_t)symbolof (library, "melo_pack");
+        w.has = (has_t)symbolof (library, "melo_has");
+        w.show = (show_t)symbolof (library, "melo_list");
+        w.emit = (emit_t)symbolof (library, "melo_emit");
+    }
+
+    droplock (l_llvm);
+
+    return NULL;
+}
+
 void
 startllvm (void)
 {
-    if (w.emit)
-        return;
+    llvmpath = ownfile ("libmelogen" modulesuffix);
+    loadllvm (NULL);
 
-    void *library = openlibrary (ownfile ("libmelogen" modulesuffix));
-
-    if (!library)
+    if (!w.emit)
         die ("cannot load LLVM: %s", libraryerror ());
+}
 
-    w.emit = (emit_t)symbolof (library, "melo_emit");
-    w.texts = (write_t)symbolof (library, "melo_texts");
-    w.link = (link_t)symbolof (library, "melo_link");
-    w.pack = (pack_t)symbolof (library, "melo_pack");
-    w.has = (has_t)symbolof (library, "melo_has");
-    w.show = (show_t)symbolof (library, "melo_list");
-
-    if (!w.emit || !w.texts || !w.link || !w.pack || !w.has || !w.show)
-        die ("libmelogen is damaged");
+void
+expectllvm (void)
+{
+    llvmpath = ownfile ("libmelogen" modulesuffix);
+    inback (loadllvm);
 }
 
 int

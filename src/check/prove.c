@@ -12,7 +12,7 @@
 
    1. The ranges of both sides.
    2. A chain of facts, such as i < n and n <= len.
-   3. Z3, if the program wrote the condition itself or needs it to hold.
+   3. Z3, in a function with `#[no_panic]`, which needs it to hold.
 
    What none of them proves stays a check at run time, or is an error in a
    function with `#[no_panic]`.  Z3 counts steps and not time, so each computer
@@ -134,8 +134,7 @@ fits (const stmt_t *s, bool isasking)
 static void
 trycheck (stmt_t *s)
 {
-    bool ishere = s->why >= y_refine && s->why <= y_assert;
-    bool isasking = v.isstrict || ishere, good, isbad = false;
+    bool isbad = false, good;
     uint32_t e = 0;
 
     tally (all);
@@ -163,7 +162,7 @@ trycheck (stmt_t *s)
     {
         good = fits (s, false);
 
-        if (!good && isasking && fits (s, true))
+        if (!good && v.isstrict && fits (s, true))
         {
             tally (byz3);
             s->check = x_never;
@@ -175,7 +174,7 @@ trycheck (stmt_t *s)
         tally (byrange);
     else if (isbad && isown (s, 0))
         fail (s->pos, "%s", reasonof (v.m, s));
-    else if (isasking && e && istrue (e, true, byz3))
+    else if (v.isstrict && e && istrue (e, true, byz3))
     {
         tally (byz3);
         good = true;

@@ -714,7 +714,17 @@ onthreads (unsigned n, size_t stack, void *(*run) (void *))
     return started == n;
 }
 
-static SRWLOCK locks[numlocks] = { SRWLOCK_INIT, SRWLOCK_INIT };
+void
+inback (void *(*run) (void *))
+{
+    HANDLE thread
+        = (HANDLE)_beginthreadex (NULL, 0, runthread, (void *)run, 0, NULL);
+
+    if (thread)
+        CloseHandle (thread);
+}
+
+static SRWLOCK locks[numlocks] = { SRWLOCK_INIT, SRWLOCK_INIT, SRWLOCK_INIT };
 
 void
 takelock (enum mutex which)

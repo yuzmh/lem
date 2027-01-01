@@ -195,6 +195,8 @@ struct store
     const char *pages; /* Those that are read, */
     int file;          /* the file, or -1 if it is only in memory, */
     size_t from;       /* and where they begin in it.  */
+
+    const char *home; /* The folder that `walkpath` leaves out.  */
 };
 
 /* Write the SIZE bytes at AT, or read them.  */
@@ -206,6 +208,9 @@ void walkpages (struct store *w, void *at, size_t size);
 /* The same for a text, which can be NULL.  The one that is read stays in the
    file.  */
 void walktext (struct store *w, const char **text);
+
+/* The same for a path, which stays right if HOME has another place later.  */
+void walkpath (struct store *w, const char **path);
 void walkmap (struct store *w, map_t *m);
 
 /* The same for the names.  */
@@ -277,7 +282,8 @@ struct file
     const char *text; /* With a zero behind it.  */
     uint32_t base;    /* The position of its first byte.  */
     uint32_t size;
-    nums_t lines; /* Where each line starts in the text.  */
+    bool isextern; /* It is not of the cask that is built.  */
+    nums_t lines;  /* Where each line starts in the text.  */
 };
 
 typedef struct file file_t;

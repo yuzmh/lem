@@ -60,3 +60,38 @@ endforeach()
 file(REMOVE_RECURSE "${WORK}/app/${OUT}/dev")
 melo(app 0 run)
 expect("this is 3")
+
+# For the standard casks, it is no test when those of another cask run.
+change("if when!(test) { 9 } else { 4 }")
+file(WRITE "${WORK}/app/src/main.me"
+     "fn main() {}\n#[test]\nfn runs() { assert!(when!(test) && std::which() == 4); }\n")
+melo(app 0 test)
+
+# The files that come with `melo` are right in any folder, until something changes.
+if(NOT EXISTS "${folder}/mlib")
+  return()
+endif()
+
+function(kept many)
+  file(GLOB files "${WORK}/app/${KEPT}/lib/*.mlib")
+  list(LENGTH files n)
+
+  if(NOT n EQUAL many)
+    message(FATAL_ERROR "the cask has ${n} files for the standard casks, not ${many}")
+  endif()
+endfunction()
+
+file(COPY "${folder}/mlib" DESTINATION "${WORK}/bin")
+file(WRITE "${WORK}/bin/std/std/src/lib.me" "${library}")
+file(WRITE "${WORK}/app/src/main.me" "fn main() { println!(\"this is \", 5); }\n")
+file(REMOVE_RECURSE "${WORK}/app/${OUT}")
+melo(app 0 check)
+melo(app 0 run)
+melo(app 0 build)
+kept(0)
+
+change(6)
+file(WRITE "${WORK}/app/src/main.me" "fn main() { println!(\"this is \", std::which()); }\n")
+melo(app 0 run)
+expect("this is 6")
+kept(1)

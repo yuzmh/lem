@@ -54,8 +54,11 @@ complete (inst_t i)
 
     /* This comes after the proofs, so that they are the same in each profile
        and for `melo check`, which does not need the rest.  */
-    if (options.output != out_none)
+    if (options.output != out_none || ismakinglib)
+    {
         improve (f->mir);
+        f->isbetter = true;
+    }
 
     f->state = st_done;
 }

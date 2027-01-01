@@ -93,6 +93,9 @@ void removeothers (const char *folder, const map_t *kept);
    bytes.  All of it can be made again.  CACHEOPEN sets the folder.  */
 void cacheopen (const char *folder);
 
+/* Load LLVM while something else is done, as it will be needed.  */
+void expectllvm (void);
+
 /* The folder for what melo knows of earlier builds.  */
 extern const char *statedir;
 
@@ -125,7 +128,10 @@ extern melokey_t stamp;
 
 /* The folder of the standard casks, or NULL if the program needs none.  */
 extern const char *stdplace;
-void setstamp (void);
+
+/* Set STAMP, and return the key of the standard casks: what of the options and
+   the target changes how they are checked.  */
+melokey_t setstamp (void);
 
 /* Return whether the first of the N functions in ROOTS starts a program.  */
 bool isprogram (const inst_t *roots, uint32_t n);

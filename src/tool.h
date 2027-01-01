@@ -215,7 +215,14 @@ void newwork (const char *folder);
 /* Return whether the build at PATH is there, and nothing that it was made of
    has changed.  SAVESTATE remembers the files of this build.  */
 bool isfresh (const char *path, melokey_t key);
-void savestate (const char *path, melokey_t key, uint32_t from);
+void savestate (const char *path, melokey_t key);
+
+/* Add to TO what the probes from number FROM on are like, or return false if
+   one has changed since it was read.  ARESAME tells whether the SIZE bytes of
+   this at AT still hold.  What is in the folder HOME may be somewhere else
+   then; HOME can be NULL.  */
+bool addseen (chars_t *to, uint32_t from, const char *home);
+bool aresame (const char *at, size_t size, const char *home);
 
 /* Put the words of `options.runner` into ARGS, and return how many there are.
  */

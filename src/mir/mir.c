@@ -407,6 +407,7 @@ walkmir (struct store *w, mir_t **body, const char **kept)
 }
 
 const char *keptfile;
+bool ismakinglib;
 
 /* Return AT, or read it from KEPT.  Threads can do that at the same time, and
    the first one wins.  */
@@ -428,8 +429,11 @@ awake (mir_t **at, const char *kept)
     /* A computer that stops can leave half of a file.  */
     if (hashof (w.at, h.size, h.size) != h.sum)
     {
-        remove (keptfile);
-        die ("a file of the cache was broken, and is removed; run this again");
+        if (!remove (keptfile))
+            die ("a file of the cache was broken, and is removed; run this "
+                 "again");
+
+        die ("%s is broken; remove it, or install melo again", keptfile);
     }
 
     m = take (sizeof *m);

@@ -7,7 +7,9 @@
    a hash of it.  A file is only read again if size or time are not the same, or
    if it changed so shortly before the last build that its time could lie.  Of
    one that is not there, it keeps the folder, which has another time when
-   something new is in it.  */
+   something new is in it.  The standard casks can be copied with all that is
+   known of them, so their paths begin at a folder HOME, and no file has to be
+   the same one as before.  */
 
 #include "tool.h"
 #include <stdlib.h>
@@ -90,28 +92,18 @@ isbuilt (const char *path, uint64_t hash)
     return true;
 }
 
-/* Copy the SIZE bytes at FROM to AT, and return what is behind them.  */
-static char *
-put (char *at, const void *from, size_t size)
-{
-    memcpy (at, from, size);
-
-    return at + size;
-}
-
 bool
-isfresh (const char *path, melokey_t key)
+aresame (const char *at, size_t size, const char *home)
 {
-    size_t size;
-    char *text = readall (statepath (path, true), &size);
+    const char *end = at + size;
     int64_t when;
-    bool good = text && size > sizeof key + sizeof when
-                && !memcmp (text, &key, sizeof key) && exists (path);
 
-    if (good)
-        memcpy (&when, text + sizeof key, sizeof when);
+    if (size < sizeof when)
+        return false;
 
-    for (char *at = text + sizeof key + sizeof when; good && at < text + size;)
+    memcpy (&when, at, sizeof when);
+
+    for (at += sizeof when; at < end;)
     {
         struct seen old;
 
@@ -121,19 +113,35 @@ isfresh (const char *path, melokey_t key)
 
         at += sizeof old + old.length;
 
+        if (home && *file != '/')
+            file = print ("%s/%s", home, file);
+
         if (old.size == UINT64_MAX && isstill (file, &old, when))
             continue;
 
         struct seen now = look (file);
         bool issure = now.size == old.size && now.time == old.time
-                      && now.inode == old.inode && old.time + unsure < when;
+                      && (home || now.inode == old.inode)
+                      && old.time + unsure < when;
 
-        good = now.size == old.size
-               && (issure || now.size == UINT64_MAX
-                   || hashfile (file) == old.hash);
+        if (now.size != old.size
+            || (!issure && now.size != UINT64_MAX
+                && hashfile (file) != old.hash))
+            return false;
     }
 
-    return good;
+    return true;
+}
+
+bool
+isfresh (const char *path, melokey_t key)
+{
+    size_t size;
+    char *text = readall (statepath (path, true), &size);
+
+    return text && size > sizeof key && !memcmp (text, &key, sizeof key)
+           && exists (path)
+           && aresame (text + sizeof key, size - sizeof key, NULL);
 }
 
 /* Compare two paths, for `qsort`.  */
@@ -159,33 +167,45 @@ tidyprobes (uint32_t from)
     probes.n = n;
 }
 
-void
-savestate (const char *path, melokey_t key, uint32_t from)
+bool
+addseen (chars_t *to, uint32_t from, const char *home)
 {
-    size_t size = sizeof key + sizeof (int64_t);
     int64_t when = walltime ();
+    size_t n = home ? strlen (home) : 0;
 
     tidyprobes (from);
-
-    for (uint32_t i = from; i < probes.n; i++)
-        size += sizeof (struct seen) + strlen (probes.at[i]) + 1;
-
-    char *text = take (size), *at = text;
-
-    at = put (at, &key, sizeof key);
-    at = put (at, &when, sizeof when);
+    addbytes (to, &when, sizeof when);
 
     for (uint32_t i = from; i < probes.n; i++)
     {
-        struct seen s = look (probes.at[i]);
+        const char *path = probes.at[i];
+        struct seen s = look (path);
 
-        s.hash = hashfile (probes.at[i]);
+        s.hash = hashfile (path);
 
-        if (!isbuilt (probes.at[i], s.hash))
-            return;
-        at = put (at, &s, sizeof s);
-        at = put (at, probes.at[i], s.length);
+        if (!isbuilt (path, s.hash))
+            return false;
+
+        if (home && !strncmp (path, home, n) && path[n] == '/')
+            path += n + 1;
+
+        s.length = strlen (path) + 1;
+        addbytes (to, &s, sizeof s);
+        addbytes (to, path, s.length);
     }
 
-    writeall (statepath (path, true), text, size);
+    return true;
+}
+
+void
+savestate (const char *path, melokey_t key)
+{
+    chars_t text = { 0 };
+
+    addbytes (&text, &key, sizeof key);
+
+    if (addseen (&text, 0, NULL))
+        writeall (statepath (path, true), text.at, text.n);
+
+    vecdrop (&text);
 }

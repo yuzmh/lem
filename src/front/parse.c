@@ -491,7 +491,7 @@ static node_t
 readbody (void)
 {
     uint32_t pos = p.now.pos;
-    const char *end = p.islate && !p.isquote && p.now.kind == k_begin
+    const char *end = p.isextern && !p.isquote && p.now.kind == k_begin
                           ? skipblock (p.base + (pos - p.pos))
                           : NULL;
 
@@ -939,6 +939,7 @@ itemwith (list_t attrs, uint8_t only)
 static void
 start (const file_t *f, uint32_t pos)
 {
+    p.isextern = f->isextern;
     p.base = f->text;
     p.pos = f->base;
     p.cursor = p.base + (pos - p.pos);
@@ -971,9 +972,9 @@ readlate (node_t n)
 }
 
 list_t
-parse (uint32_t f, list_t *attrs, bool islate)
+parse (uint32_t f, list_t *attrs, bool isextern)
 {
-    p.islate = islate;
+    files.at[f].isextern = isextern;
     start (files.at + f, files.at[f].base);
     *attrs = readattrs (true);
 

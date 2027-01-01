@@ -267,12 +267,8 @@ compile (void *data)
     }
 
     cacheopen (cachepath);
-    setstamp ();
 
-    /* What is in the file with the standard casks depends on these.  */
-    melokey_t base = stamp;
-
-    keytext (&base, stdfolder ());
+    melokey_t base = setstamp ();
 
     keyadd (&stamp, main, strlen (main));
 
@@ -291,6 +287,9 @@ compile (void *data)
 
             return NULL;
         }
+
+    if (options.output < out_mir)
+        expectllvm ();
 
     bool iscore = cask && cask->name == name_core;
 
@@ -364,7 +363,7 @@ compile (void *data)
         {
             /* Somebody else may write the program as well.  */
             push (&probes, path);
-            savestate (path, withlib (cask, stamp, base), 0);
+            savestate (path, withlib (cask, stamp, base));
         }
 
         cacheclean ();

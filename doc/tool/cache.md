@@ -9,7 +9,7 @@ On this page: what `melo` keeps between builds, and how to remove it.
 | `obj/`   | object files                    | LLVM takes most of the time of a build       |
 | `proof/` | answers of proofs               | Z3 is only asked once about a condition      |
 | `cask/`  | sources of dependencies         | those from Git, at the commit of `cask.lock` |
-| `lib/`   | the standard casks, checked     | they are the same for each program           |
+| `lib/`   | the standard casks, checked     | for another target or `-d`, `-g` and `-s`    |
 | `last/`  | what each program was made from | nothing is read again if nothing changed     |
 | `lto/`   | what the linker keeps           | [LTO](prof.md#lto) takes long                |
 
@@ -31,9 +31,10 @@ when no build has needed them for two weeks, and the oldest ones go when there i
 
 The compiler reads and checks the whole program each time, which takes about 1 ms for 1000 lines.
 The standard casks are not read again: a file `.mlib` has all that the compiler knows of them, with
-the checked [MIR](../how/stages.md) of their functions. There is one of about 6 MB for each profile
-and target. It is made by the first command, which takes 30 ms longer, and again after a change in
-one of these casks. `-n`, and `-c`, `-m` and `-p` of `melo check`, do without it.
+the checked [MIR](../how/stages.md) of their functions. Those for your system come with `melo`, one
+of 7 MB for each profile. For another target, other settings, or after a change in one of these
+casks, the first command makes a new one in the cache, which takes 45 ms. `-n`, and `-c`, `-m` and
+`-p` of `melo check`, do without it.
 
 Then it divides the functions into units. The key of a unit is a hash of all that its machine code
 depends on:

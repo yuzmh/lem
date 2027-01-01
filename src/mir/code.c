@@ -849,7 +849,7 @@ prepare (inst_t i)
     struct program *p = take (sizeof *p);
 
     /* So it takes as many steps as when a program is built.  */
-    if (options.output == out_none)
+    if (!F (i)->isbetter)
         improve (m);
 
     p->slots = take (m->locals.n * sizeof *p->slots);

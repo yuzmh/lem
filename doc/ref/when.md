@@ -41,7 +41,7 @@ fn chosen() {
 | `unix`, `libc`  | whether the system is like Unix, and has a library for C                                         |
 | `profile`       | the [profile](../tool/prof.md), such as `"max"`                                                  |
 | `debug`         | whether the program has information for debuggers                                                |
-| `test`, `bench` | whether this is a build for `melo test`, or for `melo bench`                                     |
+| `test`, `bench` | whether `melo test` or `melo bench` builds this cask, and not one that needs it                  |
 | `root`          | whether the processor has an instruction for square roots                                        |
 | `has(f)`        | whether the processor of the build has this [feature](../tool/target.md#processors-and-features) |
 | others          | what the command line gives with `-d NAME=VALUE`, as a text                                      |

@@ -37,6 +37,8 @@ the old names.
 - `#[default]` marks the variant that `#[derive(Default)]` begins with, and an enum needs it for
   this. Macros ask with `x.has("default")` for attributes.
 - Attributes of fields and variants are checked as all others.
+- `test` and `bench` in a `when` are only true in the cask that is tested, and no longer in those
+  that it needs.
 - A number before `<<` has the type that is wanted, as in `let n: usize = 1 << BITS;` with a `u32`.
 - Private constants of an `impl`, and private fields in a pattern `Pair(a, b)`, are private.
 - `i32::MIN % -1` in a constant is an error, as it ends a program that runs.
@@ -110,8 +112,14 @@ the old names.
 - Programs in `max` with products and sums of floats are up to 15 % faster, with the same results.
 - Chains such as `a.iter().filter(f).count()` are as fast as loops written by hand, up to four times
   faster than before.
-- The standard casks are read and checked once, and come from a file in the cache then. Programs
-  with collections are checked about 20 % faster.
+- The standard casks come with `melo` as it knows them after reading, checked and optimized, for the
+  system itself and each profile. Nothing of them is read or checked any more: the first
+  `melo check` of a cask takes 2 ms in place of 45, and a first build up to 45 ms less.
+- LLVM is loaded while the program is checked. Builds of 1000 functions take 15 % less time.
+- Only `#[no_panic]` asks Z3. In all tests, it had proven 7 of 4900 other conditions that the
+  compiler did not prove itself, and loading it took 8 ms. What it does not prove is still checked
+  when the program runs.
+- `melo check` and builds use the same form of the standard casks, so they find the same.
 - Constants and macros run two to four times as fast, and functions in them can call one another as
   deeply as 64 MB of memory allow.
 - A value that would contain itself, as after `v.push(v)` with `let mut v = Vec::new()`, is an

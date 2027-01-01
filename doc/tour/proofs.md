@@ -69,7 +69,9 @@ not fail, and the conditions of parameters and calls. It tries, from cheap to ex
 
 1. the ranges of both sides: a `u8` is below 256;
 2. chains of facts, such as `i < n` and `n <= a.len()`;
-3. Z3, a solver, for conditions that you wrote, and for everything in `#[no_panic]`.
+3. Z3, a solver, for everything in `#[no_panic]`.
+
+What they do not prove is checked when the program runs, and is an error in `#[no_panic]`.
 
 The solver has a limit counted in its own steps, not in time, so every computer gives the same
 answer. Answers are kept in the [cache](../tool/cache.md).

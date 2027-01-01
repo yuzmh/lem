@@ -396,17 +396,16 @@ toolkey (void)
     return key;
 }
 
-void
+melokey_t
 setstamp (void)
 {
     char folder[4096];
+    melokey_t key = { 0 };
 
-    stamp = toolkey ();
-    keynum (&stamp, options.level | options.lto << 8 | options.output << 16
-                        | options.run << 24);
-    keynum (&stamp, options.isdebug);
-    keynum (&stamp, options.isalone);
-    keytext (&stamp, target.name);
+    keytext (&key, MELO_STAMP);
+    keynum (&key, options.level);
+    keynum (&key, options.isdebug);
+    keytext (&key, target.name);
 
     for (const struct setting *s = settings; s->key; s++)
     {
@@ -414,10 +413,19 @@ setstamp (void)
 
         if (value)
         {
-            keynum (&stamp, s->at);
-            keytext (&stamp, value);
+            keynum (&key, s->at);
+            keytext (&key, value);
         }
     }
+
+    for (uint32_t i = 0; i < options.defines.n; i++)
+        keysym (&key, options.defines.at[i]);
+
+    stamp = toolkey ();
+    keynum (&stamp, key.a);
+    keynum (&stamp, key.b);
+    keynum (&stamp, options.lto | options.output << 8 | options.run << 16);
+    keynum (&stamp, options.isalone);
 
     /* Debuggers look for the sources from here.  */
     if (options.isdebug && thisfolder (folder, sizeof folder))
@@ -426,6 +434,5 @@ setstamp (void)
     if (options.root)
         keytext (&stamp, options.root);
 
-    for (uint32_t i = 0; i < options.defines.n; i++)
-        keysym (&stamp, options.defines.at[i]);
+    return key;
 }

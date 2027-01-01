@@ -323,6 +323,22 @@ walktext (struct store *w, const char **text)
 }
 
 void
+walkpath (struct store *w, const char **path)
+{
+    size_t n = strlen (w->home);
+    const char *at = *path;
+
+    /* No path begins with such a byte.  */
+    if (!w->isread && at && !strncmp (at, w->home, n) && at[n] == '/')
+        at = print ("\1%s", at + n);
+
+    walktext (w, &at);
+
+    if (w->isread)
+        *path = at && *at == 1 ? print ("%s%s", w->home, at + 1) : at;
+}
+
+void
 walkmap (struct store *w, map_t *m)
 {
     walkone (w, &m->n);

@@ -51,6 +51,13 @@ that checks also writes.
 **LLVM and Z3 are loaded when they are needed.** Linked, they cost 6.5 ms and 3.3 ms at each start,
 also for `melo check`. libgit2 follows the same rule.
 
+**Only `#[no_panic]` asks Z3.** It was also asked about conditions of calls and types. In the
+standard casks it proved 7 of 4900, and none in 48 programs, but one question loads it, which takes
+8 ms. That was a quarter of a small build with collections.
+
+**LLVM is loaded while the program is checked**, on a thread of its own. This saves 7 ms of 48 for
+1000 functions. If all units are in the cache then, nobody waits for it: `melo` ends at once.
+
 **Z3 gets integers, not bit vectors.** A warm query takes 0.06 ms against 0.5 ms. Ranges prove that
 a number fits before it is one.
 
@@ -154,7 +161,11 @@ each other by numbers, so it can be written down and put back. The system places
 where they belong, and only copies the pages that change. The checked MIR of a function is read when
 somebody needs it. For three programs with collections, `melo check` takes 4.2 to 5.0 ms in place of
 5.2 to 6.0, and `melo build` 4.8 to 6.3 ms in place of 6.4 to 7.7. Without the functions in it, the
-file saved half as much. Where a function does not work for a target, its file has none of them.
+file saved half as much. The files for the system itself are made when `melo` is built, as the first
+build of each cask took 45 ms longer without them. Their paths begin at the folder of the casks, so
+they can be copied with it. Each has the hashes of the sources that it was made of. They need 28 MB.
+Machine code does not come with them: it would save 2 ms for a program that only prints, and nothing
+with `-o max`. Where a function does not work for a target, its file has none of them.
 
 **A machine with registers for constants and macros.** The MIR of a function is translated once to a
 list of short instructions. Before, each statement was looked at again each time. Constants and

@@ -112,9 +112,9 @@ which can use vectors, and one with it. So the program still ends at the same el
 What memory holds, such as `self.len`, is a value as well: `gvn` runs before the proofs and keeps a
 short list of it. A write takes out what it could change, and a call takes out nearly all.
 
-A condition is tried with ranges, then with chains of facts, and then with Z3. Z3 only gets
-conditions that somebody wrote, and those in `#[no_panic]`. Its limit is in its own steps, so that
-the answer does not depend on the computer. Answers are kept in the cache.
+A condition is tried with ranges, then with chains of facts, and in `#[no_panic]` with Z3. Its limit
+is in its own steps, so that the answer does not depend on the computer. Answers are kept in the
+cache.
 
 The effects of functions, such as `pure`, are found in the same way for all: from the statements,
 and then through the calls until nothing changes.

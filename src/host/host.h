@@ -82,8 +82,8 @@ typedef long double f128_t;
 /* Prepare the process.  NAME is what it was started as.  */
 void hoststart (const char *name);
 
-/* Send what was printed, and end with CODE.  On Windows, the end of LLVM would
-   wait for ever, so its libraries do not learn of it there.  */
+/* Send what was printed, and end with CODE.  Libraries do not learn of it, as
+   LLVM would take long to end, and wait for ever on Windows.  */
 __attribute__ ((noreturn)) void endnow (int code);
 
 /* Memory.  */
@@ -227,10 +227,15 @@ const char *libraryerror (void);
    false if one cannot start.  */
 bool onthreads (unsigned n, size_t stack, void *(*run) (void *));
 
+/* Run RUN on a thread that nobody waits for.  If it cannot start, nothing
+   happens.  */
+void inback (void *(*run) (void *));
+
 /* What only one thread has at a time.  */
 enum mutex
 {
     l_layout,
+    l_llvm,
     l_proof,
     numlocks
 };
