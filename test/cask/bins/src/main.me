@@ -1,0 +1,59 @@
+// Blocks of all sizes, taken and given back by several threads.
+
+use alloc::{Bins, Map, Str, Vec};
+use std::thread;
+
+#[global]
+static MEMORY: Bins = Bins {};
+
+// Takes a block of each size and alignment, and looks whether all keep their bytes.
+fn sizes(seed: u8) {
+    let mut all = Vec::<(*mut u8, usize, usize)>::new();
+
+    for size in 1usize..3000 {
+        for (size, align) in &[(size, 1usize), (size * 37, 16), (size, 64)] {
+            let at = MEMORY.alloc(*size, *align);
+
+            assert!(at as usize != 0 && at as usize % *align == 0);
+            #[unsafe(mem)]
+            __fill(at, seed +% *size as u8, *size);
+            all.push((at, *size, *align));
+        }
+    }
+
+    for (at, size, align) in &mut all {
+        let more = *size * 3 / 2 + 1;
+
+        *at = MEMORY.resize(*at, *size, more, *align);
+
+        let text = #[unsafe(mem)] __slice(*at as *const u8, *size);
+
+        assert!(text.iter().all(|c| *c == seed +% *size as u8));
+        *size = more;
+    }
+
+    for (at, size, align) in &all {
+        MEMORY.free(*at, *size, *align);
+    }
+}
+
+fn main() {
+    // What one thread took, another gives back.
+    let texts = thread::each(4, |k: usize| {
+        sizes(k as u8);
+
+        let mut all = Map::<Str, usize>::new();
+
+        for i in 0..2000 {
+            all.put(alloc::fmt!("key ", i * k), i);
+        }
+
+        all
+    });
+
+    for (k, all) in texts.each().index() {
+        assert!(all.len() == if k == 0 { 1 } else { 2000 });
+    }
+
+    sizes(9);
+}

@@ -24,7 +24,7 @@ pub use tree::Tree;
 pub use vec::Vec;
 
 #[when(libc)]
-pub use libc::Libc;
+pub use {bins::Bins, libc::Libc};
 
 // A `Vec` with these values: `vec!(1, 2, 3)`.
 pub macro vec(all: [Expr]) -> Expr {

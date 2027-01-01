@@ -9,6 +9,10 @@ use os::heap as c;
 #[when(libc)]
 pub struct Libc {}
 
+// It has nothing of its own, so one is enough for all.
+#[when(libc)]
+pub static LIBC: Libc = Libc {};
+
 // What `malloc` aligns all memory to.
 #[when(libc)]
 const USUAL: usize = 2 * __size::<usize>();

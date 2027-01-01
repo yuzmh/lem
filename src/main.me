@@ -1,6 +1,11 @@
 // The compiler of Melo.
 
+use alloc::Bins;
 use std::{env, thread};
+
+// Trees and lists of a program are many small values.
+#[global]
+static MEMORY: Bins = Bins {};
 
 // Trees can be deep, and each level of a tree is a call.
 const STACK: usize = 512 << 20;

@@ -1,0 +1,132 @@
+// A fast allocator for programs that take and give back many small values.
+//
+//     #[global]
+//     static MEMORY: Bins = Bins {};
+//
+// Each thread has a list of free blocks for each size, so nothing waits, and a block needs no
+// bytes of its own. What a thread gives back stays with it for its next values.
+
+use core::mem::align_up;
+use os::heap as c;
+
+pub struct Bins {}
+
+// Blocks up to `FINE` bytes differ by 16, and larger ones have four sizes between two powers of
+// two. Above `MOST`, the library for C does better: it can move pages instead of bytes.
+const FINE: usize = 1024;
+const MOST: usize = 65536;
+const COUNT: usize = 64 + 4 * 6;
+
+// Chunks to cut blocks from begin with this size, and double up to the largest.
+const FIRST: usize = 65536;
+const LARGEST: usize = 32 << 20;
+
+struct Own {
+    // What is left of the last chunk.
+    from: usize,
+    left: usize,
+    next: usize,
+    // The first free block of each size, or 0. A free block begins with the next one.
+    lists: [usize; COUNT],
+}
+
+#[thread]
+static mut OWN: Own = Own { from: 0, left: 0, next: FIRST, lists: [0; COUNT] };
+
+// Whether blocks here fit. `malloc` has the others.
+#[inline(always)]
+const fn is_here(size: usize, align: usize) -> bool {
+    size <= MOST && align <= 16
+}
+
+// The number of a size, and how many bytes its blocks have.
+#[inline(always)]
+const fn class(size: usize) -> (usize, usize) {
+    if size <= FINE {
+        let k = (size -% 1) / 16 % 64;
+
+        return (k, (k + 1) * 16);
+    }
+
+    // The two bits below the highest one tell which of the four it is.
+    let n = size - 1;
+    let top = n.log2() as usize;
+    let part = n >> (top - 2);
+
+    (64 + (top - 10) * 4 + part - 4, (part + 1) << (top - 2))
+}
+
+// A new block of `size` bytes, or 0 if there is no memory left.
+#[cold]
+#[inline(never)]
+fn carve(size: usize) -> usize {
+    #[unsafe(mem, ffi)]
+    {
+        let own = &mut OWN;
+
+        if own.left < size {
+            let all = c::malloc(own.next) as usize;
+
+            if all == 0 {
+                return 0;
+            }
+
+            own.from = align_up(all, 16);
+            own.left = own.next - (own.from - all);
+            own.next = (own.next * 2).min(LARGEST);
+        }
+
+        let at = own.from;
+
+        own.from += size;
+        own.left -= size;
+        at
+    }
+}
+
+impl Alloc for Bins {
+    #[inline]
+    fn alloc(&self, size: usize, align: usize) -> *mut u8 {
+        if !is_here(size, align) {
+            return libc::LIBC.alloc(size, align);
+        }
+
+        let (k, size) = class(size);
+
+        #[unsafe(mem)]
+        {
+            let first = &mut OWN.lists[k];
+            let at = *first;
+
+            if at == 0 {
+                return carve(size) as *mut u8;
+            }
+
+            *first = *(at as *const usize);
+            at as *mut u8
+        }
+    }
+
+    #[inline]
+    fn free(&self, at: *mut u8, size: usize, align: usize) {
+        if !is_here(size, align) {
+            return libc::LIBC.free(at, size, align);
+        }
+
+        #[unsafe(mem)]
+        {
+            let first = &mut OWN.lists[class(size).0];
+
+            *(at as *mut usize) = *first;
+            *first = at as usize;
+        }
+    }
+
+    fn resize(&self, at: *mut u8, old: usize, new: usize, align: usize) -> *mut u8 {
+        match (is_here(old, align), is_here(new, align)) {
+            (true, true) if class(old).0 == class(new).0 => at,
+            (false, false) => libc::LIBC.resize(at, old, new, align),
+            _ => heap::moved(self, at, old, new, align),
+        }
+    }
+}
