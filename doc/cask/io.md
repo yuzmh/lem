@@ -6,7 +6,7 @@ with one set of functions.
 ```rust
 fn main() {
     print!("a");
-    println!("b ", 3);
+    println!("b {}", 3);
     eprintln!("this goes to the output for errors");
 }
 ```
@@ -15,8 +15,7 @@ It prints `ab 3` on the output.
 
 ## Printing
 
-`println!` writes its arguments one behind the other and ends the line. A value of your own type
-needs [`Debug`](../tour/derives.md).
+`println!` writes a [text with holes](form.md) and ends the line. A value of your own type needs [`Debug`](../tour/derives.md).
 
 ```rust
 #[derive(Debug)]
@@ -26,7 +25,7 @@ struct Point {
 }
 
 fn main() {
-    println!("at ", Point { x: 1, y: -2 });
+    println!("at {}", Point { x: 1, y: -2 });
 }
 ```
 
@@ -47,7 +46,7 @@ fn main() -> Result<(), std::Error> {
     print!("name? ");
 
     while let Some(name) = input()? {
-        println!("hello, ", name);
+        println!("hello, {name}");
     }
 
     Ok(())
@@ -85,7 +84,7 @@ fn main() -> Result<(), std::Error> {
     let mut from = File::open(&a)?;
     let mut to = File::create(&b)?;
 
-    println!(io::copy(&mut *from, &mut *to)?, " bytes");
+    println!("{} bytes", io::copy(&mut *from, &mut *to)?);
     Ok(())
 }
 ```
@@ -118,7 +117,7 @@ use std::{io::{Buffered, Stream}, net::{Listener, Tcp}, thread};
 #[test]
 fn lines_over_a_connection() {
     let server = Listener::new("127.0.0.1:0").get();
-    let place = alloc::fmt!("127.0.0.1:", server.port().get());
+    let place = alloc::fmt!("127.0.0.1:{}", server.port().get());
 
     thread::both(
         || {

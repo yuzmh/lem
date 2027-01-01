@@ -99,7 +99,7 @@ fn main() -> i32 {
     sorted.sort_by(|a, b| a.0 > b.0);
 
     for e in &sorted {
-        println!(e.0, " ", e.1);
+        println!("{e.0} {e.1}");
     }
 
     0

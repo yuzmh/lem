@@ -188,6 +188,20 @@ does (emitter_t &e, const stmt_t *s)
         e.b.CreateIntrinsic (Intrinsic::trap, {});
         break;
 
+    case q_panic:
+    {
+        Value *text = operand (e, s->a);
+        Function *stop = callto (e, SAID, e.b.getVoidTy (),
+                                 { e.b.CreateExtractValue (text, 0),
+                                   e.b.CreateExtractValue (text, 1) })
+                             ->getCalledFunction ();
+
+        stop->setVisibility (GlobalValue::HiddenVisibility);
+        stop->setDoesNotReturn ();
+        stop->addFnAttr (Attribute::Cold);
+        break;
+    }
+
     case q_prefetch:
     {
         /* To read it, into the first cache, and no instructions.  */

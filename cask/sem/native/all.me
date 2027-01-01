@@ -21,6 +21,7 @@ pub const unsafe fn __poke<T>(at: *mut T, x: T);
 pub const unsafe fn __assume(c: bool);
 pub const unsafe fn __unreachable() -> never;
 pub const fn __trap() -> never;
+pub const fn __panic(text: &str) -> never;
 pub const fn __prefetch<T>(at: *const T);
 pub const fn __pause();
 pub const fn __cycles() -> u64;

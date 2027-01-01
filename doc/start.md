@@ -52,12 +52,11 @@ fn area(width: u32, height: u32) -> u32 {
 }
 
 fn main() {
-    println!("area: ", area(3, 4));
+    println!("area: {}", area(3, 4));
 }
 ```
 
-This prints `area: 12`. The arguments of `println!` are written one behind the other; there are no
-`{}` in the text. Each parameter has a type, the type of the result stands behind `->`, and the
+This prints `area: 12`. The value behind the text takes the place of the `{}`. Each parameter has a type, the type of the result stands behind `->`, and the
 last value of the body is the result.
 
 ## Make a mistake

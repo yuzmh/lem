@@ -226,8 +226,8 @@ fn check_used(n: Node, t: u32, w: &mut World) -> Result<(), Bad> {
     }
 
     if attr::has(d, word::MUST_USE, w) || attr::has(w.g.now.called, word::MUST_USE, w) {
-        w.errors.warn(w.trees.pos(n), fmt!("nobody uses this `", text(t, w),
-            "`; use `let _ = ...` if this is right"));
+        w.errors.warn(w.trees.pos(n), fmt!("nobody uses this `{}`; use `let _ = ...` if this is \
+            right", text(t, w)));
     }
 
     Ok(())
@@ -302,8 +302,8 @@ pub fn block(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     }
 
     if value == 0 && !is_left && want != 0 && want == dropped && !is_empty(want) {
-        return fail(w.trees.pos(last), fmt!("expected `", text(want, w),
-            "`, but the `;` behind this drops it"), w);
+        return fail(w.trees.pos(last), fmt!("expected `{}`, but the `;` behind this drops it",
+            text(want, w)), w);
     }
 
     let mut v = if is_left { GONE } else { EMPTY };
@@ -520,7 +520,7 @@ pub fn leave(n: Node, w: &mut World) -> Result<Val, Bad> {
     }
 
     if i == 0 && label != 0 {
-        return fail(pos, fmt!("nothing around this has the label `'", w.text(label), "`"), w);
+        return fail(pos, fmt!("nothing around this has the label `'{}`", w.text(label)), w);
     }
 
     if i == 0 {
@@ -832,8 +832,7 @@ pub fn for_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
     let d = if is_gen { 0 } else { role::method(own, role::NEXT, w)? };
 
     if d == 0 && !is_gen {
-        return fail(w.trees.pos(values), fmt!("`", text(t, w),
-            "` cannot be the values of a loop",
+        return fail(w.trees.pos(values), fmt!("`{}` cannot be the values of a loop{}", text(t, w),
             if x.kind == Kind::Array { "; borrow it" } else { "" }), w);
     }
 
@@ -912,7 +911,7 @@ pub fn yield_(n: Node, w: &mut World) -> Result<Val, Bad> {
     if a != 0 {
         v = op::expr_to(a, of, w)?;
     } else if of != UNIT {
-        return fail(pos, fmt!("a `", text(of, w), "` is expected behind `yield`"), w);
+        return fail(pos, fmt!("a `{}` is expected behind `yield`", text(of, w)), w);
     }
 
     if v.t == NEVER {
@@ -1009,12 +1008,12 @@ pub fn attempt(n: Node, w: &mut World) -> Result<Val, Bad> {
     let (t, to) = (v.t, w.g.m.locals[0].t);
 
     if !is_try(t, w)? {
-        return fail(pos, fmt!("`?` needs an enum with `#[try]`, and not `", text(t, w), "`"), w);
+        return fail(pos, fmt!("`?` needs an enum with `#[try]`, and not `{}`", text(t, w)), w);
     }
 
     if w.t(to).decl != w.t(t).decl {
-        return fail(pos, fmt!("`?` leaves with a `", text(t, w),
-            "`, but the function returns `", text(to, w), "`"), w);
+        return fail(pos, fmt!("`?` leaves with a `{}`, but the function returns `{}`", text(t, w),
+            text(to, w)), w);
     }
 
     let l = keep(v, pos, w);

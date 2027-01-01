@@ -60,11 +60,11 @@ pub fn system_root() -> Str {
 #[when(os == "windows")]
 pub fn system_root() -> Str {
     // The toolchain that the compiler is in, or where MSYS2 puts it.
-    let own = env::own().map(|x| fmt!(path::parent(&x), "/..")).or_default();
+    let own = env::own().map(|x| fmt!("{}/..", path::parent(&x))).or_default();
 
     if let Some(x) = env::var("MSYSTEM_PREFIX") {
         x
-    } else if file::exists(&fmt!(own, "/lib/crt2.o")) {
+    } else if file::exists(&fmt!("{own}/lib/crt2.o")) {
         own
     } else {
         Str::from("C:/msys64/ucrt64")
@@ -140,10 +140,10 @@ impl Link {
         };
 
         if x.is_windows {
-            return fmt!(arch, "-w64-mingw32");
+            return fmt!("{arch}-w64-mingw32");
         }
 
-        fmt!(arch, "-", x.os, if x.env != "" { "-" } else { "" }, x.env)
+        fmt!("{arch}-{x.os}{}{x.env}", if x.env != "" { "-" } else { "" })
     }
 
     // The path of the file `name` of the target's system.
@@ -155,7 +155,7 @@ impl Link {
         } else if is_host {
             system_root()
         } else {
-            fmt!("/usr/", usual)
+            fmt!("/usr/{usual}")
         };
 
         // A system for two sizes of addresses has a second folder.
@@ -163,7 +163,7 @@ impl Link {
             && x.is_linux
         {
             for folder in &["/usr/lib32/", "/usr/lib/i386-linux-gnu/"] {
-                let path = fmt!(*folder, name);
+                let path = fmt!("{folder}{name}");
 
                 if file::exists(&path) {
                     return Some(path);
@@ -172,7 +172,7 @@ impl Link {
         }
 
         for folder in &["lib", "usr/lib", "lib64", "usr/lib64"] {
-            let path = fmt!(root, "/", *folder, "/", name);
+            let path = fmt!("{root}/{folder}/{name}");
 
             if file::exists(&path) {
                 return Some(path);
@@ -180,7 +180,7 @@ impl Link {
 
             // Android has a folder for each version behind this.
             let more = if x.is_android { "/24/" } else { "/" };
-            let path = fmt!(root, "/", *folder, "/", usual, more, name);
+            let path = fmt!("{root}/{folder}/{usual}{more}{name}");
 
             if file::exists(&path) {
                 return Some(path);
@@ -192,8 +192,8 @@ impl Link {
 
     fn need(&mut self, name: &str) -> Str {
         let Some(path) = self.system_file(name) else {
-            self.fail(fmt!("cannot find ", name, " of ", self.w.target.name,
-                "; -r names the folder with its system"));
+            self.fail(fmt!("cannot find {name} of {self.w.target.name}; -r names the folder with \
+                its system"));
 
             return Str::new();
         };
@@ -210,7 +210,7 @@ impl Link {
 
     // Looks for libraries in the folder of `file`.
     fn folder_of(&mut self, file: &str) {
-        self.args.push(fmt!("-L", path::parent(file)));
+        self.args.push(fmt!("-L{}", path::parent(file)));
     }
 
     // Adds the functions for numbers that the processor does not have.
@@ -227,14 +227,14 @@ impl Link {
         let found = ["libclang_rt.builtins.a", "libcompiler_rt.a", "libgcc.a"].iter()
             .map(|name| self.system_file(name)).find(|path| path.some()).or(None);
         let found = found.or_else(|| [
-            fmt!(here, "/lib/clang/*/lib/", arch, "*", x.os, "*/libclang_rt.builtins.a"),
-            fmt!(here, "/lib/clang/*/lib/", x.os, "/libclang_rt.builtins-", arch, ".a"),
-            fmt!(here, "/lib/llvm-*/lib/clang/*/lib/", x.os, "/libclang_rt.builtins-", arch, ".a"),
-            fmt!(here, "/lib/gcc/", usual, "/*/libgcc.a"),
+            fmt!("{here}/lib/clang/*/lib/{arch}*{x.os}*/libclang_rt.builtins.a"),
+            fmt!("{here}/lib/clang/*/lib/{x.os}/libclang_rt.builtins-{arch}.a"),
+            fmt!("{here}/lib/llvm-*/lib/clang/*/lib/{x.os}/libclang_rt.builtins-{arch}.a"),
+            fmt!("{here}/lib/gcc/{usual}/*/libgcc.a"),
             if x.object == EM_386 {
-                fmt!(here, "/lib/gcc/x86_64*linux*/*/32/libgcc.a")
+                fmt!("{here}/lib/gcc/x86_64*linux*/*/32/libgcc.a")
             } else {
-                fmt!(here, "/lib/gcc/", x.arch, "*linux*/*/libgcc.a")
+                fmt!("{here}/lib/gcc/{x.arch}*linux*/*/libgcc.a")
             },
         ].iter().map(|x| glob(x).pop()).find(|path| path.some()).or(None).or_default());
 
@@ -275,7 +275,7 @@ impl Link {
             // A path is a library or a script for the linker.
             let is_path = name.has("/") || name.has(".");
 
-            self.args.push(if is_path { name.clone() } else { fmt!("-l", *name) });
+            self.args.push(if is_path { name.clone() } else { fmt!("-l{name}") });
         }
     }
 
@@ -294,7 +294,7 @@ impl Link {
         if w.target.format != Format::Wasm {
             let icf = self.given("icf", if is_small { "all" } else { "none" });
 
-            self.args.push(fmt!("--icf=", icf));
+            self.args.push(fmt!("--icf={icf}"));
         }
 
         if strip != "none" {
@@ -330,7 +330,7 @@ impl Link {
 
         // A library can be a script, whose paths begin at the root.
         if let Some(root) = &self.plan.root {
-            self.args.push(fmt!("--sysroot=", *root));
+            self.args.push(fmt!("--sysroot={root}"));
         }
 
         self.add("--as-needed");
@@ -357,12 +357,12 @@ impl Link {
             let value = w.machine.get(*key);
 
             if value != "" {
-                self.pair(*flag, &fmt!(*more, value));
+                self.pair(*flag, &fmt!("{more}{value}"));
             }
         }
 
         if w.machine.get("id") != "" {
-            self.args.push(fmt!("--build-id=", w.machine.get("id")));
+            self.args.push(fmt!("--build-id={}", w.machine.get("id")));
         }
 
         if is_exe && !is_static {
@@ -455,7 +455,7 @@ impl Link {
         for name in &[
             "mingw32", "moldname", "mingwex", "msvcrt", "advapi32", "shell32", "user32", "kernel32",
         ] {
-            self.args.push(fmt!("-l", *name));
+            self.args.push(fmt!("-l{name}"));
         }
 
         self.helper();
@@ -470,7 +470,7 @@ impl Link {
         } else if self.plan.is_host {
             system_root()
         } else {
-            self.fail(fmt!("-r names the folder of the SDK for ", x.name));
+            self.fail(fmt!("-r names the folder of the SDK for {x.name}"));
             Str::new()
         };
 
@@ -490,7 +490,7 @@ impl Link {
                 self.add("-dead_strip");
             }
 
-            self.args.push(fmt!("--icf=", self.given("icf", "safe")));
+            self.args.push(fmt!("--icf={}", self.given("icf", "safe")));
             self.add("-O2");
 
             if !w.make.is_debug && w.machine.get("strip") != "none" {
@@ -514,7 +514,7 @@ impl Link {
         // What the stack needs too much of ends the program, and is not other data.
         self.add("--stack-first");
 
-        let stack = fmt!("stack-size=", self.given("stack", "1048576"));
+        let stack = fmt!("stack-size={}", self.given("stack", "1048576"));
 
         self.pair("-z", &stack);
 
@@ -554,8 +554,8 @@ impl Link {
         let (w, x) = (self.w, &self.w.target);
         let level = if w.make.level == Level::Min { 2 } else { 3 };
 
-        self.args.push(fmt!("--lto-O", level));
-        self.args.push(fmt!("--lto-CGO", level));
+        self.args.push(fmt!("--lto-O{level}"));
+        self.args.push(fmt!("--lto-CGO{level}"));
 
         // The same as `newmachine` says.
         if w.machine.get("fuse") != "yes" {
@@ -567,8 +567,8 @@ impl Link {
             return;
         }
 
-        self.args.push(fmt!("--thinlto-jobs=", self.plan.jobs));
-        self.args.push(fmt!("--thinlto-cache-dir=", cache));
+        self.args.push(fmt!("--thinlto-jobs={self.plan.jobs}"));
+        self.args.push(fmt!("--thinlto-cache-dir={cache}"));
 
         if x.format != Format::Coff {
             self.add("--thinlto-cache-policy=prune_after=336h:cache_size_bytes=1g");
@@ -576,10 +576,10 @@ impl Link {
 
         // Each function says what it is for, but not the file around them.
         if x.format == Format::Elf && !self.plan.is_host {
-            self.args.push(fmt!("--plugin-opt=mcpu=", self.given("cpu", x.cpu)));
+            self.args.push(fmt!("--plugin-opt=mcpu={}", self.given("cpu", x.cpu)));
 
             if x.features != "" {
-                self.args.push(fmt!("--plugin-opt=-mattr=", x.features));
+                self.args.push(fmt!("--plugin-opt=-mattr={x.features}"));
             }
         }
     }
@@ -597,7 +597,7 @@ pub fn args(files: &[Str], to: &str, cache: &str, plan: &Plan, w: &World) -> Res
     if x.format != Format::Elf
         && let Some(key) = ONLY_ELF.iter().find(|k| w.machine.get(k) != "")
     {
-        return Err(fmt!("the linker for ", x.name, " has no setting `", *key, "`"));
+        return Err(fmt!("the linker for {x.name} has no setting `{key}`"));
     }
 
     l.add(match x.format {
@@ -611,8 +611,8 @@ pub fn args(files: &[Str], to: &str, cache: &str, plan: &Plan, w: &World) -> Res
         Coff => l.coff(files),
         Macho => l.macho(files),
         Wasm => l.wasm(files),
-        _ => return Err(fmt!("Melo cannot link programs for ", x.name,
-            " yet; -b obj makes an object file")),
+        _ => return Err(fmt!("Melo cannot link programs for {x.name} yet; -b obj makes an object \
+            file")),
     }
 
     if w.make.lto != Lto::Off {
@@ -627,7 +627,7 @@ pub fn args(files: &[Str], to: &str, cache: &str, plan: &Plan, w: &World) -> Res
         ""
     };
 
-    for word in fmt!(w.machine.get("llvm"), fuse, vector).words() {
+    for word in fmt!("{}{fuse}{vector}", w.machine.get("llvm")).words() {
         l.pair("-mllvm", word);
     }
 
@@ -635,7 +635,7 @@ pub fn args(files: &[Str], to: &str, cache: &str, plan: &Plan, w: &World) -> Res
         l.add(word);
     }
 
-    l.args.push(fmt!("--threads=", plan.jobs.min(8)));
+    l.args.push(fmt!("--threads={}", plan.jobs.min(8)));
     l.pair("-o", to);
 
     if l.wrong != "" { Err(l.wrong) } else { Ok(l.args) }

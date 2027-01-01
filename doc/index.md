@@ -62,7 +62,7 @@ Melo runs on Linux, macOS, Windows and FreeBSD.
     }
 
     fn main() {
-        println!(off(2000, 25)); // 1500
+        println!("{}", off(2000, 25)); // 1500
     }
     ```
 

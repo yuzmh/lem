@@ -6,7 +6,6 @@
 // folder, which has another time when something new is in it.
 
 use alloc::{fmt, Str, Vec};
-use core::form::hex;
 use key::Key;
 use lex::PAD;
 use std::{file, path, time};
@@ -95,12 +94,12 @@ pub fn is_fresh(path: &str, key: Key, cache: &Cache) -> bool {
         return false;
     };
 
-    *first == *fmt!(hex(key.a), hex(key.b)) && file::exists(path) && are_same(rest).or(false)
+    *first == *fmt!("{key.a:x}{key.b:x}") && file::exists(path) && are_same(rest).or(false)
 }
 
 // Keeps what the program at `path` was made from: the files in `probes`.
 pub fn save(path: &str, key: Key, probes: &mut Vec<Str>, cache: &Cache, sources: &[Source]) {
-    let mut text = fmt!(hex(key.a), hex(key.b), "\n", hex(time::unix()), "\n");
+    let mut text = fmt!("{key.a:x}{key.b:x}\n{:x}\n", time::unix());
 
     // Somebody else may write the program as well.
     probes.push(Str::from(path));
@@ -117,8 +116,7 @@ pub fn save(path: &str, key: Key, probes: &mut Vec<Str>, cache: &Cache, sources:
             return;
         }
 
-        text += &fmt!(hex(seen.size), " ", hex(seen.time), " ", hex(seen.number), " ", hex(now),
-            " ", *name, "\n");
+        text += &fmt!("{seen.size:x} {seen.time:x} {seen.number:x} {now:x} {name}\n");
     }
 
     let _ = file::replace(&cache.state(path, true), text.bytes());

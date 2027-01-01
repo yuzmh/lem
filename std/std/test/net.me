@@ -3,7 +3,7 @@ use alloc::{fmt, Str, Vec};
 use std::{io::{Buffered, Stream}, net::{self, Listener, Tcp, Udp}, thread, time};
 
 fn place(port: u16) -> Str {
-    fmt!("127.0.0.1:", port)
+    fmt!("127.0.0.1:{port}")
 }
 
 // Reads until the other end is done.
@@ -173,7 +173,7 @@ fn a_connection_by_lines() {
 
             // Lines that have come are not lost when an answer is written.
             while let Some(line) = c.line().get() {
-                let answer = fmt!("got ", line, "\n");
+                let answer = fmt!("got {line}\n");
 
                 c.put(answer.bytes()).get();
                 n += 1;

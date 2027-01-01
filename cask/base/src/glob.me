@@ -25,23 +25,23 @@ pub fn glob(pattern: &str) -> Vec<Str> {
         return all;
     };
     let (folder, start) = match before.rcut("/") {
-        Some((folder, start)) => (fmt!(folder, "/"), start),
+        Some((folder, start)) => (fmt!("{folder}/"), start),
         None => (Str::new(), before),
     };
     let (first, more) = rest.cut("/").or((rest, ""));
-    let like = fmt!(start, "*", first);
+    let like = fmt!("{start}*{first}");
     let mut names = dir::list(if folder == "" { "." } else { &folder }).or_default();
 
     names.sort();
 
     for name in &names {
         if is_like(name, &like) && (start != "" || !name.starts(".")) {
-            let path = fmt!(folder, *name);
+            let path = fmt!("{folder}{name}");
 
             if more == "" {
                 all.push(path);
             } else {
-                all.append(&mut glob(&fmt!(path, "/", more)));
+                all.append(&mut glob(&fmt!("{path}/{more}")));
             }
         }
     }

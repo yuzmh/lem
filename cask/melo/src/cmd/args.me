@@ -5,7 +5,6 @@
 
 use alloc::{fmt, Str, Vec};
 use cask::{home::VERSION, LEVELS, LTOS};
-use core::form::left;
 use target::Machine;
 use world::{Level, Lto, Output};
 
@@ -212,16 +211,17 @@ fn usage(c: Option<Command>) -> Str {
     let (_, name, more, _) = COMMANDS[c as usize];
     let has_flags = FLAGS.iter().any(|f| f.3 >> c as u32 & 1 != 0);
 
-    fmt!("Usage: melo ", name, if has_flags { " [FLAGS]" } else { "" },
-        if more != "" { " " } else { "" }, more, "\n")
+    fmt!("Usage: melo {name}{}{}{more}\n", if has_flags { " [FLAGS]" } else { "" },
+        if more != "" { " " } else { "" })
 }
 
 fn wrong(c: Option<Command>, text: Str) -> Other {
     let name = c.map(|c| COMMANDS[c as usize].1).or("");
 
-    Other::Wrong(fmt!("melo: ", text, "\n\n", usage(c), "`melo ", name, if name != "" { " " } else {
+    Other::Wrong(fmt!("melo: {text}\n\n{}`melo {name}{}-h` explains \
+        it.\n", usage(c), if name != "" { " " } else {
         ""
-    }, "-h` explains it.\n"))
+    }))
 }
 
 // How many letters have to change to make `b` from `a`.
@@ -252,26 +252,26 @@ fn command_of(text: &str) -> Result<Command, Other> {
     let near = COMMANDS.iter().find(|x| text.len() > 2 && distance(text, x.1) <= 2);
 
     Err(wrong(None, match near {
-        Some(x) => fmt!("there is no command `", text, "`; do you mean `", x.1, "`?"),
-        None => fmt!("there is no command `", text, "`"),
+        Some(x) => fmt!("there is no command `{text}`; do you mean `{x.1}`?"),
+        None => fmt!("there is no command `{text}`"),
     }))
 }
 
 fn line(name: &str, what: &str) -> Str {
-    fmt!("  ", left(name, 16), what, "\n")
+    fmt!("  {name:<16}{what}\n")
 }
 
 // Explains one command, or all.
 fn help(c: Option<Command>) -> Other {
     let Some(c) = c else {
         let mut to =
-            fmt!("Melo ", VERSION, ", a systems language\n\n", usage(None), "\nCommands:\n");
+            fmt!("Melo {VERSION}, a systems language\n\n{}\nCommands:\n", usage(None));
 
         for (command, name, _, what) in &COMMANDS {
             let letter = name.sub(0, 1);
             let first = COMMANDS.iter().find(|x| x.1.starts(letter)).get().0;
 
-            to += &if first == *command { line(&fmt!(*name, ", ", letter), *what) } else {
+            to += &if first == *command { line(&fmt!("{name}, {letter}"), *what) } else {
                 line(*name, *what)
             };
         }
@@ -283,7 +283,7 @@ fn help(c: Option<Command>) -> Other {
         return Other::Say(to);
     };
     let (_, name, _, what) = COMMANDS[c as usize];
-    let (mut to, mut group) = (fmt!("melo ", name, ": ", what, "\n\n", usage(Some(c))), "");
+    let (mut to, mut group) = (fmt!("melo {name}: {what}\n\n{}", usage(Some(c))), "");
 
     for (own, letter, _, commands, value, what) in &FLAGS {
         if *commands >> c as u32 & 1 == 0 {
@@ -292,7 +292,7 @@ fn help(c: Option<Command>) -> Other {
 
         if group != *own {
             group = *own;
-            to += &fmt!("\n", group, ":\n");
+            to += &fmt!("\n{group}:\n");
         }
 
         let mut flag = Str::from("-");
@@ -300,7 +300,7 @@ fn help(c: Option<Command>) -> Other {
         flag.push(*letter as u32);
 
         if *value != "" {
-            flag += &fmt!(" ", *value);
+            flag += &fmt!(" {value}");
         }
 
         to += &line(&flag, *what);
@@ -329,7 +329,7 @@ fn choice(c: Command, letter: u8, value: &str, names: &[&str]) -> Result<usize, 
     let mut flag = Str::from("-");
 
     flag.push(letter as u32);
-    Err(wrong(Some(c), fmt!(flag, " has no `", value, "`; it takes ", all)))
+    Err(wrong(Some(c), fmt!("{flag} has no `{value}`; it takes {all}")))
 }
 
 impl Args {
@@ -372,8 +372,8 @@ impl Args {
             Without => self.setting("without", value)?,
             Setting => {
                 let Some((key, value)) = value.cut("=") else {
-                    return Err(wrong(Some(c), fmt!(
-                        "-s has no setting `", value, "`; `-s list` shows them")));
+                    return Err(wrong(Some(c), fmt!("-s has no setting `{value}`; `-s list` shows \
+                        them")));
                 };
 
                 self.setting(key, value)?;
@@ -394,12 +394,12 @@ impl Args {
 
     fn setting(&mut self, key: &str, value: &str) -> Result<(), Other> {
         if !target::SETTINGS.iter().any(|x| x.0 == key) {
-            return Err(wrong(Some(self.command), fmt!(
-                "-s has no setting `", key, "`; `-s list` shows them")));
+            return Err(wrong(Some(self.command), fmt!("-s has no setting `{key}`; `-s list` shows \
+                them")));
         }
 
         match self.machine.set(key, value) {
-            Some(what) => Err(Other::Wrong(fmt!("melo: ", what, "\n"))),
+            Some(what) => Err(Other::Wrong(fmt!("melo: {what}\n"))),
             None => Ok(()),
         }
     }
@@ -417,7 +417,7 @@ impl Args {
             let is_last = i + 2 == x.len();
 
             let Some(f) = found.filter(|f| f.4 == "" || is_last) else {
-                return Err(wrong(Some(c), fmt!("there is no flag `", x, "`")));
+                return Err(wrong(Some(c), fmt!("there is no flag `{x}`")));
             };
 
             if f.4 == "" {
@@ -426,7 +426,7 @@ impl Args {
             }
 
             let Some(next) = next else {
-                return Err(wrong(Some(c), fmt!(x, " needs a value: ", f.4)));
+                return Err(wrong(Some(c), fmt!("{x} needs a value: {f.4}")));
             };
 
             self.take(f.2, f.1, next)?;
@@ -454,10 +454,10 @@ pub fn read(all: &[Str]) -> Result<Args, Other> {
 
     match first {
         "-h" => return Err(help(None)),
-        "-v" => return Err(Other::Say(fmt!("melo ", VERSION, "\n"))),
+        "-v" => return Err(Other::Say(fmt!("melo {VERSION}\n"))),
         "-d" => return Err(Other::Names),
         _ if first.starts("-") =>
-            return Err(wrong(None, fmt!("a command stands before `", first, "`"))),
+            return Err(wrong(None, fmt!("a command stands before `{first}`"))),
         _ => {},
     }
 
@@ -478,7 +478,7 @@ pub fn read(all: &[Str]) -> Result<Args, Other> {
         if x.starts("-") && x.len() > 1 {
             i += args.flags(x, all.get(i))? as usize;
         } else if args.file != "" || more == "" {
-            return Err(wrong(Some(c), fmt!("`", *x, "` is one too many")));
+            return Err(wrong(Some(c), fmt!("`{x}` is one too many")));
         } else {
             args.file = x.clone();
         }

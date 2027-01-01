@@ -750,7 +750,7 @@ fn member(p: &mut Parser, n: Node) -> Result<Node, Bad> {
 
     // A part of a tuple.
     if p.now == Token::Int {
-        let s = p.names.put(&fmt!(p.value()));
+        let s = p.names.put(&fmt!("{}", p.value()));
 
         p.next();
         return Ok(p.add(Form::Field, 0, pos, [n, s]));
@@ -884,7 +884,7 @@ fn targets(p: &mut Parser, n: Node, is_set: bool) -> Node {
     }
 
     if !is_apart(p, n) {
-        let name = p.names.put(&fmt!("value ", n));
+        let name = p.names.put(&fmt!("value {n}"));
 
         if is_set {
             let from = p.add(Form::Name, 0, pos, [name]);

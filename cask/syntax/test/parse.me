@@ -25,8 +25,8 @@ fn read(text: &str) -> Str {
     let count = trees.count(items);
 
     match errors.all.first() {
-        Some(x) => fmt!(x.pos, ": ", x.text),
-        None => fmt!(count),
+        Some(x) => fmt!("{x.pos}: {x.text}"),
+        None => fmt!("{count}"),
     }
 }
 

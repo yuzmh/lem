@@ -64,7 +64,7 @@ fn make() -> &u32 {
 } // error: `x` cannot end here, because it is borrowed
 
 fn main() {
-    println!(*make());
+    println!("{}", *make());
 }
 ```
 
@@ -134,7 +134,7 @@ fn main() {
         all.push(&x);
     } // error: `x` cannot end here, because it is borrowed
 
-    println!(all.len());
+    println!("{}", all.len());
 }
 ```
 

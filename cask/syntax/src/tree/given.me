@@ -130,9 +130,8 @@ impl Given {
 
                 return match cpu.has(name) {
                     Some(x) => Ok(x),
-                    None => Err(errors.fail(trees.pos(n), fmt!(
-                        "a processor of the kind ", cpu.target.arch, " has no feature `", name,
-                        "`; `-i list` shows them"))),
+                    None => Err(errors.fail(trees.pos(n), fmt!("a processor of the kind \
+                        {cpu.target.arch} has no feature `{name}`; `-i list` shows them"))),
                 };
             }
         }

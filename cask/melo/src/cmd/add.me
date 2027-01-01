@@ -18,7 +18,7 @@ pub fn is_address(place: &str) -> bool {
 fn whole(path: &str) -> Result<Str, Str> {
     match path::full(path) {
         Ok(x) if file::exists(path) => Ok(x),
-        _ => Err(fmt!("melo: there is no folder ", path, "\n")),
+        _ => Err(fmt!("melo: there is no folder {path}\n")),
     }
 }
 
@@ -76,7 +76,7 @@ fn with_line(text: &str, line: &str) -> Str {
     };
     let gap = if first == "" || first.ends("\n") { "" } else { "\n" };
 
-    fmt!(first, gap, if end.none() { "\n[dep]\n" } else { "" }, line, "\n", rest)
+    fmt!("{first}{gap}{}{line}\n{rest}", if end.none() { "\n[dep]\n" } else { "" })
 }
 
 // Adds what the command line names to the cask number `i`.
@@ -112,16 +112,16 @@ pub fn add(args: &Args, i: usize, casks: &mut Casks) -> Result<(), Str> {
     }
 
     if !is_name(&d.name) {
-        return Err(fmt!("melo: `", if d.name == "" { &args.file } else { &d.name },
-            "` cannot be the name of a cask; `-n` gives another one\n"));
+        return Err(fmt!("melo: `{}` cannot be the name of a cask; `-n` gives another one\n",
+            if d.name == "" { &args.file } else { &d.name }));
     }
 
     if casks.all[i].depends.iter().any(|x| x.name == d.name) {
-        return Err(fmt!("melo: ", path, " has a `", d.name, "` already\n"));
+        return Err(fmt!("melo: {path} has a `{d.name}` already\n"));
     }
 
     if d.from.bytes().iter().any(|c| *c == ' ' || *c == '\t' || *c == '#') {
-        return Err(fmt!("melo: ", path, " cannot have the path `", d.from, "`\n"));
+        return Err(fmt!("melo: {path} cannot have the path `{d.from}`\n"));
     }
 
     // It has to be there before anything is written.
@@ -133,15 +133,15 @@ pub fn add(args: &Args, i: usize, casks: &mut Casks) -> Result<(), Str> {
         return Err(Str::from("melo: a cask cannot need itself\n"));
     }
 
-    let want = d.want.map(|x| fmt!(" ", x)).or_default();
-    let line = fmt!(d.name, " = ", d.from, want);
+    let want = d.want.map(|x| fmt!(" {x}")).or_default();
+    let line = fmt!("{d.name} = {d.from}{want}");
     let text = with_line(&file::text(&path).or_default(), &line);
 
     write(&path, &text)?;
     git::close_lock(casks, false)?;
 
     if !args.is_quiet {
-        println!(path, ": ", line);
+        println!("{path}: {line}");
     }
 
     Ok(())
@@ -154,7 +154,7 @@ fn write(path: &str, text: &str) -> Result<(), Str> {
 // Writes `text` to a file that was not there.
 fn write_new(path: &str, text: &str) -> Result<(), Str> {
     if file::exists(path) {
-        return Err(fmt!("melo: ", path, " already exists\n"));
+        return Err(fmt!("melo: {path} already exists\n"));
     }
 
     write(path, text)
@@ -166,7 +166,7 @@ fn make_folder(path: &str) -> Result<(), Str> {
 
 // Keeps what `melo` writes to `folder` out of Git, unless there is a .gitignore.
 fn ignore(folder: &str) -> Result<(), Str> {
-    let path = fmt!(folder, "/.gitignore");
+    let path = fmt!("{folder}/.gitignore");
 
     if file::exists(&path) { Ok(()) } else { write(&path, "/out/\n") }
 }
@@ -179,30 +179,30 @@ const WORKS: &str = embed!("../../new/works.me");
 // Makes the files of a new cask.
 fn new_cask(folder: &str, name: &str, is_library: bool, is_member: bool) -> Result<(), Str> {
     if !is_name(name) {
-        return Err(fmt!("melo: the name of a cask has small letters, digits and _, and `", name,
-            "` does not\n"));
+        return Err(fmt!("melo: the name of a cask has small letters, digits and _, and `{name}` \
+            does not\n"));
     }
 
-    make_folder(&fmt!(folder, "/src"))?;
-    write_new(&fmt!(folder, "/cask.melo"), &fmt!("name = ", name, "\nversion = 0.1.0\n"))?;
+    make_folder(&fmt!("{folder}/src"))?;
+    write_new(&fmt!("{folder}/cask.melo"), &fmt!("name = {name}\nversion = 0.1.0\n"))?;
 
     let (bench, test) = if is_library {
-        write_new(&fmt!(folder, "/src/lib.me"), LIB)?;
+        write_new(&fmt!("{folder}/src/lib.me"), LIB)?;
         (
-            fmt!("// Measured with `melo bench`.\n\nuse core::mem::keep;\nuse ", name,
-                "::twice;\n\n#[bench]\nfn doubles() {\n    keep(twice(keep(21)));\n}\n"),
-            fmt!("// Tests that only see what is public.\n\nuse ", name,
-                "::twice;\n\n#[test]\nfn doubles() {\n    same!(twice(4), 8);\n}\n"),
+            fmt!("// Measured with `melo bench`.\n\nuse core::mem::keep;\nuse \
+                {name}::twice;\n\n#[bench]\nfn doubles() {{\n    keep(twice(keep(21)));\n}}\n"),
+            fmt!("// Tests that only see what is public.\n\nuse {name}::twice;\n\n#[test]\nfn \
+                doubles() {{\n    same!(twice(4), 8);\n}}\n"),
         )
     } else {
-        write_new(&fmt!(folder, "/src/main.me"), MAIN)?;
+        write_new(&fmt!("{folder}/src/main.me"), MAIN)?;
         (Str::from(SUMS), Str::from(WORKS))
     };
 
-    make_folder(&fmt!(folder, "/bench"))?;
-    write_new(&fmt!(folder, "/bench/all.me"), &bench)?;
-    make_folder(&fmt!(folder, "/test"))?;
-    write_new(&fmt!(folder, "/test/all.me"), &test)?;
+    make_folder(&fmt!("{folder}/bench"))?;
+    write_new(&fmt!("{folder}/bench/all.me"), &bench)?;
+    make_folder(&fmt!("{folder}/test"))?;
+    write_new(&fmt!("{folder}/test/all.me"), &test)?;
 
     // A workspace has the folders that this leaves out.
     if is_member { Ok(()) } else { ignore(folder) }
@@ -214,7 +214,7 @@ pub fn new(args: &Args, casks: &mut Casks) -> Result<(), Str> {
 
     if args.is_work {
         make_folder(folder)?;
-        write_new(&fmt!(folder, "/cask.melo"),
+        write_new(&fmt!("{folder}/cask.melo"),
             "# The casks that share this folder.\ncasks = *\nversion = 0.1.0\n")?;
         return ignore(folder);
     }

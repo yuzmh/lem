@@ -248,14 +248,14 @@ fn try_check(v: &mut Prover, m: &Mir, s: &Stmt, w: &World) -> Result<bool, Bad> 
     }
 
     if v.is_strict {
-        return Err(v.own.errors.fail(s.pos, fmt!("nothing proves that ", missing(s.why),
-            " never happens here, which `#[no_panic]` needs")));
+        return Err(v.own.errors.fail(s.pos, fmt!("nothing proves that {} never happens here, \
+            which `#[no_panic]` needs", missing(s.why))));
     }
 
     v.own.proofs.left += 1;
 
     if v.is_told && s.pos != 0 && v.own.proofs.told.add((s.pos as u64) << 8 | s.why as u64) {
-        let text = fmt!(reason(m, s, w), ", unless this is checked at run time");
+        let text = fmt!("{}, unless this is checked at run time", reason(m, s, w));
 
         v.own.errors.note(s.pos, text);
     }

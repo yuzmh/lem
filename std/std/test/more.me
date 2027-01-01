@@ -113,7 +113,7 @@ fn lengths_of_time() {
         (0u64, "0ns"), (999, "999ns"), (1500, "1.5us"), (3000000, "3ms"), (1250000000, "1.25s"),
         (61 * time::SEC, "1m01s"), (3600 * time::SEC + 5 * 60 * time::SEC, "1h05m"),
     ] {
-        same!(&*fmt!(Span(*nanos)), *want);
+        same!(&*fmt!("{}", Span(*nanos)), *want);
     }
 
     let mut t = Timer::new();
@@ -126,10 +126,11 @@ fn lengths_of_time() {
 fn days() {
     let date = "2026-12-31T21:04:05Z".parse::<Date>().get();
 
-    same!(fmt!(date.add_days(1).get()), "2027-01-01T21:04:05Z");
+    same!(fmt!("{}", date.add_days(1).get()), "2027-01-01T21:04:05Z");
     same!(date.add_days(-365).get().year, 2025);
     same!(date.day_of_year(), 365);
-    same!(date.format("%a %d/%m/%Y %H:%M:%S %j 100%% %q %"), "Thu 31/12/2026 21:04:05 365 100% %q %");
+    same!(date.format("%a %d/%m/%Y %H:%M:%S %j 100%% %q %"), "Thu 31/12/2026 21:04:05 365 100% %q \
+        %");
     assert!(date.add_days(-30000).none());
 }
 

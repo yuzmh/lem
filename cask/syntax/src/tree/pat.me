@@ -108,7 +108,7 @@ pub fn kind(p: &mut Parser) -> Result<Node, Bad> {
 
             // `x: impl Trait` is `x: T` with a `T: Trait` that nobody can name.
             if p.is_some {
-                let s = p.names.put(&fmt!("impl ", p.some.len()));
+                let s = p.names.put(&fmt!("impl {}", p.some.len()));
                 let g = p.add(Form::Generic, 0, pos, [s, bounds]);
 
                 p.some.push(g);
@@ -172,7 +172,7 @@ pub fn inits(p: &mut Parser, is_pattern: bool) -> Result<(List, bool), Bad> {
 
         // A tuple has numbers.
         let s = if p.now == Token::Int && p.then() == Token::Colon {
-            let s = p.names.put(&fmt!(p.value()));
+            let s = p.names.put(&fmt!("{}", p.value()));
 
             p.next();
             s

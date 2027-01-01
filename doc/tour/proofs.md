@@ -126,7 +126,7 @@ program can do something else with one function marked `#[panic]`. It gets the w
 ```rust
 #[panic]
 fn stop(why: &str) {
-    eprint!("sorry: ", why);
+    eprint!("sorry: {why}");
 }
 
 fn main() {}

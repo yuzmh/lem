@@ -57,9 +57,9 @@ fn main() {
         *count.or_put(*x, 0) += 1;
     }
 
-    println!(count.get(&3u32));
+    println!("{}", count.get(&3u32));
     count.keep(|_, n| *n > 1);
-    println!(count.len());
+    println!("{}", count.len());
 }
 ```
 
@@ -86,7 +86,7 @@ fn main() {
         *count.or_put(word, 0) += 1;
     }
 
-    println!(count);
+    println!("{count}");
 }
 ```
 
@@ -148,10 +148,10 @@ fn main() {
         scores.put(*x, *x * 2);
     }
 
-    println!(scores);
+    println!("{scores}");
 
     for (key, _) in scores.since(&15u32) {
-        println!(key);
+        println!("{key}");
     }
 }
 ```

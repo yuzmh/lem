@@ -31,6 +31,7 @@ typedef struct debug debug_t;
 
 /* The functions that the compiler makes, as `mangled` names them.  */
 #define PANIC "_M_x5panic"
+#define SAID "_M_x4said"
 #define INDEX "_M_x5index"
 #define HALT "_M_x4halt"
 #define STOPS "_M_x5stops"

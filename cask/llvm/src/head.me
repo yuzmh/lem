@@ -24,10 +24,10 @@ fn lower(name: &str) -> Str {
 }
 
 fn list(to: &mut Str, what: &str, prefix: &str, names: &[&str]) {
-    *to += &fmt!("\n#define ", what, "(x)");
+    *to += &fmt!("\n#define {what}(x)");
 
     for (i, name) in names.iter().index() {
-        *to += &fmt!(" \\\n    x (", prefix, "_", lower(*name), ", ", i, ")");
+        *to += &fmt!(" \\\n    x ({prefix}_{}, {i})", lower(*name));
     }
 
     *to += "\n";
@@ -70,11 +70,11 @@ pub fn header() -> Str {
         ("any", word::ANY),
         ("memory", word::MEMORY),
     ] {
-        to += &fmt!(" \\\n    x (name_", *name, ", ", *number, ")");
+        to += &fmt!(" \\\n    x (name_{name}, {number})");
     }
 
-    to += &fmt!("\n\n#define roleids(x) \\\n    x (r_panic, ", role::PANIC, ") \\\n    x (r_args, ",
-        role::ARGS, ")\n");
+    to += &fmt!("\n\n#define roleids(x) \\\n    x (r_panic, {}) \\\n    x (r_args, {})\n",
+        role::PANIC, role::ARGS);
     to += "/* clang-format on */\n\n#endif /* MELO_IDS_H */\n";
     to
 }

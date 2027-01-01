@@ -44,7 +44,7 @@ An index that is too large never reads other memory. If the compiler knows it, i
 fn main() {
     let a = [1, 2, 3];
 
-    println!(a[5]); // error: this index is out of bounds
+    println!("{}", a[5]); // error: this index is out of bounds
 }
 ```
 

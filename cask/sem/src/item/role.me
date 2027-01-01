@@ -126,7 +126,7 @@ fn check_count(d: u32, count: usize, pos: u32, w: &mut World) -> Result<(), Bad>
         return Ok(());
     }
 
-    fail(pos, fmt!("this trait has to have ", if count > 0 {
+    fail(pos, fmt!("this trait has to have {}", if count > 0 {
         "one function without a body, which is the first"
     } else {
         "no functions"
@@ -148,8 +148,7 @@ pub fn add(d: u32, w: &mut World) -> Result<(), Bad> {
             x.attr == name && (x.text == 0 || x.text == text) && x.what != ""
         }) else {
             if name == word::OP {
-                return fail(pos, fmt!(
-                    "there is no operator `", w.text(text), "` for a trait"), w);
+                return fail(pos, fmt!("there is no operator `{}` for a trait", w.text(text)), w);
             }
 
             continue;
@@ -157,7 +156,7 @@ pub fn add(d: u32, w: &mut World) -> Result<(), Bad> {
         let r = k.role;
 
         if w.d(d).form != k.form {
-            return fail(pos, fmt!("`", w.text(name), "` has no meaning here"), w);
+            return fail(pos, fmt!("`{}` has no meaning here", w.text(name)), w);
         }
 
         if r == ARGS && !attr::has(d, word::NAME, w) {
@@ -178,8 +177,7 @@ pub fn add(d: u32, w: &mut World) -> Result<(), Bad> {
         }
 
         if w.roles[r] != 0 {
-            return fail(pos, fmt!(
-                "`", path(w.roles[r], w), "` is for ", k.what, " already"), w);
+            return fail(pos, fmt!("`{}` is for {k.what} already", path(w.roles[r], w)), w);
         }
 
         w.roles[r] = d;
@@ -202,10 +200,9 @@ pub fn current(d: u32, w: &mut World) -> Result<u32, Bad> {
         let t = make::static_type(own, w)?;
 
         if !impls::implements(t, trait_, 0, false, w)? {
-            return fail(w.trees.pos(w.d(own).node), fmt!(
-                "`", types::text(t, w), "` has no impl of `", path(trait_, w),
-                "`, so it gives no memory; the program needs a static with `#[global]` that has \
-                one"), w);
+            return fail(w.trees.pos(w.d(own).node), fmt!("`{}` has no impl of `{}`, so it gives no \
+                memory; the program needs a static with `#[global]` that has \
+                one", types::text(t, w), path(trait_, w)), w);
         }
     }
 
@@ -222,10 +219,10 @@ pub fn need(r: usize, pos: u32, w: &mut World) -> Result<u32, Bad> {
     let Some(k) = KNOWN.iter().find(|x| x.role == r) else {
         return wrong(pos, "nothing is there for this", w);
     };
-    let text = if k.text != 0 { fmt!("(", w.text(k.text), ")") } else { Str::new() };
+    let text = if k.text != 0 { fmt!("({})", w.text(k.text)) } else { Str::new() };
 
-    fail(pos, fmt!(
-        "nothing is there for ", k.what, "; `core` has it with `#[", w.text(k.attr), text, "]`"), w)
+    fail(pos, fmt!("nothing is there for {k.what}; `core` has it with `#[{}{text}]`",
+        w.text(k.attr)), w)
 }
 
 // The name of the function in the trait for `r`, or 0.

@@ -185,10 +185,10 @@ fn find_module(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
         0
     };
     let inner = if made != 0 { Str::from(w.text(made)) } else {
-        fmt!(w.text(folder), "/", w.text(name))
+        fmt!("{}/{}", w.text(folder), w.text(name))
     };
-    let beside = fmt!(inner, ".me");
-    let within = fmt!(inner, "/mod.me");
+    let beside = fmt!("{inner}.me");
+    let within = fmt!("{inner}/mod.me");
     let is_file = is_there(&beside, Kind::File);
     let is_folder = is_there(&inner, Kind::Folder);
     let has_within = is_folder && is_there(&within, Kind::File);
@@ -204,8 +204,7 @@ fn find_module(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
     }
 
     if has_within && is_file {
-        return fail(0, fmt!(
-            within, " and ", beside, " are both the module `", w.text(name), "`"), w);
+        return fail(0, fmt!("{within} and {beside} are both the module `{}`", w.text(name)), w);
     }
 
     if !is_file && !is_folder {
@@ -278,7 +277,7 @@ pub fn add_root(name: u32, folder: &str, rules: Rules, late: &[u32], w: &mut Wor
 
     w.waiting.walking = 1;
 
-    let path = fmt!(folder, "/lib.me");
+    let path = fmt!("{folder}/lib.me");
     let is_there = read_module(d, &path, w);
 
     if is_there {
@@ -291,7 +290,7 @@ pub fn add_root(name: u32, folder: &str, rules: Rules, late: &[u32], w: &mut Wor
     w.making = from;
 
     if !is_there {
-        return fail(0, fmt!("cannot read ", path), w);
+        return fail(0, fmt!("cannot read {path}"), w);
     }
 
     Ok(d)
@@ -335,7 +334,7 @@ pub fn load(path: &str, name: u32, rules: Rules, is_all: bool, w: &mut World) ->
     w.waiting.walking -= 1;
 
     if !is_there {
-        return fail(0, fmt!("cannot read ", path), w);
+        return fail(0, fmt!("cannot read {path}"), w);
     }
 
     settle(w);
@@ -459,7 +458,7 @@ pub fn ambient(name: u32, home: u32, w: &mut World) -> Result<u32, Bad> {
 
 // The name of the macro `name`: a trait can have the same one.
 fn macro_name(name: u32, w: &mut World) -> u32 {
-    w.name(&fmt!(w.text(name), "!"))
+    w.name(&fmt!("{}!", w.text(name)))
 }
 
 // What `name` means at the beginning of a path in `home`: a cask, or something in the first module
@@ -618,7 +617,7 @@ fn check_seen(d: u32, from: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
         return Ok(());
     }
 
-    fail(pos, fmt!("`", path(d, w), "` is private"), w)
+    fail(pos, fmt!("`{}` is private", path(d, w)), w)
 }
 
 // The macro that the path `n` names in the module `from`, or 0.
@@ -675,11 +674,11 @@ pub fn block_of(n: Node, home: u32, name: u32, rules: Rules, from: u32, w: &mut 
 
     // No program can write this name, and each block has its own.
     let mut count = 1u32;
-    let mut own = w.name(&fmt!(w.text(name), "{1}"));
+    let mut own = w.name(&fmt!("{}{{1}}", w.text(name)));
 
     while got(&w.items, paired(home, own)) != 0 {
         count += 1;
-        own = w.name(&fmt!(w.text(name), "{", count, "}"));
+        own = w.name(&fmt!("{}{{{count}}}", w.text(name)));
     }
 
     let before = replace(&mut w.making, from);
@@ -733,7 +732,7 @@ fn makes_now(d: u32, name: u32, w: &mut World) -> bool {
 // The declaration for one more name behind `d`, seen from the module `from`.
 pub fn member(d: u32, name: u32, from: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
     if w.d(d).form != Form::Mod {
-        return fail(pos, fmt!("`", path(d, w), "` is not a module"), w);
+        return fail(pos, fmt!("`{}` is not a module", path(d, w)), w);
     }
 
     let mut raw = got(&w.items, paired(d, name));
@@ -755,13 +754,13 @@ pub fn member(d: u32, name: u32, from: u32, pos: u32, w: &mut World) -> Result<u
     }
 
     if to == 0 {
-        let where_ = if w.d(d).name != 0 { fmt!(" in ", path(d, w)) } else { Str::new() };
+        let where_ = if w.d(d).name != 0 { fmt!(" in {}", path(d, w)) } else { Str::new() };
 
-        return fail(pos, fmt!("there is no `", w.text(name), "`", where_), w);
+        return fail(pos, fmt!("there is no `{}`{where_}", w.text(name)), w);
     }
 
     if !w.d(raw).is_pub && !sees(from, d, w) {
-        return fail(pos, fmt!("`", path(to, w), "` is private"), w);
+        return fail(pos, fmt!("`{}` is private", path(to, w)), w);
     }
 
     Ok(to)
@@ -797,7 +796,7 @@ pub fn tell_macro(d: u32, w: &mut World) {
 
     while from != 0 {
         let x = w.expansions[from];
-        let text = fmt!("in what the macro `", w.text(w.d(x.macro_).name), "` made here");
+        let text = fmt!("in what the macro `{}` made here", w.text(w.d(x.macro_).name));
 
         w.errors.note(x.pos, text);
         from = x.outer as usize;
@@ -846,11 +845,11 @@ fn expand(i: usize, w: &mut World) -> Result<(), Bad> {
         let name = if w.form(path) == Form::Name { w.text(w.trees.a(path)) } else { "" };
 
         return fail(pos, if c.is_derive {
-            fmt!("there is no macro `", name, "` to derive this")
+            fmt!("there is no macro `{name}` to derive this")
         } else if is_attr {
-            fmt!("there is no attribute `", name, "`")
+            fmt!("there is no attribute `{name}`")
         } else {
-            fmt!("there is no macro `", name, "`")
+            fmt!("there is no macro `{name}`")
         }, w);
     }
 
@@ -1041,17 +1040,17 @@ fn add_named(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
     let key = paired(home, name);
 
     if got(&w.items, key) != 0 {
-        return fail(pos, fmt!("there already is a `", w.text(name), "` here"), w);
+        return fail(pos, fmt!("there already is a `{}` here", w.text(name)), w);
     }
 
     if types::native(name, w) != 0 {
-        return fail(pos, fmt!("`", w.text(name), "` is a native type"), w);
+        return fail(pos, fmt!("`{}` is a native type", w.text(name)), w);
     }
 
     if home != w.native_mod && w.text(name).starts("__")
         && got(&w.items, paired(w.native_mod, name)) != 0
     {
-        return fail(pos, fmt!("`", w.text(name), "` is a function of the compiler"), w);
+        return fail(pos, fmt!("`{}` is a function of the compiler", w.text(name)), w);
     }
 
     if form == Form::Fn && w.trees.op(n) != 0 {
@@ -1075,7 +1074,7 @@ fn add_named(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
         let folder = w.d(home).target;
 
         if folder != 0 {
-            let inner = w.name(&fmt!(w.text(folder), "/", w.text(name)));
+            let inner = w.name(&fmt!("{}/{}", w.text(folder), w.text(name)));
 
             w.decls[d as usize].target = inner;
         }
@@ -1104,7 +1103,7 @@ fn add_members(home: u32, d: u32, n: Node, w: &mut World) -> Result<(), Bad> {
         let name = w.trees.a(m);
 
         if got(&w.members, paired(d, name)) != 0 {
-            return fail(w.trees.pos(m), fmt!("there already is a `", w.text(name), "`"), w);
+            return fail(w.trees.pos(m), fmt!("there already is a `{}`", w.text(name)), w);
         }
 
         w.members.put(paired(d, name), i as u32 + 1);

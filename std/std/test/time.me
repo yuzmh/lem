@@ -1,7 +1,7 @@
 use std::time::{self, Date, Weekday, MS, SEC};
 
 fn text(date: &Date) -> alloc::Str {
-    alloc::fmt!(date)
+    alloc::fmt!("{date}")
 }
 
 #[test]

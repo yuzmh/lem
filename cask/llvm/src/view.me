@@ -142,7 +142,7 @@ fn part_name(w: &World, t: u32, v: u32, i: u32, to: usize, put: Put) {
         if i > 0 && l > 0 {
             tell(w.text(l), to, put);
         } else {
-            tell(&if i > 0 { fmt!("part", i) } else { Str::from("state") }, to, put);
+            tell(&if i > 0 { fmt!("part{i}") } else { Str::from("state") }, to, put);
         }
 
         return;
@@ -153,7 +153,7 @@ fn part_name(w: &World, t: u32, v: u32, i: u32, to: usize, put: Put) {
         let is_number = x.kind == Kind::Struct && name.starts("0") || name.bytes()[0].digit();
 
         // As debuggers know tuples.
-        tell(&if is_number && x.kind == Kind::Struct { fmt!("__", name) } else { name }, to, put);
+        tell(&if is_number && x.kind == Kind::Struct { fmt!("__{name}") } else { name }, to, put);
         return;
     }
 
@@ -167,7 +167,7 @@ fn part_name(w: &World, t: u32, v: u32, i: u32, to: usize, put: Put) {
 
     let name = w.trees.a(w.item(w.trees.b(w.item(all, v as usize)), at));
 
-    tell(&if w.text(name).bytes()[0].digit() { fmt!("__", w.text(name)) } else {
+    tell(&if w.text(name).bytes()[0].digit() { fmt!("__{}", w.text(name)) } else {
         Str::from(w.text(name))
     }, to, put);
 }
@@ -235,7 +235,7 @@ fn cpu_of(x: &Target, all: &Machine, texts: &mut Vec<Str>) -> Cpu {
             return 0usize;
         }
 
-        texts.push(fmt!(x, "\0"));
+        texts.push(fmt!("{x}\0"));
         texts[texts.len() - 1].bytes() as *const u8 as usize
     };
     let named = [&*x.name, &*x.triple, x.arch, x.part, x.cpu, x.features, &*x.calls];
@@ -394,7 +394,7 @@ impl Back {
     // Writes an archive of `files` to `path`.
     pub fn pack(&self, path: &str, files: &[Str]) -> bool {
         let (texts, places) = words(files);
-        let path = fmt!(path, "\0");
+        let path = fmt!("{path}\0");
         let is_good =
             (self.pack)(path.bytes() as *const u8, &places[..] as *const usize, places.len());
 
@@ -426,7 +426,7 @@ impl Back {
 
 // Texts for C, which end with a zero, and where they are.
 fn words(all: &[Str]) -> (Vec<Str>, Vec<usize>) {
-    let texts = Vec::from(all.iter().map(|x| fmt!(*x, "\0")));
+    let texts = Vec::from(all.iter().map(|x| fmt!("{x}\0")));
     let places = Vec::from(texts.iter().map(|x| x.bytes() as *const u8 as usize));
 
     (texts, places)

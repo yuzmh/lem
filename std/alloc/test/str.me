@@ -7,7 +7,7 @@ fn grows() {
     s += "h";
     s.push(0xe9);
     s.push('!');
-    writeln!(&mut s, 1 + 1);
+    writeln!(&mut s, "{}", 1 + 1);
 
     assert!(*s == *"h\u{e9}!2\n" && s.len() == 6);
     s.trunc(1);
@@ -37,7 +37,7 @@ fn compared_and_copied() {
 
 #[test]
 fn formatted() {
-    let s = fmt!("n = ", 5, ", ", true);
+    let s = fmt!("n = {}, {}", 5, true);
 
     assert!(*s == *"n = 5, true");
     same!(*fmt!(), *"");

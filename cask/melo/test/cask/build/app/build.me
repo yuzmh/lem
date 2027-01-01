@@ -7,12 +7,12 @@ fn main() -> Result<(), std::Error> {
     let to = env::var("MELO_OUT").get();
     let words = file::text("data/words")?;
     let said = Cmd::new("echo").arg("hello").output()?;
-    let code = fmt!("pub const COUNT: usize = ", words.lines().count(),
-        ";\npub const SAID: usize = ", said.bytes.len(), ";\n");
+    let code = fmt!("pub const COUNT: usize = {};\npub const SAID: usize = {};\n",
+        words.lines().count(), said.bytes.len());
 
     file::write(&path::join(&to, "words.me"), code.bytes())?;
     println!("watch = data");
     println!("define = color=yellow");
-    println!("the words are ready for ", env::var("MELO_PROFILE").get());
+    println!("the words are ready for {}", env::var("MELO_PROFILE").get());
     Ok(())
 }

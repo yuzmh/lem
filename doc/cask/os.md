@@ -136,7 +136,7 @@ fn main() -> Result<(), os::Error> {
     let libc = Dll::open(FILE)?;
     let abs = unsafe { libc.get::<fn(i32) -> i32>("abs") }?;
 
-    println!(abs(-3));
+    println!("{}", abs(-3));
     Ok(())
 }
 ```

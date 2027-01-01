@@ -15,8 +15,8 @@ fn help() {
     w.has(&["melo "]);
 
     for command in &["new", "build", "run", "check", "test", "bench", "prune", "clean", "update"] {
-        w.melo(".", 0, &fmt!(*command, " -h"));
-        w.has(&[&fmt!("Usage: melo ", *command)]);
+        w.melo(".", 0, &fmt!("{command} -h"));
+        w.has(&[&fmt!("Usage: melo {command}")]);
     }
 
     w.melo(".", 0, "b -h");

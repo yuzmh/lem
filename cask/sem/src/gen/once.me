@@ -106,7 +106,7 @@ impl Once {
 
                     if to.decl == 0 {
                         return fail(w.trees.pos(n),
-                            fmt!("there is no type `", w.text(a), "`"), w);
+                            fmt!("there is no type `{}`", w.text(a)), w);
                     }
                 }
             },
@@ -211,9 +211,9 @@ impl Once {
             }
 
             return if native(name, w) != 0 {
-                fail(pos, fmt!("`", w.text(name), "` is a type"), w)
+                fail(pos, fmt!("`{}` is a type", w.text(name)), w)
             } else {
-                fail(pos, fmt!("there is no `", w.text(name), "` here"), w)
+                fail(pos, fmt!("there is no `{}` here", w.text(name)), w)
             };
         }
 
@@ -225,7 +225,7 @@ impl Once {
 
                 if !self.is_given(first, self.d, w) && native(first, w) == 0 {
                     return fail(w.trees.pos(own),
-                        fmt!("there is no type `", w.text(first), "`"), w);
+                        fmt!("there is no type `{}`", w.text(first)), w);
                 }
             }
 
@@ -253,8 +253,8 @@ impl Once {
 
         // The bodies of what is native are in the compiler.
         if w.trees.op(f) == 0 && has_body != w.d(d).is_extern && has != count {
-            return fail(pos, fmt!("`", w.text(w.d(d).name), "` has ", has, " parameters, and not ",
-                count), w);
+            return fail(pos, fmt!("`{}` has {has} parameters, and not \
+                {count}", w.text(w.d(d).name)), w);
         }
 
         Ok(())
@@ -272,7 +272,7 @@ impl Once {
 
         if to.decl == 0 && to.rest == 0 {
             return fail(w.trees.pos(n),
-                fmt!("there is no type `", w.text(w.trees.a(own)), "`"), w);
+                fmt!("there is no type `{}`", w.text(w.trees.a(own))), w);
         }
 
         if to.decl == 0 || to.rest != 0 || w.d(to.decl).form != Form::Struct {
@@ -359,7 +359,7 @@ impl Once {
 
         if d == 0 {
             return fail(w.trees.pos(n),
-                fmt!("there is no macro `", w.text(w.trees.a(name)), "`"), w);
+                fmt!("there is no macro `{}`", w.text(w.trees.a(name))), w);
         }
 
         // Those of core take values. What others take is their matter.
@@ -648,7 +648,7 @@ fn has_field(d: u32, name: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
         return Ok(());
     }
 
-    fail(pos, fmt!("`", path(d, w), "` has no field `", w.text(name), "`"), w)
+    fail(pos, fmt!("`{}` has no field `{}`", path(d, w), w.text(name)), w)
 }
 
 // Fails unless something has a function `name` for its values.
@@ -679,7 +679,7 @@ fn has_method(name: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
 
     // What native types and trees can do stands together in `word`.
     if !w.c.methods.has(&name) && (name < word::LEN || name > word::ISTEXT) {
-        return fail(pos, fmt!("no type has a function `", w.text(name), "`"), w);
+        return fail(pos, fmt!("no type has a function `{}`", w.text(name)), w);
     }
 
     Ok(())
@@ -693,8 +693,8 @@ fn variant(d: u32, name: u32, count: Option<usize>, pos: u32, w: &mut World) -> 
     let has = w.count(w.trees.b(w.item(w.trees.c(w.d(d).node), i)));
 
     if has != count {
-        return fail(pos, fmt!("`", w.text(name), "` has ", has,
-            if has == 1 { " value, and not " } else { " values, and not " }, count), w);
+        return fail(pos, fmt!("`{}` has {has}{}{count}", w.text(name),
+            if has == 1 { " value, and not " } else { " values, and not " }), w);
     }
 
     Ok(())

@@ -61,7 +61,7 @@ pub fn sources(folder: &str, to: &mut Vec<Str>) {
             continue;
         }
 
-        let path = if folder == "." { name.clone() } else { fmt!(folder, "/", *name) };
+        let path = if folder == "." { name.clone() } else { fmt!("{folder}/{name}") };
 
         if name.ends(".me") {
             to.push(path);
@@ -85,7 +85,7 @@ pub fn all(paths: &[Str], jobs: usize, is_look: bool, is_quiet: bool) -> Result<
         let path = &paths[i];
         let found = match one(path, is_look) {
             Ok(x) => x,
-            Err(e) => return Err(fmt!("melo: ", *path, ": ", e, "\n")),
+            Err(e) => return Err(fmt!("melo: {path}: {e}\n")),
         };
         let mut is_good = is_good.lock();
 
@@ -93,13 +93,13 @@ pub fn all(paths: &[Str], jobs: usize, is_look: bool, is_quiet: bool) -> Result<
             Good => {},
             Other => {
                 if !is_quiet {
-                    println!(*path);
+                    println!("{path}");
                 }
 
                 *is_good &= !is_look;
             },
             Wrong(text) => {
-                eprint!(text);
+                eprint!("{text}");
                 *is_good = false;
             },
         }

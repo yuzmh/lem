@@ -133,13 +133,13 @@ fn leaves(n: Node, w: &World) -> bool {
 // Makes a new closure for the tree `n`, or for the function `i`.
 fn new_fun(n: Node, i: u32, w: &mut World) -> usize {
     let name = if i != 0 {
-        fmt!("{", w.c.insts[i as usize].name, "}")
+        fmt!("{{{}}}", w.c.insts[i as usize].name)
     } else {
         w.c.learn.nfuns += 1;
 
         let outer = &w.c.insts[w.g.inst as usize].name;
 
-        fmt!(if outer.empty() { "constant" } else { outer }, "{", w.c.learn.nfuns - 1, "}")
+        fmt!("{}{{{}}}", if outer.empty() { "constant" } else { outer }, w.c.learn.nfuns - 1)
     };
     let is_leaving = n != 0 && w.g.fun == 0 && leaves(n, w);
 
@@ -225,7 +225,7 @@ pub fn guarded(i: u32, w: &mut World) -> u32 {
     }
 
     let new = Inst {
-        name: fmt!("checked ", f.name),
+        name: fmt!("checked {f.name}"),
         params: f.params,
         result: f.result,
         env: f.env,
@@ -326,7 +326,7 @@ pub fn outer_name(n: Node, w: &mut World) -> Result<u32, Bad> {
     }
 
     if l.t == 0 {
-        return fail(w.trees.pos(n), fmt!("`", w.text(l.name), "` has no value here"), w);
+        return fail(w.trees.pos(n), fmt!("`{}` has no value here", w.text(l.name)), w);
     }
 
     let to = w.g.m.local(l.t, l.name, l.pos);
@@ -709,7 +709,7 @@ pub fn closure(n: Node, want: List, w: &mut World) -> Result<Val, Bad> {
 
     if want != 0 && w.count(want) != count + 1 {
         return fail(
-            pos, fmt!(w.count(want) - 1, " parameters are wanted here, and not ", count), w);
+            pos, fmt!("{} parameters are wanted here, and not {count}", w.count(want) - 1), w);
     }
 
     for k in 0..count {
@@ -855,12 +855,12 @@ pub fn call_value(p: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Ba
     let mut v = Vec::<Val>::with(n + 1);
 
     if sign == 0 {
-        return fail(pos, fmt!("a `", text(t, w), "` cannot be called"), w);
+        return fail(pos, fmt!("a `{}` cannot be called", text(t, w)), w);
     }
 
     if w.count(sign) != n + 1 {
         return fail(
-            pos, fmt!("this function has ", w.count(sign) - 1, " parameters, and not ", n), w);
+            pos, fmt!("this function has {} parameters, and not {n}", w.count(sign) - 1), w);
     }
 
     let result = w.item(sign, n);

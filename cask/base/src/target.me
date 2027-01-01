@@ -362,14 +362,14 @@ impl Machine {
     // Gives a setting its value. Returns what is wrong with that.
     pub fn set(&mut self, key: &str, value: &str) -> Option<Str> {
         let Some(i) = SETTINGS.pos(|x| x.0 == key) else {
-            return Some(fmt!("there is no setting `", key, "`"));
+            return Some(fmt!("there is no setting `{key}`"));
         };
         let choices = SETTINGS[i].1;
 
         if value == "" || choices != "" && !word(choices, value) {
             let all = if choices == "" { "any text" } else { choices };
 
-            return Some(fmt!("`", key, "` is one of: ", all));
+            return Some(fmt!("`{key}` is one of: {all}"));
         }
 
         self.unset(key);
@@ -511,8 +511,8 @@ fn environment(a: &Arch, x: &System, y: &Abi) -> &str {
 pub fn find(name: &str, machine: &Machine) -> Result<Target, Str> {
     match known(name, machine) {
         Some(x) => Ok(x),
-        None => Err(fmt!("there is no target `", name, "`; its name is os/arch or os/arch-abi, ",
-            "such as linux/aarch64-musl, and `-x list` shows them")),
+        None => Err(fmt!("there is no target `{name}`; its name is os/arch or os/arch-abi, such \
+            as linux/aarch64-musl, and `-x list` shows them")),
     }
 }
 
@@ -551,9 +551,9 @@ fn known(name: &str, machine: &Machine) -> Option<Target> {
     let format = if a.6 != 0 { x.5 } else { Format::Wasm };
 
     Some(Target {
-        name: fmt!(x.0, "/", a.0, if abi != "" { "-" } else { "" }, abi),
-        triple: fmt!(llvm, "-", sys, if is_android { "" } else { version },
-            if env != "" { "-" } else { "" }, env, if is_android { version } else { "" }),
+        name: fmt!("{x.0}/{a.0}{}{abi}", if abi != "" { "-" } else { "" }),
+        triple: fmt!("{llvm}-{sys}{}{}{env}{}", if is_android { "" } else { version },
+            if env != "" { "-" } else { "" }, if is_android { version } else { "" }),
         os: x.0,
         arch: a.0,
         abi: y.0,
@@ -596,7 +596,7 @@ pub fn all() -> impl Iter<Str> {
 
             for abi in x.3.split(" ") {
                 if abi_of(x, a, abi).some() {
-                    yield fmt!(x.0, "/", a.0, if abi != "" { "-" } else { "" }, abi);
+                    yield fmt!("{x.0}/{a.0}{}{abi}", if abi != "" { "-" } else { "" });
                 }
             }
         }
@@ -666,5 +666,5 @@ const ABI: &str = "";
 
 // The name of the target that this computer is.
 pub fn host() -> Str {
-    fmt!(OS, "/", ARCH, ABI)
+    fmt!("{OS}/{ARCH}{ABI}")
 }

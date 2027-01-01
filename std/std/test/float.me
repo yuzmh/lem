@@ -59,16 +59,7 @@ fn the_ends_of_the_range() {
 fn a_short_float_keeps_its_own_digits() {
     let mut to = Buf::<64>::new();
 
-    write!(
-        &mut to,
-        0.1f32,
-        " ",
-        16777216.0f32,
-        " ",
-        f32::MAX,
-        " ",
-        1.0e-45f32
-    );
+    write!(&mut to, "{} {} {} {}", 0.1f32, 16777216.0f32, f32::MAX, 1.0e-45f32);
 
     same!(to.text(), "0.1 16777216 3.4028235e+38 1e-45");
 }
@@ -206,10 +197,10 @@ fn compare(seed: u64, most: u64) {
             write!(&mut text, ".");
         }
 
-        write!(&mut text, mix(seed, i + 2) % 10);
+        write!(&mut text, "{}", mix(seed, i + 2) % 10);
     }
 
-    write!(&mut text, "e", (mix(seed, 9999) % 700) as i32 - 350);
+    write!(&mut text, "e{}", (mix(seed, 9999) % 700) as i32 - 350);
 
     same!(__bits::<u64>(text.text().parse::<f64>().get()), read64(text.text()));
     same!(__bits::<u32>(text.text().parse::<f32>().get()), read32(text.text()));
@@ -284,9 +275,9 @@ fn floats_that_are_none() {
 fn fixed_digits() {
     let mut to = Buf::<500>::new();
 
-    write!(&mut to, std::fixed(2.0 / 3.0, 2), " ", std::fixed(-1.5f32, 0), " ", std::fixed(1e21, 1));
+    write!(&mut to, "{:.2} {:.0} {:.1}", 2.0 / 3.0, -1.5f32, 1e21);
     same!(to.text(), "0.67 -2 1000000000000000000000.0");
     to.clear();
-    write!(&mut to, std::fixed(f64::MAX, 60));
+    write!(&mut to, "{:.60}", f64::MAX);
     same!(to.text().len(), 370);
 }

@@ -108,7 +108,7 @@ use std::{io::Stream, net::{self, Listener, Tcp}, time};
 #[test]
 fn gives_up() {
     let server = Listener::new("127.0.0.1:0").expect("a server");
-    let place = alloc::fmt!("127.0.0.1:", server.port().get());
+    let place = alloc::fmt!("127.0.0.1:{}", server.port().get());
     let mut to = Tcp::new(&place).expect("a connection");
     let mut bytes = [0u8; 16];
 
@@ -133,7 +133,7 @@ use std::net::Udp;
 fn answered() {
     let mut a = Udp::new("127.0.0.1:0").expect("a socket");
     let mut b = Udp::new("127.0.0.1:0").expect("a socket");
-    let to = alloc::fmt!("127.0.0.1:", b.port().get());
+    let to = alloc::fmt!("127.0.0.1:{}", b.port().get());
     let mut bytes = [0u8; 512];
 
     a.send("ping".bytes(), &to).expect("sent");

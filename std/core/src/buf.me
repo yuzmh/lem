@@ -1,4 +1,5 @@
 use fmt::Write;
+use form::form;
 
 // A text of up to `N` bytes on the stack. What does not fit is cut off, between two characters.
 pub struct Buf<N: usize> {
@@ -55,4 +56,47 @@ impl Write for Buf<N> {
         unsafe __copy(text.bytes() as *const u8, (&mut self.all as *mut u8).at(self.n), n);
         self.n += n;
     }
+}
+
+// Returns the code that ends the program with a text that has holes, behind its place in the source.
+const fn ended(all: &[Expr]) -> Expr {
+    let place = [text("{}:{}:{}: "), quote { __file() }, quote { __line() }, quote { __column() }];
+
+    quote {
+        {
+            let mut all = Buf::<1024>::new();
+            let to = &mut all;
+
+            ${form(&place, "")};
+            ${form(all, "")};
+            stop(to);
+        }
+    }
+}
+
+// Ends the program with a text that has holes. The compiler does it itself for one without.
+pub macro panic(all: [Expr]) -> Expr {
+    ended(all)
+}
+
+// The same if `is` is not so.
+pub macro assert(is: Expr, all: [Expr]) -> Expr {
+    quote {
+        if !$is {
+            ${ended(all)};
+        }
+    }
+}
+
+// Ends the program with the text in `to`, and the end of a line.
+#[cold]
+pub fn stop(to: &mut Buf<1024>) -> never {
+    // The last character gives its place, if all is full.
+    while to.n > 1023 || !to.text().boundary(to.n) {
+        to.n -= 1;
+    }
+
+    to.cut = false;
+    to.write("\n");
+    __panic(to.text());
 }

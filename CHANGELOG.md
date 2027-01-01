@@ -8,9 +8,18 @@ the old names.
 
 ### The language
 
+- Texts have holes, as in `println!("{name}: {:>8.2}", price)`. `print!`, `fmt!`, `write!`,
+  `panic!`, `assert!` and all alike read them while the program is compiled. Before, they wrote all
+  arguments one behind the other. `core::form` has no `right`, `left`, `center`, `hex`, `bin` and
+  `digits` any more, and `std` no `fixed`: a hole says all of it.
+- `embed!("file")` is the text of a file beside the source, and `embed_bytes!` takes any file.
+- `b'a'` is a byte, a `u8`.
+- `#[forbid(unsafe)]` is the only rule for a part of a program. `enable`, `forbid` with other names,
+  and the features `float`, `generic`, `macro`, `f16`, `f80` and `f128` are gone: all is on.
+- `#[vectorize]` and `#[unroll]` are gone. LLVM knows better, and [`Simd`](doc/cask/simd.md) is for
+  the rest.
 - `unsafe` is a word, as in `unsafe { }`, `unsafe f(x)`, `unsafe fn` and `unsafe impl`. It was the
-  attribute `#[unsafe(mem, ffi, asm)]` before. There is one kind of unsafe code, and so the feature
-  `unsafe` in place of `mem`, `ffi` and `asm`.
+  attribute `#[unsafe(mem, ffi, asm)]` before. There is one kind of unsafe code.
 - An `impl` can be for one choice of a generic type, as `impl Pair<u8>` or `impl Show for Pair<u8>`.
 - `dyn mut fn(u32)` is an object whose calls can change what it took, as in `Box<dyn mut fn()>`.
 - `static mut` is a static that can be assigned. Each use needs `unsafe`.

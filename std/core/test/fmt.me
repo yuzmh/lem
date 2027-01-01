@@ -65,8 +65,8 @@ fn derived() {
 fn several_at_once() {
     let mut to = Buf::<32>::new();
 
-    write!(&mut to, "a ", 1, " b ");
-    writeln!(&mut to, 2);
+    write!(&mut to, "a {} b ", 1);
+    writeln!(&mut to, "{}", 2);
 
     same!(to.text(), "a 1 b 2\n");
 }
@@ -92,6 +92,6 @@ fn a_full_buffer_cuts_between_characters() {
 fn pointers_are_addresses() {
     let mut to = Buf::<32>::new();
 
-    write!(&mut to, 0x1234 as usize as *const u8);
+    write!(&mut to, "{}", 0x1234 as usize as *const u8);
     assert!(to.text().starts("0x") && to.text().ends("1234"));
 }

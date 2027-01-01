@@ -2,7 +2,7 @@
 
 #[panic]
 fn stop(why: &str) {
-    eprint!("mine: ", why);
+    eprint!("mine: {why}");
 
     #[when(twice)]
     assert!(why.len() == 0, "again");
@@ -35,7 +35,7 @@ fn through(l: &dyn Less, n: u32) -> u32 {
 fn main() {
     print!("before");
     #[when(object)]
-    print!(through(&Three {}, 1));
+    print!("{}", through(&Three {}, 1));
 
     #[when(seven)]
     at(&[1, 2], 7);

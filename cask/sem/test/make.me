@@ -90,8 +90,8 @@ fn generators() {
 
 #[test]
 fn moved() {
-    let text = |body: &str| fmt!("struct A(u32); impl Drop for A { fn drop(&mut self) {} } ",
-        "fn eat(a: A) {} fn f(is: bool) { let a = A(1); ", body, " }");
+    let text = |body: &str| fmt!("struct A(u32); impl Drop for A {{ fn drop(&mut self) {{}} }} fn \
+        eat(a: A) {{}} fn f(is: bool) {{ let a = A(1); {body} }}");
 
     same!(made(&text("eat(a); eat(a);"), "f"), "`a` has no value here");
     same!(made(&text("if is { eat(a); } eat(a);"), "f"), "`a` may have been moved before");
@@ -102,8 +102,8 @@ fn moved() {
 // What is borrowed is neither changed nor moved as long as somebody can look at it.
 #[test]
 fn borrowed() {
-    let text = |body: &str| fmt!("struct A(u32); impl Drop for A { fn drop(&mut self) {} } ",
-        "fn eat(a: A) {} fn see(x: &u32) {} fn f() { let mut a = A(1); let r = &a.0; ", body, " }");
+    let text = |body: &str| fmt!("struct A(u32); impl Drop for A {{ fn drop(&mut self) {{}} }} fn \
+        eat(a: A) {{}} fn see(x: &u32) {{}} fn f() {{ let mut a = A(1); let r = &a.0; {body} }}");
 
     same!(made(&text("a.0 = 2; see(r);"), "f"), "`a.0` cannot change, because it is borrowed");
     same!(made(&text("eat(a); see(r);"), "f"), "`a` cannot be moved, because it is borrowed");

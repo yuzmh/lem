@@ -39,7 +39,7 @@ fn main() {
     let x = 1u32;
     let p = &x as *const u32;
 
-    println!(*p); // error: reading through a pointer needs `unsafe`
+    println!("{p}"); // error: reading through a pointer needs `unsafe`
 }
 ```
 

@@ -89,18 +89,18 @@ pub fn ask(ask: Ask, n: u128, k: Option<u128>, text: &str, more: &str, w: &mut W
 
     match ask {
         Error => {
-            return fail(w.expansions[w.run.mark as usize].pos, fmt!(text), w);
+            return fail(w.expansions[w.run.mark as usize].pos, fmt!("{text}"), w);
         },
         IsText => return Ok(Answer::Flag(n != 0 && form == Form::Text)),
         Text => {
-            let name = w.name(&fmt!(text, more));
+            let name = w.name(&fmt!("{text}{more}"));
 
             return Ok(Answer::Tree(w.trees.add(Form::Text, 0, pos, [name])));
         },
         Ident => {
             let all = match k {
-                Some(k) => fmt!(text, k as u64),
-                None => fmt!(text),
+                Some(k) => fmt!("{text}{}", k as u64),
+                None => fmt!("{text}"),
             };
 
             if all.empty() {
@@ -108,7 +108,7 @@ pub fn ask(ask: Ask, n: u128, k: Option<u128>, text: &str, more: &str, w: &mut W
             }
 
             if all.bytes().iter().any(|c| !c.alnum() && *c != '_') {
-                return fail(pos, fmt!("`", all, "` is not a name"), w);
+                return fail(pos, fmt!("`{all}` is not a name"), w);
             }
 
             // It means what it does where the macro is called.
@@ -164,7 +164,7 @@ pub fn ask(ask: Ask, n: u128, k: Option<u128>, text: &str, more: &str, w: &mut W
             let (all, i) = (fields(n, w), k.or(0));
 
             if i >= w.count(all) as u128 {
-                return fail(pos, fmt!("there is no field ", i as u64), w);
+                return fail(pos, fmt!("there is no field {}", i as u64), w);
             }
 
             Answer::Tree(w.item(all, i as usize))

@@ -15,7 +15,7 @@ fn both_ends() {
     q[1] = 5;
     same!(q.get(1), Some(&5));
     same!(q.get(3), None);
-    same!(*fmt!(q), *"[1, 5, 3]");
+    same!(*fmt!("{q}"), *"[1, 5, 3]");
     same!(q.pop_front(), Some(1));
     same!(q.pop(), Some(3));
     assert!(q.clone().len() == 1 && Deque::<u8>::default().empty());

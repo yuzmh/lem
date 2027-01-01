@@ -42,9 +42,9 @@ fn main() {
 
     let gone = q.remove(0);
 
-    println!(q, " ", gone);
+    println!("{q} {gone}");
     q.flat().sort();
-    println!(q);
+    println!("{q}");
 }
 ```
 
@@ -79,7 +79,7 @@ fn main() {
     }
 
     while let Some(t) = jobs.pop() {
-        println!(t);
+        println!("{t}");
     }
 }
 ```

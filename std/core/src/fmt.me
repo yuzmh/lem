@@ -1,56 +1,54 @@
 // Texts for people: where they go, and how values write themselves.
 
 use derive::names;
+use form::form;
 
 pub use buf::Buf;
 
 // Where texts go.
 pub trait Write {
     fn write(&mut self, text: &str);
+
+    // Gets the texts that are values, which `{:?}` writes in quotes.
+    fn said(&mut self, text: &str) {
+        self.write(text);
+    }
 }
 
 pub trait Debug {
     fn debug<W: Write>(&self, to: &mut W);
-}
 
-// Returns the code that writes each of `all` to `to`.
-const fn each_to(to: Expr, all: &[Expr]) -> Expr {
-    let mut body = quote { () };
-
-    for i in 0..all.len() {
-        let x = all[i];
-
-        body = quote {
-            {
-                $body;
-                $x.debug($to);
-            }
-        };
+    // Whether this stands on the right of its width.
+    fn is_number(&self) -> bool {
+        false
     }
-
-    body
 }
 
-// Writes all arguments, one behind the other, to a `&mut` of a `Write`.
-pub macro write(to: Expr, all: [Expr]) -> Expr {
-    each_to(to, all)
+// Writes a text with holes to a `&mut` of a `Write`: `write!(to, "{x} and {}", y)`.
+pub macro write(at: Expr, all: [Expr]) -> Expr {
+    quote {
+        {
+            let to = &mut *$at;
+
+            ${form(all, "")};
+        }
+    }
 }
 
 // The same, with an end of the line.
-pub macro writeln(to: Expr, all: [Expr]) -> Expr {
-    let body = each_to(to, all);
-
+pub macro writeln(at: Expr, all: [Expr]) -> Expr {
     quote {
         {
-            $body;
-            "\n".debug($to);
+            let to = &mut *$at;
+
+            ${form(all, "\n")};
         }
     }
 }
 
 impl Debug for str {
     fn debug<W: Write>(&self, to: &mut W) {
-        to.write(self);
+        to.said(self);
     }
 }
 
@@ -75,11 +73,19 @@ impl Debug for int {
 
         to.write(unsafe __text(&text[at..]));
     }
+
+    fn is_number(&self) -> bool {
+        true
+    }
 }
 
 impl Debug for u128 {
     fn debug<W: Write>(&self, to: &mut W) {
         wide(to, *self);
+    }
+
+    fn is_number(&self) -> bool {
+        true
     }
 }
 
@@ -93,6 +99,10 @@ impl Debug for i128 {
         } else {
             wide(to, n);
         }
+    }
+
+    fn is_number(&self) -> bool {
+        true
     }
 }
 

@@ -1,7 +1,7 @@
 // The cask `json`: texts in JSON as values, and values as such texts.
 
 use alloc::{Str, Vec};
-use core::{fmt::Write, form::digits};
+use core::fmt::Write;
 use read::Reader;
 
 pub use read::Error;
@@ -104,7 +104,7 @@ fn quoted<W: Write>(text: &str, to: &mut W) {
             '\n' => to.write("\\n"),
             '\t' => to.write("\\t"),
             '\r' => to.write("\\r"),
-            c => write!(to, "\\u", digits(c, 16, 4)),
+            c => write!(to, "\\u{c:04x}"),
         }
     }
 

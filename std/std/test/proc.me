@@ -11,13 +11,13 @@ fn helper() {
 
     if role == "args" {
         for word in &env::args()[3..] {
-            println!("<", word, ">");
+            println!("<{word}>");
         }
     } else if role == "cat" {
         let mut input = File::input();
 
         while let Some(line) = input.line().get() {
-            println!(line);
+            println!("{line}");
         }
     } else if role == "large" {
         // Much output before the input is read.
@@ -27,10 +27,10 @@ fn helper() {
 
         proc::exit(File::input().rest().get().len() as i32 % 100);
     } else if role == "env" {
-        println!(env::var("MELO_A").or_default(), ",", env::var("MELO_B").or_default());
-        println!(env::var("PATH").some());
+        println!("{},{}", env::var("MELO_A").or_default(), env::var("MELO_B").or_default());
+        println!("{}", env::var("PATH").some());
     } else if role == "dir" {
-        println!(path::name(&dir::here().get()));
+        println!("{}", path::name(&dir::here().get()));
     } else if role == "sleep" {
         time::sleep(20 * time::SEC);
     } else if role == "write" {
@@ -87,7 +87,7 @@ fn arguments() {
 
     for word in &words {
         cmd = cmd.arg(*word);
-        want += &fmt!("<", *word, ">\n");
+        want += &fmt!("<{word}>\n");
     }
 
     same!(said(&cmd), want);
@@ -133,7 +133,7 @@ fn folder() {
     helper();
 
     let here = dir::temp().get();
-    let name = fmt!(path::name(&here), "\n");
+    let name = fmt!("{}\n", path::name(&here));
 
     same!(said(&me("dir").dir(&here)), name);
     assert!(me("dir").dir(&path::join(&here, "none")).run().err());

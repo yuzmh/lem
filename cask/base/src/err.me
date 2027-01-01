@@ -33,8 +33,8 @@ pub fn shown(path: &str, text: &[u8], at: usize, tone: Tone, what: &str) -> Str 
     let end = text[start..].pos(|c| *c == '\n' || *c == 0).map(|i| start + i).or(text.len());
     let line = 1 + text[..at].iter().filter(|c| **c == '\n').count();
     let name = match tone { Error => "error", Warning => "warning", Note => "note" };
-    let mut to = fmt!(path, ":", line, ":", at - start + 1, ": ", name, ": ", what, "\n",
-        core::form::right(line, 5), " | ", Str::lossy(&text[start..end]), "\n      | ");
+    let mut to = fmt!("{path}:{line}:{}: {name}: {what}\n{line:>5} | {}\n      | ", at - start + 1,
+        Str::lossy(&text[start..end]));
 
     for c in &text[start..at] {
         to.push(if *c == '\t' { '\t' } else { ' ' });
@@ -46,12 +46,12 @@ pub fn shown(path: &str, text: &[u8], at: usize, tone: Tone, what: &str) -> Str 
 
 // That `what`, as `write`, failed with `path`, and why.
 pub fn cannot(what: &str, path: &str, e: std::Error) -> Str {
-    fmt!("melo: cannot ", what, " ", path, ": ", e, "\n")
+    fmt!("melo: cannot {what} {path}: {e}\n")
 }
 
 // What is wrong, without a place.
 pub fn plain(tone: Tone, what: &str) -> Str {
-    fmt!(match tone { Error => "error", Warning => "warning", Note => "note" }, ": ", what, "\n")
+    fmt!("{}: {what}\n", match tone { Error => "error", Warning => "warning", Note => "note" })
 }
 
 #[derive(Default)]

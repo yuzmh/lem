@@ -138,7 +138,7 @@ pub fn joined(folder: &str, path: &str) -> Str {
         folder = up;
     }
 
-    if rest == "" { Str::from(folder) } else { fmt!(folder, "/", rest) }
+    if rest == "" { Str::from(folder) } else { fmt!("{folder}/{rest}") }
 }
 
 // The words of `text`.
@@ -166,7 +166,7 @@ impl Reader {
         match LEVELS.pos(|x| *x == name) {
             Some(i) => Ok(Level::ALL[i]),
             None => Err(self.fail(
-                &fmt!("there is no profile `", name, "`; use raw, dev, min or max"))),
+                &fmt!("there is no profile `{name}`; use raw, dev, min or max"))),
         }
     }
 
@@ -176,7 +176,7 @@ impl Reader {
         let mut is_any = pattern.has("*");
 
         for folder in glob::glob(&pattern).each() {
-            if file::exists(&fmt!(folder, "/cask.melo")) {
+            if file::exists(&fmt!("{folder}/cask.melo")) {
                 is_any = true;
 
                 if !self.cask.members.has(&folder) {
@@ -186,7 +186,7 @@ impl Reader {
         }
 
         if is_any { Ok(()) } else {
-            Err(self.fail(&fmt!("there is no cask in `", pattern, "`")))
+            Err(self.fail(&fmt!("there is no cask in `{pattern}`")))
         }
     }
 
@@ -317,9 +317,8 @@ impl Reader {
 
         match LEVELS.pos(|x| *x == name) {
             Some(i) => self.profile = i,
-            None => return Err(self.fail(&fmt!(
-                "there is no section `", name,
-                "`; use dep, a profile such as max, or a target such as linux/aarch64"))),
+            None => return Err(self.fail(&fmt!("there is no section `{name}`; use dep, a profile \
+                such as max, or a target such as linux/aarch64"))),
         }
 
         Ok(Section::Profile)
@@ -351,7 +350,7 @@ impl Reader {
             let (key, value) = (key.trim(), value.trim());
 
             if value == "" {
-                return Err(self.fail(&fmt!("`", key, "` has no value")));
+                return Err(self.fail(&fmt!("`{key}` has no value")));
             }
 
             let is_known = match section {
@@ -362,8 +361,8 @@ impl Reader {
             };
 
             if !is_known {
-                return Err(self.fail(&fmt!(
-                    "there is no key `", key, "` here; use ", KEYS[section as usize])));
+                return Err(self.fail(&fmt!("there is no key `{key}` here; use {}",
+                    KEYS[section as usize])));
             }
         }
 
@@ -381,7 +380,7 @@ impl Reader {
 pub fn read(folder: &str, work: Option<(usize, &Cask)>) -> Result<Cask, Str> {
     let path = joined(folder, "cask.melo");
     let Ok(bytes) = file::read(&path) else {
-        return Err(fmt!("melo: there is no ", path, "; `melo new .` makes one\n"));
+        return Err(fmt!("melo: there is no {path}; `melo new .` makes one\n"));
     };
     let mut cask = Cask {
         folder: Str::from(folder),
@@ -430,6 +429,6 @@ pub fn about(d: &Depend, folder: &str, what: &str) -> Str {
 
     match file::read(&path) {
         Ok(text) if d.at < text.len() => shown(&path, &text, d.at, Tone::Error, what),
-        _ => fmt!("melo: ", what, "\n"),
+        _ => fmt!("melo: {what}\n"),
     }
 }

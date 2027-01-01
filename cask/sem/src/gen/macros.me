@@ -114,7 +114,7 @@ pub fn ask(at: u32, name: u32, args: List, pos: u32, w: &mut World) -> Result<Va
         word::ISTEXT if count == 0 => (Ask::IsText, BOOL),
         word::HAS if count == 1 => (Ask::Has, BOOL),
         word::TEXT if count == 0 => (Ask::Said, text),
-        _ => return fail(pos, fmt!("a tree has no function `", w.text(name), "`"), w),
+        _ => return fail(pos, fmt!("a tree has no function `{}`", w.text(name)), w),
     };
     let a = load(at, pos, w)?.o;
     let mut b: Opnd = 0;
@@ -179,12 +179,12 @@ pub fn arguments(d: u32, args: List, pos: u32, first: u32, result: u32, w: &mut 
     let made = paths::tree_kind(w.item(w.trees.d(node), 0), w);
 
     if count < least || !is_open && count != n {
-        return fail(pos, fmt!("`", w.text(name), "` needs ", if is_open { "at least " } else { "" },
-            least, " argument", if least == 1 { "" } else { "s" }), w);
+        return fail(pos, fmt!("`{}` needs {}{least} argument{}", w.text(name),
+            if is_open { "at least " } else { "" }, if least == 1 { "" } else { "s" }), w);
     }
 
     if (made == 4) != (result == 4) {
-        return fail(pos, fmt!("`", w.text(name), if result == 4 {
+        return fail(pos, fmt!("`{}{}", w.text(name), if result == 4 {
             "` makes no items, which are expected here"
         } else {
             "` makes items, and no value"
@@ -192,7 +192,7 @@ pub fn arguments(d: u32, args: List, pos: u32, first: u32, result: u32, w: &mut 
     }
 
     if first != 0 && (n == 0 || paths::tree_kind(w.trees.b(w.item(params, 0)), w) != first) {
-        return fail(pos, fmt!("`", w.text(name), "` has no parameter of the type Item"), w);
+        return fail(pos, fmt!("`{}` has no parameter of the type Item", w.text(name)), w);
     }
 
     let mut all = Vec::<Node>::with(count);
@@ -203,8 +203,8 @@ pub fn arguments(d: u32, args: List, pos: u32, first: u32, result: u32, w: &mut 
         let kind = paths::tree_kind(t, w);
 
         if kind == 3 && (w.form(a) as u32) < Form::Fn as u32 {
-            return fail(w.trees.pos(a), fmt!("`", w.text(name),
-                "` stands before an item, as an attribute"), w);
+            return fail(w.trees.pos(a), fmt!("`{}` stands before an item, as an attribute",
+                w.text(name)), w);
         }
 
         all.push(if kind == 2 { as_type(a, w)? } else { a });
@@ -213,20 +213,22 @@ pub fn arguments(d: u32, args: List, pos: u32, first: u32, result: u32, w: &mut 
     Ok(w.list(&all))
 }
 
-// The text that is number `i` of `args` as an operand, or 0 without one. It has to be known here,
-// as the check does not carry it along.
-fn saying(args: List, i: usize, w: &mut World) -> Result<Opnd, Bad> {
-    if i >= w.count(args) {
-        return Ok(0);
+// The text that is number `i` of `args` as an operand, or 0 without one. `None` is for one with
+// holes, which a macro of `core` writes when the program runs.
+fn saying(args: List, i: usize, w: &mut World) -> Result<Option<Opnd>, Bad> {
+    if i == w.count(args) {
+        return Ok(Some(0));
     }
 
     let n = w.item(args, i);
 
-    if w.form(n) != Form::Text || w.trees.op(n) != 0 {
-        return wrong(w.trees.pos(n), "this has to be a text, such as \"it is empty\"", w);
+    if w.count(args) > i + 1 || w.form(n) != Form::Text || w.text(w.trees.a(n)).has("{")
+        || w.text(w.trees.a(n)).has("}")
+    {
+        return Ok(None);
     }
 
-    Ok(expr::value(n, 0, w)?.o)
+    Ok(Some(expr::value(n, 0, w)?.o))
 }
 
 // What is in the file that `args` names from beside the source, as a text or as bytes.
@@ -245,7 +247,7 @@ fn embed(args: List, is_bytes: bool, pos: u32, w: &mut World) -> Result<Val, Bad
     w.probes.push(name.clone());
 
     let text = match file::read(&name) {
-        Err(e) => return fail(pos, fmt!("cannot read `", name, "`: ", e), w),
+        Err(e) => return fail(pos, fmt!("cannot read `{name}`: {e}"), w),
         // A literal has a character below 256 for each byte.
         Ok(all) if is_bytes => {
             let mut text = Str::with(all.len());
@@ -258,8 +260,7 @@ fn embed(args: List, is_bytes: bool, pos: u32, w: &mut World) -> Result<Val, Bad
         },
         Ok(all) => match Str::check(all) {
             Some(text) => text,
-            None => return fail(pos, fmt!(
-                "`", name, "` is no text; `embed_bytes!` takes any file"), w),
+            None => return fail(pos, fmt!("`{name}` is no text; `embed_bytes!` takes any file"), w),
         },
     };
     let a = w.name(&text);
@@ -273,18 +274,15 @@ pub fn call(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let (path, args, pos) = (w.trees.a(n), w.trees.b(n), w.trees.pos(n));
     let (name, count) = (w.trees.ident(path), w.count(args));
 
-    if name == word::ASSERT && (count == 1 || count == 2) {
+    if name == word::ASSERT && count > 0 && let Some(text) = saying(args, 1, w)? {
         let v = op::expr_to(w.item(args, 0), BOOL, w)?;
-        let text = saying(args, 1, w)?;
 
         ensure_that(v, Why::Assert, text, pos, w);
         return Ok(EMPTY);
     }
 
-    if name == word::PANIC && count <= 1 {
-        let (never, text) = (number(BOOL, 0, w), saying(args, 0, w)?);
-
-        ensure_that(never, Why::Panic, text, pos, w);
+    if name == word::PANIC && let Some(text) = saying(args, 0, w)? {
+        ensure_that(number(BOOL, 0, w), Why::Panic, text, pos, w);
         stop(End::Stop, w);
         return Ok(GONE);
     }
@@ -299,14 +297,10 @@ pub fn call(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 
     let d = mods::macro_of(path, w.g.env.home, w)?;
 
-    if d == 0 && name == word::PANIC {
-        return wrong(pos, "`panic!` takes one text at most", w);
-    }
-
     if d == 0 {
         let text = if w.form(path) == Form::Name { w.text(w.trees.a(path)) } else { "" };
 
-        return fail(pos, fmt!("there is no macro `", text, "`"), w);
+        return fail(pos, fmt!("there is no macro `{text}`"), w);
     }
 
     if w.c.macros > 64 {
@@ -320,7 +314,7 @@ pub fn call(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     w.c.macros -= 1;
 
     if v.error().some() && !w.is_trial {
-        w.errors.note(pos, fmt!("in this call of the macro `", w.text(w.d(d).name), "`"));
+        w.errors.note(pos, fmt!("in this call of the macro `{}`", w.text(w.d(d).name)));
     }
 
     v

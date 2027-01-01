@@ -236,9 +236,8 @@ fn head_names(n: Node, d: u32, many: u32, home: u32, w: &mut World) -> Result<(L
     let mut names = Vec::<u32>::new();
 
     if count != want {
-        return fail(pos, fmt!(
-            "`", w.text(if d != 0 { w.d(d).name } else { w.trees.a(n) }), "` has ", want,
-            " parameters in <>"), w);
+        return fail(pos, fmt!("`{}` has {want} parameters in <>",
+            w.text(if d != 0 { w.d(d).name } else { w.trees.a(n) })), w);
     }
 
     for i in 0..count {
@@ -353,7 +352,7 @@ pub fn add(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
         trait_ = paths::need_trait(trait_path, &e, w)?;
 
         if trait_ == w.roles[role::COPY] {
-            return fail(pos, fmt!("write `#[derive(", path(trait_, w), ")]` for this"), w);
+            return fail(pos, fmt!("write `#[derive({})]` for this", path(trait_, w)), w);
         }
 
         if trait_ == w.roles[role::DROP] && d == 0 {
@@ -472,8 +471,8 @@ fn add_parts(own: u32, common: world::Decl, key: u32, w: &mut World) -> Result<(
             }
 
             if is_bare(x, w) {
-                return fail(pos, fmt!(
-                    "the ", word_of(x, w), " `", w.text(w.trees.a(x)), "` of the trait is missing"),
+                return fail(pos, fmt!("the {} `{}` of the trait is missing", word_of(x, w),
+                    w.text(w.trees.a(x))),
                     w);
             }
 
@@ -506,8 +505,8 @@ fn add_parts(own: u32, common: world::Decl, key: u32, w: &mut World) -> Result<(
             let is_other = o.trait_ != trait_ || trait_ == 0;
 
             if o.of == own || is_other && !common.is_choice && !o.is_choice {
-                return fail(at, fmt!(
-                    "the type already has a ", word_of(x, w), " `", w.text(name), "`"), w);
+                return fail(at, fmt!("the type already has a {} \
+                    `{}`", word_of(x, w), w.text(name)), w);
             }
         }
 
@@ -583,7 +582,7 @@ fn need_tuple(t: u32, w: &mut World) -> Result<(), Bad> {
     let pos = paths::pos(d, w);
 
     for i in 0..n {
-        let s = w.name(&fmt!("T", i));
+        let s = w.name(&fmt!("T{i}"));
 
         names.push(w.trees.add(Form::Name, 0, pos, [s]));
     }
@@ -934,8 +933,8 @@ pub fn check_alone(d: u32, w: &mut World) -> Result<(), Bad> {
 
         if !is_apart && (is_impl || x.trait_ == 0 || !is_theirs) {
             if !is_impl {
-                return fail(pos, fmt!(
-                    "the type already has a ", word_of(x.node, w), " `", w.text(x.name), "`"), w);
+                return fail(pos, fmt!("the type already has a {} `{}`", word_of(x.node, w),
+                    w.text(x.name)), w);
             }
 
             let args = w.list(&args);
@@ -972,7 +971,7 @@ pub fn check_needs(d: u32, w: &mut World) -> Result<(), Bad> {
 
     for i in 0..w.count(supers) {
         if let Some(why) = paths::misfit(self_, w.item(supers, i), &e, w)? {
-            return fail(pos, fmt!(why, ", which `", path(trait_, w), "` needs"), w);
+            return fail(pos, fmt!("{why}, which `{}` needs", path(trait_, w)), w);
         }
     }
 
@@ -998,7 +997,7 @@ pub fn check_needs(d: u32, w: &mut World) -> Result<(), Bad> {
             let t = paths::member_type(own, self_, w)?;
 
             if let Some(why) = paths::misfit(t, w.item(w.trees.b(y), k), &e, w)? {
-                return fail(pos, fmt!(why, ", as the type `", w.text(name), "` has to"), w);
+                return fail(pos, fmt!("{why}, as the type `{}` has to", w.text(name)), w);
             }
         }
     }

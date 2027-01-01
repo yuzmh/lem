@@ -8,7 +8,7 @@ use std::proc::Cmd;
 fn main() -> Result<(), std::Error> {
     let code = Cmd::new("true").run()?;
 
-    println!("it ended with ", code);
+    println!("it ended with {code}");
     Ok(())
 }
 ```
@@ -45,7 +45,7 @@ use std::proc::Cmd;
 fn main() -> Result<(), std::Error> {
     let said = Cmd::new("sort").input("b\na\n".bytes()).output()?;
 
-    print!(Str::lossy(&said.bytes));
+    print!("{}", Str::lossy(&said.bytes));
     Ok(())
 }
 ```
@@ -71,7 +71,7 @@ fn main() -> Result<(), std::Error> {
         Cmd::new("tr").arg("a-z").arg("A-Z"),
     ];
 
-    print!(Str::lossy(&proc::pipeline(&all)?.bytes));
+    print!("{}", Str::lossy(&proc::pipeline(&all)?.bytes));
     Ok(())
 }
 ```

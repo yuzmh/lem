@@ -86,7 +86,7 @@ fn through(t: u32, sign: u32, is_mut: bool, w: &mut World) -> u32 {
     params.extend(&w.trees.of(parts)[..n]);
 
     let new = Inst {
-        name: fmt!("<", text(t, w), " as ", text(sign, w), ">"),
+        name: fmt!("<{} as {}>", text(t, w), text(sign, w)),
         params: w.list(&params),
         result: w.item(parts, n),
         env: w.g.env,
@@ -115,8 +115,8 @@ fn needs_object(t: u32, as_: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
 
     if x.of == 0 {
         if !impls::implements(t, x.decl, x.args, false, w)? {
-            return fail(pos, fmt!("`", text(t, w), "` has no impl of the trait `",
-                text(as_, w).cut("dyn ").get().1, "`"), w);
+            return fail(pos, fmt!("`{}` has no impl of the trait `{}`", text(t, w),
+                text(as_, w).cut("dyn ").get().1), w);
         }
 
         return Ok(());
@@ -124,19 +124,19 @@ fn needs_object(t: u32, as_: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
 
     if !fun::is_callable(t, x.of, w)? {
         return fail(
-            pos, fmt!("`", text(t, w), "` is no `", text(as_, w).cut("dyn ").get().1, "`"), w);
+            pos, fmt!("`{}` is no `{}`", text(t, w), text(as_, w).cut("dyn ").get().1), w);
     }
 
     let how = fun::how_of(t, w);
 
     if how == fun::How::Moved {
-        return fail(pos, fmt!("this closure can only be called once, so it is no `", text(as_, w),
-            "`"), w);
+        return fail(pos, fmt!("this closure can only be called once, so it is no `{}`",
+            text(as_, w)), w);
     }
 
     if how == fun::How::LentMut && !x.is_mut {
-        return fail(pos, fmt!("this closure changes what it uses, so it is no `", text(as_, w),
-            "`; write `dyn mut`"), w);
+        return fail(pos, fmt!("this closure changes what it uses, so it is no `{}`; write `dyn \
+            mut`", text(as_, w)), w);
     }
 
     Ok(())
@@ -266,8 +266,8 @@ pub fn to_owner(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Option<Val
         if w.kind(f) != Kind::Ptr || w.t(f).of != as_ || w.t(old).of != of {
             let name = w.trees.a(w.item(w.trees.c(w.d(to.decl).node), i));
 
-            return fail(pos, fmt!("`", text(want, w), "` cannot own an object, as its field `",
-                w.text(name), "` is no pointer to it"), w);
+            return fail(pos, fmt!("`{}` cannot own an object, as its field `{}` is no pointer to \
+                it", text(want, w), w.text(name)), w);
         }
 
         parts.push(with_table(x, f, pos, w)?);
@@ -341,24 +341,24 @@ pub fn call(p: u32, name: u32, args: List, pos: u32, w: &mut World) -> Result<Va
     }
 
     if f == 0 {
-        return fail(pos, fmt!("`", text(t, w), "` has no function `", w.text(name), "`"), w);
+        return fail(pos, fmt!("`{}` has no function `{}`", text(t, w), w.text(name)), w);
     }
 
     let e = paths::trait_env(from.trait_, t, from.args, w);
     let (params, attrs, result) = (w.trees.c(f), w.trees.attrs(f), w.item(w.trees.d(f), 0));
 
     if !is_for_dyn(f, w) {
-        return fail(pos, fmt!("an object cannot call `", w.text(name),
-            "`: it needs `&self`, no names in <>, and no other `Self`"), w);
+        return fail(pos, fmt!("an object cannot call `{}`: it needs `&self`, no names in <>, and \
+            no other `Self`", w.text(name)), w);
     }
 
     if w.count(params) != n {
-        return fail(pos, fmt!("`", w.text(name), "` has ", w.count(params) - 1,
-            " parameters, and not ", n - 1), w);
+        return fail(pos, fmt!("`{}` has {} parameters, and not {}", w.text(name),
+            w.count(params) - 1, n - 1), w);
     }
 
     if w.trees.is(f, tree::ISUNSAFE) {
-        place::must_allow(&fmt!("calling `", w.text(name), "`"), pos, w)?;
+        place::must_allow(&fmt!("calling `{}`", w.text(name)), pos, w)?;
     }
 
     let mut sign = Vec::<u32>::with(n + 1);

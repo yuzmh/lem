@@ -168,7 +168,7 @@ fn walk(n: Node, e: &Env, w: &mut World) -> Result<Way, Bad> {
         let to = walk(before, e, w)?;
 
         if to.rest != 0 {
-            return fail(pos, fmt!("there is nothing in `", w.text(to.rest), "`"), w);
+            return fail(pos, fmt!("there is nothing in `{}`", w.text(to.rest)), w);
         }
 
         d = to.decl;
@@ -325,8 +325,8 @@ pub fn bound_args(b: Node, trait_: u32, e: &Env, w: &mut World) -> Result<List, 
     if n != want {
         let end = if want == 1 { "" } else { "s" };
 
-        return fail(w.trees.pos(b), fmt!(
-            "`", w.text(w.trees.a(b)), "` needs ", want, " argument", end, " in <>, and not ", n),
+        return fail(w.trees.pos(b), fmt!("`{}` needs {want} argument{end} in <>, and not {n}",
+            w.text(w.trees.a(b))),
             w);
     }
 
@@ -344,10 +344,10 @@ pub fn not_sent(t: u32, w: &mut World) -> Result<Option<Str>, Bad> {
     let why = if bad == t {
         Str::new()
     } else {
-        fmt!(", because of the `", text(bad, w), "` in it")
+        fmt!(", because of the `{}` in it", text(bad, w))
     };
 
-    Ok(Some(fmt!("other threads cannot have a `", text(t, w), "`", why)))
+    Ok(Some(fmt!("other threads cannot have a `{}`{why}", text(t, w))))
 }
 
 // Why a `t` does not fit the bound `b`, whose names are those of `e`, or `None`.
@@ -359,7 +359,7 @@ pub fn misfit(t: u32, b: Node, e: &Env, w: &mut World) -> Result<Option<Str>, Ba
             return Ok(None);
         }
 
-        return Ok(Some(fmt!("`", text(t, w), "` is no `", text(as_, w), "`")));
+        return Ok(Some(fmt!("`{}` is no `{}`", text(t, w), text(as_, w))));
     }
 
     // A loop also goes through slices and generators, which have no impl.
@@ -370,8 +370,7 @@ pub fn misfit(t: u32, b: Node, e: &Env, w: &mut World) -> Result<Option<Str>, Ba
             return Ok(None);
         }
 
-        return Ok(Some(fmt!(
-            "a loop over `", text(t, w), "` does not give `", text(as_, w), "`")));
+        return Ok(Some(fmt!("a loop over `{}` does not give `{}`", text(t, w), text(as_, w))));
     }
 
     let trait_ = need_trait(b, e, w)?;
@@ -381,7 +380,7 @@ pub fn misfit(t: u32, b: Node, e: &Env, w: &mut World) -> Result<Option<Str>, Ba
             return Ok(None);
         }
 
-        return Ok(Some(fmt!("`", text(t, w), "` is not ", path(trait_, w))));
+        return Ok(Some(fmt!("`{}` is not {}", text(t, w), path(trait_, w))));
     }
 
     if trait_ == w.roles[role::SEND] {
@@ -393,8 +392,8 @@ pub fn misfit(t: u32, b: Node, e: &Env, w: &mut World) -> Result<Option<Str>, Ba
     if !impls::implements(t, trait_, args, false, w)? {
         let name = types::object(trait_, args, w);
 
-        return Ok(Some(fmt!(
-            "`", text(t, w), "` has no impl of the trait `", types::with_args(name, w), "`")));
+        return Ok(Some(fmt!("`{}` has no impl of the trait `{}`", text(t, w),
+            types::with_args(name, w))));
     }
 
     let given = w.trees.b(b);
@@ -411,16 +410,15 @@ pub fn misfit(t: u32, b: Node, e: &Env, w: &mut World) -> Result<Option<Str>, Ba
         let want = resolve(w.trees.b(a), e, w)?;
 
         if w.d(d).form != Form::Type {
-            return fail(w.trees.pos(a), fmt!(
-                "the trait `", path(trait_, w), "` has no type `", w.text(name), "`"), w);
+            return fail(w.trees.pos(a), fmt!("the trait `{}` has no type `{}`", path(trait_, w),
+                w.text(name)), w);
         }
 
         let is = member_type(d, t, w)?;
 
         if is != want {
-            return Ok(Some(fmt!(
-                "the type `", w.text(name), "` of `", text(t, w), "` is `", text(is, w),
-                "`, and not `", text(want, w), "`")));
+            return Ok(Some(fmt!("the type `{}` of `{}` is `{}`, and not `{}`", w.text(name),
+                text(t, w), text(is, w), text(want, w))));
         }
     }
 
@@ -539,9 +537,8 @@ pub fn meant(d: u32, t: u32, e: &Env, pos: u32, w: &mut World) -> Result<u32, Ba
         return Ok(given);
     }
 
-    fail(pos, fmt!(
-        "`", text(t, w), "` has several impls of `", path(w.d(d).trait_, w),
-        "`, and nothing tells which one this is"), w)
+    fail(pos, fmt!("`{}` has several impls of `{}`, and nothing tells which one this is",
+        text(t, w), path(w.d(d).trait_, w)), w)
 }
 
 // The type behind `d`, whose names are those of `e`.
@@ -580,7 +577,7 @@ fn named(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
         let t = native(name, w);
 
         if t == world::F80 && !w.target.is_x86 {
-            return fail(pos, fmt!(w.target.name, " has no f80"), w);
+            return fail(pos, fmt!("{w.target.name} has no f80"), w);
         }
 
         if t != 0 {
@@ -604,7 +601,7 @@ fn named(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
         let own = impls::member(of, to.rest, w)?;
 
         if w.d(own).form != Form::Type {
-            return fail(pos, fmt!("`", text(of, w), "` has no type `", w.text(name), "`"), w);
+            return fail(pos, fmt!("`{}` has no type `{}`", text(of, w), w.text(name)), w);
         }
 
         let own = meant(own, of, e, pos, w)?;
@@ -613,7 +610,7 @@ fn named(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
     }
 
     if d == 0 {
-        return fail(pos, fmt!("there is no type `", w.text(name), "`"), w);
+        return fail(pos, fmt!("there is no type `{}`", w.text(name)), w);
     }
 
     let x = *w.d(d);
@@ -621,14 +618,14 @@ fn named(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
         Struct => Kind::Struct,
         Enum => Kind::Enum,
         Type => Kind::Refine,
-        _ => return fail(pos, fmt!("`", w.text(name), "` is not a type"), w),
+        _ => return fail(pos, fmt!("`{}` is not a type", w.text(name)), w),
     };
     let count = w.count(x.generics);
     let mut args = Vec::<u32>::new();
 
     if w.count(given) != count {
-        return fail(pos, fmt!(
-            "`", w.text(name), "` needs ", count, " arguments in <>, and not ", w.count(given)), w);
+        return fail(pos, fmt!("`{}` needs {count} arguments in <>, and not {}", w.text(name),
+            w.count(given)), w);
     }
 
     for i in 0..count {
@@ -706,8 +703,8 @@ pub fn resolve(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
                 let t = resolve(w.item(all, i), e, w)?;
 
                 if is_unsized(w.kind(t)) {
-                    return fail(w.trees.pos(w.item(all, i)), fmt!(
-                        "a `", text(t, w), "` has no known size"), w);
+                    return fail(w.trees.pos(w.item(all, i)), fmt!("a `{}` has no known size",
+                        text(t, w)), w);
                 }
 
                 parts.push(t);
@@ -792,15 +789,15 @@ pub fn numbers_of(t: u32, w: &mut World) -> Result<List, Bad> {
         }
 
         if numbers.has(&next) {
-            return fail(pos, fmt!("two variants have the number ", next), w);
+            return fail(pos, fmt!("two variants have the number {next}"), w);
         }
 
         if has_repr {
             let tag = lay::tag_of(t, w)?;
 
             if next as i128 > types::most(tag, w) {
-                return fail(pos, fmt!(
-                    "the number ", next, " does not fit into a `", text(tag, w), "`"), w);
+                return fail(pos, fmt!("the number {next} does not fit into a \
+                    `{}`", text(tag, w)), w);
             }
         }
 

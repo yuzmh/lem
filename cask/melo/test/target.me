@@ -6,7 +6,7 @@ use tool::{each, has, Work};
 
 // The assembler of a file, made with these flags.
 fn text(w: &mut Work, file: &str, flags: &str) -> Str {
-    w.melo(".", 0, &fmt!("build -b asm -o max -p main.s ", flags, " ", file));
+    w.melo(".", 0, &fmt!("build -b asm -o max -p main.s {flags} {file}"));
     w.text("main.s")
 }
 
@@ -22,7 +22,7 @@ fn bare() {
         ("$42, %eax", "-s with=sse4.2"),
         ("muldf3", "-s float=soft"),
     ] {
-        w.out = text(&mut w, "main.me", &fmt!("-x linux/x86_64 ", *flags));
+        w.out = text(&mut w, "main.me", &fmt!("-x linux/x86_64 {flags}"));
         w.has(&[*want]);
     }
 
@@ -40,7 +40,7 @@ fn bare() {
         ("-s code=far", "`code` is one of: tiny small kernel medium large"),
         ("-x x86_64-linux-gnu", "there is no target `x86_64-linux-gnu`"),
     ] {
-        w.melo(".", 1, &fmt!("build ", *flags, " main.me"));
+        w.melo(".", 1, &fmt!("build {flags} main.me"));
         w.has(&[*why]);
     }
 }
@@ -53,7 +53,7 @@ fn foreign() {
 
     if has("node") {
         for level in &["raw", "max"] {
-            w.melo(".", 0, &fmt!("build -b dyn -x none/wasm32 -p add.wasm add.me -o ", *level));
+            w.melo(".", 0, &fmt!("build -b dyn -x none/wasm32 -p add.wasm add.me -o {level}"));
             w.start(".", &["node", "-e", "WebAssembly.instantiate(\
                 require('fs').readFileSync('add.wasm'), {})\
                 .then(m => console.log(m.instance.exports.sum(1000)))"]);
@@ -120,7 +120,7 @@ fn settings() {
     ] {
         w.out = text(&mut w, file, "-x linux/x86_64");
         w.lacks(want);
-        w.out = text(&mut w, file, &fmt!("-x linux/x86_64 ", *flags));
+        w.out = text(&mut w, file, &fmt!("-x linux/x86_64 {flags}"));
         w.has(&[*want]);
     }
 
@@ -144,18 +144,18 @@ fn digits() {
     let (mut all, mut calls) = (Str::new(), Str::new());
 
     for i in 1..61 {
-        all += &fmt!("#[inline(never)]\nfn line", i, "(a: f64, b: f64) -> f64 {\n    a * b - 0.",
-            i, "\n}\n");
-        calls += &fmt!("    println!(line", i, "(0.", i, ", 1.0 / 3.0));\n");
+        all += &fmt!("#[inline(never)]\nfn line{i}(a: f64, b: f64) -> f64 \
+            {{\n    a * b - 0.{i}\n}}\n");
+        calls += &fmt!("    println!(line{i}(0.{i}, 1.0 / 3.0));\n");
     }
 
-    w.write("digits.me", &fmt!(all, "fn main() {\n", calls, "}\n"));
+    w.write("digits.me", &fmt!("{all}fn main() {{\n{calls}}}\n"));
     w.melo(".", 0, "run -o raw digits.me");
 
     let plain = w.out.clone();
 
     for how in &["none", "thin", "full"] {
-        w.melo(".", 0, &fmt!("run -o max -a native -l ", *how, " digits.me"));
+        w.melo(".", 0, &fmt!("run -o max -a native -l {how} digits.me"));
         assert!(w.out == plain);
     }
 }
@@ -192,7 +192,7 @@ fn linker() {
         ("-s args=--nonsense", "unknown argument"),
         ("-s icf=some", "`icf` is one of: none safe all"),
     ] {
-        w.melo(".", 1, &fmt!("build -o max ", *flags, " main.me"));
+        w.melo(".", 1, &fmt!("build -o max {flags} main.me"));
         w.has(&[*why]);
     }
 

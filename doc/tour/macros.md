@@ -146,7 +146,7 @@ macro one() -> Expr {
 }
 
 fn main() {
-    println!(one!());
+    println!("{}", one!());
 }
 ```
 

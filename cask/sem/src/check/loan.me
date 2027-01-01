@@ -742,8 +742,8 @@ impl Borrower {
                     Move => "be moved",
                     End => "end here",
                 };
-                let text = fmt!(place_name(m, place, w), " cannot ", words,
-                    ", because it is borrowed", if l.is_mut { " with &mut" } else { "" });
+                let text = fmt!("{} cannot {words}, because it is borrowed{}",
+                    place_name(m, place, w), if l.is_mut { " with &mut" } else { "" });
 
                 w.errors.report(pos, text);
                 w.errors.note(l.pos,
@@ -863,9 +863,9 @@ impl Borrower {
 
             for h in OWN..self.count {
                 if is_in(&self.now, h) && self.rows.has(h, i) {
-                    return fail(l.pos, fmt!("this borrows ", name_of(m, m.at(l.place).local, w),
-                        " of the generator, which can move at a `yield` before the reference is ",
-                        "used"), w);
+                    return fail(l.pos, fmt!("this borrows {} of the generator, which can move at \
+                        a `yield` before the reference is \
+                        used", name_of(m, m.at(l.place).local, w)), w);
                 }
             }
         }
@@ -1053,8 +1053,8 @@ impl Borrower {
 
                 // Who has it could not move or change it any more, and does not know.
                 if k != 0 && before == 0 && !is_trusted(m, s, w) {
-                    return fail(s.pos, fmt!("this stores a reference to ", name_of(m, k, w),
-                        " in itself"), w);
+                    return fail(s.pos, fmt!("this stores a reference to {} in itself",
+                        name_of(m, k, w)), w);
                 }
             }
 

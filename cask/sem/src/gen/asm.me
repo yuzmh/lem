@@ -39,7 +39,7 @@ fn check(text: u32, n: usize, pos: u32, w: &mut World) -> Result<(), Bad> {
         }
 
         if k > i + 1 && x >= n {
-            return fail(pos, fmt!("`{", x, "}` is no argument"), w);
+            return fail(pos, fmt!("`{{{x}}}` is no argument"), w);
         }
     }
 

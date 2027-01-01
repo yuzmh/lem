@@ -117,6 +117,7 @@ fn stops() {
 }
 ```
 
-`panic!` ends the program and says where. `panic!` and `assert!` take at most one text as a message.
+`panic!` ends the program and says where. `panic!` and `assert!` take
+a text as `println!` does: `assert!(n < 9, "{n} is too large")`.
 
 Next: [Arrays and slices](arrays.md).

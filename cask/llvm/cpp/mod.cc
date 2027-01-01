@@ -92,28 +92,11 @@ makehandler (emitter_t &e, Function *f, Value *text, Value *size)
     makestop (e);
 }
 
-/* Make the function that ends the program after a failed check.  It gets the
-   address of a number, which says how far behind it the text for this is.  The
-   next one tells the same of the next text.  */
+/* End the program with TEXT and its SIZE, in the function F.  */
 static void
-makepanic (emitter_t &e)
+makeend (emitter_t &e, Function *f, Value *text, Value *size)
 {
     Type *i32 = e.b.getInt32Ty (), *word = e.word;
-    Function *f = e.m.getFunction (PANIC);
-    Value *at = f->getArg (0);
-
-    share (*f);
-    f->addFnAttr (Attribute::Cold);
-    f->addFnAttr (Attribute::NoInline);
-    f->addFnAttr (Attribute::NoReturn);
-    e.b.SetInsertPoint (BasicBlock::Create (e.c, "", f));
-
-    Value *from = e.b.CreateLoad (i32, at);
-    Value *to = e.b.CreateLoad (i32, e.b.CreateConstGEP1_64 (i32, at, 1));
-    Value *text = e.b.CreateGEP (e.b.getInt8Ty (), at,
-                                 e.b.CreateZExtOrTrunc (from, word));
-    Value *size = e.b.CreateZExtOrTrunc (
-        e.b.CreateAdd (e.b.CreateSub (to, from), e.b.getInt32 (4)), word);
 
     if (roleof (r_panic) && options.run == run_main)
     {
@@ -133,6 +116,49 @@ makepanic (emitter_t &e)
     }
 
     makestop (e);
+}
+
+/* Begin the function F that ends the program.  */
+static void
+beginend (emitter_t &e, Function *f)
+{
+    share (*f);
+    f->addFnAttr (Attribute::Cold);
+    f->addFnAttr (Attribute::NoInline);
+    f->addFnAttr (Attribute::NoReturn);
+    e.b.SetInsertPoint (BasicBlock::Create (e.c, "", f));
+}
+
+/* Make the function that ends the program after a failed check.  It gets the
+   address of a number, which says how far behind it the text for this is.  The
+   next one tells the same of the next text.  */
+static void
+makepanic (emitter_t &e)
+{
+    Type *i32 = e.b.getInt32Ty (), *word = e.word;
+    Function *f = e.m.getFunction (PANIC);
+    Value *at = f->getArg (0);
+
+    beginend (e, f);
+
+    Value *from = e.b.CreateLoad (i32, at);
+    Value *to = e.b.CreateLoad (i32, e.b.CreateConstGEP1_64 (i32, at, 1));
+    Value *text = e.b.CreateGEP (e.b.getInt8Ty (), at,
+                                 e.b.CreateZExtOrTrunc (from, word));
+    Value *size = e.b.CreateZExtOrTrunc (
+        e.b.CreateAdd (e.b.CreateSub (to, from), e.b.getInt32 (4)), word);
+
+    makeend (e, f, text, size);
+}
+
+/* Make the function that ends the program with a text that it made.  */
+static void
+makesaid (emitter_t &e)
+{
+    Function *f = e.m.getFunction (SAID);
+
+    beginend (e, f);
+    makeend (e, f, f->getArg (0), f->getArg (1));
 }
 
 /* Make the function that prints an index and the length that it is not below.
@@ -591,6 +617,9 @@ melo_emit (const unit_t *u, char **out, size_t *size)
 
     if (m.getFunction (PANIC))
         makepanic (e);
+
+    if (m.getFunction (SAID))
+        makesaid (e);
 
     if (m.getFunction (INDEX))
         makeindex (e);

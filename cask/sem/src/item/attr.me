@@ -176,22 +176,22 @@ pub fn check(attrs: List, n: Node, w: &mut World) -> Result<(), Bad> {
         let n = w.count(args);
 
         if can == 0 {
-            return fail(pos, fmt!("there is no attribute `", w.text(name), "`"), w);
+            return fail(pos, fmt!("there is no attribute `{}`", w.text(name)), w);
         }
 
         if can & here == 0 {
-            return fail(pos, fmt!("`", w.text(name), "` has no meaning here"), w);
+            return fail(pos, fmt!("`{}` has no meaning here", w.text(name)), w);
         }
 
         if n < least || n > most {
             let why = if most > 0 { "` needs other arguments" } else { "` has no arguments" };
 
-            return fail(pos, fmt!("`", w.text(name), why), w);
+            return fail(pos, fmt!("`{}{why}", w.text(name)), w);
         }
 
         // Only the first of these would count.
         if (most <= 3 || name == word::TARGET) && find(attrs, name, w) != a {
-            return fail(pos, fmt!("there already is a `", w.text(name), "`"), w);
+            return fail(pos, fmt!("there already is a `{}`", w.text(name)), w);
         }
 
         check_one(a, here, w)?;
@@ -265,7 +265,7 @@ pub fn number(a: Node, most: u32, w: &mut World) -> Result<u32, Bad> {
     let n = if w.form(x) == Form::Int { w.trees.a(x) } else { LARGE };
 
     if n == 0 || n & LARGE != 0 || n > most || n & (n - 1) != 0 {
-        return fail(w.trees.pos(x), fmt!("a power of two up to ", most, " is expected"), w);
+        return fail(w.trees.pos(x), fmt!("a power of two up to {most} is expected"), w);
     }
 
     Ok(n)
@@ -284,7 +284,7 @@ pub fn mention(d: u32, pos: u32, w: &mut World) {
     if old != 0 && !w.is_trial {
         let why = w.text(arg(old, 0, w));
         let between = if why.empty() { "" } else { ": " };
-        let text = fmt!("`", path(d, w), "` is deprecated", between, why);
+        let text = fmt!("`{}` is deprecated{between}{why}", path(d, w));
 
         w.errors.warn(pos, text);
     }
@@ -296,5 +296,5 @@ pub fn unused(f: Rules, pos: u32, what: &str, name: &str, w: &mut World) {
         return;
     }
 
-    w.errors.warn(pos, fmt!(what, " `", name, "` is never used"));
+    w.errors.warn(pos, fmt!("{what} `{name}` is never used"));
 }

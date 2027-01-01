@@ -51,7 +51,7 @@ pub fn has(name: &str) -> bool {
 
 // Ends the test, and says why.
 pub fn fail(why: &str) -> never {
-    eprintln!(why);
+    eprintln!("{why}");
     panic!("this is wrong");
 }
 
@@ -67,7 +67,7 @@ pub fn each<F: fn(&str) -> Result<(), Str> + Send>(all: &[Str], f: F) {
         }
 
         if let Err(why) = f(&all[i]) {
-            *wrong.lock() += &fmt!("\n", all[i], ":\n", why);
+            *wrong.lock() += &fmt!("\n{}:\n{why}", all[i]);
         }
     });
 
@@ -79,7 +79,7 @@ pub fn each<F: fn(&str) -> Result<(), Str> + Send>(all: &[Str], f: F) {
 impl Work {
     // An empty folder called `name`.
     pub fn new(name: &str) -> Self {
-        let folder = fmt!(ROOT, "/out/test/", name);
+        let folder = fmt!("{ROOT}/out/test/{name}");
         let _ = dir::remove(&folder);
 
         dir::make(&folder).get();
@@ -96,13 +96,13 @@ impl Work {
     pub fn of(name: &str) -> Self {
         let w = Self::new(name);
 
-        copy(&fmt!("test/", name), &w.folder);
+        copy(&fmt!("test/{name}"), &w.folder);
         w
     }
 
     // The path of `name` in it.
     pub fn at(&self, name: &str) -> Str {
-        fmt!(self.folder, "/", name)
+        fmt!("{self.folder}/{name}")
     }
 
     // Runs a program in `folder`, and returns its code.
@@ -119,7 +119,7 @@ impl Work {
 
         let end = match cmd.output() {
             Ok(x) => x,
-            Err(e) => fail(&fmt!("cannot run ", words[0], ": ", e)),
+            Err(e) => fail(&fmt!("cannot run {}: {e}", words[0])),
         };
 
         self.out = Str::lossy(&end.bytes);
@@ -139,10 +139,10 @@ impl Work {
             let mut line = Str::from("melo");
 
             for word in args {
-                line += &fmt!(" ", *word);
+                line += &fmt!(" {word}");
             }
 
-            fail(&fmt!(line, ": ", end, ", not ", code, "\n", self.out));
+            fail(&fmt!("{line}: {end}, not {code}\n{self.out}"));
         }
     }
 
@@ -155,7 +155,7 @@ impl Work {
     pub fn has(&self, all: &[&str]) {
         for text in all {
             if self.out.find(text).none() {
-                fail(&fmt!("missing `", *text, "` in:\n", self.out));
+                fail(&fmt!("missing `{text}` in:\n{self.out}"));
             }
         }
     }
@@ -163,7 +163,7 @@ impl Work {
     // This was not.
     pub fn lacks(&self, text: &str) {
         if self.out.find(text).some() {
-            fail(&fmt!("there is `", text, "` in:\n", self.out));
+            fail(&fmt!("there is `{text}` in:\n{self.out}"));
         }
     }
 
@@ -203,24 +203,24 @@ impl Work {
     // The files in a folder, or none.
     pub fn list(&self, folder: &str) -> Vec<Str> {
         Vec::from(dir::list(&self.at(folder)).or_default().iter().map(|x| {
-            fmt!(folder, "/", *x)
+            fmt!("{folder}/{x}")
         }))
     }
 
     // Takes a copy of the compiler in `bin`, with the standard casks beside it.
     pub fn take_compiler(&mut self) {
         let (from, to) = (path::parent(&self.compiler), self.at("bin"));
-        let new = fmt!(to, "/melo", EXE);
+        let new = fmt!("{to}/melo{EXE}");
 
-        copy(&fmt!(ROOT, "/std"), &fmt!(to, "/std"));
+        copy(&fmt!("{ROOT}/std"), &fmt!("{to}/std"));
         file::copy(&self.compiler, &new).get();
 
         for folder in &["", "/../lib"] {
             for name in &["libmelogen.so", "libmelogen.dll"] {
-                let library = fmt!(from, *folder, "/", *name);
+                let library = fmt!("{from}{folder}/{name}");
 
                 if file::exists(&library) {
-                    file::copy(&library, &fmt!(to, "/", *name)).get();
+                    file::copy(&library, &fmt!("{to}/{name}")).get();
                 }
             }
         }
@@ -240,6 +240,6 @@ impl Work {
     pub fn address(&self, name: &str) -> Str {
         let whole = self.at(name).replace("\\", "/");
 
-        fmt!("file:///", whole.strip_start("/").or(&whole))
+        fmt!("file:///{}", whole.strip_start("/").or(&whole))
     }
 }

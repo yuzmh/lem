@@ -6,7 +6,7 @@ modules to work with the system.
 
 ```rust
 fn main() {
-    println!("2 + 2 = ", 2 + 2);
+    println!("2 + 2 = {}", 2 + 2);
 }
 ```
 
@@ -24,7 +24,6 @@ This prints:
 | `input()`, `flush()`                | read a line, send what was printed           | [Input and output](io.md) |
 | `same! differ! dbg!`                | checks in tests, and looking at a value      | [Tests](../tool/test.md)  |
 | `x.expect("why")`                   | the value of an `Option` or `Result`, or end | below                     |
-| `std::fixed(x, 2)`                  | a float with 2 digits behind the point       | [Floats](floats.md)       |
 | `Out::new(1)`                       | a `Write` to the output, 2 for errors        | [Input and output](io.md) |
 | `std::Error`                        | why a call of the system failed              | [os](os.md#errors)        |
 

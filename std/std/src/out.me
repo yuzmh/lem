@@ -1,7 +1,7 @@
 // Printing, and what is typed. The terminal and pipes are the output, and errors have their own.
 
 use alloc::{Str, Vec};
-use core::fmt::Write;
+use core::{fmt::Write, form::form};
 use os::io;
 
 pub use os::io::flush;
@@ -26,64 +26,34 @@ impl Write for Out {
     }
 }
 
-// Returns the code that writes the text `x` to `to`, if there is one.
-const fn put(x: Expr) -> Expr {
-    if x.text().len() == 0 { quote { () } } else { quote { to.write($x) } }
-}
-
-// Returns the code that writes all of `all` and then `end` to `file`. Texts that follow one
-// another become one.
-const fn written(file: Expr, end: Expr, all: &[Expr]) -> Expr {
-    let mut body = quote { () };
-    let mut said = text("");
-
-    for i in 0..all.len() {
-        let x = all[i];
-
-        if x.istext() {
-            said = text(said.text(), x.text());
-        } else {
-            let before = put(said);
-
-            body = quote {
-                {
-                    $body;
-                    $before;
-                    $x.debug(&mut to);
-                }
-            };
-            said = text("");
-        }
-    }
-
-    let last = put(text(said.text(), end.text()));
-
+// Returns the code that writes `all`, a text and what its holes get, and then `end` to the output,
+// or to that for errors.
+const fn written(file: usize, all: &[Expr], end: &str) -> Expr {
     quote {
         {
-            let mut to = $file;
+            let to = &mut Out::new(${number(file)});
 
-            $body;
-            $last;
+            ${form(all, end)};
         }
     }
 }
 
-// Write all arguments, one behind the other: to the output, or to that for errors, and with an
-// end of the line or without.
+// Write a text with holes, such as `println!("{x} and {:>8}", y)`: to the output, or to that for
+// errors, and with an end of the line or without. `core::form` has all that a hole can say.
 pub macro print(all: [Expr]) -> Expr {
-    written(quote { Out::new(1) }, quote { "" }, all)
+    written(1, all, "")
 }
 
 pub macro println(all: [Expr]) -> Expr {
-    written(quote { Out::new(1) }, quote { "\n" }, all)
+    written(1, all, "\n")
 }
 
 pub macro eprint(all: [Expr]) -> Expr {
-    written(quote { Out::new(2) }, quote { "" }, all)
+    written(2, all, "")
 }
 
 pub macro eprintln(all: [Expr]) -> Expr {
-    written(quote { Out::new(2) }, quote { "\n" }, all)
+    written(2, all, "\n")
 }
 
 // The next line of the input without its end, or `None` behind the last one. What was printed is

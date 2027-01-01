@@ -32,7 +32,7 @@ pub struct Texts {
 // What is known of a check at `pos`, with its place.
 pub fn line(text: Str, pos: u32, w: &World) -> Str {
     if pos == 0 {
-        return fmt!(text, "\n");
+        return fmt!("{text}\n");
     }
 
     let (i, at, column) = w.place(pos);
@@ -45,7 +45,7 @@ pub fn line(text: Str, pos: u32, w: &World) -> Str {
         _ => path,
     };
 
-    fmt!(short, ":", at, ":", column, ": ", text, "\n")
+    fmt!("{short}:{at}:{column}: {text}\n")
 }
 
 // Adds the texts of `m`, whose function has this name.

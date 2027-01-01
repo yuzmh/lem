@@ -44,7 +44,7 @@ fn main() {
         let mut all = Map::<Str, usize>::new();
 
         for i in 0..2000 {
-            all.put(alloc::fmt!("key ", i * k), i);
+            all.put(alloc::fmt!("key {}", i * k), i);
         }
 
         all

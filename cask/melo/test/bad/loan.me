@@ -7,7 +7,7 @@ fn a_value_of_a_map() {
     let held = m.get(&1u32);
 
     m.put(2, Str::new()); //! cannot change, because it is borrowed
-    println!(held);
+    println!("{held}");
 }
 
 fn a_value_to_change() {
@@ -35,7 +35,7 @@ fn while_a_set_is_read() {
     }
 
     s.clear(); //! cannot change, because it is borrowed
-    println!(held);
+    println!("{held}");
 }
 
 fn a_value_of_a_queue() {
@@ -46,7 +46,7 @@ fn a_value_of_a_queue() {
     let first = &q[0];
 
     q.push(Str::new()); //! cannot change, because it is borrowed
-    println!(first);
+    println!("{first}");
 }
 
 fn what_a_map_holds() {
@@ -58,7 +58,7 @@ fn what_a_map_holds() {
         m.put(1, &x);
     } //! cannot end here, because it is borrowed
 
-    println!(m.get(&1u32));
+    println!("{}", m.get(&1u32));
 }
 
 // Nothing but its argument says what is in such a type.
@@ -93,5 +93,5 @@ fn what_a_queue_gave() {
         held = q.pop();
     } //! cannot end here, because it is borrowed
 
-    println!(held);
+    println!("{held}");
 }

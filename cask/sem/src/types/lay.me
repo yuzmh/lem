@@ -447,7 +447,7 @@ fn check_atomic(t: &mut Type, w: &mut World) -> Result<(), Bad> {
     }
 
     if t.size > w.target.atomic as u64 {
-        return fail(0, fmt!(w.target.name, " has no atomics of ", t.size * 8, " bits"), w);
+        return fail(0, fmt!("{w.target.name} has no atomics of {} bits", t.size * 8), w);
     }
 
     t.align = t.size as u16;
@@ -546,8 +546,8 @@ fn place_named(t: &mut Type, number: u32, w: &mut World) -> Result<(), Bad> {
     } else if !t.is_copy && w.count(t.args) == 0 || t.is_own {
         let why = if t.is_own { "it has a function `drop`" } else { "one of its fields is not" };
 
-        return fail(w.trees.pos(d.node), fmt!(
-            "`", text(number, w), "` cannot be Copy, because ", why), w);
+        return fail(w.trees.pos(d.node), fmt!("`{}` cannot be Copy, because \
+            {why}", text(number, w)), w);
     }
 
     t.is_drop |= t.is_own;
@@ -802,8 +802,7 @@ fn endless(t: u32, w: &mut World) -> Result<(), Bad> {
             "a generator cannot contain itself", w);
     }
 
-    fail(paths::pos(w.t(t).decl, w), fmt!(
-        "`", text(t, w), "` contains itself; use a pointer"), w)
+    fail(paths::pos(w.t(t).decl, w), fmt!("`{}` contains itself; use a pointer", text(t, w)), w)
 }
 
 // Finds the layout of a type.
@@ -878,7 +877,7 @@ fn find(t: &mut Type, number: u32, w: &mut World) -> Result<(), Bad> {
             include(t, x);
 
             if x.size > 0 && t.value > 0x7fffffff / x.size {
-                return fail(0, fmt!("`", text(number, w), "` has more than 2 GB"), w);
+                return fail(0, fmt!("`{}` has more than 2 GB", text(number, w)), w);
             }
 
             t.size = x.size * t.value;
@@ -980,10 +979,10 @@ pub fn part_name(t: u32, i: u32, w: &World) -> Str {
     let d = w.t(t).decl;
 
     if w.kind(t) != Kind::Struct || d == 0 {
-        return fmt!(i);
+        return fmt!("{i}");
     }
 
     let name = w.trees.a(w.item(w.trees.c(w.d(d).node), i as usize));
 
-    if name != 0 { Str::from(w.text(name)) } else { fmt!(i) }
+    if name != 0 { Str::from(w.text(name)) } else { fmt!("{i}") }
 }

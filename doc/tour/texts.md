@@ -29,7 +29,7 @@ A text has no index, since a character can take several bytes:
 fn main() {
     let s = "hello";
 
-    println!(s[0]); // error: `str` has no elements
+    println!("{}", s[0]); // error: `str` has no elements
 }
 ```
 
@@ -54,19 +54,23 @@ fn parts() {
 
 ## Printing
 
-`print!` writes all its arguments one behind the other, and `println!` ends the line. `eprint!` and
-`eprintln!` write to the output for errors.
+`println!` writes a text and ends the line; `print!` does not end it. A value takes the place of each
+`{}`, and `{name}` is a variable:
 
 ```rust
 fn main() {
     let name = "Melo";
 
-    println!("name: ", name, ", bytes: ", name.len(), ", ", [1, 2]);
+    println!("name: {name}, bytes: {}, {}", name.len(), [1, 2]);
 }
 ```
 
-This prints `name: Melo, bytes: 3, [1, 2]`. Numbers, `bool`, texts, arrays and tuples can all be
-printed. Your own types need [`Debug`](derives.md).
+This prints `name: Melo, bytes: 4, [1, 2]`. Numbers, `bool`, texts, arrays and tuples can all be
+printed. Your own types need [`Debug`](derives.md). A hole can also say how many characters or digits
+it has, such as `{price:>8.2}`: see [texts with holes](../cask/form.md).
+
+`eprint!` and `eprintln!` write to the output for errors, and `fmt!` makes a
+[`Str`](../cask/str.md).
 
 ## Tuples
 

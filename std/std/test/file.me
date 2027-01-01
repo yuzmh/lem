@@ -58,7 +58,7 @@ fn long_lines() {
         let mut f = File::create(&path).get();
 
         for i in 0..5000u32 {
-            write!(&mut f, "line ", i, "\n");
+            write!(&mut f, "line {i}\n");
         }
 
         f.put(long.bytes()).get();
@@ -69,7 +69,7 @@ fn long_lines() {
     let mut f = File::open(&path).get();
 
     for i in 0..5000u32 {
-        same!(f.line().get(), Some(&*fmt!("line ", i)));
+        same!(f.line().get(), Some(&*fmt!("line {i}")));
     }
 
     same!(f.line().get().get().len(), 100000);
@@ -230,5 +230,5 @@ fn errors() {
     same!(File::open("out/there/is/none").error(), Some(Error::MISSING));
     same!(file::read("a\0b").error(), Some(Error::INVALID));
     assert!(!file::exists("a\0b"));
-    same!(fmt!(Error::MISSING), "No such file or directory");
+    same!(fmt!("{}", Error::MISSING), "No such file or directory");
 }

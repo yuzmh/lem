@@ -417,16 +417,15 @@ fn splits(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
         let x = w.g.m.steps[i as usize];
 
         if x.go != Go::Field {
-            return fail(pos, fmt!("a `", text(place_type(place, w), w),
-                "` cannot be moved out of what contains it; take it apart with a pattern, or ",
-                "borrow it"), w);
+            return fail(pos, fmt!("a `{}` cannot be moved out of what contains it; take it apart \
+                with a pattern, or borrow it", text(place_type(place, w), w)), w);
         }
 
         let own = lay::below(at, w);
 
         if lay::layout(own, w)?.is_own {
-            return fail(pos, fmt!("a `", text(at, w),
-                "` cannot be taken apart, as it has a function `drop`"), w);
+            return fail(pos, fmt!("a `{}` cannot be taken apart, as it has a function `drop`",
+                text(at, w)), w);
         }
 
         at = mir::step_type(at, x, w);
@@ -441,7 +440,7 @@ pub fn load(place: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let t = place_type(place, w);
 
     if t == 0 {
-        return fail(pos, fmt!("`", w.text(w.g.m.in_(place).name), "` has no value here"), w);
+        return fail(pos, fmt!("`{}` has no value here", w.text(w.g.m.in_(place).name)), w);
     }
 
     if is_empty(t) {
@@ -451,8 +450,7 @@ pub fn load(place: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let kind = w.kind(lay::below(t, w));
 
     if is_unsized(kind) {
-        return fail(pos, fmt!(
-            "a value of `", text(t, w), "` has no known size; use a reference"), w);
+        return fail(pos, fmt!("a value of `{}` has no known size; use a reference", text(t, w)), w);
     }
 
     if lay::layout(t, w)?.is_copy {

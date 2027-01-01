@@ -38,7 +38,7 @@ fn main() {
     let offers = [Offer::Full, Offer::Less(25)];
 
     for o in &offers {
-        println!(o, " costs ", price(1999, o));
+        println!("{o} costs {}", price(1999, o));
     }
 }
 ```

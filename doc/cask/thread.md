@@ -34,7 +34,7 @@ use std::thread;
 fn main() {
     let all = thread::each(4, |i| i * i);
 
-    println!(all);
+    println!("{all}");
 }
 ```
 

@@ -1,35 +1,84 @@
-use core::{
-    fmt::Buf,
-    form::{bin, center, digits, hex, left, right},
-};
+use core::fmt::Buf;
+
+struct Point {
+    x: i32,
+    at: (u8, &str),
+}
 
 #[test]
 fn widths() {
     let mut to = Buf::<200>::new();
 
-    write!(&mut to, "[", right(42, 5), "] [", left("é", 3), "] [", center(true, 7), "]");
-    same!(to.text(), "[   42] [é  ] [ true  ]");
+    write!(&mut to, "[{:>5}] [{:<3}] [{:^7}] [{:5}] [{:5}]", 42, "é", true, 7, "ab");
+    same!(to.text(), "[   42] [é  ] [ true  ] [    7] [ab   ]");
     to.clear();
-    write!(&mut to, right("longer", 3), right(&[1, 2], 8));
+    write!(&mut to, "{:>3}{:>8}", "longer", &[1, 2]);
     same!(to.text(), "longer  [1, 2]");
+}
+
+#[test]
+fn zeros() {
+    let mut to = Buf::<200>::new();
+    let (n, width) = (-7, 4usize);
+
+    write!(&mut to, "{n:04} {:02} {n:0width$} {n:>width$} {:08x}", 123, 0xbeef);
+    same!(to.text(), "-007 123 -007   -7 0000beef");
 }
 
 #[test]
 fn bases() {
     let mut to = Buf::<300>::new();
 
-    write!(&mut to, hex(255u8), " ", hex(-1i8), " ", hex(0), " ", bin(5u32), " ");
-    write!(&mut to, digits(-255, 16, 4), " ", digits(7u8, 2, 5), " ", digits(35u64, 36, 0));
-    same!(to.text(), "ff ff 0 101 -00ff 00111 z");
+    write!(&mut to, "{:x} {:x} {:x} {:b} {:o} {:>6x}", 255u8, -1i8, 0, 5u32, 8, 0xabcu16);
+    same!(to.text(), "ff ff 0 101 10    abc");
     to.clear();
-    write!(&mut to, right(hex(0xabcu16), 6));
-    same!(to.text(), "   abc");
+    write!(&mut to, "{} {:x} {:x}", u128::MAX, 1u128 << 64, u64::MAX);
+    same!(to.text(), "340282366920938463463374607431768211455 10000000000000000 ffffffffffffffff");
 }
 
 #[test]
-fn large_numbers() {
-    let mut to = Buf::<300>::new();
+fn names() {
+    let mut to = Buf::<200>::new();
+    let p = Point { x: 3, at: (4, "up") };
 
-    write!(&mut to, digits(u128::MAX, 10, 0), " ", hex(1u128 << 64), " ", hex(u64::MAX));
-    same!(to.text(), "340282366920938463463374607431768211455 10000000000000000 ffffffffffffffff");
+    write!(&mut to, "{{{p.x}}} {p.at.0:>2}{p.at.1:?} {}", p.x + 1);
+    same!(to.text(), "{3}  4\"up\" 4");
+}
+
+#[test]
+fn quotes() {
+    let mut to = Buf::<200>::new();
+
+    write!(&mut to, "{:?} {:?} {}", Some("a\n\"b\""), &["x", ""], Some("c"));
+    same!(to.text(), "Some(\"a\\n\\\"b\\\"\") [\"x\", \"\"] Some(c)");
+}
+
+// The text is made when the program runs, and only if it ends.
+#[test]
+fn messages() {
+    let n = 3;
+
+    assert!(n == 3, "{n} is not 3");
+}
+
+#[test(panic)]
+fn wrong_message() {
+    let n = 4;
+
+    assert!(n == 3, "{n} is not {}", 3);
+}
+
+const fn checked(n: u32) -> u32 {
+    if n > 9 {
+        panic!("{n} is too large");
+    }
+
+    n
+}
+
+const NINE: u32 = checked(9);
+
+#[test(panic)]
+fn panics() {
+    checked(NINE + 1);
 }

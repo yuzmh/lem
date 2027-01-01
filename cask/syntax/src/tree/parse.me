@@ -144,7 +144,7 @@ impl Parser {
         let from = (self.pos - self.base) as usize;
         let end = lex::end(self.text, from, self.names);
 
-        fmt!("`", Str::lossy(&self.text[from..end]), "`")
+        fmt!("`{}`", Str::lossy(&self.text[from..end]))
     }
 
     // Fails because `want` is missing.
@@ -156,7 +156,7 @@ impl Parser {
 
         let here = self.shown();
 
-        self.fail(self.pos, fmt!("expected ", want, " before ", here))
+        self.fail(self.pos, fmt!("expected {want} before {here}"))
     }
 
     // Passes the token if it is this one.
@@ -604,7 +604,7 @@ impl Parser {
     fn pattern_param(&mut self, lets: &mut Vec<u32>) -> Result<Node, Bad> {
         let pos = self.pos;
         let pattern = pat::whole(self)?;
-        let s = self.names.put(&fmt!("{", lets.len(), "}"));
+        let s = self.names.put(&fmt!("{{{}}}", lets.len()));
 
         self.expect(Token::Colon, "`:`")?;
 
@@ -754,7 +754,7 @@ impl Parser {
                 self.expect(Token::Colon, "`:`")?;
                 s
             } else {
-                self.names.put(&fmt!(self.stack.len() - start))
+                self.names.put(&fmt!("{}", self.stack.len() - start))
             };
             let t = pat::kind(self)?;
             let n = self.add(Form::Member, is_pub as u32, pos, [s, t, attrs]);
@@ -887,8 +887,8 @@ impl Parser {
         if self.now != Token::Not {
             let name = Str::from(self.names.text(self.trees.a(n)));
 
-            return Err(self.fail(pos, fmt!(
-                "expected an item, such as `fn` or `struct`, before `", name, "`")));
+            return Err(self.fail(pos, fmt!("expected an item, such as `fn` or `struct`, before \
+                `{name}`")));
         }
 
         self.next();
@@ -1144,7 +1144,7 @@ impl Parser {
             let is_open = !is_item && lex::is_capital(self.names.text(s));
 
             if !is_open && self.seen.has(&s) {
-                let text = fmt!("there already is a `", self.names.text(s), "` here");
+                let text = fmt!("there already is a `{}` here", self.names.text(s));
 
                 self.errors.report(self.trees.pos(n), text);
             }

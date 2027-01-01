@@ -1,4 +1,13 @@
-// How to write a value in another way: `println!(right(x, 8), hex(n))`.
+// Texts with holes, such as `println!("{name}: {:>8.2}", price)`. A macro reads the text, and makes
+// the code that writes each part.
+//
+// A hole is `{}` for the next argument or `{name}` for a variable or a field of one, and can say
+// how behind a `:`, in this order:
+//
+// - `<`, `^` or `>` for the side of the value, or `0` for zeros before a number
+// - how many characters it has at least: a number, or a variable and a `$`
+// - `.` and how many digits a float has behind the point, in the same way
+// - `x`, `b` or `o` for an integer in base 16, 2 or 8, or `?` for texts in quotes
 
 use fmt::Write;
 
@@ -16,113 +25,371 @@ impl Write for Count {
     }
 }
 
-pub struct Pad<T> {
-    value: T,
-    width: usize,
-    // The spaces before the value, for each two.
-    before: usize,
+// Writes zeros behind the sign of a number, or before it if it has none.
+struct Zeros<W> {
+    to: &mut W,
+    n: usize,
 }
 
-// The value with spaces before it, so that it takes `width` characters or more.
-pub fn right<T: Debug>(value: T, width: usize) -> Pad<T> {
-    Pad { value, width, before: 2 }
-}
+impl Write for Zeros<W> {
+    fn write(&mut self, text: &str) {
+        let has_sign = self.n > 0 && text.starts("-");
 
-// The value with spaces behind it.
-pub fn left<T: Debug>(value: T, width: usize) -> Pad<T> {
-    Pad { value, width, before: 0 }
-}
-
-// The value with as many spaces before it as behind it.
-pub fn center<T: Debug>(value: T, width: usize) -> Pad<T> {
-    Pad { value, width, before: 1 }
-}
-
-impl Debug for Pad<T> {
-    fn debug<W: Write>(&self, to: &mut W) {
-        let mut count = Count { n: 0 };
-
-        self.value.debug(&mut count);
-
-        let all = if self.width > count.n { self.width - count.n } else { 0 };
-        let before = all * self.before / 2;
-
-        for _ in 0..before {
-            to.write(" ");
+        if has_sign {
+            self.to.write("-");
         }
 
-        self.value.debug(to);
-
-        for _ in before..all {
-            to.write(" ");
+        for _ in 0..self.n {
+            self.to.write("0");
         }
+
+        self.n = 0;
+        self.to.write(if has_sign { text.sub(1, text.len()) } else { text });
     }
 }
 
-// The signs of all digits up to base 36.
-const SIGNS: &str = "0123456789abcdefghijklmnopqrstuvwxyz";
+// Where a value is in its width. Numbers are on the right by themselves, and all else on the left.
+pub const LEFT: usize = 0;
+pub const CENTER: usize = 1;
+pub const RIGHT: usize = 2;
+pub const ITSELF: usize = 3;
+pub const ZEROS: usize = 4;
 
+// Writes `value` with what it needs to have `width` characters.
+pub fn pad<T: Debug, W: Write>(value: &T, side: usize, width: usize, to: &mut W) {
+    let mut count = Count { n: 0 };
+
+    value.debug(&mut count);
+
+    let all = if width > count.n { width - count.n } else { 0 };
+
+    if side == ZEROS {
+        value.debug(&mut Zeros { to, n: all });
+        return;
+    }
+
+    let side = if side != ITSELF { side } else if value.is_number() { RIGHT } else { LEFT };
+    let before = all * side / 2;
+
+    for _ in 0..before {
+        to.write(" ");
+    }
+
+    value.debug(to);
+
+    for _ in before..all {
+        to.write(" ");
+    }
+}
+
+// Writes texts in quotes, as they are in a source.
+struct Quotes<W> {
+    to: &mut W,
+}
+
+impl Write for Quotes<W> {
+    fn write(&mut self, text: &str) {
+        self.to.write(text);
+    }
+
+    fn said(&mut self, text: &str) {
+        let mut from = 0usize;
+
+        self.to.write("\"");
+
+        for (i, c) in text.bytes().iter().index() {
+            let known = match *c {
+                '"' => "\\\"",
+                '\\' => "\\\\",
+                '\n' => "\\n",
+                '\r' => "\\r",
+                '\t' => "\\t",
+                0 => "\\0",
+                _ => "",
+            };
+
+            if known != "" {
+                self.to.write(text.sub(from, i));
+                self.to.write(known);
+                from = i + 1;
+            }
+        }
+
+        self.to.write(text.sub(from, text.len()));
+        self.to.write("\"");
+    }
+}
+
+// A value whose texts are written in quotes.
+pub struct Quoted<T> {
+    pub value: &T,
+}
+
+impl Debug for Quoted<T> {
+    fn debug<W: Write>(&self, to: &mut W) {
+        self.value.debug(&mut Quotes { to });
+    }
+
+    fn is_number(&self) -> bool {
+        self.value.is_number()
+    }
+}
+
+// The bits of an integer in base 2, 8 or 16.
 pub struct Digits {
     value: u128,
-    below: bool,
-    base: u32,
-    least: usize,
+    shift: u32,
 }
 
-// The digits of `x` in base 2 to 36, with zeros before them if there are fewer than `least`.
-#[pre(base >= 2 && base <= 36)]
-pub fn digits<T>(x: T, base: u32, least: usize) -> Digits {
-    let below = x < 0;
-    let value = x as u128;
+impl int {
+    // The digits in the base `1 << shift`, as the number is in memory: -1 as an `i8` is `ff`.
+    pub fn digits(&self, shift: u32) -> Digits {
+        let unused = 128 - 8 * __size::<Self>() as u32;
 
-    Digits { value: if below { 0 -% value } else { value }, below, base, least }
-}
-
-// The digits of `x` in base 16, as they are in memory: -1 as an `i8` is `ff`.
-pub fn hex<T>(x: T) -> Digits {
-    let unused = 128 - 8 * __size::<T>() as u32;
-
-    Digits { value: x as u128 << unused >> unused, below: false, base: 16, least: 1 }
-}
-
-// The same in base 2.
-pub fn bin<T>(x: T) -> Digits {
-    let mut all = hex(x);
-
-    all.base = 2;
-    all
+        Digits { value: *self as u128 << unused >> unused, shift }
+    }
 }
 
 impl Debug for Digits {
     fn debug<W: Write>(&self, to: &mut W) {
+        let signs = "0123456789abcdef".bytes();
         let mut text = [48u8; 128];
         let mut n = self.value;
         let mut at = 128usize;
-        let base = self.base as u64;
 
-        // A division of 128 bits is slow, so it only runs while the number needs one.
-        while at > 0 && n >> 64 != 0 {
+        while at > 0 && (n > 0 || at == 128) {
             at -= 1;
-            text[at] = SIGNS.bytes()[(n % base as u128) as usize];
-            n = n / base as u128;
-        }
-
-        let mut low = n as u64;
-
-        while at > 0 && (low > 0 || at == 128) {
-            at -= 1;
-            text[at] = SIGNS.bytes()[(low % base) as usize];
-            low = low / base;
-        }
-
-        if self.below {
-            to.write("-");
-        }
-
-        for _ in 128 - at..self.least {
-            to.write("0");
+            text[at] = signs[(n & ((1 << self.shift) - 1)) as usize & 15];
+            n = n >> self.shift;
         }
 
         to.write(unsafe __text(&text[at..]));
+    }
+
+    fn is_number(&self) -> bool {
+        true
+    }
+}
+
+// Returns the code that writes the text `x` to `to`, if there is one.
+const fn put(x: Expr) -> Expr {
+    if x.text().len() == 0 { quote { () } } else { quote { to.write($x) } }
+}
+
+// Where the name or the number that begins at `i` ends.
+const fn word_end(s: &str, i: usize) -> usize {
+    let mut i = i;
+
+    while i < s.len() && (s.bytes()[i].alnum() || s.bytes()[i] == '_') {
+        i += 1;
+    }
+
+    i
+}
+
+// The place of `c` in `s` from `i` on, or the length.
+const fn place(s: &str, c: u8, i: usize) -> usize {
+    let mut i = i;
+
+    while i < s.len() && s.bytes()[i] != c {
+        i += 1;
+    }
+
+    i
+}
+
+// The variable with this name where the macro is called, or a field: `a.b.0`.
+const fn variable(s: &str) -> Expr {
+    let mut i = word_end(s, 0);
+
+    if i == 0 || s.bytes()[0].digit() {
+        error("a hole has nothing, or the name of a variable: `{}` or `{name}`; write `{{` for a \
+            brace");
+    }
+
+    let mut x = ident(s.sub(0, i));
+
+    while i < s.len() {
+        let end = word_end(s, i + 1);
+
+        if s.bytes()[i] != '.' || end == i + 1 {
+            error("only a variable or its fields can be in a hole; write `{}`, and the value \
+                behind \
+                the text");
+        }
+
+        x = quote { $x.${ident(s.sub(i + 1, end))} };
+        i = end;
+    }
+
+    x
+}
+
+// The size in `s` from `i` to before `end`: a number, or a variable and a `$`.
+const fn size(s: &str, i: usize, end: usize) -> Expr {
+    if s.bytes()[end - 1] == '$' {
+        return variable(s.sub(i, end - 1));
+    }
+
+    let mut n = 0usize;
+
+    for c in &s.bytes()[i..end] {
+        n = n * 10 + (*c - '0') as usize;
+    }
+
+    number(n)
+}
+
+// Where the size that begins at `i` ends. A letter behind digits is the kind, unless a `$` follows.
+const fn size_end(s: &str, i: usize) -> usize {
+    let mut end = word_end(s, i);
+
+    if end < s.len() && s.bytes()[end] == '$' {
+        return end + 1;
+    }
+
+    end = i;
+
+    while end < s.len() && s.bytes()[end].digit() {
+        end += 1;
+    }
+
+    end
+}
+
+// Returns the code that writes `x` to `to` as `how` says.
+const fn shaped(x: Expr, how: &str) -> Expr {
+    if how.len() == 0 {
+        return quote { $x.debug(to) };
+    }
+
+    let s = how.bytes();
+    let mut x = x;
+    let mut i = 1usize;
+    let side = match s[0] {
+        '<' => LEFT,
+        '^' => CENTER,
+        '>' => RIGHT,
+        '0' => ZEROS,
+        _ => {
+            i = 0;
+            ITSELF
+        },
+    };
+    let end = size_end(how, i);
+    let width = if end > i { size(how, i, end) } else { number(0) };
+    let is_padded = end > i;
+
+    i = end;
+
+    if i < s.len() && s[i] == '.' {
+        let end = size_end(how, i + 1);
+
+        if end == i + 1 {
+            error("the number of digits stands behind the `.`: `{:.2}`");
+        }
+
+        x = quote { $x.fixed(${size(how, i + 1, end)}) };
+        i = end;
+    }
+
+    if i + 1 == s.len() {
+        x = match s[i] {
+            '?' => quote { core::form::Quoted { value: &$x } },
+            'x' => quote { $x.digits(4) },
+            'o' => quote { $x.digits(3) },
+            'b' => quote { $x.digits(1) },
+            _ => x,
+        };
+        i += matches!(s[i], '?' | 'x' | 'o' | 'b') as usize;
+    }
+
+    if i < s.len() || !is_padded && i > 0 && side != ITSELF {
+        error("behind the `:` stand `<`, `^`, `>` or `0`, a width, `.` with digits, and `x`, `b`, \
+            `o` or `?`: `{:>8.2}`");
+    }
+
+    if is_padded {
+        quote { core::form::pad(&$x, ${number(side)}, $width, to) }
+    } else {
+        quote { $x.debug(to) }
+    }
+}
+
+// Returns the code that writes the text `all[0]`, whose holes get the other ones, and then `end` to
+// `to`, a `&mut` of a `Write`. Texts that follow one another become one.
+pub const fn form(all: &[Expr], end: &str) -> Expr {
+    if all.len() > 0 && !all[0].istext() {
+        error("this begins with a text, which has a hole for each value: \"{}\"");
+    }
+
+    let s = if all.len() > 0 { all[0].text() } else { "" };
+    let mut body = quote { () };
+    let mut said = text("");
+    let mut used = 1usize;
+    // What is behind us.
+    let mut from = 0usize;
+    let mut i = 0usize;
+
+    while i < s.len() {
+        let c = s.bytes()[i];
+
+        if c != '{' && c != '}' {
+            i += 1;
+            continue;
+        }
+
+        // Two braces are one.
+        if i + 1 < s.len() && s.bytes()[i + 1] == c {
+            said = text(said.text(), s.sub(from, i + 1));
+            i += 2;
+            from = i;
+            continue;
+        }
+
+        let last = place(s, '}', i);
+
+        if c == '}' || last == s.len() {
+            error("a brace is alone; write `{{` or `}}` for one in the text");
+        }
+
+        let hole = s.sub(i + 1, last);
+        let colon = place(hole, ':', 0);
+        let how = if colon < hole.len() { hole.sub(colon + 1, hole.len()) } else { "" };
+        let before = put(text(said.text(), s.sub(from, i)));
+        let x = if colon > 0 {
+            variable(hole.sub(0, colon))
+        } else {
+            if used >= all.len() {
+                error("there are more holes than values");
+            }
+
+            used += 1;
+            all[used - 1]
+        };
+
+        body = quote {
+            {
+                $body;
+                $before;
+                ${shaped(x, how)};
+            }
+        };
+        said = text("");
+        i = last + 1;
+        from = i;
+    }
+
+    if used < all.len() {
+        error("there are more values than holes: each `{}` in the text takes one");
+    }
+
+    let last = put(text(said.text(), text(s.sub(from, s.len()), end).text()));
+
+    quote {
+        {
+            $body;
+            $last;
+        }
     }
 }

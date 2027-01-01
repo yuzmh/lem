@@ -8,7 +8,7 @@ use std::env;
 fn main() {
     let all = env::args();
 
-    println!(all.len(), " words, the first is ", all[0]);
+    println!("{} words, the first is {}", all.len(), all[0]);
 }
 ```
 
@@ -61,7 +61,7 @@ fn main() {
         }
     }
 
-    println!(names.len(), " names, loud: ", loud);
+    println!("{} names, loud: {loud}", names.len());
 }
 ```
 

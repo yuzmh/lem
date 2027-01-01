@@ -76,7 +76,7 @@ fn unnamed(n: Node, w: &World) -> Node {
 
 // Fails, as the pattern `n` is for something else than a `t`.
 fn misfit<T>(n: Node, t: u32, w: &mut World) -> Result<T, Bad> {
-    fail(w.trees.pos(n), fmt!("this pattern does not fit a `", text(t, w), "`"), w)
+    fail(w.trees.pos(n), fmt!("this pattern does not fit a `{}`", text(t, w)), w)
 }
 
 // The elements of a `t` that the list `n` is for.
@@ -211,7 +211,7 @@ fn look(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
             l.variant = call::variant_of(path, t, w)?;
 
             let Some(i) = l.variant else {
-                return fail(pos, fmt!("`", text(t, w), "` has no such variant"), w);
+                return fail(pos, fmt!("`{}` has no such variant", text(t, w)), w);
             };
 
             l.of = w.item(y.fields, i);
@@ -252,7 +252,7 @@ fn look(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
             let f = w.item(fields, k);
             let (name, at) = (w.trees.a(f), w.trees.pos(f));
             let Some(i) = item::impls::name_at(names, name, w) else {
-                return fail(at, fmt!("there is no field `", w.text(name), "`"), w);
+                return fail(at, fmt!("there is no field `{}`", w.text(name)), w);
             };
 
             if l.variant.none() {
@@ -276,8 +276,8 @@ fn look(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
     };
 
     if w.count(from) != l.types.len() {
-        return fail(pos, fmt!("there are ", l.types.len(), " values here, and not ",
-            w.count(from)), w);
+        return fail(pos, fmt!("there are {} values here, and not \
+            {}", l.types.len(), w.count(from)), w);
     }
 
     l.inner = Vec::copy(w.trees.of(from));
@@ -672,8 +672,8 @@ fn bind_some(n: Node, at: u32, is_moved: bool, mode: Mode, w: &mut World) -> Res
             };
 
             if to == 0 || w.g.m.locals[to as usize].t != w.g.m.locals[new.local as usize].t {
-                return fail(w.trees.pos(y), fmt!("`", w.text(new.name),
-                    "` is not the same in all patterns with `|`"), w);
+                return fail(w.trees.pos(y), fmt!("`{}` is not the same in all patterns with `|`",
+                    w.text(new.name)), w);
             }
 
             let v = load_local(new.local, pos, w)?;
@@ -699,8 +699,8 @@ fn bind_to(n: Node, at: u32, is_moved: bool, mode: Mode, w: &mut World) -> Resul
         let is_both = has_names(inner, t, false, w)?;
 
         if is_both && mode == Mode::Take && !x.is_copy {
-            return fail(pos, fmt!("the value moves to `", w.text(w.trees.a(n)),
-                "`, so its parts can have no names; borrow it"), w);
+            return fail(pos, fmt!("the value moves to `{}`, so its parts can have no names; \
+                borrow it", w.text(w.trees.a(n))), w);
         }
 
         let p = again(at, w);
@@ -730,8 +730,8 @@ fn bind_to(n: Node, at: u32, is_moved: bool, mode: Mode, w: &mut World) -> Resul
             let own = lay::base(t, w)?;
 
             if is_moved && lay::layout(own, w)?.is_own {
-                return fail(pos, fmt!("a `", text(t, w),
-                    "` cannot be taken apart, as it has a function `drop`"), w);
+                return fail(pos, fmt!("a `{}` cannot be taken apart, as it has a function `drop`",
+                    text(t, w)), w);
             }
 
             for i in 0..l.inner.len() {
@@ -794,7 +794,7 @@ pub fn bind_all(n: Node, at: u32, is_moved: bool, w: &mut World) -> Result<(), B
         if lex::is_capital(w.text(x.name)) && w.g.vars[from..i].iter().any(|y| y.name == x.name) {
             let pos = w.g.m.locals[x.local as usize].pos;
 
-            return fail(pos, fmt!("there already is a `", w.text(x.name), "` here"), w);
+            return fail(pos, fmt!("there already is a `{}` here", w.text(x.name)), w);
         }
     }
 
@@ -1154,7 +1154,7 @@ pub fn match_(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     }
 
     if !covers(&rows, &[of], w)? {
-        return fail(pos, fmt!("this does not cover all values of `", text(of, w), "`"), w);
+        return fail(pos, fmt!("this does not cover all values of `{}`", text(of, w)), w);
     }
 
     if w.g.now.cur != end {

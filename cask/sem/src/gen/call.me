@@ -50,8 +50,8 @@ fn fill_up(d: u32, place: u32, v: &mut [Val], pos: u32, w: &mut World) -> Result
     }
 
     if is_moved && x.is_own {
-        return fail(pos, fmt!("a `", text(t, w),
-            "` cannot be taken apart, as it has a function `drop`"), w);
+        return fail(pos, fmt!("a `{}` cannot be taken apart, as it has a function `drop`",
+            text(t, w)), w);
     }
 
     if is_moved {
@@ -122,13 +122,12 @@ fn construct(d: u32, variant: Option<usize>, from: Given, want: u32, pos: u32, w
         want = lay::base(place_type(base, w), w)?;
 
         if w.t(want).decl != d {
-            return fail(at, fmt!(
-                "this is a `", text(want, w), "`, and not a `", path(d, w), "`"), w);
+            return fail(at, fmt!("this is a `{}`, and not a `{}`", text(want, w), path(d, w)), w);
         }
     }
 
     if !from.is_named && given != count {
-        return fail(pos, fmt!("there are ", count, " values, and not ", given), w);
+        return fail(pos, fmt!("there are {count} values, and not {given}"), w);
     }
 
     // Without names, the fields have numbers, which can be used as names.
@@ -167,11 +166,11 @@ fn construct(d: u32, variant: Option<usize>, from: Given, want: u32, pos: u32, w
             paths::member(d, name, w)
         };
         let Some(to) = to else {
-            return fail(here, fmt!("there is no field `", w.text(name), "`"), w);
+            return fail(here, fmt!("there is no field `{}`", w.text(name)), w);
         };
 
         if at[to] != 0 {
-            return fail(here, fmt!("the field `", w.text(name), "` is here twice"), w);
+            return fail(here, fmt!("the field `{}` is here twice", w.text(name)), w);
         }
 
         at[to] = k + 1;
@@ -186,7 +185,7 @@ fn construct(d: u32, variant: Option<usize>, from: Given, want: u32, pos: u32, w
     if base == 0 && let Some(k) = at.find(&0) {
         let name = w.trees.a(w.item(parts, k));
 
-        return fail(pos, fmt!("`", w.text(name), "` has no value"), w);
+        return fail(pos, fmt!("`{}` has no value", w.text(name)), w);
     }
 
     fit::fit_all(&mut f, &trees, &values, &mut v, w)?;
@@ -424,15 +423,15 @@ fn chosen(all: &[Fit], d: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
 
     let x = *w.d(d);
     let of = if x.trait_ != 0 { path(x.trait_, w) } else {
-        fmt!(w.text(w.trees.a(w.trees.a(x.impl_))))
+        fmt!("{}", w.text(w.trees.a(w.trees.a(x.impl_))))
     };
 
     if all.empty() {
-        return fail(pos, fmt!("no `", w.text(x.name), "` of `", of, "` is for these values"), w);
+        return fail(pos, fmt!("no `{}` of `{of}` is for these values", w.text(x.name)), w);
     }
 
-    fail(pos, fmt!("nothing tells which `", w.text(x.name), "` of `", of,
-        "` this is, as with a type for the result"), w)
+    fail(pos, fmt!("nothing tells which `{}` of `{of}` this is, as with a type for the result",
+        w.text(x.name)), w)
 }
 
 // The function like `d` with the signature `want`, as far as this is known.
@@ -480,7 +479,7 @@ fn choose(d: u32, self_: u32, first: usize, args: &mut List, want: u32, pos: u32
         let l = keep(v, at, w);
         let t = w.g.m.locals[l as usize].t;
         let is_open = w.t(t).is_open;
-        let name = w.name(&fmt!("argument ", k));
+        let name = w.name(&fmt!("argument {k}"));
 
         bind_name(name, 0, l, w);
         trees[k] = w.trees.add(Form::Name, 0, at, [name]);
@@ -541,8 +540,8 @@ pub fn named(
     }
 
     if w.count(args) + first != count {
-        return fail(pos, fmt!("`", w.text(x.name), "` has ", count - first,
-            " parameters, and not ", w.count(args)), w);
+        return fail(pos, fmt!("`{}` has {} parameters, and not {}", w.text(x.name), count - first,
+            w.count(args)), w);
     }
 
     place::needs_public(d, pos, w)?;
@@ -663,14 +662,14 @@ pub fn variant_of(n: Node, t: u32, w: &mut World) -> Result<Option<usize>, Bad> 
         }
 
         if of != d {
-            return fail(pos, fmt!("this is no variant of `", text(t, w), "`"), w);
+            return fail(pos, fmt!("this is no variant of `{}`", text(t, w)), w);
         }
     }
 
     let i = paths::member(d, rest, w);
 
     if i.none() && has_path {
-        return fail(pos, fmt!("`", text(t, w), "` has no variant `", w.text(rest), "`"), w);
+        return fail(pos, fmt!("`{}` has no variant `{}`", text(t, w), w.text(rest)), w);
     }
 
     Ok(i)
@@ -744,7 +743,7 @@ pub fn apply(
             return construct(of, paths::member(of, name, w), with_args, 0, pos, w);
         }
 
-        return fail(at, fmt!("there is no `", w.text(name), "` here"), w);
+        return fail(at, fmt!("there is no `{}` here", w.text(name)), w);
     }
 
     let (x, node) = (*w.d(d), w.d(d).node);
@@ -773,7 +772,7 @@ pub fn apply(
         _ => {},
     }
 
-    fail(at, fmt!("`", path(d, w), "` is not a value"), w)
+    fail(at, fmt!("`{}` is not a value", path(d, w)), w)
 }
 
 // The same for a path that leads to a part of a type: a variant, a constant or a function.
@@ -817,7 +816,7 @@ fn apply_member(
 
     if f != 0 && w.d(f).form == Form::Const && !from.is_named {
         if t == 0 {
-            return fail(at, fmt!("write the arguments in <> of `", path(d, w), "`"), w);
+            return fail(at, fmt!("write the arguments in <> of `{}`", path(d, w)), w);
         }
 
         f = paths::meant(f, t, &e, at, w)?;
@@ -835,8 +834,8 @@ fn apply_member(
     }
 
     if f == 0 || from.is_named || w.d(f).form != Form::Fn {
-        return fail(at, fmt!("`", if t != 0 { text(t, w) } else { path(d, w) }, "` has no ",
-            if is_call { "function" } else { "value" }, " `", w.text(rest), "`"), w);
+        return fail(at, fmt!("`{}` has no {} `{}`", if t != 0 { text(t, w) } else { path(d, w) },
+            if is_call { "function" } else { "value" }, w.text(rest)), w);
     }
 
     if impls::drop_of(of, w) == f {
@@ -944,7 +943,7 @@ pub fn method(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
             let params = w.trees.c(w.d(d).node);
 
             if w.count(params) == 0 || w.trees.a(w.item(params, 0)) != word::SELF {
-                return fail(pos, fmt!("`", w.text(name), "` has no parameter `self`"), w);
+                return fail(pos, fmt!("`{}` has no parameter `self`", w.text(name)), w);
             }
 
             if impls::drop_of(t, w) == d {
@@ -991,8 +990,8 @@ pub fn method(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
         let inner = place::through(p, pos, w)?;
 
         if inner == 0 {
-            return fail(pos, fmt!("`", text(place_type(p, w), w), "` has no function `",
-                w.text(name), "`"), w);
+            return fail(pos, fmt!("`{}` has no function `{}`", text(place_type(p, w), w),
+                w.text(name)), w);
         }
 
         p = inner;

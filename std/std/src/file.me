@@ -170,7 +170,7 @@ pub fn replace(path: &str, bytes: &[u8]) -> Result<(), Error> {
     static COUNT: Atomic<u32> = Atomic::new(0);
 
     // No other program and no other thread has the same one.
-    let new = fmt!(path, ".", os::time::now(), "-", COUNT.add(1, Relaxed));
+    let new = fmt!("{path}.{}-{}", os::time::now(), COUNT.add(1, Relaxed));
     let mut result = write(&new, bytes);
 
     if result.ok() {

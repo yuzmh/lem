@@ -6,7 +6,7 @@
 // too large.
 
 use alloc::{fmt, Map, Set, Str, Vec};
-use core::{form::digits, utf8};
+use core::utf8;
 use key::Key;
 use std::{dir, file, path, time, Error};
 
@@ -58,17 +58,17 @@ impl Cache {
     // That in `folder`, which is made if it is not there.
     pub fn open(folder: &str) -> Result<Self, Error> {
         for part in &PARTS {
-            dir::make(&fmt!(folder, "/", *part))?;
+            dir::make(&fmt!("{folder}/{part}"))?;
         }
 
-        dir::make(&fmt!(folder, "/last"))?;
+        dir::make(&fmt!("{folder}/last"))?;
         Ok(Self { folder: Str::from(folder), names: [None, None, None] })
     }
 
     // The path of the file with `key` if there is one, without a look at its bytes.
     fn path(&mut self, key: Key, part: Part) -> Option<(Str, u64)> {
         let i = part as usize;
-        let folder = fmt!(self.folder, "/", PARTS[i], "/");
+        let folder = fmt!("{self.folder}/{}/", PARTS[i]);
 
         if self.names[i].none() {
             let mut all = Map::new();
@@ -85,7 +85,7 @@ impl Cache {
         let name = self.names[i].as_ref()?.get(&key.a)?;
         let (_, b, sum) = part_name(name)?;
 
-        if b == key.b { Some((fmt!(folder, *name), sum)) } else { None }
+        if b == key.b { Some((fmt!("{folder}{name}"), sum)) } else { None }
     }
 
     // The bytes of the file with `key`, and its path.
@@ -108,8 +108,8 @@ impl Cache {
     // Writes a file with these bytes, and returns its path. Several threads can do this at once.
     pub fn save(&self, key: Key, part: Part, bytes: &[u8]) -> Result<Str, Error> {
         let sum = sum_of(bytes);
-        let name = fmt!(digits(key.a, 16, 16), digits(key.b, 16, 16), digits(sum, 16, 16));
-        let path = fmt!(self.folder, "/", PARTS[part as usize], "/", name);
+        let name = fmt!("{key.a:016x}{key.b:016x}{sum:016x}");
+        let path = fmt!("{self.folder}/{}/{name}", PARTS[part as usize]);
 
         file::replace(&path, bytes)?;
         Ok(path)
@@ -117,19 +117,17 @@ impl Cache {
 
     // The path of what is known of the program at `path`, or of what it was read from.
     pub fn state(&self, path: &str, is_read: bool) -> Str {
-        let name = digits(path.hash(0), 16, 16);
-
-        fmt!(self.folder, "/last/", name, if is_read { ".files" } else { "" })
+        fmt!("{self.folder}/last/{:016x}{}", path.hash(0), if is_read { ".files" } else { "" })
     }
 
     // The folder where the linker keeps what it has compiled.
     pub fn lto(&self) -> Str {
-        fmt!(self.folder, "/lto")
+        fmt!("{self.folder}/lto")
     }
 
     // Once an hour, removes what is too old, and what is too much.
     pub fn clean(&self) {
-        let (last, today) = (fmt!(self.folder, "/last/clean"), time::unix());
+        let (last, today) = (fmt!("{self.folder}/last/clean"), time::unix());
         let mut all = Vec::<(u64, u64, Str)>::new();
         let mut bytes = 0u64;
 
@@ -140,10 +138,10 @@ impl Cache {
         let _ = file::write(&last, &[]);
 
         for part in &PARTS {
-            let folder = fmt!(self.folder, "/", *part, "/");
+            let folder = fmt!("{self.folder}/{part}/");
 
             for name in &dir::list(&folder).or_default() {
-                let path = fmt!(folder, *name);
+                let path = fmt!("{folder}{name}");
 
                 if let Ok(x) = file::info(&path) {
                     all.push((x.modified, x.size, path));
@@ -164,13 +162,13 @@ impl Cache {
 
     // Removes what no program that is there is made of. `proof` is the key of the answers of Z3.
     pub fn prune(&mut self, proof: Key, gone: &mut Gone) -> Result<(), Error> {
-        let states = fmt!(self.folder, "/last");
+        let states = fmt!("{self.folder}/last");
         let mut kept = Set::<Str>::new();
 
         kept.add(Str::from("clean"));
 
         for name in &dir::list(&states)? {
-            let Ok(bytes) = file::read(&fmt!(states, "/", *name)) else {
+            let Ok(bytes) = file::read(&fmt!("{states}/{name}")) else {
                 continue;
             };
             let Some((program, parts)) = Made::read(&bytes) else {
@@ -182,7 +180,7 @@ impl Cache {
             }
 
             kept.add(name.clone());
-            kept.add(fmt!(*name, ".files"));
+            kept.add(fmt!("{name}.files"));
 
             for part in parts.split("\0") {
                 kept.add(Str::from(path::name(part)));
@@ -196,11 +194,11 @@ impl Cache {
         gone.others(&states, &kept)?;
 
         for part in &PARTS {
-            gone.others(&fmt!(self.folder, "/", *part), &kept)?;
+            gone.others(&fmt!("{self.folder}/{part}"), &kept)?;
         }
 
         // Only the linker knows what these are for, and makes them again.
-        gone.all(&fmt!(self.folder, "/lto"))
+        gone.all(&fmt!("{self.folder}/lto"))
     }
 }
 
@@ -220,7 +218,7 @@ impl Gone {
 
         if x.kind == file::Kind::Folder {
             for name in &dir::list(path)? {
-                self.all(&fmt!(path, "/", *name))?;
+                self.all(&fmt!("{path}/{name}"))?;
             }
         } else {
             self.files += 1;
@@ -234,7 +232,7 @@ impl Gone {
     pub fn others(&mut self, folder: &str, kept: &Set<Str>) -> Result<(), Error> {
         for name in &dir::list(folder).or_default() {
             if !kept.has(name) {
-                self.all(&fmt!(folder, "/", *name))?;
+                self.all(&fmt!("{folder}/{name}"))?;
             }
         }
 

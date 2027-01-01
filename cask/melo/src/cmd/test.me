@@ -5,7 +5,6 @@
 
 use alloc::{fmt, Str, Vec};
 use cmd::{args::Args, build::Made};
-use core::form::{left, right};
 use item::attr;
 use lex::word;
 use std::{env, proc::Cmd, sync::Lock, thread, time::{self, Timer}};
@@ -45,7 +44,7 @@ fn command(x: &Made, i: usize, n: u64) -> Cmd {
         cmd = cmd.arg(word);
     }
 
-    cmd.arg(&fmt!(i)).arg(&fmt!(n)).env("MELO", &env::own().or_default())
+    cmd.arg(&fmt!("{i}")).arg(&fmt!("{n}")).env("MELO", &env::own().or_default())
 }
 
 // Runs all tests, and returns whether they are good.
@@ -72,11 +71,11 @@ pub fn run(x: &Made, all: &[Case], args: &Args) -> Result<bool, Str> {
         *bad += !is_good as usize;
 
         if !is_good || !args.is_quiet {
-            println!(if is_good { "ok     " } else { "FAILED " }, all[i].name);
+            println!("{}{}", if is_good { "ok     " } else { "FAILED " }, all[i].name);
         }
 
         if !is_good || args.is_told {
-            print!(Str::lossy(&end.bytes));
+            print!("{}", Str::lossy(&end.bytes));
         }
     });
 
@@ -86,7 +85,7 @@ pub fn run(x: &Made, all: &[Case], args: &Args) -> Result<bool, Str> {
 
     let bad = *out.lock();
 
-    println!(all.len() - bad, " passed, ", bad, " failed in ", timer.elapsed() / time::MS, " ms");
+    println!("{} passed, {bad} failed in {} ms", all.len() - bad, timer.elapsed() / time::MS);
     Ok(bad == 0)
 }
 
@@ -148,7 +147,7 @@ fn result(x: &Made, i: usize) -> Result<Option<(f64, f64)>, Str> {
 fn exact(x: f64) -> Str {
     let all = (x * 1000.0 + 0.5) as u64;
 
-    fmt!(all / 1000, ".", core::form::digits(all % 1000, 10, 3))
+    fmt!("{}.{:03}", all / 1000, all % 1000)
 }
 
 // Measures all benches, and returns whether they are good.
@@ -157,7 +156,7 @@ pub fn measure_all(x: &Made, all: &[Case]) -> Result<bool, Str> {
 
     for (i, case) in all.iter().index() {
         let Some((mut each, more)) = result(x, i)? else {
-            println!(left(&*case.name, 40), " failed");
+            println!("{case.name:<40} failed");
             is_good = false;
             continue;
         };
@@ -168,8 +167,7 @@ pub fn measure_all(x: &Made, all: &[Case]) -> Result<bool, Str> {
             unit += 1;
         }
 
-        println!(left(&*case.name, 40), " ", right(exact(each), 9), " ", units[unit], "  +",
-            (more + 0.5) as u64, " %");
+        println!("{case.name:<40} {:>9} {}  +{} %", exact(each), units[unit], (more + 0.5) as u64);
     }
 
     Ok(is_good)

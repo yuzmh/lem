@@ -107,7 +107,8 @@ fn chosen() {
     let half: f64;
 
     unsafe {
-        asm!("lea {1}, [{0} + {2}]\n add {0}, 1", inout("any") sum, out("any") twice, in("any") 7u64);
+        asm!("lea {1}, [{0} + {2}]\n add {0}, \
+            1", inout("any") sum, out("any") twice, in("any") 7u64);
         asm!("movaps {0}, {1}\n mulsd {0}, {2}", out("any") half, in("any") 3.0, in("any") 0.5);
     }
 

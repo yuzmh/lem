@@ -51,7 +51,7 @@ fn main() {
         r = &*turn;
     } // error: `turn` cannot change, because it is borrowed
 
-    println!(*r);
+    println!("{r}");
 }
 ```
 

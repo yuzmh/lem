@@ -20,7 +20,7 @@ fn moved() {
     let k = h; //! `h` cannot be moved, because it is borrowed
 
     grow(k.v);
-    println!(*s);
+    println!("{s}");
 }
 
 fn swapped() {
@@ -32,7 +32,7 @@ fn swapped() {
 
     core::swap(&mut a, &mut b); //! `a` cannot change, because it is borrowed
     grow(b);
-    println!(*s);
+    println!("{s}");
 }
 
 fn shared() {
@@ -42,7 +42,7 @@ fn shared() {
     let t = &h; //! `h` cannot be read, because it is borrowed with &mut
 
     *s = 5;
-    println!(*t.r);
+    println!("{t.r}");
 }
 
 fn taken() {
@@ -82,5 +82,5 @@ fn fine() {
     let one = &*all.0;
     let both = all;
 
-    println!(*one, *both.0);
+    println!("{one}{both.0}");
 }

@@ -1,6 +1,6 @@
 // A text that grows. It derefs to a `str`, so all that texts can do works on it.
 
-use core::{fmt::Write, utf8};
+use core::{fmt::Write, form::form, utf8};
 use heap::inside;
 
 #[repr(c)]
@@ -228,24 +228,14 @@ impl Default for Str {
 
 inside!(Str, str);
 
-// All arguments, one behind the other, as a `Str`.
+// A text with holes, as `println!` has them, as a `Str`: `fmt!("{x} and {}", y)`.
 pub macro fmt(all: [Expr]) -> Expr {
-    let mut body = quote {};
-
-    for i in 0..all.len() {
-        let x = all[i];
-
-        body = quote {
-            $body;
-            $x.debug(&mut s);
-        };
-    }
-
     quote {
         {
             let mut s = Str::new();
+            let to = &mut s;
 
-            $body;
+            ${form(all, "")};
             s
         }
     }

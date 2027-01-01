@@ -121,7 +121,7 @@ fn checked() {
 
 ## Writing
 
-`write!(&mut to, a, b)` writes all arguments, one behind the other, into anything that has the trait
+`write!(&mut to, "{a}")` writes a [text with holes](form.md) into anything that has the trait
 `Write`. `writeln!` ends the line. A `Buf<N>` holds up to `N` bytes on the stack:
 
 ```rust
@@ -131,7 +131,7 @@ use core::fmt::Buf;
 fn written() {
     let mut to = Buf::<64>::new();
 
-    write!(&mut to, "x = ", 255, ", ", true);
+    write!(&mut to, "x = {}, {}", 255, true);
     same!(to.text(), "x = 255, true");
 }
 ```
@@ -139,4 +139,4 @@ fn written() {
 What does not fit is cut off, between two characters, and `to.cut()` says so. A [`Str`](str.md) is
 a `Write` too, and grows. Your own `Write` has one function, `write(&mut self, text: &str)`.
 
-Next: [Widths and digits](form.md).
+Next: [Texts with holes](form.md).

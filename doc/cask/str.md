@@ -32,14 +32,14 @@ the `&str` where nothing tells what is wanted.
 | `Str::check(bytes)`     | the text of a `Vec<u8>`, or `None` if not UTF-8 |
 | `Str::lossy(bytes)`     | the same, with `U+FFFD` for wrong bytes         |
 | `Str::join(parts, sep)` | the parts with the text between them            |
-| `fmt!(a, b)`            | the arguments, written one behind the other     |
+| `fmt!("{a}")`           | a [text with holes](form.md)                    |
 
 ```rust
 use alloc::{fmt, Str};
 
 fn main() {
-    println!(fmt!("n = ", 5, ", ", true));
-    println!(Str::join(&["a", "b", "c"], "/"));
+    println!("{}", fmt!("n = {}, {}", 5, true));
+    println!("{}", Str::join(&["a", "b", "c"], "/"));
 }
 ```
 
@@ -76,9 +76,9 @@ fn main() {
     let mut s = Str::from("Hello wörld");
 
     s.insert(5, ",");
-    println!(s.replace("l", "L"));
-    println!(s.upper());
-    println!(s.pop(), " ", s);
+    println!("{}", s.replace("l", "L"));
+    println!("{}", s.upper());
+    println!("{} {s}", s.pop());
 }
 ```
 

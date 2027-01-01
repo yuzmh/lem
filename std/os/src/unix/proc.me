@@ -140,7 +140,7 @@ pub fn joined(vars: &[(Str, Str)]) -> Result<Block, Error> {
 
     for (name, value) in &posix::env::vars() {
         if !vars.iter().any(|x| *x.0 == **name) {
-            all.push(ended(&fmt!(name, "=", value))?);
+            all.push(ended(&fmt!("{name}={value}"))?);
         }
     }
 
@@ -153,7 +153,7 @@ pub fn joined(vars: &[(Str, Str)]) -> Result<Block, Error> {
 
         // The last value of a name counts.
         if !vars[i + 1..].iter().any(|x| *x.0 == *name) {
-            all.push(ended(&fmt!(name, "=", &vars[i].1))?);
+            all.push(ended(&fmt!("{name}={}", &vars[i].1))?);
         }
     }
 

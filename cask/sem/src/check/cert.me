@@ -110,7 +110,7 @@ impl Writer {
         let mut to = Str::new();
 
         for x in self.m.path(place)[from as usize..end.max(from) as usize].iter() {
-            to += &if x.go == Go::Field { fmt!(".", x.a) } else { Str::from(".?") };
+            to += &if x.go == Go::Field { fmt!(".{x.a}") } else { Str::from(".?") };
         }
 
         to
@@ -118,10 +118,11 @@ impl Writer {
 
     // `place`, or the pointer that it is behind.
     fn shown(&self, place: u32, a: &Way) -> Str {
-        let first = fmt!(" ", a.local, self.steps(place, 0, a.at));
+        let first = fmt!(" {a.local}{}", self.steps(place, 0, a.at));
 
         if a.is_ref {
-            fmt!(first, if a.is_mut { "!" } else { "*" }, self.steps(place, a.at + 1, a.end))
+            fmt!("{first}{}{}", if a.is_mut { "!" } else { "*" },
+                self.steps(place, a.at + 1, a.end))
         } else {
             first
         }
@@ -138,7 +139,7 @@ impl Writer {
         let place = self.o.places[i as usize];
         let p = *self.m.at(place);
 
-        self.say(fmt!(name, " ", p.local, self.steps(place, 0, p.n)));
+        self.say(fmt!("{name} {p.local}{}", self.steps(place, 0, p.n)));
     }
 
     // `place` needs a value.
@@ -146,7 +147,7 @@ impl Writer {
         if self.o.part(self.m, place).some() {
             let a = self.way(place);
 
-            self.say(fmt!("need ", a.local, self.steps(place, 0, a.at)));
+            self.say(fmt!("need {a.local}{}", self.steps(place, 0, a.at)));
         }
     }
 
@@ -158,7 +159,7 @@ impl Writer {
     }
 
     fn clear(&mut self, l: u32) {
-        self.say(fmt!("clear ", l));
+        self.say(fmt!("clear {l}"));
     }
 
     // `l` gets something. One of our own has nothing before that.
@@ -182,7 +183,7 @@ impl Writer {
 
         let steps = if place != 0 { self.steps(place, 0, end) } else { Str::new() };
 
-        self.say(fmt!(how, " ", from, steps, " ", to));
+        self.say(fmt!("{how} {from}{steps} {to}"));
     }
 
     // An access to `place`.
@@ -199,13 +200,13 @@ impl Writer {
 
         let how = if is_write && !a.is_far { "w" } else { "r" };
 
-        self.say(fmt!("look ", how, self.shown(place, &a)));
+        self.say(fmt!("look {how}{}", self.shown(place, &a)));
     }
 
     // References that nobody follows come to `l`.
     fn others(&mut self, l: u32) {
         self.assigns(l);
-        self.say(fmt!("outer ", l, " 0"));
+        self.say(fmt!("outer {l} 0"));
     }
 
     // The value `v` is read, and its references go to `to`. `dst` is what gets the result.
@@ -269,7 +270,7 @@ impl Writer {
         if is_needed {
             self.assigns(lent);
             self.assigns(new);
-            self.say(fmt!("hand ", lent, "\ngive ", new));
+            self.say(fmt!("hand {lent}\ngive {new}"));
         }
     }
 
@@ -359,8 +360,8 @@ impl Writer {
                     self.why = "a reference to a reference";
                 } else {
                     self.assigns(new);
-                    self.say(fmt!("borrow ", if s.op == 1 { "w" } else { "r" },
-                        self.shown(s.place, &a), " ", self.loan, " ", new));
+                    self.say(fmt!("borrow {}{} {self.loan} {new}",
+                        if s.op == 1 { "w" } else { "r" }, self.shown(s.place, &a)));
                     self.loan += 1;
                 }
             } else {
@@ -391,7 +392,7 @@ impl Writer {
 
         for l in 0..locals {
             if self.is_holder(l) && (live.len() == 0 || is_in(live, b.holder[l as usize])) {
-                line += &fmt!(" ", l);
+                line += &fmt!(" {l}");
             }
         }
 
@@ -411,11 +412,11 @@ impl Writer {
             }
 
             let from = n * size + (b.holder[l as usize] - OWN) as usize * words;
-            let mut line = fmt!("row ", l);
+            let mut line = fmt!("row {l}");
 
             for i in 0..b.loans.len() as u32 {
                 if b.held.len() == 0 || is_in(&b.held[from..from + words], i) {
-                    line += &fmt!(" ", i);
+                    line += &fmt!(" {i}");
                 }
             }
 
@@ -436,7 +437,7 @@ impl Writer {
 
         for i in 1..self.b.params + 1 {
             if self.is_holder(i) {
-                self.say(fmt!("outer ", i, " ", i));
+                self.say(fmt!("outer {i} {i}"));
             }
         }
 
@@ -457,7 +458,7 @@ impl Writer {
             let a = self.way(b.loans[i].place);
 
             if !a.is_ref {
-                self.say(fmt!("look w ", a.local));
+                self.say(fmt!("look w {a.local}"));
             }
         }
 
@@ -469,7 +470,7 @@ impl Writer {
 
         for i in 1..b.params + 1 {
             if lends >> (i - 1) & 1 != 0 {
-                line += &fmt!(" ", i);
+                line += &fmt!(" {i}");
             }
         }
 
@@ -500,7 +501,7 @@ impl Writer {
 
         let all = self.ours(OURS);
 
-        self.say(fmt!("locals ", all));
+        self.say(fmt!("locals {all}"));
 
         for i in 0..b.loans.len() {
             if i < b.first_loan() as usize {
@@ -511,7 +512,7 @@ impl Writer {
             let x = b.loans[i];
             let a = self.way(x.place);
 
-            self.say(fmt!("loan ", if x.is_mut { "w" } else { "r" }, self.shown(x.place, &a)));
+            self.say(fmt!("loan {}{}", if x.is_mut { "w" } else { "r" }, self.shown(x.place, &a)));
 
             // That two of a pattern differ is not in the model.
             if m.path(x.place).iter()
@@ -534,7 +535,7 @@ impl Writer {
             let mut line = Str::from("block");
 
             for e in 0..x.ways() {
-                line += &fmt!(" ", at[x.to[e] as usize]);
+                line += &fmt!(" {}", at[x.to[e] as usize]);
             }
 
             self.say(line);
@@ -579,7 +580,7 @@ pub fn of(i: u32, o: &Owner, b: &Borrower, m: &Mir, w: &mut World) -> Str {
 
     x.function(&head);
 
-    if x.why != "" { fmt!("skip ", name, ": ", x.why, "\n") } else {
-        fmt!("fn ", name, "\n", x.to, "end\n")
+    if x.why != "" { fmt!("skip {name}: {x.why}\n") } else {
+        fmt!("fn {name}\n{x.to}end\n")
     }
 }

@@ -49,7 +49,7 @@ pub fn close_types(w: &mut World) -> Result<(), Bad> {
         w.g.m.constants[i].t = t;
 
         if wrap(t, c.bits, w) != c.bits {
-            return fail(c.a, fmt!("this number is not a `", text(t, w), "`"), w);
+            return fail(c.a, fmt!("this number is not a `{}`", text(t, w)), w);
         }
     }
 
@@ -190,7 +190,7 @@ fn forward(i: u32, to: u32, w: &mut World) -> Result<(), Bad> {
     }
 
     for k in 0..w.count(params) {
-        w.g.m.locals[k + 1].name = w.name(&fmt!(k));
+        w.g.m.locals[k + 1].name = w.name(&fmt!("{k}"));
         v.push(load_local(k as u32 + 1, 0, w)?);
     }
 

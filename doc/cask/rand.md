@@ -8,7 +8,7 @@ use std::rand::Rand;
 fn main() {
     let mut rand = Rand::new();
 
-    println!("a die shows ", rand.range(1, 7));
+    println!("a die shows {}", rand.range(1, 7));
 }
 ```
 

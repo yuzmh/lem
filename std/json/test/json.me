@@ -2,7 +2,7 @@ use alloc::fmt;
 use json::{Error, Json};
 
 fn again(text: &str, want: &str) {
-    same!(&*fmt!(Json::read(text).get()), want);
+    same!(&*fmt!("{}", Json::read(text).get()), want);
 }
 
 fn wrong(text: &str, at: usize) {
@@ -11,7 +11,8 @@ fn wrong(text: &str, at: usize) {
 
 #[test]
 fn values() {
-    again(" { \"a\" : [ 1 , -2.5e3, true, null ] ,\n\"b\":{}, \"c\":[]} ", "{\"a\":[1,-2500,true,null],\"b\":{},\"c\":[]}");
+    again(" { \"a\" : [ 1 , -2.5e3, true, null ] ,\n\"b\":{}, \"c\":[]} \
+        ", "{\"a\":[1,-2500,true,null],\"b\":{},\"c\":[]}");
     again("\"\\u00e9\\ud83c\\udf4b \\\"\\\\\\/\\n\\u0001\"", "\"é🍋 \\\"\\\\/\\n\\u0001\"");
     again("0", "0");
 }
@@ -64,7 +65,7 @@ fn signs_at_each_place() {
     for _ in 0..20 {
         inner += "é";
 
-        let text = fmt!("\"", inner, "\\n", inner, "\\\"", inner, "\\\\", inner, "\"");
+        let text = fmt!("\"{inner}\\n{inner}\\\"{inner}\\\\{inner}\"");
 
         again(&text, &text);
     }

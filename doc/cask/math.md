@@ -33,8 +33,8 @@ Rounding, roots and constants such as `f64::PI` are in [`core`](num.md#floats) a
 use std::math::{atan2, pow};
 
 fn main() {
-    println!(pow(2.0, 0.5));
-    println!(atan2(1.0, 1.0) * 180.0 / f64::PI);
+    println!("{}", pow(2.0, 0.5));
+    println!("{}", atan2(1.0, 1.0) * 180.0 / f64::PI);
 }
 ```
 

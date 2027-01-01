@@ -39,31 +39,31 @@ The casks are small; [What Melo does not do yet](../limits.md) lists what is mis
 
 ## Where to look
 
-| Topic                                       | Page                                                                                                                          |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| printing and reading what is typed, buffers | [Input and output](io.md)                                                                                                     |
-| files                                       | [Files](file.md)                                                                                                              |
-| folders                                     | [Folders](dir.md)                                                                                                             |
-| paths as texts                              | [Paths](path.md)                                                                                                              |
-| running other programs, ending this one     | [Programs](proc.md)                                                                                                           |
-| the command line and variables              | [Environment](env.md)                                                                                                         |
-| clocks, waiting, dates                      | [Time](time.md)                                                                                                               |
-| random numbers                              | [Random numbers](rand.md)                                                                                                     |
-| colors and the cursor                       | [The terminal](term.md)                                                                                                       |
-| `Tcp`, `Udp`, names                         | [The network](net.md)                                                                                                         |
-| threads                                     | [Threads](thread.md)                                                                                                          |
-| locks, channels, barriers                   | [Sharing](sync.md)                                                                                                            |
-| `sin`, `ln`, `pow`                          | [Math](math.md)                                                                                                               |
-| floats as texts                             | [Floats](floats.md)                                                                                                           |
-| `Vec`, `Str`                                | [Vec](vec.md), [Str](str.md)                                                                                                  |
-| `Map`, `Set`, `Dict`, `Tree`, `Bits`        | [Maps and sets](maps.md)                                                                                                      |
-| `Intern`, `Pool`, `Small`, `Table`          | [Names, ids and short lists](names.md)                                                                                        |
-| `Deque`, `Priority`                         | [Queues](deque.md)                                                                                                            |
-| `Box`, `Rc`, `Arc`                          | [Box, Rc and Arc](heap.md)                                                                                                    |
-| `Arena`, `Heap`, your own allocator         | [Arenas and allocators](arena.md)                                                                                             |
-| the calls of the system                     | [os](os.md)                                                                                                                   |
-| the types that are always there             | [core](core.md), [Texts](text.md), [Numbers](num.md), [Slices](slices.md), [Iterators](iter.md), [Widths and digits](form.md) |
-| replacing `core`                            | [Your own core](owncore.md)                                                                                                   |
-| JSON                                        | [json](json.md)                                                                                                               |
+| Topic                                       | Page                                                                                                                         |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| printing and reading what is typed, buffers | [Input and output](io.md)                                                                                                    |
+| files                                       | [Files](file.md)                                                                                                             |
+| folders                                     | [Folders](dir.md)                                                                                                            |
+| paths as texts                              | [Paths](path.md)                                                                                                             |
+| running other programs, ending this one     | [Programs](proc.md)                                                                                                          |
+| the command line and variables              | [Environment](env.md)                                                                                                        |
+| clocks, waiting, dates                      | [Time](time.md)                                                                                                              |
+| random numbers                              | [Random numbers](rand.md)                                                                                                    |
+| colors and the cursor                       | [The terminal](term.md)                                                                                                      |
+| `Tcp`, `Udp`, names                         | [The network](net.md)                                                                                                        |
+| threads                                     | [Threads](thread.md)                                                                                                         |
+| locks, channels, barriers                   | [Sharing](sync.md)                                                                                                           |
+| `sin`, `ln`, `pow`                          | [Math](math.md)                                                                                                              |
+| floats as texts                             | [Floats](floats.md)                                                                                                          |
+| `Vec`, `Str`                                | [Vec](vec.md), [Str](str.md)                                                                                                 |
+| `Map`, `Set`, `Dict`, `Tree`, `Bits`        | [Maps and sets](maps.md)                                                                                                     |
+| `Intern`, `Pool`, `Small`, `Table`          | [Names, ids and short lists](names.md)                                                                                       |
+| `Deque`, `Priority`                         | [Queues](deque.md)                                                                                                           |
+| `Box`, `Rc`, `Arc`                          | [Box, Rc and Arc](heap.md)                                                                                                   |
+| `Arena`, `Heap`, your own allocator         | [Arenas and allocators](arena.md)                                                                                            |
+| the calls of the system                     | [os](os.md)                                                                                                                  |
+| the types that are always there             | [core](core.md), [Texts](text.md), [Numbers](num.md), [Slices](slices.md), [Iterators](iter.md), [Texts with holes](form.md) |
+| replacing `core`                            | [Your own core](owncore.md)                                                                                                  |
+| JSON                                        | [json](json.md)                                                                                                              |
 
 Next: [core](core.md).

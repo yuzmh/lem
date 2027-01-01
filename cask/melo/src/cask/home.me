@@ -23,7 +23,7 @@ use world::{Standard, World};
 pub const VERSION: &str = "0.1.0";
 
 fn is_cask(folder: &str) -> bool {
-    file::exists(&fmt!(folder, "/cask.melo"))
+    file::exists(&fmt!("{folder}/cask.melo"))
 }
 
 // The folder of the compiler.
@@ -35,15 +35,15 @@ pub fn own_folder() -> Str {
 pub fn user_folder() -> Result<Str, Str> {
     match env::var("MELO_HOME") {
         Some(x) => Ok(x),
-        None => env::home().map(|x| fmt!(x, "/.melo")).ok_or(Str::from(
+        None => env::home().map(|x| fmt!("{x}/.melo")).ok_or(Str::from(
             "melo: there is neither HOME nor MELO_HOME\n")),
     }
 }
 
 // Reads the standard casks from the address `from` into the new folder `to`.
 fn get(from: &str, home: &str, to: &str, c: &Casks) -> Result<(), Str> {
-    let new = fmt!(home, "/", VERSION, ".", proc::id());
-    let want = fmt!("v", VERSION);
+    let new = fmt!("{home}/{VERSION}.{}", proc::id());
+    let want = fmt!("v{VERSION}");
     let d = Depend { name: Str::from("std"), from: Str::from(from), want: None, at: 0 };
     let mut gone = Gone::default();
 
@@ -53,19 +53,19 @@ fn get(from: &str, home: &str, to: &str, c: &Casks) -> Result<(), Str> {
     git::download(c, &d, "", &want, &new)?;
 
     // The repository of the compiler has them in a folder.
-    let inner = fmt!(new, "/std");
-    let is_inner = is_cask(&fmt!(inner, "/core"));
-    let has_core = is_inner || is_cask(&fmt!(new, "/core"));
+    let inner = fmt!("{new}/std");
+    let is_inner = is_cask(&fmt!("{inner}/core"));
+    let has_core = is_inner || is_cask(&fmt!("{new}/core"));
     let is_moved = has_core && file::rename(if is_inner { &inner } else { &new }, to).ok();
     let _ = gone.all(&new);
 
     if !has_core {
-        return Err(fmt!("melo: there is no cask `core` in ", from, "\n"));
+        return Err(fmt!("melo: there is no cask `core` in {from}\n"));
     }
 
     // Another process may have been faster, which is as good.
-    if is_moved || is_cask(&fmt!(to, "/core")) { Ok(()) } else {
-        Err(fmt!("melo: cannot write ", to, "\n"))
+    if is_moved || is_cask(&fmt!("{to}/core")) { Ok(()) } else {
+        Err(fmt!("melo: cannot write {to}\n"))
     }
 }
 
@@ -80,9 +80,9 @@ pub fn std_folder(c: &mut Casks) -> Result<Str, Str> {
     // Who names an address wants what is there.
     if from == "" {
         for place in &["std", "../std", "../../std", "../share/melo/std"] {
-            let folder = fmt!(own_folder(), "/", *place);
+            let folder = fmt!("{}/{place}", own_folder());
 
-            if is_cask(&fmt!(folder, "/core")) {
+            if is_cask(&fmt!("{folder}/core")) {
                 c.std = Some(folder.clone());
                 return Ok(folder);
             }
@@ -90,12 +90,12 @@ pub fn std_folder(c: &mut Casks) -> Result<Str, Str> {
     }
 
     let home = user_folder()?;
-    let to = fmt!(home, "/", VERSION);
+    let to = fmt!("{home}/{VERSION}");
 
-    if !is_cask(&fmt!(to, "/core")) {
+    if !is_cask(&fmt!("{to}/core")) {
         if from == "" {
-            return Err(fmt!("melo: there is no `core` in ", to,
-                "; set MELO_STD to the address of a repository that has it\n"));
+            return Err(fmt!("melo: there is no `core` in {to}; set MELO_STD to the address of a \
+                repository that has it\n"));
         }
 
         get(&from, &home, &to, c)?;
@@ -108,7 +108,7 @@ pub fn std_folder(c: &mut Casks) -> Result<Str, Str> {
 // What a program needs to know of the cask `x` to read it.
 fn standard(x: &Cask, w: &mut World) -> Standard {
     Standard {
-        folder: if x.folder == "." { Str::from("src") } else { fmt!(x.folder, "/src") },
+        folder: if x.folder == "." { Str::from("src") } else { fmt!("{x.folder}/src") },
         rules: x.rules,
         late: Vec::from(x.late.iter().map(|name| w.name(name))),
     }
@@ -125,7 +125,7 @@ pub fn add(name: &str, x: &Cask, w: &mut World) -> Result<(), Bad> {
 // Lets the program name all standard casks.
 fn offer(w: &mut World) -> Result<(), Str> {
     for name in &dir::list(&w.std).or_default() {
-        let folder = fmt!(w.std, "/", *name);
+        let folder = fmt!("{w.std}/{name}");
 
         if !is_cask(&folder) {
             continue;
@@ -134,7 +134,7 @@ fn offer(w: &mut World) -> Result<(), Str> {
         let x = read(&folder, None)?;
         let (own, x) = (w.name(name), standard(&x, w));
 
-        w.probes.push(fmt!(folder, "/cask.melo"));
+        w.probes.push(fmt!("{folder}/cask.melo"));
         w.standard.put(own, x);
     }
 
@@ -179,7 +179,7 @@ pub fn add_core(c: &mut Casks, i: Option<usize>, w: &mut World) -> Result<(), St
     let folder = match chosen(c, i, "core")? {
         Some(Some(folder)) => folder,
         Some(None) => return Ok(()),
-        None => fmt!(w.std, "/core"),
+        None => fmt!("{w.std}/core"),
     };
     let x = c.read(&folder)?;
     let _ = add("core", &c.all[x], w);
@@ -203,7 +203,7 @@ pub fn add_usual(c: &mut Casks, i: Option<usize>, w: &mut World) -> Result<(), S
         Some(Some(folder)) => folder,
         Some(None) => return Ok(()),
         None if chosen(c, i, "core")?.some() => return Ok(()),
-        None => fmt!(w.std, "/std"),
+        None => fmt!("{w.std}/std"),
     };
     let x = c.read(&folder)?;
     let _ = add("std", &c.all[x], w);

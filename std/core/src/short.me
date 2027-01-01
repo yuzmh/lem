@@ -185,11 +185,19 @@ impl Debug for f32 {
     fn debug<W: Write>(&self, to: &mut W) {
         shown(to, __bits::<u32>(*self) as u64, 23, 8);
     }
+
+    fn is_number(&self) -> bool {
+        true
+    }
 }
 
 // An `f16` is exact as an `f64`. An `f80` or `f128` is rounded to one first.
 impl Debug for float {
     fn debug<W: Write>(&self, to: &mut W) {
         shown(to, __bits::<u64>(*self as f64), 52, 11);
+    }
+
+    fn is_number(&self) -> bool {
+        true
     }
 }

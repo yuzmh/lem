@@ -134,7 +134,7 @@ fn put_part(to: &mut Vec<u8>, w: &mut Walk, all: &[u8]) -> usize {
         return n + size;
     }
 
-    to.extend(fmt!(size).bytes());
+    to.extend(fmt!("{size}").bytes());
 
     // The length ends here.
     if text[0] == '_' || text[0].digit() {
@@ -388,5 +388,5 @@ pub fn demangled(symbol: &str) -> Option<Str> {
         rest = &rest[n..];
     }
 
-    Some(fmt!(of, Str::lossy(&to)))
+    Some(fmt!("{of}{}", Str::lossy(&to)))
 }

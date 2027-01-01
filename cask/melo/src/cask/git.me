@@ -52,7 +52,7 @@ fn no_place(e: std::Error) -> Str {
 }
 
 fn sum_of(name: &str, commit: &str) -> Str {
-    fmt!(name, "-", commit.sub(0, 16))
+    fmt!("{name}-{}", commit.sub(0, 16))
 }
 
 // Gets the commit that `want` means from the repository at `from` into the new folder `to`, without
@@ -96,8 +96,8 @@ fn clone(from: &str, want: &str, to: &str) -> Result<Str, Str> {
         init(&mut how[0] as *mut u32, 1);
         how[1] = 2;
 
-        let (from, to, want) = (fmt!(from, "\0"), fmt!(to, "\0"), fmt!(want, "\0"));
-        let far = fmt!("refs/remotes/origin/", want);
+        let (from, to, want) = (fmt!("{from}\0"), fmt!("{to}\0"), fmt!("{want}\0"));
+        let far = fmt!("refs/remotes/origin/{want}");
 
         if clone(&mut repo, from.bytes() as *const u8, to.bytes() as *const u8, 0) != 0 {
             return Err(why());
@@ -125,19 +125,19 @@ fn clone(from: &str, want: &str, to: &str) -> Result<Str, Str> {
 // Gets what `d` of the cask in `folder` asks for into the new folder `to`. Returns the commit.
 pub fn download(c: &Casks, d: &Depend, folder: &str, want: &str, to: &str) -> Result<Str, Str> {
     if !c.is_quiet {
-        eprintln!("getting ", d.name, " ", want, " from ", d.from);
+        eprintln!("getting {d.name} {want} from {d.from}");
     }
 
     match clone(&d.from, want, to) {
         Ok(commit) => {
-            let _ = Gone::default().all(&fmt!(to, "/.git"));
+            let _ = Gone::default().all(&fmt!("{to}/.git"));
 
             Ok(commit)
         },
         Err(what) => {
             let _ = Gone::default().all(to);
 
-            Err(about(d, folder, &fmt!("cannot get `", d.name, "`: ", what)))
+            Err(about(d, folder, &fmt!("cannot get `{d.name}`: {what}")))
         },
     }
 }
@@ -194,7 +194,7 @@ pub fn close_lock(c: &mut Casks, is_all: bool) -> Result<(), Str> {
     let mut text = Str::from("# melo writes this file.\n");
 
     for x in &c.locks {
-        text += &fmt!(x.name, " ", x.from, " ", x.want, " ", x.commit, "\n");
+        text += &fmt!("{x.name} {x.from} {x.want} {x.commit}\n");
     }
 
     if c.locks.len() == 0 {
@@ -203,7 +203,7 @@ pub fn close_lock(c: &mut Casks, is_all: bool) -> Result<(), Str> {
         return Ok(());
     }
 
-    file::replace(LOCK, text.bytes()).map_err(|e| fmt!("melo: cannot write cask.lock: ", e, "\n"))
+    file::replace(LOCK, text.bytes()).map_err(|e| fmt!("melo: cannot write cask.lock: {e}\n"))
 }
 
 // Removes the casks that no line of cask.lock names.
@@ -224,7 +224,7 @@ pub fn fetch(c: &mut Casks, d: &Depend, folder: &str, is_new: bool) -> Result<St
     let old = c.locks.pos(|x| x.name == d.name && x.from == d.from && x.want == want);
 
     if let Some(i) = old && (!is_new || c.locks[i].is_used) {
-        let place = fmt!(PLACE, "/", sum_of(&d.name, &c.locks[i].commit));
+        let place = fmt!("{PLACE}/{}", sum_of(&d.name, &c.locks[i].commit));
 
         c.locks[i].is_used = true;
 
@@ -233,7 +233,7 @@ pub fn fetch(c: &mut Casks, d: &Depend, folder: &str, is_new: bool) -> Result<St
         }
     }
 
-    let new = fmt!(PLACE, "/", d.name, ".", proc::id());
+    let new = fmt!("{PLACE}/{d.name}.{}", proc::id());
     dir::make(PLACE).map_err(no_place)?;
     Gone::default().all(&new).map_err(no_place)?;
 
@@ -241,10 +241,10 @@ pub fn fetch(c: &mut Casks, d: &Depend, folder: &str, is_new: bool) -> Result<St
     let commit = download(c, d, folder, known.as_ref().or(&want), &new)?;
 
     if let Some(x) = &known && *x != commit {
-        return Err(about(d, folder, &fmt!("`", d.name, "` is not what cask.lock says")));
+        return Err(about(d, folder, &fmt!("`{d.name}` is not what cask.lock says")));
     }
 
-    let place = fmt!(PLACE, "/", sum_of(&d.name, &commit));
+    let place = fmt!("{PLACE}/{}", sum_of(&d.name, &commit));
 
     // Another process may have been faster, which is as good.
     if file::rename(&new, &place).err() {

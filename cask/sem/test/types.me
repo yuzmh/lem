@@ -26,7 +26,7 @@ fn sizes(text: &str, name: &str) -> Str {
     let path = w.trees.add(sem::tree::Form::Name, 0, 0, [own]);
 
     if let Ok(t) = paths::resolve(path, &e, &mut w) && let Ok(x) = lay::layout(t, &mut w) {
-        return fmt!(x.size, "/", x.align, if x.is_copy { " copy" } else { "" });
+        return fmt!("{x.size}/{x.align}{}", if x.is_copy { " copy" } else { "" });
     }
 
     match w.errors.all.first() {

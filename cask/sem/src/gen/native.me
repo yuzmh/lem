@@ -105,7 +105,7 @@ fn called(w: &World) -> &str {
 // Reads a `t` of a device at `v[0]`, or writes `v[1]` there. Each access counts.
 fn device(q: Native, t: u32, v: &[Val], pos: u32, w: &mut World) -> Result<Val, Bad> {
     if !lay::is_scalar(t, w) || lay::is_fat(t, w) || w.kind(lay::base(t, w)?) == Kind::Ref {
-        return fail(pos, fmt!("`", called(w), "` is for numbers and pointers"), w);
+        return fail(pos, fmt!("`{}` is for numbers and pointers", called(w)), w);
     }
 
     let place = behind(v[0], pos, w);
@@ -128,13 +128,13 @@ fn atomic(q: Native, t: u32, result: u32, v: &[Val], pos: u32, w: &mut World) ->
     if is_in(q, Native::AddAt, Native::MaxAt) && kind != Kind::Int
         && !(is_bits && kind == Kind::Bool)
     {
-        return fail(pos, fmt!("`", text(t, w), "` has no `", called(w), "`"), w);
+        return fail(pos, fmt!("`{}` has no `{}`", text(t, w), called(w)), w);
     }
 
     if !is_fence && ((w.target.atomic as u64) < lay::layout(t, w)?.size || !lay::is_scalar(t, w)
         || lay::is_fat(t, w))
     {
-        return fail(pos, fmt!(w.target.name, " has no atomics of this type"), w);
+        return fail(pos, fmt!("{w.target.name} has no atomics of this type"), w);
     }
 
     // The value or both stand between the address and the order.
@@ -187,8 +187,8 @@ fn math(q: Native, t: u32, result: u32, v: &[Val], pos: u32, w: &mut World) -> R
     let is_int = x.kind == Kind::Int;
 
     if x.kind != (if is_float { Kind::Float } else { Kind::Int }) && !(q == Native::Abs && is_int) {
-        return fail(pos, fmt!("`", called(w), "` is for ",
-            if is_float { "floats" } else { "integers" }, ", and not for `", text(t, w), "`"), w);
+        return fail(pos, fmt!("`{}` is for {}, and not for `{}`", called(w),
+            if is_float { "floats" } else { "integers" }, text(t, w)), w);
     }
 
     if q == Native::Sqrt {
@@ -200,7 +200,7 @@ fn math(q: Native, t: u32, result: u32, v: &[Val], pos: u32, w: &mut World) -> R
     }
 
     if is_in(q, Native::Pext, Native::MulHigh) && x.bits > 64 {
-        return fail(pos, fmt!("`", called(w), "` is for integers of up to 64 bits"), w);
+        return fail(pos, fmt!("`{}` is for integers of up to 64 bits", called(w)), w);
     }
 
     let op = match q {
@@ -241,7 +241,7 @@ fn needs_lanes(q: Native, of: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
     };
 
     if !is_good {
-        return fail(pos, fmt!("`", called(w), "` is not for arrays of `", text(of, w), "`"), w);
+        return fail(pos, fmt!("`{}` is not for arrays of `{}`", called(w), text(of, w)), w);
     }
 
     Ok(())
@@ -258,8 +258,8 @@ fn lanes(q: Native, result: u32, v: &[Val], pos: u32, w: &mut World) -> Result<V
     let (m, to) = lay::lanes(result, w);
 
     if n == 0 {
-        return fail(pos, fmt!("`", called(w), "` is for arrays of up to ", lay::LANES,
-            " numbers, and not for `", text(v[0].t, w), "`"), w);
+        return fail(pos, fmt!("`{}` is for arrays of up to {} numbers, and not for `{}`", called(w),
+            lay::LANES, text(v[0].t, w)), w);
     }
 
     let is_good = match q {
@@ -273,8 +273,8 @@ fn lanes(q: Native, result: u32, v: &[Val], pos: u32, w: &mut World) -> Result<V
     };
 
     if !is_good {
-        return fail(pos, fmt!("`", called(w), "` cannot make `", text(result, w), "` of `",
-            text(v[0].t, w), "`"), w);
+        return fail(pos, fmt!("`{}` cannot make `{}` of `{}`", called(w), text(result, w),
+            text(v[0].t, w)), w);
     }
 
     if q != Native::Cast {
@@ -418,17 +418,17 @@ pub fn call(d: u32, of: u32, result: u32, v: &[Val], pos: u32, w: &mut World)
         Cycles | Caller | Frame => {
             Ok(give(Stmt { kind: Do::Does, op: q as u8, ..Stmt::default() }, result, pos, w))
         },
-        Unreachable | Trap | Prefetch | Pause | Break => {
+        Unreachable | Trap | Panic | Prefetch | Pause | Break => {
             let kind = if q == Native::Unreachable { Do::None } else { Do::Does };
-            let a = if q == Native::Prefetch { v[0].o } else { 0 };
+            let a = if v.len() > 0 { v[0].o } else { 0 };
 
             add_call(Stmt { kind, op: q as u8, a, ..Stmt::default() }, result, pos, w);
             Ok(Val { o: 0, t: result })
         },
         Lanes => {
             if !is_number(kind) {
-                return fail(pos, fmt!(
-                    "`__lanes` is for numbers, and not for `", text(of, w), "`"), w);
+                return fail(pos, fmt!("`__lanes` is for numbers, and not for \
+                    `{}`", text(of, w)), w);
             }
 
             Ok(number(result, (w.given.vector() / lay::layout(t, w)?.size) as u128, w))

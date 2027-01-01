@@ -6,7 +6,7 @@ Ask whether there is a terminal, and use its colors, size and cursor. They are i
 use std::term::{self, Style};
 
 fn main() {
-    println!(term::style("done", Style::Green));
+    println!("{}", term::style("done", Style::Green));
 }
 ```
 
@@ -34,12 +34,12 @@ use std::term;
 
 fn main() {
     if let Some((columns, _)) = term::size() {
-        println!(columns, " columns");
+        println!("{columns} columns");
     }
 
     for i in 0..3 {
         term::clear_line();
-        print!("step ", i);
+        print!("step {i}");
     }
 
     println!();

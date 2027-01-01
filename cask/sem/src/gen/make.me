@@ -91,7 +91,7 @@ fn generator(i: u32, of: u32, w: &mut World) -> Result<(), Bad> {
     let body = add(body, w);
     let params = w.list(&[self_]);
     let next = add(Inst {
-        name: fmt!("next of ", name),
+        name: fmt!("next of {name}"),
         params,
         result,
         inlining: attr::Inlining::Hint,
@@ -132,9 +132,9 @@ fn name_of(d: u32, self_: u32, args: List, w: &mut World) -> Result<Str, Bad> {
         let of = impls::trait_args(d, self_, w)?;
         let as_ = types::object(x.trait_, of, w);
 
-        fmt!("<", text(self_, w), " as ", text(as_, w).cut("dyn ").get().1, ">::", own)
+        fmt!("<{} as {}>::{own}", text(self_, w), text(as_, w).cut("dyn ").get().1)
     } else if self_ != 0 && x.impl_ != 0 {
-        fmt!(text(self_, w), "::", own)
+        fmt!("{}::{own}", text(self_, w))
     } else {
         path(d, w)
     };
@@ -178,7 +178,7 @@ fn declare(i: u32, d: u32, self_: u32, args: List, w: &mut World) -> Result<(), 
     }
 
     if n > PARAMS {
-        return fail(pos, fmt!("a function has at most ", PARAMS, " parameters"), w);
+        return fail(pos, fmt!("a function has at most {PARAMS} parameters"), w);
     }
 
     let result = w.item(rest, 0);
@@ -288,8 +288,8 @@ pub fn inst_of(d: u32, self_: u32, args: List, w: &mut World) -> Result<u32, Bad
 
         // What the result is follows from the body, which is in work.
         if f.result == 0 {
-            return fail(paths::pos(d, w), fmt!("the result of `", w.text(w.d(d).name),
-                "` depends on itself; write its type"), w);
+            return fail(paths::pos(d, w), fmt!("the result of `{}` depends on itself; write its \
+                type", w.text(w.d(d).name)), w);
         }
 
         return Ok(i);
@@ -352,7 +352,7 @@ pub fn glue_of(t: u32, w: &mut World) -> u32 {
 
     let p = types::pointer(t, true, w);
     let params = w.list(&[p]);
-    let name = fmt!("drop ", text(t, w));
+    let name = fmt!("drop {}", text(t, w));
     let i = add(
         Inst { form: Body::Glue, what: t, params, result: UNIT, name, ..Inst::default() }, w);
 
@@ -388,8 +388,8 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
     }
 
     if w.c.depth > 2000 {
-        return fail(0, fmt!("functions need one another too deeply, up to `",
-            w.c.insts[i as usize].name, "`"), w);
+        return fail(0, fmt!("functions need one another too deeply, up to `{}`",
+            w.c.insts[i as usize].name), w);
     }
 
     // What is wrong with a function of another cask for these types is an error where somebody asks
@@ -425,7 +425,7 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
 
         if done.err() && let Some(said) = own.all.first() {
             w.errors.report(pos, said.text.clone());
-            w.errors.note(said.pos, fmt!("in `", w.c.insts[i as usize].name, "`"));
+            w.errors.note(said.pos, fmt!("in `{}`", w.c.insts[i as usize].name));
         }
     }
 
@@ -542,7 +542,7 @@ pub fn value_of(d: u32, w: &mut World) -> Result<u32, Bad> {
     }
 
     if state == State::Working {
-        return fail(paths::pos(d, w), fmt!("the value of `", path(d, w), "` needs itself"), w);
+        return fail(paths::pos(d, w), fmt!("the value of `{}` needs itself", path(d, w)), w);
     }
 
     w.decls[d as usize].state = State::Working;
@@ -574,7 +574,7 @@ fn find_value(d: u32, w: &mut World) -> Result<u32, Bad> {
     }
 
     if is_drop || matches!(w.kind(lay::base(t, w)?), Kind::Ptr | Kind::Tree) {
-        return fail(pos, fmt!("a `", text(t, w), "` cannot be a constant"), w);
+        return fail(pos, fmt!("a `{}` cannot be a constant", text(t, w)), w);
     }
 
     // All threads see the same one.
@@ -659,12 +659,11 @@ fn check_impl(d: u32, w: &mut World) -> Result<(), Bad> {
     let name = Str::from(w.text(x.name));
 
     if want == 0 {
-        return fail(pos, fmt!("the trait `", path(trait_, w), "` has no function `", name, "`"), w);
+        return fail(pos, fmt!("the trait `{}` has no function `{name}`", path(trait_, w)), w);
     }
 
     if w.form(want) != x.form {
-        return fail(pos, fmt!(
-            "`", name, "` is something else in the trait `", path(trait_, w), "`"), w);
+        return fail(pos, fmt!("`{name}` is something else in the trait `{}`", path(trait_, w)), w);
     }
 
     if x.form == Form::Type {
@@ -675,16 +674,15 @@ fn check_impl(d: u32, w: &mut World) -> Result<(), Bad> {
     let (mine, others) = (w.trees.c(node), w.trees.c(want));
 
     if is_fn && w.count(mine) != w.count(others) {
-        return fail(pos, fmt!("`", name, "` has ", w.count(others), " parameters in the trait `",
-            path(trait_, w), "`"), w);
+        return fail(pos, fmt!("`{name}` has {} parameters in the trait `{}`", w.count(others),
+            path(trait_, w)), w);
     }
 
     // Who only knows the trait has to know what is unsafe.
     if w.trees.is(node, tree::ISUNSAFE) && !w.trees.is(want, tree::ISUNSAFE)
         || attr::find(x.attrs, word::TARGET, w) != 0
     {
-        return fail(pos, fmt!("`", name, "` is not unsafe in the trait `",
-            path(trait_, w), "`"), w);
+        return fail(pos, fmt!("`{name}` is not unsafe in the trait `{}`", path(trait_, w)), w);
     }
 
     let self_ = impls::self_of(d, w)?;
@@ -699,8 +697,8 @@ fn check_impl(d: u32, w: &mut World) -> Result<(), Bad> {
 
     if !is_fn {
         if paths::resolve(w.trees.b(node), &e, w)? != paths::resolve(w.trees.b(want), &other, w)? {
-            return fail(pos, fmt!(
-                "`", name, "` has another type than in the trait `", path(trait_, w), "`"), w);
+            return fail(pos, fmt!("`{name}` has another type than in the trait `{}`",
+                path(trait_, w)), w);
         }
 
         return Ok(());
@@ -733,8 +731,8 @@ fn check_impl(d: u32, w: &mut World) -> Result<(), Bad> {
     }
 
     if !is_good {
-        return fail(pos, fmt!(
-            "`", name, "` has other types than in the trait `", path(trait_, w), "`"), w);
+        return fail(pos, fmt!("`{name}` has other types than in the trait \
+            `{}`", path(trait_, w)), w);
     }
 
     Ok(())

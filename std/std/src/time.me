@@ -3,7 +3,6 @@
 
 use alloc::Str;
 use core::fmt::Write;
-use core::form::digits;
 
 // `now` counts from some moment, to measure how long something takes, `unix` from the first of
 // January 1970 in Greenwich, and `sleep` does nothing for so long, or a little longer.
@@ -23,9 +22,9 @@ impl Debug for Span {
         let n = self.0;
 
         if n >= 3600 * SEC {
-            write!(to, n / (3600 * SEC), "h", digits(n / (60 * SEC) % 60, 10, 2), "m");
+            write!(to, "{}h{:02}m", n / (3600 * SEC), n / (60 * SEC) % 60);
         } else if n >= 60 * SEC {
-            write!(to, n / (60 * SEC), "m", digits(n / SEC % 60, 10, 2), "s");
+            write!(to, "{}m{:02}s", n / (60 * SEC), n / SEC % 60);
         } else {
             let (unit, name) = if n >= SEC {
                 (SEC, "s")
@@ -47,7 +46,7 @@ impl Debug for Span {
                     width -= 1;
                 }
 
-                write!(to, ".", digits(part, 10, width));
+                write!(to, ".{part:0width$}");
             }
 
             to.write(name);
@@ -175,13 +174,13 @@ impl Date {
             };
 
             match c {
-                'Y' => write!(&mut all, digits(self.year, 10, 4)),
-                'm' => write!(&mut all, digits(self.month, 10, 2)),
-                'd' => write!(&mut all, digits(self.day, 10, 2)),
-                'H' => write!(&mut all, digits(self.hour, 10, 2)),
-                'M' => write!(&mut all, digits(self.minute, 10, 2)),
-                'S' => write!(&mut all, digits(self.second, 10, 2)),
-                'j' => write!(&mut all, digits(self.day_of_year(), 10, 3)),
+                'Y' => write!(&mut all, "{self.year:04}"),
+                'm' => write!(&mut all, "{self.month:02}"),
+                'd' => write!(&mut all, "{self.day:02}"),
+                'H' => write!(&mut all, "{self.hour:02}"),
+                'M' => write!(&mut all, "{self.minute:02}"),
+                'S' => write!(&mut all, "{self.second:02}"),
+                'j' => write!(&mut all, "{:03}", self.day_of_year()),
                 'a' => all += NAMES[(self.weekday() as usize)],
                 _ => all += "%",
             }

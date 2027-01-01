@@ -25,12 +25,12 @@ fn read_symbols() -> Result<(), std::Error> {
             // Some systems write one more `_` before each symbol.
             let symbol = if word.starts("__M") { word.sub(1, word.len()) } else { &word };
 
-            print!(sym::demangled(symbol).or_else(|| word.clone()));
+            print!("{}", sym::demangled(symbol).or_else(|| word.clone()));
             word = Str::new();
             word.push(c);
 
             // What a program writes shows line by line.
-            print!(word);
+            print!("{word}");
             word = Str::new();
         }
     }
@@ -42,11 +42,10 @@ fn read_symbols() -> Result<(), std::Error> {
 fn show(what: Listed, args: &Args) -> Result<(), Str> {
     match what {
         Targets => for name in target::all() {
-            println!(name);
+            println!("{name}");
         },
         Settings => for (key, choices, what) in &SETTINGS {
-            println!(core::form::left(*key, 10), *what, if *choices != "" { ": " } else { "" },
-                *choices);
+            println!("{key:<10}{what}{}{choices}", if *choices != "" { ": " } else { "" });
         },
         Cpus => build::list(args, true)?,
         Features => build::list(args, false)?,
@@ -68,8 +67,8 @@ fn prune(casks: &mut Casks) -> Result<(), Str> {
         git::prune(casks, &mut gone).map_err::<Str>(fail)?;
     }
 
-    println!("removed ", gone.files, if gone.files == 1 { " file, " } else { " files, " },
-        (gone.bytes + 1023) / 1024, " KB");
+    println!("removed {gone.files}{}{} KB", if gone.files == 1 { " file, " } else { " files, " },
+        (gone.bytes + 1023) / 1024);
     Ok(())
 }
 
@@ -125,7 +124,7 @@ fn work(args: &mut Args, here: usize, casks: &mut Casks) -> Result<bool, Str> {
 
     for (n, i) in all.iter().index() {
         if is_tests && !args.is_quiet && all.len() > 1 {
-            println!(if n > 0 { "\n" } else { "" }, casks.all[*i].name, ":");
+            println!("{}{}:", if n > 0 { "\n" } else { "" }, casks.all[*i].name);
         }
 
         let job = build::Job::new(args, Some(*i), casks)?;
@@ -134,7 +133,7 @@ fn work(args: &mut Args, here: usize, casks: &mut Casks) -> Result<bool, Str> {
             Ok(x) => is_good &= x,
             Err(what) if all.len() == 1 => return Err(what),
             Err(what) => {
-                eprint!(what);
+                eprint!("{what}");
                 is_good = false;
             },
         }
@@ -190,7 +189,7 @@ fn start(args: &mut Args) -> Result<bool, Str> {
         Prune => return prune(&mut casks).map(|_| true),
         Clean => {
             return Gone::default().all("out").map(|_| true)
-                .map_err(|e| fmt!("melo: cannot remove out: ", e, "\n"));
+                .map_err(|e| fmt!("melo: cannot remove out: {e}\n"));
         },
         _ => {},
     }
@@ -213,16 +212,16 @@ pub fn run(all: &[Str]) -> i32 {
         Ok(mut args) => match start(&mut args) {
             Ok(is_good) => !is_good as i32,
             Err(what) => {
-                eprint!(what);
+                eprint!("{what}");
                 1
             },
         },
         Err(Other::Say(text)) => {
-            print!(text);
+            print!("{text}");
             0
         },
         Err(Other::Wrong(text)) => {
-            eprint!(text);
+            eprint!("{text}");
             1
         },
         Err(Other::Names) => read_symbols().err() as i32,

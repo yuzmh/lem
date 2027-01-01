@@ -77,8 +77,8 @@ changes the code of the profiles above `dev`.
 
 ## Looking at values
 
-`dbg!(x)` writes `x` with its place and returns it. `println!` writes all its arguments, one behind
-the other. Your own types need [`Debug`](../tour/derives.md):
+`dbg!(x)` writes `x` with its place and returns it. `println!` writes a
+[text with holes](../cask/form.md). Your own types need [`Debug`](../tour/derives.md):
 
 ```rust
 #[derive(Debug)]
@@ -89,7 +89,7 @@ struct Point {
 
 #[test]
 fn prints() {
-    println!("p is ", Point { x: 1, y: -2 }, " and n is ", 2.5f64);
+    println!("p is {} and n is {}", Point { x: 1, y: -2 }, 2.5f64);
 }
 ```
 

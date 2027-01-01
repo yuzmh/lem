@@ -9,10 +9,15 @@ pub struct Fixed {
     digits: i32,
 }
 
-// The float with so many digits behind the point: `fixed(2.0 / 3.0, 2)` is `0.67`.
-#[pre(digits <= 60)]
-pub fn fixed<T>(x: T, digits: u32) -> Fixed {
-    Fixed { value: x as f64, digits: digits as i32 }
+pub trait Round {
+    // The float with so many digits behind the point, 60 at most. `{x:.2}` in a text calls this.
+    fn fixed(&self, digits: usize) -> Fixed;
+}
+
+impl Round for float {
+    fn fixed(&self, digits: usize) -> Fixed {
+        Fixed { value: *self as f64, digits: digits.min(60) as i32 }
+    }
 }
 
 impl Debug for Fixed {
@@ -27,6 +32,10 @@ impl Debug for Fixed {
         }
 
         to.write(unsafe __text(&all[..n]));
+    }
+
+    fn is_number(&self) -> bool {
+        true
     }
 }
 

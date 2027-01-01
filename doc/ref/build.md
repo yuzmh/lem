@@ -10,7 +10,7 @@ use std::{env, file, path, proc::Cmd};
 fn main() -> Result<(), std::Error> {
     let to = env::var("MELO_OUT").get();
     let words = file::text("data/words")?;
-    let code = fmt!("pub const COUNT: usize = ", words.lines().count(), ";\n");
+    let code = fmt!("pub const COUNT: usize = {};\n", words.lines().count());
 
     file::write(&path::join(&to, "words.me"), code.bytes())?;
     Cmd::new("make").arg("-C").arg("native").run()?;

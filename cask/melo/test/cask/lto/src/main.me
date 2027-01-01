@@ -10,12 +10,12 @@ fn main() {
     let mut all = Vec::new();
 
     for (word, n) in words.iter() {
-        all.push(fmt!(*n, word));
+        all.push(fmt!("{n}{word}"));
     }
 
     all.sort();
 
     for x in &all {
-        println!(x);
+        println!("{x}");
     }
 }

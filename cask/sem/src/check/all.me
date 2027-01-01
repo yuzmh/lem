@@ -109,7 +109,7 @@ fn first_of(d: u32, run: Run, filter: &str, root: u32, w: &mut World) -> Result<
     }
 
     if t != UNIT && t != NEVER && (t != I32 || is_marked) {
-        return fail(pos, fmt!("this function returns nothing",
+        return fail(pos, fmt!("this function returns nothing{}",
             if is_marked { "" } else { ", or an i32" }), w);
     }
 
@@ -177,7 +177,7 @@ fn check_one(
             let old = path(w.c.insts[*old as usize].decl, w);
 
             return fail(w.trees.pos(x.node),
-                fmt!("`", name, "` is exposed already, as `", old, "`"), w);
+                fmt!("`{name}` is exposed already, as `{old}`"), w);
         }
 
         exposed.put(name, i);
@@ -217,7 +217,7 @@ pub fn check(root: u32, run: Run, filter: &str, w: &mut World) -> Vec<u32> {
 
         if f.stage == Stage::Bad && !f.is_tried && f.form != Body::Object {
             let (pos, text) =
-                (f.pos, fmt!("`", f.name, "` has a mistake that `melo` cannot name"));
+                (f.pos, fmt!("`{f.name}` has a mistake that `melo` cannot name"));
 
             w.errors.report(pos, text);
         }

@@ -56,7 +56,7 @@ fn untouched(mut o: Option<&u32>) {
     match o {
         None => {},
         Some(_) if { o = None; false } => {}, //! cannot change what `match` looks at
-        Some(x) => println!(*x),
+        Some(x) => println!("{x}"),
     }
 }
 

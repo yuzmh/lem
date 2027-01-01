@@ -12,7 +12,7 @@ fn main() -> Result<(), std::Error> {
     file::write(&path::join(&top, "c"), "".bytes())?;
 
     for name in &dir::list(&top)? {
-        println!(name);
+        println!("{name}");
     }
 
     Ok(())
@@ -56,7 +56,7 @@ fn main() -> Result<(), std::Error> {
     for entry in dir::walk(&top) {
         let entry = entry?;
 
-        println!(path::name(&entry.path), " ", entry.kind == dir::Kind::Folder);
+        println!("{} {}", path::name(&entry.path), entry.kind == dir::Kind::Folder);
     }
 
     Ok(())

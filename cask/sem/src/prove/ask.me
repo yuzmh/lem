@@ -117,7 +117,7 @@ fn load() -> Option<Z3> {
         let solver = find::<fn(usize) -> usize>(lib, "Z3_mk_simple_solver");
         let keep = find::<fn(usize, usize)>(lib, "Z3_solver_inc_ref");
         let sort = find::<fn(usize) -> usize>(lib, "Z3_mk_int_sort");
-        let steps = fmt!(STEPS, "\0");
+        let steps = fmt!("{STEPS}\0");
 
         set("rlimit\0" as *const u8, &*steps as *const u8);
 
@@ -155,7 +155,7 @@ fn load() -> Option<Z3> {
 
 impl Z3 {
     fn number(&self, n: i128) -> Ast {
-        let text = fmt!(n, "\0");
+        let text = fmt!("{n}\0");
 
         (self.numeral)(self.c, &*text as *const u8, self.sort)
     }

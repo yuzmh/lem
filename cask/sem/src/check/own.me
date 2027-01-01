@@ -39,7 +39,7 @@ pub struct Owner {
 pub fn name_of(m: &Mir, l: u32, w: &World) -> Str {
     let name = m.locals[l as usize].name;
 
-    if name != 0 { fmt!("`", w.text(name), "`") } else { Str::from("this value") }
+    if name != 0 { fmt!("`{}`", w.text(name)) } else { Str::from("this value") }
 }
 
 // The same for a place, with the fields that lead to it.
@@ -51,7 +51,7 @@ pub fn place_name(m: &Mir, place: u32, w: &World) -> Str {
         return name_of(m, p.local, w);
     }
 
-    let mut to = fmt!("`", w.text(l.name));
+    let mut to = fmt!("`{}", w.text(l.name));
     let mut t = l.t;
 
     for x in m.path(place) {
@@ -270,7 +270,7 @@ impl Owner {
                 " may have been moved before"
             };
 
-            return fail(pos, fmt!(place_name(m, place, w), why), w);
+            return fail(pos, fmt!("{}{why}", place_name(m, place, w)), w);
         }
 
         Ok(())
@@ -302,8 +302,8 @@ impl Owner {
                 let (to, l) = (m.at(s.dst), m.in_(s.dst));
 
                 if to.n == 0 && l.is_late && !l.is_mut && set.has(p.first as usize) {
-                    return fail(s.pos, fmt!("`", w.text(l.name),
-                        "` may already have a value, and is not `mut`"), w);
+                    return fail(s.pos, fmt!("`{}` may already have a value, and is not `mut`",
+                        w.text(l.name)), w);
                 }
             },
             Some(_) => self.read(m, s.dst, s.pos, set, w)?,

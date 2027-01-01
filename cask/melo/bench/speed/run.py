@@ -94,12 +94,12 @@ def build(work, count=1000):
     calls = range(9, count, 10)
     melo += ["fn main() {", "    let mut s = 0u64;",
             "    let (x, a) = (Item { a: 1 }, [1u32, 2, 3]);",
-            *(f"    s ^= g{i}(&x, &a, {i});" for i in calls), "    println!(s);", "}"]
+            *(f"    s ^= g{i}(&x, &a, {i});" for i in calls), "    println!(\"{s}\");", "}"]
     c += ["#include <stdio.h>", "int main(void) {", "    uint64_t s = 0;", "    I x = {1};",
           "    uint32_t a[3] = {1, 2, 3};", *(f"    s ^= g{i}(&x, a, {i});" for i in calls),
           '    printf("%lu\\n", s);', "}"]
     texts = {"me": "\n".join(melo), "c": "\n".join(c)}
-    texts["rs"] = texts["me"].replace("println!(", 'println!("{}", ')
+    texts["rs"] = texts["me"]
 
     for end, text in texts.items():
         (folder / f"big.{end}").write_text(text + "\n")

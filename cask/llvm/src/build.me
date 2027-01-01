@@ -200,7 +200,7 @@ fn compile(
         for (i, path) in all.each() {
             match path {
                 Ok(path) => paths[i] = path,
-                Err(e) => return Err(fmt!("cannot write what LLVM made: ", e)),
+                Err(e) => return Err(fmt!("cannot write what LLVM made: {e}")),
             }
         }
     }
@@ -210,16 +210,13 @@ fn compile(
 
 // Nanoseconds as milliseconds, in the eight letters of a table.
 pub fn took(time: u64) -> Str {
-    let digits = core::form::digits(time / 10000 % 100, 10, 2);
-
-    fmt!(core::form::right(fmt!(time / 1000000, ".", digits), 8))
+    fmt!("{:8.2}", time as f64 / 1e6)
 }
 
 // Shows how long each step took: LLVM with how many units it had to compile.
 fn tell(found: (usize, usize), ready: u64, llvm: (u64, usize), linked: u64, w: &World) {
-    eprintln!(
-        took(ready), " ms  keys of ", found.0, " functions in ", found.1, " units\n",
-        took(llvm.0), " ms  LLVM for ", llvm.1, " units\n", took(linked), " ms  linker",
+    eprintln!("{} ms  keys of {found.0} functions in {found.1} units\n{} ms  LLVM for {llvm.1} \
+        units\n{} ms  linker{}", took(ready), took(llvm.0), took(linked),
         if w.make.lto == Lto::Off { "" } else { " and LTO" });
 }
 
@@ -237,13 +234,13 @@ pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>
     if w.make.output == Output::C {
         // The bytes of constants are those of this computer.
         if w.target.is_big {
-            return Err(fmt!("there is no C for ", w.target.name, ", which has the high byte first"));
+            return Err(fmt!("there is no C for {w.target.name}, which has the high byte first"));
         }
 
         let text = c::program(&all, &plan.roots, w.target.has_libc && is_program(&plan.roots, w), w);
 
         return write(&plan.path, text.bytes()).map_err(|e| {
-            fmt!("cannot write ", plan.path, ": ", e)
+            fmt!("cannot write {plan.path}: {e}")
         });
     }
 
@@ -285,7 +282,7 @@ pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>
         return Ok(());
     }
 
-    let back = back.get().map_err(|e| fmt!("cannot load LLVM: ", e))?;
+    let back = back.get().map_err(|e| fmt!("cannot load LLVM: {e}"))?;
     let (mut files, fresh) = compile(&units, &keys, &texts, plan, cache, &back, w)?;
     let made = timer.elapsed();
 
@@ -297,7 +294,7 @@ pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>
 
     if w.make.output == Output::Obj {
         file::copy(&files[0], &plan.path).map_err(|e| {
-            fmt!("cannot write ", plan.path, ": ", e)
+            fmt!("cannot write {plan.path}: {e}")
         })?;
     } else {
         files.push(texts_file(&texts, stamp, cache, &back, w)?);
@@ -336,12 +333,12 @@ fn texts_file(texts: &text::Texts, stamp: Key, cache: &mut Cache, back: &Back, w
     let shown = back.show(w);
     let bytes = back.write(texts);
 
-    cache.save(key, Part::Obj, &bytes).map_err(|e| fmt!("cannot write the texts: ", e))
+    cache.save(key, Part::Obj, &bytes).map_err(|e| fmt!("cannot write the texts: {e}"))
 }
 
 // Links `files`. A program that runs keeps its old file.
 fn join(files: &[Str], plan: &Plan, cache: &Cache, back: &Back, w: &World) -> Result<(), Str> {
-    let new = fmt!(plan.path, ".new");
+    let new = fmt!("{plan.path}.new");
     let shown = back.show(w);
     let is_good = if w.make.output == Output::Lib {
         back.pack(&new, files)
@@ -355,5 +352,5 @@ fn join(files: &[Str], plan: &Plan, cache: &Cache, back: &Back, w: &World) -> Re
         return Err(Str::from("the linker failed"));
     }
 
-    file::rename(&new, &plan.path).map_err(|e| fmt!("cannot write ", plan.path, ": ", e))
+    file::rename(&new, &plan.path).map_err(|e| fmt!("cannot write {plan.path}: {e}"))
 }

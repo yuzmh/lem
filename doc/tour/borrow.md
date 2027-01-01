@@ -101,7 +101,7 @@ fn main() {
     let first = &v[0];
 
     v.push(3); // error: `v` cannot change, because it is borrowed
-    println!(*first);
+    println!("{first}");
 }
 ```
 
@@ -163,7 +163,7 @@ fn main() {
         r = &x;
     } // error: `x` cannot end here, because it is borrowed
 
-    println!(*r);
+    println!("{r}");
 }
 ```
 

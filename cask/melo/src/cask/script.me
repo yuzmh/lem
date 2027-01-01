@@ -58,7 +58,7 @@ fn run(program: &str, folder: &str, made: &str, job: &Job) -> Result<Str, Str> {
     let text = Str::lossy(&end.bytes);
 
     if end.code == 0 { Ok(text) } else {
-        Err(fmt!(text, "melo: ", joined(folder, "build.me"), " ended with ", end.code, "\n"))
+        Err(fmt!("{text}melo: {} ended with {end.code}\n", joined(folder, "build.me")))
     }
 }
 
@@ -79,7 +79,7 @@ impl Said {
                     self.defines.push((Str::from(name.trim()), Str::from(value.trim())));
                 },
                 _ => if is_new {
-                    println!(line);
+                    println!("{line}");
                 },
             }
         }
@@ -105,10 +105,10 @@ impl Said {
         dir::make(PLACE).map_err(|e| cannot("make", PLACE, e))?;
 
         // Where its program, what that printed, and the sources that it made are.
-        let program = fmt!(PLACE, "/", *name, if target::host().starts("windows") { ".exe" } else {
+        let program = fmt!("{PLACE}/{name}{}", if target::host().starts("windows") { ".exe" } else {
             ""
         });
-        let (out, made) = (fmt!(PLACE, "/", *name, ".out"), fmt!(PLACE, "/", *name, ".made"));
+        let (out, made) = (fmt!("{PLACE}/{name}.out"), fmt!("{PLACE}/{name}.made"));
 
         if !build::tool(&source, &program, args)? {
             return Err(Str::from("melo: build.me is wrong\n"));

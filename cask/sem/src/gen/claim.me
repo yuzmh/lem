@@ -189,8 +189,8 @@ pub fn guard(at: u32, is_borrow: bool, pos: u32, w: &mut World) -> Result<(), Ba
         }
 
         if is_read && is_borrow {
-            return fail(pos, fmt!("`", w.text(name),
-                "` is part of an invariant, so nobody can borrow it with &mut"), w);
+            return fail(pos, fmt!("`{}` is part of an invariant, so nobody can borrow it with \
+                &mut", w.text(name)), w);
         }
 
         if is_read {

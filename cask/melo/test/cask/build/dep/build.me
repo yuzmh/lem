@@ -9,5 +9,5 @@ fn main() -> i32 {
         return 3;
     }
 
-    file::write(&alloc::fmt!(to, "/number.me"), "pub const N: u32 = 7;\n".bytes()).err() as i32
+    file::write(&alloc::fmt!("{to}/number.me"), "pub const N: u32 = 7;\n".bytes()).err() as i32
 }

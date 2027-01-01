@@ -17,7 +17,7 @@ use alloc::Str;
 fn main() {
     let name = Str::from("Ada");
 
-    println!(name);
+    println!("{name}");
 }
 ```
 

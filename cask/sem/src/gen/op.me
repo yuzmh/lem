@@ -135,7 +135,7 @@ pub fn coerce(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
         return Ok(v);
     }
 
-    fail(pos, fmt!("expected `", text(want, w), "`, but this is `", text(v.t, w), "`"), w)
+    fail(pos, fmt!("expected `{}`, but this is `{}`", text(want, w), text(v.t, w)), w)
 }
 
 // The value of `n`, which has to be a `want`.
@@ -256,8 +256,8 @@ pub fn binary(op: Op, a: Val, b: Val, pos: u32, w: &mut World) -> Result<Val, Ba
     let is_far = is_shift && is_int && b.t == U32 && a.t != U32;
 
     if !is_far && !learn::is_alike(a.t, b.t, w)? {
-        return fail(pos, fmt!("the operands of `", SIGNS[op as usize], "` are `", text(a.t, w),
-            "` and `", text(b.t, w), "`"), w);
+        return fail(pos, fmt!("the operands of `{}` are `{}` and `{}`", SIGNS[op as usize],
+            text(a.t, w), text(b.t, w)), w);
     }
 
     if t.kind == Kind::Enum && (op == Op::Eq || op == Op::Ne) && is_plain_enum(a.t, w)? {
@@ -270,8 +270,7 @@ pub fn binary(op: Op, a: Val, b: Val, pos: u32, w: &mut World) -> Result<Val, Ba
     }
 
     if !has_op(op, a.t, w) {
-        return fail(pos, fmt!(
-            "`", text(a.t, w), "` has no operator `", SIGNS[op as usize], "`"), w);
+        return fail(pos, fmt!("`{}` has no operator `{}`", text(a.t, w), SIGNS[op as usize]), w);
     }
 
     if op == Op::Cmp {
@@ -438,8 +437,8 @@ pub fn overloaded(op: Op, p: u32, right: Node, want: u32, pos: u32, w: &mut Worl
     let is_compare = is_order || w.d(d).trait_ == w.roles[Op::Eq as usize];
 
     if w.count(params) != 1 + (right != 0) as usize {
-        return fail(pos, fmt!("`", types::path(d, w),
-            "` has the wrong number of parameters for an operator"), w);
+        return fail(pos, fmt!("`{}` has the wrong number of parameters for an operator",
+            types::path(d, w)), w);
     }
 
     // Comparisons only borrow what they get.
@@ -567,7 +566,7 @@ pub fn negate(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
         }
 
         if !w.t(t).is_signed || x > types::most(t, w) as u128 + 1 {
-            return fail(pos, fmt!("this number is not a `", text(t, w), "`"), w);
+            return fail(pos, fmt!("this number is not a `{}`", text(t, w)), w);
         }
 
         return Ok(number(t, 0 -% x, w));
@@ -608,8 +607,8 @@ pub fn negate(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     };
 
     if !good {
-        return fail(pos, fmt!("`", text(a.t, w), "` has no operator `",
-            if op == Op::Not { "!" } else { "-" }, "`"), w);
+        return fail(pos, fmt!("`{}` has no operator `{}`", text(a.t, w),
+            if op == Op::Not { "!" } else { "-" }), w);
     }
 
     let v = give(Stmt { kind: Do::Un, op: op as u8, a: a.o, ..Stmt::default() }, a.t, pos, w);
@@ -649,15 +648,14 @@ pub fn cast(n: Node, w: &mut World) -> Result<Val, Bad> {
 
         if a.kind == Kind::Enum && b.kind == Kind::Int {
             if !is_plain_enum(v.t, w)? {
-                return fail(pos, fmt!("a variant of `", text(v.t, w), "` has values"), w);
+                return fail(pos, fmt!("a variant of `{}` has values", text(v.t, w)), w);
             }
 
             let p = inplace(v, pos, w);
 
             v = read_tag(p, v.t, pos, w)?;
         } else if !is_cast(v.t, base, w) {
-            return fail(pos, fmt!(
-                "a `", text(v.t, w), "` cannot become a `", text(t, w), "`"), w);
+            return fail(pos, fmt!("a `{}` cannot become a `{}`", text(v.t, w), text(t, w)), w);
         }
 
         v = cast_to(v, base, pos, w);

@@ -13,14 +13,14 @@ fn steps(seed: u64, keys: u64, n: u64) {
 
         match r % 16 {
             0..=6 => {
-                same!(map.put(k, fmt!(r)).some(), all[at].some());
+                same!(map.put(k, fmt!("{r}")).some(), all[at].some());
                 all[at] = Some(r);
             },
             7..=12 => {
                 same!(map.remove(&k).some(), all[at].some());
                 all[at] = None;
             },
-            13 => same!(map.get(&k).map(|x| x.clone()), all[at].map(|x| fmt!(x))),
+            13 => same!(map.get(&k).map(|x| x.clone()), all[at].map(|x| fmt!("{x}"))),
             14 if r >> 40 & 63 == 0 => {
                 map.keep(|k, _| *k % 3 != 0);
 
@@ -43,7 +43,7 @@ fn steps(seed: u64, keys: u64, n: u64) {
     }
 
     for (k, v) in map.iter() {
-        same!(all[*k as usize].map(|x| fmt!(x)).or(Str::new()), *v);
+        same!(all[*k as usize].map(|x| fmt!("{x}")).or(Str::new()), *v);
     }
 }
 
@@ -98,7 +98,7 @@ fn names() {
     same!(__size::<Option<Name>>(), 4);
 
     for i in 0..3000u32 {
-        same!(all.put(&fmt!("x", i)).id(), i as usize + 3);
+        same!(all.put(&fmt!("x{i}")).id(), i as usize + 3);
     }
 
     for (name, text) in all.iter() {

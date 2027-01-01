@@ -21,7 +21,7 @@ const BETWEEN: &str = ":";
 
 // The folder with the programs that are installed.
 fn folder() -> Result<Str, Str> {
-    Ok(fmt!(home::user_folder()?, "/bin"))
+    Ok(fmt!("{}/bin", home::user_folder()?))
 }
 
 // Builds the program of the cask `name`, or the only one here, and puts it into `to`.
@@ -39,7 +39,7 @@ fn from_here(args: &Args, to: &str) -> Result<bool, Str> {
     git::open_lock(&mut casks)?;
 
     let name = casks.all[all[0]].name.clone();
-    let path = fmt!(to, "/", name, ENDING);
+    let path = fmt!("{to}/{name}{ENDING}");
     let job = Job::new(args, Some(all[0]), &casks)?;
 
     // Whoever runs the old one keeps it, as a new file takes its place at once.
@@ -47,14 +47,14 @@ fn from_here(args: &Args, to: &str) -> Result<bool, Str> {
         return Ok(false);
     }
 
-    let (from, new) = (job.path(args)?, fmt!(path, ".new"));
+    let (from, new) = (job.path(args)?, fmt!("{path}.new"));
     let fail = |e: std::Error| cannot("write", &path, e);
 
     file::copy(&from, &new).map_err::<Str>(fail)?;
     file::rename(&new, &path).map_err::<Str>(fail)?;
 
     if !args.is_quiet {
-        println!("installed ", path);
+        println!("installed {path}");
     }
 
     Ok(true)
@@ -82,7 +82,7 @@ pub fn install(args: &Args) -> Result<bool, Str> {
     let paths = env::var("PATH").or_default();
 
     if is_good && !paths.split(BETWEEN).any(|x| *x == to) {
-        eprintln!("melo: ", to, " is not in PATH, so a shell does not find the program yet");
+        eprintln!("melo: {to} is not in PATH, so a shell does not find the program yet");
     }
 
     Ok(is_good)
@@ -90,13 +90,13 @@ pub fn install(args: &Args) -> Result<bool, Str> {
 
 // Gets a repository into a folder that is only there as long as this needs it.
 fn from_address(args: &Args, to: &str) -> Result<bool, Str> {
-    let place = dir::temp().map_err(|e| fmt!("melo: there is no temporary folder: ", e, "\n"))?;
+    let place = dir::temp().map_err(|e| fmt!("melo: there is no temporary folder: {e}\n"))?;
     let d = Depend {
         name: Str::from(last_of(&args.file)), from: args.file.clone(), want: None, at: 0,
     };
     let casks = Casks::new(args.is_quiet);
     let want = if args.version == "" { "HEAD" } else { &args.version };
-    let inner = fmt!(&*place, "/cask");
+    let inner = fmt!("{place}/cask");
     let here = dir::here().or_default();
 
     git::download(&casks, &d, "", want, &inner)?;
@@ -110,16 +110,16 @@ fn from_address(args: &Args, to: &str) -> Result<bool, Str> {
 
 // Removes a program that was installed.
 pub fn uninstall(args: &Args) -> Result<(), Str> {
-    let path = fmt!(folder()?, "/", args.file, ENDING);
+    let path = fmt!("{}/{args.file}{ENDING}", folder()?);
 
     if !is_name(&args.file) || !file::exists(&path) {
-        return Err(fmt!("melo: there is no program `", args.file, "` in ", folder()?, "\n"));
+        return Err(fmt!("melo: there is no program `{args.file}` in {}\n", folder()?));
     }
 
     file::remove(&path).map_err(|e| cannot("remove", &path, e))?;
 
     if !args.is_quiet {
-        println!("removed ", path);
+        println!("removed {path}");
     }
 
     Ok(())

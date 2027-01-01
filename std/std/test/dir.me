@@ -41,7 +41,7 @@ fn walks() {
         let entry = entry.get();
         let kind = if entry.kind == dir::Kind::Folder { "/" } else { "" };
 
-        all.push(fmt!(entry.path.sub(here.len() + 1, entry.path.len()), kind));
+        all.push(fmt!("{}{kind}", entry.path.sub(here.len() + 1, entry.path.len())));
     }
 
     let want = Vec::of(["a", "b/", "b/c", "b/d/", "e"]);
@@ -114,8 +114,8 @@ extern "C" {
 
 #[when(unix)]
 fn link(to: &str, path: &str) {
-    let to = fmt!(to, "\0");
-    let path = fmt!(path, "\0");
+    let to = fmt!("{to}\0");
+    let path = fmt!("{path}\0");
 
     assert!(
         unsafe symlink(to.bytes() as *const u8, path.bytes() as *const u8)

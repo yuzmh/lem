@@ -179,7 +179,7 @@ pub fn explicit(f: &mut Fit, from: List, first: usize, pos: u32, w: &mut World) 
 
     // The arguments have to tell what is left out at the end.
     if n > count {
-        return fail(pos, fmt!("there are ", count, " parameters in <>, and not ", n), w);
+        return fail(pos, fmt!("there are {count} parameters in <>, and not {n}"), w);
     }
 
     for i in 0..n {
@@ -251,8 +251,8 @@ pub fn all_known(f: &mut Fit, pos: u32, w: &mut World) -> Result<List, Bad> {
     if let Some(i) = f.args.find(&0) {
         let name = w.trees.a(w.item(w.d(f.d).generics, i));
 
-        return fail(pos, fmt!("nothing tells what `", w.text(name), "` is; write it as `",
-            w.text(w.d(f.d).name), "::<...>`"), w);
+        return fail(pos, fmt!("nothing tells what `{}` is; write it as `{}::<...>`", w.text(name),
+            w.text(w.d(f.d).name)), w);
     }
 
     let list = w.list(&f.args);

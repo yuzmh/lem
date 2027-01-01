@@ -12,7 +12,7 @@ impl str {
 
     // The part from `from` to before `to`, which have to be boundaries of characters.
     #[pre(from <= to && to <= self.len())]
-    pub fn sub(&self, from: usize, to: usize) -> &str {
+    pub const fn sub(&self, from: usize, to: usize) -> &str {
         assert!(self.boundary(from) && self.boundary(to));
 
         unsafe __text(&self.bytes()[from..to])

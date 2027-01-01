@@ -20,8 +20,8 @@ const NAME: &str = "libmelogen.so";
 fn said(program: &str, arg: &str) -> Result<Str, Str> {
     match Cmd::new(program).arg(arg).output() {
         Ok(x) if x.code == 0 => Ok(Str::from(Str::lossy(&x.bytes).trim())),
-        Ok(x) => Err(fmt!("`", program, " ", arg, "` ended with ", x.code)),
-        Err(e) => Err(fmt!("cannot run `", program, "`: ", e)),
+        Ok(x) => Err(fmt!("`{program} {arg}` ended with {x.code}")),
+        Err(e) => Err(fmt!("cannot run `{program}`: {e}")),
     }
 }
 
@@ -31,16 +31,16 @@ fn time(path: &str) -> u64 {
 }
 
 fn compile(cxx: &str, source: &str, object: &str, include: &str) -> Result<(), Str> {
-    let lld = env::var("LLD").map(|x| fmt!("-I", x, "/include")).or_default();
+    let lld = env::var("LLD").map(|x| fmt!("-I{x}/include")).or_default();
     let more = if lld == "" { "-w" } else { &lld };
     let end = Cmd::new(cxx).arg("-c").arg("-O2").arg("-fPIC").arg("-std=c++20")
-        .arg("-DNDEBUG").arg("-fno-rtti").arg("-fno-exceptions").arg(&fmt!("-I", include)).arg(more)
+        .arg("-DNDEBUG").arg("-fno-rtti").arg("-fno-exceptions").arg(&fmt!("-I{include}")).arg(more)
         .arg("-o").arg(object).arg(source).run();
 
     match end {
         Ok(0) => Ok(()),
-        Ok(_) => Err(fmt!("cannot compile ", source)),
-        Err(e) => Err(fmt!("cannot run `", cxx, "`: ", e)),
+        Ok(_) => Err(fmt!("cannot compile {source}")),
+        Err(e) => Err(fmt!("cannot run `{cxx}`: {e}")),
     }
 }
 
@@ -50,16 +50,16 @@ fn build() -> Result<(), Str> {
     let version = said(&config, "--version")?;
 
     if !version.starts("23.") {
-        return Err(fmt!("Melo needs LLVM 23, and `", config, "` has ", version));
+        return Err(fmt!("Melo needs LLVM 23, and `{config}` has {version}"));
     }
 
     let (include, libs) = (said(&config, "--includedir")?, said(&config, "--libdir")?);
     let (objects, library) = (path::join(TO, "obj"), path::join(TO, NAME));
     let (mut all, mut headers) = (Vec::<(Str, Str)>::new(), 0u64);
 
-    dir::make(&objects).map_err(|e| fmt!("cannot make ", objects, ": ", e))?;
+    dir::make(&objects).map_err(|e| fmt!("cannot make {objects}: {e}"))?;
 
-    for name in &dir::list(FROM).map_err(|e| fmt!("cannot read ", FROM, ": ", e))? {
+    for name in &dir::list(FROM).map_err(|e| fmt!("cannot read {FROM}: {e}"))? {
         let source = path::join(FROM, name);
 
         if name.ends(".h") {
@@ -93,19 +93,19 @@ fn build() -> Result<(), Str> {
     }
 
     // A compiler that runs may have the old one, so this comes in its place as a whole.
-    let new = fmt!(library, ".new");
-    let mut cmd = Cmd::new(&cxx).arg("-shared").arg("-o").arg(&new).arg(&fmt!("-L", libs));
+    let new = fmt!("{library}.new");
+    let mut cmd = Cmd::new(&cxx).arg("-shared").arg("-o").arg(&new).arg(&fmt!("-L{libs}"));
 
     for x in &all {
         cmd = cmd.arg(&x.1);
     }
 
     if let Some(x) = env::var("LLD") {
-        cmd = cmd.arg(&fmt!("-L", x, "/lib"));
+        cmd = cmd.arg(&fmt!("-L{x}/lib"));
     }
 
     for part in &PARTS {
-        cmd = cmd.arg(&fmt!("-llld", *part));
+        cmd = cmd.arg(&fmt!("-llld{part}"));
     }
 
     for name in said(&config, "--libs")?.words() {
@@ -121,26 +121,26 @@ fn build() -> Result<(), Str> {
     // Where the library of LLVM is found when this is loaded.
     #[when(os != "windows")]
     {
-        cmd = cmd.arg(&fmt!("-Wl,-rpath,", libs));
+        cmd = cmd.arg(&fmt!("-Wl,-rpath,{libs}"));
     }
 
     match cmd.run() {
         Ok(0) => file::rename(&new, &library).map_err(|e| {
-            fmt!("cannot write ", library, ": ", e)
+            fmt!("cannot write {library}: {e}")
         }),
-        Ok(_) => Err(fmt!("cannot link ", library)),
-        Err(e) => Err(fmt!("cannot run `", cxx, "`: ", e)),
+        Ok(_) => Err(fmt!("cannot link {library}")),
+        Err(e) => Err(fmt!("cannot run `{cxx}`: {e}")),
     }
 }
 
 fn main() -> i32 {
-    println!("watch = ", FROM);
-    println!("watch = ", path::join(TO, NAME));
+    println!("watch = {FROM}");
+    println!("watch = {}", path::join(TO, NAME));
 
     match build() {
         Ok(_) => 0,
         Err(why) => {
-            println!(why);
+            println!("{why}");
             1
         },
     }

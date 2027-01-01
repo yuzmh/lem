@@ -57,15 +57,15 @@ Items may also stand inside a block.
 
 ## Built in
 
-| Name                              | Meaning                                      |
-| --------------------------------- | -------------------------------------------- |
-| `assert!(c)`, `assert!(c, "why")` | ends the program if `c` is false             |
-| `panic!()`, `panic!("why")`       | ends the program                             |
-| `asm!("...", ...)`                | [instructions](../tour/asm.md); needs `asm`  |
-| `a.len()`                         | the length of an array, slice or text        |
-| `p.at(i)`                         | the pointer `i` elements further             |
-| `p.read()`, `p.write(x)`          | moves out of memory, or into it; needs `mem` |
-| `g.next()`                        | the next value of a generator                |
+| Name                              | Meaning                                         |
+| --------------------------------- | ----------------------------------------------- |
+| `assert!(c)`, `assert!(c, "why")` | ends the program if `c` is false                |
+| `panic!()`, `panic!("why")`       | ends the program                                |
+| `asm!("...", ...)`                | [instructions](../tour/asm.md); needs `unsafe`  |
+| `a.len()`                         | the length of an array, slice or text           |
+| `p.at(i)`                         | the pointer `i` elements further                |
+| `p.read()`, `p.write(x)`          | moves out of memory, or into it; needs `unsafe` |
+| `g.next()`                        | the next value of a generator                   |
 
 ## Macros
 

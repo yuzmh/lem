@@ -60,11 +60,11 @@ fn main() {
     let mut v = vec!(10, 20, 30, 40, 50);
     let part = v.drain(1, 3);
 
-    println!(v, " ", part);
+    println!("{v} {part}");
 
     let old = v.splice(0, 1, &[1, 2]);
 
-    println!(v, " ", old);
+    println!("{v} {old}");
 }
 ```
 

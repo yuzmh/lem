@@ -55,7 +55,7 @@ fn own(m: &Mir, i: u32, all: &mut Vec<Call>, last: &mut Vec<u32>) -> u8 {
 
             does |= match s.kind {
                 Call | Asm => E_ALL,
-                Does if s.op == Native::Trap as u8 => E_PANIC,
+                Does if s.op == Native::Trap as u8 || s.op == Native::Panic as u8 => E_PANIC,
                 Does if s.op >= Native::Cycles as u8 => E_OTHER,
                 Atomic => E_WRITE | E_OTHER,
                 _ => 0,
@@ -82,7 +82,7 @@ fn show(i: u32, set: u8, w: &mut World) {
     let text = if to == 0 {
         fmt!("through this call, whose function is only known at run time")
     } else {
-        fmt!("through this call of `", w.c.insts[to].name, "`")
+        fmt!("through this call of `{}`", w.c.insts[to].name)
     };
 
     w.errors.note(pos, text);
@@ -114,7 +114,7 @@ fn check_promises(i: u32, w: &mut World) {
         }
 
         let pos = w.trees.pos(if a != 0 { a } else { w.d(d).node });
-        let text = fmt!("`", w.c.insts[i as usize].name, "` may ", text);
+        let text = fmt!("`{}` may {text}", w.c.insts[i as usize].name);
 
         w.errors.report(pos, text);
         show(i, *set, w);

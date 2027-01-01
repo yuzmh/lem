@@ -121,14 +121,14 @@ fn cache() {
 
         w.write("part/cask.melo", "name = part\n");
         w.write("part/src/main.me", &fmt!("#[repr(c)]
-pub struct Inner { pub x: ", *first, ", pub y: u16", *last, " }
-pub struct Outer { pub a: Inner, pub b: u32 }
+pub struct Inner {{ pub x: {first}, pub y: u16{last} }}
+pub struct Outer {{ pub a: Inner, pub b: u32 }}
 
-fn inner() -> Inner { Inner { x: 1, y: 2", *more, " } }
+fn inner() -> Inner {{ Inner {{ x: 1, y: 2{more} }} }}
 
-fn make() -> Outer { Outer { a: inner(), b: 3 } }
+fn make() -> Outer {{ Outer {{ a: inner(), b: 3 }} }}
 
-fn main() { println!(far::read(&make())); more::all(); }
+fn main() {{ println!(\"{{}}\", far::read(&make())); more::all(); }}
 "));
         w.write("part/src/far.me", "use {Inner, Outer};
 
@@ -137,13 +137,13 @@ pub fn read(all: &Outer) -> u32 { all.a.y as u32 * 10 + all.b }
 
         // Enough functions for more than one unit.
         for i in 0..41 {
-            all += &fmt!("n += add", i, "(n) % 7;\n");
+            all += &fmt!("n += add{i}(n) % 7;\n");
         }
 
         all += "assert!(n > 0); }\n";
 
         for i in 0..41 {
-            all += &fmt!("#[inline(never)]\npub fn add", i, "(x: u32) -> u32 { x + ", i, " }\n");
+            all += &fmt!("#[inline(never)]\npub fn add{i}(x: u32) -> u32 {{ x + {i} }}\n");
         }
 
         w.write("part/src/more.me", &all);
@@ -152,14 +152,14 @@ pub fn read(all: &Outer) -> u32 { all.a.y as u32 * 10 + all.b }
     }
 
     // Objects and a program that are broken.
-    for name in &w.list(&fmt!("app/", objects)) {
+    for name in &w.list(&fmt!("app/{objects}")) {
         w.write(name, "");
     }
 
     w.remove("app/out/dev");
     w.melo("app", 0, "run");
     w.has(&["one"]);
-    w.write(&fmt!("app/out/dev/app", tool::EXE), "");
+    w.write(&fmt!("app/out/dev/app{}", tool::EXE), "");
     w.melo("app", 0, "run");
     w.has(&["one"]);
 
@@ -171,7 +171,7 @@ pub fn read(all: &Outer) -> u32 { all.a.y as u32 * 10 + all.b }
     w.has(&["LLVM for 0 units"]);
 
     // Two GB that nobody has used for long go, and what is new stays.
-    let old = fmt!("copy/", objects, "/old");
+    let old = fmt!("copy/{objects}/old");
 
     {
         let mut big = file::File::create(&w.at(&old)).get();
@@ -186,7 +186,7 @@ pub fn read(all: &Outer) -> u32 { all.a.y as u32 * 10 + all.b }
     w.write("copy/src/main.me", "fn main() { println!(\"two\"); }\n");
     w.melo("copy", 0, "run");
     w.has(&["two"]);
-    assert!(!w.exists(&old) && w.list(&fmt!("copy/", objects)).len() > 0);
+    assert!(!w.exists(&old) && w.list(&fmt!("copy/{objects}")).len() > 0);
 }
 
 // What is wrong in `cask.melo`.
@@ -222,12 +222,12 @@ fn config() {
 fn own_core() {
     let mut w = Work::of("cask/core");
 
-    tool::copy(&fmt!(ROOT, "/std/core"), &w.at("mine"));
+    tool::copy(&fmt!("{ROOT}/std/core"), &w.at("mine"));
     w.append("mine/src/mem.me", "pub fn special() -> i32 { 42 }\n");
     w.melo("own", 42, "run");
 
     for name in &["core", "alloc", "std", "os"] {
-        tool::copy(&fmt!(ROOT, "/std/", *name), &w.at(&fmt!("net/std/", *name)));
+        tool::copy(&fmt!("{ROOT}/std/{name}"), &w.at(&fmt!("net/std/{name}")));
     }
 
     w.melo(".", 0, "-v");
@@ -237,11 +237,11 @@ fn own_core() {
     w.git("net", "init -qb main");
     w.git("net", "add -A");
     w.git("net", "commit -qm x");
-    w.git("net", &fmt!("tag v", version));
+    w.git("net", &fmt!("tag v{version}"));
     w.vars.push((Str::from("MELO_STD"), w.address("net")));
     w.vars.push((Str::from("MELO_HOME"), w.at("home")));
     w.melo("far", 7, "run");
-    assert!(w.exists(&fmt!("home/", version, "/core/cask.melo")));
+    assert!(w.exists(&fmt!("home/{version}/core/cask.melo")));
 
     // It is kept there, so the address is not needed any more.
     file::rename(&w.at("net"), &w.at("gone")).get();
@@ -253,7 +253,7 @@ fn own_core() {
 #[test]
 fn debug() {
     let mut w = Work::of("cask/dbg");
-    let program = fmt!("out/raw/seen", tool::EXE);
+    let program = fmt!("out/raw/seen{}", tool::EXE);
 
     w.melo(".", 0, "build -g -o raw");
 
@@ -285,7 +285,7 @@ fn input() {
 
     loop {
         match input() {
-            Ok(Some(line)) => println!(\"<\", &*line, \">\"),
+            Ok(Some(line)) => println!(\"<{line}>\"),
             Ok(None) => break,
             Err(_) => println!(\"wrong\"),
         }
@@ -308,13 +308,13 @@ fn input() {
 fn library() {
     let mut w = Work::new("library");
     let lib = "bin/std/std/src/lib.me";
-    let uses = "fn main() { println!(\"this is \", std::which()); }\n";
+    let uses = "fn main() { println!(\"this is {}\", std::which()); }\n";
 
     w.take_compiler();
 
     let before = w.text(lib);
     let change = |w: &Work, body: &str| w.write(lib,
-        &fmt!(before, "\npub fn which() -> u32 { ", body, " }\n"));
+        &fmt!("{before}\npub fn which() -> u32 {{ {body} }}\n"));
 
     w.melo(".", 0, "new app");
     w.write("app/src/main.me", uses);
@@ -352,7 +352,7 @@ fn library() {
 fn lock() {
     let mut w = Work::of("cask/lock");
     let depend = |w: &Work, rev: &str| w.write("app/cask.melo",
-        &fmt!("name = app\n\n[dep]\njson = ", w.address("json"), " ", rev, "\n"));
+        &fmt!("name = app\n\n[dep]\njson = {} {rev}\n", w.address("json")));
 
     w.git("json", "init -qb main");
     w.git("json", "add -A");
@@ -392,12 +392,12 @@ fn lto() {
     let mut w = Work::of("cask/lto");
 
     for flags in &["raw", "dev", "min", "max -l none"] {
-        w.melo(".", 0, &fmt!("run -t -o ", *flags));
+        w.melo(".", 0, &fmt!("run -t -o {flags}"));
         w.has(&["1three\n2two\n3one", "ms  linker\n"]);
     }
 
     for flags in &["max", "max -l full", "min -l thin"] {
-        w.melo(".", 0, &fmt!("run -t -o ", *flags));
+        w.melo(".", 0, &fmt!("run -t -o {flags}"));
         w.has(&["1three\n2two\n3one", "linker and LTO"]);
     }
 }
@@ -508,9 +508,9 @@ fn panics() {
             ("-d object=yes",
                 "src/main.me:24:13: this call breaks a condition of the function"),
         ] {
-            w.melo(".", 0, &fmt!("build -o ", *level, " ", *flags));
+            w.melo(".", 0, &fmt!("build -o {level} {flags}"));
 
-            let program = w.at(&fmt!("out/", *level, "/panic", tool::EXE));
+            let program = w.at(&fmt!("out/{level}/panic{}", tool::EXE));
             let code = w.start(".", &[&program]);
 
             // 128 and the signal of `abort`. Without signals, this ends with 3.
@@ -519,10 +519,10 @@ fn panics() {
             // The library for C kept `before` until then.
             let told = w.out.replace("\r", "");
 
-            if told != fmt!("before", "mine: ", *text, "\n")
-                && told != fmt!("mine: ", *text, "\nbefore")
+            if told != fmt!("beforemine: {text}\n")
+                && told != fmt!("mine: {text}\nbefore")
             {
-                tool::fail(&fmt!(*level, " wrote:\n", w.out));
+                tool::fail(&fmt!("{level} wrote:\n{w.out}"));
             }
         }
     }
@@ -534,22 +534,22 @@ fn proofs() {
     let mut w = Work::new("proofs");
 
     for name in &["flow", "match", "move", "op", "own"] {
-        let (file, mut known) = (fmt!(*name, ".me"), Str::new());
-        let text = file::text(&fmt!("test/run/", file)).get();
+        let (file, mut known) = (fmt!("{name}.me"), Str::new());
+        let text = file::text(&fmt!("test/run/{file}")).get();
 
-        w.write(&file, &fmt!(text, "\nfn main() {}\n"));
+        w.write(&file, &fmt!("{text}\nfn main() {{}}\n"));
 
         for how in &["check", "build -b mir -o raw", "build -b mir -o dev",
             "build -b mir -o max"]
         {
             w.remove("out");
-            w.melo(".", 0, &fmt!(*how, " -t ", file));
+            w.melo(".", 0, &fmt!("{how} -t {file}"));
 
             let line = w.out.lines().find(|x| x.find(" checks: ").some()).get();
             let checks = Str::from(line.cut(";").map(|x| x.0).or(line).trim());
 
             if known != "" && known != checks {
-                tool::fail(&fmt!(file, ", ", *how, ": ", checks, ", not ", known));
+                tool::fail(&fmt!("{file}, {how}: {checks}, not {known}"));
             }
 
             known = checks;

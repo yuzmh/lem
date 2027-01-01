@@ -15,18 +15,18 @@ fn shown(text: &str) -> Str {
         let value = all.rest[i].1;
         let more = match all.kinds[i] {
             Token::Name | Token::Text | Token::Bytes | Token::Label => {
-                fmt!("(", names.text(value), ")")
+                fmt!("({})", names.text(value))
             },
-            Token::Int if value < lex::LARGE => fmt!("(", value, ")"),
+            Token::Int if value < lex::LARGE => fmt!("({value})"),
             Token::Int => {
                 let n = &all.numbers[(value ^ lex::LARGE) as usize];
 
-                fmt!("(", n.value, " ", names.text(n.kind), ")")
+                fmt!("({n.value} {})", names.text(n.kind))
             },
             Token::Float => {
                 let n = &all.floats[value as usize];
 
-                fmt!("(", names.text(n.digits), " ", names.text(n.kind), ")")
+                fmt!("({} {})", names.text(n.digits), names.text(n.kind))
             },
             _ => Str::new(),
         };
@@ -35,7 +35,7 @@ fn shown(text: &str) -> Str {
             to += " ";
         }
 
-        to += &fmt!(all.kinds[i], more);
+        to += &fmt!("{}{more}", all.kinds[i]);
     }
 
     to
@@ -50,7 +50,7 @@ fn words_and_names() {
     for i in 0..WORDS.len() {
         let (word, kind) = WORDS[i];
 
-        same!(shown(word), fmt!(kind, " End"));
+        same!(shown(word), fmt!("{kind} End"));
         same!(kind as usize, Token::As as usize + i);
     }
 }

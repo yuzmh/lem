@@ -17,7 +17,7 @@ fn short_lists() {
     a[3] = 7;
     assert!(a != b && b.grown());
     a.trunc(4);
-    same!(fmt!(a), "[0, 1, 2, 7]");
+    same!(fmt!("{a}"), "[0, 1, 2, 7]");
     same!(a.pop(), Some(7));
     a.extend(&[9; 30]);
     same!((a.len(), a[2], a[32]), (33, 2, 9));
@@ -54,14 +54,14 @@ fn a_dict_keeps_the_order() {
         *all.or_put(Str::from(word), 0) += 1;
     }
 
-    same!(fmt!(all), "{one: 2, two: 2, three: 1, four: 1}");
+    same!(fmt!("{all}"), "{one: 2, two: 2, three: 1, four: 1}");
     same!((all.find("three"), all.get("four"), all.get("five")), (Some(2), Some(&1), None));
     same!(all.put(Str::from("two"), 9), Some(2));
     same!(all.pop().get().0, "four");
     assert!(!all.has("four") && all.len() == 3);
 
     for i in 0..500u32 {
-        all.put(fmt!(i), i);
+        all.put(fmt!("{i}"), i);
     }
 
     same!((all.len(), all.find("499")), (503, Some(502)));

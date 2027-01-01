@@ -36,7 +36,7 @@ struct Noisy(u32);
 
 impl Drop for Noisy {
     fn drop(&mut self) {
-        println!("gone ", self.0);
+        println!("gone {self.0}");
     }
 }
 
@@ -60,7 +60,7 @@ struct Noisy(u32);
 
 impl Drop for Noisy {
     fn drop(&mut self) {
-        println!("gone ", self.0);
+        println!("gone {self.0}");
     }
 }
 

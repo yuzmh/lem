@@ -131,7 +131,7 @@ pub fn tree<F: fn(Node, &mut World) -> Result<Node, Bad>>(
 
                 // The parts of a tuple have numbers.
                 if w.form(from) == Form::Int && form == Form::Field && w.trees.a(from) < LARGE {
-                    w.name(&fmt!(w.trees.a(from)))
+                    w.name(&fmt!("{}", w.trees.a(from)))
                 } else if w.trees.is_ident(from) {
                     // It already knows where it is from.
                     own = 0;

@@ -1,0 +1,36 @@
+// Texts with holes.
+
+fn counts(x: u32) {
+    println!("{}"); //! there are more holes than values
+    println!("{x}", x); //! there are more values than holes
+    println!(x); //! this begins with a text
+}
+
+fn names(x: u32) {
+    println!("{y}"); //! there is no `y` here
+    println!("{0}", x); //! a hole has nothing, or the name of a variable
+    println!("{x + 1}"); //! only a variable or its fields
+    println!("{x.}"); //! only a variable or its fields
+}
+
+fn braces(x: u32) {
+    println!("{x"); //! a brace is alone
+    println!("x}"); //! a brace is alone
+}
+
+fn kinds(x: u32) {
+    println!("{x:y}"); //! behind the `:` stand
+    println!("{x:>}"); //! behind the `:` stand
+    println!("{x:.}"); //! the number of digits stands behind
+    println!("{x:>8z}"); //! behind the `:` stand
+    println!("{:x}", "a"); //! has no function `digits`
+}
+
+struct Plain;
+
+fn types() {
+    println!("{}", Plain); //! has no function `debug`
+    panic!("{}", Plain); //! has no function `debug`
+}
+
+fn main() {}

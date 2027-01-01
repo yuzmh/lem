@@ -120,17 +120,17 @@ fn call_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
     let d = role::method(t, if is_deref { role::DEREF_MUT } else { role::CHANGE }, w)?;
 
     if d == 0 {
-        return fail(pos, fmt!("this cannot change, because `", text(t, w), "` has no impl for ",
+        return fail(pos, fmt!("this cannot change, because `{}` has no impl for {}", text(t, w),
             if is_deref { "a change of `*x`" } else { "a change of `a[i]`" }), w);
     }
 
     if w.trees.is(w.d(d).node, tree::ISUNSAFE) {
-        return fail(pos, fmt!("`", path(d, w), "` cannot be `unsafe`"), w);
+        return fail(pos, fmt!("`{}` cannot be `unsafe`", path(d, w)), w);
     }
 
     for name in &[word::PRE, word::POST, word::TARGET] {
         if attr::has(d, *name, w) {
-            return fail(pos, fmt!("`", path(d, w), "` cannot have `", w.text(*name), "`"), w);
+            return fail(pos, fmt!("`{}` cannot have `{}`", path(d, w), w.text(*name)), w);
         }
     }
 
@@ -145,8 +145,7 @@ fn call_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
         || w.count(own) > 1 && w.item(own, 1) != w.item(params, 1)
         || w.c.insts[fun as usize].result != of
     {
-        return fail(pos, fmt!(
-            "`", path(d, w), "` has other types than `", path(from, w), "`"), w);
+        return fail(pos, fmt!("`{}` has other types than `{}`", path(d, w), path(from, w)), w);
     }
 
     // All that led to it can change, too.
@@ -192,7 +191,7 @@ fn leads(d: u32, t: u32, place: u32, args: List, pos: u32, w: &mut World) -> Res
     let mut fun = 0u32;
 
     if w.kind(v.t) != Kind::Ref {
-        return fail(pos, fmt!("`", path(d, w), "` returns a reference"), w);
+        return fail(pos, fmt!("`{}` returns a reference", path(d, w)), w);
     }
 
     for s in &w.g.m.blocks[block as usize].stmts[first..] {
@@ -228,7 +227,7 @@ fn indexed(place: u32, t: u32, n: Node, pos: u32, w: &mut World) -> Result<u32, 
     let d = role::method(t, role::INDEX, w)?;
 
     if d == 0 {
-        return fail(pos, fmt!("`", text(place_type(place, w), w), "` has no elements"), w);
+        return fail(pos, fmt!("`{}` has no elements", text(place_type(place, w), w)), w);
     }
 
     if w.count(w.trees.c(w.d(d).node)) != 2 {
@@ -293,7 +292,7 @@ pub fn needs_mut(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
     let what = if name != 0 { w.text(name) } else { "it" };
     let how = if p.n > 0 { "mutable" } else { "`mut`" };
 
-    fail(pos, fmt!("this cannot change, because `", what, "` is not ", how), w)
+    fail(pos, fmt!("this cannot change, because `{what}` is not {how}"), w)
 }
 
 // The element of `place` at the index `n`.
@@ -428,7 +427,7 @@ fn field(place: u32, name: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
         return field(inner, name, pos, w);
     }
 
-    fail(pos, fmt!("`", text(t, w), "` has no field `", w.text(name), "`"), w)
+    fail(pos, fmt!("`{}` has no field `{}`", text(t, w), w.text(name)), w)
 }
 
 // Fails if the field `i` of the struct `d` is private here.
@@ -436,7 +435,7 @@ pub fn needs_field(d: u32, i: usize, pos: u32, w: &mut World) -> Result<(), Bad>
     let m = w.item(w.trees.c(w.d(d).node), i);
 
     if w.trees.op(m) == 0 && !mods::sees(w.g.env.home, w.d(d).home, w) {
-        return fail(pos, fmt!("the field `", w.text(w.trees.a(m)), "` is private"), w);
+        return fail(pos, fmt!("the field `{}` is private", w.text(w.trees.a(m))), w);
     }
 
     Ok(())
@@ -445,7 +444,7 @@ pub fn needs_field(d: u32, i: usize, pos: u32, w: &mut World) -> Result<(), Bad>
 // Fails if the item `d` is private here.
 pub fn needs_public(d: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
     if !w.d(d).is_pub && !mods::sees(w.g.env.home, w.d(d).home, w) {
-        return fail(pos, fmt!("`", path(d, w), "` is private"), w);
+        return fail(pos, fmt!("`{}` is private", path(d, w)), w);
     }
 
     Ok(())
@@ -472,7 +471,7 @@ pub fn needs_unsafe(d: u32, doing: &str, pos: u32, w: &mut World) -> Result<(), 
         return Ok(());
     }
 
-    must_allow(&fmt!(doing, " `", w.text(w.d(d).name), "`"), pos, w)
+    must_allow(&fmt!("{doing} `{}`", w.text(w.d(d).name)), pos, w)
 }
 
 // Fails unless this is unsafe code, which `what` needs.
@@ -481,7 +480,7 @@ pub fn must_allow(what: &str, pos: u32, w: &mut World) -> Result<(), Bad> {
         return Ok(());
     }
 
-    fail(pos, fmt!(what, " needs `unsafe`"), w)
+    fail(pos, fmt!("{what} needs `unsafe`"), w)
 }
 
 // The place that `n` names, or a new one with its value.
@@ -524,7 +523,7 @@ pub fn of(n: Node, w: &mut World) -> Result<u32, Bad> {
                 let inner = through(p, pos, w)?;
 
                 if inner == 0 {
-                    return fail(pos, fmt!("`", text(t, w), "` is not a reference"), w);
+                    return fail(pos, fmt!("`{}` is not a reference", text(t, w)), w);
                 }
 
                 return Ok(inner);

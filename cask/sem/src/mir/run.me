@@ -468,6 +468,11 @@ impl Frame {
 
                 Some(lay::untag(of, is, w)? as u128)
             },
+            Does if s.op == Native::Panic as u8 => {
+                let said = self.text(s.a, w)?;
+
+                return fail(s.pos, Str::from(said.trim_end()), w);
+            },
             Does => {
                 let why = match Native::ALL[s.op as usize] {
                     Trap => "this is reached while the program is compiled",
@@ -551,7 +556,7 @@ impl Frame {
             return fail(s.pos, said, w);
         }
 
-        fail(s.pos, fmt!(mir::REASONS[s.why as usize], " while the program is compiled"), w)
+        fail(s.pos, fmt!("{} while the program is compiled", mir::REASONS[s.why as usize]), w)
     }
 }
 
@@ -579,7 +584,7 @@ fn put_constant(c: &Constant, to: u64, w: &mut World) -> Result<(), Bad> {
 
             if x.form == Form::Static && (x.is_extern || w.trees.op(x.node) != 0) {
                 return fail(w.run.pos,
-                    fmt!("`", path(c.a, w), "` has no value while compiling"), w);
+                    fmt!("`{}` has no value while compiling", path(c.a, w)), w);
             }
 
             make::value_of(c.a, w)?
@@ -622,8 +627,8 @@ fn program_of(i: u32, w: &World) -> &Program {
 // Makes the function `i`, which can run others meanwhile, ready.
 fn ready(i: u32, w: &mut World) -> Result<(), Bad> {
     if w.c.insts[i as usize].is_extern {
-        return fail(w.run.pos, fmt!("`", w.c.insts[i as usize].name,
-            "` cannot run while the program is compiled"), w);
+        return fail(w.run.pos, fmt!("`{}` cannot run while the program is compiled",
+            w.c.insts[i as usize].name), w);
     }
 
     make::ensure(i, Stage::Done, w)?;
