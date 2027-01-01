@@ -108,7 +108,7 @@ def build(work, count=1000):
     row("")
 
     for fast in False, True:
-        best = {x: min(measure(command(x, f"{folder}/big", "out", fast),
+        best = {x: min(measure(command(x, f"{folder}/big", "big", fast),
                                tempfile.mkdtemp(dir=folder)) for _ in range(2)) for x in NAMES}
         row("optimized" if fast else "debug", (f"{t:.0f} {m:5.0f} MB" for t, m in best.values()))
 
@@ -117,7 +117,7 @@ def build(work, count=1000):
                   for x, end in zip(checks, ("me", "c", "rs"))))
 
     # Melo keeps what did not change: the same again, and then with one function changed.
-    args = command("melo", f"{folder}/big", "out")
+    args = command("melo", f"{folder}/big", "big")
     measure(args, folder)
     again = min(measure(args, folder)[0] for _ in range(3))
     changed = []

@@ -135,34 +135,43 @@ sharecalls (const nums_t *list, uint32_t unit)
     vecdrop (&all);
 }
 
-/* Return whether function I is so small that other units get a copy.  */
-static bool
-issmall (inst_t i)
+/* Return how many statements function I has.  */
+static uint32_t
+sizeofcode (inst_t i)
 {
     const mir_t *m = F (i)->mir;
     uint32_t n = 0;
 
-    if (F (i)->inlining == in_hint || F (i)->inlining == in_always)
-        return true;
-
     for (uint32_t k = 0; k < m->order.n; k++)
         n += m->blocks.at[m->order.at[k]].stmts.n;
 
-    return n <= 40;
+    return n;
+}
+
+/* Return whether function I is so small that other units get a copy.  */
+static bool
+issmall (inst_t i)
+{
+    return F (i)->inlining == in_hint || F (i)->inlining == in_always
+           || sizeofcode (i) <= 30;
 }
 
 /* How many calls deep the functions of other units are found.  Without an end,
    a change of one function would reach all units.  */
 #define mostcalls 3
 
+/* How many statements a unit copies.  Without an end, all other units would
+   wait for one that calls many functions.  */
+#define mostcopied 700
+
 /* Find the small functions of other units that J calls.  */
 static void
 lookaround (struct job *j)
 {
     map_t known = { 0 };
-    uint32_t end = j->own.n, calls = 0;
+    uint32_t end = j->own.n, calls = 0, copied = 0;
 
-    for (uint32_t i = 0; i < j->own.n + j->seen.n; i++)
+    for (uint32_t i = 0; i < j->own.n + j->seen.n && copied < mostcopied; i++)
     {
         if (i == end)
         {
@@ -190,6 +199,7 @@ lookaround (struct job *j)
 
                 *mapat (&known, to) = 1;
                 push (&j->seen, to);
+                copied += sizeofcode (to);
             }
         }
     }

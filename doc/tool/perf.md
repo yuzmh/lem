@@ -96,17 +96,17 @@ ten call one another in a row:
 
 | ms                              | melo | clang | rustc |
 | ------------------------------- | ---- | ----- | ----- |
-| only look for errors            | 16   | 49    | 315   |
-| debug build                     | 51   | 183   | 500   |
-| optimized build                 | 670  | 1660  | 2850  |
-| optimized, one function changed | 130  |       |       |
+| only look for errors            | 13   | 51    | 325   |
+| debug build                     | 50   | 189   | 483   |
+| optimized build                 | 635  | 1600  | 2700  |
+| optimized, one function changed | 113  |       |       |
 | nothing changed                 | 2    |       |       |
 
 The C program is one file, so clang only uses one thread. `melo` uses all twelve, and so does
 `rustc` where it can: an optimized build is one unit for it here, for the fastest program.
 
-These programs do the same work in each language, optimized with `-O3` and LTO. The size is without
-symbols:
+These programs do the same work in each language, optimized with `-O3`, and with LTO for `rustc`. The
+size is without symbols:
 
 | ms, and KB                 | melo    | clang    | rustc     |
 | -------------------------- | ------- | -------- | --------- |

@@ -98,6 +98,17 @@ copied to all units, and an optimized build took 4.2 s instead of 1.5 s.
 **One unit and no LTO for small programs.** The linker has nothing to add if LLVM saw all at once.
 This needs 13 to 28 % fewer instructions for the benchmarks, and the programs are the same.
 
+**No LTO in `max`.** With thin LTO, LLVM did most of its work twice, and the second time inside the
+linker, which needs 3 ms itself. Now units only get copies of functions with up to 30 statements.
+The tests of `std` are built in 400 ms in place of 610, small programs up to 17 % sooner, and all are
+as fast to 2 %. In `min`, LTO stays, as programs are up to 10 % smaller with it.
+
+**A unit copies about 700 statements.** All others waited for the unit of a `main` that calls 100
+functions, and the build took 770 ms in place of 610.
+
+**No order for the units, and no own settings for `malloc`.** To begin with the largest units, or to
+ask the system for memory less often, made no build faster.
+
 **No facts for LLVM in `dev`.** Ranges, alignments and promises of references are only read by
 passes, and none run there. Leaving them out saves 3 % of a build.
 

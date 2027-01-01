@@ -10,7 +10,7 @@ folder of its own in `out/`:
 | `-o raw` | no optimization at all               | looking at the code as it was written     |
 | `-o dev` | the passes of Melo, and none of LLVM | `run` and `test`, which use it by default |
 | `-o min` | `Oz` and thin LTO                    | small programs                            |
-| `-o max` | `O3` and thin LTO                    | `build`, which uses it by default         |
+| `-o max` | `O3`                                 | `build`, which uses it by default         |
 
 ```sh
 melo run              # dev
@@ -51,11 +51,15 @@ For the last bit of speed on this computer, use `melo build -a native -l full`.
 The compiler divides a program into units, and compiles them at the same time. _Link-time
 optimization_ (LTO) then looks across them:
 
-| Flag      | Meaning                                                                 |
-| --------- | ----------------------------------------------------------------------- |
-| `-l none` | each unit alone. It still gets copies of small functions that it calls. |
-| `-l thin` | units take what they need from each other, still at the same time       |
-| `-l full` | all units become one. The most thorough, and the slowest.               |
+| Flag      | Meaning                                                                  |
+| --------- | ------------------------------------------------------------------------ |
+| `-l none` | each unit alone, with copies of small functions that it calls. For `max` |
+| `-l thin` | units take what they need from each other, still at the same time        |
+| `-l full` | all units become one. The most thorough, and the slowest                 |
+
+LLVM optimizes each unit twice with LTO, and the second time counts as `linker and LTO` in the
+output of `-t`. That makes programs smaller, so `min` uses `thin`. It rarely makes them faster, so
+`max` does without.
 
 A program that is small enough for one part needs none, so Melo leaves it out there.
 

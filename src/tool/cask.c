@@ -10,8 +10,10 @@
 #include "tool/tool.h"
 #include <string.h>
 
+/* LTO makes programs smaller, but not faster: LLVM does most of its work twice,
+   and the units have copies of small functions without it, too.  */
 const struct profile plain[]
-    = { [l_min] = { .lto = lto_thin }, [l_max] = { .lto = lto_thin } };
+    = { [l_min] = { .lto = lto_thin }, [l_max] = { 0 } };
 
 int
 oneof (const char *text, const char *const *names, int n)

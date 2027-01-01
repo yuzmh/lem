@@ -277,9 +277,9 @@ build (const inst_t *roots, uint32_t n, const char *path,
     if (options.istimed)
         fprintf (stderr,
                  "%8.2f ms  keys of %u functions in %u units\n"
-                 "%8.2f ms  LLVM for %u units\n%8.2f ms  linker\n",
+                 "%8.2f ms  LLVM for %u units\n%8.2f ms  linker%s\n",
                  ready - start, all.n, w.jobs.n, made - ready, left,
-                 now () - made);
+                 now () - made, options.lto ? " and LTO" : "");
 
     vecdrop (&marks.marks);
     vecdrop (&marks.data);
