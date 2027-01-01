@@ -165,6 +165,8 @@ pub struct Code {
     pub throughs_mut: Map<u64, u32>,
     // Tables by type and object.
     pub tabled: Map<u64, u32>,
+    // Functions that objects call through a `&`, with the types of these and where one is made.
+    pub shared: Vec<(u32, u32, u32)>,
     pub funs: Vec<fun::Fun>,
     // What calls of macros make, and the expansion around that.
     pub made: Map<Node, (Node, u32)>,

@@ -3,7 +3,7 @@
 // An object is an address and that of a table. The table has a head of three words, which are the
 // function that ends the value, its size and its alignment, and then the functions of the trait.
 
-use alloc::{fmt, Vec};
+use alloc::{fmt, Str, Vec};
 use err::Bad;
 use gen::{
     apart, borrow, branch, call as calls, cast_to, constant_of, deref, fit, fun, give, inplace,
@@ -143,7 +143,7 @@ fn needs_object(t: u32, as_: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
 }
 
 // The table of the functions that `t` has for the object type `as_`.
-fn table_of(t: u32, as_: u32, w: &mut World) -> Result<u32, Bad> {
+fn table_of(t: u32, as_: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
     let key = paired(t, as_);
     let old = world::got(&w.c.tabled, key);
 
@@ -156,7 +156,13 @@ fn table_of(t: u32, as_: u32, w: &mut World) -> Result<u32, Bad> {
     let mut list = Vec::<u32>::new();
 
     if x.of != 0 {
-        list.push(through(t, x.of, x.is_mut, w));
+        let f = through(t, x.of, x.is_mut, w);
+
+        if !x.is_mut {
+            w.c.shared.push((f, as_, pos));
+        }
+
+        list.push(f);
     } else {
         add_parts(&mut parts, Of { trait_: x.decl, args: x.args }, w)?;
     }
@@ -174,6 +180,11 @@ fn table_of(t: u32, as_: u32, w: &mut World) -> Result<u32, Bad> {
                 let args = fit::all_known(&mut of, w.trees.pos(n), w)?;
 
                 f = make::inst_of(d, t, args, w)?;
+
+                if !w.t(w.item(w.c.insts[f].params, 0)).is_mut {
+                    w.c.shared.push((f, as_, pos));
+                }
+
                 f = fun::guarded(f, w);
                 w.c.insts[f].is_taken = true;
             }
@@ -198,9 +209,32 @@ fn table_of(t: u32, as_: u32, w: &mut World) -> Result<u32, Bad> {
     Ok(i)
 }
 
+// Fails for objects that keep a reference which they get with `&self`, in a `Lock` or the like. Who
+// calls an object does not know that, and would end what it lent. All functions have to be owned.
+pub fn check(w: &mut World) {
+    for i in 0..w.c.shared.len() {
+        let (f, as_, pos) = w.c.shared[i];
+        let x = &w.c.insts[f];
+
+        if x.is_tried || !(0..w.count(x.stores) / 5).any(|k| w.item(x.stores, 5 * k) == 0) {
+            continue;
+        }
+
+        let (d, t) = (x.decl, w.t(w.item(x.params, 0)).of);
+        let what = if d == 0 { Str::from("it") } else { fmt!("its `{}`", w.text(w.d(d).name)) };
+
+        w.errors.report(pos, fmt!("`{}` cannot be a `{}`: {what} keeps a reference that it gets, \
+            which a call through `&` does not tell", text(t, w), text(as_, w)));
+
+        if d != 0 {
+            w.errors.note(paths::pos(d, w), Str::from("this is the function"));
+        }
+    }
+}
+
 // The pointer or the reference `v` to a value as a `want`, one to an object.
 fn with_table(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
-    let table = table_of(w.t(v.t).of, w.t(want).of, w)?;
+    let table = table_of(w.t(v.t).of, w.t(want).of, pos, w)?;
     let table = constant_of(Is::Table, table, USIZE, w);
 
     w.g.m.has_links = true;

@@ -1,0 +1,150 @@
+// What a call through a `&dyn` trait says of references: nobody there knows the impl. So one that
+// keeps a reference behind `&self` cannot be an object, and with `&mut self`, the caller has to
+// expect it.
+
+use std::sync::Lock;
+
+trait Size {
+    fn size(&self, a: &str) -> usize;
+}
+
+struct Log {
+    last: Lock<&str>,
+}
+
+impl Size for Log {
+    fn size(&self, a: &str) -> usize {
+        *self.last.lock() = a;
+        a.len()
+    }
+}
+
+fn run(p: &dyn Size) -> usize {
+    let a = alloc::Str::from("x");
+
+    p.size(&a)
+}
+
+fn behind() {
+    let log = Log { last: Lock::new("") };
+
+    run(&log); //! cannot be a `dyn Size`: its `size` keeps a reference
+    *log.last.lock();
+}
+
+// It keeps it in something that it only refers to.
+struct Far {
+    to: &Lock<&str>,
+}
+
+impl Size for Far {
+    fn size(&self, a: &str) -> usize {
+        *self.to.lock() = a;
+        0
+    }
+}
+
+fn owned(to: &Lock<&str>) -> alloc::Box<dyn Size> {
+    alloc::Box::new(Far { to }) //! cannot be a `dyn Size`: its `size` keeps a reference
+}
+
+// The call may be in another function.
+struct Deep {
+    to: Lock<&str>,
+}
+
+fn put(to: &Lock<&str>, a: &str) {
+    *to.lock() = a;
+}
+
+impl Size for Deep {
+    fn size(&self, a: &str) -> usize {
+        put(&self.to, a);
+        0
+    }
+}
+
+fn deep(x: &Deep) -> usize {
+    let o: &dyn Size = x; //! cannot be a `dyn Size`: its `size` keeps a reference
+
+    run(o)
+}
+
+// A closure can do the same.
+fn closure() {
+    let last = Lock::new("");
+    let f: &dyn fn(&str) = &|x: &str| *last.lock() = x; //! keeps a reference
+
+    f("a");
+}
+
+// Without an object, the call knows the impl.
+fn known(p: &Log) {
+    let a = alloc::Str::from("x");
+
+    p.size(&a);
+} //! `a` cannot change, because it is borrowed
+
+trait Keep {
+    fn keep(&mut self, a: &str);
+
+    fn into(&self, a: &str, to: &mut alloc::Vec<&str>);
+
+    fn pick(&self, a: &str) -> &str;
+}
+
+fn changing(p: &mut dyn Keep) {
+    let a = alloc::Str::from("x");
+
+    p.keep(&a);
+} //! `a` cannot change, because it is borrowed
+
+// What is not the object can still keep it.
+fn other(p: &dyn Keep, to: &mut alloc::Vec<&str>) {
+    let a = alloc::Str::from("x");
+
+    p.into(&a, to);
+} //! `a` cannot change, because it is borrowed
+
+fn result(p: &dyn Keep) -> &str {
+    let a = alloc::Str::from("x");
+
+    p.pick(&a)
+} //! `a` cannot change, because it is borrowed
+
+// Through a function for several types, a field for another impl, and a list.
+struct Any<T> {
+    in_: T,
+}
+
+impl Size for Any<T> where T: Size {
+    fn size(&self, a: &str) -> usize {
+        self.in_.size(a)
+    }
+}
+
+struct Many {
+    all: Lock<alloc::Vec<&str>>,
+}
+
+impl Size for Many {
+    fn size(&self, a: &str) -> usize {
+        self.all.lock().push(a);
+        0
+    }
+}
+
+fn hidden<T: Size>(x: &T) {
+    let o: &dyn Size = x; //! cannot be a `dyn Size`: its `size` keeps a reference
+
+    run(o);
+}
+
+fn ways() {
+    let any = Any { in_: Log { last: Lock::new("") } };
+
+    run(&any); //! `Any<Log>` cannot be a `dyn Size`
+    hidden(&Many { all: Lock::new(alloc::Vec::new()) });
+}
+
+fn main() {}

@@ -216,6 +216,7 @@ pub fn check(first: &[u32], run: Run, filter: &str, w: &mut World) -> Vec<u32> {
     }
 
     ensure_all(Stage::Owned, w);
+    gen::obj::check(w);
 
     // What `-c` shows has the order of the functions.
     if w.make.jobs > 1 && !w.make.is_told {

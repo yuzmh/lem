@@ -650,8 +650,13 @@ pub fn can_store(t: u32, w: &mut World) -> Result<bool, Bad> {
 }
 
 fn find_store(t: u32, w: &mut World) -> Result<bool, Bad> {
-    // Whoever has only a pointer looks after it.
-    if w.kind(base(t, w)?) == Kind::Ptr || !borrowing(t, w)? {
+    let x = *w.t(t);
+
+    // Whoever has only a pointer looks after it. And with a `&` to an object, one can only call
+    // functions with `&self`, for which `obj::check` has looked at all types that can be one.
+    if w.kind(base(t, w)?) == Kind::Ptr || !borrowing(t, w)?
+        || x.kind == Kind::Ref && !x.is_mut && w.kind(x.of) == Kind::Dyn
+    {
         return Ok(false);
     }
 
