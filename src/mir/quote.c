@@ -180,7 +180,7 @@ treeof (const struct frame *f, const stmt_t *s, void *to)
         list_t l = fieldsof (n);
 
         if (i >= countof (l))
-            fail (running.pos, "there is no field %" PRIu64, (uint64_t)i);
+            fail (running.pos, "there is no field %" PRIu64, i);
 
         made = itemof (l, i);
         break;

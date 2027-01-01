@@ -803,7 +803,9 @@ callmethod (node_t n, type_t want)
 
         decl_t d = methodof (t, x->b);
 
-        if (!d && T (t)->kind == t_refine)
+        /* What an integer can do gives any integer, and not only those that the
+           condition allows.  */
+        if (T (t)->kind == t_refine && (!d || (D (d)->ismany && !D (d)->trait)))
         {
             t = baseof (t);
             d = methodof (t, x->b);

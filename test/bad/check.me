@@ -163,3 +163,8 @@ impl Called {
 fn lends_called(k: &mut Called) {
     let r = &mut k.low; //! is part of an invariant
 }
+
+const LEFT: i32 = rest(-2147483648, -1);
+const fn rest(a: i32, b: i32) -> i32 {
+    a % b //! this overflows while the program is compiled
+}

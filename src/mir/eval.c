@@ -827,6 +827,7 @@ decode (const mir_t *m, const stmt_t *s, bool isglue)
             bool isshift = q == q_shl || q == q_shr;
 
             c.width = width;
+            c.size = layout (m->places.at[s->dst].type)->size;
             c.kind = q >= 0 && !(isshift && s->check == x_checked)
                              && isnear (&c.a) && isnear (&c.b) && isnear (&c.to)
                          ? quick (q, width)
@@ -1023,69 +1024,19 @@ move (void *to, const void *from, uint32_t size)
         memmove (to, from, size);
 }
 
-/* Run C, a computation for S.  */
+/* Run C, a computation for S of M.  */
 static inline void
-runbin (const struct code *c, const stmt_t *s, char *const *base)
+runbin (const mir_t *m, const struct code *c, const stmt_t *s,
+        char *const *base)
 {
     wide_t a = number (find (base, &c->a), c->width);
-    wide_t b = number (find (base, &c->b), c->width), v;
-    char *to = find (base, &c->to);
+    wide_t b = number (find (base, &c->b), c->width);
+    uwide_t v;
 
-    switch ((op_t)c->op)
-    {
-    case o_add:
-    case o_addw:
-        v = a + b;
-        break;
-    case o_sub:
-    case o_subw:
-        v = a - b;
-        break;
-    case o_mul:
-    case o_mulw:
-        v = (wide_t)((uwide_t)a * (uwide_t)b);
-        break;
-    case o_div:
-    case o_rem:
-        if (!b)
-            stopped (NULL, s);
+    if (!fold (s, opndtype (m, s->a), a, b, &v))
+        stopped (m, s);
 
-        v = c->op == o_div ? a / b : a % b;
-        break;
-    case o_and:
-        v = a & b;
-        break;
-    case o_or:
-        v = a | b;
-        break;
-    case o_xor:
-        v = a ^ b;
-        break;
-    case o_shl:
-        v = (wide_t)((uwide_t)a << ((unsigned)b & 63));
-        break;
-    case o_shr:
-        v = a >> ((unsigned)b & 63);
-        break;
-    case o_cmp:
-        *to = a < b ? 0 : a == b ? 1 : 2;
-
-        return;
-    default:
-        *to = c->op == o_eq   ? a == b
-              : c->op == o_ne ? a != b
-              : c->op == o_lt ? a < b
-              : c->op == o_le ? a <= b
-              : c->op == o_gt ? a > b
-                              : a >= b;
-
-        return;
-    }
-
-    move (to, &v, 1u << (c->width & 3));
-
-    if (c->check == x_checked && number (to, c->width) != v)
-        stopped (NULL, s);
+    move (find (base, &c->to), &v, c->size);
 }
 
 /* Set all phis of block B, which is R and comes from block FROM, at once.  */
@@ -1190,7 +1141,7 @@ call (inst_t i, void *const *args, void *result)
                 break;
 
             case j_bin:
-                runbin (c, x->stmts.at + k, base);
+                runbin (m, c, x->stmts.at + k, base);
                 break;
 
             case j_copy:

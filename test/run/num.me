@@ -118,3 +118,13 @@ fn wraps() {
     a *%= 2;
     assert!(a == 254);
 }
+
+type Digit = u8 where self > 2 && self < 9;
+
+// What integers can do also gives numbers that the condition does not allow.
+#[test]
+fn with_conditions() {
+    let x: Digit = 8;
+
+    assert!(x.min(1) == 1 && x.max(200) == 200 && x.pow(2) == 64);
+}

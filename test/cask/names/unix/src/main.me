@@ -1,0 +1,12 @@
+//! Casks can have the names of modules in the standard ones.
+
+use c::two;
+
+fn main() {
+    assert!(std::env::args().len() + 1 == two());
+}
+
+#[test]
+fn asks() {
+    assert!(std::env::args().len() > 0);
+}

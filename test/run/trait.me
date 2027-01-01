@@ -137,3 +137,46 @@ fn empty_parameters() {
 
     assert!(part.part((), 2) == 4);
 }
+
+// A value that becomes an object in a static or a result lives as long as the program.
+trait Named: Send {
+    fn number(&self) -> u32;
+}
+
+struct Nine;
+
+struct Given {
+    x: u32,
+}
+
+impl Named for Nine {
+    fn number(&self) -> u32 {
+        9
+    }
+}
+
+impl Named for Given {
+    fn number(&self) -> u32 {
+        self.x
+    }
+}
+
+struct Holder {
+    at: u32,
+    who: &dyn Named,
+}
+
+static ALL: [&dyn Named; 2] = [&Given { x: 3 }, &Nine];
+static HELD: Holder = Holder { at: 1, who: &Given { x: 5 } };
+const KNOWN: &dyn Named = &Given { x: 11 };
+
+fn known() -> &dyn Named {
+    &Given { x: 4 }
+}
+
+#[test]
+fn objects_that_stay() {
+    assert!(ALL[0].number() == 3 && ALL[1].number() == 9);
+    assert!(HELD.at == 1 && HELD.who.number() == 5);
+    assert!(KNOWN.number() == 11 && known().number() == 4);
+}

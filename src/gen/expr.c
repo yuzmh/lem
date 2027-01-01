@@ -444,7 +444,7 @@ isfixed (node_t n)
         return !x->op && isfixed (x->a);
 
     case n_name:
-        return itemnamed (n, n_const);
+        return itemnamed (n, n_const) || itemnamed (n, n_struct);
 
     case n_new:
         parts = x->b;
@@ -582,6 +582,15 @@ value (node_t n, type_t want)
             isnew = !itemat (x->a, &g->env, n_static);
 
         uint32_t p = isnew ? inplace (expr (x->a, of), pos) : place (x->a);
+
+        /* What becomes an object only tells its type now.  */
+        if (!of && !x->op)
+        {
+            val_t v = fixedref (x->a, placetype (p));
+
+            if (v.t)
+                return v;
+        }
 
         if (of && T (placetype (p))->isopen && T (of)->kind == t_int)
             settype (placetype (p), of);

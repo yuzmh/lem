@@ -626,9 +626,6 @@ void fitall (struct fit *f, const node_t *types_, const node_t *values,
 
 /* Values that are called, in fun.c.  */
 
-/* Return whether a T can be called like the type AS.  */
-bool iscallable (type_t t, type_t as);
-
 /* Return 1 if a call of the closure T changes it, 2 if the first one ends it,
    and else 0.  */
 int changes (type_t t);

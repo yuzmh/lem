@@ -424,6 +424,18 @@ beginof (sym_t name, decl_t mod, uint32_t pos)
 {
     decl_t first = rootof (mod), to = mapget (&roots, name);
 
+    /* Another cask can have the name of a module of this one.  A file of tests
+       has the name of what it tests, and only the folder gives them one.  */
+    if (to && to != coremod && to != stdmod
+        && (D (first)->isextern || !D (first)->name))
+    {
+        decl_t own = lookup (first, name);
+
+        own = own ? own : findmodule (first, name);
+
+        return own && D (own)->kind == n_mod ? own : to;
+    }
+
     if (to)
         return to;
 
