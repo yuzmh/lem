@@ -4,8 +4,10 @@
 // Each has a number and how it is written in Melo; `mods::start` reads these texts as any other
 // file, and `gen` makes MIR of them.
 
+use ids::Names;
+
 #[bare]
-#[derive(Copy, Equal)]
+#[derive(Copy, Equal, Names)]
 pub enum Native {
     None,
 

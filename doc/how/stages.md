@@ -196,11 +196,13 @@ each function, and none follows from another.
 | `src/item/`  | modules, paths, attributes, and the `impl` of each type          |
 | `src/types/` | types, and where their parts are in memory                       |
 | `src/gen/`   | types of functions, patterns, and the way to MIR                 |
+| `src/mir/`   | MIR, and the interpreter for constants and macros                |
+| `src/check/` | moves, and the check of all declarations                         |
 | `std/`       | the [standard casks](../cask/index.md)                           |
 
-The compiler is being written anew in Melo, in `src/`. It reads all sources and finds modules, types
-and layouts; what follows is still only in `melo.c`, whose parts are in the order of the stages
-above. That file goes away when the compiler in Melo can do all of it.
+The compiler is being written anew in Melo, in `src/`. It reads all sources, makes
+MIR of them, checks moves, and runs macros and constants. Borrows, proofs and all that follows are
+still only in `melo.c`, whose parts are in the order of the stages above. That file goes away when the compiler in Melo can do all of it.
 
 LLVM, Z3 and libgit2 are libraries that are loaded when something needs them. All that depends on
 the system that `melo` runs on is at the end of `melo.c`.

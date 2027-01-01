@@ -3,22 +3,25 @@
 
 use alloc::{fmt, Str, Vec};
 
-// What an item of `SHARED` needs: the names of its variants.
-macro Names(item: Item) -> Items {
+// The names of the variants of an enum, and all of them in order.
+pub macro Names(item: Item) -> Items {
     let mut all = quote {};
+    let mut values = quote {};
 
     for i in 0..item.count() {
         all = all + quote { ${text(item.field(i).name())} };
+        values = values + quote { ${item.type()}::${ident(item.field(i).name())} };
     }
 
     quote {
         impl ${item.type()} {
             pub const NAMES: [&str; ${number(item.count())}] = [$all];
+            pub const ALL: [Self; ${number(item.count())}] = [$values];
         }
     }
 }
 
-// What an operator does. The signs are in `token`, in the same order.
+// What an operator does.
 #[bare]
 #[derive(Copy, Equal, Debug, Names)]
 pub enum Op {
@@ -47,6 +50,12 @@ pub enum Op {
     Not,
     Neg,
 }
+
+// How each of them is written.
+pub const SIGNS: [&str; 24] = [
+    "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "==", "!=", "<", "<=", ">", ">=", "+%",
+    "-%", "*%", "<=>", "&&", "||", "!", "-",
+];
 
 // The kinds of types.
 #[bare]

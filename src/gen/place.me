@@ -1,0 +1,550 @@
+// Places: fields, elements, and what is behind a reference or a function `index`.
+
+use alloc::{fmt, Str};
+use err::Bad;
+use gen::{
+    add, again, behind, call, claim, copy_of, deref, deref_all, ensure_that, expr, find_name, give,
+    hold, inplace, is_below, is_temp, item_at, keep, make, named_by, number, op, operands, operate,
+    place_type, ref_to, step, Indexed, Val, KNOWS, NOVAL,
+};
+use ids::{Kind, Op};
+use item::{attr, impls, mods, role};
+use lex::word;
+use mir::{index_of, kind_of, opnd, Do, Go, Is, Stmt, Why, CONST, COPY, NEVER, OPEN};
+use tree::{Form, List, Node};
+use types::{lay, path, text};
+use world::{bit, fail, paired, wrong, Feat, World, BOOL, USIZE};
+
+// The length of the array or the slice in `place`.
+pub fn length(place: u32, pos: u32, w: &mut World) -> Val {
+    let t = *w.t(lay::below(place_type(place, w), w));
+
+    if t.kind == Kind::Array {
+        return number(USIZE, t.value as u128, w);
+    }
+
+    // A slice always is behind a reference or a pointer.
+    let p = *w.g.m.at(place);
+    let of = types::reference(p.t, false, w);
+    let at = again(place, w);
+
+    w.g.m.places[at as usize].n = p.n - 1;
+    w.g.m.places[at as usize].t = of;
+    give(Stmt { kind: Do::Len, a: opnd(COPY, at), ..Stmt::default() }, USIZE, pos, w)
+}
+
+// Whether `place` can change.
+fn is_mutable(place: u32, w: &World) -> bool {
+    let p = w.g.m.at(place);
+    let l = &w.g.m.locals[p.local as usize];
+    let mut is_mut = l.is_mut || p.local != 0 && l.name == 0 && !l.is_param;
+    let mut is_only = true;
+    let mut t = l.t;
+
+    for x in w.g.m.path(place) {
+        if x.go == Go::Deref {
+            let on = w.t(lay::below(t, w));
+
+            is_only = on.is_mut && (is_only || on.kind == Kind::Ptr);
+            is_mut = is_only;
+        }
+
+        t = mir::step_type(t, *x, w);
+    }
+
+    is_mut
+}
+
+// Gives all places without steps the types of their locals.
+fn retype(w: &mut World) {
+    let m = &mut w.g.m;
+
+    for p in &mut m.places {
+        if p.n == 0 {
+            p.t = m.locals[p.local as usize].t;
+        }
+    }
+}
+
+// Makes `x`, a part of a slice, one that can change.
+fn slice_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
+    needs_mut(x.object, pos, w)?;
+    claim::guard(x.object, true, pos, w)?;
+
+    for i in x.first as usize..x.last as usize {
+        let s = &mut w.g.m.blocks[x.block as usize].stmts[i];
+        let dst = s.dst;
+
+        if s.kind == Do::Ref {
+            s.op = 1;
+        }
+
+        let l = w.g.m.at(dst).local as usize;
+        let of = w.t(w.g.m.locals[l].t).of;
+
+        w.g.m.locals[l].t = types::reference(of, true, w);
+    }
+
+    retype(w);
+    Ok(())
+}
+
+// Makes `place`, which a call of `index` led to, one of `indexmut`, as it has to change. Nothing
+// has used it yet.
+fn changeable(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let local = w.g.m.at(place).local;
+    let mut k = w.g.indexed.len();
+
+    while k > 0 {
+        k -= 1;
+
+        let x = w.g.indexed[k];
+
+        if x.local != local {
+            continue;
+        }
+
+        w.g.indexed[k].local = 0;
+
+        return if x.fun == 0 { slice_mut(x, pos, w) } else { call_mut(x, pos, w) };
+    }
+
+    Ok(())
+}
+
+// Makes the call of `index` or `deref` in `x` one of the function that gives a `&mut`.
+fn call_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let old = &w.c.insts[x.fun as usize];
+    let (t, from, args, params, result) = (old.self_, old.decl, old.args, old.params, old.result);
+    let is_deref = w.d(from).trait_ == w.roles[role::DEREF];
+    let d = role::method(t, if is_deref { role::DEREF_MUT } else { role::CHANGE }, w)?;
+
+    if d == 0 {
+        return fail(pos, fmt!("this cannot change, because `", text(t, w), "` has no impl for ",
+            if is_deref { "a change of `*x`" } else { "a change of `a[i]`" }), w);
+    }
+
+    for name in &[word::PRE, word::POST, word::UNSAFE, word::TARGET] {
+        if attr::has(d, *name, w) {
+            return fail(pos, fmt!("`", path(d, w), "` cannot have `", w.text(*name), "`"), w);
+        }
+    }
+
+    needs_public(d, pos, w)?;
+
+    let fun = make::inst_of(d, t, args, w)?;
+    let own = w.c.insts[fun as usize].params;
+    let first = types::reference(t, true, w);
+    let of = types::reference(w.t(result).of, true, w);
+
+    if w.count(own) != w.count(params) || w.item(own, 0) != first
+        || w.count(own) > 1 && w.item(own, 1) != w.item(params, 1)
+        || w.c.insts[fun as usize].result != of
+    {
+        return fail(pos, fmt!(
+            "`", path(d, w), "` has other types than `", path(from, w), "`"), w);
+    }
+
+    // All that led to it can change, too.
+    needs_mut(x.object, pos, w)?;
+    claim::guard(x.object, true, pos, w)?;
+
+    let m = &mut w.g.m;
+    let block = &mut m.blocks[x.block as usize];
+
+    for i in x.first as usize..block.stmts.len() {
+        let s = block.stmts[i];
+
+        if s.kind != Do::Call || s.fun != x.fun {
+            continue;
+        }
+
+        let object = m.places[index_of(m.lists[s.list as usize + 1]) as usize].local;
+
+        block.stmts[i].fun = fun;
+        m.locals[m.places[s.dst as usize].local as usize].t = of;
+        m.locals[object as usize].t = first;
+
+        for j in x.first as usize..i {
+            let r = &mut block.stmts[j];
+
+            if r.kind == Do::Ref && m.places[r.dst as usize].local == object {
+                r.op = 1;
+            }
+        }
+    }
+
+    m.locals[x.local as usize].t = of;
+    retype(w);
+    Ok(())
+}
+
+// Calls `d`, `index` or `deref` of the `t` in `place`, with `args`, and returns the place that it
+// gives.
+fn leads(d: u32, t: u32, place: u32, args: List, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    let block = w.g.now.cur;
+    let first = w.g.m.blocks[block as usize].stmts.len();
+    let v = call::named(d, t, 0, place, args, 0, pos, w)?;
+    let mut fun = 0u32;
+
+    if w.kind(v.t) != Kind::Ref {
+        return fail(pos, fmt!("`", path(d, w), "` returns a reference"), w);
+    }
+
+    for s in &w.g.m.blocks[block as usize].stmts[first..] {
+        if s.kind == Do::Call {
+            fun = s.fun;
+        }
+    }
+
+    let local = keep(v, pos, w);
+
+    w.g.indexed.push(Indexed { local, block, first: first as u32, object: place, fun, last: 0 });
+
+    let p = gen::place_of(local, w);
+
+    Ok(deref(p, w))
+}
+
+// The place that the `deref` of the type in `place` gives, or 0 if it has none.
+pub fn through(place: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    let t = lay::base(place_type(place, w), w)?;
+
+    if t == 0 || w.kind(t) == Kind::Ref {
+        return Ok(0);
+    }
+
+    let d = role::method(t, role::DEREF, w)?;
+
+    if d != 0 { leads(d, t, place, 0, pos, w) } else { Ok(0) }
+}
+
+// The place that the function `index` of the `t` in `place` gives for `n`.
+fn indexed(place: u32, t: u32, n: Node, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    let d = role::method(t, role::INDEX, w)?;
+
+    if d == 0 {
+        return fail(pos, fmt!("`", text(place_type(place, w), w), "` has no elements"), w);
+    }
+
+    if w.count(w.trees.c(w.d(d).node)) != 2 {
+        return wrong(pos, "`index` has `self` and one parameter", w);
+    }
+
+    let mut n = n;
+
+    // Its index may need other blocks, so it comes first.
+    if w.form(n) != Form::Int && w.form(n) != Form::Name {
+        let v = if w.count(w.d(d).generics) > w.d(d).nimpl as usize {
+            expr::value(n, 0, w)?
+        } else {
+            let i = make::inst_of(d, t, w.t(t).args, w)?;
+
+            op::expr_to(n, w.item(w.c.insts[i as usize].params, 1), w)?
+        };
+        let l = keep(v, pos, w);
+        let name = w.name("index of");
+
+        gen::bind_name(name, 0, l, w);
+        n = w.trees.add(Form::Name, 0, pos, [name]);
+    }
+
+    let args = w.list(&[n]);
+
+    leads(d, t, place, args, pos, w)
+}
+
+// Fails unless `place` can change.
+pub fn needs_mut(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
+    if w.g.indexed.len() > 0 && !is_mutable(place, w) {
+        changeable(place, pos, w)?;
+    }
+
+    let p = *w.g.m.at(place);
+
+    if is_mutable(place, w) {
+        for x in &w.g.watched {
+            if w.g.m.at(*x).local == p.local && w.g.m.overlap(*x, place) {
+                return wrong(pos,
+                    "the condition of an arm cannot change what `match` looks at", w);
+            }
+        }
+
+        return Ok(());
+    }
+
+    let mut name = w.g.m.locals[p.local as usize].name;
+
+    // The address of a static is a constant that was just stored.
+    for s in &w.g.m.blocks[w.g.now.cur as usize].stmts {
+        if name == 0 && s.kind == Do::Use && s.dst != 0 && w.g.m.at(s.dst).local == p.local
+            && kind_of(s.a) == CONST
+        {
+            let c = w.g.m.constants[index_of(s.a) as usize];
+
+            name = if c.is == Is::Static { w.d(c.a).name } else { 0 };
+        }
+    }
+
+    let what = if name != 0 { w.text(name) } else { "it" };
+    let how = if p.n > 0 { "mutable" } else { "`mut`" };
+
+    fail(pos, fmt!("this cannot change, because `", what, "` is not ", how), w)
+}
+
+// The element of `place` at the index `n`.
+fn element(place: u32, n: Node, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    let place = deref_all(place, w);
+    let t = lay::base(place_type(place, w), w)?;
+    let x = *w.t(t);
+
+    if x.kind != Kind::Array && x.kind != Kind::Slice {
+        if role::method(t, role::INDEX, w)? == 0 {
+            let inner = through(place, pos, w)?;
+
+            if inner != 0 {
+                return element(inner, n, pos, w);
+            }
+        }
+
+        return indexed(place, t, n, pos, w);
+    }
+
+    if w.form(n) == Form::Range {
+        return part(place, n, x.of, pos, w);
+    }
+
+    let i = op::expr_to(n, USIZE, w)?;
+    let l = keep(i, pos, w);
+
+    if x.kind != Kind::Array || !is_below(i, x.value, w) {
+        let len = length(place, pos, w);
+        let a = copy_of(l, w).o;
+        let bits = if w.g.now.mode == KNOWS { NEVER } else { OPEN };
+
+        add(Stmt { kind: Do::Bound, a, b: len.o, why: Why::Bound, bits, ..Stmt::default() }, pos,
+            w);
+    }
+
+    Ok(step(place, Go::Index, l, x.of, w))
+}
+
+// Ends the program unless `a op b`.
+fn bound(op: Op, a: Val, b: Val, pos: u32, w: &mut World) {
+    let is_good = operate(op, a, b, BOOL, pos, w);
+
+    ensure_that(is_good, Why::Bound, 0, pos, w);
+}
+
+// The part of `place` in the range `n`, which is another slice of `of`.
+fn part(place: u32, n: Node, of: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    let (from, to, is_last) = (w.trees.a(n), w.trees.b(n), w.trees.op(n) != 0);
+    let (mut low, mut high) = (NOVAL, NOVAL);
+
+    if from != 0 {
+        low = op::expr_to(from, USIZE, w)?;
+        low = hold(low, pos, w)?;
+    } else {
+        low = number(USIZE, 0, w);
+    }
+
+    if to != 0 {
+        high = op::expr_to(to, USIZE, w)?;
+        high = hold(high, pos, w)?;
+    }
+
+    let len = length(place, pos, w);
+
+    // Behind the last index, which has to be one.
+    if is_last {
+        bound(Op::Lt, high, len, pos, w);
+
+        let one = number(USIZE, 1, w);
+
+        high = operate(Op::Add, high, one, USIZE, pos, w);
+    }
+
+    if to == 0 {
+        high = len;
+    }
+
+    if from != 0 {
+        bound(Op::Le, low, high, pos, w);
+    }
+
+    if to != 0 && !is_last {
+        bound(Op::Le, high, len, pos, w);
+    }
+
+    // It is one to read, until something needs it to change.
+    let block = w.g.now.cur;
+    let first = w.g.m.blocks[block as usize].stmts.len() as u32;
+    let slice = types::slice(of, w);
+    let slice = types::reference(slice, false, w);
+    let r = ref_to(place, false, pos, w)?;
+    let all = op::coerce(r, slice, pos, w)?;
+    let list = operands(&[high], w);
+    let s = Stmt { kind: Do::Offset, a: all.o, b: low.o, list, ..Stmt::default() };
+    let v = give(s, slice, pos, w);
+    let local = w.g.m.at(index_of(v.o)).local;
+    let last = w.g.m.blocks[block as usize].stmts.len() as u32;
+
+    w.g.indexed.push(Indexed { local, block, first, object: place, fun: 0, last });
+
+    let p = gen::place_of(local, w);
+
+    Ok(deref(p, w))
+}
+
+// The field `name` of `place`.
+fn field(place: u32, name: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    let place = deref_all(place, w);
+    let t = lay::base(place_type(place, w), w)?;
+    let x = *w.t(t);
+
+    if x.kind == Kind::Struct {
+        if let Some(i) = item::paths::member(x.decl, name, w) {
+            if w.g.now.mode == 0 {
+                needs_field(x.decl, i, pos, w)?;
+            }
+
+            let of = w.item(lay::layout(t, w)?.fields, i);
+
+            return Ok(step(place, Go::Field, i as u32, of, w));
+        }
+    } else if x.kind == Kind::Tuple && let Some(i) = w.text(name).parse::<usize>()
+        && i < w.count(x.args)
+    {
+        return Ok(step(place, Go::Field, i as u32, w.item(x.args, i), w));
+    }
+
+    let inner = through(place, pos, w)?;
+
+    if inner != 0 {
+        return field(inner, name, pos, w);
+    }
+
+    fail(pos, fmt!("`", text(t, w), "` has no field `", w.text(name), "`"), w)
+}
+
+// Fails if the field `i` of the struct `d` is private here.
+pub fn needs_field(d: u32, i: usize, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let m = w.item(w.trees.c(w.d(d).node), i);
+
+    if w.trees.op(m) == 0 && !mods::sees(w.g.env.home, w.d(d).home, w) {
+        return fail(pos, fmt!("the field `", w.text(w.trees.a(m)), "` is private"), w);
+    }
+
+    Ok(())
+}
+
+// Fails if the item `d` is private here.
+pub fn needs_public(d: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
+    if !w.d(d).is_pub && !mods::sees(w.g.env.home, w.d(d).home, w) {
+        return fail(pos, fmt!("`", path(d, w), "` is private"), w);
+    }
+
+    Ok(())
+}
+
+// Allows the unsafe capabilities that the function `d` needs here, if the attributes grant them.
+// With `is_call` the program calls it, and otherwise it takes its address or uses the static.
+pub fn needs_unsafe(d: u32, doing: &str, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let (attrs, is_extern) = (w.d(d).attrs, w.d(d).is_extern);
+    let cap = attr::find(attrs, word::UNSAFE, w);
+    let uses = attr::find(attrs, word::TARGET, w);
+    let mut caps = if is_extern { bit(Feat::Ffi) } else { 0 };
+
+    if cap != 0 {
+        caps |= attr::featset(cap, w)?;
+    }
+
+    // The processor that runs this may not know its instructions, unless this function has them as
+    // well. Who has its address can be any other.
+    if uses != 0 {
+        let own = w.c.insts[w.g.inst as usize].decl;
+        let has = attr::find(w.d(own).attrs, word::TARGET, w);
+        let has = if has != 0 && doing == "calling" { w.trees.b(has) } else { 0 };
+
+        for x in w.trees.of(w.trees.b(uses)) {
+            let name = w.trees.a(*x);
+
+            if !w.trees.of(has).iter().any(|y| w.trees.a(*y) == name) {
+                caps |= bit(Feat::Asm);
+            }
+        }
+    }
+
+    if caps & !w.g.now.granted == 0 {
+        return Ok(());
+    }
+
+    needs_cap(caps, &fmt!(doing, " `", w.text(w.d(d).name), "`"), pos, w)
+}
+
+// Fails unless the unsafe capabilities `set` are allowed here.
+pub fn needs_cap(set: u32, what: &str, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let left = set & !w.g.now.granted;
+
+    if left == 0 {
+        return Ok(());
+    }
+
+    fail(pos, fmt!(what, " needs `#[unsafe(", attr::named(left), ")]`"), w)
+}
+
+// The place that `n` names, or a new one with its value.
+pub fn of(n: Node, w: &mut World) -> Result<u32, Bad> {
+    let (a, pos) = (w.trees.a(n), w.trees.pos(n));
+
+    match w.form(n) {
+        Name => {
+            let l = find_name(n, w)?;
+
+            if l != 0 {
+                return Ok(named_by(l, w));
+            }
+
+            let d = item_at(n, Form::Static, w)?;
+
+            if d != 0 {
+                return expr::static_place(d, pos, w);
+            }
+        },
+        Field => {
+            let p = of(a, w)?;
+
+            return field(p, w.trees.b(n), pos, w);
+        },
+        Index => {
+            let p = of(a, w)?;
+
+            return element(p, w.trees.b(n), pos, w);
+        },
+        With => return gen::flow::with_place(n, w),
+        Deref => {
+            let p = of(a, w)?;
+            let t = place_type(p, w);
+            let kind = w.kind(lay::base(t, w)?);
+
+            if kind == Kind::Ptr {
+                needs_cap(bit(Feat::Mem), "reading through a pointer", pos, w)?;
+            } else if kind != Kind::Ref {
+                let inner = through(p, pos, w)?;
+
+                if inner == 0 {
+                    return fail(pos, fmt!("`", text(t, w), "` is not a reference"), w);
+                }
+
+                return Ok(inner);
+            }
+
+            return Ok(deref(p, w));
+        },
+        _ => {},
+    }
+
+    let v = expr::value(n, 0, w)?;
+
+    Ok(inplace(v, pos, w))
+}

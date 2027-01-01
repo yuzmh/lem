@@ -6,9 +6,11 @@
 
 use alloc::{fmt, Map, Str, Vec};
 use err::{Bad, Errors};
+use gen::{Code, Gen};
 use ids::Kind;
 use item::mods;
 use lex::{names::Names, word, Tokens};
+use mir::run::Running;
 use target::Target;
 use tree::{given::Given, Form, List, Node, Trees};
 
@@ -55,10 +57,11 @@ pub const fn bit(f: Feat) -> u32 {
 }
 
 pub const UNSAFE: u32 = bit(Feat::Mem) | bit(Feat::Ffi) | bit(Feat::Asm);
+pub const ALL: u32 = 0xffff;
 pub const USUAL: u32 = 0x1ff & !(bit(Feat::F16) | bit(Feat::F80) | bit(Feat::F128));
 
 // What a scope may use, and what no scope inside it can turn on again.
-#[derive(Copy, Equal)]
+#[derive(Copy, Equal, Default)]
 pub struct Feats {
     pub on: u16,
     pub locked: u16,
@@ -216,7 +219,7 @@ pub struct Niche {
 
 // What names mean in a declaration: its module, the type Self, and the arguments for the names in
 // <>. Those not known yet are 0.
-#[derive(Copy)]
+#[derive(Copy, Default)]
 pub struct Env {
     pub home: u32,
     pub self_: u32,
@@ -235,6 +238,8 @@ pub struct Expansion {
     pub macro_: u32,
     // The call around it.
     pub outer: u32,
+    // Where the name of the macro comes from.
+    pub mark: u32,
     // It makes items.
     pub is_item: bool,
 }
@@ -313,6 +318,12 @@ pub struct World {
     pub begun: Vec<(u32, u32)>,
     // Errors are not told, and types that are not known stay open.
     pub is_trial: bool,
+
+    // The function in work, all functions, and where what needs the next one is.
+    pub g: Gen,
+    pub c: Code,
+    pub here: u32,
+    pub run: Running,
 }
 
 // One key of two numbers.
@@ -366,8 +377,13 @@ impl World {
             limits: Vec::new(),
             begun: Vec::new(),
             is_trial: false,
+            g: Gen::none(),
+            c: Code::new(),
+            here: 0,
+            run: Running::new(),
         };
 
+        w.given.target(&w.target);
         types::start(&mut w);
         mods::start(feats, &mut w);
         w
@@ -446,10 +462,14 @@ impl World {
     }
 }
 
-// Tells an error, and returns what to leave with.
+// Tells an error, and returns what to leave with. Without a position, it is at what is in work.
 #[cold]
 pub fn fail<T>(pos: u32, text: Str, w: &mut World) -> Result<T, Bad> {
-    if w.is_trial { Err(Bad {}) } else { Err(w.errors.fail(pos, text)) }
+    if w.is_trial {
+        return Err(Bad {});
+    }
+
+    Err(w.errors.fail(if pos != 0 { pos } else { w.here }, text))
 }
 
 // The same with a text that needs no parts.

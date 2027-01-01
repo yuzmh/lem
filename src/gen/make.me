@@ -1,56 +1,828 @@
-// What the rest of the compiler needs of functions.
+// Functions with known types, and constants.
 
-use alloc::Str;
-use err::Bad;
-use tree::{List, Node};
-use world::{wrong, Env, World};
+use alloc::{fmt, Str, Vec};
+use err::{Bad, Errors};
+use gen::{expr, fun, learn, macros, once};
+use ids::Kind;
+use item::{attr, impls, mods, paths, role};
+use lex::word;
+use mir::{Blob, Body, Inst, Maker, Part, Stage, Summary};
+use tree::{Form, List, Node};
+use types::{is_unsized, lay, most, path, text, wrap};
+use world::{fail, paired, wrong, Env, State, World, BOOL, TREE, U8, UNIT, USIZE};
 
-pub fn gen_name(i: u32, w: &World) -> Str {
-    Str::new()
+// The loans of all parameters are in one number.
+const PARAMS: usize = 60;
+
+// A function that needs itself with ever larger types gets one that is deeper, or has a longer
+// name, each time.
+const DEPTH: u8 = 100;
+const NAME: usize = 8000;
+
+// Whether the tree `n` has a `yield` that is not in a function in it.
+fn yields(n: Node, w: &World) -> bool {
+    match w.form(n) {
+        Yield => true,
+        Closure | Fn => false,
+        _ => w.trees.parts(n).any(|x| yields(x, w)),
+    }
+}
+
+// What the generator that `d` returns gives, or 0 if `d` has no `yield`: `-> impl Iter<u32>`.
+fn given_body(d: u32, e: &Env, w: &mut World) -> Result<u32, Bad> {
+    let all = w.trees.d(w.d(d).node);
+    let bounds = w.trees.a(w.item(all, 0));
+    let first = if w.count(bounds) == 1 { w.item(bounds, 0) } else { 0 };
+
+    if first == 0 || !paths::is_loop(first, e, w)? {
+        return Ok(0);
+    }
+
+    mods::read_late(w.item(all, 1), w)?;
+
+    if yields(w.item(all, 1), w) {
+        paths::resolve(w.item(w.trees.b(first), 0), e, w)
+    } else {
+        Ok(0)
+    }
+}
+
+// Adds a function, and returns its number.
+fn add(f: Inst, w: &mut World) -> u32 {
+    w.c.insts.push(f);
+    w.c.insts.len() as u32 - 1
+}
+
+// Makes the functions of the generator that `i` returns, which gives an `of`.
+fn generator(i: u32, of: u32, w: &mut World) -> Result<(), Bad> {
+    let f = &w.c.insts[i as usize];
+    let (d, name) = (f.decl, f.name.clone());
+    let trait_ = role::need(role::NEXT, paths::pos(d, w), w)?;
+    let number = w.c.gens.len() as u32;
+    let t = types::generator(of, number, &name, w);
+    let self_ = types::reference(t, true, w);
+
+    // Its `next` returns what that of the trait does.
+    let args = w.list(&[of]);
+    let e = paths::trait_env(trait_, 0, args, w);
+    let own = w.item(w.trees.c(w.d(trait_).node), 0);
+    let result = paths::resolve(w.item(w.trees.d(own), 0), &e, w)?;
+    let f = &mut w.c.insts[i as usize];
+
+    f.result = t;
+    f.maker = number;
+
+    let body = Inst {
+        name: name.clone(),
+        result,
+        part: Part::Body,
+        decl: d,
+        env: f.env,
+        self_: f.self_,
+        args: f.args,
+        params: f.params,
+        maker: number,
+        pos: f.pos,
+        inlining: f.inlining,
+        stage: f.stage,
+        is_tried: f.is_tried,
+        ..Inst::default()
+    };
+    let body = add(body, w);
+    let params = w.list(&[self_]);
+    let next = add(Inst {
+        name: fmt!("next of ", name),
+        params,
+        result,
+        inlining: attr::Inlining::Hint,
+        lends: [0, 1],
+        maker: number,
+        part: Part::Next,
+        ..Inst::default()
+    }, w);
+
+    w.c.gens.push(
+        Maker { make: i, body, next, t, of, fields: Vec::new(), count: 0, is_drop: false });
+    Ok(())
+}
+
+// Whether a `t` is a reference or a function, or nothing: `Option<&U>`. That is a pointer which can
+// be null.
+fn is_maybe(t: u32, w: &mut World) -> Result<bool, Bad> {
+    if w.kind(t) != Kind::Enum || w.target.word as u64 != lay::layout(t, w)?.size {
+        return Ok(false);
+    }
+
+    let mut all = Vec::<u32>::new();
+
+    for v in w.trees.of(w.t(t).fields) {
+        all.extend(w.trees.of(w.t(*v).args));
+    }
+
+    Ok(w.count(w.t(t).fields) == 2 && all.len() == 1
+        && matches!(w.kind(all[0]), Kind::Ref | Kind::Fn))
+}
+
+// The name of the function `d` for these types.
+fn name_of(d: u32, self_: u32, args: List, w: &mut World) -> Result<Str, Bad> {
+    let x = *w.d(d);
+    let own = Str::from(w.text(x.name));
+    let mut name = if self_ != 0 && x.trait_ != 0 && w.count(w.d(x.trait_).generics) > 0 {
+        // As `<u8 as From<bool>>::from`.
+        let of = impls::trait_args(d, self_, w)?;
+        let as_ = types::object(x.trait_, of, w);
+
+        fmt!("<", text(self_, w), " as ", text(as_, w).cut("dyn ").get().1, ">::", own)
+    } else if self_ != 0 && x.impl_ != 0 {
+        fmt!(text(self_, w), "::", own)
+    } else {
+        path(d, w)
+    };
+    let first = x.nimpl as usize;
+
+    for k in first..w.count(args) {
+        name += if k == first { "<" } else { ", " };
+        name += &text(w.item(args, k), w);
+    }
+
+    if first < w.count(args) {
+        name += ">";
+    }
+
+    Ok(name)
+}
+
+// Makes `i` the function `d` for `self_` and `args`, up to its signature.
+fn declare(i: u32, d: u32, self_: u32, args: List, w: &mut World) -> Result<(), Bad> {
+    let (x, node) = (*w.d(d), w.d(d).node);
+    let (all, rest, pos) = (w.trees.c(node), w.trees.d(node), w.trees.pos(node));
+    let e = paths::env(d, self_, args, w)?;
+    let n = w.count(all);
+    let mut params = Vec::<u32>::with(n);
+
+    for k in 0..n {
+        let p = w.item(all, k);
+        let mut t = paths::resolve(w.trees.b(p), &e, w)?;
+
+        // The arguments that are left.
+        if w.trees.is(node, tree::ISMACRO) && k == n - 1 && w.kind(t) == Kind::Slice {
+            t = types::reference(t, false, w);
+        }
+
+        if is_unsized(w.kind(t)) || w.kind(t) == Kind::Value {
+            return wrong(w.trees.pos(p), "a parameter needs a known size", w);
+        }
+
+        lay::layout(t, w)?;
+        params.push(t);
+    }
+
+    if n > PARAMS {
+        return fail(pos, fmt!("a function has at most ", PARAMS, " parameters"), w);
+    }
+
+    let result = w.item(rest, 0);
+    let is_some = w.form(result) == Form::Some;
+
+    if is_some && (w.item(rest, 1) == 0 || attr::find(x.attrs, word::POST, w) != 0) {
+        return wrong(pos, "`impl` as a result needs a body, and no `post`", w);
+    }
+
+    let t = if is_some { 0 } else if result != 0 { paths::resolve(result, &e, w)? } else { UNIT };
+
+    if t != 0 {
+        lay::layout(t, w)?;
+    }
+
+    let mut is_deep = w.t(e.self_).depth > DEPTH;
+
+    for a in w.trees.of(args) {
+        is_deep |= w.t(*a).depth > DEPTH;
+    }
+
+    let own = attr::text(x.attrs, word::NAME, w);
+    let is_named = x.is_extern || own != 0 || attr::find(x.attrs, word::EXPOSE, w) != 0;
+    let name = if is_named {
+        Str::from(w.text(if own != 0 { own } else { x.name }))
+    } else {
+        name_of(d, e.self_, args, w)?
+    };
+
+    if is_deep || name.len() > NAME {
+        return wrong(pos, "this function needs itself with ever larger types", w);
+    }
+
+    let (mut effects, mut lends) = (0u8, [0u64; 2]);
+
+    if x.is_extern {
+        params.push(t);
+
+        for p in &params {
+            if *p != UNIT && *p != world::NEVER && (!lay::is_scalar(*p, w) || lay::is_fat(*p, w))
+                && !is_maybe(*p, w)?
+            {
+                return wrong(pos, "a function of another language only takes and returns numbers \
+                    and pointers, also in an `Option`", w);
+            }
+        }
+
+        params.pop();
+        lends[0] = u64::MAX;
+        effects = mir::E_ALL;
+
+        if attr::find(x.attrs, word::PURE, w) != 0 {
+            effects &= !(mir::E_WRITE | mir::E_OTHER);
+        }
+
+        if attr::find(x.attrs, word::NO_ALLOC, w) != 0 {
+            effects &= !mir::E_ALLOC;
+        }
+
+        if attr::find(x.attrs, word::NO_PANIC, w) != 0 {
+            effects &= !mir::E_PANIC;
+        }
+    }
+
+    let params = w.list(&params);
+    let inlining = attr::inlining(x.attrs, w)?;
+    let is_weak = attr::find(x.attrs, word::WEAK, w) != 0;
+    let f = &mut w.c.insts[i as usize];
+
+    f.name = name;
+    f.decl = d;
+    f.self_ = e.self_;
+    f.args = args;
+    f.params = params;
+    f.result = t;
+    f.inlining = inlining;
+    f.is_extern = x.is_extern;
+    f.is_named = is_named;
+    f.is_weak = is_weak;
+    f.effects = effects;
+    f.lends = lends;
+    f.stage = if x.is_extern { Stage::Done } else { Stage::New };
+
+    if !is_some {
+        return Ok(());
+    }
+
+    let given = given_body(d, &e, w)?;
+
+    if given != 0 { generator(i, given, w) } else { ensure(i, Stage::Owned, w) }
+}
+
+// The function `d` with these types.
+pub fn inst_of(d: u32, self_: u32, args: List, w: &mut World) -> Result<u32, Bad> {
+    let mut key = d as u64 << 32 | self_ as u64;
+
+    for a in w.trees.of(args) {
+        key = types::mix(key, *a as u64);
+    }
+
+    let i = world::got(&w.c.known, key);
+
+    if i != 0 {
+        let f = &mut w.c.insts[i as usize];
+
+        f.is_tried &= w.c.learn.is_probing;
+
+        // What the result is follows from the body, which is in work.
+        if f.result == 0 {
+            return fail(paths::pos(d, w), fmt!("the result of `", w.text(w.d(d).name),
+                "` depends on itself; write its type"), w);
+        }
+
+        return Ok(i);
+    }
+
+    let is_tried = w.c.learn.is_probing;
+    let i = add(Inst { stage: Stage::Bad, is_tried, pos: w.here, ..Inst::default() }, w);
+
+    w.c.known.put(key, i);
+
+    if let Err(bad) = declare(i, d, self_, args, w) {
+        // This may be a trial, which tells nobody, so the next one tries it again.
+        w.c.insts[i as usize].stage = Stage::Bad;
+        w.c.known.remove(&key);
+        return Err(bad);
+    }
+
+    Ok(i)
+}
+
+// Whether the result of `i` has no reference, whatever is in <>, but for what these types bring
+// along.
+pub fn only_given(i: u32, w: &mut World) -> Result<bool, Bad> {
+    let f = &w.c.insts[i as usize];
+    let (d, self_, old) = (f.decl, f.self_, f.args);
+    let result = if d != 0 { w.item(w.trees.d(w.d(d).node), 0) } else { 0 };
+
+    if result == 0 || w.form(result) == Form::Some {
+        return Ok(false);
+    }
+
+    let mut args = Vec::<u32>::new();
+
+    for k in 0..w.count(old) {
+        let a = w.item(old, k);
+
+        args.push(if w.kind(a) != Kind::Value && lay::borrowing(a, w)? { U8 } else { a });
+    }
+
+    let args = w.list(&args);
+    let e = paths::env(d, self_, args, w)?;
+    let was_trial = replace(&mut w.is_trial, true);
+    let t = paths::resolve(result, &e, w);
+    let is_good = match t {
+        Ok(t) => !lay::borrowing(t, w).or(true),
+        Err(_) => false,
+    };
+
+    w.is_trial = was_trial;
+    Ok(is_good)
+}
+
+// The function that drops what its parameter points to, a `t`.
+pub fn glue_of(t: u32, w: &mut World) -> u32 {
+    let old = world::got(&w.c.glues, t);
+
+    if old != 0 {
+        return old;
+    }
+
+    let p = types::pointer(t, true, w);
+    let params = w.list(&[p]);
+    let name = fmt!("drop ", text(t, w));
+    let i = add(
+        Inst { form: Body::Glue, what: t, params, result: UNIT, name, ..Inst::default() }, w);
+
+    w.c.glues.put(t, i);
+    i
+}
+
+// Whether `i` takes more than it names, as in C.
+pub fn is_varying(i: u32, w: &World) -> bool {
+    let d = w.d(w.c.insts[i as usize].decl);
+
+    d.is_extern && w.trees.op(d.node) != 0
+}
+
+// Brings `i` to `stage`, or fails if something is wrong with it.
+pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
+    let f = &w.c.insts[i as usize];
+    let (from, d, pos) = (f.stage, f.decl, f.pos);
+    let mut stage = stage;
+
+    if from == Stage::Bad {
+        return Err(Bad {});
+    }
+
+    // The steps of a generator are made from its body, and nothing calls that. So it stays as it is
+    // before the passes, whoever comes first.
+    if f.maker != 0 && f.part == Part::Body && stage > Stage::Owned {
+        stage = Stage::Owned;
+    }
+
+    if from >= stage || from == Stage::Work {
+        return Ok(());
+    }
+
+    if w.c.depth > 2000 {
+        return fail(0, fmt!("functions need one another too deeply, up to `",
+            w.c.insts[i as usize].name, "`"), w);
+    }
+
+    // What is wrong with a function of another cask for these types is an error where somebody asks
+    // for it. A trial of the caller is none of this function, which is made only once.
+    let is_first = from < Stage::Work && d != 0;
+    let is_ours = d == 0 || mods::is_ours(d, w);
+    let is_held = is_first && !is_ours && w.c.held.none();
+    let works = w.c.works.len();
+    let was_trial = replace(&mut w.is_trial, false);
+    let told = if is_first && is_ours { w.c.held.take() } else { None };
+
+    if is_held {
+        w.c.held = Some(replace(&mut w.errors, Errors::default()));
+    }
+
+    w.c.depth += 1;
+    w.c.insts[i as usize].stage = Stage::Work;
+
+    let done = bring(i, from, stage, w);
+
+    w.c.depth -= 1;
+    w.is_trial = was_trial;
+
+    if is_held {
+        let outer = w.c.held.take().get();
+        let own = replace(&mut w.errors, outer);
+
+        if done.err() && let Some(said) = own.all.first() {
+            w.errors.report(pos, said.text.clone());
+            w.errors.note(said.pos, fmt!("in `", w.c.insts[i as usize].name, "`"));
+        }
+    }
+
+    if told.some() {
+        w.c.held = told;
+    }
+
+    if done.err() {
+        while w.c.works.len() > works {
+            gen::finish(w);
+        }
+
+        if is_first && w.c.held.none() {
+            mods::tell_macro(d, w);
+        }
+
+        w.c.insts[i as usize].stage = Stage::Bad;
+    }
+
+    done
+}
+
+// The steps from one stage to another.
+fn bring(i: u32, from: Stage, stage: Stage, w: &mut World) -> Result<(), Bad> {
+    let f = &w.c.insts[i as usize];
+
+    // What a generator does was checked in its body.
+    let is_step = f.maker != 0 && f.part == Part::Next
+        || f.form == Body::Glue && w.kind(f.what) == Kind::Gen;
+
+    if from == Stage::New {
+        // That of a closure came with it.
+        if f.mir.none() {
+            learn::generate(i, w)?;
+        }
+
+        mir::flow::arrange(i, w);
+
+        let f = &mut w.c.insts[i as usize];
+
+        f.summary = if is_step { Summary::Known } else { Summary::Open };
+        f.stage = Stage::Made;
+    }
+
+    if from < Stage::Work && stage > Stage::Made {
+        w.c.insts[i as usize].stage = Stage::Work;
+
+        if !is_step {
+            check::moves(i, w)?;
+        }
+
+        w.c.insts[i as usize].stage = Stage::Owned;
+    }
+
+    if stage == Stage::Done {
+        w.c.insts[i as usize].stage = Stage::Work;
+        mir::pass::complete(i, w)?;
+        w.c.insts[i as usize].stage = Stage::Done;
+    }
+
+    Ok(())
+}
+
+// The bytes of the value of the tree `n`, which is a `t`.
+pub fn blob_of(n: Node, t: u32, e: &Env, w: &mut World) -> Result<u32, Bad> {
+    let x = *lay::layout(t, w)?;
+    let i = add(Inst {
+        form: Body::Value,
+        what: n,
+        env: *e,
+        result: t,
+        name: Str::from("constant"),
+        ..Inst::default()
+    }, w);
+
+    ensure(i, Stage::Done, w)?;
+
+    let bytes = mir::run::evaluate(i, &[], x.size, w.trees.pos(n), w)?;
+
+    w.c.blobs.push(Blob { bytes, size: x.size, align: x.align as u32, t });
+    Ok(w.c.blobs.len() as u32 - 1)
+}
+
+// The value of the tree `n`, a number of up to 64 bits, which is a `t`.
+pub fn number(n: Node, t: u32, e: &Env, w: &mut World) -> Result<u64, Bad> {
+    let (base, pos) = (lay::base(t, w)?, w.trees.pos(n));
+
+    if w.kind(base) != Kind::Int && t != BOOL {
+        return wrong(pos, "only integers and bool can be here", w);
+    }
+
+    if w.t(base).bits > 64 {
+        return wrong(pos, "at most 64 bits can be here", w);
+    }
+
+    if w.form(n) == Form::Int && w.trees.b(n) == 0 && w.trees.int(n) <= most(t, w) as u128 {
+        return Ok(w.trees.int(n) as u64);
+    }
+
+    let b = blob_of(n, t, e, w)?;
+
+    Ok(wrap(base, mir::run::bits_of(&w.c.blobs[b as usize]), w) as u64)
+}
+
+// The blob with the value of `d`, a constant or a static.
+pub fn value_of(d: u32, w: &mut World) -> Result<u32, Bad> {
+    let (state, blob) = (w.d(d).state, w.d(d).blob);
+
+    if state == State::Known {
+        return if blob == BAD { Err(Bad {}) } else { Ok(blob) };
+    }
+
+    if state == State::Working {
+        return fail(paths::pos(d, w), fmt!("the value of `", path(d, w), "` needs itself"), w);
+    }
+
+    w.decls[d as usize].state = State::Working;
+
+    let b = find_value(d, w);
+
+    w.decls[d as usize].state = State::Known;
+
+    // Its error is told once.
+    w.decls[d as usize].blob = b.as_ref().value().map(|x| *x).or(BAD);
+    b
+}
+
+// What is in `blob` of a constant that is wrong.
+const BAD: u32 = !0;
+
+fn find_value(d: u32, w: &mut World) -> Result<u32, Bad> {
+    let (x, node) = (*w.d(d), w.d(d).node);
+    let pos = w.trees.pos(node);
+    let e = Env { feats: x.feats, ..paths::home_env(x.home, w) };
+    let t = paths::resolve(w.trees.b(node), &e, w)?;
+
+    w.decls[d as usize].target = t;
+
+    let is_drop = lay::layout(t, w)?.is_drop;
+
+    if x.is_extern {
+        return Ok(0);
+    }
+
+    if is_drop || matches!(w.kind(lay::base(t, w)?), Kind::Ptr | Kind::Tree) {
+        return fail(pos, fmt!("a `", text(t, w), "` cannot be a constant"), w);
+    }
+
+    // All threads see the same one.
+    if x.form == Form::Static && w.trees.op(node) == 0 && w.roles[role::SEND] != 0
+        && let Some(why) = paths::not_sent(t, w)?
+    {
+        return fail(pos, why, w);
+    }
+
+    let b = blob_of(w.trees.c(node), t, &e, w)?;
+    let align = attr::find(x.attrs, word::ALIGN, w);
+
+    if align != 0 {
+        let least = attr::number(align, 4096, w)?;
+        let own = &mut w.c.blobs[b as usize].align;
+
+        *own = (*own).max(least);
+    }
+
+    Ok(b)
+}
+
+// What others ask of functions.
+
+pub fn gen_name(i: u32, w: &World) -> &str {
+    &w.c.insts[w.c.gens[i as usize].make as usize].name
 }
 
 pub fn gen_pos(i: u32, w: &World) -> u32 {
-    0
+    paths::pos(w.c.insts[w.c.gens[i as usize].make as usize].decl, w)
 }
 
+// The types of what generator `i` keeps from one step to the next, and whether some of it has to be
+// dropped.
 pub fn gen_fields(i: u32, w: &mut World) -> Result<(List, bool), Bad> {
-    Ok((0, false))
+    mir::yields::fields(i, w)
 }
 
 pub fn static_type(d: u32, w: &mut World) -> Result<u32, Bad> {
-    Ok(0)
+    value_of(d, w)?;
+    Ok(w.d(d).target)
 }
 
+// The type of what the function `d` of a `t` returns.
 pub fn result_of(d: u32, t: u32, args: List, w: &mut World) -> Result<u32, Bad> {
-    Ok(0)
+    let i = inst_of(d, t, args, w)?;
+
+    Ok(w.c.insts[i as usize].result)
 }
 
-pub fn number(n: Node, t: u32, e: &Env, w: &mut World) -> Result<u64, Bad> {
-    Ok(w.trees.a(n) as u64)
+// What the traits say.
+
+// The tree of what the trait of `d` has in its place, or 0.
+pub fn in_trait(d: u32, w: &World) -> Node {
+    let items = w.trees.c(w.d(w.d(d).trait_).node);
+
+    match impls::name_at(if w.d(d).trait_ != 0 { items } else { 0 }, w.d(d).name, w) {
+        Some(i) => w.item(items, i),
+        None => 0,
+    }
 }
 
-pub fn is_callable(t: u32, as_: u32, w: &mut World) -> Result<bool, Bad> {
-    Ok(true)
+// What names mean in the trait of `d`, whose impl is for `self_`.
+pub fn sign_env(d: u32, self_: u32, w: &mut World) -> Result<Env, Bad> {
+    let args = impls::trait_args(d, self_, w)?;
+    let e = paths::trait_env(w.d(d).trait_, self_, args, w);
+
+    // The impl chose the types, so they are as good as it may be.
+    Ok(Env { feats: w.d(d).feats, of: w.d(d).of, ..e })
 }
 
-pub fn macro_args(
-    d: u32,
-    args: List,
-    pos: u32,
-    first: u32,
-    result: u32,
-    w: &mut World,
-) -> Result<List, Bad> {
-    Ok(args)
+// Checks the signature that an impl gives for each function of its trait.
+fn check_impl(d: u32, w: &mut World) -> Result<(), Bad> {
+    let (x, node) = (*w.d(d), w.d(d).node);
+    let (trait_, pos) = (x.trait_, w.trees.pos(node));
+
+    if trait_ == 0 {
+        return Ok(());
+    }
+
+    let want = in_trait(d, w);
+    let name = Str::from(w.text(x.name));
+
+    if want == 0 {
+        return fail(pos, fmt!("the trait `", path(trait_, w), "` has no function `", name, "`"), w);
+    }
+
+    if w.form(want) != x.form {
+        return fail(pos, fmt!(
+            "`", name, "` is something else in the trait `", path(trait_, w), "`"), w);
+    }
+
+    if x.form == Form::Type {
+        return Ok(());
+    }
+
+    let is_fn = x.form == Form::Fn;
+    let (mine, others) = (w.trees.c(node), w.trees.c(want));
+
+    if is_fn && w.count(mine) != w.count(others) {
+        return fail(pos, fmt!("`", name, "` has ", w.count(others), " parameters in the trait `",
+            path(trait_, w), "`"), w);
+    }
+
+    let cap = attr::find(x.attrs, word::UNSAFE, w);
+    let given = attr::find(w.trees.attrs(want), word::UNSAFE, w);
+    let cap = if cap != 0 { attr::featset(cap, w)? } else { 0 };
+    let given = if given != 0 { attr::featset(given, w)? } else { 0 };
+
+    // Who only knows the trait has to know what is unsafe.
+    if cap & !given != 0 || attr::find(x.attrs, word::TARGET, w) != 0 {
+        return fail(pos, fmt!("`", name, "` is not unsafe like this in the trait `",
+            path(trait_, w), "`"), w);
+    }
+
+    let self_ = impls::self_of(d, w)?;
+
+    if self_ == 0 || attr::has(trait_, word::OPEN, w) || is_fn && w.count(w.trees.b(node)) > 0 {
+        return Ok(());
+    }
+
+    let args = impls::args(d, self_, w)?;
+    let e = paths::env(d, self_, args, w)?;
+    let other = sign_env(d, e.self_, w)?;
+
+    if !is_fn {
+        if paths::resolve(w.trees.b(node), &e, w)? != paths::resolve(w.trees.b(want), &other, w)? {
+            return fail(pos, fmt!(
+                "`", name, "` has another type than in the trait `", path(trait_, w), "`"), w);
+        }
+
+        return Ok(());
+    }
+
+    let (a, b) = (w.item(w.trees.d(node), 0), w.item(w.trees.d(want), 0));
+    let mut is_good = (a == 0) == (b == 0);
+
+    for i in 0..w.count(mine) {
+        let (p, q) = (w.trees.b(w.item(mine, i)), w.trees.b(w.item(others, i)));
+
+        is_good &= paths::resolve(p, &e, w)? == paths::resolve(q, &other, w)?;
+    }
+
+    let (is_some, wants_some) = (w.form(a) == Form::Some, w.form(b) == Form::Some);
+
+    if is_good && wants_some {
+        // Any type that fits. That of another `impl` is only known with its body.
+        if is_some {
+            return Ok(());
+        }
+
+        let t = paths::resolve(a, &e, w)?;
+
+        return gen::body::fits_all(t, b, &other, pos, w);
+    }
+
+    if is_good && a != 0 {
+        is_good = !is_some && paths::resolve(a, &e, w)? == paths::resolve(b, &other, w)?;
+    }
+
+    if !is_good {
+        return fail(pos, fmt!(
+            "`", name, "` has other types than in the trait `", path(trait_, w), "`"), w);
+    }
+
+    Ok(())
 }
 
-pub fn expand(
-    d: u32,
-    args: List,
-    pos: u32,
-    mark: u32,
-    is_item: bool,
-    w: &mut World,
-) -> Result<Node, Bad> {
-    wrong(pos, "macros are not there yet", w)
+// Checks the declaration `d`.
+pub fn check_decl(d: u32, w: &mut World) -> Result<(), Bad> {
+    let (x, node) = (*w.d(d), w.d(d).node);
+    let e = Env { feats: x.feats, ..paths::home_env(x.home, w) };
+    let is_member = x.impl_ != 0;
+    let self_ = if is_member { impls::self_of(d, w)? } else { 0 };
+    let is_open = is_member && self_ == 0;
+    let third = w.trees.c(node);
+    let is_generic = x.form == Form::Fn && w.count(w.trees.b(node)) > 0;
+
+    w.here = w.trees.pos(node);
+
+    let is_once = match x.form {
+        Fn | Trait | Struct | Enum => true,
+        Type => !is_member,
+        Const => is_open,
+        _ => false,
+    };
+
+    if is_once {
+        let is_all = x.form == Form::Trait
+            || x.form == Form::Fn && x.native == 0 && (is_open || is_generic);
+
+        once::check(d, is_all, w)?;
+    }
+
+    if is_member {
+        impls::check_alone(d, w)?;
+    }
+
+    match x.form {
+        Struct | Enum if w.count(x.generics) == 0 => {
+            let kind = if x.form == Form::Struct { Kind::Struct } else { Kind::Enum };
+            let t = types::named(kind, d, 0, w);
+
+            lay::layout(t, w)?;
+        },
+        Impl => impls::check_needs(d, w)?,
+        Type if is_member => {
+            check_impl(d, w)?;
+
+            if self_ != 0 {
+                paths::member_type(d, self_, w)?;
+            }
+        },
+        Type if w.count(x.generics) == 0 => {
+            let n = w.trees.add(Form::Name, 0, w.trees.pos(node), [x.name]);
+
+            paths::resolve(n, &e, w)?;
+        },
+        Const if is_member => {
+            check_impl(d, w)?;
+
+            if self_ != 0 {
+                expr::const_value(d, self_, w)?;
+            }
+        },
+        Const | Static => {
+            value_of(d, w)?;
+        },
+        Trait => {
+            let needs = w.trees.d(node);
+
+            for i in 0..w.count(needs) {
+                paths::need_trait(w.item(needs, i), &e, w)?;
+            }
+        },
+        Use => {
+            mods::lookup(x.home, x.name, w)?;
+        },
+        Fn => {
+            let first = if w.count(third) > 0 { w.item(third, 0) } else { 0 };
+
+            if is_member {
+                check_impl(d, w)?;
+            } else if first != 0 && w.trees.a(first) == word::SELF {
+                return wrong(w.trees.pos(first),
+                    "only functions in an `impl` or a trait have `self`", w);
+            }
+
+            if x.native == 0 && !is_open && !is_generic {
+                let args = if self_ != 0 { impls::args(d, self_, w)? } else { 0 };
+                let i = inst_of(d, self_, args, w)?;
+
+                ensure(i, Stage::Owned, w)?;
+            }
+        },
+        _ => {},
+    }
+
+    Ok(())
 }

@@ -1,0 +1,178 @@
+// Assembly.
+
+use alloc::{fmt, Vec};
+use err::Bad;
+use gen::{
+    add, constant_of, expr, hold, operands, place, place_of, place_type, step, store,
+    temp, Val, EMPTY,
+};
+use ids::Kind;
+use lex::word;
+use mir::{opnd, Asm, Do, Go, Is, Stmt, COPY};
+use tree::{Form, List, Node};
+use types::lay;
+use world::{bit, fail, wrong, Feat, World, USIZE};
+
+// The text that the argument of the call `n` is.
+fn register(n: Node, w: &mut World) -> Result<u32, Bad> {
+    let x = if w.count(w.trees.b(n)) > 0 { w.item(w.trees.b(n), 0) } else { 0 };
+
+    if w.form(x) != Form::Text {
+        return wrong(w.trees.pos(n),
+            "the name of a register is expected, as in `in(\"eax\") x`", w);
+    }
+
+    Ok(w.trees.a(x))
+}
+
+// Fails if `text` names more registers than the `n` that are there.
+fn check(text: u32, n: usize, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let bytes = Vec::copy(w.text(text).bytes());
+
+    for i in 0..bytes.len() {
+        let mut k = i + 1;
+        let mut x = 0usize;
+
+        while bytes[i] == '{' && k < bytes.len() && bytes[k] >= '0' && bytes[k] <= '9' {
+            x = (x * 10 + (bytes[k] - '0') as usize).min(1000);
+            k += 1;
+        }
+
+        if k > i + 1 && x >= n {
+            return fail(pos, fmt!("`{", x, "}` is no argument"), w);
+        }
+    }
+
+    Ok(())
+}
+
+// Whether a register can have a `t`.
+fn is_register(t: u32, w: &World) -> bool {
+    lay::is_scalar(t, w) && !lay::is_fat(t, w)
+}
+
+// Makes `asm!` with these arguments: the text, and then in any order what goes in, what comes out,
+// and what changes.
+pub fn assembly(args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let mut new = Asm {
+        text: 0,
+        in_: Vec::new(),
+        out: Vec::new(),
+        ties: Vec::new(),
+        order: Vec::new(),
+        clobbers: 0,
+    };
+    let (mut values, mut clobbers) = (Vec::<Val>::new(), Vec::<u32>::new());
+    let (mut places, mut types_) = (Vec::<u32>::new(), Vec::<u32>::new());
+
+    place::needs_cap(bit(Feat::Asm), "assembly", pos, w)?;
+
+    if w.count(args) == 0 || w.form(w.item(args, 0)) != Form::Text {
+        return wrong(pos, "the text of the instructions comes first", w);
+    }
+
+    new.text = w.trees.a(w.item(args, 0));
+
+    // All values come before the first place.
+    for i in 1..w.count(args) {
+        let x = w.item(args, i);
+        let (is_reg, here) = (w.form(x) == Form::Reg, w.trees.pos(x));
+        let call = if is_reg { w.trees.a(x) } else { x };
+        let what = if w.form(call) == Form::Call { w.trees.ident(w.trees.a(call)) } else { 0 };
+
+        if !is_reg && what == word::CLOBBER {
+            clobbers.push(register(call, w)?);
+            continue;
+        }
+
+        if !is_reg || what != word::IN && what != word::OUT && what != word::INOUT {
+            return wrong(here, "expected in, out, inout or clobber", w);
+        }
+
+        if what != word::OUT {
+            let v = expr::value(w.trees.b(x), 0, w)?;
+            let v = hold(v, pos, w)?;
+            let v = gen::op::plain(v, pos, w)?;
+
+            if !is_register(v.t, w) {
+                return wrong(here, "a register has a number or a pointer", w);
+            }
+
+            new.in_.push(register(call, w)?);
+            values.push(v);
+        }
+    }
+
+    let mut nins = 0u32;
+
+    for i in 1..w.count(args) {
+        let x = w.item(args, i);
+
+        if w.form(x) != Form::Reg {
+            continue;
+        }
+
+        let (call, here) = (w.trees.a(x), w.trees.pos(x));
+        let what = w.trees.ident(w.trees.a(call));
+        let nouts = new.out.len() as u32;
+
+        new.order.push(if what == word::IN { nins * 2 } else { nouts * 2 + 1 });
+
+        if what != word::OUT {
+            new.ties.push(if what == word::INOUT { nouts + 1 } else { 0 });
+            nins += 1;
+        }
+
+        if what == word::IN {
+            continue;
+        }
+
+        let p = place::of(w.trees.b(x), w)?;
+        let t = place_type(p, w);
+
+        if t == 0 || !is_register(t, w)
+            || matches!(w.kind(t), Kind::Refine | Kind::Ref | Kind::Bool | Kind::Fn)
+        {
+            return wrong(here,
+                "this needs a variable with a number or a pointer, whose type is known", w);
+        }
+
+        if w.g.m.at(p).n > 0 || !w.g.m.in_(p).is_late {
+            place::needs_mut(p, pos, w)?;
+        }
+
+        new.out.push(register(call, w)?);
+        places.push(p);
+        types_.push(t);
+    }
+
+    check(new.text, new.order.len(), pos, w)?;
+    new.clobbers = w.list(&clobbers);
+
+    let (mut l, mut dst) = (0u32, 0u32);
+
+    if !places.empty() {
+        let list = w.list(&types_);
+        let t = types::tuple(list, w);
+
+        lay::layout(t, w)?;
+        l = temp(t, pos, w);
+        dst = place_of(l, w);
+    }
+
+    w.c.asms.push(new);
+
+    let list = operands(&values, w);
+    let a = constant_of(Is::Asm, w.c.asms.len() as u32 - 1, USIZE, w).o;
+
+    add(Stmt { kind: Do::Asm, dst, a, list, ..Stmt::default() }, pos, w);
+
+    for i in 0..places.len() {
+        let from = place_of(l, w);
+        let from = step(from, Go::Field, i as u32, types_[i], w);
+
+        store(places[i], Val { o: opnd(COPY, from), t: types_[i] }, pos, w);
+    }
+
+    Ok(EMPTY)
+}

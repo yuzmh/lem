@@ -1,0 +1,123 @@
+// Prints MIR.
+
+use alloc::{fmt, Str};
+use ids::SIGNS;
+use item::native::Native;
+use mir::{index_of, kind_of, Do, End, Go, Is, Mir, Opnd, CHECKED, CONST, MOVE, NEVER};
+use types::text;
+use world::World;
+
+// The text of the local `l`.
+fn local(m: &Mir, l: u32, w: &World) -> Str {
+    let name = m.locals[l as usize].name;
+
+    if name != 0 { fmt!(w.text(name), ".", l) } else { fmt!("_", l) }
+}
+
+// The text of `place`.
+fn place(m: &Mir, place: u32, w: &World) -> Str {
+    let mut to = local(m, m.at(place).local, w);
+
+    for x in m.path(place) {
+        to = match x.go {
+            Deref => fmt!("(*", to, ")"),
+            Field => fmt!(to, ".", x.a),
+            Index => fmt!(to, "[", local(m, x.a, w), "]"),
+            Variant => fmt!(to, " as ", x.a),
+        };
+    }
+
+    to
+}
+
+// The text of `o`.
+fn operand(m: &Mir, o: Opnd, w: &World) -> Str {
+    if o == 0 {
+        return Str::from("-");
+    }
+
+    if kind_of(o) != CONST {
+        return fmt!(if kind_of(o) == MOVE { "move " } else { "" }, place(m, index_of(o), w));
+    }
+
+    let c = &m.constants[index_of(o) as usize];
+
+    if c.is == Is::Bits { fmt!(c.bits as i64, text(c.t, w)) } else { fmt!("constant ", c.a) }
+}
+
+// The text of the function `i`.
+pub fn function(i: u32, w: &World) -> Str {
+    let f = &w.c.insts[i as usize];
+    let mut to = fmt!("fn ", f.name, " -> ", text(f.result, w), "\n");
+    let Some(m) = &f.mir else {
+        return to;
+    };
+
+    for n in &m.order {
+        let b = &m.blocks[*n as usize];
+
+        to += &fmt!("  ", *n, ":\n");
+
+        for s in &b.stmts {
+            to += "    ";
+
+            if s.dst != 0 {
+                to += &fmt!(place(m, s.dst, w), ": ", text(m.at(s.dst).t, w), " = ");
+            }
+
+            to += &Str::from(Do::NAMES[s.kind as usize]).lower();
+
+            if s.kind == Do::Bin || s.kind == Do::Un {
+                to += &fmt!(" `", SIGNS[s.op as usize], "`");
+            }
+
+            if s.kind == Do::Math || s.kind == Do::Does || s.kind == Do::Lanes {
+                to += &fmt!(" ", Native::NAMES[s.op as usize]);
+            }
+
+            if s.kind == Do::Call {
+                let what = if s.op != 0 { "object" } else { "value" };
+
+                to += " ";
+                to += if s.fun != 0 { &w.c.insts[s.fun as usize].name } else { what };
+            } else if s.place != 0 {
+                to += &fmt!(" ", if s.op != 0 { "mut " } else { "" }, place(m, s.place, w));
+            }
+
+            if s.a != 0 {
+                to += &fmt!(" ", operand(m, s.a, w));
+            }
+
+            if s.b != 0 {
+                to += &fmt!(", ", operand(m, s.b, w));
+            }
+
+            let all = m.of(s.list);
+
+            for k in 0..all.len() {
+                let is_number = s.kind == Do::Quote || s.kind == Do::Phi && k % 2 == 0;
+
+                to += &if is_number { fmt!(" ", all[k]) } else {
+                    fmt!(" (", operand(m, all[k], w), ")")
+                };
+            }
+
+            to += match s.check() {
+                NEVER => "\n",
+                CHECKED => "  [checked]\n",
+                _ => "  [open]\n",
+            };
+        }
+
+        to += &match b.end {
+            If => fmt!(
+                "    if ", operand(m, b.cond, w), " goto ", b.to[0], " else ", b.to[1], "\n"),
+            Goto => fmt!("    goto ", b.to[0], "\n"),
+            Return if b.cond != 0 => fmt!("    return ", operand(m, b.cond, w), "\n"),
+            Return => Str::from("    return\n"),
+            _ => Str::from("    stop\n"),
+        };
+    }
+
+    to
+}

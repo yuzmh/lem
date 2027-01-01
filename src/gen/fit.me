@@ -1,0 +1,508 @@
+// What the names in <> of a call stand for.
+
+use alloc::{fmt, Vec};
+use err::Bad;
+use gen::{early, fun, hold, hold_far, is_open, learn, make, place_of, temp, Val};
+use ids::Kind;
+use item::{attr, impls, paths, role};
+use lex::word;
+use mir::{opnd, MOVE};
+use tree::{Form, List, Node};
+use types::{kept, lay};
+use world::{fail, wrong, World, NEVER, USIZE};
+
+// Values for parameters, or for the parts of a struct or a variant.
+pub struct Fit {
+    // Whose names in <> are looked for.
+    pub d: u32,
+    pub self_: u32,
+    // What they stand for, or 0.
+    pub args: Vec<u32>,
+    // The object that the result is for is called like `wish`, and number `wish_of` of the names is
+    // what is in it.
+    wish: u32,
+    wish_of: usize,
+}
+
+impl Fit {
+    pub fn new(d: u32, self_: u32, w: &World) -> Self {
+        Self { d, self_, args: Vec::repeat(0u32, w.count(w.d(d).generics)), wish: 0, wish_of: 0 }
+    }
+}
+
+// Sets the names in <> of `d` that the type `t` tells, which fits these bounds: `G: Iter<T>` tells
+// what T is.
+fn infer_bounds(bounds: List, t: u32, d: u32, args: &mut [u32], w: &mut World) -> Result<(), Bad> {
+    if w.count(bounds) == 0 {
+        return Ok(());
+    }
+
+    let e = paths::env(d, 0, 0, w)?;
+
+    for i in 0..w.count(bounds) {
+        let b = w.item(bounds, i);
+        let all = if w.form(b) == Form::Name { w.trees.b(b) } else { 0 };
+
+        if paths::is_loop(b, &e, w)? {
+            let of = impls::given_by(t, w)?;
+
+            infer(w.item(all, 0), of, d, args, w)?;
+            continue;
+        }
+
+        for k in 0..w.count(all) {
+            let a = w.item(all, k);
+
+            // `Iter<Item = T>` tells it, too.
+            if w.form(a) != Form::Init {
+                continue;
+            }
+
+            let own = impls::member(t, w.trees.a(a), w)?;
+
+            if own != 0 && w.d(own).form == Form::Type {
+                let of = paths::member_type(own, t, w)?;
+
+                infer(w.trees.b(a), of, d, args, w)?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+// Infers from each tree of a list what the types beside them tell.
+fn infer_all(all: List, from: List, d: u32, args: &mut [u32], w: &mut World) -> Result<(), Bad> {
+    if w.count(all) == w.count(from) {
+        for i in 0..w.count(all) {
+            infer(w.item(all, i), w.item(from, i), d, args, w)?;
+        }
+    }
+
+    Ok(())
+}
+
+// Sets the names in <> of `d` that the type `t` for the tree `n` tells. `args` has those that are
+// known.
+pub fn infer(n: Node, t: u32, d: u32, args: &mut [u32], w: &mut World) -> Result<(), Bad> {
+    let (a, b, _) = w.trees.head(n);
+    let y = *w.t(t);
+
+    if n == 0 || t == 0 || t == NEVER {
+        return Ok(());
+    }
+
+    match w.form(n) {
+        Name if w.trees.c(n) != 0 => {},
+        // Self has the names of the impl.
+        Name if a == word::SELF_TYPE && w.d(d).impl_ != 0 => {
+            let own = impls::args(w.d(d).of, t, w)?;
+
+            for i in 0..(w.d(d).nhead as usize).min(w.count(own)) {
+                if args[i] == 0 {
+                    args[i] = kept(w.item(own, i), w);
+                }
+            }
+        },
+        Name => {
+            let Some(i) = impls::name_at(w.d(d).generics, a, w) else {
+                return if w.count(b) > 0 { infer_all(b, y.args, d, args, w) } else { Ok(()) };
+            };
+
+            if args[i] == 0 {
+                args[i] = kept(t, w);
+
+                let bounds = w.trees.b(w.item(w.d(d).generics, i));
+                let own = args[i];
+
+                infer_bounds(bounds, own, d, args, w)?;
+            }
+        },
+        Ref if y.kind == Kind::Ref => infer(a, y.of, d, args, w)?,
+        Ptr if y.kind == Kind::Ptr => infer(a, y.of, d, args, w)?,
+        Slice if y.kind == Kind::Slice || y.kind == Kind::Array => infer(a, y.of, d, args, w)?,
+        Repeat if y.kind == Kind::Array => {
+            infer(a, y.of, d, args, w)?;
+
+            if w.form(b) == Form::Name {
+                let length = types::value(y.value, USIZE, w);
+
+                infer(b, length, d, args, w)?;
+            }
+        },
+        Sign => {
+            let sign = fun::sign_of(t, w);
+
+            infer_all(a, sign, d, args, w)?;
+        },
+        Tuple if y.kind == Kind::Tuple => infer_all(a, y.args, d, args, w)?,
+        _ => {},
+    }
+
+    Ok(())
+}
+
+// Whether the tree `n` has a name in <> that `f` does not know yet.
+fn is_unknown(n: Node, f: &Fit, w: &World) -> bool {
+    if w.form(n) == Form::Name && w.trees.c(n) == 0 {
+        let name = w.trees.a(n);
+
+        if let Some(i) = impls::name_at(w.d(f.d).generics, name, w) {
+            return f.args[i] == 0;
+        }
+
+        if name == word::SELF_TYPE && w.d(f.d).impl_ != 0
+            && f.args[..w.d(f.d).nhead as usize].has(&0)
+        {
+            return true;
+        }
+    }
+
+    w.trees.parts(n).any(|x| is_unknown(x, f, w))
+}
+
+// The type of the tree `n`, or 0 if `f` does not know enough.
+pub fn type_of(n: Node, f: &Fit, w: &mut World) -> Result<u32, Bad> {
+    if n != 0 && is_unknown(n, f, w) {
+        return Ok(0);
+    }
+
+    let args = w.list(&f.args);
+    let e = paths::env(f.d, f.self_, args, w)?;
+
+    paths::resolve(n, &e, w)
+}
+
+// Sets the arguments in <> that the program wrote.
+pub fn explicit(f: &mut Fit, from: List, first: usize, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let (count, n) = (f.args.len() - first, w.count(from));
+
+    // The arguments have to tell what is left out at the end.
+    if n > count {
+        return fail(pos, fmt!("there are ", count, " parameters in <>, and not ", n), w);
+    }
+
+    for i in 0..n {
+        let a = w.item(from, i);
+
+        // The arguments have to tell this one.
+        if !w.trees.is_wild(a) {
+            let g = w.item(w.d(f.d).generics, first + i);
+
+            f.args[first + i] = explicit_one(f, a, g, w)?;
+        }
+    }
+
+    Ok(())
+}
+
+// What the tree `a` for the parameter `g` of `f` stands for.
+fn explicit_one(f: &Fit, a: Node, g: Node, w: &mut World) -> Result<u32, Bad> {
+    let own = w.g.env;
+
+    if w.trees.c(g) == 0 {
+        return paths::resolve(a, &own, w);
+    }
+
+    let e = paths::env(f.d, f.self_, 0, w)?;
+    let of = paths::resolve(w.trees.c(g), &e, w)?;
+
+    if w.form(a) == Form::Name && let Some(i) = impls::name_at(own.names, w.trees.ident(a), w)
+        && own.args != 0 && w.kind(w.item(own.args, i)) == Kind::Value
+    {
+        return Ok(w.item(own.args, i));
+    }
+
+    let x = make::number(a, of, &own, w)?;
+
+    Ok(types::value(x, of, w))
+}
+
+// Sets the arguments of the trait whose body `f` has, once its type is known.
+fn fit_trait(f: &mut Fit, w: &mut World) -> Result<(), Bad> {
+    let x = *w.d(f.d);
+    let head = x.nhead as usize;
+
+    if x.nimpl == x.nhead || f.args[head] != 0 || f.args[..head].has(&0) {
+        return Ok(());
+    }
+
+    let mut t = f.self_;
+
+    if t == 0 {
+        let own = w.list(&f.args[..head]);
+
+        t = paths::env(x.of, 0, own, w)?.self_;
+    }
+
+    let all = impls::trait_args(f.d, t, w)?;
+
+    for i in 0..w.count(all) {
+        f.args[head + i] = w.item(all, i);
+    }
+
+    Ok(())
+}
+
+// The list of the arguments in <>, or a failure if one is unknown.
+pub fn all_known(f: &mut Fit, pos: u32, w: &mut World) -> Result<List, Bad> {
+    fit_trait(f, w)?;
+
+    if let Some(i) = f.args.find(&0) {
+        let name = w.trees.a(w.item(w.d(f.d).generics, i));
+
+        return fail(pos, fmt!("nothing tells what `", w.text(name), "` is; write it as `",
+            w.text(w.d(f.d).name), "::<...>`"), w);
+    }
+
+    let list = w.list(&f.args);
+
+    paths::check_args(f.d, list, pos, w)?;
+    Ok(list)
+}
+
+// Begins with what the type `self_` of `d` and the list in <> tell.
+pub fn begin(d: u32, self_: u32, given: List, pos: u32, w: &mut World) -> Result<Fit, Bad> {
+    let mut f = Fit::new(d, self_, w);
+    let x = *w.d(d);
+
+    if x.impl_ != 0 {
+        let own = if self_ != 0 { impls::args(d, self_, w)? } else { impls::choice(d, w)? };
+
+        for i in 0..w.count(own) {
+            f.args[i] = w.item(own, i);
+        }
+    }
+
+    fit_trait(&mut f, w)?;
+
+    let first = if w.count(given) == f.args.len() { 0 } else { x.nimpl as usize };
+
+    explicit(&mut f, given, first, pos, w)?;
+    Ok(f)
+}
+
+// The tree fn(...) that a value for the parameter `n` has to be like, or 0, and whether it can be a
+// closure.
+fn sign_for(n: Node, f: &Fit, w: &World) -> (Node, bool) {
+    if w.form(n) == Form::Sign {
+        return (n, false);
+    }
+
+    let all = w.d(f.d).generics;
+
+    if let Some(i) = impls::name_at(all, w.trees.ident(n), w) {
+        for b in w.trees.of(w.trees.b(w.item(all, i))) {
+            if w.form(*b) == Form::Sign {
+                return (*b, true);
+            }
+        }
+    }
+
+    (0, false)
+}
+
+// The function `n` for a parameter like the tree `sign`.
+fn fit_function(f: &mut Fit, n: Node, sign: Node, is_item: bool, w: &mut World)
+    -> Result<Val, Bad>
+{
+    let parts = w.trees.a(sign);
+    let mut types_ = Vec::<u32>::new();
+
+    for i in 0..w.count(parts) {
+        types_.push(type_of(w.item(parts, i), f, w)?);
+    }
+
+    let list = w.list(&types_);
+    let v = fun::function(n, list, is_item, w)?;
+
+    // It may tell more about the others, such as what it returns.
+    infer(sign, v.t, f.d, &mut f.args, w)?;
+    Ok(v)
+}
+
+// The best type for the value `value` of a parameter like the tree `n`, when `f` does not know all
+// of it. The elements of a list do not depend on how many there are.
+fn hint(n: Node, f: &Fit, value: Node, w: &mut World) -> Result<u32, Bad> {
+    let (x, y) = (w.form(n), w.form(value));
+
+    // `0..5` for a `G: Iter<u32>` has numbers of this type.
+    if y == Form::Range && w.trees.is_ident(n) {
+        let all = w.d(f.d).generics;
+        let Some(i) = impls::name_at(all, w.trees.ident(n), w) else {
+            return Ok(0);
+        };
+        let bounds = w.trees.b(w.item(all, i));
+        let e = paths::env(f.d, 0, 0, w)?;
+
+        for k in 0..w.count(bounds) {
+            let b = w.item(bounds, k);
+
+            if !paths::is_loop(b, &e, w)? {
+                continue;
+            }
+
+            let of = type_of(w.item(w.trees.b(b), 0), f, w)?;
+
+            if of != 0 && w.kind(lay::base(of, w)?) == Kind::Int {
+                let d = role::need(role::RANGE, w.trees.pos(value), w)?;
+                let args = w.list(&[of]);
+
+                return Ok(types::named(Kind::Struct, d, args, w));
+            }
+        }
+
+        return Ok(0);
+    }
+
+    if x == Form::Ref && y == Form::Ref {
+        let t = hint(w.trees.a(n), f, w.trees.a(value), w)?;
+
+        return Ok(if t != 0 { types::reference(t, w.trees.op(n) != 0, w) } else { 0 });
+    }
+
+    if x != Form::Repeat || y != Form::Array && y != Form::Repeat {
+        return Ok(0);
+    }
+
+    let of = type_of(w.trees.a(n), f, w)?;
+
+    Ok(if of != 0 { types::slice(of, w) } else { 0 })
+}
+
+// Sets what the type `want` of the result `n` tells. If this owns an object, the function makes an
+// owner of a value, which then becomes one.
+pub fn infer_want(f: &mut Fit, n: Node, want: u32, w: &mut World) -> Result<(), Bad> {
+    let x = *w.t(lay::base(want, w)?);
+
+    if want == 0 || x.kind == Kind::Later {
+        return Ok(());
+    }
+
+    let is_owner = x.kind == Kind::Struct && attr::has(x.decl, word::DYN, w);
+    let known = f.args.clone();
+
+    infer(n, want, f.d, &mut f.args, w)?;
+
+    for i in 0.. if is_owner { known.len() } else { 0 } {
+        if known[i] == 0 && w.kind(f.args[i]) == Kind::Dyn {
+            f.wish = w.t(f.args[i]).of;
+            f.wish_of = i;
+            f.args[i] = 0;
+        }
+    }
+
+    Ok(())
+}
+
+// Whether something in the type of the value `n` of `f`, whose function has the result `result`,
+// follows later. Then this is a value for a trial.
+pub fn later(f: &mut Fit, n: Node, result: Node, pos: u32, w: &mut World)
+    -> Result<Option<Val>, Bad>
+{
+    fit_trait(f, w)?;
+
+    if !f.args.has(&0) || n == 0 || w.g.now.mode != 0 || learn::learned(n, w)? != 0
+        || w.c.learn.is_final
+    {
+        return Ok(None);
+    }
+
+    // Nothing is made of an unknown number, so then all is unknown.
+    let mut is_number = false;
+
+    for i in 0..f.args.len() {
+        if f.args[i] == 0 {
+            is_number |= w.trees.c(w.item(w.d(f.d).generics, i)) != 0;
+            f.args[i] = types::later(w);
+        }
+    }
+
+    let args = w.list(&f.args);
+    let t = if is_number {
+        types::later(w)
+    } else if result != 0 {
+        let e = paths::env(f.d, f.self_, args, w)?;
+
+        paths::resolve(result, &e, w)?
+    } else {
+        let kind = if w.d(f.d).form == Form::Enum { Kind::Enum } else { Kind::Struct };
+
+        types::named(kind, f.d, args, w)
+    };
+
+    learn::later(n, t, w);
+
+    let l = temp(t, pos, w);
+
+    Ok(Some(Val { o: opnd(MOVE, place_of(l, w)), t }))
+}
+
+// Computes values for the trees of types `types_`, and writes them to `to`. Numbers without a type
+// wait for the others.
+pub fn fit_all(f: &mut Fit, types_: &[Node], values: &[Node], to: &mut [Val], w: &mut World)
+    -> Result<(), Bad>
+{
+    let held = early(values, w);
+
+    for is_late in &[false, true] {
+        for i in 0..values.len() {
+            if *is_late && to[i].t != 0 {
+                continue;
+            }
+
+            let (n, value) = (types_[i], values[i]);
+            let pos = w.trees.pos(value);
+
+            fit_trait(f, w)?;
+
+            let t = type_of(n, f, w)?;
+            let (sign, is_item) = sign_for(n, f, w);
+            let is_function = fun::is_function(value, w)?;
+            let is_fun = sign != 0 && is_function;
+
+            // What an object is made of has the types that this calls.
+            if t == 0 && sign == 0 && f.wish != 0 && is_function
+                && impls::name_at(w.d(f.d).generics, w.trees.ident(n), w) == Some(f.wish_of)
+            {
+                to[i] = fun::function(value, w.t(f.wish).args, true, w)?;
+                infer(n, to[i].t, f.d, &mut f.args, w)?;
+                continue;
+            }
+
+            if !*is_late && t == 0 && (is_fun || is_open(value, w)) {
+                continue;
+            }
+
+            let v = if is_fun {
+                fit_function(f, value, sign, is_item, w)?
+            } else {
+                let want = if t != 0 { t } else { hint(n, f, value, w)? };
+
+                gen::expr::value(value, want, w)?
+            };
+
+            if t == 0 {
+                infer(n, v.t, f.d, &mut f.args, w)?;
+            }
+
+            let t = type_of(n, f, w)?;
+
+            if t == 0 {
+                return wrong(pos, "the type of this is not clear", w);
+            }
+
+            let v = gen::op::coerce(v, t, pos, w)?;
+
+            to[i] = if i < held {
+                hold(v, pos, w)?
+            } else if i + 1 < values.len() {
+                hold_far(v, pos, w)?
+            } else {
+                v
+            };
+        }
+    }
+
+    Ok(())
+}

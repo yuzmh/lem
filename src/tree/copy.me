@@ -188,3 +188,35 @@ fn list<F: fn(Node, &mut World) -> Result<Node, Bad>>(
 
     Ok(w.list(&to))
 }
+
+// Adds the trees that stand behind a `$` in the quotation `n` to `all`, in the order of `tree`.
+pub fn spliced(n: Node, all: &mut Vec<Node>, w: &mut World) -> Result<(), Bad> {
+    if n == 0 {
+        return Ok(());
+    }
+
+    mods::read_late(n, w)?;
+
+    let shape = SHAPES[w.form(n) as usize].bytes();
+
+    if w.form(n) == Form::Splice {
+        all.push(w.trees.a(n));
+        return Ok(());
+    }
+
+    for i in 0..shape.len() {
+        let x = w.trees.words[n as usize + 2 + i];
+
+        if shape[i] == 'n' {
+            spliced(x, all, w)?;
+        } else if shape[i] == 's' && x & SPLICED != 0 {
+            all.push(x ^ SPLICED);
+        }
+
+        for k in 0.. if shape[i] == 'l' { w.count(x) } else { 0 } {
+            spliced(w.item(x, k), all, w)?;
+        }
+    }
+
+    Ok(())
+}

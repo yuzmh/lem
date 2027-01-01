@@ -1,0 +1,1002 @@
+// Calls, and what makes structs.
+
+use alloc::{fmt, Vec};
+use err::Bad;
+use gen::{
+    add, add_call, again, apart, bind_name, borrow, cast_to, claim, copy_of, deref, deref_all, expr,
+    find_name, fit, fit::Fit, fun, give, hold, hold_far, inplace, is_empty, keep, learn, load,
+    load_local, macros, make, native, obj, op, operands, place, place_of, place_type, ref_to, step,
+    store, taken, temp, Val, CHECKS, EMPTY, KNOWS, NOVAL,
+};
+use ids::Kind;
+use item::{attr, impls, mods, paths, role};
+use lex::word;
+use mir::{index_of, opnd, Do, Go, Stmt, Why, COPY};
+use tree::{Form, List, Node};
+use types::{fixed, is_unsized, lay, path, real, text};
+use world::{bit, fail, wrong, Env, Feat, World, F64, I32, NEVER, TREE, U8, UNIT, USIZE};
+
+// A new `t` with the values `v`, which is this variant if it is an enum.
+pub fn new_value(t: u32, variant: usize, v: &[Val], pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let l = temp(t, pos, w);
+
+    make_in(l, variant, v, pos, w);
+
+    if claim::has_inv(t, w) {
+        let p = place_of(l, w);
+
+        claim::invariant(p, CHECKS, pos, w)?;
+    }
+
+    load_local(l, pos, w)
+}
+
+// The same in the local `l`, without a look at its invariant.
+pub fn make_in(l: u32, variant: usize, v: &[Val], pos: u32, w: &mut World) {
+    let (dst, list) = (place_of(l, w), operands(v, w));
+
+    add(Stmt { kind: Do::Make, op: variant as u8, dst, list, ..Stmt::default() }, pos, w);
+}
+
+// Sets those of the fields `v` of the struct `d` that are not there to what the one in `place` has.
+fn fill_up(d: u32, place: u32, v: &mut [Val], pos: u32, w: &mut World) -> Result<(), Bad> {
+    let t = lay::base(place_type(place, w), w)?;
+    let x = *lay::layout(t, w)?;
+    let mut place = place;
+    let mut is_moved = false;
+
+    for i in 0..w.count(x.fields) {
+        is_moved |= v[i].t == 0 && !lay::layout(w.item(x.fields, i), w)?.is_copy;
+    }
+
+    if is_moved && x.is_own {
+        return fail(pos, fmt!("a `", text(t, w),
+            "` cannot be taken apart, as it has a function `drop`"), w);
+    }
+
+    if is_moved {
+        place = apart(place, pos, w)?;
+    }
+
+    for i in 0..w.count(x.fields) {
+        let of = w.item(x.fields, i);
+        let from = step(place, Go::Field, i as u32, of, w);
+
+        if v[i].t != 0 {
+            if is_moved && lay::layout(of, w)?.is_drop {
+                gen::add_place(Do::Drop, from, pos, w);
+            }
+
+            continue;
+        }
+
+        place::needs_field(d, i, pos, w)?;
+        v[i] = if is_empty(of) { Val { o: 0, t: of } } else { load(from, pos, w)? };
+    }
+
+    Ok(())
+}
+
+// What the program wrote to make a value: the values in order, or with names, and what is in <>.
+#[derive(Copy)]
+struct Given {
+    list: List,
+    is_named: bool,
+    args: List,
+}
+
+// The struct `d`, or this variant of the enum `d`, with the values that are given.
+fn construct(d: u32, variant: Option<usize>, from: Given, want: u32, pos: u32, w: &mut World)
+    -> Result<Val, Bad>
+{
+    let all = w.trees.c(w.d(d).node);
+    let own = match variant {
+        Some(i) => w.item(all, i),
+        None => 0,
+    };
+    let parts = if own != 0 { w.trees.b(own) } else { all };
+    let count = w.count(parts);
+    let mut f = Fit::new(d, 0, w);
+    let n = replace(&mut w.g.now.node, 0);
+    let known = learn::known_of(n, w);
+    let mut want = if known != 0 { known } else { want };
+    let (mut given, mut base) = (w.count(from.list), 0u32);
+
+    if variant.or(0) > 255 {
+        return wrong(pos, "an enum with values has at most 256 variants", w);
+    }
+
+    // The fields that are left out come from another one.
+    if from.is_named && given > 0 && w.trees.a(w.item(from.list, given - 1)) == 0 {
+        given -= 1;
+
+        let rest = w.trees.b(w.item(from.list, given));
+        let at = w.trees.pos(rest);
+
+        if own != 0 {
+            return wrong(at, "only a struct can have the rest of another one", w);
+        }
+
+        base = place::of(rest, w)?;
+        base = deref_all(base, w);
+        want = lay::base(place_type(base, w), w)?;
+
+        if w.t(want).decl != d {
+            return fail(at, fmt!(
+                "this is a `", text(want, w), "`, and not a `", path(d, w), "`"), w);
+        }
+    }
+
+    if !from.is_named && given != count {
+        return fail(pos, fmt!("there are ", count, " values, and not ", given), w);
+    }
+
+    // Without names, the fields have numbers, which can be used as names.
+    if count > 0 && !from.is_named && (if own != 0 { w.trees.op(own) != 0 } else {
+        w.text(w.trees.a(w.item(parts, 0))) != "0"
+    }) {
+        return wrong(pos, "these values need names, as in `name: value`", w);
+    }
+
+    fit::explicit(&mut f, from.args, 0, pos, w)?;
+
+    let as_ = *w.t(lay::base(want, w)?);
+
+    if want != 0 && as_.decl == d {
+        for k in 0..w.count(as_.args) {
+            if f.args[k] == 0 {
+                f.args[k] = w.item(as_.args, k);
+            }
+        }
+    }
+
+    // Where the value of each field stands in the list, plus 1.
+    let mut at = Vec::repeat(0usize, count);
+    let mut trees = Vec::<Node>::with(given);
+    let mut values = Vec::<Node>::with(given);
+    let mut v = Vec::repeat(NOVAL, given);
+
+    for k in 0..given {
+        let x = w.item(from.list, k);
+        let (name, here) = (if from.is_named { w.trees.a(x) } else { 0 }, w.trees.pos(x));
+        let to = if !from.is_named {
+            Some(k)
+        } else if own != 0 {
+            impls::name_at(parts, name, w)
+        } else {
+            paths::member(d, name, w)
+        };
+        let Some(to) = to else {
+            return fail(here, fmt!("there is no field `", w.text(name), "`"), w);
+        };
+
+        if at[to] != 0 {
+            return fail(here, fmt!("the field `", w.text(name), "` is here twice"), w);
+        }
+
+        at[to] = k + 1;
+        values.push(if from.is_named { w.trees.b(x) } else { x });
+        trees.push(w.trees.b(w.item(parts, to)));
+
+        if own == 0 {
+            place::needs_field(d, to, w.trees.pos(values[k]), w)?;
+        }
+    }
+
+    if base == 0 && let Some(k) = at.find(&0) {
+        let name = w.trees.a(w.item(parts, k));
+
+        return fail(pos, fmt!("`", w.text(name), "` has no value"), w);
+    }
+
+    fit::fit_all(&mut f, &trees, &values, &mut v, w)?;
+
+    let mut sorted = Vec::<Val>::with(count);
+
+    for k in &at {
+        sorted.push(if *k != 0 { v[*k - 1] } else { NOVAL });
+    }
+
+    if base != 0 {
+        fill_up(d, base, &mut sorted, pos, w)?;
+    }
+
+    if let Some(open) = fit::later(&mut f, n, 0, pos, w)? {
+        return Ok(open);
+    }
+
+    let args = fit::all_known(&mut f, pos, w)?;
+    let t = types::named(if own != 0 { Kind::Enum } else { Kind::Struct }, d, args, w);
+    let feats = lay::layout(t, w)?.feats;
+
+    attr::needs(w.g.env.feats, feats as u32, pos, w)?;
+    new_value(t, variant.or(0), &sorted, pos, w)
+}
+
+// Gives the parameters their names, for these locals or for those of the function in work.
+pub fn bind_params(params: List, locals: Option<&[u32]>, w: &mut World) {
+    for i in 0..w.count(params) {
+        let p = w.item(params, i);
+        let l = match locals {
+            Some(all) => all[i],
+            None => i as u32 + 1,
+        };
+
+        bind_name(w.trees.a(p), w.trees.d(p), l, w);
+    }
+}
+
+// Checks what a function with these attributes and parameters asks for, and returns the locals that
+// then have the values `v`.
+pub fn ask_pre(e: Env, attrs: List, params: List, v: &mut [Val], pos: u32, w: &mut World)
+    -> Result<Vec<u32>, Bad>
+{
+    let mut locals = Vec::<u32>::with(v.len());
+
+    for x in v {
+        let l = keep(*x, pos, w);
+        let p = place_of(l, w);
+
+        locals.push(l);
+        *x = taken(p, w)?;
+    }
+
+    let old = claim::inside(e, CHECKS, Why::Pre, pos, w);
+
+    bind_params(params, Some(&locals), w);
+    claim::require_all(attrs, word::PRE, w)?;
+    claim::back(old, w);
+    Ok(locals)
+}
+
+// Calls the function `i`.
+pub fn inst(i: u32, v: &mut [Val], pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let f = &w.c.insts[i as usize];
+    let (d, self_, args, result) = (f.decl, f.self_, f.args, f.result);
+    let (attrs, params) = (w.d(d).attrs, w.trees.c(w.d(d).node));
+    let has_post = attr::find(attrs, word::POST, w) != 0;
+
+    place::needs_unsafe(d, "calling", pos, w)?;
+    w.g.now.called = d;
+
+    if w.g.now.mode != 0 && !w.trees.is(w.d(d).node, tree::ISCONST)
+        && attr::find(attrs, word::PURE, w) == 0
+    {
+        return wrong(pos, "a condition only calls functions that are `const` or `#[pure]`", w);
+    }
+
+    let e = paths::env(d, self_, args, w)?;
+
+    // The caller has to make sure of what the function asks for.
+    let locals = if has_post || attr::find(attrs, word::PRE, w) != 0 {
+        ask_pre(e, attrs, params, v, pos, w)?
+    } else {
+        Vec::new()
+    };
+    let list = operands(v, w);
+    let l = add_call(Stmt { kind: Do::Call, fun: i, list, ..Stmt::default() }, result, pos, w);
+
+    if has_post && l != 0 {
+        let old = claim::inside(e, KNOWS, Why::Post, pos, w);
+        let mut is_known = true;
+
+        for k in 0..w.count(params) {
+            let p = w.item(params, k);
+
+            if lay::layout(v[k].t, w)?.is_copy {
+                bind_name(w.trees.a(p), w.trees.d(p), locals[k], w);
+            } else {
+                is_known = false;
+            }
+        }
+
+        bind_name(word::RESULT, 0, l, w);
+
+        // What needs a value that the call took is not known.
+        if is_known {
+            claim::require_all(attrs, word::POST, w)?;
+        }
+
+        claim::back(old, w);
+    }
+
+    if l != 0 { load_local(l, pos, w) } else { Ok(Val { o: 0, t: result }) }
+}
+
+// Calls `d`, a function of C that takes more than it names.
+fn call_open(d: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let named = w.count(w.trees.c(w.d(d).node));
+    let i = make::inst_of(d, 0, 0, w)?;
+    let params = w.c.insts[i as usize].params;
+    let mut v = Vec::<Val>::with(w.count(args));
+
+    for k in 0..w.count(args) {
+        let n = w.item(args, k);
+        let at = w.trees.pos(n);
+        let want = if k < named { w.item(params, k) } else { 0 };
+        let mut x = expr::value(n, want, w)?;
+
+        if k < named {
+            x = op::coerce(x, want, at, w)?;
+        } else {
+            let t = lay::base(fixed(x.t, w), w)?;
+            let y = *w.t(t);
+
+            x = op::coerce(x, t, at, w)?;
+
+            // C has no smaller ones here.
+            if y.kind == Kind::Int && y.bits < 32 || y.kind == Kind::Bool {
+                x = cast_to(x, I32, at, w);
+            } else if y.kind == Kind::Float && y.bits < 64 {
+                x = cast_to(x, F64, at, w);
+            } else if !matches!(y.kind, Kind::Int | Kind::Float | Kind::Ptr) || lay::is_fat(t, w) {
+                return wrong(at, "`...` only takes numbers and pointers", w);
+            }
+        }
+
+        v.push(hold(x, at, w)?);
+    }
+
+    inst(i, &mut v, pos, w)
+}
+
+// Whether a value of the type `from` can be where a `to` is wanted.
+fn may_fit(from: u32, to: u32, w: &mut World) -> Result<bool, Bad> {
+    let (x, y) = (*w.t(from), *w.t(to));
+
+    if from == to || from == NEVER || lay::base(from, w)? == lay::base(to, w)? {
+        return Ok(true);
+    }
+
+    if x.is_open {
+        return Ok(w.kind(lay::base(to, w)?) == Kind::Int);
+    }
+
+    if x.kind != Kind::Ref || y.kind != Kind::Ref || y.is_mut && !x.is_mut {
+        return Ok(false);
+    }
+
+    let (a, b) = (*w.t(x.of), *w.t(y.of));
+
+    Ok(x.of == y.of || a.kind == Kind::Array && b.kind == Kind::Slice && a.of == b.of
+        || b.kind == Kind::Dyn && !lay::is_fat(from, w)
+        && impls::implements(x.of, b.decl, b.args, false, w)?)
+}
+
+// Leaves only those of the functions `all` whose parameter `i` takes a `t`, or without `i`, whose
+// result is one. If there are none, this leaves all of them with `is_hint`.
+fn narrow(all: &mut Vec<Fit>, i: Option<usize>, t: u32, is_hint: bool, w: &mut World)
+    -> Result<(), Bad>
+{
+    let mut good = Vec::<bool>::with(all.len());
+
+    for f in &*all {
+        let node = w.d(f.d).node;
+        let params = w.trees.c(node);
+        let n = match i {
+            None => w.item(w.trees.d(node), 0),
+            Some(i) if i < w.count(params) => w.trees.b(w.item(params, i)),
+            _ => {
+                good.push(false);
+                continue;
+            },
+        };
+        let to = if n != 0 { fit::type_of(n, f, w)? } else { UNIT };
+
+        good.push(to == 0 || (if i.none() { to == t } else { may_fit(t, to, w)? }));
+    }
+
+    if is_hint && !good.has(&true) {
+        return Ok(());
+    }
+
+    let mut k = all.len();
+
+    while k > 0 {
+        k -= 1;
+
+        if !good[k] {
+            all.remove(k);
+        }
+    }
+
+    Ok(())
+}
+
+// All functions like `d` that a `self_` has: the same one of a trait, in several impls with other
+// arguments.
+fn choices(d: u32, self_: u32, pos: u32, w: &mut World) -> Result<Vec<Fit>, Bad> {
+    let mut all = Vec::<Fit>::new();
+    let mut d = d;
+
+    while d != 0 {
+        all.push(fit::begin(d, self_, 0, pos, w)?);
+        d = impls::next(d, self_, w)?;
+    }
+
+    Ok(all)
+}
+
+// The function of `all` that is left, which is one like `d`.
+fn chosen(all: &[Fit], d: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    if all.len() == 1 {
+        return Ok(all[0].d);
+    }
+
+    let x = *w.d(d);
+    let of = if x.trait_ != 0 { path(x.trait_, w) } else {
+        fmt!(w.text(w.trees.a(w.trees.a(x.impl_))))
+    };
+
+    if all.empty() {
+        return fail(pos, fmt!("no `", w.text(x.name), "` of `", of, "` is for these values"), w);
+    }
+
+    fail(pos, fmt!("nothing tells which `", w.text(x.name), "` of `", of,
+        "` this is, as with a type for the result"), w)
+}
+
+// The function like `d` with the signature `want`, as far as this is known.
+pub fn function_like(d: u32, self_: u32, want: List, pos: u32, w: &mut World)
+    -> Result<u32, Bad>
+{
+    let mut all = choices(d, self_, pos, w)?;
+    let n = w.count(w.trees.c(w.d(d).node));
+
+    if w.count(want) == n + 1 {
+        for i in 0..n + 1 {
+            let t = w.item(want, i);
+
+            if t != 0 {
+                narrow(&mut all, if i < n { Some(i) } else { None }, t, false, w)?;
+            }
+        }
+    }
+
+    chosen(&all, d, pos, w)
+}
+
+// Which of the functions like `d` this call of a `self_` is for: the arguments tell it, or the type
+// `want`, or the bounds of the function in work. `args` gets names for what had to run for this.
+fn choose(d: u32, self_: u32, first: usize, args: &mut List, want: u32, pos: u32, w: &mut World)
+    -> Result<u32, Bad>
+{
+    let mut all = choices(d, self_, pos, w)?;
+    let mut trees = Vec::copy(w.trees.of(*args));
+
+    for k in 0..trees.len() {
+        let a = trees[k];
+
+        if all.len() < 2 {
+            break;
+        }
+
+        if fun::is_function(a, w)? {
+            continue;
+        }
+
+        // A value without a type yet fits where one of its kind does.
+        let at = w.trees.pos(a);
+        let v = expr::value(a, 0, w)?;
+        let l = keep(v, at, w);
+        let t = w.g.m.locals[l as usize].t;
+        let is_open = w.t(t).is_open;
+        let name = w.name(&fmt!("argument ", k));
+
+        bind_name(name, 0, l, w);
+        trees[k] = w.trees.add(Form::Name, 0, at, [name]);
+        narrow(&mut all, Some(k + first), t, false, w)?;
+
+        if is_open && all.len() > 1 {
+            narrow(&mut all, Some(k + first), I32, true, w)?;
+        }
+    }
+
+    *args = w.list(&trees);
+
+    if all.len() > 1 && want != 0 {
+        narrow(&mut all, None, want, true, w)?;
+    }
+
+    if all.len() > 1 {
+        let e = w.g.env;
+        let given = paths::impl_given(d, self_, &e, w)?;
+
+        if given != 0 {
+            return Ok(given);
+        }
+    }
+
+    chosen(&all, d, pos, w)
+}
+
+// Calls the function `d` of a `self_`, with what is in <>, the object in a place or 0, and the
+// trees `args`.
+pub fn named(
+    d: u32,
+    self_: u32,
+    explicit: List,
+    object: u32,
+    args: List,
+    want: u32,
+    pos: u32,
+    w: &mut World,
+) -> Result<Val, Bad> {
+    let (mut d, mut self_, mut args) = (d, self_, args);
+    let n = replace(&mut w.g.now.node, 0);
+    let known = learn::known_of(n, w);
+    let want = if known != 0 { known } else { want };
+    let first = (object != 0) as usize;
+
+    if impls::next(d, self_, w)? != 0 {
+        d = choose(d, self_, first, &mut args, want, pos, w)?;
+    }
+
+    let (x, node) = (*w.d(d), w.d(d).node);
+    let params = w.trees.c(node);
+    let result = w.item(w.trees.d(node), 0);
+    let count = w.count(params);
+
+    if x.is_extern && w.trees.op(node) != 0 && w.count(args) >= count {
+        return call_open(d, args, pos, w);
+    }
+
+    if w.count(args) + first != count {
+        return fail(pos, fmt!("`", w.text(x.name), "` has ", count - first,
+            " parameters, and not ", w.count(args)), w);
+    }
+
+    place::needs_public(d, pos, w)?;
+
+    if x.impl_ != 0 {
+        attr::mention(d, pos, w);
+    }
+
+    let mut f = fit::begin(d, self_, explicit, pos, w)?;
+
+    if result != 0 {
+        fit::infer_want(&mut f, result, want, w)?;
+    }
+
+    let mut trees = Vec::<Node>::with(count);
+    let mut values = Vec::<Node>::with(count);
+    let mut v = Vec::repeat(NOVAL, count);
+
+    for i in first..count {
+        trees.push(w.trees.b(w.item(params, i)));
+        values.push(w.item(args, i - first));
+    }
+
+    fit::fit_all(&mut f, &trees, &values, &mut v[first..], w)?;
+
+    if object == 0 && result != 0 && w.form(result) != Form::Some
+        && let Some(open) = fit::later(&mut f, n, result, pos, w)?
+    {
+        return Ok(open);
+    }
+
+    let list = fit::all_known(&mut f, pos, w)?;
+
+    if self_ == 0 && x.impl_ != 0 {
+        self_ = paths::env(d, 0, list, w)?.self_;
+    }
+
+    // What is known of the names in <> by now is known of the object too.
+    if self_ != 0 && w.c.learn.is_probing {
+        let now = learn::settled(self_, w);
+
+        self_ = if now != 0 { now } else { self_ };
+    }
+
+    // In a trial, only the type of the result matters.
+    for i in 0..w.count(list) {
+        if !learn::is_clear(w.item(list, i), w) {
+            let t = result_type(d, self_, list, result, w)?;
+            let l = temp(t, pos, w);
+
+            return load_local(l, pos, w);
+        }
+    }
+
+    if object != 0 {
+        // The object is borrowed last, so its arguments can read it. Its conditions read the
+        // arguments when it is borrowed already.
+        let e = paths::env(d, self_, list, w)?;
+        let t = paths::resolve(w.trees.b(w.item(params, 0)), &e, w)?;
+        let is_early = attr::find(x.attrs, word::PRE, w) != 0;
+
+        for i in 1..count {
+            v[i] = if is_early { hold(v[i], pos, w)? } else { hold_far(v[i], pos, w)? };
+        }
+
+        let own = if w.kind(t) == Kind::Ref && place_type(object, w) != t {
+            borrow(object, w.t(t).is_mut, pos, w)?
+        } else {
+            load(object, pos, w)?
+        };
+
+        v[0] = op::coerce(own, t, pos, w)?;
+    }
+
+    if x.native != 0 {
+        let t = result_type(d, 0, list, result, w)?;
+
+        return native::call(d, if w.count(list) > 0 { w.item(list, 0) } else { 0 }, t, &v, pos, w);
+    }
+
+    let i = make::inst_of(d, self_, list, w)?;
+
+    inst(i, &mut v, pos, w)
+}
+
+// The type of the tree `result` of `d` with these arguments.
+fn result_type(d: u32, self_: u32, args: List, result: Node, w: &mut World) -> Result<u32, Bad> {
+    if result == 0 {
+        return Ok(UNIT);
+    }
+
+    let e = paths::env(d, self_, args, w)?;
+
+    paths::resolve(result, &e, w)
+}
+
+// Which variant of the enum `t` the path `n` names, if it does.
+pub fn variant_of(n: Node, t: u32, w: &mut World) -> Result<Option<usize>, Bad> {
+    let t = lay::base(t, w)?;
+    let (d, pos) = (w.t(t).decl, w.trees.pos(n));
+    let mut rest = w.trees.a(n);
+
+    if w.kind(t) != Kind::Enum {
+        return Ok(None);
+    }
+
+    let has_path = w.trees.c(n) != 0;
+
+    if has_path {
+        let e = w.g.env;
+        let way = paths::find(n, &e, w)?;
+        let mut of = way.decl;
+
+        rest = way.rest;
+
+        if w.trees.ident(w.trees.c(n)) == word::SELF_TYPE {
+            of = w.t(lay::base(e.self_, w)?).decl;
+        }
+
+        if of != d {
+            return fail(pos, fmt!("this is no variant of `", text(t, w), "`"), w);
+        }
+    }
+
+    let i = paths::member(d, rest, w);
+
+    if i.none() && has_path {
+        return fail(pos, fmt!("`", text(t, w), "` has no variant `", w.text(rest), "`"), w);
+    }
+
+    Ok(i)
+}
+
+// The value of the path `n`, or with `is_call`, what it makes of the trees in `list`, which have
+// names if `is_named`.
+pub fn apply(
+    n: Node,
+    list: List,
+    is_call: bool,
+    is_named: bool,
+    want: u32,
+    pos: u32,
+    w: &mut World,
+) -> Result<Val, Bad> {
+    let is_plain = is_call && !is_named;
+
+    if is_plain && (w.form(n) != Form::Name || find_name(n, w)? != 0) {
+        let p = place::of(n, w)?;
+
+        return fun::call_value(p, list, pos, w);
+    }
+
+    if w.form(n) != Form::Name {
+        return wrong(pos, "this is not a struct", w);
+    }
+
+    let (name, explicit, at, e) = (w.trees.a(n), w.trees.b(n), w.trees.pos(n), w.g.env);
+    let from = Given { list, is_named, args: 0 };
+
+    if w.trees.ident(n) == word::SELF_TYPE && e.self_ != 0 {
+        // Self has the arguments of the type.
+        let t = lay::base(e.self_, w)?;
+
+        if w.kind(t) != Kind::Struct {
+            return wrong(pos, "Self is not a struct here", w);
+        }
+
+        return construct(w.t(t).decl, None, from, t, pos, w);
+    }
+
+    let way = paths::find(n, &e, w)?;
+    let mut d = way.decl;
+
+    // A module only has a meaning before `::`.
+    if d != 0 && way.rest == 0 && w.d(d).form == Form::Mod && w.trees.c(n) == 0 {
+        d = mods::ambient(name, e.home, w)?;
+    }
+
+    if way.rest != 0 {
+        return apply_member(n, way, from, is_call, want, pos, w);
+    }
+
+    let with_args = Given { list, is_named, args: explicit };
+
+    if d == 0 {
+        if is_plain && let Some(v) = macros::make_tree(name, list, pos, w)? {
+            return Ok(v);
+        }
+
+        // A variant needs no path where its enum is wanted.
+        if want != 0 && let Some(i) = variant_of(n, want, w)? {
+            return construct(w.t(lay::base(want, w)?).decl, Some(i), from, want, pos, w);
+        }
+
+        // Those of a `#[bare]` enum need none at all.
+        let of = role::bare(name, e.home, w);
+
+        if of != 0 {
+            return construct(of, paths::member(of, name, w), with_args, 0, pos, w);
+        }
+
+        return fail(at, fmt!("there is no `", w.text(name), "` here"), w);
+    }
+
+    let (x, node) = (*w.d(d), w.d(d).node);
+
+    match x.form {
+        Struct if is_call || w.count(w.trees.c(node)) == 0 => {
+            return construct(d, None, with_args, want, pos, w);
+        },
+        Const | Static if is_plain => {
+            let v = expr::value(n, 0, w)?;
+            let p = inplace(v, pos, w);
+
+            return fun::call_value(p, list, pos, w);
+        },
+        Fn if x.native != 0 && !is_call => {
+            return wrong(at, "a function of the compiler can only be called", w);
+        },
+        Fn if !is_call => return fun::value_of(d, 0, explicit, want, pos, w),
+        Fn if !is_named => {
+            if w.trees.is(node, tree::ISMACRO) {
+                return wrong(at, "a macro is called with `!`", w);
+            }
+
+            return named(d, 0, explicit, 0, list, want, pos, w);
+        },
+        _ => {},
+    }
+
+    fail(at, fmt!("`", path(d, w), "` is not a value"), w)
+}
+
+// The same for a path that leads to a part of a type: a variant, a constant or a function.
+fn apply_member(
+    n: Node,
+    way: paths::Way,
+    from: Given,
+    is_call: bool,
+    want: u32,
+    pos: u32,
+    w: &mut World,
+) -> Result<Val, Bad> {
+    let (d, rest, owner, at, e) = (way.decl, way.rest, way.owner, w.trees.pos(n), w.g.env);
+    let args = if w.form(owner) == Form::Name { w.trees.b(owner) } else { 0 };
+    let mut t = 0u32;
+
+    // The type before it may leave its arguments out.
+    if d != 0 && w.d(d).form == Form::Enum && let Some(i) = paths::member(d, rest, w) {
+        let with_args = Given { list: from.list, is_named: from.is_named, args };
+
+        return construct(d, Some(i), with_args, want, pos, w);
+    }
+
+    if d == 0 || w.count(w.d(d).generics) == 0 || w.form(owner) != Form::Name || w.count(args) > 0 {
+        t = paths::resolve(owner, &e, w)?;
+    }
+
+    let base = lay::base(t, w)?;
+
+    if w.kind(base) == Kind::Enum && let Some(i) = paths::member(w.t(base).decl, rest, w) {
+        return construct(w.t(base).decl, Some(i), from, base, pos, w);
+    }
+
+    let of = if t != 0 { t } else { types::named(Kind::Struct, d, 0, w) };
+    let mut f = impls::member(of, rest, w)?;
+
+    // `T::clone` copies a T that is a reference.
+    if f == 0 && t != 0 {
+        f = impls::copy_method(t, rest, w);
+    }
+
+    if f != 0 && w.d(f).form == Form::Const && !from.is_named {
+        if t == 0 {
+            return fail(at, fmt!("write the arguments in <> of `", path(d, w), "`"), w);
+        }
+
+        f = paths::meant(f, t, &e, at, w)?;
+        place::needs_public(f, pos, w)?;
+
+        let v = expr::own_const(f, t, pos, w)?;
+
+        if !is_call {
+            return Ok(v);
+        }
+
+        let p = inplace(v, pos, w);
+
+        return fun::call_value(p, from.list, pos, w);
+    }
+
+    if f == 0 || from.is_named || w.d(f).form != Form::Fn {
+        return fail(at, fmt!("`", if t != 0 { text(t, w) } else { path(d, w) }, "` has no ",
+            if is_call { "function" } else { "value" }, " `", w.text(rest), "`"), w);
+    }
+
+    if impls::drop_of(of, w) == f {
+        return wrong(pos, "values are dropped at the end of their scope", w);
+    }
+
+    if is_call {
+        named(f, t, w.trees.b(n), 0, from.list, want, pos, w)
+    } else {
+        fun::value_of(f, t, w.trees.b(n), want, pos, w)
+    }
+}
+
+// Calls the next step of the generator in the place `object`.
+pub fn next(object: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let v = borrow(object, true, pos, w)?;
+    let t = lay::base(place_type(object, w), w)?;
+    let fun = w.c.gens[w.t(t).value as usize].next;
+    let list = operands(&[v], w);
+    let result = w.c.insts[fun as usize].result;
+    let v = give(Stmt { kind: Do::Call, fun, list, ..Stmt::default() }, result, pos, w);
+
+    load(index_of(v.o), pos, w)
+}
+
+// Calls the method of the tree `n` on the pointer in the place `p`, a `t`, if it has one of this
+// name.
+fn pointer(p: u32, t: u32, n: Node, w: &mut World) -> Result<Option<Val>, Bad> {
+    let (x, pos, name, args) = (*w.t(t), w.trees.pos(n), w.trees.b(n), w.trees.c(n));
+    let count = w.count(args);
+
+    if name == word::AT && count == 1 {
+        let a = load(p, pos, w)?;
+        let a = hold(a, pos, w)?;
+        let i = op::expr_to(w.item(args, 0), USIZE, w)?;
+
+        return Ok(
+            Some(give(Stmt { kind: Do::Offset, a: a.o, b: i.o, ..Stmt::default() }, t, pos, w)));
+    }
+
+    let is_get = name == word::READ && count == 0;
+
+    if !is_get && (name != word::WRITE || count != 1 || !x.is_mut) {
+        return Ok(None);
+    }
+
+    place::needs_cap(bit(Feat::Mem),
+        if is_get { "reading through a pointer" } else { "writing through a pointer" }, pos, w)?;
+
+    let at = deref(p, w);
+
+    if is_get {
+        let l = temp(x.of, pos, w);
+
+        gen::store_local(l, Val { o: opnd(COPY, at), t: x.of }, pos, w);
+        return Ok(Some(load_local(l, pos, w)?));
+    }
+
+    let new = op::expr_to(w.item(args, 0), x.of, w)?;
+
+    store(at, new, pos, w);
+    Ok(Some(EMPTY))
+}
+
+// The value of the call `n` of a method.
+pub fn method(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let (pos, name, args) = (w.trees.pos(n), w.trees.b(n), w.trees.c(n));
+    let is_alone = w.count(args) == 0;
+    let mut p = place::of(w.trees.a(n), w)?;
+    let mut last = 0u32;
+
+    loop {
+        let mut t = fixed(place_type(p, w), w);
+
+        if w.kind(t) == Kind::Gen && name == word::NEXT && is_alone {
+            return next(p, pos, w);
+        }
+
+        let mut d = impls::method(t, name, w)?;
+
+        // What an integer can do gives any integer, and not only those that the condition allows.
+        if w.kind(t) == Kind::Refine && (d == 0 || w.d(d).is_many && w.d(d).trait_ == 0) {
+            t = lay::base(t, w)?;
+            d = impls::method(t, name, w)?;
+        }
+
+        // An array can do what its slice can.
+        if d == 0 && w.kind(t) == Kind::Array {
+            let slice = types::slice(w.t(t).of, w);
+
+            d = impls::method(slice, name, w)?;
+            t = if d != 0 { slice } else { t };
+        }
+
+        // A reference can be copied when nothing is known of its value.
+        if d == 0 && last != 0 && is_unsized(w.kind(t))
+            && impls::copy_method(place_type(last, w), name, w) != 0
+        {
+            p = last;
+            t = place_type(p, w);
+            d = impls::copy_method(t, name, w);
+        }
+
+        if d != 0 {
+            let params = w.trees.c(w.d(d).node);
+
+            if w.count(params) == 0 || w.trees.a(w.item(params, 0)) != word::SELF {
+                return fail(pos, fmt!("`", w.text(name), "` has no parameter `self`"), w);
+            }
+
+            if impls::drop_of(t, w) == d {
+                return wrong(pos, "values are dropped at the end of their scope", w);
+            }
+
+            return named(d, t, w.trees.d(n), p, args, want, pos, w);
+        }
+
+        let kind = w.kind(t);
+
+        if kind == Kind::Dyn {
+            return obj::call(p, name, args, pos, w);
+        }
+
+        if t == TREE {
+            return macros::ask(p, name, args, pos, w);
+        }
+
+        // What native types can do.
+        if matches!(kind, Kind::Slice | Kind::Array | Kind::Str) && name == word::LEN && is_alone {
+            return Ok(place::length(p, pos, w));
+        }
+
+        if kind == Kind::Str && name == word::BYTES && is_alone {
+            // A text is a slice of bytes, and only its type changes.
+            let v = ref_to(p, false, pos, w)?;
+            let bytes = types::slice(U8, w);
+            let to = types::reference(bytes, false, w);
+
+            return Ok(gen::moved(cast_to(v, to, pos, w)));
+        }
+
+        if kind == Kind::Ptr && !lay::is_fat(t, w) && let Some(v) = pointer(p, t, n, w)? {
+            return Ok(v);
+        }
+
+        if kind == Kind::Ref {
+            last = p;
+            p = deref(p, w);
+            continue;
+        }
+
+        let inner = place::through(p, pos, w)?;
+
+        if inner == 0 {
+            return fail(pos, fmt!("`", text(place_type(p, w), w), "` has no function `",
+                w.text(name), "`"), w);
+        }
+
+        p = inner;
+        last = 0;
+    }
+}

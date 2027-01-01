@@ -1,0 +1,1152 @@
+// Patterns.
+//
+// A pattern is a name, a value, or one way to make its type, with patterns for the parts. All
+// questions about patterns begin with `look`, which tells which of these it is. A pattern for a
+// value also fits a reference to it, and its names are references then.
+
+use alloc::{fmt, Vec};
+use err::Bad;
+use gen::{
+    add_place, again, apart, bind_name, branch, call, claim, copy_of, count_from, count_next, deref,
+    drop_some, enter, expr, flow, give, hold, is_variant, item_at, jump, keep, load, load_local,
+    number, op, operate, place, place_of, place_type, quit, read_tag, ref_to, step, store,
+    store_local, taken, temp, Val,
+};
+use ids::{Kind, Op};
+use item::paths;
+use lex::word;
+use mir::{index_of, Do, End, Go, Stmt};
+use tree::{Form, Node};
+use types::{lay, least, most, text};
+use world::{fail, wrong, World, BOOL, USIZE};
+
+#[bare]
+#[derive(Copy, Equal, Default)]
+enum Shape {
+    // It fits everything: a name, or `_`.
+    #[default]
+    Whole,
+    // It is for what the reference points to.
+    Behind,
+    // A variant of an enum, a struct or a tuple.
+    Made,
+    // Some elements of an array or a slice.
+    Listed,
+    // A number, a range of them, or a constant.
+    Exact,
+    // One of several.
+    Either,
+}
+
+#[derive(Default)]
+struct Look {
+    shape: Shape,
+    variant: Option<usize>,
+    // The type that has the parts, the patterns for these, or 0 for those left out, and their
+    // types.
+    of: u32,
+    inner: Vec<Node>,
+    types: Vec<u32>,
+    // Of a list: how many are before the `..`, the list, and the name of its rest.
+    rest: Option<usize>,
+    pattern: Node,
+    name: Node,
+    // The first and the last number that fits, or none between them if they are not known.
+    low: i128,
+    high: i128,
+}
+
+impl Look {
+    // Whether it is for `n` elements.
+    fn is_for(&self, n: usize) -> bool {
+        if self.rest.none() { self.inner.len() == n } else { self.inner.len() <= n }
+    }
+}
+
+// The pattern in `n`, which can give all of its value a name, too.
+fn unnamed(n: Node, w: &World) -> Node {
+    let mut n = n;
+
+    while w.form(n) == Form::Bind && w.trees.b(n) != 0 {
+        n = w.trees.b(n);
+    }
+
+    n
+}
+
+// Fails, as the pattern `n` is for something else than a `t`.
+fn misfit<T>(n: Node, t: u32, w: &mut World) -> Result<T, Bad> {
+    fail(w.trees.pos(n), fmt!("this pattern does not fit a `", text(t, w), "`"), w)
+}
+
+// The elements of a `t` that the list `n` is for.
+fn look_list(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
+    let x = *w.t(t);
+    let mut l = Look { shape: Shape::Listed, of: t, pattern: n, ..Look::default() };
+
+    if x.kind != Kind::Array && x.kind != Kind::Slice {
+        return misfit(n, t, w);
+    }
+
+    for y in w.trees.of(w.trees.a(n)) {
+        let e = unnamed(*y, w);
+
+        if w.form(e) != Form::Any || w.trees.op(e) == 0 {
+            l.inner.push(*y);
+            l.types.push(x.of);
+            continue;
+        }
+
+        if l.rest.some() {
+            return wrong(w.trees.pos(e), "there is one `..` in a list at most", w);
+        }
+
+        l.rest = Some(l.inner.len());
+        l.name = if w.form(*y) == Form::Bind { *y } else { 0 };
+    }
+
+    if x.kind == Kind::Array && !l.is_for(x.value as usize) {
+        return misfit(n, t, w);
+    }
+
+    Ok(l)
+}
+
+// The number that `n` is, if it is one.
+fn exact(n: Node, w: &World) -> Option<i128> {
+    let is_less = w.form(n) == Form::Un;
+    let n = if is_less { w.trees.a(n) } else { n };
+
+    if w.form(n) == Form::Bool {
+        return Some(w.trees.a(n) as i128);
+    }
+
+    if w.form(n) != Form::Int || w.trees.int(n) >> 64 != 0 {
+        return None;
+    }
+
+    let x = w.trees.int(n) as i128;
+
+    Some(if is_less { -x } else { x })
+}
+
+// The numbers of the type `t` that fit the pattern `n`.
+fn look_number(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
+    let mut l = Look { shape: Shape::Exact, of: t, low: 1, ..Look::default() };
+
+    if w.form(n) != Form::Range {
+        if let Some(x) = exact(n, w) {
+            l.low = x;
+            l.high = x;
+        }
+
+        return Ok(l);
+    }
+
+    let (a, b) = (w.trees.a(n), w.trees.b(n));
+    let low = if a != 0 { exact(a, w) } else { Some(least(t, w)) };
+    let high = if b != 0 { exact(b, w) } else { Some(most(t, w)) };
+    let (Some(low), Some(high)) = (low, high) else {
+        return Ok(l);
+    };
+    let high = high - (b != 0 && w.trees.op(n) == 0) as i128;
+
+    if low > high {
+        return wrong(w.trees.pos(n), "nothing is in this range", w);
+    }
+
+    l.low = low;
+    l.high = high;
+    Ok(l)
+}
+
+// What the pattern `n` is for a `t`, or a failure if it cannot be one.
+fn look(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
+    let n = unnamed(n, w);
+    let form = w.form(n);
+
+    if n == 0 || form == Form::Any {
+        return Ok(Look::default());
+    }
+
+    if form == Form::Alt {
+        return Ok(Look { shape: Shape::Either, ..Look::default() });
+    }
+
+    let t = lay::base(t, w)?;
+
+    if form == Form::Bind {
+        let mut inner = t;
+
+        while w.kind(inner) == Kind::Ref {
+            inner = lay::base(w.t(inner).of, w)?;
+        }
+
+        // A name alone is a variant or a constant if there is one.
+        if w.trees.op(n) != 0
+            || call::variant_of(as_name(n, w), inner, w)?.none() && constant_of(n, w)? == 0
+        {
+            return Ok(Look::default());
+        }
+    }
+
+    if w.kind(t) == Kind::Ref {
+        return Ok(Look { shape: Shape::Behind, ..Look::default() });
+    }
+
+    let y = *lay::layout(t, w)?;
+    let pos = w.trees.pos(n);
+    let path = if form == Form::Bind { as_name(n, w) } else { w.trees.a(n) };
+    let mut l = Look { shape: Shape::Made, of: t, ..Look::default() };
+    let list = match form {
+        Array => return look_list(n, t, w),
+        Tuple => {
+            if y.kind != Kind::Tuple || w.count(y.args) != w.count(path) {
+                return misfit(n, t, w);
+            }
+
+            y.args
+        },
+        Bind | Part | Fields if y.kind == Kind::Enum => {
+            l.variant = call::variant_of(path, t, w)?;
+
+            let Some(i) = l.variant else {
+                return fail(pos, fmt!("`", text(t, w), "` has no such variant"), w);
+            };
+
+            l.of = w.item(y.fields, i);
+            w.t(l.of).args
+        },
+        Part | Fields if y.kind == Kind::Struct => {
+            let own = w.g.env.self_;
+            let d = if w.trees.ident(path) == word::SELF_TYPE && own != 0 {
+                w.t(lay::base(own, w)?).decl
+            } else {
+                item_at(path, Form::Struct, w)?
+            };
+
+            if d != y.decl {
+                return misfit(n, t, w);
+            }
+
+            y.fields
+        },
+        Part if w.count(w.trees.b(n)) > 0 => return misfit(n, t, w),
+        Fields => return misfit(n, t, w),
+        _ => return look_number(n, t, w),
+    };
+
+    l.types = Vec::copy(w.trees.of(list));
+
+    if form == Form::Fields {
+        let all = w.trees.c(w.d(y.decl).node);
+        let names = match l.variant {
+            Some(i) => w.trees.b(w.item(all, i)),
+            None => all,
+        };
+        let fields = w.trees.b(n);
+
+        l.inner = Vec::repeat(0u32, l.types.len());
+
+        for k in 0..w.count(fields) {
+            let f = w.item(fields, k);
+            let (name, at) = (w.trees.a(f), w.trees.pos(f));
+            let Some(i) = item::impls::name_at(names, name, w) else {
+                return fail(at, fmt!("there is no field `", w.text(name), "`"), w);
+            };
+
+            if l.variant.none() {
+                place::needs_field(y.decl, i, at, w)?;
+            }
+
+            l.inner[i] = w.trees.b(f);
+        }
+
+        if w.count(fields) < l.types.len() && w.trees.op(n) == 0 {
+            return wrong(pos, "some fields are missing; end with `..` to leave them out", w);
+        }
+
+        return Ok(l);
+    }
+
+    let from = match form {
+        Tuple => path,
+        Part => w.trees.b(n),
+        _ => 0,
+    };
+
+    if w.count(from) != l.types.len() {
+        return fail(pos, fmt!("there are ", l.types.len(), " values here, and not ",
+            w.count(from)), w);
+    }
+
+    l.inner = Vec::copy(w.trees.of(from));
+
+    for i in 0.. if y.kind == Kind::Struct { l.inner.len() } else { 0 } {
+        place::needs_field(y.decl, i, w.trees.pos(l.inner[i]), w)?;
+    }
+
+    Ok(l)
+}
+
+// The name that the pattern `n` is, as an expression.
+fn as_name(n: Node, w: &mut World) -> Node {
+    let (name, mark, pos) = (w.trees.a(n), w.trees.d(n), w.trees.pos(n));
+
+    w.trees.add(Form::Name, 0, pos, [name, 0, 0, mark])
+}
+
+// The constant that the pattern `n` names, or 0.
+fn constant_of(n: Node, w: &mut World) -> Result<u32, Bad> {
+    let name = as_name(n, w);
+
+    item_at(name, Form::Const, w)
+}
+
+// A local with the index of part `i` of the list in `at`. Those behind the `..` count from its end.
+fn index_in(l: &Look, at: u32, i: usize, w: &mut World) -> u32 {
+    let pos = w.trees.pos(l.pattern);
+    let mut v = number(USIZE, i as u128, w);
+
+    if l.rest.some() && i >= l.rest.or(0) {
+        let (len, back) =
+            (place::length(at, pos, w), number(USIZE, (l.inner.len() - i) as u128, w));
+
+        v = operate(Op::Sub, len, back, USIZE, pos, w);
+    }
+
+    let to = keep(v, pos, w);
+
+    w.g.m.locals[to as usize].list = l.pattern;
+    to
+}
+
+// The part `i` of the value in `at`.
+fn part(l: &Look, at: u32, i: usize, w: &mut World) -> u32 {
+    let t = l.types[i];
+
+    if l.shape == Shape::Listed {
+        let index = index_in(l, at, i, w);
+
+        return step(at, Go::Index, index, t, w);
+    }
+
+    let at = match l.variant {
+        Some(v) => step(at, Go::Variant, v as u32, l.of, w),
+        None => at,
+    };
+
+    step(at, Go::Field, i as u32, t, w)
+}
+
+// Goes to `no` unless `v` holds. Without `no`, it always does.
+fn only(v: Val, no: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
+    if no != 0 {
+        let yes = w.g.m.block();
+        let v = hold(v, pos, w)?;
+
+        branch(v, yes, no, w);
+        w.g.now.cur = yes;
+    }
+
+    Ok(())
+}
+
+// A local with the tag of the enum in `at`. All arms of a `match` ask for that of its value, which
+// is read once.
+fn tag_in(at: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    if w.g.now.tag != 0 && w.g.m.is_same(w.g.now.tag_of, at) {
+        return Ok(w.g.now.tag);
+    }
+
+    let from = again(at, w);
+    let t = lay::base(place_type(at, w), w)?;
+    let v = read_tag(from, t, pos, w)?;
+    let tag = w.g.m.at(index_of(v.o)).local;
+    let now = &mut w.g.now;
+
+    // What is read here is there in all arms.
+    if now.start == now.cur && now.tag == 0 {
+        now.tag = tag;
+        now.tag_of = from;
+    }
+
+    Ok(tag)
+}
+
+// Goes to `no` unless the value in `at` is as `op` says to `n`, if there is one.
+fn compare(at: u32, op: Op, n: Node, no: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
+    if n == 0 {
+        return Ok(());
+    }
+
+    // Texts and what else has a trait for this are only borrowed.
+    let of = lay::base(place_type(at, w), w)?;
+    let p = again(at, w);
+    let v = match op::overloaded(op, p, n, 0, pos, w)? {
+        Some(v) => v,
+        None => {
+            let left = load(p, pos, w)?;
+            let right = op::expr_to(n, of, w)?;
+
+            op::binary(op, left, right, pos, w)?
+        },
+    };
+
+    only(v, no, pos, w)
+}
+
+// Goes to `no` unless the value in `at` fits the pattern `n`.
+pub fn test(n: Node, at: u32, no: u32, w: &mut World) -> Result<(), Bad> {
+    let t = place_type(at, w);
+    let l = look(n, t, w)?;
+    let n = unnamed(n, w);
+    let pos = w.trees.pos(n);
+
+    match l.shape {
+        Whole => {},
+        Behind => {
+            let p = deref(at, w);
+
+            test(n, p, no, w)?;
+        },
+        Listed => {
+            if w.kind(l.of) == Kind::Slice && (l.inner.len() > 0 || l.rest.none()) {
+                let p = again(at, w);
+                let len = place::length(p, pos, w);
+                let count = number(USIZE, l.inner.len() as u128, w);
+                let op = if l.rest.none() { Op::Eq } else { Op::Ge };
+                let is_good = operate(op, len, count, BOOL, pos, w);
+
+                only(is_good, no, pos, w)?;
+            }
+        },
+        Made => {
+            let t = lay::base(t, w)?;
+
+            if no != 0 && let Some(i) = l.variant && w.count(w.t(t).fields) > 1 {
+                let tag = tag_in(at, pos, w)?;
+                let tag = copy_of(tag, w);
+                let is_good = is_variant(tag, t, i, pos, w);
+
+                only(is_good, no, pos, w)?;
+            }
+        },
+        Exact => match w.form(n) {
+            Range => {
+                let (a, b) = (w.trees.a(n), w.trees.b(n));
+                let op = if w.trees.op(n) != 0 { Op::Le } else { Op::Lt };
+
+                compare(at, Op::Ge, a, no, pos, w)?;
+                compare(at, op, b, no, pos, w)?;
+            },
+            Bind => {
+                let name = as_name(n, w);
+
+                compare(at, Op::Eq, name, no, pos, w)?;
+            },
+            Part => compare(at, Op::Eq, w.trees.a(n), no, pos, w)?,
+            _ => compare(at, Op::Eq, n, no, pos, w)?,
+        },
+        Either => {
+            let (all, yes) = (w.trees.a(n), w.g.m.block());
+
+            for i in 0..w.count(all) {
+                let is_last = i + 1 == w.count(all);
+                let next = if is_last { no } else { w.g.m.block() };
+                let p = again(at, w);
+
+                test(w.item(all, i), p, next, w)?;
+                jump(yes, w);
+
+                if !is_last {
+                    w.g.now.cur = next;
+                }
+            }
+
+            w.g.now.cur = yes;
+        },
+    }
+
+    for i in 0..l.inner.len() {
+        if look(l.inner[i], l.types[i], w)?.shape != Shape::Whole {
+            let p = again(at, w);
+            let p = part(&l, p, i, w);
+
+            test(l.inner[i], p, no, w)?;
+        }
+    }
+
+    Ok(())
+}
+
+// Whether `n` has names, or with `is_moving`, one that takes a value which cannot be copied out of
+// a `t`.
+fn has_names(n: Node, t: u32, is_moving: bool, w: &mut World) -> Result<bool, Bad> {
+    let is_name = w.form(n) == Form::Bind;
+
+    if is_name && w.trees.b(n) != 0 {
+        return Ok(!is_moving || !lay::layout(t, w)?.is_copy);
+    }
+
+    let l = look(n, t, w)?;
+
+    match l.shape {
+        Whole => return Ok(is_name && (!is_moving || !lay::layout(t, w)?.is_copy)),
+        Behind => {
+            let of = w.t(lay::base(t, w)?).of;
+
+            return if is_moving { Ok(false) } else { has_names(n, of, false, w) };
+        },
+        Either => {
+            let all = w.trees.a(n);
+
+            for i in 0..w.count(all) {
+                if has_names(w.item(all, i), t, is_moving, w)? {
+                    return Ok(true);
+                }
+            }
+        },
+        _ => {},
+    }
+
+    if l.name != 0 && !is_moving {
+        return Ok(true);
+    }
+
+    for i in 0..l.inner.len() {
+        if has_names(l.inner[i], l.types[i], is_moving, w)? {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+// Whether the pattern `n` moves something out of a `t`.
+pub fn is_moving(n: Node, t: u32, w: &mut World) -> Result<bool, Bad> {
+    if lay::layout(t, w)?.is_copy { Ok(false) } else { has_names(n, t, true, w) }
+}
+
+// How the names of a pattern get their values.
+#[bare]
+#[derive(Copy, Equal)]
+enum Mode {
+    Take,
+    // As references, behind one.
+    Lend,
+    // The same with `mut`.
+    LendMut,
+    // They stand for the place itself, which nothing takes yet.
+    Alias,
+}
+
+// Gives the name in `n` to the local `l`.
+fn name_one(n: Node, l: u32, w: &mut World) {
+    let (name, mark) = (w.trees.a(n), w.trees.d(n));
+    let is_mut = w.trees.op(n) != 0;
+    let x = &mut w.g.m.locals[l as usize];
+
+    x.name = name;
+    x.is_mut = is_mut;
+    bind_name(name, mark, l, w);
+}
+
+// Lets the name in `n` stand for the value in `at`, or for a reference to it as `mode` says.
+fn bind_one(n: Node, at: u32, mode: Mode, w: &mut World) -> Result<(), Bad> {
+    let (t, pos) = (place_type(at, w), w.trees.pos(n));
+    let is_copied = mode == Mode::Alias && lay::layout(t, w)?.is_copy;
+    let mode = if is_copied { Mode::Take } else { mode };
+    let is_mut = mode == Mode::LendMut;
+
+    if is_mut {
+        claim::guard(at, true, pos, w)?;
+    }
+
+    let v = if mode == Mode::Take { taken(at, w)? } else { ref_to(at, is_mut, pos, w)? };
+    let to = temp(v.t, pos, w);
+
+    store_local(to, v, pos, w);
+    name_one(n, to, w);
+    w.g.m.locals[to as usize].is_alias = mode == Mode::Alias;
+    Ok(())
+}
+
+// An array of the `n` elements of the one in `at` from `first` on.
+fn rest_of(at: u32, first: u64, n: u64, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let of = w.t(lay::base(place_type(at, w), w)?).of;
+    let t = types::array(of, n, w);
+
+    if lay::layout(t, w)?.size == 0 {
+        return call::new_value(t, 0, &[], pos, w);
+    }
+
+    let all = index_of(give(Stmt { kind: Do::Fill, op: 1, ..Stmt::default() }, t, pos, w).o);
+    let c = count_from(0, n, pos, w);
+    let (i, more) = (copy_of(c.at, w), number(USIZE, first as u128, w));
+    let from = operate(Op::Add, i, more, USIZE, pos, w);
+    let from = keep(from, pos, w);
+    let from = step(at, Go::Index, from, of, w);
+    let to = step(all, Go::Index, c.at, of, w);
+    let v = taken(from, w)?;
+
+    store(to, v, pos, w);
+    count_next(c, pos, w);
+    load(all, pos, w)
+}
+
+// Lets the name of the rest of the list `l` in `at` stand for a slice, or for an array if this is
+// taken.
+fn bind_rest(l: &Look, at: u32, mode: Mode, w: &mut World) -> Result<(), Bad> {
+    let pos = w.trees.pos(l.name);
+    let (x, first) = (*w.t(l.of), l.rest.or(0));
+    let is_mut = mode == Mode::LendMut;
+
+    if mode == Mode::Take {
+        let n = x.value - l.inner.len() as u64;
+        let t = types::array(x.of, n, w);
+        let to = temp(t, pos, w);
+        let v = rest_of(at, first as u64, n, pos, w)?;
+
+        store_local(to, v, pos, w);
+        name_one(l.name, to, w);
+        return Ok(());
+    }
+
+    if is_mut {
+        claim::guard(at, true, pos, w)?;
+    }
+
+    let v = number(USIZE, first as u128, w);
+    let first = keep(v, pos, w);
+    let (len, own) = (place::length(at, pos, w), number(USIZE, l.inner.len() as u128, w));
+    let len = operate(Op::Sub, len, own, USIZE, pos, w);
+
+    w.g.m.locals[first as usize].list = l.pattern;
+
+    let p = step(at, Go::Index, first, x.of, w);
+    let from = ref_to(p, is_mut, pos, w)?;
+    let len = hold(len, pos, w)?;
+    let t = types::slice(x.of, w);
+    let t = types::reference(t, is_mut, w);
+    let v = call::new_value(t, 0, &[from, len], pos, w)?;
+    let to = keep(v, pos, w);
+
+    name_one(l.name, to, w);
+    Ok(())
+}
+
+// Sets the names of the pattern `n` that fits, one of several, which all have the same ones.
+fn bind_some(n: Node, at: u32, is_moved: bool, mode: Mode, w: &mut World) -> Result<(), Bad> {
+    let (all, end, first) = (w.trees.a(n), w.g.m.block(), w.g.vars.len());
+    let pos = w.trees.pos(n);
+    let mut last = first;
+
+    for i in 0..w.count(all) {
+        let y = w.item(all, i);
+        let is_last = i + 1 == w.count(all);
+        let next = if is_last { end } else { w.g.m.block() };
+
+        if !is_last {
+            let p = again(at, w);
+
+            test(y, p, next, w)?;
+        }
+
+        let p = again(at, w);
+
+        bind_to(y, p, is_moved, mode, w)?;
+
+        if i == 0 {
+            last = w.g.vars.len();
+        } else if w.g.vars.len() - last != last - first {
+            return wrong(w.trees.pos(y), "all patterns with `|` need the same names", w);
+        }
+
+        for k in if i == 0 { w.g.vars.len() } else { last }..w.g.vars.len() {
+            let new = w.g.vars[k];
+            let old = w.g.vars[first..last].pos(|x| x.name == new.name && x.mark == new.mark);
+            let to = match old {
+                Some(j) => w.g.vars[first + j].local,
+                None => 0,
+            };
+
+            if to == 0 || w.g.m.locals[to as usize].t != w.g.m.locals[new.local as usize].t {
+                return fail(w.trees.pos(y), fmt!("`", w.text(new.name),
+                    "` is not the same in all patterns with `|`"), w);
+            }
+
+            let v = load_local(new.local, pos, w)?;
+
+            store_local(to, v, pos, w);
+        }
+
+        w.g.vars.trunc(last);
+        jump(end, w);
+        w.g.now.cur = next;
+    }
+
+    Ok(())
+}
+
+// Sets the names in `n` as `mode` says.
+fn bind_to(n: Node, at: u32, is_moved: bool, mode: Mode, w: &mut World) -> Result<(), Bad> {
+    let (t, inner, pos) = (place_type(at, w), unnamed(n, w), w.trees.pos(n));
+    let x = *lay::layout(t, w)?;
+    let is_drop = is_moved && x.is_drop;
+
+    if inner != n {
+        let is_both = has_names(inner, t, false, w)?;
+
+        if is_both && mode == Mode::Take && !x.is_copy {
+            return fail(pos, fmt!("the value moves to `", w.text(w.trees.a(n)),
+                "`, so its parts can have no names; borrow it"), w);
+        }
+
+        let p = again(at, w);
+
+        bind_one(n, p, mode, w)?;
+        return if is_both { bind_to(w.trees.b(n), at, is_moved, mode, w) } else { Ok(()) };
+    }
+
+    let l = look(n, t, w)?;
+
+    match l.shape {
+        Whole => {
+            if w.form(n) == Form::Bind {
+                bind_one(n, at, mode, w)?;
+            } else if is_drop {
+                add_place(Do::Drop, at, pos, w);
+            }
+        },
+        Behind => {
+            let is_mut = w.t(lay::base(t, w)?).is_mut
+                && (mode == Mode::Take || mode == Mode::LendMut);
+            let p = deref(at, w);
+
+            bind_to(n, p, false, if is_mut { Mode::LendMut } else { Mode::Lend }, w)?;
+        },
+        Made => {
+            let own = lay::base(t, w)?;
+
+            if is_moved && lay::layout(own, w)?.is_own {
+                return fail(pos, fmt!("a `", text(t, w),
+                    "` cannot be taken apart, as it has a function `drop`"), w);
+            }
+
+            for i in 0..l.inner.len() {
+                let p = again(at, w);
+                let p = part(&l, p, i, w);
+
+                bind_to(l.inner[i], p, is_moved, mode, w)?;
+            }
+        },
+        Listed => {
+            let is_drop = is_drop && !is_moving(n, t, w)?;
+            let is_moved = is_moved && !is_drop;
+
+            for i in 0..l.inner.len() {
+                if is_moved || has_names(l.inner[i], l.types[i], false, w)? {
+                    let p = again(at, w);
+                    let p = part(&l, p, i, w);
+
+                    bind_to(l.inner[i], p, is_moved, mode, w)?;
+                }
+            }
+
+            if l.name != 0 {
+                let p = again(at, w);
+
+                bind_rest(&l, p, mode, w)?;
+            } else if is_moved && x.is_drop && let Some(rest) = l.rest {
+                // What `..` leaves out.
+                let (p, behind) = (again(at, w), l.inner.len() - rest);
+                let count = w.t(l.of).value;
+
+                drop_some(p, rest as u64, count - behind as u64, pos, w);
+            }
+
+            if is_drop {
+                add_place(Do::Drop, at, pos, w);
+            }
+        },
+        Either if has_names(n, t, false, w)? => bind_some(n, at, is_moved, mode, w)?,
+        _ => {
+            if is_drop {
+                add_place(Do::Drop, at, pos, w);
+            }
+        },
+    }
+
+    Ok(())
+}
+
+// Gives the names in `n` the values that are in `at`, which with `is_moved` is taken apart.
+pub fn bind_all(n: Node, at: u32, is_moved: bool, w: &mut World) -> Result<(), Bad> {
+    bind_to(n, at, is_moved, Mode::Take, w)
+}
+
+// The same, and finds out whether it is taken apart.
+pub fn take_apart(n: Node, at: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let is_moved = is_moving(n, place_type(at, w), w)?;
+    let at = if is_moved { apart(at, pos, w)? } else { at };
+
+    bind_all(n, at, is_moved, w)
+}
+
+// Rows of patterns, for values of several types at once.
+struct Rows {
+    cells: Vec<Node>,
+    n: usize,
+    width: usize,
+}
+
+impl Rows {
+    fn new(width: usize) -> Self {
+        Self { cells: Vec::new(), n: 0, width }
+    }
+
+    fn row(&self, i: usize) -> &[Node] {
+        &self.cells[i * self.width..(i + 1) * self.width]
+    }
+
+    // Adds a row with the patterns `inner` in place of the first one of `row`.
+    fn add(&mut self, inner: &[Node], row: &[Node]) {
+        self.cells.extend(inner);
+        self.cells.extend(&row[1..]);
+        self.n += 1;
+    }
+
+    // Adds `row` with `n` as its first pattern, or one row for each of several.
+    fn spread(&mut self, n: Node, row: &[Node], w: &World) {
+        let n = unnamed(n, w);
+
+        if w.form(n) != Form::Alt {
+            self.add(&[n], row);
+            return;
+        }
+
+        for x in w.trees.of(w.trees.a(n)) {
+            self.spread(*x, row, w);
+        }
+    }
+}
+
+// One way to make a value: this variant or only a struct, a list, or a number, or what fits none of
+// these, for which only names do.
+#[derive(Copy)]
+enum Case {
+    Made(Option<usize>),
+    List,
+    Number(i128),
+    Other,
+}
+
+// Whether the rows of `r` that fit one way to make a value cover everything. `looks` tells what
+// their first patterns are, and `parts` has the types of what such a value has.
+fn covers_part(
+    r: &Rows,
+    looks: &[Look],
+    of: &[u32],
+    case: Case,
+    parts: &[u32],
+    w: &mut World,
+) -> Result<bool, Bad> {
+    let n = parts.len();
+    let mut next = Rows::new(n + r.width - 1);
+    let mut inner = Vec::copy(parts);
+    let none = Vec::repeat(0u32, n);
+
+    inner.extend(&of[1..]);
+
+    for k in 0..r.n {
+        let (row, l) = (r.row(k), &looks[k]);
+
+        if l.shape == Shape::Whole {
+            next.add(&none, row);
+            continue;
+        }
+
+        match case {
+            Made(i) if l.shape == Shape::Made && l.variant == i => next.add(&l.inner, row),
+            List if l.shape == Shape::Listed && l.is_for(n) => {
+                // What `..` stands for is there, and fits all.
+                let before = l.rest.or(n);
+                let mut all = Vec::copy(&l.inner[..before]);
+
+                all.extend(&none[l.inner.len()..]);
+                all.extend(&l.inner[before..]);
+                next.add(&all, row);
+            },
+            Number(x) if l.shape == Shape::Exact && l.low <= x && x <= l.high => next.add(&[], row),
+            _ => {},
+        }
+    }
+
+    covers(&next, &inner, w)
+}
+
+// Whether the rows of `r`, whose first patterns are lists of a `t`, cover all lengths that it can
+// have.
+fn covers_lists(r: &Rows, looks: &[Look], of: &[u32], t: u32, w: &mut World) -> Result<bool, Bad> {
+    let x = *w.t(t);
+    let is_array = x.kind == Kind::Array;
+    let (mut before, mut behind, mut most, mut from) = (0usize, 0usize, 0usize, 0usize);
+
+    for l in looks {
+        if l.shape != Shape::Listed {
+            continue;
+        }
+
+        if let Some(rest) = l.rest {
+            before = before.max(rest);
+            behind = behind.max(l.inner.len() - rest);
+        } else {
+            most = most.max(l.inner.len() + !is_array as usize);
+        }
+    }
+
+    // Longer ones have nothing more that a pattern looks at.
+    most = most.max(before + behind);
+
+    if is_array {
+        most = most.min(x.value as usize);
+        from = most;
+    }
+
+    let parts = Vec::repeat(x.of, most);
+
+    for n in from..=most {
+        if !covers_part(r, looks, of, Case::List, &parts[..n], w)? {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
+}
+
+// Whether the rows of `r` cover all numbers of the type `t`.
+fn covers_numbers(r: &Rows, looks: &[Look], of: &[u32], t: u32, w: &mut World)
+    -> Result<bool, Bad>
+{
+    let x = *w.t(t);
+    let high = if x.kind == Kind::Bool { 1 } else { most(t, w) };
+    let mut at = least(t, w);
+
+    // Only rows for all numbers are sure to fit.
+    if covers_part(r, looks, of, Case::Other, &[], w)? {
+        return Ok(true);
+    }
+
+    if x.kind != Kind::Bool && (x.kind != Kind::Int || x.bits > 64) {
+        return Ok(false);
+    }
+
+    while at <= high {
+        if !covers_part(r, looks, of, Case::Number(at), &[], w)? {
+            return Ok(false);
+        }
+
+        // Something changes only where a pattern begins, or behind its end.
+        let mut next = high + 1;
+
+        for l in looks {
+            if l.shape != Shape::Exact || l.low > l.high {
+                continue;
+            }
+
+            if l.low > at {
+                next = next.min(l.low);
+            } else if l.high >= at {
+                next = next.min(l.high + 1);
+            }
+        }
+
+        at = next;
+    }
+
+    Ok(true)
+}
+
+// Whether each value fits one of the rows.
+fn covers(r: &Rows, of: &[u32], w: &mut World) -> Result<bool, Bad> {
+    if r.width == 0 {
+        return Ok(r.n > 0);
+    }
+
+    // Several patterns in one are several rows.
+    let mut flat = Rows::new(r.width);
+    let mut t = lay::base(of[0], w)?;
+
+    // A pattern for a value also fits a reference to it.
+    while w.kind(t) == Kind::Ref {
+        t = lay::base(w.t(t).of, w)?;
+    }
+
+    for k in 0..r.n {
+        flat.spread(r.row(k)[0], r.row(k), w);
+    }
+
+    let mut looks = Vec::<Look>::with(flat.n);
+    let mut shape = Shape::Whole;
+
+    for k in 0..flat.n {
+        let l = look(flat.row(k)[0], t, w)?;
+
+        // A constant tells nothing about the parts.
+        if l.shape != Shape::Whole && shape != Shape::Made {
+            shape = l.shape;
+        }
+
+        looks.push(l);
+    }
+
+    let kind = w.kind(t);
+
+    match shape {
+        Made if kind == Kind::Enum => {
+            let variants = lay::layout(t, w)?.fields;
+
+            for i in 0..w.count(variants) {
+                let parts = Vec::copy(w.trees.of(w.t(w.item(variants, i)).args));
+
+                if !covers_part(&flat, &looks, of, Case::Made(Some(i)), &parts, w)? {
+                    return Ok(false);
+                }
+            }
+
+            Ok(true)
+        },
+        Made => {
+            let x = *lay::layout(t, w)?;
+            let list = if kind == Kind::Tuple { x.args } else { x.fields };
+            let parts = Vec::copy(w.trees.of(list));
+
+            covers_part(&flat, &looks, of, Case::Made(None), &parts, w)
+        },
+        Listed => covers_lists(&flat, &looks, of, t, w),
+        Exact => covers_numbers(&flat, &looks, of, t, w),
+        _ => covers_part(&flat, &looks, of, Case::Other, &[], w),
+    }
+}
+
+// Whether the pattern `n` fits all values of the type `t`.
+pub fn is_certain(n: Node, t: u32, w: &mut World) -> Result<bool, Bad> {
+    let mut r = Rows::new(1);
+
+    r.add(&[n], &[n]);
+    covers(&r, &[t], w)
+}
+
+// Goes to `no` unless the condition of the arm `arm` holds. If it moves the value in `at`, its
+// names stand for the parts of this until then.
+fn whether(arm: Node, at: u32, is_moved: bool, no: u32, w: &mut World) -> Result<(), Bad> {
+    let (yes, p) = (w.g.m.block(), again(at, w));
+
+    bind_to(w.trees.a(arm), p, false, if is_moved { Mode::Alias } else { Mode::Take }, w)?;
+    w.g.watched.push(at);
+    op::cond(w.trees.b(arm), yes, no, w)?;
+    w.g.watched.pop();
+    w.g.now.cur = yes;
+    Ok(())
+}
+
+// Moves the value in `at`, a `t`, to the arm `arm`, which takes it apart.
+fn take_arm(arm: Node, at: u32, t: u32, w: &mut World) -> Result<(), Bad> {
+    let (pos, n) = (w.trees.pos(arm), w.g.vars.len());
+    let whole = w.g.m.local(t, 0, pos);
+    let p = again(at, w);
+    let v = load(p, pos, w)?;
+
+    store_local(whole, v, pos, w);
+    w.g.m.locals[whole as usize].is_apart = true;
+
+    let p = place_of(whole, w);
+
+    bind_all(w.trees.a(arm), p, true, w)?;
+
+    // Whether a name is used counts for both of its locals.
+    let count = w.g.vars.len() - n;
+
+    for i in n.. if w.trees.b(arm) != 0 { w.g.vars.len() } else { n } {
+        let (new, old) = (w.g.vars[i].local as usize, w.g.vars[i - count].local as usize);
+
+        w.g.m.locals[new].is_read |= w.g.m.locals[old].is_read;
+        w.g.m.locals[old].is_read = true;
+    }
+
+    Ok(())
+}
+
+// The value of the `match` in `n`.
+pub fn match_(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let (arms, pos, end) = (w.trees.b(n), w.trees.pos(n), w.g.m.block());
+    let mut rows = Rows::new(1);
+    let mut met = flow::Met { l: 0, t: want };
+    let (mut tag, mut tag_of) = (0u32, 0u32);
+
+    enter(w);
+
+    let at = place::of(w.trees.a(n), w)?;
+    let of = place_type(at, w);
+    let first = w.g.now.cur;
+
+    for i in 0..w.count(arms) {
+        let arm = w.item(arms, i);
+        let (pattern, cond, value) = (w.trees.a(arm), w.trees.b(arm), w.trees.c(arm));
+
+        // What comes to the last one fits, as all together cover all.
+        let is_last = i + 1 == w.count(arms) && cond == 0;
+        let next = if is_last { 0 } else { w.g.m.block() };
+
+        enter(w);
+        w.g.now.tag = tag;
+        w.g.now.tag_of = tag_of;
+        w.g.now.start = if i == 0 { first } else { 0 };
+
+        let p = again(at, w);
+
+        test(pattern, p, next, w)?;
+        tag = w.g.now.tag;
+        tag_of = w.g.now.tag_of;
+        w.g.now.tag = 0;
+        w.g.now.start = 0;
+
+        let is_moved = is_moving(pattern, of, w)?;
+
+        if cond != 0 {
+            whether(arm, at, is_moved, next, w)?;
+        } else {
+            if !is_moved {
+                let p = again(at, w);
+
+                bind_all(pattern, p, false, w)?;
+            }
+
+            rows.add(&[pattern], &[pattern]);
+        }
+
+        if is_moved {
+            take_arm(arm, at, of, w)?;
+        }
+
+        let v = expr::value(value, met.t, w)?;
+
+        met.add(v, pos, w.trees.pos(value), w)?;
+        quit(w.trees.pos(arm), w)?;
+        jump(end, w);
+        w.g.now.cur = if next != 0 { next } else { end };
+    }
+
+    if !covers(&rows, &[of], w)? {
+        return fail(pos, fmt!("this does not cover all values of `", text(of, w), "`"), w);
+    }
+
+    if w.g.now.cur != end {
+        gen::last(w).end = End::Stop;
+    }
+
+    w.g.now.cur = end;
+    quit(pos, w)?;
+    met.value(pos, w)
+}

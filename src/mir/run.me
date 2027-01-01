@@ -1,0 +1,987 @@
+// Runs MIR in the compiler, for constants and macros.
+//
+// Values lie in memory as they do in the program, so a reference is an address. This is safe, as
+// only safe code runs here: all its checks are in the MIR, and nothing may go through a pointer.
+// There are no inputs but the arguments, so the result always is the same.
+
+use alloc::{fmt, Arena, Map, Str, Vec};
+use err::Bad;
+use gen::make;
+use ids::{Kind, Op};
+use item::native::Native;
+use mir::{
+    calc, code::{self, Act, Code, Program, HEAD, MOST}, index_of, kind_of, lanes, quote, Ask, Blob,
+    Constant, Do, Go, Is, Mir, Opnd, Stage, Stmt, NEVER, CONST, TABLEHEAD,
+};
+use tree::Form;
+use types::{lay, path, wrap};
+use world::{fail, wrong, World, U64};
+
+// What one run may take.
+const STEPS: u32 = 50000000;
+
+pub struct Running {
+    // The frames: room that nobody has touched yet takes no memory.
+    stack: Vec<u64>,
+    used: u64,
+    steps: u32,
+    // Where errors are.
+    pub pos: u32,
+    // The expansion in work.
+    pub mark: u32,
+    // Copies of texts whose addresses stay.
+    texts: Map<u32, u64>,
+    kept: Arena,
+    // The addresses of a program with fewer bits than this computer.
+    fars: Vec<u64>,
+    far_at: Map<u64, u32>,
+}
+
+impl Running {
+    pub fn new() -> Self {
+        Self {
+            stack: Vec::new(),
+            used: 0,
+            steps: 0,
+            pos: 0,
+            mark: 0,
+            texts: Map::new(),
+            kept: Arena::new(),
+            fars: Vec::new(),
+            far_at: Map::new(),
+        }
+    }
+}
+
+// Memory. What these get are addresses of values that the compiler itself has made, as all checks
+// of the program are codes.
+
+#[inline(always)]
+fn read<T: Copy>(at: u64) -> T {
+    #[unsafe(mem)] (at as usize as *const T).read()
+}
+
+#[inline(always)]
+fn write<T: Copy>(at: u64, x: T) {
+    #[unsafe(mem)] (at as usize as *mut T).write(x);
+}
+
+// The bytes at `at`, as long as nothing frees them.
+#[inline(always)]
+pub fn bytes_at(at: u64, n: u64) -> &mut [u8] {
+    #[unsafe(mem)] __slice_mut(at as usize as *mut u8, n as usize)
+}
+
+// Copies bytes that may overlap.
+#[inline(always)]
+fn copy(to: u64, from: u64, n: u64) {
+    if n != 0 {
+        #[unsafe(mem)] __copy(from as usize as *const u8, to as usize as *mut u8, n as usize);
+    }
+}
+
+#[inline(always)]
+fn clear(to: u64, n: u64) {
+    if n != 0 {
+        bytes_at(to, n).fill(0);
+    }
+}
+
+// The bytes of `words`.
+pub fn bytes_mut(words: &mut [u64]) -> &mut [u8] {
+    let n = words.len() as u64 * 8;
+
+    bytes_at(words as *mut u64 as usize as u64, n)
+}
+
+// The number in the `size` bytes at `at`, without a sign.
+pub fn bits_at(at: u64, size: u64) -> u128 {
+    let mut v = 0u128;
+
+    copy(&mut v as *mut u128 as usize as u64, at, size);
+    v
+}
+
+pub fn put_bits(at: u64, size: u64, v: u128) {
+    let mut v = v;
+
+    copy(at, &mut v as *mut u128 as usize as u64, size);
+}
+
+// The number that is in `b`.
+pub fn bits_of(b: &Blob) -> u128 {
+    bits_at(&b.bytes[..] as *const u64 as usize as u64, b.size)
+}
+
+// The number of the type `t` at `at`.
+pub fn number_at(t: u32, at: u64, w: &World) -> u128 {
+    let v = bits_at(at, w.t(t).size);
+
+    if w.kind(t) == Kind::Int { wrap(t, v, w) } else { v }
+}
+
+// Addresses.
+
+// A word of the program, which is an address of this computer.
+pub fn word_at(at: u64, w: &World) -> u64 {
+    if w.target.word == 8 {
+        return read(at);
+    }
+
+    let n = bits_at(at, w.target.word as u64) as u64;
+    let most = lay::most_size(w);
+
+    if n > most { w.run.fars[(n - most - 1) as usize] } else { n }
+}
+
+pub fn put_word(at: u64, n: u64, w: &mut World) -> Result<(), Bad> {
+    if w.target.word == 8 {
+        write(at, n);
+        return Ok(());
+    }
+
+    let (most, mut n, size) = (lay::most_size(w), n, w.target.word);
+
+    if n > most {
+        let old = world::got(&w.run.far_at, n);
+        let i = if old != 0 { old } else {
+            w.run.fars.push(n);
+            w.run.far_at.put(n, w.run.fars.len() as u32);
+            w.run.fars.len() as u32
+        };
+
+        n = most + i as u64;
+    }
+
+    if n >> 8 * size != 0 {
+        return wrong(w.run.pos, "this takes too much memory while the program is compiled", w);
+    }
+
+    put_bits(at, size as u64, n as u128);
+    Ok(())
+}
+
+// The address of a text that stays where it is, and how long it is.
+fn text_of(name: u32, w: &mut World) -> (u64, u64) {
+    let n = w.text(name).len() as u64;
+
+    if let Some(at) = w.run.texts.get(&name) {
+        return (*at, n);
+    }
+
+    let at = w.run.kept.text(w.text(name)).bytes() as *const u8 as usize as u64;
+
+    w.run.texts.put(name, at);
+    (at, n)
+}
+
+// Writes the text `name` to `at`, as a `&str`.
+pub fn put_text(at: u64, name: u32, w: &mut World) -> Result<(), Bad> {
+    let (from, n) = text_of(name, w);
+
+    put_word(at, from, w)?;
+    put_word(at + w.target.word as u64, n, w)
+}
+
+// The text that the `&str` at `at` leads to.
+pub fn text_at(at: u64, w: &World) -> Str {
+    let (from, n) = (word_at(at, w), word_at(at + w.target.word as u64, w));
+    let all = bytes_at(from, n);
+
+    Str::from(#[unsafe(mem)] __text(all))
+}
+
+// The text that the blob `b`, a `&str`, leads to.
+pub fn text_in(b: u32, w: &World) -> Str {
+    text_at(&w.c.blobs[b as usize].bytes[..] as *const u64 as usize as u64, w)
+}
+
+// Statements that have no codes.
+
+// A frame with what runs in it.
+#[derive(Copy)]
+struct Frame {
+    at: u64,
+    p: &Program,
+    m: &Mir,
+}
+
+impl Frame {
+    fn local(&self, l: u32) -> u64 {
+        self.at + self.p.slots[l as usize] as u64
+    }
+
+    // The address of `place`.
+    fn place(&self, place: u32, w: &mut World) -> Result<u64, Bad> {
+        let p = self.m.at(place);
+        let (mut t, mut at) = (self.m.locals[p.local as usize].t, self.local(p.local));
+
+        for x in self.m.path(place) {
+            let y = *lay::layout(lay::base(t, w)?, w)?;
+
+            match x.go {
+                Deref => {
+                    at = word_at(at, w);
+                    t = y.of;
+                },
+                Index => {
+                    at += word_at(self.local(x.a), w) * lay::layout(y.of, w)?.size;
+                    t = y.of;
+                },
+                _ => {
+                    at += w.item(y.places, x.a as usize) as u64;
+                    t = w.item(y.fields, x.a as usize);
+                },
+            }
+        }
+
+        Ok(at)
+    }
+
+    // Writes `o` to `to`.
+    fn load(&self, o: Opnd, to: u64, w: &mut World) -> Result<(), Bad> {
+        if kind_of(o) == CONST {
+            return put_constant(&self.m.constants[index_of(o) as usize], to, w);
+        }
+
+        let (from, size) = (self.place(index_of(o), w)?, lay::layout(self.m.type_of(o), w)?.size);
+
+        copy(to, from, size);
+        Ok(())
+    }
+
+    // The type below all conditions of `o`.
+    fn type_of(&self, o: Opnd, w: &mut World) -> Result<u32, Bad> {
+        lay::base(self.m.type_of(o), w)
+    }
+
+    // The value of `o`, which has at most 16 bytes.
+    fn number(&self, o: Opnd, w: &mut World) -> Result<u128, Bad> {
+        if o == 0 {
+            return Ok(0);
+        }
+
+        let (mut v, t) = (0u128, self.type_of(o, w)?);
+
+        self.load(o, &mut v as *mut u128 as usize as u64, w)?;
+        Ok(if w.kind(t) == Kind::Int { wrap(t, v, w) } else { v })
+    }
+
+    // The word number `i` in `o`.
+    fn word(&self, o: Opnd, i: u32, w: &mut World) -> Result<u64, Bad> {
+        let mut v = 0u128;
+        let at = &mut v as *mut u128 as usize as u64;
+
+        self.load(o, at, w)?;
+        Ok(word_at(at + (i * w.target.word) as u64, w))
+    }
+
+    fn text(&self, o: Opnd, w: &mut World) -> Result<Str, Bad> {
+        let mut v = 0u128;
+        let at = &mut v as *mut u128 as usize as u64;
+
+        self.load(o, at, w)?;
+        Ok(text_at(at, w))
+    }
+
+    // The operand `i` in the list of `s`.
+    fn more(&self, s: &Stmt, i: usize) -> Opnd {
+        self.m.of(s.list)[i]
+    }
+
+    // Runs `s`, a cast.
+    fn cast(&self, s: &Stmt, to: u64, w: &mut World) -> Result<(), Bad> {
+        let (from, t) = (self.type_of(s.a, w)?, lay::base(self.m.at(s.dst).t, w)?);
+        let (a, b) = (w.kind(from), w.kind(t));
+        let size = lay::layout(t, w)?.size;
+
+        if s.op != 0 {
+            return self.load(s.a, to, w);
+        }
+
+        if a as u32 <= Kind::Float as u32 {
+            let v = self.number(s.a, w)?;
+            let is_number = b == Kind::Int || b == Kind::Float;
+
+            put_bits(to, size, if is_number { calc::cast(from, t, v, w) } else { v });
+            return Ok(());
+        }
+
+        let at = self.word(s.a, 0, w)?;
+
+        if lay::is_fat(t, w) {
+            let n = if lay::is_fat(from, w) { self.word(s.a, 1, w)? } else {
+                w.t(w.t(from).of).value
+            };
+
+            put_word(to + w.target.word as u64, n, w)?;
+        }
+
+        if b == Kind::Int {
+            put_bits(to, size, at as u128);
+            return Ok(());
+        }
+
+        put_word(to, at, w)
+    }
+
+    // Runs `s`, an atomic. Only one thread is here.
+    fn swap(&self, s: &Stmt, to: u64, w: &mut World) -> Result<(), Bad> {
+        let q = Native::ALL[s.op as usize];
+
+        if q == Native::Peek || q == Native::Poke {
+            return wrong(w.run.pos, "there are no devices while the program is compiled", w);
+        }
+
+        if q == Native::Fence {
+            return Ok(());
+        }
+
+        let (t, at) = (lay::base(self.m.at(s.place).t, w)?, self.place(s.place, w)?);
+        let size = lay::layout(t, w)?.size;
+        let start = stack_at(w);
+
+        // What a static has is only known when the program runs.
+        if at < start || at >= start + MOST {
+            return wrong(w.run.pos, "a static cannot be used while the program is compiled", w);
+        }
+
+        let as_ = if w.kind(t) == Kind::Int { t } else { U64 };
+        let old = wrap(as_, bits_at(at, size), w);
+        let a = self.number(s.a, w)?;
+        let by = |op: Op| calc::binary(op, as_, old, a, false, w).or(0);
+
+        let new = match q {
+            Load => old,
+            Cas => if old == a { self.number(s.b, w)? } else { old },
+            AddAt => by(Op::Addw),
+            SubAt => by(Op::Subw),
+            AndAt => by(Op::And),
+            OrAt => by(Op::Or),
+            XorAt => by(Op::Xor),
+            MinAt => if by(Op::Lt) != 0 { old } else { a },
+            MaxAt => if by(Op::Gt) != 0 { old } else { a },
+            _ => a,
+        };
+
+        if to != 0 {
+            put_bits(to, size, old);
+        }
+
+        put_bits(at, size, new);
+        Ok(())
+    }
+
+    // Asks for what `s` says about trees.
+    fn ask(&self, s: &Stmt, to: u64, w: &mut World) -> Result<(), Bad> {
+        let ask = Ask::ALL[s.op as usize];
+        let is_text = matches!(ask, Ask::Ident | Ask::Text | Ask::Error);
+        let text = if is_text { self.text(s.a, w)? } else { Str::new() };
+        let n = if is_text { 0 } else { self.number(s.a, w)? };
+        let more = if ask == Ask::Has || ask == Ask::Text && s.b != 0 { self.text(s.b, w)? } else {
+            Str::new()
+        };
+        let is_number = matches!(ask, Ask::Ident | Ask::Add | Ask::Field);
+        let k = if is_number && s.b != 0 { Some(self.number(s.b, w)?) } else { None };
+
+        match quote::ask(ask, n, k, &text, &more, w)? {
+            Tree(n) => write(to, n),
+            Flag(is) => write(to, is),
+            Count(n) => return put_word(to, n as u64, w),
+            Said(name) => return put_text(to, name, w),
+        }
+
+        Ok(())
+    }
+
+    // Runs `s`, which writes its value to `to`.
+    fn run(&self, s: &Stmt, w: &mut World) -> Result<(), Bad> {
+        let to = if s.dst != 0 { self.place(s.dst, w)? } else { 0 };
+        let t = if s.dst != 0 { lay::base(self.m.at(s.dst).t, w)? } else { 0 };
+        let size = if t != 0 { lay::layout(t, w)?.size } else { 0 };
+        let is_checked = s.check() != NEVER;
+
+        if s.pos != 0 && !self.p.is_other {
+            w.run.pos = s.pos;
+        }
+
+        let v = match s.kind {
+            Bin => {
+                let (of, a, b) =
+                    (self.type_of(s.a, w)?, self.number(s.a, w)?, self.number(s.b, w)?);
+
+                calc::binary(Op::ALL[s.op as usize], of, a, b, is_checked, w)
+            },
+            Un => {
+                let a = self.number(s.a, w)?;
+
+                calc::unary(Op::ALL[s.op as usize], t, a, is_checked, w)
+            },
+            Math => {
+                let (of, a, b) =
+                    (self.type_of(s.a, w)?, self.number(s.a, w)?, self.number(s.b, w)?);
+
+                Some(calc::math(Native::ALL[s.op as usize], of, a, b, w))
+            },
+            Lanes => {
+                let (from, n) = (self.type_of(s.a, w)?, lay::layout(self.m.type_of(s.a), w)?.size);
+                let mut a = Vec::<u64>::repeat(0, n as usize / 8 + 1);
+
+                self.load(s.a, &mut a[..] as *mut u64 as usize as u64, w)?;
+
+                let of = if s.b != 0 { self.type_of(s.b, w)? } else { 0 };
+                let n = if of != 0 { lay::layout(of, w)?.size } else { 0 };
+                let mut b = Vec::<u64>::repeat(0, n as usize / 8 + 2);
+
+                if of != 0 {
+                    self.load(s.b, &mut b[..] as *mut u64 as usize as u64, w)?;
+                }
+
+                let mut c = Vec::<u64>::new();
+
+                if s.list != 0 {
+                    c = Vec::repeat(0, n as usize / 8 + 2);
+                    self.load(self.more(s, 0), &mut c[..] as *mut u64 as usize as u64, w)?;
+                }
+
+                let q = Native::ALL[s.op as usize];
+
+                if !lanes::compute(q, [from, of, t], [&a, &b, &c], to, w)? && is_checked {
+                    None
+                } else {
+                    return Ok(());
+                }
+            },
+            Cast => return self.cast(s, to, w),
+            Len => {
+                return wrong(w.run.pos,
+                    "what is in an object is only known when the program runs", w);
+            },
+            Fill => {
+                let (each, n) = (lay::layout(w.t(t).of, w)?.size, w.t(t).value);
+
+                for i in 0.. if s.a != 0 { n } else { 0 } {
+                    self.load(s.a, to + i * each, w)?;
+                }
+
+                return Ok(());
+            },
+            Tag => {
+                let of = lay::base(self.m.at(s.place).t, w)?;
+                let (at, bytes) = (self.place(s.place, w)?, lay::tag_size(of, w)?);
+                let is = bits_at(at + w.t(of).tag_at as u64, bytes as u64) as u64;
+
+                Some(lay::untag(of, is, w)? as u128)
+            },
+            Does => {
+                let why = match Native::ALL[s.op as usize] {
+                    Trap => "this is reached while the program is compiled",
+                    Cycles | Break | Caller | Frame => "only a program that runs can do this",
+                    _ => return Ok(()),
+                };
+
+                return wrong(w.run.pos, why, w);
+            },
+            Copy => {
+                let (at, n) = (self.word(s.b, 0, w)?, self.word(self.more(s, 0), 0, w)?);
+
+                if s.op != 0 {
+                    bytes_at(at, n).fill(self.number(s.a, w)? as u8);
+                } else {
+                    let each = lay::layout(w.t(self.type_of(s.a, w)?).of, w)?.size;
+
+                    copy(at, self.word(s.a, 0, w)?, n * each);
+                }
+
+                return Ok(());
+            },
+            Compare => {
+                let n = self.word(self.more(s, 0), 0, w)?;
+                let (a, b) = (self.word(s.a, 0, w)?, self.word(s.b, 0, w)?);
+                let (a, b): (&[u8], &[u8]) = (bytes_at(a, n), bytes_at(b, n));
+
+                Some(match a <=> b { Less => !0, Same => 0, Greater => 1 })
+            },
+            Atomic => return self.swap(s, to, w),
+            Asm => {
+                return wrong(w.run.pos,
+                    "assembly does not run while the program is compiled", w);
+            },
+            Offset => {
+                let (at, n) = (self.word(s.a, 0, w)?, self.word(s.b, 0, w)?);
+                let mut of = w.t(t).of;
+
+                if w.kind(of) == Kind::Slice {
+                    of = w.t(of).of;
+                }
+
+                if s.list != 0 {
+                    let all = self.word(self.more(s, 0), 0, w)?;
+
+                    put_word(to + w.target.word as u64, all - n, w)?;
+                }
+
+                return put_word(to, at +% n *% lay::layout(of, w)?.size, w);
+            },
+            Tree => return self.ask(s, to, w),
+            Quote => {
+                let list = self.m.of(s.list);
+                let mut given = Vec::<(u32, u32)>::new();
+
+                for i in 0..list.len() / 2 {
+                    let n = self.number(list[2 * i + 2], w)?;
+
+                    given.push((list[2 * i + 1], n as u32));
+                }
+
+                write(to, quote::made(list[0], &given, w)?);
+                return Ok(());
+            },
+            _ => return Ok(()),
+        };
+
+        let Some(v) = v else {
+            return self.stopped(s, w);
+        };
+
+        put_bits(to, size, v);
+        Ok(())
+    }
+
+    // Fails because the check `s` does.
+    fn stopped<T>(&self, s: &Stmt, w: &mut World) -> Result<T, Bad> {
+        if s.kind == Do::Check && s.b != 0 {
+            let said = Str::from(w.text(self.m.constants[index_of(s.b) as usize].a));
+
+            return fail(s.pos, said, w);
+        }
+
+        fail(s.pos, fmt!(mir::REASONS[s.why as usize], " while the program is compiled"), w)
+    }
+}
+
+// Writes a constant to `to`.
+fn put_constant(c: &Constant, to: u64, w: &mut World) -> Result<(), Bad> {
+    let blob = match c.is {
+        Bits => {
+            put_bits(to, lay::layout(c.t, w)?.size, c.bits);
+            return Ok(());
+        },
+        Function | Table => {
+            put_bits(to, lay::layout(c.t, w)?.size, c.a as u128);
+            return Ok(());
+        },
+        Text => return put_text(to, c.a, w),
+        Blob => {
+            let b = &w.c.blobs[c.a as usize];
+
+            copy(to, &b.bytes[..] as *const u64 as usize as u64, b.size);
+            return Ok(());
+        },
+        At => c.a,
+        _ => {
+            let x = w.d(c.a);
+
+            if x.form == Form::Static && (x.is_extern || w.trees.op(x.node) != 0) {
+                return fail(w.run.pos,
+                    fmt!("`", path(c.a, w), "` has no value while compiling"), w);
+            }
+
+            make::value_of(c.a, w)?
+        },
+    };
+
+    put_word(to, &w.c.blobs[blob as usize].bytes[..] as *const u64 as usize as u64, w)
+}
+
+// Where the frames begin.
+fn stack_at(w: &World) -> u64 {
+    (&w.run.stack[..] as *const u64 as usize as u64 + 63) & !63
+}
+
+// Begins a frame of the function `i` at `f`, where its arguments are.
+#[inline]
+fn enter(f: u64, i: u32, w: &mut World) -> Result<*const Program, Bad> {
+    let used = f - stack_at(w) + program_of(i, w).size as u64;
+
+    w.run.used = used;
+
+    if w.run.used > MOST {
+        return wrong(w.run.pos,
+            "too many functions call one another while the program is compiled", w);
+    }
+
+    let p = program_of(i, w);
+
+    write(f, f);
+    write(f + 8, p as *const Program);
+    clear(f + p.cleared as u64, (p.pool_at - p.cleared) as u64);
+    copy(f + p.pool_at as u64, &p.pool[..] as *const u64 as usize as u64, p.pool.len() as u64 * 8);
+    Ok(p as *const Program)
+}
+
+fn program_of(i: u32, w: &World) -> &Program {
+    w.c.insts[i as usize].program.as_ref().get()
+}
+
+// Makes the function `i`, which can run others meanwhile, ready.
+fn ready(i: u32, w: &mut World) -> Result<(), Bad> {
+    if w.c.insts[i as usize].is_extern {
+        return fail(w.run.pos, fmt!("`", w.c.insts[i as usize].name,
+            "` cannot run while the program is compiled"), w);
+    }
+
+    make::ensure(i, Stage::Done, w)?;
+
+    if w.c.insts[i as usize].stage != Stage::Done {
+        return wrong(w.run.pos, "a constant needs itself", w);
+    }
+
+    if w.c.insts[i as usize].program.none() { code::prepare(i, w) } else { Ok(()) }
+}
+
+// The function that `s` calls, which is a value or in an object.
+fn called(f: &Frame, s: &Stmt, w: &mut World) -> Result<u32, Bad> {
+    if s.op == 0 {
+        return Ok(f.word(s.a, 0, w)? as u32);
+    }
+
+    let table = f.word(f.more(s, 0), 1, w)? as usize;
+    let i = f.number(s.a, w)? as usize;
+
+    Ok(w.item(w.c.tables[table].all, i))
+}
+
+// A number with its sign back at the size that `by` says.
+#[inline(always)]
+fn signed(v: u64, by: u8) -> u64 {
+    ((v << by as u32) as i64 >> by as u32) as u64
+}
+
+#[inline(always)]
+fn plain(v: u64, by: u8) -> u64 {
+    (v << by as u32) >> by as u32
+}
+
+// Runs the function whose frame is at `f`, and writes its result to `result`.
+#[unsafe(mem)]
+fn go(f: u64, result: u64, w: &mut World) -> Result<(), Bad> {
+    #[unsafe(mem)]
+    {
+        let mut f = f;
+        let mut p = read::<*const Program>(f + 8);
+        let mut c = &(*p).codes[..] as *const Code;
+
+        loop {
+            let x = *c;
+            let get = |n: u32| read::<u64>(f + n as u64);
+            let (a, b, to) = (get(x.a), get(x.b), f + x.to as u64);
+            let f32s = || (__bits::<f32>(a as u32), __bits::<f32>(b as u32));
+            let f64s = || (__bits::<f64>(a), __bits::<f64>(b));
+            let small = |v: f32| __bits::<u32>(v) as u64;
+            let is_checked = x.n != 0;
+            let mut is_good = true;
+
+            // Most codes give a word.
+            let v = match x.act {
+                Copy => a,
+                Lea => a +% x.n as u64,
+                Step => a +% b *% x.n as u64,
+                And => a & b,
+                Or => a | b,
+                Xor => a ^ b,
+                Equal => (a == b) as u64,
+                Differ => (a != b) as u64,
+                LessU => (a < b) as u64,
+                MostU => (a <= b) as u64,
+                LessS => ((a as i64) < b as i64) as u64,
+                MostS => (a as i64 <= b as i64) as u64,
+                OrderU => (a > b) as u64 + 1 - (a < b) as u64,
+                OrderS => (a as i64 > b as i64) as u64 + 1 - ((a as i64) < b as i64) as u64,
+                Load8 => read::<u8>(a + x.n as u64) as u64,
+                Load16 => read::<u16>(a + x.n as u64) as u64,
+                Load32 => read::<u32>(a + x.n as u64) as u64,
+                Load64 => read::<u64>(a + x.n as u64),
+                LoadS8 => read::<i8>(a + x.n as u64) as u64,
+                LoadS16 => read::<i16>(a + x.n as u64) as u64,
+                LoadS32 => read::<i32>(a + x.n as u64) as u64,
+                WrapU => plain(a, x.by),
+                WrapS => signed(a, x.by),
+                AddU | SubU | MulU => {
+                    let all = match x.act { AddU => a +% b, SubU => a -% b, _ => a *% b };
+                    let v = plain(all, x.by);
+
+                    is_good = v == all || !is_checked;
+                    v
+                },
+                AddS | SubS | MulS => {
+                    let all = match x.act { AddS => a +% b, SubS => a -% b, _ => a *% b };
+                    let v = signed(all, x.by);
+
+                    is_good = v == all || !is_checked;
+                    v
+                },
+                Add64U | Sub64U | Mul64U => {
+                    let (v, is_over) = match x.act {
+                        Add64U => __add_over(a, b),
+                        Sub64U => __sub_over(a, b),
+                        _ => __mul_over(a, b),
+                    };
+
+                    is_good = !is_over || !is_checked;
+                    v
+                },
+                Add64S | Sub64S | Mul64S => {
+                    let (a, b) = (a as i64, b as i64);
+                    let (v, is_over) = match x.act {
+                        Add64S => __add_over(a, b),
+                        Sub64S => __sub_over(a, b),
+                        _ => __mul_over(a, b),
+                    };
+
+                    is_good = !is_over || !is_checked;
+                    v as u64
+                },
+                DivU | RemU => {
+                    is_good = b != 0;
+
+                    if b == 0 { 0 } else if x.act == Act::DivU { a / b } else { a % b }
+                },
+                DivS | RemS => {
+                    let (i, j) = (a as i64, b as i64);
+
+                    // The lowest number has no opposite.
+                    if j == -1 {
+                        let v = signed(0 -% a, x.by);
+
+                        is_good = a == 0 || v != a;
+
+                        if x.act == Act::DivS { v } else { 0 }
+                    } else {
+                        is_good = j != 0;
+
+                        if j == 0 { 0 } else if x.act == Act::DivS { (i / j) as u64 } else {
+                            (i % j) as u64
+                        }
+                    }
+                },
+                ShlU | ShlS | ShrU | ShrS => {
+                    is_good = b < 64 - x.by as u64;
+
+                    let n = b as u32 % 64;
+
+                    match x.act {
+                        ShlU => plain(a << n, x.by),
+                        ShlS => signed(a << n, x.by),
+                        ShrU => a >> n,
+                        _ => (a as i64 >> n) as u64,
+                    }
+                },
+                Add32 => small(f32s().0 + f32s().1),
+                Sub32 => small(f32s().0 - f32s().1),
+                Mul32 => small(f32s().0 * f32s().1),
+                Div32 => small(f32s().0 / f32s().1),
+                Equal32 => (f32s().0 == f32s().1) as u64,
+                Differ32 => (f32s().0 != f32s().1) as u64,
+                Less32 => (f32s().0 < f32s().1) as u64,
+                Most32 => (f32s().0 <= f32s().1) as u64,
+                Add64 => __bits::<u64>(f64s().0 + f64s().1),
+                Sub64 => __bits::<u64>(f64s().0 - f64s().1),
+                Mul64 => __bits::<u64>(f64s().0 * f64s().1),
+                Div64 => __bits::<u64>(f64s().0 / f64s().1),
+                Equal64 => (f64s().0 == f64s().1) as u64,
+                Differ64 => (f64s().0 != f64s().1) as u64,
+                Less64 => (f64s().0 < f64s().1) as u64,
+                Most64 => (f64s().0 <= f64s().1) as u64,
+
+                // The others give none.
+                _ => {
+                    match x.act {
+                        Store8 => write(get(x.to) + x.n as u64, a as u8),
+                        Store16 => write(get(x.to) + x.n as u64, a as u16),
+                        Store32 => write(get(x.to) + x.n as u64, a as u32),
+                        Store64 => write(get(x.to) + x.n as u64, a),
+                        Far => write(to, word_at(f + x.a as u64, w)),
+                        Near => {
+                            write(to, 0u64);
+                            put_word(to, a, w)?;
+                        },
+                        Move => copy(get(x.to), a, x.n as u64),
+                        Zero => clear(get(x.to), x.n as u64),
+                        Check => is_good = a != 0,
+                        Bound => is_good = a < b,
+                        Skip => if a == 0 {
+                            c = c.at(x.n as usize);
+                        },
+                        Go | Either => {
+                            count(x.n, w)?;
+
+                            let to = if x.act == Act::Go || a != 0 { x.to } else { x.b };
+
+                            c = (&(*p).codes[..] as *const Code).at(to as usize);
+                            continue;
+                        },
+                        Call | CallBy => {
+                            let s = (*p).from[index(c, p)];
+                            let next = f + (*p).size as u64;
+
+                            if !(*p).is_other && (*s).pos != 0 {
+                                w.run.pos = (*s).pos;
+                            }
+
+                            let i = if x.n != 0 { x.n } else {
+                                called(&Frame { at: f, p: &*p, m: &*(*p).m }, &*s, w)?
+                            };
+
+                            if w.c.insts[i as usize].program.none() {
+                                w.run.used = next - stack_at(w) + (x.b as u64 + 63 & !63);
+                                ready(i, w)?;
+                            }
+
+                            p = enter(next, i, w)?;
+                            write(next + 16, c);
+                            write(next + 24, f);
+                            f = next;
+                            c = &(*p).codes[..] as *const Code;
+                            continue;
+                        },
+                        Result | Results => {
+                            let from = read::<u64>(f + 24);
+
+                            count(x.n, w)?;
+
+                            if from == 0 {
+                                if x.act == Act::Result {
+                                    put_bits(result, x.b as u64, a as u128);
+                                } else {
+                                    copy(result, a, x.b as u64);
+                                }
+
+                                return Ok(());
+                            }
+
+                            w.run.used = f - stack_at(w);
+                            c = read::<*const Code>(f + 16);
+                            f = from;
+                            p = read::<*const Program>(f + 8);
+
+                            let to = f + (*c).to as u64;
+
+                            if x.act == Act::Result {
+                                write(to, a);
+                            } else if x.b != 0 && read::<u64>(to) != 0 {
+                                copy(read::<u64>(to), a, x.b as u64);
+                            }
+                        },
+                        Pointer => {
+                            return wrong(w.run.pos, "nothing goes through a pointer while the \
+                                program is compiled", w);
+                        },
+                        _ => {
+                            let s = (*p).from[index(c, p)];
+                            let own = Frame { at: f, p: &*p, m: &*(*p).m };
+
+                            if x.act == Act::Slow {
+                                own.run(&*s, w)?;
+                            } else {
+                                if s as usize != 0 && !own.p.is_other && (*s).pos != 0 {
+                                    w.run.pos = (*s).pos;
+                                }
+
+                                put_constant(&own.m.constants[x.n as usize], to, w)?;
+                            }
+                        },
+                    }
+
+                    if !is_good {
+                        let s = (*p).from[index(c, p)];
+
+                        return Frame { at: f, p: &*p, m: &*(*p).m }.stopped(&*s, w);
+                    }
+
+                    c = c.at(1);
+                    continue;
+                },
+            };
+
+            if !is_good {
+                let s = (*p).from[index(c, p)];
+
+                return Frame { at: f, p: &*p, m: &*(*p).m }.stopped(&*s, w);
+            }
+
+            write(to, v);
+            c = c.at(1);
+        }
+    }
+}
+
+// The number of the code at `c` in `p`.
+#[unsafe(mem)]
+fn index(c: *const Code, p: *const Program) -> usize {
+    let first = #[unsafe(mem)] &(*p).codes[..] as *const Code;
+
+    (c as usize - first as usize) / __size::<Code>()
+}
+
+// Counts the steps of codes without a loop.
+#[inline(always)]
+fn count(n: u32, w: &mut World) -> Result<(), Bad> {
+    w.run.steps += n;
+
+    if w.run.steps > STEPS {
+        return wrong(w.run.pos, "this takes too many steps while the program is compiled", w);
+    }
+
+    Ok(())
+}
+
+// Runs the function `i` with the arguments at the addresses `args`, and returns the `size` bytes
+// of its result.
+pub fn evaluate(i: u32, args: &[u64], size: u64, pos: u32, w: &mut World) -> Result<Vec<u64>, Bad> {
+    // The last function may begin just before the end of what is allowed.
+    if w.run.stack.cap() == 0 {
+        w.run.stack = Vec::with((2 * MOST) as usize / 8 + 512);
+    }
+
+    // An error leaves these behind, so each run has its own.
+    let (used, steps, before) = (w.run.used, w.run.steps, w.run.pos);
+
+    if used == 0 {
+        w.run.steps = 0;
+    }
+
+    w.run.pos = pos;
+
+    let done = evaluate_in(i, args, size, w);
+
+    w.run.used = used;
+    w.run.pos = before;
+
+    if used == 0 || done.err() {
+        w.run.steps = steps;
+    }
+
+    done
+}
+
+fn evaluate_in(i: u32, args: &[u64], size: u64, w: &mut World) -> Result<Vec<u64>, Bad> {
+    ready(i, w)?;
+
+    let f = stack_at(w) + (w.run.used + 63 & !63);
+    let mut result = Vec::<u64>::repeat(0, (size as usize + 7) / 8 + 1);
+
+    enter(f, i, w)?;
+    write(f + 24, 0u64);
+
+    for k in 0..args.len() {
+        let to = f + program_of(i, w).slots[k + 1] as u64;
+        let size = w.t(w.item(w.c.insts[i as usize].params, k)).size;
+
+        write(to, 0u64);
+        copy(to, args[k], size);
+    }
+
+    #[unsafe(mem)] go(f, &mut result[..] as *mut u64 as usize as u64, w)?;
+    Ok(result)
+}

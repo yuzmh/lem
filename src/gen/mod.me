@@ -1,0 +1,968 @@
+// Makes MIR of trees: what the function in work is, and its statements and places.
+//
+// The type of a tree is found where its value is made, with the type that would be best there. Each
+// name is known where it is declared, so there is nothing to solve later; where a type follows from
+// what comes behind it, `learn` tries the function several times.
+//
+// Everything that could go wrong at run time becomes a check here, and `prove` removes those that
+// cannot fail.
+
+use alloc::{fmt, Box, Map, Str, Vec};
+use err::{Bad, Errors};
+use ids::{Kind, Op};
+use item::{attr, paths};
+use lex::word;
+use mir::{
+    has_place, index_of, kind_of, opnd, Asm, Blob, CONST, COPY, Do, End, Go, Inst, Is, MOVE,
+    Maker, Mir, NEVER, OPEN, Opnd, Stmt, Table, Why,
+};
+use tree::{Form, List, Node};
+use types::{is_unsized, lay, real, text};
+use world::{fail, wrong, BOOL, Env, NEVER as NOTHING, UNIT, USIZE, World};
+
+// An operand with its type. Values without bytes have no operand.
+#[derive(Copy, Default)]
+pub struct Val {
+    pub o: Opnd,
+    pub t: u32,
+}
+
+// No value, whose type nobody knows.
+pub const NOVAL: Val = Val { o: 0, t: 0 };
+
+// The value `()`.
+pub const EMPTY: Val = Val { o: 0, t: UNIT };
+
+// A name that code can use.
+#[derive(Copy)]
+pub struct Var {
+    pub name: u32,
+    pub mark: u32,
+    pub local: u32,
+}
+
+#[derive(Copy)]
+pub struct Loop {
+    // The blocks of `continue` and `break`.
+    pub next: u32,
+    pub end: u32,
+    // The scopes outside of it.
+    pub depth: u32,
+    // The local that `break` sets, or 0.
+    pub result: u32,
+    pub want: u32,
+    pub label: u32,
+    // It is a `loop`, it has a `break`, and it is only a block.
+    pub is_loop: bool,
+    pub is_left: bool,
+    pub is_block: bool,
+}
+
+// A call of `index`, which becomes one of `indexmut` if its place changes.
+#[derive(Copy)]
+pub struct Indexed {
+    // It has the result.
+    pub local: u32,
+    pub block: u32,
+    // The first statement of the call.
+    pub first: u32,
+    pub object: u32,
+    // Or 0 for a part of a slice, which ends before statement `last`.
+    pub fun: u32,
+    pub last: u32,
+}
+
+// Whether conditions are made: not now, as a check, or as what is known.
+pub const CHECKS: u8 = 1;
+pub const KNOWS: u8 = 2;
+
+// What changes from tree to tree, and is as before after a trial.
+#[derive(Copy, Default)]
+pub struct Now {
+    // The block that grows.
+    pub cur: u32,
+    // The unsafe capabilities here.
+    pub granted: u32,
+    // Names before this belong to others.
+    pub hidden: u32,
+    // The call of a macro that made this code, or 0.
+    pub made: u32,
+    // If this is not 0, statements get this position.
+    pub at: u32,
+    pub mode: u8,
+    pub why: Why,
+    // The value of the `return` in work, or 0.
+    pub returned: Node,
+    // The call or the name in work, or 0.
+    pub node: Node,
+    // The last function that it called.
+    pub called: u32,
+    // The tag that a `match` has read, or 0, and the place that it belongs to.
+    pub tag: u32,
+    pub tag_of: u32,
+    // The block where the `match` began, or 0.
+    pub start: u32,
+    // Hints for the next `if` or loop.
+    pub odds: u8,
+    pub unroll: u8,
+    pub vector: u8,
+}
+
+// The function in work.
+pub struct Gen {
+    pub inst: u32,
+    pub m: Mir,
+    pub env: Env,
+    pub now: Now,
+    pub vars: Vec<Var>,
+    pub loops: Vec<Loop>,
+    // What conditions of arms must not change.
+    pub watched: Vec<u32>,
+    // The locals of all scopes, and for each scope where its locals and its names begin.
+    pub owned: Vec<u32>,
+    pub scopes: Vec<(u32, u32)>,
+    // The calls of `index` so far.
+    pub indexed: Vec<Indexed>,
+    // The closure that this is, or 0.
+    pub fun: u32,
+}
+
+// What a trial of the function in work found.
+#[derive(Default)]
+pub struct Learning {
+    // The types of trees that do not tell them, and those of the closures in the trial before.
+    pub known: Map<Node, u32>,
+    pub funs: Map<Node, u32>,
+    // The trees whose types follow later.
+    pub open: Vec<(Node, u32)>,
+    // In this trial.
+    pub nnew: u32,
+    pub nmissing: u32,
+    // The closures so far.
+    pub nfuns: u32,
+    // A function is in work.
+    pub is_there: bool,
+    pub is_asked: bool,
+    pub is_probing: bool,
+    pub is_final: bool,
+    // The statements in what failed have been tried.
+    pub is_done: bool,
+}
+
+// All functions and what they need.
+#[derive(Default)]
+pub struct Code {
+    pub insts: Vec<Inst>,
+    // Functions by declaration and types, those that drop a type, and constants of impls.
+    pub known: Map<u64, u32>,
+    pub glues: Map<u32, u32>,
+    pub consts: Map<u64, u32>,
+    // What checks the conditions of a function for those who have its address, the types of
+    // functions as values, and what calls a value through an object.
+    pub guards: Map<u32, u32>,
+    pub pointed: Map<u32, u32>,
+    pub throughs: Map<u64, u32>,
+    pub throughs_mut: Map<u64, u32>,
+    // Tables by type and object.
+    pub tabled: Map<u64, u32>,
+    pub funs: Vec<fun::Fun>,
+    // What calls of macros make, and the expansion around that.
+    pub made: Map<Node, (Node, u32)>,
+    pub gens: Vec<Maker>,
+    pub blobs: Vec<Blob>,
+    pub asms: Vec<Asm>,
+    pub tables: Vec<Table>,
+    pub learn: Learning,
+    // The functions in work: the last one goes on.
+    pub works: Vec<Gen>,
+    // The names that generic functions ask types for, those that the functions of types have, and
+    // the first declaration that nobody looked at for them.
+    pub asked: Map<u32, u32>,
+    pub methods: Map<u32, u32>,
+    pub named: usize,
+    // The errors of the program, while those of a function of another cask are in their place.
+    pub held: Option<Errors>,
+    // How deep functions and macros need one another.
+    pub depth: u32,
+    pub macros: u32,
+}
+
+impl Gen {
+    // What is there while no function is in work.
+    pub fn none() -> Self {
+        Self::new(0, 0, Env::default())
+    }
+
+    fn new(inst: u32, t: u32, env: Env) -> Self {
+        Self {
+            inst,
+            m: Mir::new(t),
+            env,
+            now: Now { cur: 1, ..Now::default() },
+            vars: Vec::new(),
+            loops: Vec::new(),
+            watched: Vec::new(),
+            owned: Vec::new(),
+            scopes: Vec::new(),
+            indexed: Vec::new(),
+            fun: 0,
+        }
+    }
+}
+
+impl Code {
+    // The first one of each stands for none.
+    pub fn new() -> Self {
+        let mut c = Self::default();
+
+        c.insts.push(Inst::default());
+        c.funs.push(fun::none());
+        c.blobs.push(Blob { bytes: Vec::new(), size: 0, align: 1, t: 0 });
+        c.tables.push(Table { t: 0, as_: 0, all: 0, end: 0 });
+        c.gens.push(Maker {
+            make: 0,
+            body: 0,
+            next: 0,
+            t: 0,
+            of: 0,
+            fields: Vec::new(),
+            count: 0,
+            is_drop: false,
+        });
+        c
+    }
+}
+
+// Statements and places.
+
+// Adds a statement to the current block.
+#[inline]
+pub fn add(s: Stmt, pos: u32, w: &mut World) {
+    let g = &mut w.g;
+    let mut s = s;
+
+    s.pos = if g.now.at != 0 { g.now.at } else { pos };
+    g.m.blocks[g.now.cur as usize].stmts.push(s);
+}
+
+// Adds a statement that only has a place.
+pub fn add_place(kind: Do, place: u32, pos: u32, w: &mut World) {
+    add(Stmt { kind, place, ..Stmt::default() }, pos, w);
+}
+
+// A new local that ends with the scope.
+#[inline]
+pub fn temp(t: u32, pos: u32, w: &mut World) -> u32 {
+    let l = w.g.m.local(t, 0, pos);
+
+    w.g.owned.push(l);
+    l
+}
+
+// Adds a parameter without a name.
+pub fn add_param(t: u32, w: &mut World) {
+    let l = w.g.m.local(t, 0, 0);
+
+    w.g.m.locals[l as usize].is_param = true;
+}
+
+// The place of a local.
+#[inline(always)]
+pub fn place_of(local: u32, w: &mut World) -> u32 {
+    w.g.m.place(local)
+}
+
+#[inline(always)]
+pub fn step(place: u32, go: Go, a: u32, t: u32, w: &mut World) -> u32 {
+    w.g.m.step(place, go, a, t)
+}
+
+// A new place like `place`.
+#[inline(always)]
+pub fn again(place: u32, w: &mut World) -> u32 {
+    w.g.m.again(place)
+}
+
+#[inline(always)]
+pub fn place_type(place: u32, w: &World) -> u32 {
+    real(w.g.m.at(place).t, w)
+}
+
+// Whether nobody can name `place` later: it is a value in work.
+pub fn is_temp(place: u32, w: &World) -> bool {
+    let p = w.g.m.at(place);
+    let l = &w.g.m.locals[p.local as usize];
+
+    p.n == 0 && p.local != 0 && l.name == 0 && !l.is_param
+}
+
+// Whether `t` has no bytes that a statement would have to move.
+#[inline(always)]
+pub fn is_empty(t: u32) -> bool {
+    t == UNIT || t == NOTHING
+}
+
+pub fn number(t: u32, bits: u128, w: &mut World) -> Val {
+    // A number without a type is checked when it has one.
+    let is_open = w.t(real(t, w)).is_open;
+    let bits = if is_open { bits } else { types::wrap(lay::below(t, w), bits, w) };
+
+    Val { o: w.g.m.bits(t, bits), t }
+}
+
+// The constant `a` of this kind, which is a `t`.
+pub fn constant_of(is: Is, a: u32, t: u32, w: &mut World) -> Val {
+    Val { o: w.g.m.constant(is, a, a as u128, t), t }
+}
+
+// Whether `v` is a constant number below `end`.
+pub fn is_below(v: Val, end: u64, w: &World) -> bool {
+    if kind_of(v.o) != CONST {
+        return false;
+    }
+
+    let c = &w.g.m.constants[index_of(v.o) as usize];
+
+    c.is == Is::Bits && c.bits < end as u128
+}
+
+// A number at `pos` whose type is not known yet.
+pub fn open_number(t: u32, bits: u128, pos: u32, w: &mut World) -> Val {
+    Val { o: w.g.m.constant(Is::Bits, pos, bits, t), t }
+}
+
+// `place` behind the reference that it has.
+pub fn deref(place: u32, w: &mut World) -> u32 {
+    let t = w.t(lay::below(w.g.m.at(place).t, w)).of;
+
+    step(place, Go::Deref, 0, t, w)
+}
+
+// `place` behind all its references.
+pub fn deref_all(place: u32, w: &mut World) -> u32 {
+    let mut place = place;
+
+    while w.kind(lay::below(place_type(place, w), w)) == Kind::Ref {
+        place = deref(place, w);
+    }
+
+    place
+}
+
+// The place that the name of the local `l` stands for.
+pub fn named_by(l: u32, w: &mut World) -> u32 {
+    let p = place_of(l, w);
+
+    if w.g.m.locals[l as usize].is_alias { deref(p, w) } else { p }
+}
+
+// A value that is given away.
+#[inline(always)]
+pub fn moved(v: Val) -> Val {
+    Val { o: opnd(MOVE, index_of(v.o)), t: v.t }
+}
+
+// A reference to `place`.
+pub fn ref_to(place: u32, is_mut: bool, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let to = place_type(place, w);
+    let t = types::reference(to, is_mut, w);
+    let (mut is_behind, mut is_packed) = (false, false);
+    let p = *w.g.m.at(place);
+    let mut at = w.g.m.locals[p.local as usize].t;
+
+    for i in p.first..p.first + p.n {
+        let x = w.g.m.steps[i as usize];
+        let is_deref = x.go == Go::Deref;
+
+        is_behind |= is_deref;
+        is_packed = !is_deref && (is_packed || w.t(lay::below(at, w)).is_packed);
+        at = mir::step_type(at, x, w);
+    }
+
+    if is_packed && lay::layout(to, w)?.align > 1 {
+        return wrong(pos,
+            "a part of a packed struct may have any address, so it can only be copied", w);
+    }
+
+    if !is_behind {
+        w.g.m.locals[p.local as usize].is_borrowed = true;
+    }
+
+    let s = Stmt { kind: Do::Ref, op: is_mut as u8, place, ..Stmt::default() };
+
+    Ok(moved(give(s, t, pos, w)))
+}
+
+// The same, but it fails if it is not allowed to change.
+pub fn borrow(place: u32, is_mut: bool, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    if is_mut {
+        gen::place::needs_mut(place, pos, w)?;
+        gen::claim::guard(place, true, pos, w)?;
+    }
+
+    ref_to(place, is_mut, pos, w)
+}
+
+// Lets `place` be moved out of the local that it is a part of, or fails.
+fn splits(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let p = *w.g.m.at(place);
+    let mut at = w.g.m.locals[p.local as usize].t;
+
+    if w.g.m.locals[p.local as usize].is_apart {
+        return Ok(());
+    }
+
+    for i in p.first..p.first + p.n {
+        let x = w.g.m.steps[i as usize];
+
+        if x.go != Go::Field {
+            return fail(pos, fmt!("a `", text(place_type(place, w), w),
+                "` cannot be moved out of what contains it; take it apart with a pattern, or ",
+                "borrow it"), w);
+        }
+
+        let own = lay::below(at, w);
+
+        if lay::layout(own, w)?.is_own {
+            return fail(pos, fmt!("a `", text(at, w),
+                "` cannot be taken apart, as it has a function `drop`"), w);
+        }
+
+        at = mir::step_type(at, x, w);
+    }
+
+    w.g.m.is_split = true;
+    Ok(())
+}
+
+// The value in `place`. It is moved unless its type can be copied.
+pub fn load(place: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let t = place_type(place, w);
+
+    if t == 0 {
+        return fail(pos, fmt!("`", w.text(w.g.m.in_(place).name), "` has no value here"), w);
+    }
+
+    if is_empty(t) {
+        return Ok(Val { o: 0, t });
+    }
+
+    let kind = w.kind(lay::below(t, w));
+
+    if is_unsized(kind) {
+        return fail(pos, fmt!(
+            "a value of `", text(t, w), "` has no known size; use a reference"), w);
+    }
+
+    if lay::layout(t, w)?.is_copy {
+        return Ok(Val { o: opnd(COPY, place), t });
+    }
+
+    if is_temp(place, w) {
+        return Ok(Val { o: opnd(MOVE, place), t });
+    }
+
+    // A copy of a &mut borrows from the first one.
+    if kind == Kind::Ref {
+        let p = again(place, w);
+        let p = deref(p, w);
+
+        return borrow(p, true, pos, w);
+    }
+
+    if w.g.m.at(place).n > 0 {
+        splits(place, pos, w)?;
+    }
+
+    Ok(Val { o: opnd(MOVE, place), t })
+}
+
+// The value in the local `l`, or nothing.
+pub fn load_local(l: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let p = place_of(l, w);
+
+    load(p, pos, w)
+}
+
+// The value in `place`, which has no other use from then on.
+pub fn taken(place: u32, w: &mut World) -> Result<Val, Bad> {
+    let t = place_type(place, w);
+    let kind = if lay::layout(t, w)?.is_copy { COPY } else { MOVE };
+
+    Ok(Val { o: if is_empty(t) { 0 } else { opnd(kind, place) }, t })
+}
+
+// Lets the last statement write to `place`, and not to a temporary local, if `v` is what it gave.
+// Returns whether this is possible.
+fn writes_to(place: u32, v: Val, w: &mut World) -> bool {
+    if kind_of(v.o) == CONST {
+        return false;
+    }
+
+    let (from, cur) = (index_of(v.o), w.g.now.cur as usize);
+    let Some(last) = w.g.m.blocks[cur].stmts.last() else {
+        return false;
+    };
+    let dst = last.dst;
+
+    // The place that `give` returns is the next one after that it writes to. Any other may be of a
+    // local that has a name for a condition.
+    if dst == 0 || from != dst + 1 || !is_temp(from, w)
+        || w.g.m.at(dst).local != w.g.m.at(from).local
+    {
+        return false;
+    }
+
+    let t = place_type(place, w);
+    let l = w.g.m.in_(place);
+    let is_number = matches!(w.kind(t), Kind::Int | Kind::Float | Kind::Bool);
+
+    // A larger value can be made of what is in the variable before, and what has a reference to it
+    // is wrong where it changes.
+    if w.g.m.at(place).n > 0 || t != place_type(from, w) || l.is_borrowed
+        || l.name != 0 && !is_number
+    {
+        return false;
+    }
+
+    // Nothing is left there that would have to be dropped.
+    let old = w.g.m.at(from).local as usize;
+    let i = w.g.m.blocks[cur].stmts.len() - 1;
+
+    w.g.m.locals[old].t = UNIT;
+    w.g.m.blocks[cur].stmts[i].dst = place;
+    true
+}
+
+// Sets `place`, which has no value that must be dropped.
+pub fn store(place: u32, v: Val, pos: u32, w: &mut World) {
+    if !is_empty(v.t) && v.o != 0 && !writes_to(place, v, w) {
+        add(Stmt { kind: Do::Use, dst: place, a: v.o, ..Stmt::default() }, pos, w);
+    }
+}
+
+pub fn store_local(l: u32, v: Val, pos: u32, w: &mut World) {
+    let p = place_of(l, w);
+
+    store(p, v, pos, w);
+}
+
+// Adds the statement `s`, whose result is a new `t`, and returns that.
+pub fn give(s: Stmt, t: u32, pos: u32, w: &mut World) -> Val {
+    let mut s = s;
+    let l = temp(t, pos, w);
+
+    s.dst = place_of(l, w);
+    add(s, pos, w);
+    copy_of(l, w)
+}
+
+// Adds the call `s`, whose result is a `t`, and returns the local for it, or 0.
+pub fn add_call(s: Stmt, t: u32, pos: u32, w: &mut World) -> u32 {
+    let mut s = s;
+    let l = if is_empty(t) { 0 } else { temp(t, pos, w) };
+
+    s.dst = if l != 0 { place_of(l, w) } else { 0 };
+    add(s, pos, w);
+
+    if t == NOTHING {
+        stop(End::Stop, w);
+    }
+
+    l
+}
+
+// The number of the variant that the enum `t` in `place` has.
+pub fn read_tag(place: u32, t: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let tag = lay::tag_of(t, w)?;
+
+    Ok(give(Stmt { kind: Do::Tag, place, ..Stmt::default() }, tag, pos, w))
+}
+
+// Whether `tag` is the number of variant `v` of the enum `t`.
+pub fn is_variant(tag: Val, t: u32, v: usize, pos: u32, w: &mut World) -> Val {
+    let want = number(tag.t, w.item(w.t(t).numbers, v) as u128, w);
+
+    operate(Op::Eq, tag, want, BOOL, pos, w)
+}
+
+// Adds dst = a op b, a `t`, and returns dst.
+pub fn operate(op: Op, a: Val, b: Val, t: u32, pos: u32, w: &mut World) -> Val {
+    give(Stmt { kind: Do::Bin, op: op as u8, a: a.o, b: b.o, ..Stmt::default() }, t, pos, w)
+}
+
+// A list of the operands of `all`.
+pub fn operands(all: &[Val], w: &mut World) -> u32 {
+    let list = w.g.m.lists.len() as u32;
+
+    w.g.m.lists.push(all.len() as u32);
+
+    for v in all {
+        w.g.m.lists.push(v.o);
+    }
+
+    list
+}
+
+// Ends the program unless `v` holds, and says `text` if that is not 0.
+pub fn ensure_that(v: Val, why: Why, text: Opnd, pos: u32, w: &mut World) {
+    let bits = if w.g.now.mode == KNOWS { NEVER } else { OPEN };
+
+    add(Stmt { kind: Do::Check, a: v.o, b: text, why, bits, ..Stmt::default() }, pos, w);
+}
+
+// `v` as a `t` of the same kind, which has room for it.
+pub fn cast_to(v: Val, t: u32, pos: u32, w: &mut World) -> Val {
+    if v.t == t {
+        return v;
+    }
+
+    give(Stmt { kind: Do::Cast, a: v.o, ..Stmt::default() }, t, pos, w)
+}
+
+// Whether the list of trees in `at`, whose values are made in turns, has to keep number `i`: one
+// behind it can change something.
+pub fn early(at: &[u32], w: &World) -> usize {
+    let mut count = at.len();
+
+    while count > 0 && is_quiet(at[count - 1], w) {
+        count -= 1;
+    }
+
+    if count > 0 { count - 1 } else { 0 }
+}
+
+// A new local with `v`.
+pub fn keep(v: Val, pos: u32, w: &mut World) -> u32 {
+    if kind_of(v.o) == MOVE && is_temp(index_of(v.o), w) {
+        return w.g.m.at(index_of(v.o)).local;
+    }
+
+    let l = temp(v.t, pos, w);
+
+    store_local(l, v, pos, w);
+    l
+}
+
+// The same, and its place.
+pub fn inplace(v: Val, pos: u32, w: &mut World) -> u32 {
+    let l = keep(v, pos, w);
+
+    place_of(l, w)
+}
+
+// What is behind the reference `v`.
+pub fn behind(v: Val, pos: u32, w: &mut World) -> u32 {
+    let p = inplace(v, pos, w);
+
+    deref(p, w)
+}
+
+// The value of the local `l`, which can be copied.
+pub fn copy_of(l: u32, w: &mut World) -> Val {
+    Val { o: opnd(COPY, place_of(l, w)), t: w.g.m.locals[l as usize].t }
+}
+
+// Moves the value in `place` to a new one that is taken apart, so what is left of it is dropped in
+// parts, and returns this place.
+pub fn apart(place: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    let v = load(place, pos, w)?;
+    let l = keep(v, pos, w);
+
+    w.g.m.locals[l as usize].is_apart = true;
+    Ok(place_of(l, w))
+}
+
+// Whether the local that is all of `place` has the same number as long as it lives.
+fn is_fixed(place: u32, w: &World) -> bool {
+    let l = w.g.m.in_(place);
+
+    w.g.m.at(place).n == 0 && !l.is_mut && !l.is_late && lay::is_scalar(l.t, w)
+}
+
+// `v` so that nothing that runs later changes it.
+pub fn hold(v: Val, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    if !has_place(v.o) || is_temp(index_of(v.o), w) || is_fixed(index_of(v.o), w) {
+        return Ok(v);
+    }
+
+    let p = inplace(v, pos, w);
+
+    taken(p, w)
+}
+
+// The same only if `v` is read through a reference. What comes behind it can so change what the
+// reference leads to.
+pub fn hold_far(v: Val, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    if kind_of(v.o) == COPY && w.g.m.is_outside(index_of(v.o), 0) { hold(v, pos, w) } else { Ok(v) }
+}
+
+// Whether `n` only reads, so that its order does not matter.
+pub fn is_quiet(n: Node, w: &World) -> bool {
+    match w.form(n) {
+        Int | Float | Text | Bool | Name => true,
+        Field | Ref | Deref | Un | Cast => is_quiet(w.trees.a(n), w),
+        Bin | Index => is_quiet(w.trees.a(n), w) && is_quiet(w.trees.b(n), w),
+        _ => false,
+    }
+}
+
+// Whether `n` is a number without a type.
+pub fn is_open(n: Node, w: &World) -> bool {
+    match w.form(n) {
+        Un if w.trees.op(n) == Op::Neg as u32 => is_open(w.trees.a(n), w),
+        Int | Float => w.trees.b(n) == 0,
+        _ => false,
+    }
+}
+
+// Blocks and scopes.
+
+// The block that grows.
+#[inline(always)]
+pub fn last(w: &mut World) -> &mut mir::Block {
+    &mut w.g.m.blocks[w.g.now.cur as usize]
+}
+
+pub fn jump(to: u32, w: &mut World) {
+    let b = last(w);
+
+    b.end = End::Goto;
+    b.to[0] = to;
+}
+
+// Goes to `yes` if `v` holds, which `hold` has to keep if it is a place of the program: no check
+// looks at what ends a block.
+pub fn branch(v: Val, yes: u32, no: u32, w: &mut World) {
+    let b = last(w);
+
+    // After a value that never comes there is no branch.
+    b.end = if v.o != 0 { End::If } else { End::Stop };
+    b.cond = v.o;
+    b.to = [yes, no];
+}
+
+// Ends the block, and goes on in one that nothing reaches.
+pub fn stop(end: End, w: &mut World) {
+    last(w).end = end;
+    w.g.now.cur = w.g.m.block();
+}
+
+// Begins a scope.
+pub fn enter(w: &mut World) {
+    let g = &mut w.g;
+
+    g.scopes.push((g.owned.len() as u32, g.vars.len() as u32));
+}
+
+// Drops the locals that end with a scope, from the one at `first` on.
+pub fn leave_owned(first: usize, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let mut i = w.g.owned.len();
+
+    while i > first {
+        i -= 1;
+
+        let l = w.g.owned[i];
+        let x = w.g.m.locals[l as usize];
+
+        if x.t != 0 && !x.is_apart && lay::layout(x.t, w)?.is_drop {
+            let p = place_of(l, w);
+
+            add_place(Do::Drop, p, pos, w);
+        }
+
+        if x.is_borrowed {
+            let p = place_of(l, w);
+
+            add_place(Do::Dead, p, pos, w);
+        }
+    }
+
+    Ok(())
+}
+
+// Only drops what the scopes from `depth` on have.
+pub fn leave_scopes(depth: usize, pos: u32, w: &mut World) -> Result<(), Bad> {
+    if depth >= w.g.scopes.len() {
+        return Ok(());
+    }
+
+    let first = w.g.scopes[depth].0 as usize;
+
+    leave_owned(first, pos, w)
+}
+
+// Ends a scope.
+pub fn quit(pos: u32, w: &mut World) -> Result<(), Bad> {
+    let depth = w.g.scopes.len() - 1;
+    let (owned, vars) = w.g.scopes[depth];
+
+    leave_scopes(depth, pos, w)?;
+
+    // What the program names should have a use.
+    for i in vars as usize..w.g.vars.len() {
+        let v = w.g.vars[i];
+        let l = w.g.m.locals[v.local as usize];
+
+        // One that is dropped may be there for this.
+        if !l.is_read && l.name != 0 && v.mark == 0 && w.g.now.mode == 0
+            && (l.t == 0 || w.t(l.t).state != world::State::Known || !w.t(l.t).is_drop)
+        {
+            let name = Str::from(w.text(l.name));
+
+            attr::unused(w.g.env.feats, l.pos, "the variable", &name, w);
+        }
+    }
+
+    w.g.vars.trunc(vars as usize);
+    w.g.owned.trunc(owned as usize);
+    w.g.scopes.pop();
+    Ok(())
+}
+
+// Ends the scope at `end`, but keeps `v`, which is at `pos`.
+pub fn quit_with(v: Val, pos: u32, end: u32, w: &mut World) -> Result<Val, Bad> {
+    if !has_place(v.o) {
+        quit(end, w)?;
+        return Ok(v);
+    }
+
+    // The result belongs to the scope outside.
+    let l = w.g.m.local(v.t, 0, pos);
+
+    store_local(l, v, pos, w);
+    quit(end, w)?;
+    w.g.owned.push(l);
+    load_local(l, pos, w)
+}
+
+// Makes `name` stand for `local`.
+pub fn bind_name(name: u32, mark: u32, local: u32, w: &mut World) {
+    w.g.vars.push(Var { name, mark, local });
+}
+
+// The local for the name `n`, or 0.
+pub fn find_name(n: Node, w: &mut World) -> Result<u32, Bad> {
+    if w.form(n) != Form::Name || w.trees.b(n) != 0 || w.trees.c(n) != 0 {
+        return Ok(0);
+    }
+
+    let (name, mark) = (w.trees.a(n), w.trees.d(n));
+    let mut i = w.g.vars.len();
+
+    while i > w.g.now.hidden as usize {
+        i -= 1;
+
+        let v = w.g.vars[i];
+
+        if v.name == name && v.mark == mark {
+            w.g.m.locals[v.local as usize].is_read = true;
+            return Ok(v.local);
+        }
+    }
+
+    // `self` and `result` of a contract that a macro wrote.
+    if mark != 0 && w.g.now.mode != 0 && (name == word::SELF || name == word::RESULT) {
+        i = w.g.vars.len();
+
+        while i > w.g.now.hidden as usize {
+            i -= 1;
+
+            if w.g.vars[i].mark == 0 && w.g.vars[i].name == name {
+                return Ok(w.g.vars[i].local);
+            }
+        }
+    }
+
+    gen::fun::outer_name(n, w)
+}
+
+// The item of this form that `n` names, if no variable has the name, or 0.
+pub fn item_named(n: Node, form: Form, w: &mut World) -> Result<u32, Bad> {
+    if w.form(n) != Form::Name || find_name(n, w)? != 0 {
+        return Ok(0);
+    }
+
+    item_at(n, form, w)
+}
+
+// The same without a look at the variables.
+pub fn item_at(n: Node, form: Form, w: &mut World) -> Result<u32, Bad> {
+    let e = w.g.env;
+    let d = paths::item(n, &e, w)?;
+
+    Ok(if d != 0 && w.d(d).form == form { d } else { 0 })
+}
+
+// Functions in work.
+
+// Begins the function `i`, whose result is a `t`. The one before waits.
+pub fn begin(i: u32, env: Env, t: u32, w: &mut World) {
+    let new = Gen::new(i, t, env);
+    let before = replace(&mut w.g, new);
+
+    w.c.works.push(before);
+    enter(w);
+}
+
+// Forgets the function in work, and returns its MIR.
+pub fn finish(w: &mut World) -> Mir {
+    let before = w.c.works.pop().get();
+
+    replace(&mut w.g, before).m
+}
+
+// The same, and keeps its MIR for its instance.
+pub fn done(w: &mut World) {
+    let i = w.g.inst as usize;
+    let m = finish(w);
+
+    w.c.insts[i].mir = Some(Box::new(m));
+}
+
+// A loop over numbers, the present one of which is in the local `at`.
+#[derive(Copy)]
+pub struct Count {
+    pub at: u32,
+    head: u32,
+    end: u32,
+}
+
+// Begins a loop from `from` up to `to`. What follows is its body.
+pub fn count_from(from: u64, to: u64, pos: u32, w: &mut World) -> Count {
+    let c = Count { at: temp(USIZE, pos, w), head: w.g.m.block(), end: w.g.m.block() };
+    let body = w.g.m.block();
+    let first = number(USIZE, from as u128, w);
+
+    store_local(c.at, first, pos, w);
+    jump(c.head, w);
+    w.g.now.cur = c.head;
+
+    let (i, end) = (copy_of(c.at, w), number(USIZE, to as u128, w));
+    let is_less = operate(Op::Lt, i, end, BOOL, pos, w);
+
+    branch(is_less, body, c.end, w);
+    w.g.now.cur = body;
+    c
+}
+
+// Ends the body of the loop `c`.
+pub fn count_next(c: Count, pos: u32, w: &mut World) {
+    let (i, one) = (copy_of(c.at, w), number(USIZE, 1, w));
+    let next = operate(Op::Add, i, one, USIZE, pos, w);
+
+    store_local(c.at, next, pos, w);
+    jump(c.head, w);
+    w.g.now.cur = c.end;
+}
+
+// Drops the elements `from` to `to`, which is not one of them, of the array in `place`, one after
+// another.
+pub fn drop_some(place: u32, from: u64, to: u64, pos: u32, w: &mut World) {
+    let c = count_from(from, to, pos, w);
+    let of = w.t(lay::below(place_type(place, w), w)).of;
+    let p = step(place, Go::Index, c.at, of, w);
+
+    add_place(Do::Drop, p, pos, w);
+    count_next(c, pos, w);
+}

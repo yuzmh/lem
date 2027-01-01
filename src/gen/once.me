@@ -1,0 +1,730 @@
+// What can be checked in a generic function where it is defined.
+//
+// A generic function becomes code for each set of types, and is checked there. But nobody should
+// have to use one to learn of a mistake in it. So this walks over its tree once, and reports what
+// is wrong for all types: names that mean nothing, wrong numbers of arguments, and fields that a
+// struct does not have.
+//
+// It never guesses. What depends on a type in <> is left for later.
+
+use alloc::{fmt, Vec};
+use err::Bad;
+use item::{impls, mods, paths, role};
+use lex::word;
+use tree::{Form, List, Node};
+use types::{native, path};
+use world::{fail, Env, World};
+
+// A tree of a type, or 0 if it is not known, and the declaration that its names are for.
+#[derive(Copy, Default)]
+struct Seen {
+    t: Node,
+    in_: u32,
+}
+
+#[derive(Copy)]
+struct Var {
+    name: u32,
+    mark: u32,
+    seen: Seen,
+}
+
+// What is checked now: a function, or the trait that it is in.
+struct Once {
+    d: u32,
+    e: Env,
+    vars: Vec<Var>,
+}
+
+impl Once {
+    fn new(d: u32, w: &World) -> Self {
+        let x = w.d(d);
+        let e = Env { feats: x.feats, names: x.generics, ..paths::home_env(x.home, w) };
+
+        Self { d, e, vars: Vec::new() }
+    }
+
+    fn know(&mut self, name: u32, mark: u32, seen: Seen) {
+        self.vars.push(Var { name, mark, seen });
+    }
+
+    // The variable that `n` names.
+    fn variable(&self, n: Node, w: &World) -> Option<Seen> {
+        if w.form(n) != Form::Name || w.trees.b(n) != 0 || w.trees.c(n) != 0 {
+            return None;
+        }
+
+        let (name, mark) = (w.trees.a(n), w.trees.d(n));
+        let mut i = self.vars.len();
+
+        while i > 0 {
+            i -= 1;
+
+            if self.vars[i].name == name && self.vars[i].mark == mark {
+                return Some(self.vars[i].seen);
+            }
+        }
+
+        None
+    }
+
+    // Whether `name` stands for something that only a use of `d` tells.
+    fn is_given(&self, name: u32, d: u32, w: &World) -> bool {
+        name == word::SELF_TYPE || impls::name_at(w.d(d).generics, name, w).some()
+            || d == self.d && impls::name_at(self.e.names, name, w).some()
+    }
+
+    // Whether the type `n` has such a name in it, or a tree of a macro.
+    fn is_open(&self, n: Node, w: &World) -> bool {
+        match w.form(n) {
+            Name if w.trees.c(n) == 0 && self.is_given(w.trees.a(n), self.d, w) => true,
+            Name | Ref | Ptr | Slice | Tuple | Sign => {
+                w.trees.parts(n).any(|x| self.is_open(x, w))
+            },
+            // The others have numbers in them, or names of traits.
+            _ => true,
+        }
+    }
+
+    // Checks the type `n`.
+    fn see_type(&self, n: Node, w: &mut World) -> Result<(), Bad> {
+        if n == 0 {
+            return Ok(());
+        }
+
+        if !self.is_open(n, w) {
+            paths::resolve(n, &self.e, w)?;
+            return Ok(());
+        }
+
+        let (a, _, c) = w.trees.head(n);
+
+        match w.form(n) {
+            Name => {
+                if c == 0 && !self.is_given(a, self.d, w) && native(a, w) == 0 {
+                    let to = paths::find(n, &self.e, w)?;
+
+                    if to.decl == 0 {
+                        return fail(w.trees.pos(n),
+                            fmt!("there is no type `", w.text(a), "`"), w);
+                    }
+                }
+            },
+            Ref | Ptr | Slice => self.see_type(a, w)?,
+            Tuple | Sign => {
+                for i in 0..w.count(a) {
+                    self.see_type(w.item(a, i), w)?;
+                }
+            },
+            _ => {},
+        }
+
+        Ok(())
+    }
+
+    // The struct that a value of the type `s` is, behind all references, or 0.
+    fn struct_of(&self, s: Seen, w: &mut World) -> Result<u32, Bad> {
+        let mut t = s.t;
+
+        while t != 0 && w.form(t) == Form::Ref {
+            t = w.trees.a(t);
+        }
+
+        if t == 0 || w.form(t) != Form::Name {
+            return Ok(0);
+        }
+
+        if w.trees.ident(t) == word::SELF_TYPE {
+            let own = w.d(s.in_).impl_;
+
+            if own == 0 || w.form(own) != Form::Impl || w.form(w.trees.a(own)) != Form::Name {
+                return Ok(0);
+            }
+
+            t = w.trees.a(own);
+        }
+
+        if w.trees.c(t) == 0 && self.is_given(w.trees.a(t), s.in_, w) {
+            return Ok(0);
+        }
+
+        let x = w.d(s.in_);
+        let e = Env { names: x.generics, ..paths::home_env(x.home, w) };
+        let to = paths::find(t, &e, w)?;
+
+        Ok(if to.rest == 0 && to.decl != 0 && w.d(to.decl).form == Form::Struct {
+            to.decl
+        } else {
+            0
+        })
+    }
+
+    // What is known of the type of `n` without a look at its value.
+    fn seen(&self, n: Node, w: &mut World) -> Result<Seen, Bad> {
+        let (a, b, _) = w.trees.head(n);
+
+        match w.form(n) {
+            Name => Ok(self.variable(n, w).or(Seen::default())),
+            New => Ok(Seen { t: a, in_: self.d }),
+            Ref => self.seen(a, w),
+            Field => {
+                let s = self.seen(a, w)?;
+                let d = self.struct_of(s, w)?;
+
+                if d != 0 && let Some(i) = paths::member(d, b, w) {
+                    let m = w.item(w.trees.c(w.d(d).node), i);
+
+                    return Ok(Seen { t: w.trees.b(m), in_: d });
+                }
+
+                Ok(Seen::default())
+            },
+            _ => Ok(Seen::default()),
+        }
+    }
+
+    // Checks the path `n` of a value, which is called with `count` arguments, if this is not None.
+    fn path(&self, n: Node, count: Option<usize>, w: &mut World) -> Result<(), Bad> {
+        let (name, given, before, pos) =
+            (w.trees.a(n), w.trees.b(n), w.trees.c(n), w.trees.pos(n));
+
+        for i in 0..w.count(given) {
+            let a = w.item(given, i);
+
+            if !w.trees.is_wild(a) {
+                self.see_type(a, w)?;
+            }
+        }
+
+        if self.variable(n, w).some() || before == 0 && self.is_given(name, self.d, w) {
+            return Ok(());
+        }
+
+        let to = paths::find(n, &self.e, w)?;
+        let d = to.decl;
+
+        if d == 0 && to.rest == 0 {
+            let of = role::bare(name, self.e.home, w);
+
+            if of != 0 {
+                return variant(of, name, count, pos, w);
+            }
+
+            return if native(name, w) != 0 {
+                fail(pos, fmt!("`", w.text(name), "` is a type"), w)
+            } else {
+                fail(pos, fmt!("there is no `", w.text(name), "` here"), w)
+            };
+        }
+
+        if to.rest != 0 {
+            let own = to.owner;
+
+            if d == 0 && w.form(own) == Form::Name && w.trees.c(own) == 0 {
+                let first = w.trees.a(own);
+
+                if !self.is_given(first, self.d, w) && native(first, w) == 0 {
+                    return fail(w.trees.pos(own),
+                        fmt!("there is no type `", w.text(first), "`"), w);
+                }
+            }
+
+            w.c.asked.put(to.rest, 1);
+
+            // The functions of a type come from anywhere, but variants do not.
+            if d != 0 && w.d(d).form == Form::Enum && paths::member(d, to.rest, w).some() {
+                return variant(d, to.rest, count, pos, w);
+            }
+
+            return Ok(());
+        }
+
+        let Some(count) = count else {
+            return Ok(());
+        };
+
+        if w.d(d).form != Form::Fn {
+            return Ok(());
+        }
+
+        let f = w.d(d).node;
+        let has = w.count(w.trees.c(f));
+        let has_body = w.item(w.trees.d(f), 1) != 0;
+
+        // The bodies of what is native are in the compiler.
+        if w.trees.op(f) == 0 && has_body != w.d(d).is_extern && has != count {
+            return fail(pos, fmt!("`", w.text(w.d(d).name), "` has ", has, " parameters, and not ",
+                count), w);
+        }
+
+        Ok(())
+    }
+
+    // Checks the names in `n`, an object or a pattern with fields of a struct or of a variant.
+    fn parts(&self, n: Node, w: &mut World) -> Result<(), Bad> {
+        let (own, all) = (w.trees.a(n), w.trees.b(n));
+
+        if w.form(own) != Form::Name || self.is_given(w.trees.a(own), self.d, w) {
+            return Ok(());
+        }
+
+        let to = paths::find(own, &self.e, w)?;
+
+        if to.decl == 0 && to.rest == 0 {
+            return fail(w.trees.pos(n),
+                fmt!("there is no type `", w.text(w.trees.a(own)), "`"), w);
+        }
+
+        if to.decl == 0 || to.rest != 0 || w.d(to.decl).form != Form::Struct {
+            return Ok(());
+        }
+
+        for i in 0..w.count(all) {
+            let x = w.item(all, i);
+
+            if w.trees.a(x) != 0 {
+                has_field(to.decl, w.trees.a(x), w.trees.pos(x), w)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    // Binds the names of the pattern `n`, for values of the type `s`.
+    fn pattern(&mut self, n: Node, s: Seen, w: &mut World) -> Result<(), Bad> {
+        let form = w.form(n);
+
+        if form == Form::Bind {
+            self.know(w.trees.a(n), w.trees.d(n), s);
+        } else if form == Form::Part {
+            self.path(w.trees.a(n), Some(w.count(w.trees.b(n))), w)?;
+        } else if form == Form::Fields {
+            self.parts(n, w)?;
+        }
+
+        if form == Form::Part || form == Form::Fields {
+            let all = w.trees.b(n);
+
+            for i in 0..w.count(all) {
+                self.pattern(w.item(all, i), Seen::default(), w)?;
+            }
+
+            return Ok(());
+        }
+
+        let parts = Vec::from(w.trees.parts(n));
+
+        for x in &parts {
+            self.pattern(*x, if form == Form::Bind { s } else { Seen::default() }, w)?;
+        }
+
+        Ok(())
+    }
+
+    // Lets the name `n` be a variable if it means nothing, as a macro that gets it can declare it.
+    fn maybe(&mut self, n: Node, w: &mut World) -> Result<(), Bad> {
+        if n == 0 || w.form(n) != Form::Name || w.trees.c(n) != 0 || self.variable(n, w).some()
+            || self.is_given(w.trees.a(n), self.d, w)
+        {
+            return Ok(());
+        }
+
+        let to = paths::find(n, &self.e, w)?;
+
+        if to.decl == 0 && to.rest == 0 {
+            self.know(w.trees.a(n), w.trees.d(n), Seen::default());
+        }
+
+        Ok(())
+    }
+
+    fn macro_call(&mut self, n: Node, w: &mut World) -> Result<(), Bad> {
+        let (name, args) = (w.trees.a(n), w.trees.b(n));
+
+        if w.form(name) != Form::Name {
+            return Ok(());
+        }
+
+        let text = w.trees.ident(name);
+
+        if text == word::ASSERT || text == word::PANIC {
+            return self.all(args, w);
+        }
+
+        if text == word::ASM {
+            return Ok(());
+        }
+
+        let d = mods::macro_of(name, self.e.home, w)?;
+
+        if d == 0 {
+            return fail(w.trees.pos(n),
+                fmt!("there is no macro `", w.text(w.trees.a(name)), "`"), w);
+        }
+
+        // Those of core take values. What others take is their matter.
+        if mods::is_core(d, w) {
+            return self.all(args, w);
+        }
+
+        for i in 0..w.count(args) {
+            self.maybe(w.item(args, i), w)?;
+        }
+
+        Ok(())
+    }
+
+    fn all(&mut self, all: List, w: &mut World) -> Result<(), Bad> {
+        for i in 0..w.count(all) {
+            self.visit(w.item(all, i), w)?;
+        }
+
+        Ok(())
+    }
+
+    // Checks the tree `n`. Names that it binds stay until its owner ends.
+    fn visit(&mut self, n: Node, w: &mut World) -> Result<(), Bad> {
+        // Items are checked on their own.
+        if n == 0 || w.trees.is_item(n) {
+            return Ok(());
+        }
+
+        let (a, b, c) = w.trees.head(n);
+        let (pos, outer, none) = (w.trees.pos(n), self.vars.len(), Seen::default());
+
+        match w.form(n) {
+            Name => self.path(n, None, w),
+            Cast => {
+                self.visit(a, w)?;
+                self.see_type(b, w)
+            },
+            Call => {
+                if w.form(a) == Form::Name {
+                    self.path(a, Some(w.count(b)), w)?;
+                } else {
+                    self.visit(a, w)?;
+                }
+
+                self.all(b, w)
+            },
+            Method => {
+                let given = w.trees.d(n);
+
+                self.visit(a, w)?;
+                has_method(b, pos, w)?;
+
+                for i in 0..w.count(given) {
+                    self.see_type(w.item(given, i), w)?;
+                }
+
+                self.all(c, w)
+            },
+            Field => {
+                self.visit(a, w)?;
+
+                let s = self.seen(a, w)?;
+                let d = self.struct_of(s, w)?;
+
+                if d != 0 { has_field(d, b, pos, w) } else { Ok(()) }
+            },
+            New => {
+                self.parts(n, w)?;
+
+                for i in 0..w.count(b) {
+                    self.visit(w.trees.b(w.item(b, i)), w)?;
+                }
+
+                Ok(())
+            },
+            Block => {
+                let home = self.e.home;
+
+                if w.trees.op(n) != 0 {
+                    let (name, feats) = (w.d(self.d).name, self.e.feats);
+
+                    self.e.home = mods::block_of(n, home, name, feats, 0, w);
+                }
+
+                self.all(a, w)?;
+                self.visit(b, w)?;
+                self.e.home = home;
+                self.vars.trunc(outer);
+                Ok(())
+            },
+            If => {
+                self.visit(a, w)?;
+                self.visit(b, w)?;
+                self.vars.trunc(outer);
+                self.visit(c, w)
+            },
+            Is => {
+                self.visit(b, w)?;
+                self.pattern(a, none, w)
+            },
+            While => {
+                self.visit(a, w)?;
+                self.visit(b, w)?;
+                self.vars.trunc(outer);
+                Ok(())
+            },
+            For => {
+                self.visit(b, w)?;
+                self.pattern(a, none, w)?;
+                self.visit(c, w)?;
+                self.vars.trunc(outer);
+                Ok(())
+            },
+            Match => {
+                self.visit(a, w)?;
+
+                for i in 0..w.count(b) {
+                    let arm = w.item(b, i);
+
+                    if w.form(arm) != Form::Arm {
+                        continue;
+                    }
+
+                    let before = self.vars.len();
+
+                    self.pattern(w.trees.a(arm), none, w)?;
+                    self.visit(w.trees.b(arm), w)?;
+                    self.visit(w.trees.c(arm), w)?;
+                    self.vars.trunc(before);
+                }
+
+                Ok(())
+            },
+            Closure => {
+                for i in 0..w.count(a) {
+                    let p = w.item(a, i);
+                    let t = w.trees.b(p);
+
+                    self.see_type(t, w)?;
+                    self.pattern(w.trees.a(p), Seen { t, in_: self.d }, w)?;
+                }
+
+                self.see_type(b, w)?;
+                self.visit(c, w)?;
+                self.vars.trunc(outer);
+                Ok(())
+            },
+            Macro => self.macro_call(n, w),
+            With => self.visit(b, w),
+            Let => {
+                self.see_type(b, w)?;
+                self.visit(c, w)?;
+                self.visit(w.trees.d(n), w)?;
+
+                let s = if b != 0 { Seen { t: b, in_: self.d } } else if c != 0 {
+                    self.seen(c, w)?
+                } else {
+                    none
+                };
+
+                self.pattern(a, s, w)
+            },
+            _ => {
+                let parts = Vec::from(w.trees.parts(n));
+
+                for x in &parts {
+                    self.visit(*x, w)?;
+                }
+
+                Ok(())
+            },
+        }
+    }
+
+    // Checks that all in `bounds` are traits.
+    fn are_traits(&self, bounds: List, w: &mut World) -> Result<(), Bad> {
+        for i in 0..w.count(bounds) {
+            let b = w.item(bounds, i);
+
+            if w.form(b) == Form::Name {
+                paths::need_trait(b, &self.e, w)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    // Lets the parameters of the function `n`, which is in `d`, be variables.
+    fn params(&mut self, n: Node, d: u32, w: &World) {
+        for p in w.trees.of(w.trees.c(n)) {
+            self.know(w.trees.a(*p), w.trees.d(*p), Seen { t: w.trees.b(*p), in_: d });
+        }
+    }
+
+    // Checks the conditions, and the bounds of the types in <>, which nothing else looks at before
+    // somebody uses them.
+    fn conditions(&mut self, w: &mut World) -> Result<(), Bad> {
+        let (d, n) = (self.d, w.d(self.d).node);
+        let (generics, attrs, form) = (w.d(d).generics, w.d(d).attrs, w.form(n));
+        let is_type = form == Form::Type && w.trees.op(n) == 0 && w.trees.d(n) != 0;
+
+        for i in 0..w.count(generics) {
+            let g = w.item(generics, i);
+
+            if w.form(g) == Form::Generic {
+                self.are_traits(w.trees.b(g), w)?;
+            }
+        }
+
+        if form == Form::Fn {
+            let rest = w.trees.d(n);
+
+            for i in 2..w.count(rest) {
+                self.are_traits(w.trees.b(w.item(rest, i)), w)?;
+            }
+        }
+
+        if !is_type && attrs == 0 {
+            return Ok(());
+        }
+
+        if form == Form::Fn {
+            self.params(n, d, w);
+        }
+
+        self.know(word::SELF, 0, Seen::default());
+
+        if is_type {
+            self.visit(w.trees.d(n), w)?;
+        }
+
+        for i in 0..w.count(attrs) {
+            let a = w.item(attrs, i);
+            let name = w.trees.a(a);
+
+            if name == word::POST {
+                self.know(word::RESULT, 0, Seen::default());
+            }
+
+            if name == word::PRE || name == word::POST || name == word::INV {
+                self.all(w.trees.b(a), w)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    // Checks the function `n`, which the declaration is or has in it.
+    fn function(&mut self, n: Node, w: &mut World) -> Result<(), Bad> {
+        if w.form(n) != Form::Fn || w.trees.is(n, tree::ISMACRO) {
+            return Ok(());
+        }
+
+        let (rest, params) = (w.trees.d(n), w.trees.c(n));
+        let (result, body) = (w.item(rest, 0), w.item(rest, 1));
+
+        if body == 0 {
+            return Ok(());
+        }
+
+        let own = w.d(self.d).generics;
+
+        self.vars.clear();
+        self.e.names =
+            if w.d(self.d).form == Form::Fn { own } else { w.trees.join(own, w.trees.b(n)) };
+
+        for i in 0..w.count(params) {
+            self.see_type(w.trees.b(w.item(params, i)), w)?;
+        }
+
+        self.params(n, self.d, w);
+
+        // What `impl Trait` stands for is only known with the body.
+        if result != 0 && w.form(result) != Form::Some {
+            self.see_type(result, w)?;
+        }
+
+        mods::read_late(body, w)?;
+        self.visit(body, w)
+    }
+}
+
+fn has_field(d: u32, name: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
+    if paths::member(d, name, w).some() {
+        return Ok(());
+    }
+
+    fail(pos, fmt!("`", path(d, w), "` has no field `", w.text(name), "`"), w)
+}
+
+// Fails unless something has a function `name` for its values.
+fn has_method(name: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
+    w.c.asked.put(name, 1);
+
+    while w.c.named < w.decls.len() {
+        let d = w.c.named as u32;
+
+        w.c.named += 1;
+
+        if d == 0 {
+            continue;
+        }
+
+        let x = *w.d(d);
+
+        if x.form == Form::Fn && x.impl_ != 0 {
+            w.c.methods.put(x.name, 1);
+        } else if x.form == Form::Trait {
+            let all = w.trees.c(x.node);
+
+            for i in 0..w.count(all) {
+                w.c.methods.put(w.trees.a(w.item(all, i)), 1);
+            }
+        }
+    }
+
+    // What native types and trees can do stands together in `word`.
+    if !w.c.methods.has(&name) && (name < word::LEN || name > word::ISTEXT) {
+        return fail(pos, fmt!("no type has a function `", w.text(name), "`"), w);
+    }
+
+    Ok(())
+}
+
+// Checks that the variant `name` of `d` has `count` values, if this is not None.
+fn variant(d: u32, name: u32, count: Option<usize>, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let (Some(i), Some(count)) = (paths::member(d, name, w), count) else {
+        return Ok(());
+    };
+    let has = w.count(w.trees.b(w.item(w.trees.c(w.d(d).node), i)));
+
+    if has != count {
+        return fail(pos, fmt!("`", w.text(name), "` has ", has,
+            if has == 1 { " value, and not " } else { " values, and not " }, count), w);
+    }
+
+    Ok(())
+}
+
+// Checks the conditions of `d`, and with `is_all` also its functions.
+pub fn check(d: u32, is_all: bool, w: &mut World) -> Result<(), Bad> {
+    let (n, mut x) = (w.d(d).node, Once::new(d, w));
+    let form = w.form(n);
+
+    if form == Form::Const {
+        x.see_type(w.trees.b(n), w)?;
+        return x.visit(w.trees.c(n), w);
+    }
+
+    x.conditions(w)?;
+
+    if !is_all {
+        return Ok(());
+    }
+
+    if form == Form::Fn {
+        return x.function(n, w);
+    }
+
+    let all = w.trees.c(n);
+
+    for i in 0..w.count(all) {
+        x.function(w.item(all, i), w)?;
+    }
+
+    Ok(())
+}

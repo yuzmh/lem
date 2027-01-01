@@ -1,0 +1,370 @@
+// Whole functions.
+
+use alloc::{fmt, Str, Vec};
+use err::Bad;
+use gen::{
+    add_param, add_place, apart, begin, bind_name, branch, call, claim, deref, done, drop_some,
+    expr,
+    flow, fun, is_variant, jump, last, load_local, number, op, place_of, read_tag, ref_to, step,
+    store,
+    stop, Val, EMPTY, KNOWS,
+};
+use ids::Kind;
+use item::{attr, impls, mods, paths};
+use lex::word;
+use mir::{Body, Do, End, Go, Inst, Part, Why};
+use tree::{Form, Node};
+use types::{fixed, lay, text, wrap};
+use world::{fail, wrong, Env, Feats, World, I32, NEVER, UNIT};
+
+// Gives all in the function in work the type that it has in the end.
+pub fn close_types(w: &mut World) -> Result<(), Bad> {
+    if w.c.learn.is_probing {
+        return Ok(());
+    }
+
+    for i in 0..w.g.m.locals.len() {
+        let t = w.g.m.locals[i].t;
+
+        w.g.m.locals[i].t = if t != 0 { fixed(t, w) } else { UNIT };
+    }
+
+    for i in 1..w.g.m.places.len() {
+        let p = w.g.m.places[i];
+
+        w.g.m.places[i].t = if p.n > 0 { fixed(p.t, w) } else {
+            w.g.m.locals[p.local as usize].t
+        };
+    }
+
+    for i in 1..w.g.m.constants.len() {
+        let c = w.g.m.constants[i];
+
+        if !w.t(c.t).is_open {
+            continue;
+        }
+
+        let t = fixed(c.t, w);
+
+        w.g.m.constants[i].t = t;
+
+        if wrap(t, c.bits, w) != c.bits {
+            return fail(c.a, fmt!("this number is not a `", text(t, w), "`"), w);
+        }
+    }
+
+    Ok(())
+}
+
+// Makes the function that drops what its parameter points to, a `t`.
+fn glue(i: u32, t: u32, w: &mut World) -> Result<(), Bad> {
+    let e = Env {
+        home: w.native_mod,
+        feats: Feats { on: world::ALL as u16, locked: 0, is_quiet: true },
+        ..paths::home_env(w.native_mod, w)
+    };
+    let x = *lay::layout(t, w)?;
+
+    begin(i, e, UNIT, w);
+    w.g.now.granted = world::UNSAFE;
+    add_param(types::pointer(t, true, w), w);
+
+    let own = place_of(1, w);
+    let own = deref(own, w);
+
+    if x.is_own {
+        let p = gen::again(own, w);
+        let v = ref_to(p, true, 0, w)?;
+        let f = gen::make::inst_of(impls::drop_of(t, w), t, x.args, w)?;
+
+        call::inst(f, &mut [v], 0, w)?;
+    }
+
+    match x.kind {
+        Struct | Tuple | Closure => drop_parts(own, x.fields, w)?,
+        Enum => {
+            let p = gen::again(own, w);
+            let tag = read_tag(p, t, 0, w)?;
+
+            for v in 0..w.count(x.fields) {
+                let parts = w.item(x.fields, v);
+
+                if !lay::layout(parts, w)?.is_drop {
+                    continue;
+                }
+
+                let (yes, no) = (w.g.m.block(), w.g.m.block());
+                let is_it = is_variant(tag, t, v, 0, w);
+
+                branch(is_it, yes, no, w);
+                w.g.now.cur = yes;
+
+                let p = step(own, Go::Variant, v as u32, parts, w);
+
+                drop_parts(p, w.t(parts).args, w)?;
+                jump(no, w);
+                w.g.now.cur = no;
+            }
+        },
+        Array if x.value > 0 => drop_some(own, 0, x.value, 0, w),
+        _ => {},
+    }
+
+    last(w).end = End::Return;
+    Ok(())
+}
+
+// Drops those of the fields in `p`, of these types, which need it.
+fn drop_parts(p: u32, fields: u32, w: &mut World) -> Result<(), Bad> {
+    for i in 0..w.count(fields) {
+        let f = w.item(fields, i);
+
+        if lay::layout(f, w)?.is_drop {
+            let at = step(p, Go::Field, i as u32, f, w);
+
+            add_place(Do::Drop, at, 0, w);
+        }
+    }
+
+    Ok(())
+}
+
+// Adds the parameters of the declared function in work to it.
+fn add_params(w: &mut World) {
+    let f = &w.c.insts[w.g.inst as usize];
+    let (types_, params) = (f.params, w.trees.c(w.d(f.decl).node));
+
+    for i in 0..w.count(params) {
+        let p = w.item(params, i);
+        let l = w.g.m.local(w.item(types_, i), w.trees.a(p), w.trees.pos(p));
+
+        w.g.m.locals[l as usize].is_param = true;
+    }
+}
+
+// Makes the function `i`, which puts its parameters into a new generator.
+fn start(i: u32, w: &mut World) -> Result<(), Bad> {
+    let f = &w.c.insts[i as usize];
+    let (d, t, maker) = (f.decl, f.result, f.maker as usize);
+    let e = paths::env(d, f.self_, f.args, w)?;
+    let (pos, types_) = (paths::pos(d, w), lay::layout(t, w)?.fields);
+
+    // The body has the same numbers for the parameters.
+    begin(i, e, t, w);
+    add_params(w);
+
+    let state = w.item(types_, 0);
+    let p = place_of(0, w);
+    let p = step(p, Go::Field, 0, state, w);
+    let zero = number(state, 0, w);
+
+    store(p, zero, pos, w);
+
+    for k in 1..w.count(w.trees.c(w.d(d).node)) + 1 {
+        let at = w.c.gens[maker].fields[k];
+
+        if at != 0 {
+            let p = place_of(0, w);
+            let p = step(p, Go::Field, at, w.item(types_, at as usize), w);
+            let v = load_local(k as u32, pos, w)?;
+
+            store(p, v, pos, w);
+        }
+    }
+
+    stop(End::Return, w);
+    Ok(())
+}
+
+// Makes the function `i`, which only checks what the function `to` asks for.
+fn forward(i: u32, to: u32, w: &mut World) -> Result<(), Bad> {
+    let f = &w.c.insts[i as usize];
+    let (params, result, e) = (f.params, f.result, f.env);
+    let mut v = Vec::<Val>::with(w.count(params));
+
+    begin(i, e, result, w);
+    w.g.now.granted = world::UNSAFE;
+
+    for k in 0..w.count(params) {
+        add_param(w.item(params, k), w);
+    }
+
+    for k in 0..w.count(params) {
+        w.g.m.locals[k + 1].name = w.name(&fmt!(k));
+        v.push(load_local(k as u32 + 1, 0, w)?);
+    }
+
+    let v = call::inst(to, &mut v, 0, w)?;
+
+    flow::leave_with(v, 0, w)
+}
+
+// The function that calls `i`, a `main` which can fail, and returns what the system wants to know,
+// or 0 if it cannot.
+pub fn tried_main(i: u32, w: &mut World) -> Result<u32, Bad> {
+    let f = &w.c.insts[i as usize];
+    let (d, t) = (f.decl, lay::base(f.result, w)?);
+    let pos = paths::pos(d, w);
+
+    if !flow::is_try(t, w)? {
+        return Ok(0);
+    }
+
+    let parts = w.t(w.item(lay::layout(t, w)?.fields, 0)).args;
+    let good = w.trees.a(w.item(w.trees.c(w.d(w.t(t).decl).node), 0));
+
+    if w.count(parts) != 1 || w.item(parts, 0) != UNIT {
+        return wrong(pos, "`main` returns nothing when all is well, as with `Result<(), E>`", w);
+    }
+
+    // match main() { Ok(_) => 0, _ => 1 }
+    let any = w.trees.add(Form::Any, 0, pos, []);
+    let first = w.trees.add(Form::Name, 0, pos, [good]);
+    let list = w.list(&[any]);
+    let first = w.trees.add(Form::Part, 0, pos, [first, list]);
+    let (zero, one) =
+        (w.trees.add(Form::Int, 0, pos, [0u32]), w.trees.add(Form::Int, 0, pos, [1u32]));
+    let first = w.trees.add(Form::Arm, 0, pos, [first, 0, zero]);
+    let second = w.trees.add(Form::Arm, 0, pos, [any, 0, one]);
+    let arms = w.list(&[first, second]);
+    let name = w.trees.add(Form::Name, 0, pos, [w.d(d).name]);
+    let run = w.trees.add(Form::Call, 0, pos, [name]);
+    let what = w.trees.add(Form::Match, 0, pos, [run, arms]);
+    let env = Env { feats: w.d(d).feats, ..paths::home_env(w.d(d).home, w) };
+
+    w.c.insts.push(Inst {
+        decl: d,
+        form: Body::Value,
+        what,
+        env,
+        result: I32,
+        name: Str::from("start"),
+        ..Inst::default()
+    });
+    Ok(w.c.insts.len() as u32 - 1)
+}
+
+// Sets the result of `i`, which only has bounds, to what its body returns.
+fn check_some(i: u32, e: &Env, w: &mut World) -> Result<(), Bad> {
+    let d = w.c.insts[i as usize].decl;
+    let n = w.item(w.trees.d(w.d(d).node), 0);
+    let (pos, t) = (w.trees.pos(n), w.g.m.locals[0].t);
+    let t = if t != 0 { fixed(t, w) } else { NEVER };
+    let other = gen::make::in_trait(d, w);
+
+    fits_all(t, n, e, pos, w)?;
+
+    if other != 0 {
+        let inner = gen::make::sign_env(d, e.self_, w)?;
+
+        fits_all(t, w.item(w.trees.d(other), 0), &inner, pos, w)?;
+    }
+
+    w.g.m.locals[0].t = t;
+    w.c.insts[i as usize].result = t;
+    Ok(())
+}
+
+// Fails unless a `t` fits all bounds of `impl A + B` in `n`.
+pub fn fits_all(t: u32, n: Node, e: &Env, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let bounds = w.trees.a(n);
+
+    for i in 0..w.count(bounds) {
+        paths::needs_fit(t, w.item(bounds, i), e, pos, w)?;
+    }
+
+    Ok(())
+}
+
+// Makes the function `i` from the body in its declaration.
+fn declared(i: u32, w: &mut World) -> Result<(), Bad> {
+    let f = &w.c.insts[i as usize];
+    let (d, result, types_, maker) = (f.decl, f.result, f.params, f.maker);
+    let e = paths::env(d, f.self_, f.args, w)?;
+    let (node, attrs, pos) = (w.d(d).node, w.d(d).attrs, paths::pos(d, w));
+    let (params, body) = (w.trees.c(node), w.item(w.trees.d(node), 1));
+
+    mods::read_late(body, w)?;
+    begin(i, e, result, w);
+    add_params(w);
+
+    for k in 0..w.count(params) {
+        let (p, l) = (w.item(params, k), k as u32 + 1);
+
+        w.g.m.locals[k + 1].is_mut = w.trees.op(p) != 0;
+        w.g.owned.push(l);
+        bind_name(w.trees.a(p), w.trees.d(p), l, w);
+    }
+
+    // What callers have made sure of.
+    if attr::find(attrs, word::PRE, w) != 0 {
+        let old = claim::inside(e, KNOWS, Why::Pre, pos, w);
+
+        call::bind_params(params, None, w);
+        claim::require_all(attrs, word::PRE, w)?;
+        claim::back(old, w);
+    }
+
+    for k in 0..w.count(params) {
+        let t = w.item(types_, k);
+        let is_ref = w.kind(t) == Kind::Ref;
+
+        if claim::has_inv(if is_ref { w.t(t).of } else { t }, w) {
+            let p = place_of(k as u32 + 1, w);
+            let p = if is_ref { deref(p, w) } else { p };
+
+            claim::invariant(p, KNOWS, 0, w)?;
+        }
+    }
+
+    if maker != 0 {
+        flow::first_yield(pos, w)?;
+        op::expr_to(body, UNIT, w)?;
+        flow::leave_with(EMPTY, pos, w)?;
+    } else {
+        let value = w.trees.b(body);
+        let v = expr::value(body, result, w)?;
+
+        flow::leave_with(v, w.trees.pos(if value != 0 { value } else { body }), w)?;
+    }
+
+    // `impl Trait` is what the body returns.
+    if result == 0 && !w.c.learn.is_probing {
+        check_some(i, &e, w)?;
+    }
+
+    Ok(())
+}
+
+// Makes the MIR of `i`.
+pub fn make(i: u32, w: &mut World) -> Result<(), Bad> {
+    let f = &w.c.insts[i as usize];
+    let (what, maker) = (f.what, f.maker);
+
+    match f.form {
+        Glue if w.kind(what) == Kind::Gen => {
+            return mir::yields::step(i, w.t(what).value as u32, true, w);
+        },
+        Glue => glue(i, what, w)?,
+        Calls => forward(i, what, w)?,
+        Object => fun::through(i, w)?,
+        Value => {
+            let (e, result) = (f.env, f.result);
+
+            begin(i, e, result, w);
+
+            let v = expr::value(what, result, w)?;
+
+            flow::leave_with(v, w.trees.pos(what), w)?;
+        },
+        Declared if maker != 0 && f.part == Part::Next => {
+            return mir::yields::step(i, maker, false, w);
+        },
+        Declared if maker != 0 && f.part == Part::Make => start(i, w)?,
+        Declared => declared(i, w)?,
+    }
+
+    close_types(w)?;
+    done(w);
+    Ok(())
+}

@@ -1,0 +1,235 @@
+// Checks all declarations.
+
+use alloc::{fmt, Map, Str, Vec};
+use err::{Bad, Errors};
+use gen::make;
+use item::{attr, mods, role};
+use lex::word;
+use mir::{Body, Stage};
+use tree::{Form, ISMACRO};
+use types::{lay, path, reference};
+use world::{fail, got, wrong, World, I32, NEVER, STR, UNIT};
+
+// What a program is made for.
+#[bare]
+#[derive(Copy, Equal)]
+pub enum Run {
+    Main,
+    Test,
+    Bench,
+}
+
+// Warns if nothing uses `d`, which only its own cask could.
+fn check_used(d: u32, w: &mut World) {
+    let x = *w.d(d);
+    let what = match x.form {
+        Fn => "the function",
+        Struct => "the struct",
+        Enum => "the enum",
+        Type => "the type",
+        Const => "the constant",
+        Static => "the static",
+        _ => return,
+    };
+
+    if x.is_named || x.is_pub || x.is_extern || x.from != 0 || x.node == 0 || x.name == word::MAIN
+        || !mods::is_ours(d, w) || w.trees.is(x.node, ISMACRO)
+    {
+        return;
+    }
+
+    // Which type a generic function asks is only known when it is used.
+    if x.impl_ != 0 && w.c.asked.has(&x.name) {
+        return;
+    }
+
+    for use_ in &[word::TEST, word::BENCH, word::EXPOSE, word::NAME, word::WEAK] {
+        if attr::find(x.attrs, *use_, w) != 0 {
+            return;
+        }
+    }
+
+    let name = Str::from(w.text(x.name));
+
+    attr::unused(x.feats, w.trees.pos(x.node), what, &name, w);
+}
+
+// Brings all functions that something needs to `stage`, and what those need.
+fn ensure_all(stage: Stage, w: &mut World) {
+    let mut i = 1usize;
+
+    while i < w.c.insts.len() {
+        let f = &w.c.insts[i];
+
+        if !f.is_extern && !f.is_tried && f.stage != Stage::Bad {
+            let _ = make::ensure(i as u32, stage, w);
+        }
+
+        i += 1;
+    }
+}
+
+// Makes all in the casks that are there, but for what is generic. What does not work for this
+// target is an error for who wants it.
+pub fn check_lib(w: &mut World) {
+    let outer = replace(&mut w.errors, Errors::default());
+    let mut d = 1u32;
+
+    while d < w.decls.len() as u32 {
+        let x = *w.d(d);
+
+        if x.form == Form::Mod {
+            mods::load_late(d, w);
+        } else if x.form != Form::Fn || w.count(x.generics) == 0 {
+            let _ = make::check_decl(d, w);
+        }
+
+        d += 1;
+    }
+
+    ensure_all(Stage::Owned, w);
+    w.errors = outer;
+}
+
+// The function of a program or a test that runs first, or 0.
+fn first_of(d: u32, run: Run, filter: &str, root: u32, w: &mut World) -> Result<u32, Bad> {
+    let x = *w.d(d);
+    let is_main = run == Run::Main && x.home == root && x.name == word::MAIN && x.impl_ == 0;
+    let is_marked = mods::is_ours(d, w) && (attr::find(x.attrs, word::TEST, w) != 0
+        || attr::find(x.attrs, word::BENCH, w) != 0);
+
+    if !is_main && !is_marked {
+        return Ok(0);
+    }
+
+    let pos = w.trees.pos(x.node);
+
+    if w.count(x.generics) > 0 || w.count(w.trees.c(x.node)) > 0 {
+        return wrong(pos, "this function has no parameters", w);
+    }
+
+    let f = make::inst_of(d, 0, 0, w)?;
+    let t = w.c.insts[f as usize].result;
+    let whole = if is_main { gen::body::tried_main(f, w)? } else { 0 };
+
+    if whole != 0 {
+        return Ok(whole);
+    }
+
+    if t != UNIT && t != NEVER && (t != I32 || is_marked) {
+        return fail(pos, fmt!("this function returns nothing",
+            if is_marked { "" } else { ", or an i32" }), w);
+    }
+
+    let name = if run == Run::Test { word::TEST } else { word::BENCH };
+    let is_wanted = run != Run::Main && attr::find(x.attrs, name, w) != 0
+        && w.c.insts[f as usize].name.has(filter);
+
+    Ok(if is_main || is_wanted { f } else { 0 })
+}
+
+// Checks `d`, and adds the functions in it that somebody outside calls to `roots`.
+fn check_one(
+    d: u32,
+    run: Run,
+    filter: &str,
+    root: u32,
+    exposed: &mut Map<Str, u32>,
+    roots: &mut Vec<u32>,
+    w: &mut World,
+) -> Result<(), Bad> {
+    // Of other casks, only what the program needs is checked.
+    if mods::is_ours(d, w) {
+        make::check_decl(d, w)?;
+    }
+
+    let x = *w.d(d);
+
+    if x.form != Form::Fn {
+        return Ok(());
+    }
+
+    let first = first_of(d, run, filter, root, w)?;
+
+    if first != 0 {
+        roots.push(first);
+    }
+
+    // What ends the program, in place of a text and SIGABRT. Tests keep those, as they look at
+    // them.
+    if run == Run::Main && d == w.roles[role::PANIC] {
+        let i = make::inst_of(d, 0, 0, w)?;
+        let text = reference(STR, false, w);
+        let f = &w.c.insts[i as usize];
+        let is_good = f.result == NEVER || f.result == UNIT;
+
+        if !is_good || w.count(f.params) != 1 || w.item(f.params, 0) != text {
+            return wrong(w.trees.pos(x.node), "`#[panic]` is for a `fn(&str)`", w);
+        }
+
+        w.c.insts[i as usize].is_named = true;
+        w.c.insts[i as usize].name = Str::from("_M_x4halt");
+        roots.push(i);
+    }
+
+    // Others may call an exposed function.
+    if attr::find(x.attrs, word::EXPOSE, w) != 0 {
+        if w.count(x.generics) > 0 {
+            return wrong(w.trees.pos(x.node), "what is exposed has nothing in <>", w);
+        }
+
+        let i = make::inst_of(d, 0, 0, w)?;
+        let (name, is_weak) = (w.c.insts[i as usize].name.clone(), w.c.insts[i as usize].is_weak);
+
+        if let Some(old) = exposed.get(&name) && !is_weak && !w.c.insts[*old as usize].is_weak {
+            let old = path(w.c.insts[*old as usize].decl, w);
+
+            return fail(w.trees.pos(x.node),
+                fmt!("`", name, "` is exposed already, as `", old, "`"), w);
+        }
+
+        exposed.put(name, i);
+
+        if run == Run::Main {
+            roots.push(i);
+        }
+    }
+
+    Ok(())
+}
+
+// Checks all in the program whose first module is `root`, and returns the functions in it that
+// somebody outside calls. `main` comes first.
+pub fn check(root: u32, run: Run, filter: &str, w: &mut World) -> Vec<u32> {
+    let (mut roots, mut exposed, mut d) = (Vec::<u32>::new(), Map::<Str, u32>::new(), 1u32);
+
+    while d < w.decls.len() as u32 {
+        let _ = check_one(d, run, filter, root, &mut exposed, &mut roots, w);
+
+        d += 1;
+    }
+
+    ensure_all(Stage::Owned, w);
+
+    // No function may get lost without a word.
+    for i in 1.. if w.errors.errors == 0 { w.c.insts.len() } else { 0 } {
+        let f = &w.c.insts[i];
+
+        if f.stage == Stage::Bad && !f.is_tried && f.form != Body::Object {
+            let (pos, text) =
+                (f.pos, fmt!("`", f.name, "` has a mistake that `melo` cannot name"));
+
+            w.errors.report(pos, text);
+        }
+    }
+
+    for d in 1.. if w.errors.errors == 0 { w.decls.len() as u32 } else { 0 } {
+        check_used(d, w);
+    }
+
+    if let Some(i) = roots.pos(|i| w.d(w.c.insts[*i as usize].decl).name == word::MAIN) {
+        roots.swap(0, i);
+    }
+
+    roots
+}

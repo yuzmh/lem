@@ -1,0 +1,396 @@
+// Makes state machines of generators.
+//
+// The body of a generator is checked as any function. Each `yield` ends a block with two ways on:
+// one for the next value, and one that drops all that is there. Then this makes two functions of
+// it: `next` takes the first way, and the function that drops a generator the second one.
+//
+// What lives over a `yield` moves into the generator, whose first field tells where to go on. All
+// else stays a local, so LLVM keeps it in registers.
+
+use alloc::{Bits, Box, Vec};
+use err::Bad;
+use gen::make;
+use mir::{
+    each_opnd, flow, has_place, index_of, opnd, Block, Do, End, Go, Inst, Local, Mir, Place, Stage,
+    Step, Stmt, COPY,
+};
+use ids::Op;
+use tree::List;
+use types::lay;
+use world::{wrong, World, BOOL, U32, U8, UNIT};
+
+// Notes all that `place` reads: its local, and those of its indices.
+fn read(m: &Mir, place: u32, is_written: bool, live: &mut Bits) {
+    let p = m.at(place);
+
+    if !is_written || p.n > 0 {
+        live.add(p.local as usize);
+    }
+
+    for x in m.path(place) {
+        if x.go == Go::Index {
+            live.add(x.a as usize);
+        }
+    }
+}
+
+// Goes from after `s` to before it.
+fn before(m: &Mir, s: &Stmt, live: &mut Bits) {
+    if s.dst != 0 {
+        if m.at(s.dst).n == 0 {
+            live.remove(m.at(s.dst).local as usize);
+        }
+
+        read(m, s.dst, true, live);
+    }
+
+    if s.place != 0 && s.kind != Do::Dead {
+        read(m, s.place, false, live);
+    }
+
+    each_opnd(m, s, |o| {
+        if has_place(o) {
+            read(m, index_of(o), false, live);
+        }
+    });
+}
+
+// The locals that live over a `yield`, or come from the caller.
+fn saved(m: &Mir) -> Bits {
+    let sets = flow::before(m, |b, live| {
+        if b.end == End::If && has_place(b.cond) {
+            read(m, index_of(b.cond), false, live);
+        }
+
+        let mut i = b.stmts.len();
+
+        while i > 0 {
+            i -= 1;
+            before(m, &b.stmts[i], live);
+        }
+    });
+    let mut all = Bits::with(m.locals.len());
+
+    for n in &m.order {
+        let b = &m.blocks[*n as usize];
+
+        if b.end == End::Yield && !b.is_first {
+            all.join(&sets[b.to[0] as usize]);
+            all.join(&sets[b.to[1] as usize]);
+        }
+    }
+
+    // The caller gives the parameters.
+    for l in 1..m.locals.len() {
+        if m.locals[l].is_param && sets[1].has(l) {
+            all.add(l);
+        }
+    }
+
+    all.remove(0);
+    all
+}
+
+// The types of what generator `i` keeps, and whether some of it has to be dropped.
+pub fn fields(i: u32, w: &mut World) -> Result<(List, bool), Bad> {
+    let body = w.c.gens[i as usize].body;
+
+    make::ensure(body, Stage::Owned, w)?;
+
+    if w.c.insts[body as usize].stage != Stage::Owned {
+        let pos = make::gen_pos(i, w);
+
+        return wrong(pos, "a generator cannot contain itself", w);
+    }
+
+    let m = w.c.insts[body as usize].mir.take().get();
+    let found = fields_in(i, &m, w);
+
+    w.c.insts[body as usize].mir = Some(m);
+    found
+}
+
+fn fields_in(i: u32, m: &Mir, w: &mut World) -> Result<(List, bool), Bad> {
+    let all = saved(m);
+    let (mut count, mut is_drop) = (0u32, false);
+
+    for n in &m.order {
+        let b = &m.blocks[*n as usize];
+
+        count += (b.end == End::Yield && !b.is_first) as u32;
+        is_drop |= b.stmts.iter().any(|s| s.kind == Do::Drop);
+    }
+
+    let mut types_ = Vec::of([if count < 255 { U8 } else { U32 }]);
+    let mut places = Vec::<u32>::repeat(0, m.locals.len());
+
+    for l in all.iter() {
+        if lay::layout(m.locals[l].t, w)?.size > 0 {
+            places[l] = types_.len() as u32;
+            types_.push(m.locals[l].t);
+        }
+    }
+
+    let g = &mut w.c.gens[i as usize];
+
+    g.fields = places;
+    g.count = count;
+    g.is_drop = is_drop;
+    Ok((w.list(&types_), is_drop))
+}
+
+// A function that is made of the body `m`.
+struct Making {
+    m: Mir,
+    // The generator, the types of its fields, and the field of each local of the body.
+    t: u32,
+    types: Vec<u32>,
+    fields: Vec<u32>,
+    // For each of those the local that has an index of the generator, or 0.
+    twins: Vec<u32>,
+}
+
+impl Making {
+    // A place for the field `i` of the generator.
+    fn field(&mut self, i: u32) -> u32 {
+        let p = self.m.place(1);
+        let p = self.m.step(p, Go::Deref, 0, self.t);
+
+        self.m.step(p, Go::Field, i, self.types[i as usize])
+    }
+
+    // Adds the copies of all indices that `place` needs to `list`.
+    fn fetch(&mut self, place: u32, pos: u32, list: &mut Vec<Stmt>) {
+        let p = *self.m.at(place);
+
+        for k in p.first..p.first + p.n {
+            let x = self.m.steps[k as usize];
+
+            if x.go != Go::Index {
+                continue;
+            }
+
+            if let Some(l) = self.twins.pos(|t| t == x.a) {
+                let from = self.field(self.fields[l]);
+                let dst = self.m.place(x.a);
+
+                list.push(Stmt { kind: Do::Use, pos, dst, a: opnd(COPY, from), ..Stmt::default() });
+            }
+        }
+    }
+
+    // Moves the locals up by one, as the first is the generator, and lets the places of those that
+    // it has lead into it.
+    fn renumber(&mut self, self_: u32) {
+        let old = self.m.places.len();
+
+        for l in 1..self.m.locals.len() {
+            self.m.locals[l].is_param = false;
+        }
+
+        self.m.locals.insert(1, Local { t: self_, is_param: true, ..Local::default() });
+        self.twins = Vec::repeat(0, self.fields.len());
+
+        for i in 1..old {
+            let p = self.m.places[i];
+            let (f, first) = (self.fields[p.local as usize], self.m.steps.len() as u32);
+
+            if f != 0 {
+                self.m.steps.push(Step { go: Go::Deref, a: 0 });
+                self.m.steps.push(Step { go: Go::Field, a: f });
+            }
+
+            for k in p.first..p.first + p.n {
+                let mut x = self.m.steps[k as usize];
+
+                if x.go == Go::Index {
+                    let l = x.a as usize;
+
+                    if self.fields[l] != 0 && self.twins[l] == 0 {
+                        self.twins[l] = self.m.local(self.m.locals[l + 1].t, 0, 0);
+                    }
+
+                    x.a = if self.fields[l] != 0 { self.twins[l] } else { l as u32 + 1 };
+                }
+
+                self.m.steps.push(x);
+            }
+
+            self.m.places[i] = Place {
+                local: if f != 0 { 1 } else if p.local != 0 { p.local + 1 } else { 0 },
+                t: p.t,
+                first,
+                n: p.n + if f != 0 { 2 } else { 0 },
+            };
+        }
+    }
+
+    // Sets the state of the generator to `i` at the end of the block `b`.
+    fn set_state(&mut self, b: usize, i: u32) {
+        let (dst, a) = (self.field(0), self.m.bits(self.types[0], i as u128));
+
+        self.m.blocks[b].stmts.push(Stmt { kind: Do::Use, dst, a, ..Stmt::default() });
+    }
+
+    // Makes the statements of the block `n`, with what they need from the generator.
+    fn change(&mut self, n: usize, is_drop: bool) {
+        let given = self.m.given;
+        let old = replace(&mut self.m.blocks[n].stmts, Vec::new());
+        let mut list = Vec::<Stmt>::with(old.len());
+
+        for s in &old {
+            let is_out = s.dst != 0;
+            let to = if is_out { self.m.at(s.dst).local } else { 0 };
+
+            // What the generator has does not end here, and all that it gave only was there for the
+            // check of loans.
+            if s.kind == Do::None || is_out && to == 0 && is_drop
+                || s.kind == Do::Dead && self.m.at(s.place).local == 1
+                || is_out && given != 0 && to == given + 1
+            {
+                continue;
+            }
+
+            if is_out {
+                self.fetch(s.dst, s.pos, &mut list);
+            }
+
+            if s.place != 0 {
+                self.fetch(s.place, s.pos, &mut list);
+            }
+
+            let mut all = Vec::<u32>::new();
+
+            each_opnd(&self.m, s, |o| if has_place(o) { all.push(index_of(o)); });
+
+            for p in &all {
+                self.fetch(*p, s.pos, &mut list);
+            }
+
+            list.push(*s);
+        }
+
+        let b = &self.m.blocks[n];
+
+        if b.end == End::If && has_place(b.cond) {
+            self.fetch(index_of(b.cond), 0, &mut list);
+        }
+
+        self.m.blocks[n].stmts = list;
+    }
+}
+
+// Makes the function `i` of the generator `maker`: what gives the next value, or what drops all.
+pub fn step(i: u32, maker: u32, is_drop: bool, w: &mut World) -> Result<(), Bad> {
+    let (body, t) = (w.c.gens[maker as usize].body, w.c.gens[maker as usize].t);
+
+    lay::layout(t, w)?;
+
+    let mut x = Making {
+        m: w.c.insts[body as usize].mir.as_ref().get().copy(),
+        t,
+        types: Vec::copy(w.trees.of(w.t(t).fields)),
+        fields: w.c.gens[maker as usize].fields.clone(),
+        twins: Vec::new(),
+    };
+    let count = w.c.gens[maker as usize].count;
+
+    x.renumber(w.item(w.c.insts[i as usize].params, 0));
+
+    if is_drop {
+        x.m.locals[0].t = UNIT;
+    }
+
+    // The first block tells where to go on, so that of the body moves.
+    let (old, last) = (x.m.block(), x.m.block());
+    let first = replace(&mut x.m.blocks[1], Block::default());
+
+    x.m.blocks[old as usize] = first;
+
+    let mut states = Vec::<u32>::repeat(0, count as usize + 1);
+    let mut state = 0u32;
+
+    states[0] = old;
+
+    for n in 2..last as usize {
+        for to in &mut x.m.blocks[n].to {
+            if *to == 1 {
+                *to = old;
+            }
+        }
+
+        x.change(n, is_drop);
+
+        let (end, to) = (x.m.blocks[n].end, x.m.blocks[n].to[is_drop as usize]);
+
+        if end == End::Return && !is_drop {
+            x.set_state(n, count + 1);
+        }
+
+        // Nothing leads to one without an order.
+        if end != End::Yield || x.m.blocks[n].order == 0 {
+            continue;
+        }
+
+        if x.m.blocks[n].is_first {
+            x.m.blocks[n].end = End::Goto;
+            x.m.blocks[n].to[0] = to;
+            continue;
+        }
+
+        state += 1;
+        states[state as usize] = to;
+
+        if !is_drop {
+            x.set_state(n, state);
+        }
+
+        x.m.blocks[n].end = if is_drop { End::Stop } else { End::Return };
+    }
+
+    begin(&mut x, &states, is_drop);
+
+    let f = &mut w.c.insts[i as usize];
+
+    f.mir = Some(Box::new(x.m));
+    Ok(())
+}
+
+// Makes the first blocks, which go where the state says. After the end there only is None.
+fn begin(x: &mut Making, states: &[u32], is_drop: bool) {
+    let tag = x.types[0];
+    let state = x.m.local(tag, 0, 0);
+    let (dst, from) = (x.m.place(state), x.field(0));
+    let mut at = 1usize;
+
+    x.m.blocks[1].stmts.push(
+        Stmt { kind: Do::Use, dst, a: opnd(COPY, from), ..Stmt::default() });
+
+    for k in 0..states.len() {
+        let l = x.m.local(BOOL, 0, 0);
+        let (is, now, next) = (x.m.place(l), x.m.place(state), x.m.block());
+        let b = x.m.bits(tag, k as u128);
+        let to = &mut x.m.blocks[at];
+
+        to.stmts.push(Stmt {
+            kind: Do::Bin,
+            op: Op::Eq as u8,
+            dst: is,
+            a: opnd(COPY, now),
+            b,
+            ..Stmt::default()
+        });
+        to.end = End::If;
+        to.cond = opnd(COPY, is);
+        to.to = [states[k], next];
+        at = next as usize;
+    }
+
+    if !is_drop {
+        let (dst, list) = (x.m.place(0), x.m.list(&[]));
+
+        x.m.blocks[at].stmts.push(Stmt { kind: Do::Make, op: 1, dst, list, ..Stmt::default() });
+    }
+
+    x.m.blocks[at].end = End::Return;
+}

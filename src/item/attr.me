@@ -34,7 +34,7 @@ pub fn featset(a: Node, w: &mut World) -> Result<u32, Bad> {
 }
 
 // The name of the first feature in a set.
-fn first(set: u32) -> &str {
+pub fn named(set: u32) -> &str {
     FEATS[set.ctz() as usize].1
 }
 
@@ -56,7 +56,7 @@ pub fn scoped(f: Feats, attrs: List, w: &mut World) -> Result<Feats, Bad> {
 
             if taken != 0 {
                 return fail(pos, fmt!(
-                    "`", first(taken), "` is forbidden by a scope around this"), w);
+                    "`", named(taken), "` is forbidden by a scope around this"), w);
             }
 
             f.on |= set as u16;
@@ -84,7 +84,7 @@ pub fn needs(f: Feats, want: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
     let why =
         if left & f.locked as u32 != 0 { "` is forbidden here" } else { "` is not enabled here" };
 
-    fail(pos, fmt!("`", first(left), why), w)
+    fail(pos, fmt!("`", named(left), why), w)
 }
 
 // The attribute `name` of a list, or 0.
@@ -107,8 +107,9 @@ pub fn has(d: u32, name: u32, w: &World) -> bool {
 
 // What `inline` and `cold` say.
 #[bare]
-#[derive(Copy, Equal)]
+#[derive(Copy, Equal, Default)]
 pub enum Inlining {
+    #[default]
     Any,
     Hint,
     Always,

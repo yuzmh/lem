@@ -1,0 +1,152 @@
+use alloc::{fmt, Str, Vec};
+use ids::Op;
+use melo::{
+    check::all::{check, check_lib, Run}, ids, item::{mods, native::Native}, mir::{calc, dump},
+    target, types, world,
+};
+use world::{World, I8, U128, U8, USUAL};
+
+// A world with `core` and the program in `text`, all of which was checked.
+fn checked(text: &str) -> World {
+    let target = target::find("linux/x86_64-gnu", &target::Machine::default()).get();
+    let feats = world::Feats { on: USUAL as u16, locked: 0, is_quiet: true };
+    let mut w = World::new(target, feats);
+    let core = w.name("core");
+
+    mods::add_root(
+        core, "std/core/src", world::Feats { on: world::ALL as u16, ..feats }, &[], &mut w)
+        .get();
+    check_lib(&mut w);
+
+    let to = std::file::temp().get();
+
+    std::file::write(&to, text.bytes()).get();
+
+    let root = mods::load(&to, 0, feats, false, &mut w).get();
+    let _ = check(root, Run::Main, "", &mut w);
+
+    w
+}
+
+// The MIR of the function `name`, or the first error.
+fn made(text: &str, name: &str) -> Str {
+    let w = checked(text);
+
+    if let Some(x) = w.errors.all.first() {
+        return x.text.clone();
+    }
+
+    for i in 1..w.c.insts.len() {
+        if w.c.insts[i].name == name {
+            return dump::function(i as u32, &w);
+        }
+    }
+
+    Str::from("nothing")
+}
+
+#[test]
+fn functions() {
+    same!(made("fn add(a: u32, b: u32) -> u32 { a + b }", "add"),
+        "fn add -> u32\n  1:\n    _0: u32 = bin `+` a.1, b.2  [open]\n    return\n");
+    same!(made("fn f(x: u32) -> u32 { x + true }", "f"),
+        "the operands of `+` are `u32` and `bool`");
+}
+
+// What the compiler computes with its own interpreter.
+#[test]
+fn constants() {
+    let known = "
+        const fn fib(n: usize) -> usize { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }
+        const fn sum(all: &[i8])
+            -> usize { let mut s = 0i32; for x in all { s += *x as i32; } s as usize }
+        enum Shape { Circle(usize), Box { w: usize, h: usize } }
+        const fn area(s: &Shape)
+            -> usize { match s { Circle(r) => *r * 3, Box { w, h } => *w * *h } }
+        const A: [u8; fib(10)] = [0; 55];
+        const B: usize = area(&Shape::Box { w: 6, h: 7 }) + area(&Shape::Circle(1));
+        fn f() -> [u8; B] { [0; 45] }
+        fn g() -> [u8; sum(&[-3, 5, 2])] { [0; 4] }
+        const C: f32 = 0.1 + 0.2;
+        const fn same() -> usize { if C == 0.3 && 1.5f64 * 2.0 == 3.0 { 1 } else { 2 } }
+        fn h() -> [u8; same()] { [0; 1] }
+    ";
+
+    same!(made(known, "none"), "nothing");
+    same!(made("const A: u8 = 200 + 100; fn f() -> u8 { A }", "f"),
+        "this overflows while the program is compiled");
+    same!(made("const A: u32 = f(); fn f() -> u32 { A }", "f"), "the value of `A` needs itself");
+}
+
+#[test]
+fn generators() {
+    let text = "
+        fn count(n: u32) -> impl Iter<u32> { for i in 0..n { yield i; } }
+        fn f() -> u32 { let mut s = 0; for x in count(3) { s += x; } s }
+    ";
+
+    assert!(made(text, "next of count").has("(*_1).0: u8 = use 2u8"));
+}
+
+#[test]
+fn moved() {
+    let text = |body: &str| fmt!("struct A(u32); impl Drop for A { fn drop(&mut self) {} } ",
+        "fn eat(a: A) {} fn f(is: bool) { let a = A(1); ", body, " }");
+
+    same!(made(&text("eat(a); eat(a);"), "f"), "`a` has no value here");
+    same!(made(&text("if is { eat(a); } eat(a);"), "f"), "`a` may have been moved before");
+    // A flag tells whether it is still there.
+    assert!(made(&text("if is { eat(a); }"), "f").has("drop a.2 _"));
+}
+
+// A float of 80 bits with this number and power.
+fn long(e: u128, m: u128) -> u128 {
+    e << 64 | m
+}
+
+#[test]
+fn numbers() {
+    let w = checked("");
+    let on = |op: Op, t: u32, a: i128, b: i128| {
+        calc::binary(op, t, a as u128, b as u128, true, &w).map(|x| x as i128)
+    };
+
+    same!(on(Op::Add, I8, 100, 27), Some(127));
+    same!(on(Op::Add, I8, 100, 28), None);
+    same!(on(Op::Div, I8, -128, -1), None);
+    same!(on(Op::Rem, I8, -7, 3), Some(-1));
+    same!(on(Op::Mul, U8, 16, 16), None);
+    same!(on(Op::Mulw, U8, 16, 17), Some(16));
+    same!(on(Op::Shl, U8, 255, 4), Some(240));
+    same!(on(Op::Shl, U8, 1, 8), None);
+    same!(calc::binary(Op::Add, U128, !0, 1, true, &w), None);
+    same!(calc::math(Native::Clz, U8, 16, 0, &w), 3);
+    same!(calc::math(Native::Bitrev, U8, 1, 0, &w), 128);
+    same!(calc::math(Native::MulSat, I8, 100, 2, &w), 127);
+}
+
+#[test]
+fn floats() {
+    let w = checked("");
+    let (f80, f16) = (world::F80, world::F16);
+    let first = 1u128 << 63;
+    let one = long(16383, first);
+    let next = long(16383, first + 1);
+    let on = |op: Op, a: u128, b: u128| calc::binary(op, f80, a, b, false, &w).get();
+
+    same!(on(Op::Add, one, one), long(16384, first));
+    same!(on(Op::Sub, next, one), long(16383 - 63, first));
+    same!(on(Op::Mul, next, next), long(16383, first + 2));
+    same!(on(Op::Div, one, long(16384, 3 << 62)), long(16381, 0xaaaaaaaaaaaaaaab));
+    same!(on(Op::Div, next, next), one);
+    // Half of the last bit goes to the even number.
+    same!(on(Op::Add, one, long(16383 - 64, first)), one);
+    same!(on(Op::Add, next, long(16383 - 64, first)), long(16383, first + 2));
+    same!(on(Op::Add, one, long(16383 - 64, first + 1)), next);
+    // The smallest one, and half of it.
+    same!(on(Op::Div, 1, long(16384, first)), 0);
+    same!(on(Op::Div, 3, long(16384, first)), 2);
+    same!(calc::cast(world::F32, f16, __bits::<u32>(0.1f32) as u128, &w), 0x2e66);
+    same!(calc::cast(U128, world::F32, !0, &w),
+        __bits::<u32>(340282366920938463463374607431768211456.0f32) as u128);
+}

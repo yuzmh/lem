@@ -1,0 +1,462 @@
+// Which locals have a value? One that lost it cannot be read, and is not dropped. If this depends
+// on the way that the program took, a flag tells.
+
+use alloc::{fmt, Bits, Str, Vec};
+use err::Bad;
+use gen::make;
+use mir::{
+    each_opnd, flow, has_place, index_of, kind_of, opnd, Do, Go, Mir, Opnd, Stmt, COPY, MOVE,
+};
+use types::lay;
+use world::{fail, World, BOOL};
+
+// What can lose its value on its own: a local, or a field that is moved out of one. A struct with
+// such a field has all its fields as parts.
+#[derive(Copy, Default)]
+struct Part {
+    place: u32,
+    // The part for the first field, or 0.
+    inner: u32,
+    count: u32,
+    // The numbers of the parts in it without any.
+    first: u32,
+    n: u32,
+}
+
+#[derive(Default)]
+struct Owner {
+    parts: Vec<Part>,
+    // The part of each local that is watched, or 0.
+    number: Vec<u32>,
+    // The place of each number, and the local with its flag, or 0.
+    places: Vec<u32>,
+    flags: Vec<u32>,
+}
+
+// A text that names the local `l`.
+pub fn name_of(m: &Mir, l: u32, w: &World) -> Str {
+    let name = m.locals[l as usize].name;
+
+    if name != 0 { fmt!("`", w.text(name), "`") } else { Str::from("this value") }
+}
+
+// The same for a place, with the fields that lead to it.
+pub fn place_name(m: &Mir, place: u32, w: &World) -> Str {
+    let p = m.at(place);
+    let l = &m.locals[p.local as usize];
+
+    if l.name == 0 || p.n == 0 {
+        return name_of(m, p.local, w);
+    }
+
+    let mut to = fmt!("`", w.text(l.name));
+    let mut t = l.t;
+
+    for x in m.path(place) {
+        if x.go != Go::Field {
+            break;
+        }
+
+        to += ".";
+        to += &lay::part_name(lay::below(t, w), x.a, w);
+        t = mir::step_type(t, *x, w);
+    }
+
+    to += "`";
+    to
+}
+
+impl Owner {
+    // The smallest part with `place` in it, and whether it is all of it, if somebody watches it.
+    fn part(&self, m: &Mir, place: u32) -> Option<(Part, bool)> {
+        let p = m.at(place);
+        let l = p.local as usize;
+        let mut k = if l < self.number.len() { self.number[l] as usize } else { 0 };
+
+        if place == 0 || k == 0 {
+            return None;
+        }
+
+        for x in m.path(place) {
+            if self.parts[k].inner == 0 {
+                return Some((self.parts[k], false));
+            }
+
+            k = (self.parts[k].inner + x.a) as usize;
+        }
+
+        Some((self.parts[k], true))
+    }
+
+    // Makes parts of all that `place`, which is moved, is in.
+    fn split(&mut self, place: u32, m: &mut Mir, w: &mut World) -> Result<(), Bad> {
+        let p = *m.at(place);
+        let mut k = self.number[p.local as usize] as usize;
+
+        for i in p.first..p.first + p.n {
+            if k == 0 {
+                break;
+            }
+
+            if self.parts[k].inner == 0 {
+                let whole = self.parts[k].place;
+                let fields = lay::layout(m.at(whole).t, w)?.fields;
+
+                self.parts[k].inner = self.parts.len() as u32;
+                self.parts[k].count = w.count(fields) as u32;
+
+                for f in 0..w.count(fields) {
+                    let place = m.step(whole, Go::Field, f as u32, w.item(fields, f));
+
+                    self.parts.push(Part { place, ..Part::default() });
+                }
+            }
+
+            k = (self.parts[k].inner + m.steps[i as usize].a) as usize;
+        }
+
+        Ok(())
+    }
+
+    // Gives numbers to what is in the part `k`.
+    fn count(&mut self, k: usize) {
+        let first = self.places.len() as u32;
+        let p = self.parts[k];
+
+        for i in 0..p.count {
+            self.count((p.inner + i) as usize);
+        }
+
+        if p.inner == 0 {
+            self.places.push(p.place);
+        }
+
+        self.parts[k].first = first;
+        self.parts[k].n = self.places.len() as u32 - first;
+    }
+
+    // Finds all parts.
+    fn find(&mut self, m: &mut Mir, w: &mut World) -> Result<(), Bad> {
+        self.parts.push(Part::default());
+
+        for l in 0..m.locals.len() {
+            let x = m.locals[l];
+            // What a generator gave belongs to others, and is only here for its loans.
+            let is_watched = (l == 0 || l as u32 != m.given)
+                && (x.is_late || !x.is_apart && l != 0 && !lay::layout(x.t, w)?.is_copy);
+
+            self.number.push(if is_watched { self.parts.len() as u32 } else { 0 });
+
+            if is_watched {
+                let place = m.place(l as u32);
+
+                self.parts.push(Part { place, ..Part::default() });
+            }
+        }
+
+        if m.is_split {
+            let mut moved = Vec::<u32>::new();
+
+            for n in &m.order {
+                for s in &m.blocks[*n as usize].stmts {
+                    each_opnd(m, s, |o| if kind_of(o) == MOVE && m.at(index_of(o)).n > 0 {
+                        moved.push(index_of(o));
+                    });
+                }
+            }
+
+            for p in &moved {
+                self.split(*p, m, w)?;
+            }
+        }
+
+        for l in 0..self.number.len() {
+            if self.number[l] != 0 {
+                self.count(self.number[l] as usize);
+            }
+        }
+
+        if m.is_split {
+            self.split_drops(m, w)?;
+        }
+
+        Ok(())
+    }
+
+    // What has parts is dropped part by part.
+    fn split_drops(&self, m: &mut Mir, w: &mut World) -> Result<(), Bad> {
+        for k in 0..m.order.len() {
+            let n = m.order[k] as usize;
+            let old = replace(&mut m.blocks[n].stmts, Vec::new());
+            let mut all = Vec::<Stmt>::with(old.len());
+
+            for s in &old {
+                let p = if s.kind == Do::Drop { self.part(m, s.place) } else { None };
+
+                match p {
+                    Some((p, _)) if p.inner != 0 => {
+                        for i in p.first..p.first + p.n {
+                            let place = self.places[i as usize];
+
+                            if lay::layout(m.at(place).t, w)?.is_drop {
+                                all.push(Stmt { place, ..*s });
+                            }
+                        }
+                    },
+                    _ => all.push(*s),
+                }
+            }
+
+            m.blocks[n].stmts = all;
+        }
+
+        Ok(())
+    }
+
+    // From here on, `p` may have a value, or none.
+    fn set(&self, p: Part, has_value: bool, set: &mut Bits) {
+        let n = self.places.len();
+
+        for i in p.first as usize..(p.first + p.n) as usize {
+            if has_value {
+                set.add(i);
+                set.remove(n + i);
+            } else {
+                set.remove(i);
+                set.add(n + i);
+            }
+        }
+    }
+
+    // Goes over the statement `s`.
+    fn follow(&self, m: &Mir, s: &Stmt, set: &mut Bits) {
+        each_opnd(m, s, |o| {
+            if kind_of(o) == MOVE && let Some((p, true)) = self.part(m, index_of(o)) {
+                self.set(p, false, set);
+            }
+        });
+
+        if (s.kind == Do::Dead || s.kind == Do::Drop)
+            && let Some((p, true)) = self.part(m, s.place)
+        {
+            self.set(p, false, set);
+        }
+
+        if let Some((p, true)) = self.part(m, s.dst) {
+            self.set(p, true, set);
+        }
+    }
+
+    // Fails if something in `place` may have no value.
+    fn read(&self, m: &Mir, place: u32, pos: u32, set: &Bits, w: &mut World) -> Result<(), Bad> {
+        let Some((p, _)) = self.part(m, place) else {
+            return Ok(());
+        };
+        let n = self.places.len();
+
+        for i in p.first as usize..(p.first + p.n) as usize {
+            if !set.has(n + i) {
+                continue;
+            }
+
+            let place = self.places[i];
+            let why = if !set.has(i) {
+                " has no value here"
+            } else if m.in_(place).is_late {
+                " may have no value here"
+            } else {
+                " may have been moved before"
+            };
+
+            return fail(pos, fmt!(place_name(m, place, w), why), w);
+        }
+
+        Ok(())
+    }
+
+    // Checks the statement `s`, and goes over it.
+    fn see(&self, m: &Mir, s: &Stmt, set: &mut Bits, w: &mut World) -> Result<(), Bad> {
+        let mut all = Vec::<Opnd>::new();
+
+        each_opnd(m, s, |o| if has_place(o) { all.push(o); });
+
+        // One after another, as two of them may move the same.
+        for o in &all {
+            self.read(m, index_of(*o), s.pos, set, w)?;
+
+            if kind_of(*o) == MOVE && let Some((p, true)) = self.part(m, index_of(*o)) {
+                self.set(p, false, set);
+            }
+        }
+
+        if s.kind != Do::Dead && s.kind != Do::Drop {
+            self.read(m, s.place, s.pos, set, w)?;
+        } else if s.kind == Do::Drop && let Some((_, false)) = self.part(m, s.place) {
+            self.read(m, s.place, s.pos, set, w)?;
+        }
+
+        match self.part(m, s.dst) {
+            Some((p, true)) => {
+                let (to, l) = (m.at(s.dst), m.in_(s.dst));
+
+                if to.n == 0 && l.is_late && !l.is_mut && set.has(p.first as usize) {
+                    return fail(s.pos, fmt!("`", w.text(l.name),
+                        "` may already have a value, and is not `mut`"), w);
+                }
+            },
+            Some(_) => self.read(m, s.dst, s.pos, set, w)?,
+            None => {},
+        }
+
+        self.follow(m, s, set);
+        Ok(())
+    }
+
+    // Finds what has a value where, and what to drop.
+    fn values(&mut self, m: &mut Mir, w: &mut World) -> Result<(), Bad> {
+        self.find(m, w)?;
+
+        let n = self.places.len();
+
+        if n == 0 {
+            return Ok(());
+        }
+
+        let mut start = Bits::with(2 * n);
+
+        for l in 0..self.number.len() {
+            if self.number[l] != 0 {
+                let p = self.parts[self.number[l] as usize];
+
+                self.set(p, m.locals[l].is_param, &mut start);
+            }
+        }
+
+        // What may be so on any way to a block, may be so there.
+        let sets = flow::after(m, start, |b, set| {
+            for s in &b.stmts {
+                self.follow(m, s, set);
+            }
+        });
+        let mut has_flags = false;
+
+        self.flags.resize(n, 0);
+
+        for k in 0..m.order.len() {
+            let b = m.order[k] as usize;
+            let mut set = sets[b].clone();
+
+            for j in 0..m.blocks[b].stmts.len() {
+                let s = m.blocks[b].stmts[j];
+                let p = if s.kind == Do::Drop { self.part(m, s.place) } else { None };
+                let (first, is_open) = match p {
+                    Some((p, true)) => (p.first as usize, set.has(n + p.first as usize)),
+                    _ => (0, false),
+                };
+
+                if is_open && !set.has(first) {
+                    m.blocks[b].stmts[j].kind = Do::None;
+                    continue;
+                }
+
+                self.see(m, &s, &mut set, w)?;
+
+                if is_open {
+                    if self.flags[first] == 0 {
+                        self.flags[first] = m.local(BOOL, 0, s.pos);
+                    }
+
+                    let flag = m.place(self.flags[first]);
+
+                    m.blocks[b].stmts[j].a = opnd(COPY, flag);
+                    has_flags = true;
+                }
+            }
+        }
+
+        if has_flags {
+            self.add_flags(m);
+        }
+
+        Ok(())
+    }
+
+    // Adds statements to `all` that set the flags of what is in `p`.
+    fn flag(&self, p: Part, value: bool, pos: u32, m: &mut Mir, all: &mut Vec<Stmt>) {
+        for i in p.first as usize..(p.first + p.n) as usize {
+            if self.flags[i] != 0 {
+                let (dst, a) = (m.place(self.flags[i]), m.bits(BOOL, value as u128));
+
+                all.push(Stmt { kind: Do::Use, pos, dst, a, ..Stmt::default() });
+            }
+        }
+    }
+
+    // Sets the flags wherever something gets or loses a value.
+    fn add_flags(&self, m: &mut Mir) {
+        for k in 0..m.order.len() {
+            let n = m.order[k] as usize;
+            let old = replace(&mut m.blocks[n].stmts, Vec::new());
+            let mut all = Vec::<Stmt>::with(old.len() + 8);
+
+            for l in 0.. if k == 0 { self.number.len() } else { 0 } {
+                if self.number[l] != 0 {
+                    let p = self.parts[self.number[l] as usize];
+
+                    self.flag(p, m.locals[l].is_param, 0, m, &mut all);
+                }
+            }
+
+            for s in &old {
+                let mut gone = Vec::<Part>::new();
+
+                each_opnd(m, s, |o| {
+                    if kind_of(o) == MOVE && let Some((p, true)) = self.part(m, index_of(o)) {
+                        gone.push(p);
+                    }
+                });
+                all.push(*s);
+
+                for p in &gone {
+                    self.flag(*p, false, s.pos, m, &mut all);
+                }
+
+                if let Some((p, true)) = self.part(m, s.dst) {
+                    self.flag(p, true, s.pos, m, &mut all);
+                }
+
+                if s.kind == Do::Drop && let Some((p, true)) = self.part(m, s.place) {
+                    self.flag(p, false, s.pos, m, &mut all);
+                }
+            }
+
+            m.blocks[n].stmts = all;
+        }
+    }
+}
+
+// Checks the moves in `m`, and finds which function each drop calls.
+pub fn check(m: &mut Mir, w: &mut World) -> Result<(), Bad> {
+    let mut o = Owner::default();
+
+    o.values(m, w)?;
+
+    for k in 0..m.order.len() {
+        let n = m.order[k] as usize;
+
+        for j in 0..m.blocks[n].stmts.len() {
+            let s = m.blocks[n].stmts[j];
+
+            if s.kind != Do::Drop {
+                continue;
+            }
+
+            let p = *m.at(s.place);
+
+            m.locals[p.local as usize].is_borrowed = true;
+            m.blocks[n].stmts[j].fun = make::glue_of(p.t, w);
+        }
+    }
+
+    Ok(())
+}

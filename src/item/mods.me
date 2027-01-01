@@ -5,7 +5,7 @@
 
 use alloc::{fmt, Str, Vec};
 use err::Bad;
-use gen::make;
+use gen::{macros, make};
 use item::{attr, casks, impls, native, paths, role};
 use lex::{word, PAD, Tokens};
 use os::file::Kind;
@@ -55,8 +55,9 @@ pub fn start(feats: Feats, w: &mut World) {
 
     none.form = Form::None;
     w.decls.push(none);
-    w.expansions.push(Expansion { pos: 0, macro_: 0, outer: 0, is_item: false });
-    w.native_mod = new_root(0, 0, feats, w);
+    w.expansions.push(Expansion { pos: 0, macro_: 0, outer: 0, mark: 0, is_item: false });
+    // Who names a type in <> has to have its features, and not these.
+    w.native_mod = new_root(0, 0, Feats { on: world::ALL as u16, ..feats }, w);
 
     let first = w.decls.len();
     let source = add_source(Str::from("the compiler"), Vec::from(
@@ -826,10 +827,11 @@ fn expand(i: usize, w: &mut World) -> Result<(), Bad> {
         }, w);
     }
 
-    let args = make::macro_args(d, args, pos, if c.attr != 0 { 3 } else { 0 }, 4, w)?;
+    let args = macros::arguments(d, args, pos, if c.attr != 0 { 3 } else { 0 }, 4, w)?;
     let own = w.expansions.len() as u32;
     let mark = if w.form(path) == Form::Name { w.trees.d(path) } else { 0 };
-    let made = make::expand(d, args, pos, mark, true, w)?;
+    let f = make::inst_of(d, 0, 0, w)?;
+    let made = mir::quote::expand(f, args, pos, mark, true, w)?;
     let before = replace(&mut w.making, own);
 
     w.expansions[own as usize].outer = c.from;

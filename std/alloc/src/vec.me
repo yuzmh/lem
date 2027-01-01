@@ -56,6 +56,14 @@ impl Vec<T> {
         v
     }
 
+    // One with copies of the elements of `all`.
+    pub fn copy(all: &[T]) -> Self where T: Copy {
+        let mut v = Self::with(all.len());
+
+        v.extend(all);
+        v
+    }
+
     // All values of a generator, or of what else `for` can go through.
     pub fn from<G: Iter<T>>(all: G) -> Self {
         let mut v = Self::new();

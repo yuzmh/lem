@@ -1,0 +1,318 @@
+// Quotations, and calls of macros.
+
+use alloc::{fmt, Vec};
+use err::Bad;
+use gen::{add, asm, ensure_that, expr, give, hold, load, make, number, op, stop, Val, EMPTY};
+use item::{attr, mods, paths};
+use lex::word;
+use mir::{Ask, Do, End, Opnd, Stmt, Why};
+use tree::{copy, Form, List, Node, ISMACRO};
+use world::{bit, fail, wrong, Feat, World, BOOL, NEVER, STR, TREE, UNIT, USIZE};
+
+// What never comes.
+const GONE: Val = Val { o: 0, t: NEVER };
+
+// Whether the code in work is that of a macro, or of a function that helps one: it takes or returns
+// trees, which nothing else has.
+fn is_macro(w: &World) -> bool {
+    let f = &w.c.insts[w.g.inst as usize];
+
+    w.g.inst != 0 && f.decl != 0
+        && (f.result == TREE || w.trees.of(f.params).has(&TREE)
+            || w.trees.is(w.d(f.decl).node, ISMACRO))
+}
+
+// The value of the quotation `n`: a copy of its tree with the values of what stands behind `$`.
+pub fn quote(n: Node, w: &mut World) -> Result<Val, Bad> {
+    let (a, pos) = (w.trees.a(n), w.trees.pos(n));
+    let mut found = Vec::<Node>::new();
+
+    if !is_macro(w) {
+        return wrong(pos, "only a macro can quote", w);
+    }
+
+    copy::spliced(a, &mut found, w)?;
+
+    let mut all = Vec::copy(&[a]);
+
+    for x in &found {
+        let v = op::expr_to(*x, TREE, w)?;
+
+        all.push(*x);
+        all.push(v.o);
+    }
+
+    let list = w.g.m.list(&all);
+
+    Ok(give(Stmt { kind: Do::Quote, list, ..Stmt::default() }, TREE, pos, w))
+}
+
+// What `ask` makes of `a` and `b`, which is a `t`.
+fn tree_value(ask: Ask, a: Opnd, b: Opnd, t: u32, pos: u32, w: &mut World) -> Val {
+    give(Stmt { kind: Do::Tree, op: ask as u8, a, b, ..Stmt::default() }, t, pos, w)
+}
+
+// The items of `a`, and then those of `b`.
+pub fn join(a: Val, b: Val, pos: u32, w: &mut World) -> Val {
+    tree_value(Ask::Add, a.o, b.o, TREE, pos, w)
+}
+
+// The value of a function that only macros have, if `name` is one: `ident`, `text`, `number` or
+// `error`.
+pub fn make_tree(name: u32, args: List, pos: u32, w: &mut World) -> Result<Option<Val>, Bad> {
+    let count = w.count(args);
+
+    if count == 0 || !is_macro(w) {
+        return Ok(None);
+    }
+
+    let (ask, most) = match name {
+        word::IDENT => (Ask::Ident, 2usize),
+        word::TEXT => (Ask::Text, 2),
+        word::NUMBER => (Ask::Number, 1),
+        word::ERROR => (Ask::Error, 1),
+        _ => return Ok(None),
+    };
+
+    // A name can have a number at its end, and a text another one.
+    if count > most {
+        return Ok(None);
+    }
+
+    let text = types::reference(STR, false, w);
+    let v = op::expr_to(w.item(args, 0), if ask == Ask::Number { USIZE } else { text }, w)?;
+
+    if ask == Ask::Error {
+        add(Stmt { kind: Do::Tree, op: ask as u8, a: v.o, ..Stmt::default() }, pos, w);
+        stop(End::Stop, w);
+        return Ok(Some(GONE));
+    }
+
+    let v = hold(v, pos, w)?;
+    let mut b: Opnd = 0;
+
+    if count > 1 {
+        let more = op::expr_to(w.item(args, 1), if ask == Ask::Ident { USIZE } else { text }, w)?;
+
+        b = hold(more, pos, w)?.o;
+    }
+
+    Ok(Some(tree_value(ask, v.o, b, TREE, pos, w)))
+}
+
+// Calls the method `name` of the tree in the place `at`.
+pub fn ask(at: u32, name: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let text = types::reference(STR, false, w);
+    let count = w.count(args);
+    let (ask, t) = match name {
+        word::NAME if count == 0 => (Ask::Name, text),
+        word::ISENUM if count == 0 => (Ask::IsEnum, BOOL),
+        word::COUNT if count == 0 => (Ask::Count, USIZE),
+        word::FIELD if count == 1 => (Ask::Field, TREE),
+        word::TYPE if count == 0 => (Ask::Type, TREE),
+        word::ISTEXT if count == 0 => (Ask::IsText, BOOL),
+        word::HAS if count == 1 => (Ask::Has, BOOL),
+        word::TEXT if count == 0 => (Ask::Said, text),
+        _ => return fail(pos, fmt!("a tree has no function `", w.text(name), "`"), w),
+    };
+    let a = load(at, pos, w)?.o;
+    let mut b: Opnd = 0;
+
+    if count > 0 {
+        b = op::expr_to(w.item(args, 0), if ask == Ask::Has { text } else { USIZE }, w)?.o;
+    }
+
+    Ok(tree_value(ask, a, b, t, pos, w))
+}
+
+// The type that the expression `n` looks like, such as `[u8; 4]`.
+fn as_type(n: Node, w: &mut World) -> Result<Node, Bad> {
+    let (a, b, _) = w.trees.head(n);
+    let pos = w.trees.pos(n);
+
+    match w.form(n) {
+        Name | Slice | Ptr | Sign | Dyn => return Ok(n),
+        Ref => {
+            let of = as_type(a, w)?;
+
+            return Ok(w.trees.add(Form::Ref, w.trees.op(n), pos, [of]));
+        },
+        Array if w.count(a) == 1 => {
+            let of = as_type(w.item(a, 0), w)?;
+
+            return Ok(w.trees.add(Form::Slice, 0, pos, [of]));
+        },
+        Repeat => {
+            let of = as_type(a, w)?;
+
+            return Ok(w.trees.add(Form::Repeat, 0, pos, [of, b]));
+        },
+        Tuple => {
+            let mut all = Vec::<Node>::with(w.count(a));
+
+            for i in 0..w.count(a) {
+                all.push(as_type(w.item(a, i), w)?);
+            }
+
+            let list = w.list(&all);
+
+            return Ok(w.trees.add(Form::Tuple, 0, pos, [list]));
+        },
+        _ => {},
+    }
+
+    wrong(pos, "a type is expected", w)
+}
+
+// The trees `args` as the macro `d` takes them, or a failure. The kind of its first parameter has
+// to be `first`, if this is not 0. It makes items if `result` is 4.
+pub fn arguments(d: u32, args: List, pos: u32, first: u32, result: u32, w: &mut World)
+    -> Result<List, Bad>
+{
+    let (node, name) = (w.d(d).node, w.d(d).name);
+    let params = w.trees.c(node);
+    let (n, count) = (w.count(params), w.count(args));
+    let last = if n > 0 { w.trees.b(w.item(params, n - 1)) } else { 0 };
+    let is_open = w.form(last) == Form::Slice;
+    let least = n - is_open as usize;
+    let made = paths::tree_kind(w.item(w.trees.d(node), 0), w);
+
+    if count < least || !is_open && count != n {
+        return fail(pos, fmt!("`", w.text(name), "` needs ", if is_open { "at least " } else { "" },
+            least, " argument", if least == 1 { "" } else { "s" }), w);
+    }
+
+    if (made == 4) != (result == 4) {
+        return fail(pos, fmt!("`", w.text(name), if result == 4 {
+            "` makes no items, which are expected here"
+        } else {
+            "` makes items, and no value"
+        }), w);
+    }
+
+    if first != 0 && (n == 0 || paths::tree_kind(w.trees.b(w.item(params, 0)), w) != first) {
+        return fail(pos, fmt!("`", w.text(name), "` has no parameter of the type Item"), w);
+    }
+
+    let mut all = Vec::<Node>::with(count);
+
+    for i in 0..count {
+        let a = w.item(args, i);
+        let t = if i >= least { w.trees.a(last) } else { w.trees.b(w.item(params, i)) };
+        let kind = paths::tree_kind(t, w);
+
+        if kind == 3 && (w.form(a) as u32) < Form::Fn as u32 {
+            return fail(w.trees.pos(a), fmt!("`", w.text(name),
+                "` stands before an item, as an attribute"), w);
+        }
+
+        all.push(if kind == 2 { as_type(a, w)? } else { a });
+    }
+
+    Ok(w.list(&all))
+}
+
+// The text that is number `i` of `args` as an operand, or 0 without one. It has to be known here,
+// as the check does not carry it along.
+fn saying(args: List, i: usize, w: &mut World) -> Result<Opnd, Bad> {
+    if i >= w.count(args) {
+        return Ok(0);
+    }
+
+    let n = w.item(args, i);
+
+    if w.form(n) != Form::Text || w.trees.op(n) != 0 {
+        return wrong(w.trees.pos(n), "this has to be a text, such as \"it is empty\"", w);
+    }
+
+    Ok(expr::value(n, 0, w)?.o)
+}
+
+// The value of the call `n` of a macro.
+pub fn call(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let (path, args, pos) = (w.trees.a(n), w.trees.b(n), w.trees.pos(n));
+    let (name, count) = (w.trees.ident(path), w.count(args));
+
+    attr::needs(w.g.env.feats, bit(Feat::Macro), pos, w)?;
+
+    if name == word::ASSERT && (count == 1 || count == 2) {
+        let v = op::expr_to(w.item(args, 0), BOOL, w)?;
+        let text = saying(args, 1, w)?;
+
+        ensure_that(v, Why::Assert, text, pos, w);
+        return Ok(EMPTY);
+    }
+
+    if name == word::PANIC && count <= 1 {
+        let (never, text) = (number(BOOL, 0, w), saying(args, 0, w)?);
+
+        ensure_that(never, Why::Panic, text, pos, w);
+        stop(End::Stop, w);
+        return Ok(GONE);
+    }
+
+    if name == word::ASM {
+        return asm::assembly(args, pos, w);
+    }
+
+    let d = mods::macro_of(path, w.g.env.home, w)?;
+
+    if d == 0 && name == word::PANIC {
+        return wrong(pos, "`panic!` takes one text at most", w);
+    }
+
+    if d == 0 {
+        let text = if w.form(path) == Form::Name { w.text(w.trees.a(path)) } else { "" };
+
+        return fail(pos, fmt!("there is no macro `", text, "`"), w);
+    }
+
+    if w.c.macros > 64 {
+        return wrong(pos, "macros call one another too deeply", w);
+    }
+
+    w.c.macros += 1;
+
+    let v = made_by(n, d, want, w);
+
+    w.c.macros -= 1;
+
+    if v.error().some() && !w.is_trial {
+        w.errors.note(pos, fmt!("in this call of the macro `", w.text(w.d(d).name), "`"));
+    }
+
+    v
+}
+
+// The value of what the macro `d` makes for the call `n`. Each call runs once, also if its function
+// is generated several times.
+fn made_by(n: Node, d: u32, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let pos = w.trees.pos(n);
+    let (before, at) = (w.g.now.made, w.g.now.at);
+    let (made, own) = match w.c.made.get(&n) {
+        Some(x) => *x,
+        None => {
+            let args = arguments(d, w.trees.b(n), pos, 0, 1, w)?;
+            let (own, mark) = (w.expansions.len() as u32, w.trees.d(w.trees.a(n)));
+            let i = make::inst_of(d, 0, 0, w)?;
+            let made = mir::quote::expand(i, args, pos, mark, false, w)?;
+
+            w.c.made.put(n, (made, own));
+            (made, own)
+        },
+    };
+
+    // What is wrong with the values is so where the user wrote them, and not in the code of another
+    // cask.
+    if at == 0 && !mods::is_ours(d, w) {
+        w.g.now.at = pos;
+    }
+
+    w.g.now.made = own;
+
+    let v = expr::value(made, want, w)?;
+
+    w.g.now.made = before;
+    w.g.now.at = at;
+    Ok(v)
+}

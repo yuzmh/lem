@@ -1,0 +1,1087 @@
+// Makes codes of MIR, which `run` runs. They work on words of a frame: what is at most 8 bytes long
+// stands in one, with its sign above it.
+
+use alloc::{Box, Vec};
+use err::Bad;
+use ids::{Kind, Names, Op};
+use mir::{
+    has_place, index_of, kind_of, Block, Body, Do, End, Go, Is, Mir, Opnd, Stmt, NEVER, CONST,
+};
+use types::{is_unsized, lay, wrap};
+use world::{wrong, World, F32, F64, USIZE};
+
+#[bare]
+#[derive(Copy, Equal, Names)]
+pub enum Act {
+    // Words, and addresses.
+    Copy,
+    Lea,
+    Step,
+    And,
+    Or,
+    Xor,
+    Equal,
+    Differ,
+    LessU,
+    MostU,
+    LessS,
+    MostS,
+    OrderU,
+    OrderS,
+    Load8,
+    Load16,
+    Load32,
+    Load64,
+    LoadS8,
+    LoadS16,
+    LoadS32,
+    Store8,
+    Store16,
+    Store32,
+    Store64,
+    WrapU,
+    WrapS,
+
+    // Numbers of up to 32 bits, whose results always fit in a word, and then those of 64.
+    AddU,
+    AddS,
+    SubU,
+    SubS,
+    MulU,
+    MulS,
+    Add64U,
+    Add64S,
+    Sub64U,
+    Sub64S,
+    Mul64U,
+    Mul64S,
+    DivU,
+    DivS,
+    RemU,
+    RemS,
+    ShlU,
+    ShlS,
+    ShrU,
+    ShrS,
+
+    // Floats.
+    Add32,
+    Sub32,
+    Mul32,
+    Div32,
+    Equal32,
+    Differ32,
+    Less32,
+    Most32,
+    Add64,
+    Sub64,
+    Mul64,
+    Div64,
+    Equal64,
+    Differ64,
+    Less64,
+    Most64,
+
+    // Addresses of a program with fewer bits than this computer.
+    Far,
+    Near,
+    Move,
+    Zero,
+    Check,
+    Bound,
+    Skip,
+    Go,
+    Either,
+    Call,
+    // What the statement says tells which function.
+    CallBy,
+    Result,
+    Results,
+    // A constant that has no value before.
+    Value,
+    Pointer,
+    Slow,
+}
+
+#[derive(Copy)]
+pub struct Code {
+    pub act: Act,
+    // How far a number has to go to the left and back to have its size.
+    pub by: u8,
+    // `to`, or `n` of `Lea`, is in the next frame.
+    is_out: bool,
+    pub a: u32,
+    pub b: u32,
+    pub to: u32,
+    pub n: u32,
+}
+
+// The codes of a function.
+pub struct Program {
+    pub codes: Vec<Code>,
+    // The statement of each, or null.
+    pub from: Vec<*const Stmt>,
+    pub m: *const Mir,
+    // Where each local is, of which those from `cleared` on begin with zeros.
+    pub slots: Vec<u32>,
+    pub cleared: u32,
+    // Constants, which lie behind the locals.
+    pub pool: Vec<u64>,
+    pub pool_at: u32,
+    // All bytes of a frame.
+    pub size: u32,
+    // It is of another cask, so errors are where it is called.
+    pub is_other: bool,
+}
+
+// What is at the start of a frame: its own address, its program, the code behind which the one
+// before goes on, and that frame, or 0.
+pub const HEAD: u32 = 32;
+
+// What one run may take.
+pub const MOST: u64 = 64 << 20;
+
+// No word.
+pub const NO: u8 = 255;
+
+// How a `t` stands in a word: the power of two of its bytes, and 4 more with a sign.
+pub fn width(t: u32, w: &mut World) -> Result<u8, Bad> {
+    if t == F32 || t == F64 {
+        return Ok(if t == F32 { 2 } else { 3 });
+    }
+
+    let b = lay::base(t, w)?;
+    let size = lay::layout(t, w)?.size;
+    let x = w.t(b);
+    let is_word = matches!(x.kind, Kind::Int | Kind::Bool | Kind::Ref | Kind::Ptr | Kind::Fn);
+
+    if !is_word || size == 0 || size > 8 {
+        return Ok(NO);
+    }
+
+    Ok(size.ctz() as u8 | if x.kind == Kind::Int && x.is_signed { 4 } else { 0 })
+}
+
+fn shift_of(width: u8) -> u8 {
+    64 - (8u8 << (width & 3) as u32)
+}
+
+const LOADS: [Act; 8] = [
+    Act::Load8, Act::Load16, Act::Load32, Act::Load64, Act::LoadS8, Act::LoadS16, Act::LoadS32,
+    Act::Load64,
+];
+const STORES: [Act; 4] = [Act::Store8, Act::Store16, Act::Store32, Act::Store64];
+
+// The next room for a `t` behind `n`.
+fn next_slot(n: &mut u32, t: u32, w: &mut World) -> Result<u32, Bad> {
+    let x = *lay::layout(t, w)?;
+    let align = (x.align as u64).max(8);
+    let at = (*n as u64 + align - 1) / align * align;
+    let end = at + (x.size + 7 & !7u64);
+
+    if end > MOST {
+        return wrong(w.run.pos,
+            "a function has too much memory to run while the program is compiled", w);
+    }
+
+    *n = end as u32;
+    Ok(at as u32)
+}
+
+// An address: `n` bytes behind the one in the word `at`. The word 0 has that of the frame.
+#[derive(Copy, Default)]
+struct Spot {
+    at: u32,
+    n: u32,
+}
+
+struct Coder {
+    m: &Mir,
+    w: &mut World,
+    codes: Vec<Code>,
+    from: Vec<*const Stmt>,
+    pool: Vec<u64>,
+    slots: Vec<u32>,
+    pool_at: u32,
+    // Which locals are words.
+    is_word: Vec<bool>,
+    // Where each constant is, or 0.
+    constants: Vec<u32>,
+    // The statement in work, the words for what it needs meanwhile, and how many of them it has.
+    s: Stmt,
+    now: *const Stmt,
+    temps: Vec<u32>,
+    used: usize,
+    // The code of each block, and of ways between them.
+    labels: Vec<u32>,
+    // The first code whose steps are not counted.
+    since: usize,
+    is_glue: bool,
+}
+
+impl Coder {
+    fn emit(&mut self, act: Act, to: u32, a: u32, b: u32, n: u32) {
+        self.codes.push(Code { act, by: 0, is_out: false, a, b, to, n });
+        self.from.push(self.now);
+    }
+
+    fn last(&mut self) -> &mut Code {
+        let i = self.codes.len() - 1;
+
+        &mut self.codes[i]
+    }
+
+    // A word that begins with `v`.
+    fn pooled(&mut self, v: u64) -> u32 {
+        self.pool.push(v);
+        self.pool_at + 8 * (self.pool.len() as u32 - 1)
+    }
+
+    // A word that this statement can use.
+    fn temp(&mut self) -> u32 {
+        if self.used == self.temps.len() {
+            let t = self.pooled(0);
+
+            self.temps.push(t);
+        }
+
+        self.used += 1;
+        self.temps[self.used - 1]
+    }
+
+    // A word with the address `s`, which is out of this frame or not.
+    fn address(&mut self, s: Spot, is_out: bool) -> u32 {
+        if s.n == 0 && !is_out {
+            return s.at;
+        }
+
+        let to = self.temp();
+
+        self.emit(Act::Lea, to, s.at, 0, s.n);
+        self.last().is_out = is_out;
+        to
+    }
+
+    fn type_of(&self, o: Opnd) -> u32 {
+        self.m.type_of(o)
+    }
+
+    fn size(&mut self, t: u32) -> Result<u64, Bad> {
+        Ok(lay::layout(t, self.w)?.size)
+    }
+
+    fn load(&mut self, s: Spot, width: u8) -> u32 {
+        let to = self.temp();
+
+        self.emit(LOADS[width as usize], to, s.at, 0, s.n);
+        to
+    }
+
+    fn store(&mut self, s: Spot, v: u32, width: u8) {
+        self.emit(STORES[(width & 3) as usize], s.at, v, 0, s.n);
+    }
+
+    // Where `place` is, without its last `less` steps.
+    fn spot(&mut self, place: u32, less: u32) -> Result<Spot, Bad> {
+        let p = *self.m.at(place);
+        let mut t = self.m.locals[p.local as usize].t;
+        let mut s = Spot { at: 0, n: self.slots[p.local as usize] };
+        let word = self.w.target.word;
+
+        for i in p.first..p.first + p.n - less {
+            let (x, of) = (self.m.steps[i as usize], lay::base(t, self.w)?);
+            let y = *lay::layout(of, self.w)?;
+
+            match x.go {
+                Deref => {
+                    if y.kind == Kind::Ptr && !self.is_glue {
+                        self.emit(Act::Pointer, 0, 0, 0, 0);
+                    }
+
+                    // A word of this frame needs no step.
+                    if word == 8 && s.at == 0 {
+                        s.at = s.n;
+                    } else {
+                        s.at = self.load(s, word.ctz() as u8);
+
+                        if word < 8 {
+                            self.emit(Act::Far, s.at, s.at, 0, 0);
+                        }
+                    }
+
+                    s.n = 0;
+                    t = y.of;
+                },
+                Index => {
+                    let l = x.a as usize;
+                    let own = Spot { at: 0, n: self.slots[l] };
+                    let by = if self.is_word[l] { own.n } else {
+                        let width = width(self.m.locals[l].t, self.w)?;
+
+                        self.load(own, width)
+                    };
+                    let (to, size) = (self.temp(), self.size(y.of)?);
+
+                    self.emit(Act::Step, to, s.at, by, size as u32);
+                    s.at = to;
+                    t = y.of;
+                },
+                _ => {
+                    s.n += self.w.item(y.places, x.a as usize);
+                    t = self.w.item(y.fields, x.a as usize);
+                },
+            }
+        }
+
+        Ok(s)
+    }
+
+    // Where the constant `o` is.
+    fn constant(&mut self, o: Opnd) -> Result<Spot, Bad> {
+        let (i, c) = (index_of(o) as usize, self.m.constants[index_of(o) as usize]);
+        let old = self.constants[i];
+
+        if c.is == Is::Blob {
+            if old == 0 {
+                let at = &self.w.c.blobs[c.a as usize].bytes[..] as *const u64 as usize as u64;
+
+                self.constants[i] = self.pooled(at);
+            }
+
+            return Ok(Spot { at: self.constants[i], n: 0 });
+        }
+
+        let is_number = c.is == Is::Function || c.is == Is::Table;
+        let is_known = is_number || c.is == Is::Bits;
+
+        if old == 0 {
+            let t = lay::base(c.t, self.w)?;
+            let v = if is_number { c.a as u128 } else if !is_known { 0 } else if self.w.kind(
+                t) == Kind::Int
+            {
+                wrap(t, c.bits, self.w)
+            } else {
+                c.bits
+            };
+
+            self.constants[i] = self.pooled(v as u64);
+            self.pooled((v >> 64) as u64);
+        }
+
+        // What a static has is only asked for when this runs.
+        if !is_known {
+            self.emit(Act::Value, self.constants[i], 0, 0, i as u32);
+        }
+
+        Ok(Spot { at: 0, n: self.constants[i] })
+    }
+
+    fn operand(&mut self, o: Opnd) -> Result<Spot, Bad> {
+        if kind_of(o) == CONST { self.constant(o) } else { self.spot(index_of(o), 0) }
+    }
+
+    // A word with `o`, which stands in one in this way.
+    fn word_as(&mut self, o: Opnd, width: u8) -> Result<u32, Bad> {
+        if kind_of(o) == CONST {
+            return Ok(self.constant(o)?.n);
+        }
+
+        let own = self.own_word(index_of(o));
+
+        if own != 0 {
+            return Ok(own);
+        }
+
+        let s = self.spot(index_of(o), 0)?;
+
+        Ok(self.load(s, width))
+    }
+
+    fn word(&mut self, o: Opnd) -> Result<u32, Bad> {
+        let width = width(self.type_of(o), self.w)?;
+
+        self.word_as(o, width)
+    }
+
+    // The word that is `place`, or 0 if this is no word.
+    fn own_word(&self, place: u32) -> u32 {
+        let p = self.m.at(place);
+        let l = p.local as usize;
+
+        if p.n == 0 && self.is_word[l] { self.slots[l] } else { 0 }
+    }
+
+    // Copies `size` bytes, where `to` is out of this frame or not.
+    fn copy(&mut self, to: Spot, from: Spot, size: u64, is_out: bool) {
+        if to.at == 0 && from.at == 0 && size & 7 == 0 && size <= 32 {
+            for i in 0..size as u32 / 8 {
+                self.emit(Act::Copy, to.n + 8 * i, from.n + 8 * i, 0, 0);
+                self.last().is_out = is_out;
+            }
+
+            return;
+        }
+
+        let a = self.address(from, false);
+        let b = self.address(to, is_out);
+
+        self.emit(Act::Move, b, a, 0, size as u32);
+    }
+
+    fn write(&mut self, to: Spot, o: Opnd) -> Result<(), Bad> {
+        let t = self.type_of(o);
+        let width = width(t, self.w)?;
+
+        if width == NO {
+            let (from, size) = (self.operand(o)?, self.size(t)?);
+
+            self.copy(to, from, size, false);
+        } else {
+            let v = self.word_as(o, width)?;
+
+            self.store(to, v, width);
+        }
+
+        Ok(())
+    }
+
+    // The word for what the statement sets, which `end` writes to its place if this is another one.
+    fn begin(&mut self) -> u32 {
+        let own = self.own_word(self.s.dst);
+
+        if own != 0 { own } else { self.temp() }
+    }
+
+    fn end(&mut self, v: u32) -> Result<(), Bad> {
+        if self.own_word(self.s.dst) != 0 {
+            return Ok(());
+        }
+
+        let s = self.spot(self.s.dst, 0)?;
+        let size = self.size(self.m.at(self.s.dst).t)?;
+
+        self.store(s, v, size.ctz() as u8);
+        Ok(())
+    }
+
+    // Gives the number in `at` its size again.
+    fn wrap(&mut self, to: u32, at: u32, width: u8) {
+        self.emit(if width > 3 { Act::WrapS } else { Act::WrapU }, to, at, 0, 0);
+        self.last().by = shift_of(width);
+    }
+
+    // Lets `run` do it, which writes what it makes as a program does.
+    fn slow(&mut self) -> Result<(), Bad> {
+        let at = if self.s.dst != 0 { self.own_word(self.s.dst) } else { 0 };
+
+        self.emit(Act::Slow, 0, 0, 0, 0);
+
+        if at != 0 {
+            let width = width(self.m.at(self.s.dst).t, self.w)?;
+
+            self.wrap(at, at, width);
+        }
+
+        Ok(())
+    }
+
+    fn use_(&mut self) -> Result<(), Bad> {
+        let at = self.own_word(self.s.dst);
+
+        if at == 0 {
+            let to = self.spot(self.s.dst, 0)?;
+
+            return self.write(to, self.s.a);
+        }
+
+        let v = self.word(self.s.a)?;
+
+        self.emit(Act::Copy, at, v, 0, 0);
+        Ok(())
+    }
+
+    fn binary(&mut self) -> Result<(), Bad> {
+        let (s, t) = (self.s, self.type_of(self.s.a));
+        let width = width(t, self.w)?;
+        let is_float = self.w.kind(lay::base(t, self.w)?) == Kind::Float;
+        let op = Op::ALL[s.op as usize];
+
+        if width == NO || is_float && op as u32 > Op::Div as u32 && !is_comparison(op) {
+            return self.slow();
+        }
+
+        let (is_signed, is_long) = (width > 3, width & 3 == 3);
+        // The second of each pair is for numbers with a sign.
+        let pair = |first: Act| Act::ALL[first as usize + is_signed as usize];
+        let whole = |short: Act, long: Act| pair(if is_long { long } else { short });
+        // Those of 64 bits come after those of 32.
+        let real = |first: Act| Act::ALL[first as usize + if is_long { 8 } else { 0 }];
+
+        let act = match op {
+            Add if is_float => real(Act::Add32),
+            Sub if is_float => real(Act::Sub32),
+            Mul if is_float => real(Act::Mul32),
+            Div if is_float => real(Act::Div32),
+            Eq if is_float => real(Act::Equal32),
+            Ne if is_float => real(Act::Differ32),
+            Lt | Gt if is_float => real(Act::Less32),
+            Le | Ge if is_float => real(Act::Most32),
+            Add | Addw => whole(Act::AddU, Act::Add64U),
+            Sub | Subw => whole(Act::SubU, Act::Sub64U),
+            Mul | Mulw => whole(Act::MulU, Act::Mul64U),
+            Div => pair(Act::DivU),
+            Rem => pair(Act::RemU),
+            Shl => pair(Act::ShlU),
+            Shr => pair(Act::ShrU),
+            And => Act::And,
+            Or => Act::Or,
+            Xor => Act::Xor,
+            Eq => Act::Equal,
+            Ne => Act::Differ,
+            Lt | Gt => if is_signed { Act::LessS } else { Act::LessU },
+            Le | Ge => if is_signed { Act::MostS } else { Act::MostU },
+            _ => if is_signed { Act::OrderS } else { Act::OrderU },
+        };
+        let (a, b) = (self.word(s.a)?, self.word(s.b)?);
+        let (a, b) = if op == Op::Gt || op == Op::Ge { (b, a) } else { (a, b) };
+        let to = self.begin();
+
+        self.emit(act, to, a, b, (s.check() != NEVER) as u32);
+        self.last().by = shift_of(width);
+        self.end(to)
+    }
+
+    fn unary(&mut self) -> Result<(), Bad> {
+        let (s, t) = (self.s, self.type_of(self.s.a));
+        let (width, kind) = (width(t, self.w)?, self.w.kind(lay::base(t, self.w)?));
+
+        if width == NO {
+            return self.slow();
+        }
+
+        let (a, size) = (self.word(s.a)?, 8u32 << (width & 3) as u32);
+
+        if kind == Kind::Int && s.op == Op::Neg as u8 {
+            let (zero, to) = (self.pooled(0), self.begin());
+            let first = if size == 64 { Act::Sub64U } else { Act::SubU };
+            let act = Act::ALL[first as usize + (width > 3) as usize];
+
+            self.emit(act, to, zero, a, (s.check() != NEVER) as u32);
+            self.last().by = shift_of(width);
+            return self.end(to);
+        }
+
+        // The sign of a float, a bool, or all bits, which then are as many as before.
+        let bits = match kind {
+            Float => 1u64 << size - 1,
+            Bool => 1,
+            _ if width > 3 => !0,
+            _ => !0u64 >> 64 - size,
+        };
+        let (bits, to) = (self.pooled(bits), self.begin());
+
+        self.emit(Act::Xor, to, a, bits, 0);
+        self.end(to)
+    }
+
+    fn cast(&mut self) -> Result<(), Bad> {
+        let (to, from) = (self.m.at(self.s.dst).t, self.type_of(self.s.a));
+        let (x, y) = (width(to, self.w)?, width(from, self.w)?);
+        let (kind, old) =
+            (self.w.kind(lay::base(to, self.w)?), self.w.kind(lay::base(from, self.w)?));
+        let is_number = |k: Kind| k == Kind::Int || k == Kind::Bool;
+        let is_simple = x != NO && y != NO
+            && (is_number(kind) && is_number(old) || self.s.op != 0 && x & 3 == y & 3
+                || self.w.target.word == 8 && kind != Kind::Float && old != Kind::Float);
+
+        if !is_simple {
+            return self.slow();
+        }
+
+        let (a, at) = (self.word(self.s.a)?, self.begin());
+
+        self.wrap(at, a, x);
+        self.end(at)
+    }
+
+    fn refer(&mut self) -> Result<(), Bad> {
+        let (s, word) = (self.s, self.w.target.word);
+
+        // It already is behind such a reference.
+        if is_unsized(self.w.kind(self.m.at(s.place).t)) {
+            let (from, to) = (self.spot(s.place, 1)?, self.spot(s.dst, 0)?);
+
+            self.copy(to, from, 2 * word as u64, false);
+            return Ok(());
+        }
+
+        let (from, to) = (self.spot(s.place, 0)?, self.begin());
+
+        self.emit(Act::Lea, to, from.at, 0, from.n);
+
+        if word < 8 {
+            self.emit(Act::Near, to, to, 0, 0);
+        }
+
+        self.end(to)
+    }
+
+    fn length(&mut self) -> Result<(), Bad> {
+        let (mut from, word) = (self.operand(self.s.a)?, self.w.target.word);
+        let of = self.w.t(lay::base(self.type_of(self.s.a), self.w)?).of;
+        let to = self.begin();
+
+        // This fails for an object.
+        if self.w.kind(of) == Kind::Dyn {
+            self.slow()?;
+        }
+
+        from.n += word;
+        self.emit(LOADS[word.ctz() as usize], to, from.at, 0, from.n);
+        self.end(to)
+    }
+
+    fn make(&mut self) -> Result<(), Bad> {
+        let (s, m) = (self.s, self.m);
+        let (t, p, all) = (lay::base(m.at(s.dst).t, self.w)?, *m.at(s.dst), m.of(s.list));
+        let mut x = *lay::layout(t, self.w)?;
+        let (size, is_enum, whole) = (x.size, x.kind == Kind::Enum, self.spot(s.dst, 0)?);
+        let is_lent = m.locals[p.local as usize].is_borrowed;
+
+        // The parts may come from what gets the result.
+        let is_apart = size > 0 && (p.n > 0 || all.iter().any(|o| {
+            has_place(*o) && (m.at(index_of(*o)).local == p.local
+                || is_lent && m.is_outside(index_of(*o), 0))
+        }));
+        let mut to = whole;
+
+        if is_apart {
+            to = Spot { at: 0, n: self.pooled(0) };
+
+            for _ in 0..(size - 1) / 8 {
+                self.pooled(0);
+            }
+        }
+
+        let (first, mut filled) = (to, 0u64);
+
+        for o in all {
+            filled += self.size(m.type_of(*o))?;
+        }
+
+        // What is between the parts is the same each time.
+        if filled < size {
+            let at = self.address(to, false);
+
+            self.emit(Act::Zero, at, 0, 0, size as u32);
+        }
+
+        if is_enum {
+            to.n += self.w.item(x.places, s.op as usize);
+            x = *lay::layout(self.w.item(x.fields, s.op as usize), self.w)?;
+        }
+
+        for i in 0..all.len() {
+            let used = self.used;
+            let at = if lay::is_fat(t, self.w) { self.w.target.word * i as u32 } else {
+                match x.kind {
+                    Array => i as u32 * self.size(x.of)? as u32,
+                    _ => self.w.item(x.places, i),
+                }
+            };
+
+            self.write(Spot { at: to.at, n: to.n + at }, all[i])?;
+            self.used = used;
+        }
+
+        // The tag may be in a field of another variant.
+        if is_enum && size > 0 && let Some(tag) = lay::tag_for(t, s.op as u32, self.w) {
+            let bytes = lay::tag_size(t, self.w)?;
+
+            if bytes > 0 {
+                let (v, at) = (self.pooled(tag), first.n + self.w.t(t).tag_at);
+
+                self.store(Spot { at: first.at, n: at }, v, bytes.ctz() as u8);
+            }
+        }
+
+        if is_apart {
+            self.copy(whole, first, size, false);
+        }
+
+        Ok(())
+    }
+
+    // Calls `fun`, or if it is 0 what the statement says, with what was written for it.
+    fn call_with(&mut self, fun: u32, size: u32) -> Result<(), Bad> {
+        let dst = if self.s.kind == Do::Call { self.s.dst } else { 0 };
+        let width = if dst != 0 { width(self.m.at(dst).t, self.w)? } else { 0 };
+        let act = if fun != 0 { Act::Call } else { Act::CallBy };
+
+        let to = if dst == 0 {
+            // A function may return what nobody wants.
+            let (to, zero) = (self.temp(), self.pooled(0));
+
+            self.emit(Act::Copy, to, zero, 0, 0);
+            to
+        } else if width == NO {
+            let s = self.spot(dst, 0)?;
+            let to = self.temp();
+
+            self.emit(Act::Lea, to, s.at, 0, s.n);
+            to
+        } else {
+            self.begin()
+        };
+
+        self.emit(act, to, 0, size, fun);
+
+        if dst != 0 && width != NO { self.end(to) } else { Ok(()) }
+    }
+
+    fn call(&mut self) -> Result<(), Bad> {
+        let (all, mut size, mut from) = (self.m.of(self.s.list), HEAD, Vec::<Spot>::new());
+
+        // A constant can need a function that runs where the arguments will be.
+        for o in all {
+            let width = width(self.type_of(*o), self.w)?;
+
+            from.push(if width == NO { self.operand(*o)? } else {
+                Spot { at: 0, n: self.word_as(*o, width)? }
+            });
+        }
+
+        for i in 0..all.len() {
+            let t = self.type_of(all[i]);
+            let to = Spot { at: 0, n: next_slot(&mut size, t, self.w)? };
+            let bytes = if width(t, self.w)? == NO { self.size(t)? } else { 8 };
+
+            self.copy(to, from[i], bytes, true);
+        }
+
+        self.call_with(self.s.fun, size)
+    }
+
+    fn drop_(&mut self) -> Result<(), Bad> {
+        let (s, mut size, mut skip) = (self.s, HEAD, 0usize);
+
+        if s.a != 0 {
+            let flag = self.word(s.a)?;
+
+            self.emit(Act::Skip, 0, flag, 0, 0);
+            skip = self.codes.len();
+        }
+
+        let (at, v) = (self.spot(s.place, 0)?, self.temp());
+
+        self.emit(Act::Lea, v, at.at, 0, at.n);
+
+        if self.w.target.word < 8 {
+            self.emit(Act::Near, v, v, 0, 0);
+        }
+
+        let to = next_slot(&mut size, USIZE, self.w)?;
+
+        self.copy(Spot { at: 0, n: to }, Spot { at: 0, n: v }, 8, true);
+        self.call_with(s.fun, size)?;
+
+        if skip != 0 {
+            self.codes[skip - 1].n = (self.codes.len() - skip) as u32;
+        }
+
+        Ok(())
+    }
+
+    fn statement(&mut self, s: &Stmt) -> Result<(), Bad> {
+        self.s = *s;
+        self.now = s as *const Stmt;
+        self.used = 0;
+
+        match s.kind {
+            None | Assume | Dead | Phi => Ok(()),
+            Use => self.use_(),
+            Bin => self.binary(),
+            Un => self.unary(),
+            Cast => self.cast(),
+            Ref | Addr => self.refer(),
+            Len => self.length(),
+            Make => self.make(),
+            Call => self.call(),
+            Drop => self.drop_(),
+            Check => {
+                let a = self.word(s.a)?;
+
+                self.emit(Act::Check, 0, a, 0, 0);
+                Ok(())
+            },
+            Bound => {
+                let (a, b) = (self.word(s.a)?, self.word(s.b)?);
+
+                self.emit(Act::Bound, 0, a, b, 0);
+                Ok(())
+            },
+            _ => self.slow(),
+        }
+    }
+
+    // The steps that nobody has counted yet.
+    fn steps(&mut self) -> u32 {
+        let n = self.codes.len() + 1 - self.since;
+
+        self.since = self.codes.len() + 1;
+        n as u32
+    }
+
+    // Sets the phis of the block `b`, where it comes from the block `from`, all at once.
+    fn arrive(&mut self, from: u32, b: u32) -> Result<(), Bad> {
+        // Words, and what each gets.
+        let (m, mut all, mut is_tangled) = (self.m, Vec::<(u32, u32)>::new(), false);
+
+        self.used = 0;
+
+        for s in &m.blocks[b as usize].stmts {
+            if s.kind != Do::Phi {
+                break;
+            }
+
+            let (list, t) = (m.of(s.list), m.at(s.dst).t);
+            let (to, width) = (self.spot(s.dst, 0)?.n, width(t, self.w)?);
+            let mut k = 0usize;
+
+            while list[k] != from {
+                k += 2;
+            }
+
+            let v = if width == NO { self.operand(list[k + 1])?.n } else {
+                self.word_as(list[k + 1], width)?
+            };
+            let size = if width == NO { self.size(t)? as u32 } else { 8 };
+
+            for i in 0..(size + 7) / 8 {
+                is_tangled |= all.iter().any(|x| x.0 == v + 8 * i);
+
+                if to != v {
+                    all.push((to + 8 * i, v + 8 * i));
+                }
+            }
+        }
+
+        if is_tangled {
+            for x in &mut all {
+                let t = self.temp();
+
+                self.emit(Act::Copy, t, x.1, 0, 0);
+                x.1 = t;
+            }
+        }
+
+        for x in &all {
+            self.emit(Act::Copy, x.0, x.1, 0, 0);
+        }
+
+        Ok(())
+    }
+
+    fn finish(&mut self, b: &Block) -> Result<(), Bad> {
+        let t = self.m.locals[0].t;
+        let (width, size) = (width(t, self.w)?, self.size(t)? as u32);
+        let own = Spot { at: 0, n: self.slots[0] };
+
+        if width != NO {
+            let a = if b.cond != 0 { self.word_as(b.cond, width)? } else if self.is_word[0] {
+                own.n
+            } else {
+                self.load(own, width)
+            };
+            let steps = self.steps();
+
+            self.emit(Act::Result, 0, a, size, steps);
+            return Ok(());
+        }
+
+        let from = if b.cond != 0 { self.operand(b.cond)? } else { own };
+        let a = self.address(from, false);
+        let steps = self.steps();
+
+        self.emit(Act::Results, 0, a, size, steps);
+        Ok(())
+    }
+
+    // Makes the codes of the block `n`, before the block `next`.
+    fn block(&mut self, n: u32, next: u32) -> Result<(), Bad> {
+        let m = self.m;
+        let b = &m.blocks[n as usize];
+
+        for s in &b.stmts {
+            self.statement(s)?;
+        }
+
+        self.now = 0 as usize as *const Stmt;
+        self.used = 0;
+
+        if b.end == End::Goto {
+            let to = b.to[0];
+
+            self.arrive(n, to)?;
+
+            // One that only comes from here needs no step.
+            if to != next || m.blocks[to as usize].from.len() != 1 {
+                let steps = self.steps();
+
+                self.emit(Act::Go, to, 0, 0, steps);
+            }
+
+            return Ok(());
+        }
+
+        if b.end != End::If {
+            return self.finish(b);
+        }
+
+        let (cond, mut at, mut to) = (self.word(b.cond)?, b.to, self.labels.len() as u32);
+
+        for x in &mut at {
+            if m.blocks[*x as usize].stmts.first().map(|s| s.kind) == Some(Do::Phi) {
+                *x = to;
+                to += 1;
+            }
+        }
+
+        let steps = self.steps();
+
+        self.emit(Act::Either, at[0], cond, at[1], steps);
+
+        for i in 0..2 {
+            if at[i] != b.to[i] {
+                self.labels.push(self.codes.len() as u32);
+                self.arrive(n, b.to[i])?;
+
+                let steps = self.steps();
+
+                self.emit(Act::Go, b.to[i], 0, 0, steps);
+            }
+        }
+
+        Ok(())
+    }
+
+    // Finds which locals are words, and gives all a place. Parameters come first, as who calls
+    // writes them, and then the words, as nobody clears them. Returns where the others begin.
+    fn place(&mut self, params: usize) -> Result<u32, Bad> {
+        let (m, mut size) = (self.m, HEAD);
+
+        for l in &m.locals {
+            let width = width(l.t, self.w)?;
+
+            self.is_word.push(width != NO);
+            self.slots.push(0);
+        }
+
+        for n in &m.order {
+            for s in &m.blocks[*n as usize].stmts {
+                let p = m.at(s.place);
+
+                if s.place != 0 && s.kind != Do::Dead
+                    && (p.n == 0 || m.steps[p.first as usize].go != Go::Deref)
+                {
+                    self.is_word[p.local as usize] = false;
+                }
+            }
+        }
+
+        for i in 1..params + 1 {
+            self.slots[i] = next_slot(&mut size, m.locals[i].t, self.w)?;
+        }
+
+        let mut cleared = size;
+
+        for is_word in &[true, false] {
+            cleared = size;
+
+            for i in 0..m.locals.len() {
+                if (i == 0 || i > params) && self.is_word[i] == *is_word {
+                    self.slots[i] = next_slot(&mut size, m.locals[i].t, self.w)?;
+                }
+            }
+        }
+
+        self.pool_at = size;
+        Ok(cleared)
+    }
+}
+
+fn is_comparison(op: Op) -> bool {
+    op as u32 >= Op::Eq as u32 && op as u32 <= Op::Ge as u32
+}
+
+// Makes the codes of the function `i`, all whose passes are done.
+pub fn prepare(i: u32, w: &mut World) -> Result<(), Bad> {
+    let m = w.c.insts[i as usize].mir.take().get();
+    let made = program(i, &m, w);
+
+    w.c.insts[i as usize].mir = Some(m);
+    w.c.insts[i as usize].program = Some(Box::new(made?));
+    Ok(())
+}
+
+fn program(i: u32, m: &Mir, w: &mut World) -> Result<Program, Bad> {
+    let f = &w.c.insts[i as usize];
+    let (params, is_glue) = (w.count(f.params), f.form == Body::Glue);
+    let is_other = f.decl != 0 && !item::mods::is_ours(f.decl, w);
+    let mut x = Coder {
+        m,
+        w,
+        codes: Vec::with(64),
+        from: Vec::with(64),
+        pool: Vec::new(),
+        slots: Vec::new(),
+        pool_at: 0,
+        is_word: Vec::new(),
+        constants: Vec::repeat(0, m.constants.len()),
+        s: Stmt::default(),
+        now: 0 as usize as *const Stmt,
+        temps: Vec::new(),
+        used: 0,
+        labels: Vec::repeat(0, m.blocks.len()),
+        since: 0,
+        is_glue,
+    };
+    let cleared = x.place(params)?;
+
+    for k in 0..m.order.len() {
+        let next = if k + 1 < m.order.len() { m.order[k + 1] } else { 0 };
+
+        x.labels[m.order[k] as usize] = x.codes.len() as u32;
+        x.block(m.order[k], next)?;
+    }
+
+    let size = x.pool_at + 8 * x.pool.len() as u32 + 63 & !63u32;
+
+    for c in &mut x.codes {
+        if c.is_out && c.act == Act::Lea {
+            c.n += size;
+        } else if c.is_out {
+            c.to += size;
+        }
+
+        if c.act == Act::Go || c.act == Act::Either {
+            c.to = x.labels[c.to as usize];
+        }
+
+        if c.act == Act::Either {
+            c.b = x.labels[c.b as usize];
+        }
+    }
+
+    Ok(Program {
+        codes: x.codes,
+        from: x.from,
+        m: m as *const Mir,
+        slots: x.slots,
+        cleared,
+        pool: x.pool,
+        pool_at: x.pool_at,
+        size,
+        is_other,
+    })
+}

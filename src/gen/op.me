@@ -1,0 +1,692 @@
+// Operators, and changes of types.
+
+use alloc::{fmt, Vec};
+use err::Bad;
+use gen::{
+    add, again, behind, borrow, branch, call, cast_to, claim, copy_of, deref, deref_all,
+    ensure_that,
+    expr, flow, fun, find_name, give, hold, is_below, inplace, is_empty, is_open, is_quiet, is_temp,
+    jump, keep,
+    last, learn, load, load_local, macros, make, moved, number, obj, open_number, operate, pat,
+    place, place_type,
+    read_tag, ref_to, step, store, store_local, temp, Val, CHECKS, EMPTY, KNOWS, NOVAL,
+};
+use ids::{Kind, Op, SIGNS};
+use item::{impls, paths, role};
+use mir::{index_of, kind_of, CONST, Do, Go, MOVE, OPEN, Stmt, Why};
+use tree::{Form, Node};
+use types::{fixed, is_unsized, lay, real, text};
+use world::{fail, wrong, BOOL, F64, NEVER, STR, TREE, U32, U8, USIZE, World};
+
+// Changes of types.
+
+// `v` as a `want`, or a failure.
+pub fn coerce(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let mut v = Val { o: v.o, t: real(v.t, w) };
+    let want = real(want, w);
+
+    if v.t == want || want == 0 {
+        return Ok(v);
+    }
+
+    if learn::is_alike(v.t, want, w)? {
+        return Ok(Val { o: v.o, t: want });
+    }
+
+    // The first use of a number without a type gives it one.
+    if w.t(v.t).is_open {
+        let base = lay::base(want, w)?;
+
+        if w.kind(base) == Kind::Int {
+            types::set(v.t, base, w);
+            v.t = base;
+            return coerce(v, want, pos, w);
+        }
+    }
+
+    if w.t(want).is_open && w.kind(v.t) == Kind::Int {
+        types::set(want, v.t, w);
+        return Ok(v);
+    }
+
+    if v.t == NEVER {
+        return Ok(Val { o: 0, t: want });
+    }
+
+    let (to, from) = (*w.t(want), *w.t(v.t));
+
+    // A value forgets its refinement, but what it tells stays known.
+    if from.kind == Kind::Refine {
+        if kind_of(v.o) != CONST && w.g.now.mode != KNOWS {
+            let l = keep(v, pos, w);
+
+            w.g.m.locals[l as usize].t = from.of;
+            claim::refined(v.t, l, KNOWS, pos, w)?;
+            v.o = copy_of(l, w).o;
+        }
+
+        v.t = lay::layout(v.t, w)?.of;
+        return coerce(v, want, pos, w);
+    }
+
+    if to.kind == Kind::Refine {
+        let of = lay::layout(want, w)?.of;
+
+        v = coerce(v, of, pos, w)?;
+
+        let l = keep(v, pos, w);
+
+        claim::refined(want, l, CHECKS, pos, w)?;
+        return Ok(Val { o: copy_of(l, w).o, t: want });
+    }
+
+    if from.kind == Kind::Ref && to.kind == Kind::Ref && (from.is_mut || !to.is_mut) {
+        let (x, y) = (*w.t(from.of), *w.t(to.of));
+
+        if from.of == to.of {
+            let p = behind(v, pos, w);
+
+            return ref_to(p, false, pos, w);
+        }
+
+        if x.kind == Kind::Array && y.kind == Kind::Slice && learn::is_alike(x.of, y.of, w)? {
+            return Ok(moved(cast_to(v, want, pos, w)));
+        }
+
+        if let Some(v) = obj::to_object(v, want, pos, w)? {
+            return Ok(v);
+        }
+
+        // What is behind `*x` can stand for it.
+        if x.kind != Kind::Ref {
+            let of = lay::base(from.of, w)?;
+
+            if role::method(of, role::DEREF, w)? != 0 {
+                let p = behind(v, pos, w);
+                let p = place::through(p, pos, w)?;
+                let v = borrow(p, to.is_mut, pos, w)?;
+
+                return coerce(v, want, pos, w);
+            }
+        }
+
+        // A reference to a reference can be read through both.
+        if x.kind == Kind::Ref && !to.is_mut {
+            let p = behind(v, pos, w);
+            let p = deref(p, w);
+            let v = ref_to(p, false, pos, w)?;
+
+            return coerce(v, want, pos, w);
+        }
+    }
+
+    // A pointer that can write also reads.
+    if from.kind == Kind::Ptr && to.kind == Kind::Ptr && from.of == to.of && !to.is_mut {
+        return Ok(cast_to(v, want, pos, w));
+    }
+
+    if to.kind == Kind::Fn && let Some(v) = fun::to_fn(v, want, w)? {
+        return Ok(v);
+    }
+
+    if from.kind == Kind::Struct && from.decl == to.decl
+        && let Some(v) = obj::to_owner(v, want, pos, w)?
+    {
+        return Ok(v);
+    }
+
+    fail(pos, fmt!("expected `", text(want, w), "`, but this is `", text(v.t, w), "`"), w)
+}
+
+// The value of `n`, which has to be a `want`.
+pub fn expr_to(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let v = expr::value(n, want, w)?;
+
+    coerce(v, want, w.trees.pos(n), w)
+}
+
+// Operators.
+
+// `v` without its refinement.
+pub fn plain(v: Val, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let base = lay::base(v.t, w)?;
+
+    coerce(v, base, pos, w)
+}
+
+// What is behind the reference `v`.
+fn load_behind(v: Val, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let p = behind(v, pos, w);
+
+    load(p, pos, w)
+}
+
+// The number behind `v` if that is a reference to one.
+fn behind_ref(v: Val, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let mut v = v;
+
+    loop {
+        let t = lay::base(v.t, w)?;
+        let of = w.t(t).of;
+
+        if w.kind(t) != Kind::Ref {
+            return Ok(v);
+        }
+
+        let base = lay::base(of, w)?;
+
+        if w.kind(of) != Kind::Ref && w.kind(base) as u32 > Kind::Float as u32 {
+            return Ok(v);
+        }
+
+        v = load_behind(v, pos, w)?;
+    }
+}
+
+// Whether `a` and `b` are references whose values can be compared in place of them.
+fn is_compared(a: Val, b: Val, w: &mut World) -> Result<bool, Bad> {
+    let (x, y) = (*w.t(a.t), *w.t(b.t));
+
+    Ok(x.kind == Kind::Ref && y.kind == Kind::Ref && !is_unsized(w.kind(x.of))
+        && !is_unsized(w.kind(y.of)) && lay::layout(x.of, w)?.is_copy
+        && lay::layout(y.of, w)?.is_copy)
+}
+
+// Whether no variant of the enum `t` has values.
+fn is_plain_enum(t: u32, w: &mut World) -> Result<bool, Bad> {
+    let all = lay::layout(t, w)?.fields;
+
+    Ok(w.trees.of(all).iter().all(|x| w.count(w.t(*x).args) == 0))
+}
+
+// Whether the native type `t` has the operator `op`.
+fn has_op(op: Op, t: u32, w: &World) -> bool {
+    let kind = w.kind(t);
+    let (is_int, is_bool, is_ptr) = (kind == Kind::Int, kind == Kind::Bool, kind == Kind::Ptr);
+    let is_number = is_int || kind == Kind::Float;
+
+    match op {
+        Cmp => is_number || is_bool || is_ptr && !lay::is_fat(t, w),
+        Eq | Ne => is_number || is_bool || is_ptr,
+        Lt | Le | Gt | Ge | Add | Sub | Mul | Div | Rem => is_number,
+        And | Or | Xor => is_int || is_bool,
+        _ => is_int,
+    }
+}
+
+// `a op b`, which is a bool for comparisons.
+pub fn binary(op: Op, a: Val, b: Val, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let is_compare = op as u32 >= Op::Eq as u32 && op as u32 <= Op::Ge as u32;
+    let is_shift = op == Op::Shl || op == Op::Shr;
+
+    if a.t == NEVER || b.t == NEVER {
+        return Ok(Val { o: 0, t: if is_compare { BOOL } else { NEVER } });
+    }
+
+    if a.t == TREE && b.t == TREE && op == Op::Add {
+        return Ok(macros::join(a, b, pos, w));
+    }
+
+    let mut a = behind_ref(a, pos, w)?;
+    let mut b = behind_ref(b, pos, w)?;
+
+    a = plain(a, pos, w)?;
+    b = plain(b, pos, w)?;
+
+    // What is behind two references is compared, and not where they lead to.
+    while (is_compare || op == Op::Cmp) && is_compared(a, b, w)? {
+        a = load_behind(a, pos, w)?;
+        b = load_behind(b, pos, w)?;
+        a = plain(a, pos, w)?;
+        b = plain(b, pos, w)?;
+    }
+
+    if is_shift {
+        a.t = fixed(a.t, w);
+    }
+
+    if w.t(a.t).is_open && w.kind(b.t) == Kind::Int {
+        a = coerce(a, b.t, pos, w)?;
+    } else if w.t(b.t).is_open && w.kind(a.t) == Kind::Int {
+        b = coerce(b, a.t, pos, w)?;
+    }
+
+    let t = *w.t(a.t);
+    let is_int = t.kind == Kind::Int;
+    let is_far = is_shift && is_int && b.t == U32 && a.t != U32;
+
+    if !is_far && !learn::is_alike(a.t, b.t, w)? {
+        return fail(pos, fmt!("the operands of `", SIGNS[op as usize], "` are `", text(a.t, w),
+            "` and `", text(b.t, w), "`"), w);
+    }
+
+    if t.kind == Kind::Enum && (op == Op::Eq || op == Op::Ne) && is_plain_enum(a.t, w)? {
+        let p = inplace(a, pos, w);
+        let x = read_tag(p, a.t, pos, w)?;
+        let p = inplace(b, pos, w);
+        let y = read_tag(p, a.t, pos, w)?;
+
+        return Ok(operate(op, x, y, BOOL, pos, w));
+    }
+
+    if !has_op(op, a.t, w) {
+        return fail(pos, fmt!(
+            "`", text(a.t, w), "` has no operator `", SIGNS[op as usize], "`"), w);
+    }
+
+    if op == Op::Cmp {
+        let t = role::ordering(pos, w)?;
+
+        return Ok(operate(op, a, b, t, pos, w));
+    }
+
+    if is_shift {
+        if !is_below(b, t.bits as u64, w) {
+            let most = number(b.t, t.bits as u128, w);
+            let is_good = operate(Op::Lt, b, most, BOOL, pos, w);
+
+            ensure_that(is_good, Why::Shift, 0, pos, w);
+        }
+
+        b = cast_to(b, a.t, pos, w);
+    }
+
+    let is_div = op == Op::Div || op == Op::Rem;
+
+    if is_int && is_div && (is_below(b, 1, w) || !is_below(b, !0u64, w)) {
+        let zero = number(b.t, 0, w);
+        let is_good = operate(Op::Ne, b, zero, BOOL, pos, w);
+
+        ensure_that(is_good, Why::Zero, 0, pos, w);
+    }
+
+    // Processors have no instruction for this. The numbers of 64 bits hold every remainder of
+    // smaller ones.
+    if t.kind == Kind::Float && op == Op::Rem && t.bits <= 64 {
+        let mut sides = [cast_to(a, F64, pos, w), cast_to(b, F64, pos, w)];
+        let d = role::need(role::REM, pos, w)?;
+        let f = make::inst_of(d, 0, 0, w)?;
+        let v = call::inst(f, &mut sides, pos, w)?;
+
+        return Ok(cast_to(v, a.t, pos, w));
+    }
+
+    let v = operate(op, a, b, if is_compare { BOOL } else { a.t }, pos, w);
+
+    if is_int && w.g.now.mode != KNOWS
+        && (op as u32 <= Op::Mul as u32 || is_div && t.is_signed)
+    {
+        check_last(w);
+    }
+
+    Ok(v)
+}
+
+// The last statement ends the program if its result does not fit.
+fn check_last(w: &mut World) {
+    let b = last(w);
+    let i = b.stmts.len() - 1;
+
+    b.stmts[i].bits = OPEN;
+    b.stmts[i].why = Why::Over;
+}
+
+// The value of `a && b`, `a || b` or `!a` as a bool in a local.
+fn logic(n: Node, w: &mut World) -> Result<Val, Bad> {
+    let pos = w.trees.pos(n);
+    let (yes, no, end) = (w.g.m.block(), w.g.m.block(), w.g.m.block());
+    let l = temp(BOOL, pos, w);
+
+    cond(n, yes, no, w)?;
+
+    for (from, is) in &[(yes, 1u128), (no, 0)] {
+        w.g.now.cur = *from;
+
+        let v = number(BOOL, *is, w);
+
+        store_local(l, v, pos, w);
+        jump(end, w);
+    }
+
+    w.g.now.cur = end;
+    Ok(copy_of(l, w))
+}
+
+// Goes to the block `yes` or `no`.
+pub fn cond(n: Node, yes: u32, no: u32, w: &mut World) -> Result<(), Bad> {
+    let (form, op, pos) = (w.form(n), w.trees.op(n), w.trees.pos(n));
+    let (a, b, _) = w.trees.head(n);
+
+    if form == Form::Bin && (op == Op::Both as u32 || op == Op::Either as u32) {
+        let half = w.g.m.block();
+
+        if op == Op::Both as u32 {
+            cond(a, half, no, w)?;
+        } else {
+            cond(a, yes, half, w)?;
+        }
+
+        w.g.now.cur = half;
+        return cond(b, yes, no, w);
+    }
+
+    if form == Form::Un && op == Op::Not as u32 {
+        return cond(a, no, yes, w);
+    }
+
+    if form == Form::Is {
+        let p = place::of(b, w)?;
+        let q = again(p, w);
+
+        pat::test(a, q, no, w)?;
+        pat::take_apart(a, p, pos, w)?;
+        jump(yes, w);
+        return Ok(());
+    }
+
+    let v = expr_to(n, BOOL, w)?;
+    let v = hold(v, pos, w)?;
+
+    branch(v, yes, no, w);
+    Ok(())
+}
+
+// The function that the operator `op` calls for a `t`, or 0.
+fn operator_of(op: Op, t: u32, w: &mut World) -> Result<u32, Bad> {
+    let kind = w.kind(t);
+
+    // Numbers do this themselves.
+    if kind as u32 <= Kind::Ref as u32 || kind == Kind::Ptr {
+        return Ok(0);
+    }
+
+    let is_equal = op == Op::Eq || op == Op::Ne;
+    let is_order = matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge);
+    let r = if is_equal { Op::Eq } else if is_order { Op::Cmp } else { op };
+    let d = role::method(t, r as usize, w)?;
+
+    // Without a function for `==`, that for the order will do.
+    if d == 0 && is_equal { role::method(t, Op::Cmp as usize, w) } else { Ok(d) }
+}
+
+// `op` for what is in `p` and the tree `right`, if a function does this. `right` is 0
+// if `op` only has one side.
+pub fn overloaded(op: Op, p: u32, right: Node, want: u32, pos: u32, w: &mut World)
+    -> Result<Option<Val>, Bad>
+{
+    let mut t = lay::base(place_type(p, w), w)?;
+    let is_ref = w.kind(t) == Kind::Ref;
+    let mut right = right;
+
+    if is_ref {
+        t = lay::base(w.t(t).of, w)?;
+    }
+
+    let d = operator_of(op, t, w)?;
+
+    if d == 0 {
+        return Ok(None);
+    }
+
+    let p = if is_ref { deref(p, w) } else { p };
+    let params = w.trees.c(w.d(d).node);
+    let is_order = w.d(d).trait_ == w.roles[Op::Cmp as usize];
+    let is_compare = is_order || w.d(d).trait_ == w.roles[Op::Eq as usize];
+
+    if w.count(params) != 1 + (right != 0) as usize {
+        return fail(pos, fmt!("`", types::path(d, w),
+            "` has the wrong number of parameters for an operator"), w);
+    }
+
+    // Comparisons only borrow what they get.
+    if is_compare && !is_ref && w.form(w.trees.b(w.item(params, 1))) == Form::Ref {
+        right = w.trees.add(Form::Ref, 0, pos, [right]);
+    }
+
+    let args = if right != 0 { w.list(&[right]) } else { 0 };
+    let v = call::named(d, t, 0, p, args, if is_compare { 0 } else { want }, pos, w)?;
+
+    if !is_compare || op == Op::Cmp || op == Op::Eq && !is_order {
+        return Ok(Some(v));
+    }
+
+    if is_order {
+        // The numbers of Less, Same and Greater are 0, 1 and 2.
+        let p = inplace(v, pos, w);
+        let tag = give(Stmt { kind: Do::Tag, place: p, ..Stmt::default() }, U8, pos, w);
+        let one = number(U8, 1, w);
+
+        return Ok(Some(operate(op, tag, one, BOOL, pos, w)));
+    }
+
+    Ok(Some(opposite(v, pos, w)))
+}
+
+// `!v` of a bool.
+pub fn opposite(v: Val, pos: u32, w: &mut World) -> Val {
+    give(Stmt { kind: Do::Un, op: Op::Not as u8, a: v.o, ..Stmt::default() }, BOOL, pos, w)
+}
+
+// Whether `n` names a place, which an operator need not move.
+fn is_place(n: Node, w: &mut World) -> Result<bool, Bad> {
+    Ok(match w.form(n) {
+        Field | Index | Deref => true,
+        Name => find_name(n, w)? != 0,
+        _ => false,
+    })
+}
+
+// The best type for `n`, the right side of `op`, whose left one is a `left`, or 0 if it can have
+// another one.
+pub fn right_of(op: Op, n: Node, left: u32, w: &mut World) -> Result<u32, Bad> {
+    if (op == Op::Shl || op == Op::Shr) && !is_open(n, w) { Ok(0) } else { lay::base(left, w) }
+}
+
+// The value of the operator `n`.
+pub fn operator(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let (left, right, pos) = (w.trees.a(n), w.trees.b(n), w.trees.pos(n));
+    let op = Op::ALL[w.trees.op(n) as usize];
+    let mut want = want;
+
+    if op == Op::Both || op == Op::Either {
+        return logic(n, w);
+    }
+
+    if op as u32 >= Op::Eq as u32 && op as u32 <= Op::Ge as u32 {
+        want = 0;
+    }
+
+    // How far a shift goes says nothing about what it shifts.
+    let is_asked = (op == Op::Shl || op == Op::Shr) && w.kind(lay::base(want, w)?) == Kind::Int;
+
+    // A number without a type gets that of the other side.
+    if is_open(left, w) && !is_open(right, w) && !is_asked {
+        let b = expr::value(right, want, w)?;
+        let t = lay::base(b.t, w)?;
+        let a = expr::value(left, t, w)?;
+
+        return binary(op, a, b, pos, w);
+    }
+
+    let mut p = 0u32;
+    let mut a = NOVAL;
+
+    if is_place(left, w)? {
+        p = place::of(left, w)?;
+    } else {
+        a = expr::value(left, want, w)?;
+
+        let kind = w.kind(lay::base(a.t, w)?);
+
+        if kind as u32 > Kind::Float as u32 && kind != Kind::Ptr && !is_empty(a.t) {
+            p = inplace(a, pos, w);
+        }
+    }
+
+    if p != 0 {
+        if place_type(p, w) != 0 {
+            if let Some(v) = overloaded(op, p, right, want, pos, w)? {
+                return Ok(v);
+            }
+        }
+
+        a = load(p, pos, w)?;
+    }
+
+    if !is_quiet(right, w) {
+        a = hold(a, pos, w)?;
+    }
+
+    let t = right_of(op, right, a.t, w)?;
+    let b = expr::value(right, t, w)?;
+
+    binary(op, a, b, pos, w)
+}
+
+// The negative of a value, or its opposite.
+pub fn negate(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let (of, pos) = (w.trees.a(n), w.trees.pos(n));
+    let op = Op::ALL[w.trees.op(n) as usize];
+    let form = w.form(of);
+
+    // The smallest number has no positive one.
+    if op == Op::Neg && form == Form::Int {
+        let (x, own) = (w.trees.int(of), w.trees.b(of));
+        let mut t = if own != 0 { types::native(own, w) } else { lay::base(want, w)? };
+
+        if t == 0 || w.kind(t) != Kind::Int {
+            t = types::open(w);
+        }
+
+        if w.t(t).is_open {
+            return Ok(open_number(t, 0 -% x, pos, w));
+        }
+
+        if !w.t(t).is_signed || x > types::most(t, w) as u128 + 1 {
+            return fail(pos, fmt!("this number is not a `", text(t, w), "`"), w);
+        }
+
+        return Ok(number(t, 0 -% x, w));
+    }
+
+    if op == Op::Not && form == Form::Bin && w.kind(lay::base(want, w)?) != Kind::Int
+        && (w.trees.op(of) == Op::Both as u32 || w.trees.op(of) == Op::Either as u32)
+    {
+        return logic(n, w);
+    }
+
+    let mut a = expr::value(of, want, w)?;
+
+    if a.t == NEVER {
+        return Ok(a);
+    }
+
+    if w.kind(lay::base(a.t, w)?) as u32 > Kind::Float as u32 {
+        let p = inplace(a, pos, w);
+
+        if let Some(v) = overloaded(op, p, 0, want, pos, w)? {
+            return Ok(v);
+        }
+    }
+
+    a = plain(a, pos, w)?;
+
+    if op == Op::Neg {
+        a.t = fixed(a.t, w);
+    }
+
+    let t = *w.t(a.t);
+    let is_int = t.kind == Kind::Int;
+    let good = if op == Op::Not {
+        is_int || t.kind == Kind::Bool
+    } else {
+        is_int && t.is_signed || t.kind == Kind::Float
+    };
+
+    if !good {
+        return fail(pos, fmt!("`", text(a.t, w), "` has no operator `",
+            if op == Op::Not { "!" } else { "-" }, "`"), w);
+    }
+
+    let v = give(Stmt { kind: Do::Un, op: op as u8, a: a.o, ..Stmt::default() }, a.t, pos, w);
+
+    if op == Op::Neg && is_int && w.g.now.mode != KNOWS {
+        check_last(w);
+    }
+
+    Ok(v)
+}
+
+// The value of `n` as another type.
+pub fn cast(n: Node, w: &mut World) -> Result<Val, Bad> {
+    let (of, pos, e) = (w.trees.a(n), w.trees.pos(n), w.g.env);
+    let t = paths::resolve(w.trees.b(n), &e, w)?;
+    let base = lay::base(t, w)?;
+    let b = *w.t(base);
+    let mut want = if is_open(of, w) { t } else { 0 };
+
+    // A pointer tells what a number behind a reference is.
+    if w.form(of) == Form::Ref && b.kind == Kind::Ptr && w.kind(b.of) == Kind::Int {
+        want = types::reference(b.of, w.trees.op(of) != 0, w);
+    }
+
+    let mut v = expr::value(of, want, w)?;
+
+    if v.t == t || v.t == NEVER {
+        return coerce(v, t, pos, w);
+    }
+
+    if w.kind(v.t) == Kind::Refine {
+        v = plain(v, pos, w)?;
+    }
+
+    if v.t != base {
+        let a = *w.t(v.t);
+
+        if a.kind == Kind::Enum && b.kind == Kind::Int {
+            if !is_plain_enum(v.t, w)? {
+                return fail(pos, fmt!("a variant of `", text(v.t, w), "` has values"), w);
+            }
+
+            let p = inplace(v, pos, w);
+
+            v = read_tag(p, v.t, pos, w)?;
+        } else if !is_cast(v.t, base, w) {
+            return fail(pos, fmt!(
+                "a `", text(v.t, w), "` cannot become a `", text(t, w), "`"), w);
+        }
+
+        v = cast_to(v, base, pos, w);
+    }
+
+    coerce(v, t, pos, w)
+}
+
+// Whether `as` makes a `to` of a `from`. Both are no refinements.
+fn is_cast(from: u32, to: u32, w: &World) -> bool {
+    let (a, b) = (w.t(from), w.t(to));
+    let is_number = a.kind == Kind::Int || a.kind == Kind::Float;
+    let is_thin = a.kind == Kind::Ptr && !lay::is_fat(from, w);
+
+    match b.kind {
+        Int => is_number || a.kind == Kind::Bool || is_thin && to == USIZE,
+        Float => is_number,
+        Ptr if !lay::is_fat(to, w) => {
+            let is_ref = a.kind == Kind::Ref;
+            let of = match w.kind(a.of) {
+                Array | Slice if is_ref => w.t(a.of).of,
+                Str if is_ref => U8,
+                _ => a.of,
+            };
+
+            // The bytes of an object, or of a slice.
+            if a.kind == Kind::Ptr && !is_thin && b.of == U8 {
+                return true;
+            }
+
+            is_thin || from == USIZE
+                || is_ref && (a.is_mut || !b.is_mut) && (of == b.of || a.of == b.of)
+        },
+        _ => false,
+    }
+}

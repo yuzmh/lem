@@ -1,0 +1,16 @@
+// Checks moves and borrows, and finds what has to be dropped.
+
+use err::Bad;
+use world::World;
+
+// Checks the moves of the function `i`, and adds the flags that tell at its drops whether something
+// is there.
+pub fn moves(i: u32, w: &mut World) -> Result<(), Bad> {
+    let Some(mut m) = w.c.insts[i as usize].mir.take() else {
+        return Ok(());
+    };
+    let done = own::check(&mut m, w);
+
+    w.c.insts[i as usize].mir = Some(m);
+    done
+}

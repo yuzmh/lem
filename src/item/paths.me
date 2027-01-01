@@ -2,7 +2,7 @@
 
 use alloc::{fmt, Str, Vec};
 use err::Bad;
-use gen::make;
+use gen::{fun, make};
 use ids::Kind;
 use item::{attr, impls, mods, role};
 use lex::word;
@@ -344,7 +344,7 @@ pub fn misfit(t: u32, b: Node, e: &Env, w: &mut World) -> Result<Option<Str>, Ba
     if w.form(b) == Form::Sign {
         let as_ = resolve(b, e, w)?;
 
-        if make::is_callable(t, as_, w)? {
+        if fun::is_callable(t, as_, w)? {
             return Ok(None);
         }
 

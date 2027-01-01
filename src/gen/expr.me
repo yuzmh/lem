@@ -1,0 +1,525 @@
+// Constants, names and all other expressions.
+
+use alloc::{fmt, Vec};
+use err::Bad;
+use gen::{
+    again, behind, borrow, call, constant_of, float, copy_of, deref, early, find_name, flow, fun,
+    give, hold,
+    inplace, is_empty, item_at, item_named, learn, load, load_local, macros, make, named_by, number,
+    op,
+    open_number, pat, place, place_type, ref_to, Val, EMPTY,
+};
+use ids::{Kind, Op};
+use item::{attr, impls, paths, role};
+use lex::word;
+use mir::{index_of, kind_of, Blob, Do, Is, Stmt, CONST};
+use tree::{Form, List, Node};
+use types::{is_unsized, lay, real, text};
+use world::{bit, fail, wrong, Feat, World, BOOL, F64, NEVER, STR, U8, UNIT, USIZE};
+
+// The constant that is in blob `b`.
+fn constant(b: u32, t: u32, w: &mut World) -> Result<Val, Bad> {
+    if is_empty(t) {
+        return Ok(Val { o: 0, t });
+    }
+
+    let base = lay::base(t, w)?;
+    let (x, has_link) = (*w.t(base), lay::layout(t, w)?.has_link);
+
+    w.g.m.has_links |= has_link;
+
+    if x.kind == Kind::Ref && x.of == STR {
+        let text = mir::run::text_in(b, w);
+        let name = w.name(&text);
+
+        return Ok(constant_of(Is::Text, name, t, w));
+    }
+
+    if !lay::is_scalar(t, w) || x.kind == Kind::Ref {
+        return Ok(constant_of(Is::Blob, b, t, w));
+    }
+
+    let bits = mir::run::bits_of(&w.c.blobs[b as usize]);
+
+    if x.kind == Kind::Fn {
+        return Ok(constant_of(Is::Function, bits as u32, t, w));
+    }
+
+    let bits = if x.kind == Kind::Int { types::wrap(base, bits, w) } else { bits };
+
+    Ok(Val { o: w.g.m.bits(t, bits), t })
+}
+
+// The blob with the value of `d`, a constant in an impl, for the type `t`, and its type.
+pub fn const_value(d: u32, t: u32, w: &mut World) -> Result<(u32, u32), Bad> {
+    let args = impls::args(d, t, w)?;
+    let e = paths::env(d, t, args, w)?;
+    let (name, pos) = (w.d(d).name, paths::pos(d, w));
+    let node = w.d(d).node;
+    let of = paths::resolve(w.trees.b(node), &e, w)?;
+    let key = world::paired(d, t);
+    let b = world::got(&w.c.consts, key);
+
+    if b == !0 {
+        return fail(pos, fmt!("the value of `", w.text(name), "` needs itself"), w);
+    }
+
+    if b != 0 {
+        return Ok((b, of));
+    }
+
+    if lay::layout(of, w)?.is_drop || w.kind(lay::base(of, w)?) == Kind::Ptr {
+        return fail(pos, fmt!("a `", text(of, w), "` cannot be a constant"), w);
+    }
+
+    w.c.consts.put(key, !0);
+
+    let b = make::blob_of(w.trees.c(node), of, &e, w);
+
+    w.c.consts.put(key, b.or(0));
+    Ok((b?, of))
+}
+
+// Its value.
+pub fn own_const(d: u32, t: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let (b, of) = const_value(d, t, w)?;
+
+    attr::needs(w.g.env.feats, w.t(of).feats as u32, pos, w)?;
+    attr::mention(d, pos, w);
+    constant(b, of, w)
+}
+
+// The place of the static `d`, which is used at `pos`.
+pub fn static_place(d: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    let is_variable = role::is_variable(d, w);
+
+    if w.d(d).is_extern {
+        place::needs_unsafe(d, "using", pos, w)?;
+    } else if is_variable {
+        place::needs_cap(bit(Feat::Mem), "using a static with `mut`", pos, w)?;
+    }
+
+    make::value_of(d, w)?;
+
+    let of = w.d(d).target;
+    let t = if is_variable { types::pointer(of, true, w) } else { types::reference(of, false, w) };
+    let has_link = lay::layout(of, w)?.has_link;
+
+    w.g.m.has_links |= has_link;
+
+    let v = constant_of(Is::Static, d, t, w);
+
+    Ok(behind(v, pos, w))
+}
+
+// The argument in <> that the name `n` stands for, or 0.
+pub fn argument(n: Node, w: &World) -> u32 {
+    let e = &w.g.env;
+
+    match impls::name_at(e.names, w.trees.ident(n), w) {
+        Some(i) if e.args != 0 => w.item(e.args, i),
+        _ => 0,
+    }
+}
+
+// The value in `at` for a `want`. A `&mut` is only read where a `&` is enough, so that others can
+// read next to it.
+fn load_as(at: u32, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    if want != 0 {
+        let to = *w.t(lay::base(want, w)?);
+        let from = *w.t(lay::below(place_type(at, w), w));
+
+        if to.kind == Kind::Ref && !to.is_mut && from.kind == Kind::Ref && from.is_mut {
+            let p = again(at, w);
+            let p = deref(p, w);
+
+            return ref_to(p, false, pos, w);
+        }
+    }
+
+    load(at, pos, w)
+}
+
+// The value of the path `n`.
+fn named(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let pos = w.trees.pos(n);
+    let l = find_name(n, w)?;
+
+    if l != 0 {
+        let p = named_by(l, w);
+
+        return load_as(p, want, pos, w);
+    }
+
+    let t = argument(n, w);
+
+    if t != 0 {
+        let x = *w.t(t);
+
+        if x.kind != Kind::Value {
+            return fail(pos, fmt!("`", w.text(w.trees.a(n)), "` is a type"), w);
+        }
+
+        return Ok(number(x.of, x.value as u128, w));
+    }
+
+    let e = w.g.env;
+    let way = paths::find(n, &e, w)?;
+
+    if way.rest == 0 && way.decl != 0 {
+        let d = way.decl;
+
+        if w.d(d).form == Form::Const {
+            let b = make::value_of(d, w)?;
+            let t = w.d(d).target;
+
+            attr::needs(e.feats, w.t(t).feats as u32, pos, w)?;
+            return constant(b, t, w);
+        }
+
+        if w.d(d).form == Form::Static {
+            let p = static_place(d, pos, w)?;
+
+            return load(p, pos, w);
+        }
+    }
+
+    call::apply(n, 0, false, false, want, pos, w)
+}
+
+// The number `n` as a `want`, if this is possible.
+fn numeral(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let (pos, own) = (w.trees.pos(n), w.trees.b(n));
+    let is_int = w.form(n) == Form::Int;
+    let kind = if is_int { Kind::Int } else { Kind::Float };
+    let mut t = if own != 0 { types::native(own, w) } else { lay::base(want, w)? };
+
+    if w.kind(t) != kind {
+        if own != 0 {
+            return wrong(pos, "there is no such type for a number", w);
+        }
+
+        t = if is_int { types::open(w) } else { F64 };
+    }
+
+    if !is_int {
+        let bits = float::bits(w.text(w.trees.a(n)), w.t(t).bits);
+
+        return Ok(Val { o: w.g.m.bits(t, bits), t });
+    }
+
+    let v = w.trees.int(n);
+    let x = *w.t(t);
+
+    if x.is_open {
+        return Ok(open_number(t, v, pos, w));
+    }
+
+    let bits = x.bits as u32 - x.is_signed as u32;
+
+    if bits < 128 && v >> bits != 0 {
+        return fail(pos, fmt!("this number is not a `", text(t, w), "`"), w);
+    }
+
+    Ok(number(t, v, w))
+}
+
+// A list of values, a tuple or an array.
+fn several(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let (all, pos) = (w.trees.a(n), w.trees.pos(n));
+    let count = w.count(all);
+    let is_tuple = w.form(n) == Form::Tuple;
+
+    if count == 0 && is_tuple {
+        return Ok(EMPTY);
+    }
+
+    let to = *w.t(lay::base(want, w)?);
+    let fits = if is_tuple {
+        to.kind == Kind::Tuple && w.count(to.args) == count
+    } else {
+        to.kind == Kind::Array || to.kind == Kind::Slice
+    };
+    let mut of = if fits && !is_tuple { to.of } else { 0 };
+    let held = early(w.trees.of(all), w);
+    let mut values = Vec::<Val>::with(count);
+    let mut types_ = Vec::<u32>::with(count);
+
+    for i in 0..count {
+        let t = if !is_tuple { of } else if fits { w.item(to.args, i) } else { 0 };
+        let v = op::expr_to(w.item(all, i), t, w)?;
+
+        of = if is_tuple { 0 } else { v.t };
+        types_.push(v.t);
+        values.push(if i < held { hold(v, pos, w)? } else { v });
+    }
+
+    if !is_tuple && of == 0 {
+        return wrong(pos, "nothing tells the type of this empty array", w);
+    }
+
+    let t = if is_tuple {
+        let list = w.list(&types_);
+
+        types::tuple(list, w)
+    } else {
+        types::array(of, count as u64, w)
+    };
+
+    lay::layout(t, w)?;
+    call::new_value(t, 0, &values, pos, w)
+}
+
+// Whether the value of `n` does not depend on anything that runs.
+fn is_fixed(n: Node, w: &mut World) -> Result<bool, Bad> {
+    let (a, b) = (w.trees.a(n), w.trees.b(n));
+    let parts = match w.form(n) {
+        Int | Float | Text | Bool => return Ok(true),
+        Un if w.trees.op(n) == Op::Neg as u32 => return is_fixed(a, w),
+        Init if a != 0 => return is_fixed(b, w),
+        Ref if w.trees.op(n) == 0 => return is_fixed(a, w),
+        Name => {
+            return Ok(item_named(n, Form::Const, w)? != 0 || item_named(n, Form::Struct, w)? != 0);
+        },
+        New => b,
+        Tuple | Array => a,
+        _ => return Ok(false),
+    };
+
+    for i in 0..w.count(parts) {
+        if !is_fixed(w.item(parts, i), w)? {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
+}
+
+// A reference to the value `n`, which is a `t`, or nothing. If it is known, it lives as long as the
+// program.
+fn fixed_ref(n: Node, t: u32, w: &mut World) -> Result<Option<Val>, Bad> {
+    // A trial can still find another type for it.
+    if t == 0 || w.g.now.mode != 0 || !learn::is_clear(t, w) || !is_fixed(n, w)? {
+        return Ok(None);
+    }
+
+    let t = if w.kind(t) == Kind::Slice && w.form(n) == Form::Array {
+        types::array(w.t(t).of, w.count(w.trees.a(n)) as u64, w)
+    } else {
+        t
+    };
+
+    if is_unsized(w.kind(t)) {
+        return Ok(None);
+    }
+
+    let x = *lay::layout(t, w)?;
+
+    if x.is_drop || x.has_atomic {
+        return Ok(None);
+    }
+
+    let e = w.g.env;
+    let b = make::blob_of(n, t, &e, w)?;
+    let to = types::reference(t, false, w);
+
+    w.g.m.has_links |= x.has_link;
+    Ok(Some(constant_of(Is::At, b, to, w)))
+}
+
+// The value of `b"..."`, the bytes of the text `name`.
+fn bytes(name: u32, w: &mut World) -> Val {
+    let size = w.text(name).len();
+    let mut all = Vec::repeat(0u64, size / 8 + 1);
+
+    mir::run::bytes_mut(&mut all)[..size].set(w.text(name).bytes());
+
+    let t = types::array(U8, size as u64, w);
+
+    w.c.blobs.push(Blob { bytes: all, size: size as u64, align: 1, t });
+
+    let to = types::reference(t, false, w);
+
+    constant_of(Is::At, w.c.blobs.len() as u32 - 1, to, w)
+}
+
+// A reference to the value or the place `n`.
+fn reference(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let (x, is_mut, pos) = (w.trees.a(n), w.trees.op(n) != 0, w.trees.pos(n));
+    let form = w.form(x);
+    let mut of = if w.kind(want) == Kind::Ref { w.t(want).of } else { 0 };
+
+    // No value is a text, a slice or an object, but a reference to another one becomes one of
+    // these. They only tell the types in a list and those of a closure.
+    if of != 0 && is_unsized(w.kind(of)) && form != Form::Array && form != Form::Repeat
+        && (form != Form::Closure || w.t(of).of == 0)
+    {
+        of = 0;
+    }
+
+    if !is_mut && let Some(v) = fixed_ref(x, of, w)? {
+        return Ok(v);
+    }
+
+    let mut is_new = !matches!(form,
+        Form::Name | Form::Field | Form::Index | Form::With | Form::Deref);
+
+    // A variant, such as `None`, needs to know its enum.
+    if form == Form::Name && of != 0 && w.kind(lay::base(of, w)?) == Kind::Enum
+        && find_name(x, w)? == 0
+    {
+        is_new = item_at(x, Form::Static, w)? == 0;
+    }
+
+    let p = if is_new {
+        let v = value(x, of, w)?;
+
+        inplace(v, pos, w)
+    } else {
+        place::of(x, w)?
+    };
+    let t = place_type(p, w);
+
+    // What becomes an object only tells its type now.
+    if of == 0 && !is_mut && let Some(v) = fixed_ref(x, t, w)? {
+        return Ok(v);
+    }
+
+    if of != 0 && w.t(t).is_open && w.kind(of) == Kind::Int {
+        types::set(t, of, w);
+    } else if of != 0 && w.kind(t) == Kind::Later {
+        learn::settle(t, of, w)?;
+    }
+
+    borrow(p, is_mut, pos, w)
+}
+
+// An array of `count` copies of a value.
+fn repeat(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let (x, count, pos) = (w.trees.a(n), w.trees.b(n), w.trees.pos(n));
+    let to = *w.t(lay::base(want, w)?);
+    let of = if to.kind == Kind::Array || to.kind == Kind::Slice { to.of } else { 0 };
+    let v = value(x, of, w)?;
+    let v = op::coerce(v, of, pos, w)?;
+    let a = argument(count, w);
+    let length = if a != 0 {
+        w.t(a).value
+    } else {
+        let e = w.g.env;
+
+        make::number(count, USIZE, &e, w)?
+    };
+    let t = types::array(v.t, length, w);
+
+    // A constant is a new value each time that somebody names it.
+    if !lay::layout(v.t, w)?.is_copy && kind_of(v.o) != CONST {
+        return fail(pos, fmt!("`", text(v.t, w),
+            "` cannot be copied into all elements, but a `const` can"), w);
+    }
+
+    lay::layout(t, w)?;
+
+    let all = give(Stmt { kind: Do::Fill, a: v.o, ..Stmt::default() }, t, pos, w);
+
+    load(index_of(all.o), pos, w)
+}
+
+// The range `n` as a value.
+fn range(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let pos = w.trees.pos(n);
+    let d = role::need(role::RANGE, pos, w)?;
+    let of = if want != 0 && w.t(want).decl == d { w.item(w.t(want).args, 0) } else { 0 };
+    let (low, high) = flow::bounds(n, of, w)?;
+    let high = if w.trees.op(n) != 0 {
+        let one = number(high.t, 1, w);
+
+        op::binary(Op::Add, high, one, pos, w)?
+    } else {
+        high
+    };
+    let args = w.list(&[low.t]);
+    let t = types::named(Kind::Struct, d, args, w);
+
+    call::new_value(t, 0, &[low, high], pos, w)
+}
+
+// The value of `n`. `want` is the type that would be best, or 0.
+pub fn value(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let (form, pos) = (w.form(n), w.trees.pos(n));
+
+    w.g.now.node = if matches!(form, Form::Call | Form::New | Form::Name) { n } else { 0 };
+
+    w.here = pos;
+
+    let v = make_value(n, want, w)?;
+    let t = real(v.t, w);
+
+    // This also finds types that nobody wrote here.
+    attr::needs(w.g.env.feats, w.t(t).feats as u32, pos, w)?;
+    Ok(Val { o: v.o, t })
+}
+
+fn make_value(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
+    let (a, b, _) = w.trees.head(n);
+    let pos = w.trees.pos(n);
+
+    match w.form(n) {
+        Int | Float => numeral(n, want, w),
+        Bool => Ok(number(BOOL, a as u128, w)),
+        Text if w.trees.op(n) != 0 => Ok(bytes(a, w)),
+        Text => {
+            let t = types::reference(STR, false, w);
+
+            Ok(constant_of(Is::Text, a, t, w))
+        },
+        Name => named(n, want, w),
+        Un => op::negate(n, want, w),
+        Bin => op::operator(n, want, w),
+        Set => flow::set(n, w),
+        Cast => op::cast(n, w),
+        Call => call::apply(a, b, true, false, want, pos, w),
+        New => call::apply(a, b, true, true, want, pos, w),
+        Method => call::method(n, want, w),
+        Closure => {
+            let mut t = lay::base(want, w)?;
+
+            if w.kind(t) == Kind::Dyn && w.t(t).of != 0 {
+                t = w.t(t).of;
+            }
+
+            fun::closure(n, if w.kind(t) == Kind::Fn { w.t(t).args } else { 0 }, w)
+        },
+        Macro => macros::call(n, want, w),
+        Quote => macros::quote(n, w),
+        Field | Index | Deref => {
+            let p = place::of(n, w)?;
+
+            load_as(p, want, pos, w)
+        },
+        Ref => reference(n, want, w),
+        Range => range(n, want, w),
+        Tuple | Array => several(n, want, w),
+        Repeat => repeat(n, want, w),
+        Block => flow::block(n, want, w),
+        With => flow::with(n, want, w),
+        If => flow::choose(n, want, w),
+        Match => pat::match_(n, want, w),
+        While => flow::while_loop(n, w),
+        Loop => flow::endless(n, want, w),
+        For => flow::for_loop(n, w),
+        Try => flow::attempt(n, w),
+        Break | Continue => flow::leave(n, w),
+        Yield => flow::yield_(n, w),
+        Return => {
+            let t = w.g.m.locals[0].t;
+
+            w.g.now.returned = a;
+
+            let v = if a != 0 { value(a, t, w)? } else { EMPTY };
+
+            flow::leave_with(v, pos, w)?;
+            Ok(Val { o: 0, t: NEVER })
+        },
+        _ => wrong(pos, "this is not a value", w),
+    }
+}

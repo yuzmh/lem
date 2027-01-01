@@ -1,7 +1,7 @@
 // Where the parts of a type are in memory. Layouts are found when somebody asks, as a struct may
 // contain a pointer to itself.
 
-use alloc::{fmt, Set, Vec};
+use alloc::{fmt, Set, Str, Vec};
 use err::Bad;
 use gen::make;
 use ids::{Kind, Op};
@@ -897,3 +897,16 @@ pub fn lanes(t: u32, w: &World) -> (u64, u32) {
 }
 
 pub const LANES: u64 = 128;
+
+// The name of the field `i` of a `t`, or its number.
+pub fn part_name(t: u32, i: u32, w: &World) -> Str {
+    let d = w.t(t).decl;
+
+    if w.kind(t) != Kind::Struct || d == 0 {
+        return fmt!(i);
+    }
+
+    let name = w.trees.a(w.item(w.trees.c(w.d(d).node), i as usize));
+
+    if name != 0 { Str::from(w.text(name)) } else { fmt!(i) }
+}

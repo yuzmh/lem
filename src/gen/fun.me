@@ -1,0 +1,945 @@
+// Functions as values, and closures.
+//
+// A closure is a struct of what it takes from around it, and a function that gets this struct
+// behind its parameters. The body tells how each variable is taken, so it comes first: until its
+// end, the variables outside are locals of the closure. Then all places that begin with one get a
+// new beginning.
+//
+// If nothing tells the types of the parameters, the first call does, which a trial finds.
+
+use alloc::{fmt, Box, Str, Vec};
+use err::Bad;
+use gen::{
+    add_call, add_param, bind_name, body, call, cast_to, constant_of, copy_of, deref, deref_all,
+    early, expr, find_name, finish, fit, flow, hold, item_named, learn, load, load_local, make, op,
+    operands, pat, place, place_of, place_type, ref_to, store_local, temp, Val,
+};
+use ids::Kind;
+use item::{attr, impls, paths};
+use lex::word;
+use mir::{
+    each_opnd, has_place, index_of, kind_of, opnd, Body, Do, End, Go, Inst, Is, Mir, Place, Stage,
+    Step, Stmt, COPY, MOVE,
+};
+use tree::{Form, List, Node};
+use types::{fixed, is_unsized, kept, lay, text};
+use world::{fail, wrong, World, NEVER, UNIT};
+
+// How a closure takes a variable, from what leaves it alone most.
+#[bare]
+#[derive(Copy, Equal, Order)]
+pub enum How {
+    Copied,
+    Lent,
+    LentMut,
+    Moved,
+}
+
+// A variable from outside.
+#[derive(Copy)]
+pub struct Taken {
+    outer: u32,
+    local: u32,
+    how: How,
+    // The closure leaves the function, and takes it along.
+    is_own: bool,
+}
+
+impl Taken {
+    // Whether the closure only has a reference to it.
+    fn is_ref(&self) -> bool {
+        !self.is_own && (self.how == How::Lent || self.how == How::LentMut)
+    }
+}
+
+pub struct Fun {
+    // 0 for a function with a name.
+    node: Node,
+    pub inst: u32,
+    name: Str,
+    pub t: u32,
+    // The largest of its variables.
+    how: How,
+    // The function returns it.
+    is_leaving: bool,
+    all: Vec<Taken>,
+}
+
+// The first one, which is none.
+pub fn none() -> Fun {
+    Fun { node: 0, inst: 0, name: Str::new(), t: 0, how: How::Copied, is_leaving: false,
+        all: Vec::new() }
+}
+
+// The number of the closure type `t`.
+fn number(t: u32, w: &World) -> usize {
+    w.t(lay::below(t, w)).value as usize
+}
+
+// Whether the closure `closure` is in the value of `n`, which the function in work returns. What it
+// takes ends with the function, so nobody misses it.
+fn contains(n: Node, closure: Node, body: Node, w: &World) -> bool {
+    if n == closure {
+        return true;
+    }
+
+    let (a, b, c) = w.trees.head(n);
+
+    match w.form(n) {
+        Block => contains(b, closure, n, w),
+        With | Init => contains(b, closure, body, w),
+        If => contains(b, closure, body, w) || contains(c, closure, body, w),
+        Match => w.trees.of(b).iter().any(|x| contains(w.trees.c(*x), closure, body, w)),
+        // A variable of the same block that has it.
+        Name => w.trees.of(w.trees.a(body)).iter().any(|s| {
+            let of = w.trees.a(*s);
+
+            w.form(*s) == Form::Let && w.form(of) == Form::Bind && w.trees.a(of) == a
+                && contains(w.trees.c(*s), closure, 0, w)
+        }),
+        Call | New => w.trees.of(b).iter().any(|x| contains(*x, closure, body, w)),
+        Tuple | Array => w.trees.of(a).iter().any(|x| contains(*x, closure, body, w)),
+        _ => false,
+    }
+}
+
+// Whether a `t` can own a closure.
+fn is_owner(t: u32, w: &World) -> bool {
+    let x = w.t(lay::below(t, w));
+
+    match x.kind {
+        Dyn => x.of != 0,
+        Ref | Fn => false,
+        Array => is_owner(x.of, w),
+        _ => w.trees.of(x.args).iter().any(|a| is_owner(*a, w)),
+    }
+}
+
+// Whether the closure `n` is a part of what the function in work returns.
+fn leaves(n: Node, w: &World) -> bool {
+    let f = &w.c.insts[w.g.inst as usize];
+    let d = f.decl;
+
+    // Without a type, it is `impl Trait` until the first value is there.
+    if d == 0 || w.d(d).form != Form::Fn || f.result != 0 && !is_owner(w.g.m.locals[0].t, w) {
+        return false;
+    }
+
+    let body = w.item(w.trees.d(w.d(d).node), 1);
+
+    contains(body, n, 0, w) || w.g.now.returned != 0 && contains(w.g.now.returned, n, 0, w)
+}
+
+// Makes a new closure for the tree `n`, or for the function `i`.
+fn new_fun(n: Node, i: u32, w: &mut World) -> usize {
+    let name = if i != 0 {
+        fmt!("{", w.c.insts[i as usize].name, "}")
+    } else {
+        w.c.learn.nfuns += 1;
+
+        let outer = &w.c.insts[w.g.inst as usize].name;
+
+        fmt!(if outer.empty() { "constant" } else { outer }, "{", w.c.learn.nfuns - 1, "}")
+    };
+    let is_leaving = n != 0 && w.g.fun == 0 && leaves(n, w);
+
+    w.c.funs.push(
+        Fun { node: n, inst: i, name, t: 0, how: How::Copied, is_leaving, all: Vec::new() });
+    w.c.funs.len() - 1
+}
+
+// Signatures.
+
+// The types of the first `n` parameters of `i` and that of its result.
+fn sign_with(i: u32, n: usize, w: &mut World) -> List {
+    let f = &w.c.insts[i as usize];
+    let mut sign = Vec::copy(&w.trees.of(f.params)[..n]);
+
+    sign.push(f.result);
+    w.list(&sign)
+}
+
+// How a `t` is called: the types of its parameters, and then that of the result, or 0 if it cannot
+// be called.
+pub fn sign_of(t: u32, w: &mut World) -> List {
+    let x = *w.t(lay::below(t, w));
+
+    match x.kind {
+        Fn => x.args,
+        Dyn if x.of != 0 => w.t(x.of).args,
+        Closure => {
+            let f = &w.c.funs[x.value as usize];
+            let (i, has_self) = (f.inst, !f.all.empty());
+            let n = w.count(w.c.insts[i as usize].params) - has_self as usize;
+
+            sign_with(i, n, w)
+        },
+        _ => 0,
+    }
+}
+
+// Whether a `t` can be called like the function type `as_`.
+pub fn is_callable(t: u32, as_: u32, w: &mut World) -> Result<bool, Bad> {
+    let (a, b) = (sign_of(t, w), w.t(as_).args);
+    let n = w.count(a);
+
+    if n == 0 || n != w.count(b) {
+        return Ok(false);
+    }
+
+    for i in 0..n {
+        let (x, y) = (w.item(a, i), w.item(b, i));
+
+        if !learn::is_alike(x, y, w)? && (i + 1 < n || x != NEVER) {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
+}
+
+// The address of the function `i`.
+fn pointer(i: u32, w: &mut World) -> Result<Val, Bad> {
+    let sign = sign_with(i, w.count(w.c.insts[i as usize].params), w);
+    let t = types::function(sign, w);
+
+    // It is called as in C, so C can call it as well.
+    w.c.insts[i as usize].is_taken = true;
+    w.g.m.has_links = true;
+    lay::layout(t, w)?;
+    Ok(constant_of(Is::Function, i, t, w))
+}
+
+// The function `i`, or one that first checks what this asks for.
+pub fn guarded(i: u32, w: &mut World) -> u32 {
+    let f = &w.c.insts[i as usize];
+
+    if !attr::has(f.decl, word::PRE, w) {
+        return i;
+    }
+
+    let old = world::got(&w.c.guards, i);
+
+    if old != 0 {
+        return old;
+    }
+
+    let new = Inst {
+        name: fmt!("checked ", f.name),
+        params: f.params,
+        result: f.result,
+        env: f.env,
+        form: Body::Calls,
+        what: i,
+        ..Inst::default()
+    };
+
+    w.c.insts.push(new);
+
+    let new = w.c.insts.len() as u32 - 1;
+
+    w.c.guards.put(i, new);
+    new
+}
+
+// The function `d`, for an object of type `self_` if this is not 0, whose signature is `want` as
+// far as this is known.
+fn inst_for(d: u32, self_: u32, explicit: List, want: List, pos: u32, w: &mut World)
+    -> Result<u32, Bad>
+{
+    let d = if impls::next(d, self_, w)? != 0 {
+        call::function_like(d, self_, want, pos, w)?
+    } else {
+        d
+    };
+    let node = w.d(d).node;
+    let (params, result) = (w.trees.c(node), w.item(w.trees.d(node), 0));
+
+    if w.trees.is(node, tree::ISMACRO) {
+        return wrong(pos, "a macro is called with `!`", w);
+    }
+
+    place::needs_unsafe(d, "taking", pos, w)?;
+    place::needs_public(d, pos, w)?;
+    attr::mention(d, pos, w);
+
+    let mut f = fit::begin(d, self_, explicit, pos, w)?;
+    let n = w.count(params);
+
+    if w.count(want) == n + 1 {
+        for i in 0..n {
+            fit::infer(w.trees.b(w.item(params, i)), w.item(want, i), d, &mut f.args, w)?;
+        }
+
+        fit::infer(result, w.item(want, n), d, &mut f.args, w)?;
+    }
+
+    let list = fit::all_known(&mut f, pos, w)?;
+    let self_ = if self_ == 0 && w.d(d)
+        .impl_ != 0
+    { paths::env(d, 0, list, w)?.self_ } else { self_ };
+    let i = make::inst_of(d, self_, list, w)?;
+
+    Ok(guarded(i, w))
+}
+
+// The function `d` as a value.
+pub fn value_of(d: u32, self_: u32, explicit: List, want: u32, pos: u32, w: &mut World)
+    -> Result<Val, Bad>
+{
+    let want = *w.t(lay::base(want, w)?);
+    let sign = if want.kind == Kind::Fn { want.args } else { 0 };
+    let i = inst_for(d, self_, explicit, sign, pos, w)?;
+
+    pointer(i, w)
+}
+
+// Closures.
+
+// The local for the variable `n` of the function around the closure in work, or 0.
+pub fn outer_name(n: Node, w: &mut World) -> Result<u32, Bad> {
+    let i = w.g.fun as usize;
+
+    if i == 0 || w.g.now.mode != 0 {
+        return Ok(0);
+    }
+
+    // Look where the closure is made, which is what waits for it.
+    let maker = w.c.works.pop().get();
+    let own = replace(&mut w.g, maker);
+    let found = find_name(n, w);
+    let l = w.g.m.locals[found.or(0) as usize];
+    let maker = replace(&mut w.g, own);
+
+    w.c.works.push(maker);
+
+    let outer = found?;
+
+    if outer == 0 {
+        return Ok(0);
+    }
+
+    for x in &w.c.funs[i].all {
+        if x.outer == outer {
+            return Ok(x.local);
+        }
+    }
+
+    if l.t == 0 {
+        return fail(w.trees.pos(n), fmt!("`", w.text(l.name), "` has no value here"), w);
+    }
+
+    let to = w.g.m.local(l.t, l.name, l.pos);
+    let x = &mut w.g.m.locals[to as usize];
+
+    x.is_mut = l.is_mut || l.is_late;
+    x.is_alias = l.is_alias;
+    x.is_read = true;
+    w.c.funs[i].all.push(Taken { outer, local: to, how: How::Copied, is_own: false });
+    Ok(to)
+}
+
+// Notes that the body `m` does `how` with `place`.
+fn uses(all: &mut [Taken], m: &Mir, place: u32, how: How, w: &World) {
+    let (p, mut how) = (m.at(place), how);
+    let Some(i) = all.pos(|x| x.local == p.local) else {
+        return;
+    };
+    let t = m.locals[p.local as usize].t;
+    let mut at = t;
+
+    // Behind a shared reference or a pointer, the variable itself is only read.
+    for x in m.path(place) {
+        let on = w.t(lay::below(at, w));
+
+        if x.go == Go::Deref && (on.kind == Kind::Ptr || !on.is_mut) {
+            how = How::Copied;
+        }
+
+        at = mir::step_type(at, *x, w);
+    }
+
+    if how == How::Copied && !w.t(t).is_copy {
+        how = How::Lent;
+    }
+
+    if how > all[i].how {
+        all[i].how = how;
+    }
+}
+
+// Finds how the body `m` of closure `i` takes each variable.
+fn find_taken(i: usize, m: &Mir, w: &mut World) -> Result<(), Bad> {
+    let mut all = replace(&mut w.c.funs[i].all, Vec::new());
+
+    for x in &all {
+        lay::layout(m.locals[x.local as usize].t, w)?;
+    }
+
+    for b in &m.blocks {
+        for s in &b.stmts {
+            each_opnd(m, s, |o| uses_opnd(&mut all, m, o, w));
+
+            if s.dst != 0 {
+                uses(&mut all, m, s.dst, How::LentMut, w);
+            }
+
+            if s.place != 0 {
+                let is_mut = s.kind == Do::Drop || s.kind == Do::Ref && s.op != 0;
+
+                uses(&mut all, m, s.place, if is_mut { How::LentMut } else { How::Copied }, w);
+            }
+        }
+
+        uses_opnd(&mut all, m, b.cond, w);
+    }
+
+    let f = &mut w.c.funs[i];
+
+    for x in &mut all {
+        x.is_own = f.is_leaving && x.how != How::Copied;
+
+        if x.how > f.how {
+            f.how = x.how;
+        }
+    }
+
+    f.all = all;
+    Ok(())
+}
+
+fn uses_opnd(all: &mut [Taken], m: &Mir, o: u32, w: &World) {
+    if has_place(o) {
+        let how = if kind_of(o) == MOVE { How::Moved } else { How::Copied };
+
+        uses(all, m, index_of(o), how, w);
+    }
+}
+
+// Lets all places in `m` that begin with a variable from outside begin with the closure in the
+// local `self_`.
+fn rebase(i: usize, m: &mut Mir, self_: u32, w: &mut World) -> Result<(), Bad> {
+    let f = &w.c.funs[i];
+    let is_once = f.how == How::Moved;
+    let all = f.all.clone();
+
+    for k in 1..m.places.len() {
+        let p = m.places[k];
+        let Some(j) = all.pos(|x| x.local == p.local) else {
+            continue;
+        };
+        let is_ref = all[j].is_ref();
+
+        if is_once && !is_ref {
+            continue;
+        }
+
+        let first = m.steps.len() as u32;
+
+        if !is_once {
+            m.steps.push(Step { go: Go::Deref, a: 0 });
+        }
+
+        m.steps.push(Step { go: Go::Field, a: j as u32 });
+
+        if is_ref {
+            m.steps.push(Step { go: Go::Deref, a: 0 });
+        }
+
+        m.copy_steps(p.first, p.n);
+        m.places[k] = Place { local: self_, t: p.t, first, n: m.steps.len() as u32 - first };
+    }
+
+    if !is_once {
+        return Ok(());
+    }
+
+    // It is taken apart at the beginning, and what is left ends with it.
+    let mut begin = Vec::<Stmt>::new();
+
+    m.locals[self_ as usize].is_apart = true;
+
+    for j in 0..all.len() {
+        if all[j].is_ref() {
+            continue;
+        }
+
+        let l = all[j].local;
+        let own = m.locals[l as usize];
+        let x = *lay::layout(own.t, w)?;
+        let from = m.place(self_);
+        let from = m.step(from, Go::Field, j as u32, own.t);
+        let a = opnd(if x.is_copy { COPY } else { MOVE }, from);
+        let dst = m.place(l);
+
+        begin.push(Stmt { kind: Do::Use, pos: own.pos, dst, a, ..Stmt::default() });
+
+        for b in 1..m.blocks.len() {
+            if m.blocks[b].end != End::Return {
+                continue;
+            }
+
+            if x.is_drop && !own.is_apart {
+                let place = m.place(l);
+
+                m.blocks[b].stmts.push(
+                    Stmt { kind: Do::Drop, pos: own.pos, place, ..Stmt::default() });
+            }
+
+            if own.is_borrowed {
+                let place = m.place(l);
+
+                m.blocks[b].stmts.push(
+                    Stmt { kind: Do::Dead, pos: own.pos, place, ..Stmt::default() });
+            }
+        }
+    }
+
+    begin.extend(&m.blocks[1].stmts);
+    m.blocks[1].stmts = begin;
+    Ok(())
+}
+
+// Gives closure `i` its type, whose parts are `parts`. It is the same in each trial, as others can
+// be made of it.
+fn type_as(i: usize, parts: List, w: &mut World) -> u32 {
+    let n = w.c.funs[i].node;
+    let old = world::got(&w.c.learn.funs, n);
+    let name = w.names.put(&w.c.funs[i].name);
+    let t = types::closure(name, i as u32, parts, old, w);
+
+    if n != 0 {
+        w.c.learn.funs.put(n, t);
+    }
+
+    w.c.funs[i].t = t;
+    t
+}
+
+// Makes the function of closure `i` for these types, and the closure itself.
+fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let node = w.c.funs[i].node;
+    let (names, type_, value) = (w.trees.a(node), w.trees.b(node), w.trees.c(node));
+    let e = w.g.env;
+    let result = if type_ != 0 { paths::resolve(type_, &e, w)? } else { result };
+    let mut all = Vec::<u32>::with(params.len() + 1);
+
+    for t in params {
+        let t = kept(*t, w);
+
+        if is_unsized(w.kind(t)) || w.kind(t) == Kind::Value {
+            return wrong(pos, "a parameter needs a known size", w);
+        }
+
+        all.push(t);
+    }
+
+    // What was made for the type in a trial calls the function by its number, so that stays, too.
+    let before = world::got(&w.c.learn.funs, node);
+    let inst = if before != 0 { w.c.funs[number(before, w)].inst } else {
+        w.c.insts.push(Inst::default());
+        w.c.insts.len() as u32 - 1
+    };
+
+    w.c.insts[inst as usize] = Inst {
+        name: w.c.funs[i].name.clone(),
+        env: e,
+        form: Body::Value,
+        what: node,
+        is_fun: true,
+        inlining: attr::Inlining::Hint,
+        stage: Stage::Work,
+        ..Inst::default()
+    };
+
+    let granted = w.g.now.granted;
+
+    gen::begin(inst, e, result, w);
+    w.g.fun = i as u32;
+    w.g.now.granted = granted;
+
+    for t in &all {
+        let l = w.g.m.local(*t, 0, pos);
+
+        w.g.m.locals[l as usize].is_param = true;
+    }
+
+    let self_ = w.g.m.local(UNIT, 0, pos);
+
+    for k in 0..all.len() {
+        let (p, l) = (w.trees.a(w.item(names, k)), k as u32 + 1);
+        let here = w.trees.pos(p);
+
+        w.g.owned.push(l);
+        w.g.m.locals[l as usize].pos = here;
+
+        if w.form(p) == Form::Bind && w.trees.b(p) == 0 {
+            w.g.m.locals[l as usize].name = w.trees.a(p);
+            w.g.m.locals[l as usize].is_mut = w.trees.op(p) != 0;
+            bind_name(w.trees.a(p), w.trees.d(p), l, w);
+            continue;
+        }
+
+        if !pat::is_certain(p, all[k], w)? {
+            return wrong(here, "this pattern does not cover all values", w);
+        }
+
+        let is_moved = pat::is_moving(p, all[k], w)?;
+        let at = place_of(l, w);
+
+        w.g.m.locals[l as usize].is_apart = is_moved;
+        pat::bind_all(p, at, is_moved, w)?;
+    }
+
+    // What calls it may tell the types that the body needs.
+    let here = w.trees.pos(value);
+
+    if !w.c.learn.is_probing {
+        let v = expr::value(value, result, w)?;
+
+        flow::leave_with(v, here, w)?;
+    } else if let Some(v) = learn::attempt_value(value, result, w) {
+        flow::leave_with(v, here, w)?;
+    } else if result == 0 {
+        let t = types::later(w);
+
+        w.g.m.locals[0].t = t;
+        learn::later(node, t, w);
+    }
+
+    if w.g.m.locals[0].t == 0 {
+        w.g.m.locals[0].t = NEVER;
+    }
+
+    body::close_types(w)?;
+
+    let mut m = finish(w);
+    let result = m.locals[0].t;
+
+    find_taken(i, &m, w)?;
+
+    let taken = w.c.funs[i].all.clone();
+    let how = w.c.funs[i].how;
+    let mut parts = Vec::<u32>::with(taken.len());
+
+    for x in &taken {
+        let t = m.locals[x.local as usize].t;
+
+        parts.push(if x.is_ref() { types::reference(t, x.how == How::LentMut, w) } else { t });
+    }
+
+    let list = w.list(&parts);
+    let own = type_as(i, list, w);
+
+    if !taken.empty() {
+        let t = if how == How::Moved { own } else {
+            types::reference(own, how == How::LentMut, w)
+        };
+
+        m.locals[self_ as usize].t = t;
+        m.locals[self_ as usize].is_param = true;
+        rebase(i, &mut m, self_, w)?;
+        all.push(t);
+    }
+
+    let params = w.list(&all);
+    let f = &mut w.c.insts[inst as usize];
+
+    f.mir = Some(Box::new(m));
+    f.params = params;
+    f.result = result;
+    f.stage = Stage::New;
+    w.c.funs[i].inst = inst;
+
+    let mut v = Vec::<Val>::with(taken.len());
+
+    for k in 0..taken.len() {
+        let x = taken[k];
+        let p = place_of(x.outer, w);
+
+        v.push(if x.how == How::Copied {
+            Val { o: opnd(COPY, p), t: parts[k] }
+        } else if x.is_ref() {
+            ref_to(p, x.how == How::LentMut, pos, w)?
+        } else {
+            load(p, pos, w)?
+        });
+    }
+
+    let l = temp(own, pos, w);
+
+    call::make_in(l, 0, &v, pos, w);
+    Ok(Val { o: opnd(MOVE, place_of(l, w)), t: own })
+}
+
+// The types that `-> impl fn(A) -> B` of the function in work tells, or 0.
+fn announced(w: &mut World) -> Result<List, Bad> {
+    let f = &w.c.insts[w.g.inst as usize];
+
+    if f.result != 0 || f.decl == 0 {
+        return Ok(0);
+    }
+
+    let bounds = w.trees.a(w.item(w.trees.d(w.d(f.decl).node), 0));
+    let e = w.g.env;
+
+    for i in 0..w.count(bounds) {
+        if w.form(w.item(bounds, i)) == Form::Sign {
+            let t = paths::resolve(w.item(bounds, i), &e, w)?;
+
+            return Ok(w.t(t).args);
+        }
+    }
+
+    Ok(0)
+}
+
+// The closure in `n`, for which the signature `want` would be best.
+pub fn closure(n: Node, want: List, w: &mut World) -> Result<Val, Bad> {
+    let (names, pos, e) = (w.trees.a(n), w.trees.pos(n), w.g.env);
+    let count = w.count(names);
+    let mut params = Vec::<u32>::with(count);
+
+    if w.g.now.mode != 0 {
+        return wrong(pos, "a condition has no closures", w);
+    }
+
+    let i = new_fun(n, 0, w);
+    let want = if want == 0 && w.c.funs[i].is_leaving { announced(w)? } else { want };
+
+    if want != 0 && w.count(want) != count + 1 {
+        return fail(
+            pos, fmt!(w.count(want) - 1, " parameters are wanted here, and not ", count), w);
+    }
+
+    for k in 0..count {
+        let p = w.item(names, k);
+        let type_ = w.trees.b(p);
+        let mut t = if type_ != 0 {
+            paths::resolve(type_, &e, w)?
+        } else if want != 0 {
+            w.item(want, k)
+        } else {
+            0
+        };
+
+        if t == 0 {
+            t = learn::learned(p, w)?;
+        }
+
+        if t == 0 {
+            if w.c.learn.is_final {
+                return wrong(pos, "nothing tells the types of the parameters of this closure", w);
+            }
+
+            t = types::later(w);
+            learn::later(p, t, w);
+        }
+
+        params.push(t);
+    }
+
+    finish_fun(i, &params, if want != 0 { w.item(want, count) } else { 0 }, pos, w)
+}
+
+// Values where a function is wanted.
+
+pub fn is_function(n: Node, w: &mut World) -> Result<bool, Bad> {
+    Ok(w.form(n) == Form::Closure || item_named(n, Form::Fn, w)? != 0)
+}
+
+// The value `n` for a function that is called like `want`. With `is_item`, the one that it names
+// gets a type of its own, which tells what is called.
+pub fn function(n: Node, want: List, is_item: bool, w: &mut World) -> Result<Val, Bad> {
+    let pos = w.trees.pos(n);
+
+    if w.form(n) == Form::Closure {
+        return closure(n, want, w);
+    }
+
+    let d = item_named(n, Form::Fn, w)?;
+
+    if d == 0 {
+        return expr::value(n, 0, w);
+    }
+
+    let i = inst_for(d, 0, w.trees.b(n), want, pos, w)?;
+
+    if !is_item {
+        return pointer(i, w);
+    }
+
+    let mut t = world::got(&w.c.pointed, i);
+
+    if t == 0 {
+        let f = new_fun(0, i, w);
+
+        t = type_as(f, 0, w);
+        w.c.pointed.put(i, t);
+    }
+
+    call::new_value(t, 0, &[], pos, w)
+}
+
+// The closure `v` as a pointer to a function like `want`, if it takes nothing along.
+pub fn to_fn(v: Val, want: u32, w: &mut World) -> Result<Option<Val>, Bad> {
+    if w.kind(v.t) != Kind::Closure {
+        return Ok(None);
+    }
+
+    let f = &w.c.funs[number(v.t, w)];
+    let i = f.inst;
+
+    if !f.all.empty() || !is_callable(v.t, want, w)? {
+        return Ok(None);
+    }
+
+    let p = pointer(i, w)?;
+
+    // A function that never returns can stand for any.
+    w.g.m.constants[index_of(p.o) as usize].t = want;
+    Ok(Some(Val { o: p.o, t: want }))
+}
+
+// Calls.
+
+// Adds the values of `args` to `v`, for the parameters in `sign` from number `first` on.
+pub fn pass_all(args: List, sign: List, first: usize, v: &mut Vec<Val>, w: &mut World)
+    -> Result<(), Bad>
+{
+    let held = early(w.trees.of(args), w);
+
+    for i in 0..w.count(args) {
+        let a = w.item(args, i);
+        let x = op::expr_to(a, w.item(sign, first + i), w)?;
+
+        v.push(if i < held { hold(x, w.trees.pos(a), w)? } else { x });
+    }
+
+    Ok(())
+}
+
+// Calls the address `what`, or that with this number in the table of the first value.
+pub fn indirect(what: u32, is_object: bool, v: &[Val], result: u32, pos: u32, w: &mut World)
+    -> Result<Val, Bad>
+{
+    if w.g.now.mode != 0 {
+        return wrong(pos, "a condition only calls functions that it knows", w);
+    }
+
+    let list = operands(v, w);
+    let s = Stmt { kind: Do::Call, op: is_object as u8, a: what, list, ..Stmt::default() };
+    let l = add_call(s, result, pos, w);
+
+    if l != 0 { load_local(l, pos, w) } else { Ok(Val { o: 0, t: result }) }
+}
+
+// Calls what is in the place `p`.
+pub fn call_value(p: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let mut p = deref_all(p, w);
+    let mut t = lay::base(place_type(p, w), w)?;
+
+    // What an owner has in it.
+    while w.kind(t) == Kind::Struct {
+        let inner = place::through(p, pos, w)?;
+
+        if inner == 0 {
+            break;
+        }
+
+        p = deref_all(inner, w);
+        t = lay::base(place_type(p, w), w)?;
+    }
+
+    let (x, n, sign) = (*w.t(t), w.count(args), sign_of(t, w));
+    let mut v = Vec::<Val>::with(n + 1);
+
+    if sign == 0 {
+        return fail(pos, fmt!("a `", text(t, w), "` cannot be called"), w);
+    }
+
+    if w.count(sign) != n + 1 {
+        return fail(
+            pos, fmt!("this function has ", w.count(sign) - 1, " parameters, and not ", n), w);
+    }
+
+    let result = w.item(sign, n);
+
+    // The object comes first, and a closure last.
+    if x.kind == Kind::Dyn {
+        v.push(gen::NOVAL);
+    }
+
+    pass_all(args, sign, 0, &mut v, w)?;
+
+    if x.kind == Kind::Fn {
+        return indirect(opnd(COPY, p), false, &v, result, pos, w);
+    }
+
+    if x.kind == Kind::Dyn {
+        v[0] = gen::borrow(p, x.is_mut, pos, w)?;
+
+        let own = w.list(&[v[0].t]);
+        let shape = w.trees.join(own, sign);
+        let shape = types::function(shape, w);
+
+        lay::layout(shape, w)?;
+        return indirect(w.g.m.bits(shape, 0), true, &v, result, pos, w);
+    }
+
+    let f = &w.c.funs[x.value as usize];
+    let (i, how) = (f.inst, f.how);
+
+    if !f.all.empty() {
+        // The variable of a closure is not what changes, so it needs no `mut`.
+        if how == How::LentMut && w.g.m.at(p).n > 0 {
+            place::needs_mut(p, pos, w)?;
+        }
+
+        v.push(if how == How::Moved { load(p, pos, w)? } else {
+            ref_to(p, how == How::LentMut, pos, w)?
+        });
+    }
+
+    call::inst(i, &mut v, pos, w)
+}
+
+// Makes the function `i`, which calls the value that its first parameter points to.
+pub fn through(i: u32, w: &mut World) -> Result<(), Bad> {
+    let f = &w.c.insts[i as usize];
+    let (t, params, result, e) = (f.what, f.params, f.result, f.env);
+    let mut v = Vec::<Val>::new();
+
+    gen::begin(i, e, result, w);
+
+    for k in 0..w.count(params) {
+        add_param(w.item(params, k), w);
+    }
+
+    for k in 1..w.count(params) {
+        v.push(load_local(k as u32 + 1, 0, w)?);
+    }
+
+    let p = place_of(1, w);
+    let p = deref(p, w);
+    let v = if w.kind(t) == Kind::Fn {
+        indirect(opnd(COPY, p), false, &v, result, 0, w)?
+    } else {
+        let f = &w.c.funs[number(t, w)];
+        let (i, how) = (f.inst, f.how);
+
+        // A closure gets itself last, if there is something in it.
+        if !f.all.empty() {
+            v.push(ref_to(p, how == How::LentMut, 0, w)?);
+        }
+
+        call::inst(i, &mut v, 0, w)?
+    };
+
+    flow::leave_with(v, 0, w)
+}
+
+// What a call does to a `t`: it changes it, or it can only be called once.
+pub fn how_of(t: u32, w: &World) -> How {
+    if w.kind(t) == Kind::Closure { w.c.funs[number(t, w)].how } else { How::Copied }
+}

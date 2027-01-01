@@ -1,0 +1,158 @@
+// Computes with arrays of numbers in the compiler.
+//
+// The processor has the same results, so the order of the sums and what does not fit is the same as
+// in `llvm/lanes.cc`.
+
+use alloc::Vec;
+use err::Bad;
+use ids::{Kind, Op};
+use item::native::Native;
+use mir::{calc, run};
+use types::{lay, wrap};
+use world::{World, BOOL, U8, USIZE};
+
+// What `q` makes of `a` and `b`, which are a `t`, and whether that fits.
+fn one(q: Native, t: u32, a: u128, b: u128, w: &World) -> (u128, bool) {
+    let (kind, n) = (w.kind(t), q as u32);
+    let is_float = kind == Kind::Float;
+
+    if is_float && (q == Native::Min || q == Native::Max) {
+        let op = if q == Native::Min { Op::Lt } else { Op::Gt };
+        let is = |op: Op, x: u128, y: u128| calc::binary(op, t, x, y, false, w) == Some(1);
+
+        return (if is(op, a, b) || is(Op::Ne, b, b) { a } else { b }, true);
+    }
+
+    let as_ = if kind == Kind::Bool { U8 } else { t };
+    let is_checked = matches!(q, Add | Sub | Mul | Div | Rem);
+
+    let v = match q {
+        Neg => calc::unary(Op::Neg, t, a, true, w),
+        Not => calc::unary(Op::Not, t, a, false, w),
+        AddWrap => calc::binary(Op::Addw, as_, a, b, false, w),
+        SubWrap => calc::binary(Op::Subw, as_, a, b, false, w),
+        MulWrap => calc::binary(Op::Mulw, as_, a, b, false, w),
+        _ if n >= Native::Add as u32 && n <= Native::Ge as u32 => {
+            calc::binary(Op::ALL[(n - Native::Add as u32) as usize], as_, a, b, is_checked, w)
+        },
+        _ => {
+            let v = calc::math(q, as_, a, b, w);
+
+            return (v, q != Native::Abs || is_float || v as i128 >= 0);
+        },
+    };
+
+    match v {
+        Some(v) => (v, true),
+        None => (0, false),
+    }
+}
+
+// Makes one `t` of `all` with `q`, in pairs: each of the first half with one of the second.
+fn pairs(q: Native, t: u32, all: &mut Vec<u128>, w: &World) -> (u128, bool) {
+    let (mut n, mut is_good) = (all.len(), true);
+
+    while n > 1 {
+        let half = n / 2;
+
+        for i in 0..half {
+            let (v, is) = one(q, t, all[i], all[i + half], w);
+
+            all[i] = v;
+            is_good &= is;
+        }
+
+        if n % 2 != 0 {
+            let (v, is) = one(q, t, all[0], all[n - 1], w);
+
+            all[0] = v;
+            is_good &= is;
+        }
+
+        n = half;
+    }
+
+    (all[0], is_good)
+}
+
+// Makes one number of `all`.
+fn together(q: Native, t: u32, all: &mut Vec<u128>, w: &World) -> (u128, bool) {
+    if q == Native::Sum && w.kind(t) == Kind::Int {
+        let mut v = 0u128;
+
+        for x in all {
+            v = v +% *x;
+        }
+
+        return (v, wrap(t, v, w) == v);
+    }
+
+    let is_bool = w.kind(t) == Kind::Bool;
+
+    pairs(match q {
+        Sum => Native::Add,
+        Product => Native::Mul,
+        Least => if is_bool { Native::And } else { Native::Min },
+        _ => if is_bool { Native::Or } else { Native::Max },
+    }, t, all, w)
+}
+
+// Writes what `q` makes of the values in `from`, whose types are in `types`, to `to`. The last type
+// is that of the result. Returns whether it fits.
+pub fn compute(q: Native, types: [u32; 3], from: [&[u64]; 3], to: u64, w: &mut World)
+    -> Result<bool, Bad>
+{
+    let (n, of) = lay::lanes(types[0], w);
+    let (count, as_) = lay::lanes(types[2], w);
+    let (size, each) = (lay::layout(of, w)?.size, lay::layout(as_, w)?.size);
+    let start = |i: usize| from[i] as *const u64 as usize as u64;
+    let of_b = if q == Native::Shuffle { USIZE } else if q == Native::Pick { as_ } else { of };
+    let is_shift = q == Native::Shl || q == Native::Shr;
+    let mut all = Vec::<u128>::with(n as usize);
+    let mut is_good = true;
+
+    for i in 0..n {
+        all.push(run::number_at(of, start(0) + i * size, w));
+    }
+
+    if q == Native::Mask {
+        let mut v = 0u128;
+
+        for i in 0..n {
+            v |= (all[i as usize] != 0) as u128 << i as u32;
+        }
+
+        run::put_bits(to, lay::layout(types[2], w)?.size, v);
+        return Ok(true);
+    }
+
+    if matches!(q, Sum | Product | Least | Most) {
+        let (v, is) = together(q, of, &mut all, w);
+
+        run::put_bits(to, size, v);
+        return Ok(is);
+    }
+
+    // A shift has one number for all.
+    let by = if is_shift { run::number_at(lay::base(types[1], w)?, start(1), w) } else { 0 };
+    let size_b = if types[1] != 0 { lay::layout(of_b, w)?.size } else { 0 };
+
+    for i in 0..count {
+        let b = if is_shift || types[1] == 0 { by } else {
+            run::number_at(of_b, start(1) + i * size_b, w)
+        };
+
+        let (v, is) = match q {
+            Cast => (calc::cast(of, as_, all[i as usize], w), true),
+            Pick if all[i as usize] != 0 => (b, true),
+            Pick => (run::number_at(as_, start(2) + i * each, w), true),
+            Shuffle => (if b < n as u128 { all[b as usize] } else { 0 }, b < n as u128),
+            _ => one(q, of, all[i as usize], b, w),
+        };
+
+        is_good &= is;
+        run::put_bits(to + i * each, each, v);
+    }
+
+    Ok(is_good)
+}

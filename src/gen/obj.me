@@ -1,0 +1,389 @@
+// Objects: a `dyn` trait, or all that can be called alike.
+//
+// An object is an address and that of a table. The table has a head of three words, which are the
+// function that ends the value, its size and its alignment, and then the functions of the trait.
+
+use alloc::{fmt, Vec};
+use err::Bad;
+use gen::{
+    apart, borrow, branch, call as calls, cast_to, constant_of, deref, fit, fun, give, inplace,
+    is_empty, jump,
+    keep, load, make, number, operate, place, place_of, place_type, step, Val, NOVAL,
+};
+use ids::{Kind, Op};
+use item::{attr, impls, paths, role};
+use lex::word;
+use mir::{index_of, opnd, Body, Do, Go, Inst, Is, Stmt, Table, COPY};
+use tree::{Form, List, Node};
+use types::{lay, text};
+use world::{fail, paired, wrong, World, BOOL, U8, UNIT, USIZE};
+
+// Whether an object can call the function `n` of a trait.
+fn is_for_dyn(n: Node, w: &World) -> bool {
+    let params = w.trees.c(n);
+
+    if w.form(n) != Form::Fn || w.count(params) == 0 || w.count(w.trees.b(n)) > 0 {
+        return false;
+    }
+
+    let (first, result) = (w.item(params, 0), w.item(w.trees.d(n), 0));
+
+    w.trees.a(first) == word::SELF && w.form(w.trees.b(first)) == Form::Ref
+        && !w.trees.of(params)[1..].iter().any(|p| impls::has_self(w.trees.b(*p), w))
+        && (result == 0 || w.form(result) != Form::Some && !impls::has_self(result, w))
+}
+
+// A trait with its arguments, whose items an object has.
+#[derive(Copy, Equal)]
+struct Of {
+    trait_: u32,
+    args: List,
+}
+
+// Adds `x` to `all`, and then the traits that it needs.
+fn add_parts(all: &mut Vec<Of>, x: Of, w: &mut World) -> Result<(), Bad> {
+    let t = types::object(x.trait_, x.args, w);
+
+    for i in 0..all.len() {
+        if types::object(all[i].trait_, all[i].args, w) == t {
+            return Ok(());
+        }
+    }
+
+    all.push(x);
+
+    let e = paths::trait_env(x.trait_, 0, x.args, w);
+    let needs = w.trees.d(w.d(x.trait_).node);
+
+    for i in 0..w.count(needs) {
+        let n = w.item(needs, i);
+        let to = paths::item(n, &e, w)?;
+
+        if to != 0 && w.d(to).form == Form::Trait && to != w.roles[role::COPY] {
+            let args = paths::bound_args(n, to, &e, w)?;
+
+            add_parts(all, Of { trait_: to, args }, w)?;
+        }
+    }
+
+    Ok(())
+}
+
+// The function that calls a `t`, a closure or a function, which is behind the first parameter, like
+// `sign`. With `is_mut`, this parameter can change.
+fn through(t: u32, sign: u32, is_mut: bool, w: &mut World) -> u32 {
+    let key = paired(t, sign);
+    let old = world::got(if is_mut { &w.c.throughs_mut } else { &w.c.throughs }, key);
+
+    if old != 0 {
+        return old;
+    }
+
+    let parts = w.t(sign).args;
+    let n = w.count(parts) - 1;
+    let mut params = Vec::copy(&[types::reference(t, is_mut, w)]);
+
+    params.extend(&w.trees.of(parts)[..n]);
+
+    let new = Inst {
+        name: fmt!("<", text(t, w), " as ", text(sign, w), ">"),
+        params: w.list(&params),
+        result: w.item(parts, n),
+        env: w.g.env,
+        form: Body::Object,
+        what: t,
+        is_taken: true,
+        ..Inst::default()
+    };
+
+    w.c.insts.push(new);
+
+    let i = w.c.insts.len() as u32 - 1;
+
+    if is_mut {
+        w.c.throughs_mut.put(key, i);
+    } else {
+        w.c.throughs.put(key, i);
+    }
+
+    i
+}
+
+// Fails unless a `t` can be the object `as_`.
+fn needs_object(t: u32, as_: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let x = *w.t(as_);
+
+    if x.of == 0 {
+        if !impls::implements(t, x.decl, x.args, false, w)? {
+            return fail(pos, fmt!("`", text(t, w), "` has no impl of the trait `",
+                text(as_, w).cut("dyn ").get().1, "`"), w);
+        }
+
+        return Ok(());
+    }
+
+    if !fun::is_callable(t, x.of, w)? {
+        return fail(
+            pos, fmt!("`", text(t, w), "` is no `", text(as_, w).cut("dyn ").get().1, "`"), w);
+    }
+
+    let how = fun::how_of(t, w);
+
+    if how == fun::How::Moved {
+        return fail(pos, fmt!("this closure can only be called once, so it is no `", text(as_, w),
+            "`"), w);
+    }
+
+    if how == fun::How::LentMut && !x.is_mut {
+        return fail(pos, fmt!("this closure changes what it uses, so it is no `", text(as_, w),
+            "`; write `dyn mut`"), w);
+    }
+
+    Ok(())
+}
+
+// The table of the functions that `t` has for the object type `as_`.
+fn table_of(t: u32, as_: u32, w: &mut World) -> Result<u32, Bad> {
+    let key = paired(t, as_);
+    let old = world::got(&w.c.tabled, key);
+
+    if old != 0 {
+        return Ok(old);
+    }
+
+    let x = *w.t(as_);
+    let mut parts = Vec::<Of>::new();
+    let mut list = Vec::<u32>::new();
+
+    if x.of != 0 {
+        list.push(through(t, x.of, x.is_mut, w));
+    } else {
+        add_parts(&mut parts, Of { trait_: x.decl, args: x.args }, w)?;
+    }
+
+    for p in &parts {
+        let items = w.trees.c(w.d(p.trait_).node);
+
+        for i in 0..w.count(items) {
+            let n = w.item(items, i);
+            let mut f = 0u32;
+
+            if is_for_dyn(n, w) {
+                let d = impls::method_in(t, p.trait_, p.args, w.trees.a(n), w)?;
+                let mut of = fit::begin(d, t, 0, 0, w)?;
+                let args = fit::all_known(&mut of, w.trees.pos(n), w)?;
+
+                f = make::inst_of(d, t, args, w)?;
+                f = fun::guarded(f, w);
+                w.c.insts[f as usize].is_taken = true;
+            }
+
+            list.push(f);
+        }
+    }
+
+    let end = if lay::layout(t, w)?.is_drop { make::glue_of(t, w) } else { 0 };
+
+    if end != 0 {
+        w.c.insts[end as usize].is_taken = true;
+    }
+
+    let all = w.list(&list);
+
+    w.c.tables.push(Table { t, as_, all, end });
+
+    let i = w.c.tables.len() as u32 - 1;
+
+    w.c.tabled.put(key, i);
+    Ok(i)
+}
+
+// The pointer or the reference `v` to a value as a `want`, one to an object.
+fn with_table(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let table = table_of(w.t(v.t).of, w.t(want).of, w)?;
+    let table = constant_of(Is::Table, table, USIZE, w);
+
+    w.g.m.has_links = true;
+    calls::new_value(want, 0, &[v, table], pos, w)
+}
+
+// The reference or the pointer `v` as a `want`, if this is one to an object.
+pub fn to_object(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Option<Val>, Bad> {
+    let (from, as_) = (w.t(v.t).of, w.t(want).of);
+
+    if w.kind(as_) != Kind::Dyn || lay::is_fat(v.t, w) {
+        return Ok(None);
+    }
+
+    needs_object(from, as_, pos, w)?;
+    Ok(Some(with_table(v, want, pos, w)?))
+}
+
+// The owner `v`, such as a `Box<T>`, as a `want`, if this is the same one of an object.
+pub fn to_owner(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Option<Val>, Bad> {
+    let (from, to) = (*w.t(v.t), *w.t(want));
+    let (mut of, mut as_) = (0u32, 0u32);
+
+    if !attr::has(from.decl, word::DYN, w) {
+        return Ok(None);
+    }
+
+    for i in 0..w.count(to.args) {
+        let (a, old) = (w.item(to.args, i), w.item(from.args, i));
+
+        if a == old {
+            continue;
+        }
+
+        if as_ != 0 || w.kind(a) != Kind::Dyn || w.kind(old) == Kind::Dyn {
+            return Ok(None);
+        }
+
+        of = old;
+        as_ = a;
+    }
+
+    needs_object(of, as_, pos, w)?;
+
+    // The new one has all parts of the old one, which does not end.
+    let l = keep(v, pos, w);
+    let (fields, olds) = (lay::layout(want, w)?.fields, lay::layout(v.t, w)?.fields);
+    let mut parts = Vec::<Val>::with(w.count(fields));
+
+    w.g.m.locals[l as usize].is_apart = true;
+
+    for i in 0..w.count(fields) {
+        let (f, old) = (w.item(fields, i), w.item(olds, i));
+        let p = place_of(l, w);
+        let p = step(p, Go::Field, i as u32, old, w);
+        let x = if is_empty(old) { Val { o: 0, t: old } } else { load(p, pos, w)? };
+
+        if f == old {
+            parts.push(x);
+            continue;
+        }
+
+        if w.kind(f) != Kind::Ptr || w.t(f).of != as_ || w.t(old).of != of {
+            let name = w.trees.a(w.item(w.trees.c(w.d(to.decl).node), i));
+
+            return fail(pos, fmt!("`", text(want, w), "` cannot own an object, as its field `",
+                w.text(name), "` is no pointer to it"), w);
+        }
+
+        parts.push(with_table(x, f, pos, w)?);
+    }
+
+    Ok(Some(calls::new_value(want, 0, &parts, pos, w)?))
+}
+
+// The word `i` in the table of the object in `p`.
+pub fn word_of(p: u32, i: u64, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let t = types::pointer(USIZE, false, w);
+    let table = place::length(p, pos, w);
+    let at = cast_to(table, t, pos, w);
+    let n = number(USIZE, i as u128, w);
+    let at = give(Stmt { kind: Do::Offset, a: at.o, b: n.o, ..Stmt::default() }, t, pos, w);
+    let from = gen::behind(at, pos, w);
+
+    load(from, pos, w)
+}
+
+// Ends the object that the pointer `at` leads to.
+pub fn end(at: Val, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let object = inplace(at, pos, w);
+    let (yes, done) = (w.g.m.block(), w.g.m.block());
+    let p = gen::again(object, w);
+    let p = deref(p, w);
+    let f = word_of(p, 0, pos, w)?;
+    let f = Val { o: opnd(COPY, inplace(f, pos, w)), t: USIZE };
+    let zero = number(USIZE, 0, w);
+    let is_there = operate(Op::Ne, f, zero, BOOL, pos, w);
+
+    branch(is_there, yes, done, w);
+    w.g.now.cur = yes;
+
+    let t = types::pointer(U8, true, w);
+    let at = cast_to(Val { o: opnd(COPY, object), t: at.t }, t, pos, w);
+    let sign = w.list(&[t, UNIT]);
+    let shape = types::function(sign, w);
+
+    lay::layout(shape, w)?;
+
+    let f = cast_to(f, shape, pos, w);
+
+    fun::indirect(f.o, false, &[at], UNIT, pos, w)?;
+    jump(done, w);
+    w.g.now.cur = done;
+    Ok(())
+}
+
+// Calls the function `name` of the object in `p`.
+pub fn call(p: u32, name: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let t = lay::base(place_type(p, w), w)?;
+    let x = *w.t(t);
+    let n = w.count(args) + 1;
+    let mut parts = Vec::<Of>::new();
+    let (mut k, mut f, mut from) = (0u32, 0u32, Of { trait_: 0, args: 0 });
+
+    if x.decl != 0 {
+        add_parts(&mut parts, Of { trait_: x.decl, args: x.args }, w)?;
+    }
+
+    for part in &parts {
+        for y in w.trees.of(w.trees.c(w.d(part.trait_).node)) {
+            if f == 0 && w.trees.a(*y) == name && w.form(*y) == Form::Fn {
+                f = *y;
+                from = *part;
+            }
+
+            k += (f == 0) as u32;
+        }
+    }
+
+    if f == 0 {
+        return fail(pos, fmt!("`", text(t, w), "` has no function `", w.text(name), "`"), w);
+    }
+
+    let e = paths::trait_env(from.trait_, t, from.args, w);
+    let (params, attrs, result) = (w.trees.c(f), w.trees.attrs(f), w.item(w.trees.d(f), 0));
+    let cap = attr::find(attrs, word::UNSAFE, w);
+
+    if !is_for_dyn(f, w) {
+        return fail(pos, fmt!("an object cannot call `", w.text(name),
+            "`: it needs `&self`, no names in <>, and no other `Self`"), w);
+    }
+
+    if w.count(params) != n {
+        return fail(pos, fmt!("`", w.text(name), "` has ", w.count(params) - 1,
+            " parameters, and not ", n - 1), w);
+    }
+
+    if cap != 0 {
+        let (set, what) = (attr::featset(cap, w)?, fmt!("calling `", w.text(name), "`"));
+
+        place::needs_cap(set, &what, pos, w)?;
+    }
+
+    let mut sign = Vec::<u32>::with(n + 1);
+
+    for i in 0..n {
+        sign.push(paths::resolve(w.trees.b(w.item(params, i)), &e, w)?);
+    }
+
+    sign.push(if result != 0 { paths::resolve(result, &e, w)? } else { UNIT });
+
+    let list = w.list(&sign);
+    let mut v = Vec::copy(&[NOVAL]);
+
+    fun::pass_all(args, list, 1, &mut v, w)?;
+    v[0] = borrow(p, w.t(sign[0]).is_mut, pos, w)?;
+
+    if attr::find(attrs, word::PRE, w) != 0 {
+        calls::ask_pre(e, attrs, params, &mut v, pos, w)?;
+    }
+
+    let shape = types::function(list, w);
+
+    lay::layout(shape, w)?;
+    fun::indirect(w.g.m.bits(shape, k as u128), true, &v, sign[n], pos, w)
+}

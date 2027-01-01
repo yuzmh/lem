@@ -1,0 +1,206 @@
+// Conditions: what functions ask for and promise, refinements and invariants.
+
+use alloc::{fmt, Vec};
+use err::Bad;
+use gen::{add, keep, op, place, place_type, ref_to, CHECKS, KNOWS};
+use ids::{Kind, Op};
+use item::{attr, paths};
+use lex::word;
+use mir::{Do, Go, Place, Stmt, Why, NEVER, OPEN};
+use tree::{Form, List, Node};
+use types::lay;
+use world::{fail, Env, World, BOOL};
+
+// Whether the condition `n` can be an assumption: no part of it could be without a value.
+fn is_plain(n: Node, w: &World) -> bool {
+    let (a, b, _) = w.trees.head(n);
+
+    match w.form(n) {
+        Int | Bool | Name => true,
+        Field | Cast | Un | Deref => is_plain(a, w),
+        Method => b == word::LEN && w.count(w.trees.c(n)) == 0 && is_plain(a, w),
+        Bin => match Op::ALL[w.trees.op(n) as usize] {
+            Div | Rem | Shl | Shr | Either | Both => false,
+            _ => is_plain(a, w) && is_plain(b, w),
+        },
+        _ => false,
+    }
+}
+
+// Checks the condition `n`, or assumes it if this is what the mode says.
+fn require(n: Node, w: &mut World) -> Result<(), Bad> {
+    let is_known = w.g.now.mode == KNOWS;
+
+    if w.form(n) == Form::Bin && w.trees.op(n) == Op::Both as u32 {
+        require(w.trees.a(n), w)?;
+        return require(w.trees.b(n), w);
+    }
+
+    if is_known && !is_plain(n, w) {
+        return Ok(());
+    }
+
+    let v = op::expr_to(n, BOOL, w)?;
+    let kind = if is_known { Do::Assume } else { Do::Check };
+    let bits = if is_known { NEVER } else { OPEN };
+    let why = w.g.now.why;
+
+    add(Stmt { kind, a: v.o, why, bits, ..Stmt::default() }, w.trees.pos(n), w);
+    Ok(())
+}
+
+// What `inside` changes.
+#[derive(Copy)]
+pub struct Outside {
+    env: Env,
+    granted: u32,
+    hidden: u32,
+    vars: u32,
+    at: u32,
+    mode: u8,
+    why: Why,
+}
+
+// Lets names mean what they do in `e`, until `back`. Errors are those of `pos`, as whoever has to
+// keep a condition is there.
+pub fn inside(e: Env, mode: u8, why: Why, pos: u32, w: &mut World) -> Outside {
+    let g = &mut w.g;
+    let vars = g.vars.len() as u32;
+    let old = Outside {
+        env: g.env,
+        granted: g.now.granted,
+        hidden: g.now.hidden,
+        vars,
+        at: g.now.at,
+        mode: g.now.mode,
+        why: g.now.why,
+    };
+
+    if g.now.at == 0 {
+        g.now.at = pos;
+    }
+
+    g.env = e;
+    g.now.granted = 0;
+    g.now.hidden = vars;
+    g.now.mode = mode;
+    g.now.why = why;
+    old
+}
+
+pub fn back(old: Outside, w: &mut World) {
+    let g = &mut w.g;
+
+    g.env = old.env;
+    g.now.granted = old.granted;
+    g.now.hidden = old.hidden;
+    g.vars.trunc(old.vars as usize);
+    g.now.at = old.at;
+    g.now.mode = old.mode;
+    g.now.why = old.why;
+}
+
+// Checks or assumes all conditions of the attribute `name`.
+pub fn require_all(attrs: List, name: u32, w: &mut World) -> Result<(), Bad> {
+    for i in 0..w.count(attrs) {
+        let a = w.item(attrs, i);
+        let all = if w.trees.a(a) == name { w.trees.b(a) } else { 0 };
+
+        for k in 0..w.count(all) {
+            require(w.item(all, k), w)?;
+        }
+    }
+
+    Ok(())
+}
+
+// Checks or assumes that `local` fits the refinement `t`.
+pub fn refined(t: u32, local: u32, mode: u8, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let x = *w.t(t);
+    let e = paths::env(x.decl, 0, x.args, w)?;
+    let old = inside(e, mode, Why::Refine, pos, w);
+
+    gen::bind_name(word::SELF, 0, local, w);
+    require(w.trees.d(w.d(x.decl).node), w)?;
+    back(old, w);
+    Ok(())
+}
+
+// Whether `t` is a struct with an invariant.
+pub fn has_inv(t: u32, w: &World) -> bool {
+    w.kind(t) == Kind::Struct && attr::has(w.t(t).decl, word::INV, w)
+}
+
+// Checks or assumes the invariant of the struct in `at`.
+pub fn invariant(at: u32, mode: u8, pos: u32, w: &mut World) -> Result<(), Bad> {
+    if w.g.now.mode != 0 {
+        return Ok(());
+    }
+
+    let t = place_type(at, w);
+    let x = *w.t(t);
+    let e = paths::env(x.decl, t, x.args, w)?;
+    let r = ref_to(at, false, pos, w)?;
+    let l = keep(r, pos, w);
+    let old = inside(e, mode, Why::Inv, pos, w);
+
+    gen::bind_name(word::SELF, 0, l, w);
+    require_all(w.d(x.decl).attrs, word::INV, w)?;
+    back(old, w);
+    Ok(())
+}
+
+// Whether the condition `n` reads the field `name` of self, or may do so, as what gets all of self
+// can.
+fn mentions(n: Node, name: u32, w: &World) -> bool {
+    let form = w.form(n);
+
+    if form == Form::Field && w.trees.ident(w.trees.a(n)) == word::SELF {
+        return w.trees.b(n) == name;
+    }
+
+    form == Form::Macro || w.trees.ident(n) == word::SELF
+        || w.trees.parts(n).any(|x| mentions(x, name, w))
+}
+
+// For each struct with an invariant around `at` whose invariant reads this field: checks it, or
+// fails if `at` is to be borrowed.
+pub fn guard(at: u32, is_borrow: bool, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let p = *w.g.m.at(at);
+    let mut t = w.g.m.locals[p.local as usize].t;
+
+    for i in 0..p.n {
+        let x = w.g.m.steps[(p.first + i) as usize];
+        let base = lay::base(t, w)?;
+
+        t = mir::step_type(t, x, w);
+
+        if x.go != Go::Field || !has_inv(base, w) {
+            continue;
+        }
+
+        let d = *w.d(w.t(base).decl);
+        let name = w.trees.a(w.item(w.trees.c(d.node), x.a as usize));
+        let mut is_read = false;
+
+        for a in w.trees.of(d.attrs) {
+            is_read |= w.trees.a(*a) == word::INV
+                && w.trees.of(w.trees.b(*a)).iter().any(|y| mentions(*y, name, w));
+        }
+
+        if is_read && is_borrow {
+            return fail(pos, fmt!("`", w.text(name),
+                "` is part of an invariant, so nobody can borrow it with &mut"), w);
+        }
+
+        if is_read {
+            w.g.m.places.push(Place { local: p.local, t: base, first: p.first, n: i });
+
+            let whole = w.g.m.places.len() as u32 - 1;
+
+            invariant(whole, CHECKS, pos, w)?;
+        }
+    }
+
+    Ok(())
+}
