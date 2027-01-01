@@ -335,7 +335,7 @@ addimpl (decl_t mod, node_t n)
         if (trait == roleof (r_drop) && ischoice)
             fail (pos, "`drop` is for all types in <>");
 
-        uint32_t *at = mapat (&impls, both (trait, key));
+        uint32_t *at = mapat (maps + m_impls, both (trait, key));
 
         /* One with parameters can have several, for other arguments.  Whether
            those for a choice overlap is known later, with all types.  */
@@ -416,7 +416,7 @@ addimpl (decl_t mod, node_t n)
 
         decl_t f = adddecl (isown ? mod : D (trait)->mod, x, N (x)->a);
         declinfo_t *info = D (f);
-        uint32_t *at = mapat (&methods, both (key, N (x)->a));
+        uint32_t *at = mapat (maps + m_methods, both (key, N (x)->a));
 
         setowner (f, &common);
         checkattrs (info->attrs, x);
@@ -452,14 +452,13 @@ addimpl (decl_t mod, node_t n)
 static void
 needtuple (type_t t)
 {
-    static map_t known;
     decl_t d = roleof (r_tuple);
 
     if (T (t)->kind != t_tuple || t == ty_unit || !d)
         return;
 
     uint32_t n = countof (T (t)->args), names[n];
-    uint32_t *at = mapat (&known, n);
+    uint32_t *at = mapat (maps + m_tuples, n);
 
     if (*at)
         return;
@@ -514,9 +513,10 @@ memberin (type_t t, sym_t name)
     needtuple (t);
 
     uint32_t key = typekey (t, 0);
-    decl_t d = key ? fitting (mapget (&methods, both (key, name)), t) : 0;
+    decl_t d
+        = key ? fitting (mapget (maps + m_methods, both (key, name)), t) : 0;
 
-    return d ? d : findmany (&methods, name, t, false);
+    return d ? d : findmany (maps + m_methods, name, t, false);
 }
 
 decl_t
@@ -542,7 +542,7 @@ decl_t
 copymethod (type_t t, sym_t name)
 {
     return T (t)->kind == t_ref && !T (t)->ismut
-               ? mapget (&methods, both (many_copy, name))
+               ? mapget (maps + m_methods, both (many_copy, name))
                : 0;
 }
 
@@ -552,7 +552,7 @@ dropof (type_t t)
     /* The layout of T asks this, so it must not need a layout.  */
     uint32_t key = typekey (t, 0);
     sym_t name = rolename (r_drop);
-    decl_t d = key && name ? mapget (&methods, both (key, name)) : 0;
+    decl_t d = key && name ? mapget (maps + m_methods, both (key, name)) : 0;
 
     return d && D (d)->trait == roleof (r_drop) ? d : 0;
 }
@@ -643,7 +643,7 @@ holds (decl_t d, type_t t)
 static bool
 promised (type_t t)
 {
-    decl_t d = mapget (&impls, both (roleof (r_send), typekey (t, 0)));
+    decl_t d = mapget (maps + m_impls, both (roleof (r_send), typekey (t, 0)));
 
     for (d = fitting (d, t); d; d = nextfor (d, t))
         if (holds (d, t))
@@ -718,19 +718,21 @@ implements (type_t t, decl_t trait, list_t args)
     if (T (t)->kind == t_ref && !T (t)->ismut && onlyreads (trait))
         return implements (baseof (T (t)->of), trait, args)
                || implements (T (t)->of, trait, args)
-               || mapget (&impls, both (trait, many_copy));
+               || mapget (maps + m_impls, both (trait, many_copy));
 
     /* The reference itself is copied.  */
     if (T (t)->kind == t_ref && !T (t)->ismut)
-        return mapget (&impls, both (trait, many_copy)) != 0;
+        return mapget (maps + m_impls, both (trait, many_copy)) != 0;
 
     if (T (t)->kind == t_dyn)
         return T (t)->decl
                && inherits (T (t)->decl, T (t)->args, trait, args, t);
 
-    decl_t d = key ? fitting (mapget (&impls, both (trait, key)), t) : 0;
+    decl_t d
+        = key ? fitting (mapget (maps + m_impls, both (trait, key)), t) : 0;
 
-    for (d = d ? d : findmany (&impls, trait, t, true); d; d = nextfor (d, t))
+    for (d = d ? d : findmany (maps + m_impls, trait, t, true); d;
+         d = nextfor (d, t))
         if ((!countof (args) || issame (traitargs (d, t), args))
             && holds (d, t))
             return true;

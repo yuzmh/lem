@@ -268,13 +268,16 @@ compile (void *data)
 
     cacheopen (cachepath);
     setstamp ();
+
+    melokey_t base = stamp;
+
     keyadd (&stamp, main, strlen (main));
 
     const char *path = ischeck ? "" : outputpath (name);
     bool isshown = options.output > out_obj || options.ischecks || args.ismir;
 
     if (args.command == c_build || args.command == c_run)
-        if (!isshown && isfresh (path))
+        if (!isshown && isfresh (path, stamp))
         {
             if (options.istimed)
                 fprintf (stderr, "%8.2f ms  nothing has changed\n",
@@ -291,10 +294,7 @@ compile (void *data)
 
     bool iscore = cask && cask->name == name_core;
 
-    addcore (cask, false);
-
-    if (!iscore)
-        addstandard (cask, false);
+    addstandards (cask, base);
 
     if (cask)
     {
@@ -361,7 +361,11 @@ compile (void *data)
         if (!build (roots.at, roots.n, path, cask ? &cask->libraries : &none))
             p.status = 1;
         else if (options.run == run_main && options.output < out_asm)
-            savestate (path);
+        {
+            /* Somebody else may write the program as well.  */
+            push (&probes, path);
+            savestate (path, stamp, 0);
+        }
 
         cacheclean ();
     }

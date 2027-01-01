@@ -160,6 +160,15 @@ void addcore (const cask_t *p, bool isnew);
 /* Add `std` for the cask P, if the target has a library for C.  */
 void addstandard (const cask_t *p, bool isnew);
 
+/* Add `core` and `std` for P, from a file if there is one for the options KEY,
+   and else make it.  */
+void addstandards (const cask_t *p, melokey_t key);
+
+/* Read or write the file with the standard casks for the options KEY.  Return
+   false if there is none, or if something in them changed.  */
+bool readlib (melokey_t key);
+void writelib (melokey_t key);
+
 /* Return the folder of D, which the cask in FOLDER needs.  */
 const char *folderof (const struct depend *d, const char *folder, bool isnew);
 
@@ -189,8 +198,8 @@ void newwork (const char *folder);
 
 /* Return whether the build at PATH is there, and nothing that it was made of
    has changed.  SAVESTATE remembers the files of this build.  */
-bool isfresh (const char *path);
-void savestate (const char *path);
+bool isfresh (const char *path, melokey_t key);
+void savestate (const char *path, melokey_t key, uint32_t from);
 
 /* Put the words of `options.runner` into ARGS, and return how many there are.
  */

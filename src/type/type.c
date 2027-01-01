@@ -12,8 +12,6 @@
 
 __typeof__ (types) types;
 
-static map_t typeby_hash, natives;
-
 /* Return N with the depth that its parts give it.  */
 static typeinfo_t
 deep (typeinfo_t n)
@@ -54,12 +52,12 @@ add (typeinfo_t n)
     }
 
     /* Threads that only look for known types must not change the map.  */
-    uint32_t known = mapget (&typeby_hash, n.hash | 1);
+    uint32_t known = mapget (maps + m_types, n.hash | 1);
 
     if (known)
         return known;
 
-    uint32_t *at = mapat (&typeby_hash, n.hash | 1);
+    uint32_t *at = mapat (maps + m_types, n.hash | 1);
 
     if (!*at)
     {
@@ -143,7 +141,7 @@ startall (void)
 
         /* That of trees has several names, which are only looked up last.  */
         if (fixed[i].kind != t_tree)
-            *mapat (&natives, symof (fixed[i].name)) = i + 1;
+            *mapat (maps + m_natives, symof (fixed[i].name)) = i + 1;
 
         add ((typeinfo_t){ .kind = fixed[i].kind,
                            .issigned = fixed[i].issigned,
@@ -162,7 +160,7 @@ sizewords (void)
 type_t
 typeby (sym_t name)
 {
-    return mapget (&natives, name);
+    return mapget (maps + m_natives, name);
 }
 
 /* Return N as a new type whose uses tell what it is.  Its hash is its own, so

@@ -23,7 +23,7 @@ const char *statedir;
 
 /* The folders of the cache, and for each the names of its files by the first
    half of their keys.  */
-static const char *const kinds[] = { "obj", "proof" };
+static const char *const kinds[] = { "obj", "proof", "lib" };
 static vec (char *) names[countin (kinds)];
 static map_t numbers[countin (kinds)];
 

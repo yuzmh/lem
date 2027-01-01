@@ -71,8 +71,7 @@ addparts (parts_t *all, decl_t trait, list_t args)
 static inst_t
 throughof (type_t t, type_t sign, bool ismut)
 {
-    static map_t known[2];
-    uint32_t *at = mapat (&known[ismut], (uint64_t)t << 32 | sign);
+    uint32_t *at = mapat (maps + m_through + ismut, (uint64_t)t << 32 | sign);
 
     if (*at)
         return *at;
@@ -125,8 +124,7 @@ needsobject (type_t t, type_t as, uint32_t pos)
 static uint32_t
 tableof (type_t t, type_t as)
 {
-    static map_t known;
-    uint32_t *at = mapat (&known, (uint64_t)t << 32 | as);
+    uint32_t *at = mapat (maps + m_tables, (uint64_t)t << 32 | as);
 
     if (*at)
         return *at;

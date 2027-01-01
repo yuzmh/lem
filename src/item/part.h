@@ -8,9 +8,6 @@
 
 #include "melo.h"
 
-/* Functions of impls by type and name, and impls by trait and type.  */
-extern map_t methods, impls;
-
 #define both(a, b) ((uint64_t)(a) << 32 | (b))
 
 /* Return a new declaration in MOD for the tree N.  */

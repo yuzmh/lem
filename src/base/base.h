@@ -132,6 +132,71 @@ void mapdrop (map_t *m);
 /* Return the value of KEY, or 0.  */
 uint32_t mapget (const map_t *m, uint64_t key);
 
+/* The maps that belong to what was read, by what they find.  */
+enum
+{
+    m_names,
+    m_types,   /* By their hash.  */
+    m_natives, /* Native types by name.  */
+    m_methods, /* Functions of impls by type and name.  */
+    m_impls,   /* Impls by trait and type.  */
+    m_items,   /* By module and name.  */
+    m_roots,   /* The first modules of casks.  */
+    m_macros,  /* The name with a `!` of each name.  */
+    m_tuples,  /* Which lengths have impls.  */
+    m_insts,
+    m_glues,
+    m_guarded,
+    m_pointed,  /* The types of functions that are values.  */
+    m_through,  /* Calls through an object, */
+    m_changing, /* and those that can change it.  */
+    m_tables,
+    m_consts,
+    m_last
+};
+
+extern map_t maps[m_last];
+
+/* A file with all that the compiler knows after it read the standard casks.
+   Writing and reading go the same way through the same functions.  */
+struct store
+{
+    bool isread;
+    chars_t out;          /* What is written, */
+    const char *at, *end; /* or still has to be read.  */
+};
+
+/* Write the SIZE bytes at AT, or read them.  */
+void walkbytes (struct store *w, void *at, size_t size);
+
+/* The same for a text, which can be NULL.  The one that is read stays in the
+   file.  */
+void walktext (struct store *w, const char **text);
+void walkmap (struct store *w, map_t *m);
+
+/* The same for the names.  */
+void walknames (struct store *w);
+
+#define walkone(w, x) walkbytes (w, x, sizeof *(x))
+#define walktable(w, t)                                                        \
+    (walkone (w, &(t)->n), walkbytes (w, (t)->at, (t)->n * sizeof *(t)->at))
+#define walkvec(w, v)                                                          \
+    do                                                                         \
+    {                                                                          \
+        uint32_t n_ = (v)->n;                                                  \
+                                                                               \
+        walkone (w, &n_);                                                      \
+                                                                               \
+        if ((w)->isread)                                                       \
+        {                                                                      \
+            (v)->at = NULL;                                                    \
+            (v)->n = (v)->cap = 0;                                             \
+            vecfill (v, n_);                                                   \
+        }                                                                      \
+                                                                               \
+        walkbytes (w, (v)->at, n_ * sizeof *(v)->at);                          \
+    } while (0)
+
 /* Hashes.  */
 
 struct key

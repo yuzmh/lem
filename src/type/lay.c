@@ -972,3 +972,9 @@ isscalar (type_t t)
 
     return kind >= t_bool && kind <= t_fn;
 }
+
+void
+walklimits (struct store *w)
+{
+    walkvec (w, &limits);
+}

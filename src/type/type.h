@@ -244,6 +244,7 @@ layout (type_t t)
 /* Set LOW and HIGH to the numbers that a T, an integer type, can have, as far
    as its conditions compare it with numbers.  */
 void limitsof (type_t t, wide_t *low, wide_t *high);
+void walklimits (struct store *w);
 
 /* Return whether a T can have references in it, or behind pointers in it.  */
 bool borrowing (type_t t);

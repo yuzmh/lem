@@ -16,7 +16,6 @@ struct name
 };
 
 static table (struct name) names;
-static map_t nameby;
 
 sym_t
 intern (const char *text, size_t size)
@@ -25,7 +24,7 @@ intern (const char *text, size_t size)
 
     for (;; hash += 2)
     {
-        uint32_t *at = mapat (&nameby, hash);
+        uint32_t *at = mapat (maps + m_names, hash);
 
         if (!*at)
         {
@@ -54,6 +53,18 @@ namestart (void)
 
     for (size_t i = 0; i < sizeof all / sizeof *all; i++)
         symof (all[i]);
+}
+
+void
+walknames (struct store *w)
+{
+    walkone (w, &names.n);
+
+    for (uint32_t i = 1; i < names.n; i++)
+    {
+        walkone (w, &names.at[i].size);
+        walktext (w, &names.at[i].text);
+    }
 }
 
 sym_t

@@ -13,11 +13,9 @@
 
 __typeof__ (decls) decls;
 __typeof__ (probes) probes;
-map_t methods, impls;
 
 /* Declarations by module and name, and the first modules of dependencies by
    name.  */
-static map_t symbols, roots;
 
 /* Modules.  */
 
@@ -145,7 +143,7 @@ findmodule (decl_t mod, sym_t name)
     D (d)->folder = inner;
     D (d)->isfolder = isfolder;
     D (d)->feats = D (mod)->feats;
-    *mapat (&symbols, both (mod, name)) = d;
+    *mapat (maps + m_items, both (mod, name)) = d;
 
     if (isfile)
     {
@@ -183,7 +181,7 @@ newroot (sym_t name, const char *folder, feats_t feats)
     D (d)->feats = feats;
     D (d)->feats.isquiet = true;
     D (d)->isextern = true;
-    *mapat (&roots, name) = d;
+    *mapat (maps + m_roots, name) = d;
 
     return d;
 }
@@ -324,7 +322,7 @@ loadall (decl_t d, const nums_t *late)
         if (islate)
             continue;
 
-        decl_t m = mapget (&symbols, both (d, found.at[i]));
+        decl_t m = mapget (maps + m_items, both (d, found.at[i]));
 
         if (!m)
             m = findmodule (d, found.at[i]);
@@ -347,7 +345,7 @@ isours (decl_t d)
 void
 rootname (const char *name, decl_t d)
 {
-    *mapat (&roots, symof (name)) = d;
+    *mapat (maps + m_roots, symof (name)) = d;
 }
 
 decl_t
@@ -360,7 +358,7 @@ load (const char *path, const char *name, feats_t feats, bool isall)
     D (d)->feats = feats;
 
     if (base && !*base)
-        *base = *mapat (&roots, basename_) = d;
+        *base = *mapat (maps + m_roots, basename_) = d;
 
     waiting.walking++;
 
@@ -413,8 +411,7 @@ rootof (decl_t mod)
 static sym_t
 macroname (sym_t name)
 {
-    static map_t known;
-    uint32_t *at = mapat (&known, name);
+    uint32_t *at = mapat (maps + m_macros, name);
 
     return *at ? *at : (*at = symof (print ("%s!", textof (name))));
 }
@@ -422,7 +419,7 @@ macroname (sym_t name)
 decl_t
 beginof (sym_t name, decl_t mod, uint32_t pos)
 {
-    decl_t first = rootof (mod), to = mapget (&roots, name);
+    decl_t first = rootof (mod), to = mapget (maps + m_roots, name);
 
     /* Another cask can have the name of a module of this one.  A file of tests
        has the name of what it tests, and only the folder gives them one.  */
@@ -442,7 +439,7 @@ beginof (sym_t name, decl_t mod, uint32_t pos)
     /* The files in the folder of a module are its own names.  */
     if (D (mod)->isfolder)
     {
-        to = mapget (&symbols, both (mod, name));
+        to = mapget (maps + m_items, both (mod, name));
         to = to ? to : findmodule (mod, name);
 
         if (to && D (to)->kind == n_mod)
@@ -458,7 +455,7 @@ beginof (sym_t name, decl_t mod, uint32_t pos)
             return to;
 
         if (addstd && addstd (name))
-            return mapget (&roots, name);
+            return mapget (maps + m_roots, name);
     }
 
     return member (first, name, mod, pos);
@@ -522,12 +519,12 @@ follow (decl_t d)
 static decl_t
 macroin (decl_t mod, sym_t name)
 {
-    decl_t d = mapget (&symbols, both (mod, macroname (name)));
+    decl_t d = mapget (maps + m_items, both (mod, macroname (name)));
 
     if (d)
         return d;
 
-    d = mapget (&symbols, both (mod, name));
+    d = mapget (maps + m_items, both (mod, name));
 
     if (!d && D (mod)->isblock)
         return macroin (D (mod)->mod, name);
@@ -605,7 +602,7 @@ macroof (node_t n, decl_t from)
 decl_t
 lookupin (decl_t mod, sym_t name)
 {
-    return follow (mapget (&symbols, both (mod, name)));
+    return follow (mapget (maps + m_items, both (mod, name)));
 }
 
 decl_t
@@ -619,8 +616,7 @@ lookup (decl_t mod, sym_t name)
 decl_t
 blockof (node_t n, decl_t mod, sym_t name, feats_t feats, uint32_t from)
 {
-    static map_t known;
-    uint32_t *at = mapat (&known, n);
+    uint32_t *at = mapat (maps + m_macros, n);
 
     if (*at)
         return *at;
@@ -631,7 +627,7 @@ blockof (node_t n, decl_t mod, sym_t name, feats_t feats, uint32_t from)
 
     do
         own = symof (print ("%s{%u}", textof (name), count++));
-    while (mapget (&symbols, both (mod, own)));
+    while (mapget (maps + m_items, both (mod, own)));
 
     uint32_t before = making;
 
@@ -640,7 +636,7 @@ blockof (node_t n, decl_t mod, sym_t name, feats_t feats, uint32_t from)
     decl_t d = adddecl (mod, 0, own);
 
     *at = d;
-    *mapat (&symbols, both (mod, own)) = d;
+    *mapat (maps + m_items, both (mod, own)) = d;
     D (d)->isblock = true;
     D (d)->feats = feats;
 
@@ -673,7 +669,7 @@ makesnow (decl_t d, sym_t name)
         untrap (&t);
         making = before;
 
-        if (mapget (&symbols, both (d, name)))
+        if (mapget (maps + m_items, both (d, name)))
             return true;
     }
 
@@ -686,7 +682,7 @@ member (decl_t d, sym_t name, decl_t from, uint32_t pos)
     if (D (d)->kind != n_mod)
         fail (pos, "`%s` is not a module", declpath (d));
 
-    decl_t raw = mapget (&symbols, both (d, name)), to = follow (raw);
+    decl_t raw = mapget (maps + m_items, both (d, name)), to = follow (raw);
 
     if (!to)
         to = raw = findmodule (d, name);
@@ -746,7 +742,8 @@ setcopies (void)
         untrap (&t);
 
         if (trait && trait == roleof (r_copy))
-            D (mapget (&symbols, both (c.mod, N (c.n)->a)))->iscopy = true;
+            D (mapget (maps + m_items, both (c.mod, N (c.n)->a)))->iscopy
+                = true;
         else
             push (&waiting.calls, c);
     }
@@ -954,7 +951,7 @@ additem (decl_t mod, node_t n)
 
             checkattrs (N (f)->attrs, f);
             D (d)->feats = scoped (feats, N (f)->attrs);
-            *mapat (&symbols, both (mod, N (f)->a)) = d;
+            *mapat (maps + m_items, both (mod, N (f)->a)) = d;
         }
     }
     else if (x->kind == n_mod && !x->a)
@@ -964,7 +961,7 @@ additem (decl_t mod, node_t n)
         sym_t name = x->kind == n_use ? x->b
                      : x->ismacro     ? macroname (x->a)
                                       : x->a;
-        uint32_t *at = mapat (&symbols, both (mod, name));
+        uint32_t *at = mapat (maps + m_items, both (mod, name));
 
         if (*at)
             fail (x->pos, "there already is a `%s` here", textof (name));
@@ -1040,4 +1037,22 @@ collect (decl_t mod, list_t items)
 {
     each (n, items)
         collectone (mod, n);
+}
+
+void
+walkmods (struct store *w)
+{
+    walkone (w, &nativemod);
+    walkone (w, &coremod);
+    walkone (w, &stdmod);
+
+    for (uint32_t i = 1; i < decls.n; i++)
+    {
+        declinfo_t *d = D (i);
+
+        if (d->kind == n_mod)
+            walktext (w, &d->folder);
+        else if (d->kind == n_struct || d->kind == n_enum)
+            walkmap (w, &d->numbers);
+    }
 }

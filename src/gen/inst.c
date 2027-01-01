@@ -235,7 +235,6 @@ declare (inst_t i, decl_t d, type_t self, list_t args)
 inst_t
 instof (decl_t d, type_t self, list_t args)
 {
-    static map_t known;
     uint64_t key = hashof (&d, sizeof d, self);
 
     each (a, args)
@@ -243,7 +242,7 @@ instof (decl_t d, type_t self, list_t args)
 
     key |= 1;
 
-    uint32_t *at = mapat (&known, key);
+    uint32_t *at = mapat (maps + m_insts, key);
     inst_t i = *at;
 
     if (i)
@@ -269,7 +268,7 @@ instof (decl_t d, type_t self, list_t args)
            again.  */
         untrap (&t);
         F (i)->state = st_bad;
-        *mapat (&known, key) = 0;
+        *mapat (maps + m_insts, key) = 0;
         leave ();
     }
 
@@ -318,8 +317,7 @@ nextof (type_t t)
 inst_t
 glueof (type_t t)
 {
-    static map_t known;
-    uint32_t *at = mapat (&known, t);
+    uint32_t *at = mapat (maps + m_glues, t);
 
     if (*at)
         return *at;

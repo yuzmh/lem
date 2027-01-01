@@ -249,3 +249,10 @@ iscore (decl_t d)
 {
     return coremod && rootof (d) == coremod;
 }
+
+void
+walkroles (struct store *w)
+{
+    walkone (w, &roles);
+    walkvec (w, &bares);
+}

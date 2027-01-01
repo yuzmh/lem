@@ -240,12 +240,10 @@ pointer (inst_t i)
 inst_t
 guarded (inst_t i)
 {
-    static map_t known;
-
     if (!attrof (D (F (i)->decl)->attrs, name_pre))
         return i;
 
-    uint32_t *at = mapat (&known, i);
+    uint32_t *at = mapat (maps + m_guarded, i);
 
     if (!*at)
     {
@@ -762,8 +760,7 @@ function (node_t n, list_t want, bool isitem)
     if (!isitem)
         return pointer (i);
 
-    static map_t known;
-    uint32_t *at = mapat (&known, i);
+    uint32_t *at = mapat (maps + m_pointed, i);
 
     if (!*at)
     {

@@ -244,6 +244,61 @@ mapget (const map_t *m, uint64_t key)
     return m->cap ? m->at[findkey (m, key)].value : 0;
 }
 
+map_t maps[m_last];
+
+/* Files of what was read.  */
+
+void
+walkbytes (struct store *w, void *at, size_t size)
+{
+    static const char zeros[8];
+    size_t rest = -size & 7;
+
+    if (!w->isread)
+    {
+        addbytes (&w->out, at, size);
+        addbytes (&w->out, zeros, rest);
+
+        return;
+    }
+
+    if ((size_t)(w->end - w->at) < size + rest)
+        die ("a file of the cache is too short");
+
+    memcpy (at, w->at, size);
+    w->at += size + rest;
+}
+
+void
+walktext (struct store *w, const char **text)
+{
+    uint64_t size = !w->isread && *text ? strlen (*text) + 1 : 0;
+
+    walkone (w, &size);
+
+    if (!w->isread)
+    {
+        walkbytes (w, (void *)*text, size);
+
+        return;
+    }
+
+    *text = size ? w->at : NULL;
+    w->at += (size + 7) & ~UINT64_C (7);
+}
+
+void
+walkmap (struct store *w, map_t *m)
+{
+    walkone (w, &m->n);
+    walkone (w, &m->cap);
+
+    if (w->isread)
+        m->at = m->cap ? lend (m->cap * sizeof *m->at) : NULL;
+
+    walkbytes (w, m->at, m->cap * sizeof *m->at);
+}
+
 /* Hashes.  */
 
 /* Return both halves of a product, mixed.  */

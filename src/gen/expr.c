@@ -57,8 +57,7 @@ constant (uint32_t b, type_t t)
 uint32_t
 constvalue (decl_t d, type_t t)
 {
-    static map_t known;
-    uint32_t *at = mapat (&known, (uint64_t)d << 32 | t);
+    uint32_t *at = mapat (maps + m_consts, (uint64_t)d << 32 | t);
     env_t e = envof (d, t, implargs (d, t));
     const tree_t *x = N (D (d)->node);
     type_t of = resolve (x->b, &e);
@@ -76,14 +75,14 @@ constvalue (decl_t d, type_t t)
 
         if (!trapped (&trap))
         {
-            *mapat (&known, (uint64_t)d << 32 | t) = 0;
+            *mapat (maps + m_consts, (uint64_t)d << 32 | t) = 0;
             untrap (&trap);
             leave ();
         }
 
         *at = ~0u;
         b = blobof (x->c, of, &e);
-        *mapat (&known, (uint64_t)d << 32 | t) = b;
+        *mapat (maps + m_consts, (uint64_t)d << 32 | t) = b;
         untrap (&trap);
     }
 

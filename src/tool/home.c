@@ -199,3 +199,38 @@ addstandard (const cask_t *p, bool isnew)
     p = readcask (folder);
     stdadd (joined (folder, "src"), p->feats, &p->late);
 }
+
+/* Return whether P takes all standard casks from where they are.  */
+static bool
+isusual (const cask_t *p)
+{
+    for (uint32_t i = 0; p && i < p->depends.n; i++)
+        if (iscask (
+                print ("%s/%s", stdfolder (), textof (p->depends.at[i].name))))
+            return false;
+
+    return !options.isalone && target.haslibc
+           && !(p && iscask (print ("%s/%s", stdfolder (), textof (p->name))));
+}
+
+void
+addstandards (const cask_t *p, melokey_t key)
+{
+    bool islib = isusual (p);
+
+    if (islib && readlib (key))
+    {
+        addstd = addnamed;
+
+        return;
+    }
+
+    addcore (p, false);
+
+    /* Only the tests of `core` use `std`.  */
+    if (!p || p->name != name_core)
+        addstandard (p, false);
+
+    if (islib)
+        writelib (key);
+}

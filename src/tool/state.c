@@ -77,19 +77,18 @@ put (char *at, const void *from, size_t size)
 }
 
 bool
-isfresh (const char *path)
+isfresh (const char *path, melokey_t key)
 {
     size_t size;
     char *text = readall (statepath (path, true), &size);
     int64_t when;
-    bool good = text && size > sizeof stamp + sizeof when
-                && !memcmp (text, &stamp, sizeof stamp) && exists (path);
+    bool good = text && size > sizeof key + sizeof when
+                && !memcmp (text, &key, sizeof key) && exists (path);
 
     if (good)
-        memcpy (&when, text + sizeof stamp, sizeof when);
+        memcpy (&when, text + sizeof key, sizeof when);
 
-    for (char *at = text + sizeof stamp + sizeof when;
-         good && at < text + size;)
+    for (char *at = text + sizeof key + sizeof when; good && at < text + size;)
     {
         struct seen old;
 
@@ -112,24 +111,21 @@ isfresh (const char *path)
 }
 
 void
-savestate (const char *path)
+savestate (const char *path, melokey_t key, uint32_t from)
 {
-    /* Somebody else may write the program as well.  */
-    push (&probes, path);
-
-    size_t size = sizeof stamp + sizeof (int64_t);
+    size_t size = sizeof key + sizeof (int64_t);
 
     int64_t when = walltime ();
 
-    for (uint32_t i = 0; i < probes.n; i++)
+    for (uint32_t i = from; i < probes.n; i++)
         size += sizeof (struct seen) + strlen (probes.at[i]) + 1;
 
     char *text = take (size), *at = text;
 
-    at = put (at, &stamp, sizeof stamp);
+    at = put (at, &key, sizeof key);
     at = put (at, &when, sizeof when);
 
-    for (uint32_t i = 0; i < probes.n; i++)
+    for (uint32_t i = from; i < probes.n; i++)
     {
         struct seen s = look (probes.at[i]);
 
