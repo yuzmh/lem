@@ -17,6 +17,8 @@ vectors. `melo check -c` lists all that stay. To get rid of one:
 
 - Go through the elements with `for x in a`, which has no index.
 - Compare lengths once, before the loop. All later indices follow from that.
+- Write loops so that the end is in the condition, as in `while i + 4 <= a.len()`. What the compiler
+  finds out about loops is in [Proofs](../tour/proofs.md#how-the-compiler-proves).
 - Use `+%` where wrapping around is right, as in a hash or a sum of `u32` in a `u64`.
 - Give an index a type such as [`Below<N>`](../tour/refine.md#a-type-with-a-parameter).
 

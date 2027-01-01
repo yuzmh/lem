@@ -140,15 +140,18 @@ pub fn digits(text: &mut [u8; 21], n: u64) -> usize {
     let mut left = n;
     let mut at = 21usize;
 
-    loop {
+    // At most 20 digits are needed, so the place never gets to the start.
+    while at > 0 {
         at -= 1;
         text[at] = '0' + (left % 10) as u8;
         left = left / 10;
 
         if left == 0 {
-            return at;
+            break;
         }
     }
+
+    at
 }
 
 // Writes `n` in groups of nineteen digits, so that few divisions have 128 bits.

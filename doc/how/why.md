@@ -29,6 +29,8 @@ names `alloc` is enough to have it, and a missing allocator is one clear error.
 
 **Products and sums of floats are not joined.** C may compute `a * b + c` with one rounding, which
 gives other results on other processors. In Melo a program gives the same ones everywhere.
+Who wants the speed asks for it with `-s fuse=yes`: with `-a x86-64-v3`, `body` of our benchmarks
+then needs a quarter less time.
 
 **The library for C is linked, and little of it is used.** `alloc` takes `malloc`, and `core` prints
 with `write`. All else is written in Melo, also the texts of floats and square roots, so results do
@@ -111,6 +113,13 @@ functions, and the build took 770 ms in place of 610.
 collections run 2 to 16 % slower in `max`, and five programs 16 % slower in `dev`, where LLVM
 copies nothing. A lower limit for `#[inline]` makes programs 2 % smaller and 1 to 5 % slower. The
 proofs need the copies as well, to know what `len` does.
+
+A function with checks may be twice as large as others and still be copied, as its callers often
+know what proves them. This costs 5 % of the work of `melo check`, and builds take as long as
+before.
+
+**Addresses are not kept for a whole block.** LLVM joins equal ones itself. To do so before made no
+program faster, and the code for LLVM 1 % smaller.
 
 **Each pass has to pay.** Without `unpack`, the three programs run 3 % slower in `max`, and without
 `move` 5 % in `dev`. In `max` they run 1 % faster without `move`, so it only runs in `dev` now. A

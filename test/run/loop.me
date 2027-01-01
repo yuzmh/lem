@@ -1,0 +1,243 @@
+// Loops whose checks are all proven, as `#[no_panic]` says.
+
+#[no_panic]
+fn search(a: &[u32], x: u32) -> usize {
+    let mut low = 0usize;
+    let mut high = a.len();
+
+    while low < high {
+        let middle = low + (high - low) / 2;
+
+        if a[middle] < x {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+
+    low
+}
+
+#[no_panic]
+fn sink(a: &mut [u32]) {
+    for i in 1..a.len() {
+        let x = a[i];
+        let mut k = i;
+
+        while k > 0 && a[k - 1] > x {
+            a[k] = a[k - 1];
+            k -= 1;
+        }
+
+        a[k] = x;
+    }
+}
+
+// Moves what is below the last one to the front.
+#[no_panic]
+fn part(a: &mut [u32]) -> usize {
+    if a.len() < 2 {
+        return 0;
+    }
+
+    let last = a.len() - 1;
+    let pivot = a[last];
+    let mut small = 0usize;
+
+    for i in 0..last {
+        let x = a[i];
+
+        a[i] = a[small];
+        a[small] = x;
+        small += (x < pivot) as usize;
+    }
+
+    a[last] = a[small];
+    a[small] = pivot;
+    small
+}
+
+#[no_panic]
+fn even(a: &mut [u32]) -> usize {
+    let mut n = 0usize;
+
+    for i in 0..a.len() {
+        if a[i] & 1 == 0 {
+            a[n] = a[i];
+            n += 1;
+        }
+    }
+
+    n
+}
+
+#[no_panic]
+fn same(a: &[u32]) -> bool {
+    if a.len() == 0 {
+        return true;
+    }
+
+    let mut i = 0usize;
+    let mut j = a.len() - 1;
+
+    while i < j {
+        if a[i] != a[j] {
+            return false;
+        }
+
+        i += 1;
+        j -= 1;
+    }
+
+    true
+}
+
+#[no_panic]
+fn fours(a: &[u32]) -> u32 {
+    let mut i = 0usize;
+    let mut sum = 0u32;
+
+    while i + 4 <= a.len() {
+        sum = sum +% a[i] +% a[i + 3];
+        i += 4;
+    }
+
+    for k in 0..a.len() / 4 {
+        sum = sum +% a[4 * k + 1];
+    }
+
+    while i < a.len() {
+        sum = sum +% a[i];
+        i += 1;
+    }
+
+    sum
+}
+
+#[no_panic]
+#[pre(w <= 1000 && h <= 1000)]
+fn table(a: &[u32], w: usize, h: usize) -> u32 {
+    let mut sum = 0u32;
+
+    if a.len() == w * h {
+        for y in 0..h {
+            for x in 0..w {
+                sum = sum +% a[y * w + x] *% (y as u32 +% 1);
+            }
+        }
+    }
+
+    sum
+}
+
+#[no_panic]
+fn word(a: &[u8], at: usize) -> u32 {
+    if at > 100 || a.len() < 104 {
+        return 0;
+    }
+
+    let b = &a[at..at + 4];
+
+    b[0] as u32 | (b[3] as u32) << 8
+}
+
+#[test]
+fn proven() {
+    let mut a = [5u32, 2, 9, 4, 7, 4, 1];
+
+    assert!(part(&mut a) == 0 && a[0] == 1);
+    sink(&mut a);
+    assert!(a == [1, 2, 4, 4, 5, 7, 9]);
+    assert!(search(&a, 4) == 2 && search(&a, 6) == 5 && search(&a, 10) == 7);
+    assert!(search(&a, 0) == 0 && search(&a[..0], 1) == 0);
+    assert!(even(&mut a) == 3 && a[0] == 2 && a[2] == 4);
+    assert!(same(&[1, 2, 2, 1]) && same(&[1, 2, 1]) && !same(&[1, 2]));
+    assert!(fours(&[1, 2, 3, 4, 5]) == 12);
+    assert!(table(&[1, 2, 3, 4, 5, 6], 3, 2) == 36 && table(&[1, 2], 3, 2) == 0);
+    assert!(word(&[7u8; 104], 100) == 0x707);
+}
+
+// The same with a mistake by one. These checks have to stay.
+#[inline(never)]
+fn wide(a: &[u32], w: usize, h: usize) -> u32 {
+    let mut sum = 0u32;
+
+    if a.len() == w * h {
+        for y in 0..h {
+            for x in 0..w + 1 {
+                sum = sum +% a[y * w + x];
+            }
+        }
+    }
+
+    sum
+}
+
+#[inline(never)]
+fn past(a: &[u32]) -> u32 {
+    let mut i = 0usize;
+    let mut sum = 0u32;
+
+    while i + 4 <= a.len() {
+        sum = sum +% a[i + 4];
+        i += 4;
+    }
+
+    sum
+}
+
+#[inline(never)]
+fn fast(a: &[u32]) -> u32 {
+    let mut n = 0usize;
+
+    for i in 0..a.len() {
+        n += (a[i] > 1) as usize * 2;
+    }
+
+    a[n]
+}
+
+#[inline(never)]
+fn last(a: &[u32], x: u32) -> usize {
+    let mut low = 0usize;
+    let mut high = a.len();
+
+    while low <= high {
+        let middle = low + (high - low) / 2;
+
+        if a[middle] < x {
+            low = middle + 1;
+        } else {
+            return middle;
+        }
+    }
+
+    low
+}
+
+#[test]
+fn checked() {
+    assert!(past(&[1, 2, 3, 4, 5]) == 5);
+    assert!(fast(&[1, 1, 2, 1]) == 2);
+    assert!(last(&[1, 2, 3], 2) == 1);
+}
+
+#[test(panic)]
+fn wides() {
+    wide(&[1, 2, 3, 4], 2, 2);
+}
+
+#[test(panic)]
+fn pasts() {
+    past(&[1, 2, 3, 4]);
+}
+
+#[test(panic)]
+fn fasts() {
+    fast(&[1, 2, 2]);
+}
+
+#[test(panic)]
+fn lasts() {
+    last(&[1, 2, 3], 9);
+}

@@ -74,8 +74,34 @@ not fail, and the conditions of parameters and calls. It tries, from cheap to ex
 The solver has a limit counted in its own steps, not in time, so every computer gives the same
 answer. Answers are kept in the [cache](../tool/cache.md).
 
-Facts are about values that do not change. After a loop, only the loop condition and what does not
-depend on it is known.
+Facts are about values that do not change. For the numbers that a loop changes, the compiler looks
+for what stays true from turn to turn. It compares each with its first value, with the end of the
+loop, and with the others:
+
+```rust
+#[no_panic]
+fn even(a: &mut [u32]) -> usize {
+    let mut n = 0usize;
+
+    for i in 0..a.len() {
+        if a[i] % 2 == 0 {
+            a[n] = a[i]; // n <= i, as n grows at most as fast
+            n += 1;
+        }
+    }
+
+    n
+}
+
+#[test]
+fn kept() {
+    assert!(even(&mut [1, 2, 3, 4]) == 2);
+}
+```
+
+In the same way it follows a binary search, steps such as `while i + 4 <= a.len()`, and a table with
+`a[y * w + x]` where `a.len() == w * h` was tested. What only holds on one of several ways that meet
+again is not known behind them.
 
 ## Seeing what is left
 

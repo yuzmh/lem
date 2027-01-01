@@ -10,8 +10,10 @@
 
 #include "melo.h"
 
-/* What a function has at most to be small, and with #[inline].  */
+/* What a function has at most to be small, if it has checks, whose proofs need
+   what its callers know, and with #[inline].  */
 #define smallsize 14
+#define checkedsize 28
 #define largesize 80
 
 /* What a function gets at most from others, and from those that always go into
@@ -33,9 +35,10 @@ issmall (inst_t i)
                     : f->inlining == in_hint ? largesize
                                              : smallsize;
     uint32_t count = 0;
+    bool ischecked = false;
 
     if (f->isextern || f->isweak || f->form == i_glue || (!f->decl && !f->isfun)
-        || m->order.n > most / 3 + 1)
+        || m->order.n > (most > checkedsize ? most : checkedsize) / 3 + 1)
         return false;
 
     if (f->inlining == in_never
@@ -63,11 +66,15 @@ issmall (inst_t i)
             if (kind == s_quote)
                 return false;
 
+            ischecked |= b->stmts.at[j].check == x_open || kind == s_bound;
             count += kind == s_call
                          ? 3
                          : kind != s_none && kind != s_dead && kind != s_assume;
         }
     }
+
+    if (ischecked && most < checkedsize)
+        most = checkedsize;
 
     return count <= most;
 }

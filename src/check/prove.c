@@ -112,15 +112,22 @@ fits (const stmt_t *s, bool isasking)
 
     v.steps = mosttries;
 
-    if (T (t)->issigned || op == o_mul)
+    if (T (t)->issigned)
         return false;
+
+    if (op == o_mul)
+        return isrow (x, y, constof (max), 0, 4)
+               || isrow (y, x, constof (max), 0, 4);
 
     /* a + b <= max if a <= max - b, and a - b >= 0 if b <= a.  */
     if (op == o_sub)
         return below (y, x, 0, 5) || (isasking && byz3 (o_le, y, x));
 
+    struct shown sum = { .op = o_add, .a = x, .b = y };
+
     return below (x, constof (max), b[1], 4)
-           || below (y, constof (max), a[1], 4);
+           || below (y, constof (max), a[1], 4)
+           || intable (sum, constof (max), 0, 4);
 }
 
 /* Try the check of S, which nobody has proven yet.  */
@@ -215,6 +222,9 @@ walk (uint32_t b, const uint32_t *child, const uint32_t *next)
         if (from->end == e_if && from->to[0] != from->to[1] && from->cond)
             learn (exprof (from->cond), from->to[0] == b);
     }
+
+    if (x->from.n > 1)
+        relate (b);
 
     eachstmt (s, x)
     {

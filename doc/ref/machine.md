@@ -17,18 +17,19 @@ sections of profiles and targets in [`cask.melo`](cask.md). `-s list` shows them
 
 ## Code
 
-| Key       | Values                           | Meaning                                 |
-| --------- | -------------------------------- | --------------------------------------- |
-| `code`    | `tiny small kernel medium large` | how far away code and data can be       |
-| `reloc`   | `static pic`                     | whether the program can lie anywhere    |
-| `vector`  | `none 128 256 512`               | the bits of the vectors that LLVM makes |
-| `align`   | a power of 2 up to `256`         | where functions start                   |
-| `guard`   | `none branch return full`        | jumps that the processor checks         |
-| `canary`  | `none strong all`                | functions that watch their stack        |
-| `frame`   | `none calls all`                 | functions that keep a frame pointer     |
-| `redzone` | `yes no`                         | whether data can lie below the stack    |
-| `unwind`  | `none sync async`                | tables to walk up the stack             |
-| `llvm`    | options                          | anything else that LLVM knows           |
+| Key       | Values                           | Meaning                                  |
+| --------- | -------------------------------- | ---------------------------------------- |
+| `code`    | `tiny small kernel medium large` | how far away code and data can be        |
+| `reloc`   | `static pic`                     | whether the program can lie anywhere     |
+| `vector`  | `none 128 256 512`               | the bits of the vectors that LLVM makes  |
+| `fuse`    | `yes no`                         | whether `a * b + c` is rounded only once |
+| `align`   | a power of 2 up to `256`         | where functions start                    |
+| `guard`   | `none branch return full`        | jumps that the processor checks          |
+| `canary`  | `none strong all`                | functions that watch their stack         |
+| `frame`   | `none calls all`                 | functions that keep a frame pointer      |
+| `redzone` | `yes no`                         | whether data can lie below the stack     |
+| `unwind`  | `none sync async`                | tables to walk up the stack              |
+| `llvm`    | options                          | anything else that LLVM knows            |
 
 ## Linker
 
@@ -51,6 +52,9 @@ sections of profiles and targets in [`cask.melo`](cask.md). `-s list` shows them
   the checks. It covers code of Melo; the libraries need it, too.
 - `icf=all` can give two functions one address. With `safe`, those whose address is used keep their
   own.
+- `fuse=yes` lets LLVM join products and sums of floats where the processor has an instruction for
+  both, as with `-a native`. This is faster, but the last digits can differ from one processor to
+  another, and from what `const` computes. Without it, a program gives the same results everywhere.
 - `redzone` is `no` for `none` and `code=kernel`, as an interrupt writes there.
 - The last seven are for ELF, but `stack` is also for WebAssembly.
 - `llvm` and `args` go to LLVM and LLD as they are, with spaces between them. Melo promises nothing

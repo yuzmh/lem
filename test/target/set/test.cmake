@@ -38,6 +38,18 @@ melo(. 0 build -b asm ${MAX} -x linux/aarch64 -p main.s -s guard=full main.me)
 file(READ "${WORK}/main.s" out)
 expect("hint\t#25" "hint\t#34")
 
+# Products and sums are only joined if somebody asks for it.
+foreach(how IN ITEMS no yes)
+  melo(. 0 build -b asm ${MAX} -x linux/x86_64 -a x86-64-v3 -p main.s -s fuse=${how} fuse.me)
+  file(READ "${WORK}/main.s" out)
+
+  if(how STREQUAL yes)
+    expect("vfmadd")
+  elseif(out MATCHES "vfmadd")
+    message(FATAL_ERROR "a product and a sum are one:\n${out}")
+  endif()
+endforeach()
+
 # Programs still do the same.
 set(flags "icf=safe" "icf=none" "gc=no" "strip=none" "llvm=-inline-threshold=500" "redzone=no"
           "frame=calls")

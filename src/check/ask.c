@@ -129,7 +129,8 @@ gather (struct question *q, uint32_t a, uint32_t b)
         {
             uint32_t *at = mapat (&seen, i_);
 
-            if (*at)
+            /* Those with a number follow from others.  */
+            if (*at || v.facts.at[i_].more)
                 continue;
 
             *at = 1;

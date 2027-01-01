@@ -7,13 +7,35 @@
 
 /* Facts.  */
 
-void
-pushfact (uint8_t op, uint32_t a, uint32_t b)
+/* Learn that A and MORE `op` B.  */
+static void
+pushmore (uint8_t op, uint32_t a, uint32_t b, int64_t more)
 {
-    struct fact f = { op, a, b, { v.all.at[a].facts, v.all.at[b].facts } };
+    struct fact f
+        = { op, a, b, more, { v.all.at[a].facts, v.all.at[b].facts } };
 
     push (&v.facts, f);
     v.all.at[a].facts = v.all.at[b].facts = v.facts.n - 1;
+}
+
+void
+pushfact (uint8_t op, uint32_t a, uint32_t b)
+{
+    struct shown x = v.all.at[a];
+
+    pushmore (op, a, b, 0);
+
+    /* With i + 4 <= n, something is known of i as well.  */
+    if ((op != o_lt && op != o_le) || x.shape != h_bin || x.op != o_add)
+        return;
+
+    for (int i = 0; i < 2; i++)
+    {
+        struct shown y = v.all.at[i ? x.a : x.b];
+
+        if (y.shape == h_const && y.low > 0 && y.low < INT32_MAX)
+            pushmore (o_le, i ? x.b : x.a, b, y.low + (op == o_lt));
+    }
 }
 
 /* Forget all facts from number N on.  */
@@ -135,6 +157,9 @@ rangeof (uint32_t e, wide_t range[2], int depth)
             if (f.op == o_lt && low < nohigh)
                 low++;
 
+            if (low != nolow && low < nohigh - f.more)
+                low += f.more;
+
             range[0] = most (range[0], low);
         }
 
@@ -145,6 +170,9 @@ rangeof (uint32_t e, wide_t range[2], int depth)
             if (f.op == o_lt && high > nolow)
                 high--;
 
+            if (high != nohigh && high > nolow + f.more)
+                high -= f.more;
+
             range[1] = least (range[1], high);
         }
     }
@@ -153,7 +181,107 @@ rangeof (uint32_t e, wide_t range[2], int depth)
 /* Numbers that are added to a side stay below this.  */
 #define mostadd ((wide_t)1 << 100)
 
-/* Return whether A + K <= B, by at most DEPTH steps.  */
+/* Return whether the product P, such as i * 4, and K are at most B, because of
+   something like i < n / 4.  */
+static bool
+scaled (struct shown p, uint32_t b, wide_t k, int depth)
+{
+    for (int i = 0; i < 2; i++)
+    {
+        uint32_t x = i ? p.b : p.a, by = i ? p.a : p.b;
+        wide_t times = v.all.at[by].low;
+
+        if (v.all.at[by].shape != h_const || times < 1 || times > mostsize)
+            continue;
+
+        eachfact (x)
+        {
+            struct fact f = v.facts.at[i_];
+            struct shown q = v.all.at[f.b];
+
+            if (f.a == x && (f.op == o_lt || f.op == o_le) && q.shape == h_bin
+                && q.op == o_div && q.b == by
+                && below (q.a, b, k - (f.op == o_lt) * times, depth - 1))
+                return true;
+        }
+    }
+
+    return false;
+}
+
+/* Return whether the sum P and K are at most B, where P lies between two
+   numbers, such as x + (y - x) / 2.  */
+static bool
+between (struct shown p, uint32_t b, wide_t k, int depth)
+{
+    for (int i = 0; i < 2; i++)
+    {
+        uint32_t x = i ? p.b : p.a;
+        struct shown q = v.all.at[i ? p.a : p.b], u = v.all.at[q.a];
+
+        if (q.shape != h_bin || q.op != o_div || u.shape != h_bin
+            || u.op != o_sub || u.b != x || u.low < 0 || v.all.at[q.b].low < 1)
+            continue;
+
+        /* With at least a half, it does not get to the end.  */
+        bool isless = v.all.at[q.b].low > 1 && below (x, u.a, 1, depth - 1);
+
+        if (below (u.a, b, k - isless, depth - 1))
+            return true;
+    }
+
+    return false;
+}
+
+/* How many facts are searched for a product.  */
+#define mostproducts 64
+
+bool
+isrow (uint32_t y, uint32_t w, uint32_t b, wide_t k, int depth)
+{
+    if (!depth || v.all.at[w].low < 0 || v.all.at[y].low < 0)
+        return false;
+
+    eachfact (y)
+    {
+        struct fact f = v.facts.at[i_];
+
+        if (f.op != o_lt || f.a != y)
+            continue;
+
+        /* The size of the table is in a fact, such as n == w * h.  */
+        for (uint32_t i = v.facts.n, left = mostproducts; i-- > 1 && left--;)
+            for (int j = 0; j < 2; j++)
+            {
+                uint32_t t = j ? v.facts.at[i].b : v.facts.at[i].a;
+                struct shown x = v.all.at[t];
+
+                if (x.shape == h_bin && x.op == o_mul
+                    && ((x.a == f.b && x.b == w) || (x.a == w && x.b == f.b))
+                    && below (t, b, k, depth - 1))
+                    return true;
+            }
+    }
+
+    return false;
+}
+
+bool
+intable (struct shown p, uint32_t b, wide_t k, int depth)
+{
+    for (int i = 0; i < 4; i++)
+    {
+        struct shown q = v.all.at[i & 1 ? p.a : p.b];
+        uint32_t x = i & 1 ? p.b : p.a, w = i & 2 ? q.a : q.b;
+
+        if (q.shape == h_bin && q.op == o_mul && below (x, w, 1, depth - 1)
+            && isrow (i & 2 ? q.b : q.a, w, b, k - 1, depth - 1))
+            return true;
+    }
+
+    return false;
+}
+
 bool
 below (uint32_t a, uint32_t b, wide_t k, int depth)
 {
@@ -182,7 +310,7 @@ below (uint32_t a, uint32_t b, wide_t k, int depth)
         struct fact f = v.facts.at[i_];
 
         if (f.a == a && f.a != f.b && f.op != o_ne
-            && below (f.b, b, k - (f.op == o_lt), depth - 1))
+            && below (f.b, b, k - (f.op == o_lt) - f.more, depth - 1))
             return true;
 
         if (f.b == a && f.a != f.b && f.op == o_eq
@@ -198,6 +326,9 @@ below (uint32_t a, uint32_t b, wide_t k, int depth)
 
         if (p.op == o_add)
         {
+            if (between (p, b, k, depth) || intable (p, b, k, depth))
+                return true;
+
             if (r[1] < mostadd && below (p.a, b, k + r[1], depth - 1))
                 return true;
 
@@ -211,7 +342,18 @@ below (uint32_t a, uint32_t b, wide_t k, int depth)
             if (r[0] > -mostadd && below (p.a, b, k - r[0], depth - 1))
                 return true;
         }
-        else if (p.op == o_div && x[0] >= 0 && below (p.a, b, k, depth - 1))
+        else if (p.op == o_div && x[0] >= 0 && r[0] > 0)
+        {
+            wide_t s[2];
+
+            /* The larger a number is, the more a division takes away.  */
+            rangeof (p.a, s, 2);
+
+            if (s[0] >= 0
+                && below (p.a, b, k - (s[0] - s[0] / r[0]), depth - 1))
+                return true;
+        }
+        else if (p.op == o_mul && scaled (p, b, k, depth))
             return true;
         else if (p.op == o_rem
                  && (below (p.b, b, k - 1, depth - 1)

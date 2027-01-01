@@ -92,6 +92,7 @@ struct machine
     const char *cpu, *tune, *with, *without;
     const char *abi, *floats, *code, *reloc, *system;
     const char *guard, *canary, *frame, *redzone, *unwind, *align, *vector;
+    const char *fuse;
     const char *llvm, *triple;
     const char *stack, *script, *entry, *loader;
     const char *icf, *gc, *strip, *bind, *id, *soname, *rpath, *args;

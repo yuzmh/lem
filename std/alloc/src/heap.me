@@ -155,14 +155,14 @@ pub fn grown(
     let to = (len + more).max(__add_sat(cap, cap)).max(4);
 
     #[unsafe(mem)]
-    (resize(at, cap * size, bytes(to, size), align), to)
+    (resize(at, cap *% size, bytes(to, size), align), to)
 }
 
-// Gives back what `get` or `resize` returned for `n` values.
+// Gives back what `get` or `resize` returned for `n` values. So their bytes fit into a number.
 #[unsafe(mem)]
 pub fn give<T>(at: *mut T, n: usize) {
     #[unsafe(mem)]
-    give_bytes(at as *mut u8, n * __size::<T>(), __align::<T>());
+    give_bytes(at as *mut u8, n *% __size::<T>(), __align::<T>());
 }
 
 // The same for `size` bytes.

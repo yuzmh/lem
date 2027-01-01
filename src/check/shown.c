@@ -82,7 +82,13 @@ combine (op_t op, const wide_t a[2], const wide_t b[2], wide_t *low,
     case o_mul:
         for (int i = 0; i < 4; i++)
             if (__builtin_mul_overflow (a[i / 2], b[i % 2], x + i))
-                return false;
+            {
+                /* Without a sign, only the end is too large.  */
+                if (a[0] < 0 || b[0] < 0 || i == 0)
+                    return false;
+
+                x[i] = nohigh;
+            }
 
         *low = least (least (x[0], x[1]), least (x[2], x[3]));
         *high = most (most (x[0], x[1]), most (x[2], x[3]));
@@ -186,6 +192,26 @@ binof (op_t op, uint32_t a, uint32_t b, type_t t, bool isexact)
     {
         op = (op_t)(op - o_addw + o_add);
         isexact = false;
+    }
+
+    /* What is added and taken away again leaves the other side, such as the
+       length of `a[at..at + 8]`.  */
+    if ((op == o_add || op == o_sub) && a && b)
+    {
+        struct shown p = v.all.at[a], q = v.all.at[b];
+        op_t other = op == o_add ? o_sub : o_add;
+        uint32_t rest = 0;
+
+        if (op == o_sub && a == b)
+            return constof (0);
+
+        if (p.shape == h_bin && p.op == other && (p.b == b || p.a == b))
+            rest = p.b == b ? p.a : op == o_sub ? p.b : 0;
+        else if (op == o_add && q.shape == h_bin && q.op == o_sub && q.b == a)
+            rest = q.a;
+
+        if (rest && v.all.at[rest].low >= min && v.all.at[rest].high <= max)
+            return rest;
     }
 
     bool isknown = combine (op, left, right, &low, &high);
@@ -360,7 +386,8 @@ computed (const stmt_t *s, uint32_t l)
     {
         type_t from = baseof (opndtype (v.m, s->a)), to = baseof (t);
 
-        if (s->op || T (from)->kind != t_int || T (to)->kind != t_int)
+        if (s->op || T (to)->kind != t_int
+            || (T (from)->kind != t_int && T (from)->kind != t_bool))
             return anyof (t);
 
         uint32_t e = exprof (s->a);

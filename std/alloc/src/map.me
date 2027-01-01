@@ -90,7 +90,8 @@ impl Map<K, V> {
             return None;
         }
 
-        let mask = self.slots - 1;
+        // With a key there are slots.
+        let mask = self.slots -% 1;
         let mut i = hash as usize & mask;
 
         #[unsafe(mem)]

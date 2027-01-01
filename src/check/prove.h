@@ -31,6 +31,7 @@ struct fact
 {
     uint8_t op; /* o_lt, o_le, o_eq or o_ne.  */
     uint32_t a, b;
+    int64_t more;       /* What is added to A, if OP is o_le.  */
     uint32_t before[2]; /* The facts before it about A and B.  */
 };
 
@@ -106,6 +107,14 @@ void rangeof (uint32_t e, wide_t range[2], int depth);
 /* Return whether A + K <= B, by at most DEPTH steps.  */
 bool below (uint32_t a, uint32_t b, wide_t k, int depth);
 
+/* Return whether (Y + 1) * W + K <= B, as Y is below the height of a table with
+   rows of W elements.  */
+bool isrow (uint32_t y, uint32_t w, uint32_t b, wide_t k, int depth);
+
+/* Return whether the sum P and K are at most B, where P is an index such as
+   y * w + x of a table with w * h elements.  */
+bool intable (struct shown p, uint32_t b, wide_t k, int depth);
+
 /* Return whether `a op b` holds here.  */
 bool holds (uint8_t op, uint32_t a, uint32_t b);
 
@@ -117,6 +126,10 @@ bool istrue (uint32_t e, bool truth, decider_t *decide);
 
 /* Return whether the sum S is one of a loop that stays from LOW to HIGH.  */
 bool istotal (const stmt_t *s, wide_t low, wide_t high);
+
+/* Learn how the numbers that change in the loop of block B, if it begins one,
+   stay to their first values, to the end of the loop, and to one another.  */
+void relate (uint32_t b);
 
 /* Note in S what is known here of the numbers that it computes with.  */
 void besure (stmt_t *s);

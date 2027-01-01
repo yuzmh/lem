@@ -102,6 +102,9 @@ i < n            from the loop
 
 so `i < a.len()` follows, and the check of the index goes away.
 
+For the numbers that change in a loop, the prover tries relations such as `n <= i` at its start. One
+holds if it does when the loop begins, and if one turn keeps it. Then it is a fact like all others.
+
 What memory holds, such as `self.len`, is a value as well: `gvn` runs before the proofs and keeps a
 short list of it. A write takes out what it could change, and a call takes out nearly all.
 

@@ -6,7 +6,10 @@
    A loop over a slice has no more turns than the slice has elements, and those
    are in memory.  So a total that gets little in each turn stays small, and
    needs no check.  Nothing here depends on the facts of one place, as those of
-   another turn can be others.  */
+   another turn can be others.
+
+   It also finds how the numbers of a loop stay to one another: one that only
+   counts some of the turns is never above one that counts all.  */
 
 #include "check/prove.h"
 
@@ -23,7 +26,13 @@ struct growth
 static struct growth
 spanof (opnd_t o)
 {
+    bool before = v.isahead;
+
+    v.isahead = true;
+
     const struct shown *x = v.all.at + exprof (o);
+
+    v.isahead = before;
 
     return (struct growth){ x->low, x->high };
 }
@@ -273,4 +282,268 @@ istotal (const stmt_t *s, wide_t low, wide_t high)
 
     return stays (s->a, spanof (s->b), low, high, mostdepth)
            || stays (s->b, spanof (s->a), low, high, mostdepth);
+}
+
+/* Facts of loops.  */
+
+/* How many numbers of a loop are compared with one another.  */
+#define mostphis 8
+
+/* Return what the phi S is when the loop of block B begins, or 0 if there are
+   several such values.  */
+static opnd_t
+firstof (const stmt_t *s, uint32_t b)
+{
+    const uint32_t *list = v.m->lists.at + s->list;
+    opnd_t first = 0;
+
+    for (uint32_t i = 1; i < list[0]; i += 2)
+        if (!dominates (v.m, b, list[i]))
+        {
+            if (first || !list[i + 1])
+                return 0;
+
+            first = list[i + 1];
+        }
+
+    return first;
+}
+
+/* Return whether block B begins a loop.  */
+static bool
+isloop (uint32_t b)
+{
+    const block_t *x = v.m->blocks.at + b;
+
+    for (uint32_t k = 0; k < x->from.n; k++)
+        if (dominates (v.m, b, x->from.at[k]))
+            return true;
+
+    return false;
+}
+
+/* Return the condition of each turn of the loop of block B, which has to be
+   TRUTH to get to the next one, or 0.  */
+static opnd_t
+conditionof (uint32_t b, bool *truth)
+{
+    const block_t *x = v.m->blocks.at + b;
+
+    if (x->end != e_if || x->to[0] == x->to[1])
+        return 0;
+
+    for (int i = 0; i < 2; i++)
+    {
+        bool isall = v.m->blocks.at[x->to[i]].from.n == 1;
+
+        for (uint32_t k = 0; isall && k < x->from.n; k++)
+            isall = !dominates (v.m, b, x->from.at[k])
+                    || dominates (v.m, x->to[i], x->from.at[k]);
+
+        *truth = !i;
+
+        if (isall)
+            return x->cond;
+    }
+
+    return 0;
+}
+
+/* Return whether the value O stays the same in all turns of the loop of block
+   B.  */
+static bool
+isfixed (opnd_t o, uint32_t b)
+{
+    if (kindof (o) == v_const)
+        return true;
+
+    uint32_t l = valuein (v.m, o);
+    const stmt_t *s = l ? setof (l) : NULL;
+
+    /* A length may be read in the loop itself.  */
+    return l
+           && (!s || !dominates (v.m, b, blockwith (s))
+               || (s->kind == s_len && isfixed (s->a, b)));
+}
+
+/* Return the statement that joins two ways without a loop to the value O, or
+   NULL.  */
+static const stmt_t *
+joinof (opnd_t o)
+{
+    uint32_t l = valuein (v.m, o);
+    const stmt_t *s = l ? setof (l) : NULL;
+
+    return s && s->kind == s_phi && !isloop (blockwith (s)) ? s : NULL;
+}
+
+/* Return whether X <= Y at the end of a turn.  Where ways join, this has to be
+   so for each of them, and for both sides of the same way.  */
+static bool
+isunder (opnd_t x, opnd_t y, int depth)
+{
+    if (!x || !y)
+        return false;
+
+    if (holds (o_le, exprof (x), exprof (y)))
+        return true;
+
+    const stmt_t *s = joinof (x), *z = joinof (y);
+
+    if (!depth || (!s && !z))
+        return false;
+
+    const uint32_t *a = v.m->lists.at + (s ? s : z)->list;
+    const uint32_t *b = s && z ? v.m->lists.at + z->list : NULL;
+    bool issame = b && blockwith (s) == blockwith (z);
+
+    for (uint32_t i = 1; i < a[0]; i += 2)
+    {
+        if (issame && a[i] != b[i])
+            return false;
+
+        if (!isunder (s ? a[i + 1] : x,
+                      !s       ? a[i + 1]
+                      : issame ? b[i + 1]
+                               : y,
+                      depth - 1))
+            return false;
+    }
+
+    return true;
+}
+
+/* A side of what may hold in all turns: a phi, or else a value that does not
+   change.  */
+struct side
+{
+    const stmt_t *phi;
+    opnd_t first;
+};
+
+/* Learn that A <= B at the start of each turn of the loop of block B, if this
+   is so: it is when the loop begins, and if it is in one turn, then also in the
+   next one.  */
+static void
+induce (struct side x, struct side y, uint32_t b)
+{
+    uint32_t e = exprof (x.phi ? opnd (v_copy, x.phi->dst) : x.first);
+    uint32_t f = exprof (y.phi ? opnd (v_copy, y.phi->dst) : y.first);
+    uint32_t nfacts = v.facts.n, dead = v.dead;
+    const uint32_t *list = v.m->lists.at + (x.phi ? x.phi : y.phi)->list;
+    const uint32_t *other = y.phi ? v.m->lists.at + y.phi->list : list;
+    bool truth, before = v.isahead, isgood = true;
+
+    v.steps = mosttries;
+
+    if (!holds (o_le, exprof (x.first), exprof (y.first)))
+        return;
+
+    opnd_t c = conditionof (b, &truth);
+
+    v.isahead = true;
+    pushfact (o_le, e, f);
+
+    if (c)
+        learn (exprof (c), truth);
+
+    for (uint32_t i = 1; isgood && i < list[0]; i += 2)
+        if (dominates (v.m, b, list[i]))
+        {
+            v.steps = mosttries;
+            isgood = list[i] == other[i]
+                     && isunder (x.phi ? list[i + 1] : x.first,
+                                 y.phi ? other[i + 1] : y.first, 3);
+        }
+
+    v.isahead = before;
+    popfacts (nfacts);
+    v.dead = dead;
+
+    if (isgood)
+        pushfact (o_le, e, f);
+}
+
+/* Return what the phi S gets more in all turns of the loop of block B.  */
+static struct growth
+driftof (const stmt_t *s, uint32_t b)
+{
+    const uint32_t *list = v.m->lists.at + s->list;
+    struct growth all = { 0, 0 }, g;
+
+    for (uint32_t i = 1; i < list[0]; i += 2)
+    {
+        uint32_t x = valuein (v.m, list[i + 1]);
+
+        if (!dominates (v.m, b, list[i]))
+            continue;
+
+        v.steps = mosttries;
+
+        if (!x || !gain (x, v.m->places.at[s->dst].local, &g, mostdepth))
+            return (struct growth){ -1, 1 };
+
+        all.low = least (all.low, g.low);
+        all.high = most (all.high, g.high);
+    }
+
+    return all;
+}
+
+void
+relate (uint32_t b)
+{
+    const block_t *x = v.m->blocks.at + b;
+    struct side all[mostphis + 2];
+    uint32_t n = 0, count;
+    bool truth;
+
+    if (!isloop (b))
+        return;
+
+    eachstmt (s, x)
+    {
+        const typeinfo_t *t = s->kind == s_phi
+                                  ? T (baseof (v.m->places.at[s->dst].type))
+                                  : NULL;
+        opnd_t first = t && t->kind == t_int && t->bits <= 64 && n < mostphis
+                           ? firstof (s, b)
+                           : 0;
+
+        if (first)
+            all[n++] = (struct side){ s, first };
+    }
+
+    for (uint32_t i = 0; i < n; i++)
+    {
+        uint32_t e = exprof (opnd (v_copy, all[i].phi->dst));
+        struct growth g = driftof (all[i].phi, b);
+
+        if (g.low >= 0)
+            pushfact (o_le, exprof (all[i].first), e);
+
+        if (g.high <= 0)
+            pushfact (o_le, e, exprof (all[i].first));
+        else
+            induce (all[i], (struct side){ .first = all[i].first }, b);
+    }
+
+    /* What the condition compares with is an end, if it stays the same.  */
+    uint32_t c = valuein (v.m, conditionof (b, &truth));
+    const stmt_t *s = c ? setof (c) : NULL;
+
+    count = n;
+
+    for (int i = 0; s && s->kind == s_bin && s->op >= o_lt && i < 2; i++)
+    {
+        opnd_t o = i ? s->b : s->a;
+
+        if (isfixed (o, b))
+            all[count++] = (struct side){ .first = o };
+    }
+
+    for (uint32_t i = 0; i < n; i++)
+        for (uint32_t j = 0; j < count; j++)
+            if (i != j)
+                induce (all[i], all[j], b);
 }

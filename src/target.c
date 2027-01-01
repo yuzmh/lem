@@ -292,6 +292,8 @@ const struct setting settings[] = {
       at (align) },
     { "vector", "none 128 256 512", "the bits of the vectors that LLVM makes",
       at (vector) },
+    { "fuse", "yes no", "whether a * b + c of floats is rounded only once",
+      at (fuse) },
     { "llvm", NULL, "options for LLVM, such as -inline-threshold=500",
       at (llvm) },
     { "triple", NULL, "what LLVM calls the target", at (triple) },
