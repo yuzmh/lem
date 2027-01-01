@@ -12,6 +12,7 @@ struct Pair<A, B> {
 
 #[derive(Clone, Debug, Default, Equal, Hash, Order)]
 enum Shape {
+    #[default]
     Empty,
     Circle(u32),
     Rect { w: u32, h: u32 },

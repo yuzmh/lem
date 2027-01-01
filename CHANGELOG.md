@@ -34,6 +34,10 @@ the old names.
   };`, lives as long as the program.
 - What integers can do, such as `min` and `pow`, works for a type with a condition, and gives the
   integer without it.
+- `#[default]` marks the variant that `#[derive(Default)]` begins with, and an enum needs it for
+  this. Macros ask with `x.has("default")` for attributes.
+- Attributes of fields and variants are checked as all others.
+- Private constants of an `impl`, and private fields in a pattern `Pair(a, b)`, are private.
 - `i32::MIN % -1` in a constant is an error, as it ends a program that runs.
 
 ### The casks

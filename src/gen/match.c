@@ -245,10 +245,8 @@ look (node_t n, type_t t)
             if (i == l.n)
                 fail (N (f)->pos, "there is no field `%s`", textof (N (f)->a));
 
-            if (variant < 0 && !N (itemof (names, i))->op
-                && !sees (g->env.mod, D (y->decl)->mod))
-                fail (N (f)->pos, "the field `%s` is private",
-                      textof (N (f)->a));
+            if (variant < 0)
+                needsfield (y->decl, i, N (f)->pos);
 
             inner[i] = N (f)->b;
         }
@@ -266,6 +264,10 @@ look (node_t n, type_t t)
         if (countof (from) != l.n)
             fail (x->pos, "there are %u values here, and not %u", l.n,
                   countof (from));
+
+        if (y->kind == t_struct)
+            each (f, from)
+                needsfield (y->decl, i_f, pos_ (f));
 
         l.inner = &itemof (from, 0);
     }

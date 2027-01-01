@@ -360,11 +360,8 @@ fieldof (uint32_t place, sym_t name, uint32_t pos)
 
         if (i >= 0)
         {
-            node_t m = itemof (N (D (x->decl)->node)->c, i);
-
-            if (!N (m)->op && !g->mode && !sees (g->env.mod, D (x->decl)->mod))
-                fail (pos, "the field `%s` of `%s` is private", textof (name),
-                      typetext (t));
+            if (!g->mode)
+                needsfield (x->decl, i, pos);
 
             return stepto (place, p_field, i, itemof (layout (t)->fields, i));
         }
@@ -385,6 +382,15 @@ fieldof (uint32_t place, sym_t name, uint32_t pos)
         return fieldof (inner, name, pos);
 
     fail (pos, "`%s` has no field `%s`", typetext (t), textof (name));
+}
+
+void
+needsfield (decl_t d, uint32_t i, uint32_t pos)
+{
+    const tree_t *m = N (itemof (N (D (d)->node)->c, i));
+
+    if (!m->op && !sees (g->env.mod, D (d)->mod))
+        fail (pos, "the field `%s` is private", textof (m->a));
 }
 
 void

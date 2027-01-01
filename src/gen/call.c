@@ -50,7 +50,6 @@ fillup (decl_t d, uint32_t place, val_t *v, uint32_t pos)
 
     each (of, x->fields)
     {
-        const tree_t *m = N (itemof (N (D (d)->node)->c, i_of));
         uint32_t from = stepto (again (place), p_field, i_of, of);
 
         if (v[i_of].t)
@@ -61,9 +60,7 @@ fillup (decl_t d, uint32_t place, val_t *v, uint32_t pos)
             continue;
         }
 
-        if (!m->op && !sees (g->env.mod, D (d)->mod))
-            fail (pos, "the field `%s` is private", textof (m->a));
-
+        needsfield (d, i_of, pos);
         v[i_of] = isempty (of) ? (val_t){ 0, of } : loadfrom (from, pos);
     }
 }
@@ -150,14 +147,12 @@ construct (decl_t d, int i, list_t list, bool isnamed, list_t explicit_,
         if (at[to])
             fail (pos_ (n), "the field `%s` is here twice", textof (name));
 
-        const tree_t *m = N (itemof (parts, to));
-
         at[to] = k + 1;
         values[k] = isnamed ? N (n)->b : n;
-        trees[k] = m->b;
+        trees[k] = N (itemof (parts, to))->b;
 
-        if (i < 0 && !m->op && !sees (g->env.mod, D (d)->mod))
-            fail (pos_ (values[k]), "the field `%s` is private", textof (m->a));
+        if (i < 0)
+            needsfield (d, to, pos_ (values[k]));
     }
 
     for (uint32_t k = 0; k < count && !base; k++)
@@ -698,6 +693,7 @@ apply (node_t path, list_t list, bool iscall, bool isnamed, type_t want,
                       declpath (d));
 
             f = meantby (f, t, &g->env, x->pos);
+            needspublic (f, pos);
 
             val_t v = ownconst (f, t, pos);
 

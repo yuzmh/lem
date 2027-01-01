@@ -139,6 +139,7 @@ asktree (uint32_t at, sym_t name, list_t args, uint32_t pos)
         { name_field, tr_field, 1, ty_tree },
         { name_type, tr_type, 0, ty_tree },
         { name_istext, tr_istext, 0, ty_bool },
+        { name_has, tr_has, 1, ty_bool },
         { name_text, tr_said, 0, 0 },
     };
 
@@ -148,8 +149,10 @@ asktree (uint32_t at, sym_t name, list_t args, uint32_t pos)
             continue;
 
         opnd_t o = loadfrom (at, pos).o;
-        opnd_t b = countof (args) ? exprto (itemof (args, 0), ty_usize).o : 0;
-        type_t t = all[i].type ? all[i].type : typeref (ty_str, false);
+        type_t text = typeref (ty_str, false);
+        type_t want = all[i].op == tr_has ? text : ty_usize;
+        opnd_t b = countof (args) ? exprto (itemof (args, 0), want).o : 0;
+        type_t t = all[i].type ? all[i].type : text;
 
         return treeval (all[i].op, o, b, t, pos);
     }

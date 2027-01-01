@@ -895,6 +895,14 @@ makeitems (decl_t d, list_t args)
     settle ();
 }
 
+/* Check the attributes of the fields in LIST.  */
+static void
+checkmembers (list_t list)
+{
+    each (f, list)
+        checkattrs (N (f)->c, f);
+}
+
 /* Add the name of the item N to MOD, or keep it for later.  */
 static void
 additem (decl_t mod, node_t n)
@@ -941,6 +949,16 @@ additem (decl_t mod, node_t n)
     }
 
     checkattrs (x->attrs, n);
+
+    if (x->kind == n_struct)
+        checkmembers (x->c);
+
+    if (x->kind == n_enum)
+        each (v, x->c)
+        {
+            checkattrs (N (v)->d, v);
+            checkmembers (N (v)->b);
+        }
 
     if (x->kind == n_impl)
         push (&waiting.heads, (struct making){ mod, n, 0, making, false });

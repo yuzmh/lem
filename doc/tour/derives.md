@@ -36,6 +36,23 @@ fn derived() {
 compiler; the others are macros in `core`. A derive for a type with parameters works for each
 choice whose types have the trait.
 
+An enum says with `#[default]` which of its variants is the one to start with:
+
+```rust
+#[derive(Default, Equal)]
+enum Level {
+    Low,
+    #[default]
+    Middle,
+    High,
+}
+
+#[test]
+fn started() {
+    assert!(Level::default() == Level::Middle);
+}
+```
+
 ## Your own derive
 
 A derive is a macro that takes the whole type and returns items to add to it. It takes an `Item`,
@@ -84,6 +101,7 @@ number of the program. A longer derive is in the [cookbook](../cook/encode.md).
 | `f.type()`      | the type of a field                                       |
 | `f.count()`     | the number of values of a variant, and 0 for a field      |
 | `f.field(i)`    | value number `i` of a variant                             |
+| `f.has("a")`    | whether the item, field or variant has the attribute `a`  |
 
 `text(s)` makes a text of the program, where `ident(s)` makes a name: with `f.name()` being `side`,
 `self.${ident(f.name())}` reads the field, and `${text(f.name())}` is `"side"`.

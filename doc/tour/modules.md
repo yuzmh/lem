@@ -91,7 +91,9 @@ fn main() {
 }
 ```
 
-The variants of an enum are as visible as the enum.
+The functions of an `impl` and its constants need `pub` too, but not those of an `impl` for a trait.
+They are as visible as the trait, and the variants of an enum as the enum. There is nothing between
+private and public, such as `pub(crate)` of Rust.
 
 ## Names that are always there
 

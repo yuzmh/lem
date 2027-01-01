@@ -53,6 +53,7 @@ fn squares() {
 | Attribute            | On                     | Meaning                                                                                         |
 | -------------------- | ---------------------- | ----------------------------------------------------------------------------------------------- |
 | `derive(A, B)`       | structs, enums         | writes an `impl` for each; see [Derives](../tour/derives.md)                                    |
+| `default`            | variants               | what `#[derive(Default)]` of the enum begins with                                               |
 | `try`                | enums                  | `?` works with it; see [Errors](../tour/errors.md)                                              |
 | `bare`               | enums                  | its variants need no path anywhere                                                              |
 | `repr(c)`            | structs, enums         | the [layout](../tour/layout.md) of C                                                            |

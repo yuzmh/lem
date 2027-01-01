@@ -14,12 +14,12 @@
     /* What native types can do, and trees in macros.  */                      \
     x (len) x (bytes) x (at) x (read) x (write) x (next)                       \
     x (add) x (sub) x (and) x (or) x (xor) x (min) x (max) x (name)            \
-    x (isenum) x (count) x (field) x (type) x (text) x (istext)                \
+    x (isenum) x (count) x (field) x (type) x (text) x (has) x (istext)        \
     /* The kinds of trees.  */                                                 \
     x (Expr) x (Type) x (Item) x (Items)                                       \
     /* The attributes.  */                                                     \
     x (align) x (alloc) x (atomic) x (allow) x (args) x (bare) x (bench)       \
-    x (cold) x (copy) x (deprecated) x (derive) x (drop) x (dyn) x (enable)    \
+    x (cold) x (copy) x (default) x (deprecated) x (derive) x (drop) x (dyn) x (enable)    \
     x (expose) x (forbid) x (global) x (inline) x (late)                       \
     x (inv) x (likely) x (must_use) x (no_alloc) x (no_panic) x (op)           \
     x (open) x (packed) x (panic) x (post) x (pre) x (pure) x (rem) x (repr)   \
@@ -44,7 +44,7 @@
     x (cask) x (casks) x (work) x (build) x (feat) x (dep) x (profile)         \
     x (version) x (link) x (debug) x (lto) x (root) x (run) x (script) x (std) \
     x (core) x (none) x (os) x (arch) x (abi) x (word) x (cpu) x (unix)        \
-    x (apple) x (libc) x (big) x (little) x (has)
+    x (apple) x (libc) x (big) x (little)
 /* clang-format on */
 
 enum word

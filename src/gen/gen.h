@@ -297,8 +297,9 @@ void needscap (uint32_t set, const char *what, uint32_t pos);
 /* The same for what the function D needs, when the program is DOING that.  */
 void needsunsafe (decl_t d, const char *doing, uint32_t pos);
 
-/* Fail if the function D is private here.  */
+/* Fail if the item D is private here, or the field I of the struct D.  */
 void needspublic (decl_t d, uint32_t pos);
+void needsfield (decl_t d, uint32_t i, uint32_t pos);
 
 /* Return a new T of the parts V.  VARIANT is that of an enum.  */
 val_t make (type_t t, uint32_t variant, const val_t *v, uint32_t count,

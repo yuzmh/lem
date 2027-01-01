@@ -232,6 +232,7 @@ enum
     tr_field,
     tr_type,
     tr_istext,
+    tr_has,
     tr_said /* The text that a tree is.  */
 };
 

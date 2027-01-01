@@ -11,6 +11,7 @@ struct Pair<T>(T, u8);
 
 #[derive(Clone, Equal, Order, Hash, Debug, Default)]
 enum Shape {
+    #[default]
     Dot,
     Circle(u32),
     Box { w: u8, at: Point },

@@ -55,6 +55,18 @@ fieldsof (node_t n)
     return 0;
 }
 
+/* Return the attributes of N, which is an item or a part of one.  */
+static list_t
+attrsof (node_t n)
+{
+    const tree_t *x = N (n);
+
+    return x->kind == n_member    ? x->c
+           : x->kind == n_variant ? x->d
+           : x->kind >= n_fn      ? x->attrs
+                                  : 0;
+}
+
 void
 treeof (const struct frame *f, const stmt_t *s, void *to)
 {
@@ -165,6 +177,15 @@ treeof (const struct frame *f, const stmt_t *s, void *to)
         writeaddress (to, textof (x->a));
         writeword ((char *)to + target.word, lenof (x->a));
         return;
+
+    case tr_has:
+    {
+        const char *name = (const char *)(uintptr_t)word (f, s->b, 0);
+
+        *(bool *)to
+            = attrof (attrsof (n), intern (name, word (f, s->b, 1))) != 0;
+        return;
+    }
 
     case tr_isenum:
         *(bool *)to = x->kind == n_enum;

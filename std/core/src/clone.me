@@ -107,12 +107,19 @@ pub macro Default(item: Item) -> Items {
     let mut path = quote { Self };
 
     if item.isenum() {
-        // The first variant is the one to begin with.
-        if item.count() == 0 {
-            error("an enum without variants has no value");
+        let mut marked = 0;
+
+        for i in 0..item.count() {
+            if item.field(i).has("default") {
+                from = item.field(i);
+                marked += 1;
+            }
         }
 
-        from = item.field(0);
+        if marked != 1 {
+            error("one variant of the enum needs `#[default]`");
+        }
+
         path = quote { Self::${ident(from.name())} };
     }
 
