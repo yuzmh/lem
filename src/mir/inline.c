@@ -15,6 +15,7 @@
 #define smallsize 14
 #define checkedsize 28
 #define largesize 80
+#define stepsize 300
 
 /* What a function gets at most from others, and from those that always go into
    their callers.  */
@@ -24,20 +25,35 @@
 /* How many calls deep functions are made complete for their callers.  */
 #define mostdeep 100
 
+/* Return whether a T is a generator.  */
+static bool
+isgen (type_t t)
+{
+    return T (baseof (t))->kind == t_gen;
+}
+
 /* Return whether function I is small enough for others.  */
 static bool
 issmall (inst_t i)
 {
     const instinfo_t *f = F (i);
     const mir_t *m = f->mir;
-    bool isalways = f->inlining == in_always;
+    bool isalways = f->inlining == in_always,
+         isstep = f->part == g_next || isgen (f->result);
+
+    /* Who sees all that a generator does needs none of its states.  */
+    each (t, f->params)
+        isstep |= isgen (t);
+
     uint32_t most = isalways                 ? UINT32_MAX
+                    : isstep                 ? stepsize
                     : f->inlining == in_hint ? largesize
                                              : smallsize;
     uint32_t count = 0;
     bool ischecked = false;
 
-    if (f->isextern || f->isweak || f->form == i_glue || (!f->decl && !f->isfun)
+    if (f->isextern || f->isweak || f->form == i_glue
+        || (!f->decl && !f->isfun && f->part != g_next)
         || m->order.n > (most > checkedsize ? most : checkedsize) / 3 + 1)
         return false;
 
@@ -47,10 +63,11 @@ issmall (inst_t i)
         return false;
 
     each (t, f->params)
-        if (!isalways && !isscalar (t) && layout (t)->size > 16)
+        if (!isalways && !isscalar (t) && !isgen (t) && layout (t)->size > 16)
             return false;
 
-    if (!isalways && !isscalar (f->result) && layout (f->result)->size > 32)
+    if (!isalways && !isscalar (f->result) && !isgen (f->result)
+        && layout (f->result)->size > 32)
         return false;
 
     eachblock (number, m)

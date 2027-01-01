@@ -391,4 +391,7 @@ define (emitter_t &e, inst_t i, bool isown)
                                   e.ends[list[n]]);
         }
     }
+
+    if (options.level > l_dev && !says (machine.fuse, "yes"))
+        pairproducts (e, e.f);
 }

@@ -477,7 +477,8 @@ numberof (node_t n, type_t t, const env_t *e)
     if (x->kind == n_int && !x->b && ints.at[x->a] <= (uwide_t)typemax (t))
         return ints.at[x->a];
 
-    const blob_t *b = blobs.at + blobof (n, t, e);
+    uint32_t i = blobof (n, t, e);
+    const blob_t *b = blobs.at + i;
 
     memcpy (&v, b->at, b->size);
 

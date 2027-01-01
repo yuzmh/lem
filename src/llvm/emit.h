@@ -187,6 +187,9 @@ Value *integers (emitter_t &e, const stmt_t *s, type_t t, Value *a, Value *b);
 /* Return A op B for two floats.  */
 Value *floats (emitter_t &e, uint8_t op, Value *a, Value *b);
 
+/* Show LLVM each a * b + c in F.  */
+void pairproducts (emitter_t &e, Function *f);
+
 /* Return the value of the cast S.  */
 Value *convert (emitter_t &e, const stmt_t *s);
 

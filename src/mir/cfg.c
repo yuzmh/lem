@@ -85,6 +85,206 @@ prune (block_t *b)
     b->stmts.n = n;
 }
 
+/* Shortcuts.  */
+
+/* What a block has at most to be copied, of this only so much that computes,
+   and how many statements and blocks one number is looked for in.  */
+#define mostcopied 64
+#define mostcomputed 4
+#define mostsearched 200
+
+/* A place between two statements: before number K of block B.  If B has several
+   blocks before it, the program came from FROM, or from any with 0.  */
+struct spot
+{
+    uint32_t b, k, from;
+};
+
+/* Return whether O always is the same number at X, and set IS to it.  LEFT is
+   how much may still be looked at.  */
+static bool
+isknown (mir_t *m, struct spot x, opnd_t o, int *left, uwide_t *is)
+{
+    while ((*left)-- > 0)
+    {
+        if (!o)
+            return false;
+
+        if (kindof (o) == v_const)
+        {
+            const constant_t *c = m->constants.at + indexof (o);
+
+            *is = c->bits;
+
+            return c->kind == c_bits;
+        }
+
+        const place_t *p = m->places.at + indexof (o);
+        const block_t *b = m->blocks.at + x.b;
+        const stmt_t *s = NULL;
+
+        if (p->n || m->locals.at[p->local].isborrowed)
+            return false;
+
+        while (x.k && !s && (*left)-- > 0)
+        {
+            s = b->stmts.at + --x.k;
+
+            if (s->kind == s_none || !s->dst || m->places.at[s->dst].n
+                || m->places.at[s->dst].local != p->local)
+                s = NULL;
+        }
+
+        if (s && s->kind == s_bin && s->check == x_never)
+        {
+            type_t t = baseof (opndtype (m, s->a));
+            uwide_t one, other;
+
+            return (T (t)->kind == t_int || T (t)->kind == t_bool)
+                   && isknown (m, x, s->a, left, &one)
+                   && isknown (m, x, s->b, left, &other)
+                   && fold (s, t, one, other, is);
+        }
+
+        if (s && s->kind != s_use)
+            return false;
+
+        if (s)
+            o = s->a;
+        else if (x.from || b->from.n == 1)
+        {
+            x.b = x.from ? x.from : b->from.at[0];
+            x.k = m->blocks.at[x.b].stmts.n;
+            x.from = 0;
+        }
+        else
+        {
+            /* All ways have to agree.  */
+            uwide_t first = 0;
+
+            for (uint32_t i = 0; i < b->from.n; i++)
+            {
+                uint32_t from = b->from.at[i];
+                struct spot y = { from, m->blocks.at[from].stmts.n, 0 };
+
+                if (!isknown (m, y, o, left, is) || (i && *is != first))
+                    return false;
+
+                first = *is;
+            }
+
+            return b->from.n;
+        }
+    }
+
+    return false;
+}
+
+/* Return whether block N does so little before it chooses between two ways that
+   those before it can do the same.  */
+static bool
+ischoice (const mir_t *m, uint32_t n)
+{
+    const block_t *b = m->blocks.at + n;
+    uint32_t computed = 0;
+
+    if (b->end != e_if || !b->from.n
+        || b->from.n * (b->stmts.n + 1) > mostcopied)
+        return false;
+
+    eachstmt (s, b)
+    {
+        if (s->check != x_never || (s->kind > s_cast && s->kind != s_dead))
+            return false;
+
+        computed += s->kind != s_none && s->kind != s_use && s->kind != s_dead;
+    }
+
+    return computed <= mostcomputed;
+}
+
+/* Note that FROM no longer leads to block N, which may be gone then.  */
+static void
+cutway (mir_t *m, uint32_t from, uint32_t n)
+{
+    block_t *b = m->blocks.at + n;
+
+    for (uint32_t i = 0; i < b->from.n; i++)
+        if (b->from.at[i] == from)
+        {
+            b->from.at[i] = b->from.at[--b->from.n];
+            break;
+        }
+
+    if (b->from.n || n == 1 || b->end == e_none)
+        return;
+
+    uint32_t ways = waysof (b);
+
+    b->end = e_none;
+
+    for (uint32_t e = 0; e < ways; e++)
+        cutway (m, n, m->blocks.at[n].to[e]);
+}
+
+/* If all ways to block N know how it chooses, let them go on at once.  */
+static bool
+passby (mir_t *m, uint32_t n)
+{
+    const block_t *b = m->blocks.at + n;
+    uint32_t count = b->from.n;
+    bool first[mostcopied];
+
+    if (!ischoice (m, n))
+        return false;
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        const block_t *from = m->blocks.at + b->from.at[i];
+        int left = mostsearched;
+        uwide_t is;
+
+        if (b->from.at[i] == n || (from->end != e_goto && from->end != e_if)
+            || (from->end == e_if && from->to[0] == from->to[1])
+            || !isknown (m, (struct spot){ n, b->stmts.n, b->from.at[i] },
+                         b->cond, &left, &is))
+            return false;
+
+        first[i] = is & 1;
+    }
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        uint32_t from = m->blocks.at[n].from.at[i], at = from;
+        uint32_t to = m->blocks.at[n].to[!first[i]];
+
+        /* A block with two ways needs a new one between.  */
+        if (m->blocks.at[from].end == e_if)
+        {
+            at = addblock (m);
+            m->blocks.at[at].end = e_goto;
+            push (&m->blocks.at[at].from, from);
+            m->blocks.at[from].to[m->blocks.at[from].to[1] == n] = at;
+        }
+
+        block_t *x = m->blocks.at + at;
+
+        pushall (&x->stmts, m->blocks.at[n].stmts.at, m->blocks.at[n].stmts.n);
+        x->to[0] = to;
+        push (&m->blocks.at[to].from, at);
+    }
+
+    block_t *old = m->blocks.at + n;
+
+    old->end = e_none;
+    old->from.n = 0;
+
+    for (uint32_t e = 0; e < 2; e++)
+        cutway (m, n, m->blocks.at[n].to[e]);
+
+    return true;
+}
+
 /* Joined blocks.  */
 
 /* Remove what the phis of B say of blocks that no longer lead to it.  */
@@ -194,4 +394,20 @@ join (mir_t *m, bool istrimmed)
 
     if (isnew)
         flow (m);
+}
+
+void
+shortcut (mir_t *m)
+{
+    for (bool isnew = true; isnew;)
+    {
+        isnew = false;
+        join (m, false);
+
+        eachblock (n, m)
+            isnew |= passby (m, n);
+
+        if (isnew)
+            flow (m);
+    }
 }

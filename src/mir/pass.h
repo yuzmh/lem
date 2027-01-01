@@ -32,6 +32,14 @@ void ssa (mir_t *m);
    has been through `ssa`.  */
 void findvalues (mir_t *m);
 
+/* Put what the generators of M have into locals.  Its loops then look as if
+   nobody had used one.  This comes before `ssa`.  */
+void straighten (mir_t *m);
+
+/* Leave a block out that chooses between two ways, if all that lead to it know
+   the answer.  This comes before `ssa`.  */
+void shortcut (mir_t *m);
+
 /* Join blocks that always follow one another.  With ISTRIMMED, some branches
    are gone, and phis have to forget them.  */
 void join (mir_t *m, bool istrimmed);

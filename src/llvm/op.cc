@@ -3,6 +3,8 @@
    Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
+#include "llvm/IR/InstIterator.h"
+
 #include "llvm/emit.h"
 
 /* Checks.  */
@@ -178,6 +180,47 @@ floats (emitter_t &e, uint8_t op, Value *a, Value *b)
 
     return op >= o_eq ? e.b.CreateFCmp (orders[op - o_eq], a, b)
                       : e.b.CreateBinOp (kinds[op - o_add], a, b);
+}
+
+/* Make one operation of each sum in F and a product that only it reads.  LLVM
+   finds better vectors then.  Both are still rounded: see `newmachine`.  */
+void
+pairproducts (emitter_t &e, Function *f)
+{
+    auto isproduct = [] (Value *v)
+    {
+        auto *x = dyn_cast<Instruction> (v);
+
+        return x && x->getOpcode () == Instruction::FMul && x->hasOneUse ();
+    };
+
+    for (Instruction &i : make_early_inc_range (instructions (f)))
+    {
+        bool isless = i.getOpcode () == Instruction::FSub;
+
+        if (!isless && i.getOpcode () != Instruction::FAdd)
+            continue;
+
+        Value *a = i.getOperand (0), *b = i.getOperand (1);
+        bool isfirst = isproduct (a);
+
+        if (!isfirst && !isproduct (b))
+            continue;
+
+        auto *by = cast<Instruction> (isfirst ? a : b);
+        Value *x = by->getOperand (0), *more = isfirst ? b : a;
+
+        e.b.SetInsertPoint (&i);
+
+        if (isless)
+            (isfirst ? more : x) = e.b.CreateFNeg (isfirst ? more : x);
+
+        i.replaceAllUsesWith (
+            e.b.CreateIntrinsic (Intrinsic::fmuladd, { i.getType () },
+                                 { x, by->getOperand (1), more }));
+        i.eraseFromParent ();
+        by->eraseFromParent ();
+    }
 }
 
 /* Return the value of the cast S.  */

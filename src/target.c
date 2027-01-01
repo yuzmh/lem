@@ -361,7 +361,9 @@ says (const char *value, const char *text)
 const char *
 llvmoptions (void)
 {
-    return print ("%s%s", machine.llvm ? machine.llvm : "",
+    /* LLVM would round a * b + c once if it knows all three.  */
+    return print ("%s%s%s", machine.llvm ? machine.llvm : "",
+                  says (machine.fuse, "yes") ? "" : " -disable-fp-call-folding",
                   says (machine.vector, "none")
                       ? " -vectorize-loops=false -vectorize-slp=false"
                       : "");

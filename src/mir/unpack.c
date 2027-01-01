@@ -13,8 +13,10 @@
 
 #include "melo.h"
 
-/* More parts than this stay together.  */
+/* More parts than this stay together.  A generator has what its parameters have
+   and all that lives over a `yield`, and few of them change.  */
 #define mostparts 12
+#define mostsaved 64
 
 /* Two locals, one of which goes into the other as a whole.  If ISTIED, both are
    in parts, or none.  */
@@ -139,10 +141,10 @@ hasparts (type_t t)
     uint8_t kind = T (baseof (t))->kind;
 
     return kind == t_struct || kind == t_tuple || kind == t_enum
-           || kind == t_closure;
+           || kind == t_closure || kind == t_gen;
 }
 
-/* Return how many values a T has, or more than MOSTPARTS.  */
+/* Return how many values a T has, or more than MOSTSAVED.  */
 static uint32_t
 partsin (type_t t)
 {
@@ -154,7 +156,7 @@ partsin (type_t t)
 
     each (f, x->fields)
     {
-        if (n > mostparts)
+        if (n > mostsaved)
             break;
 
         n += partsin (f);
@@ -163,8 +165,8 @@ partsin (type_t t)
     return n;
 }
 
-/* Return whether a T has an enum in it that is taken apart.  In memory, only
-   one of its variants has values.  */
+/* Return whether a T has an enum in it that is taken apart, or a generator.  In
+   memory, only some of their parts have values.  */
 static bool
 haschoice (type_t t)
 {
@@ -173,7 +175,7 @@ haschoice (type_t t)
 
     const typeinfo_t *x = layout (baseof (t));
 
-    if (x->kind == t_enum)
+    if (x->kind == t_enum || x->kind == t_gen)
         return true;
 
     each (f, x->fields)
@@ -557,7 +559,10 @@ takeapart (struct unpacker *x)
         /* A debugger wants to see each variable.  */
         isany |= x->first[l]
             = !y->isparam && hasparts (y->type) && !(options.isdebug && y->name)
-              && layout (y->type)->size && partsin (y->type) <= mostparts;
+              && layout (y->type)->size
+              && partsin (y->type) <= (T (baseof (y->type))->kind == t_gen
+                                           ? mostsaved
+                                           : mostparts);
     }
 
     eachblock (n, m)
@@ -766,4 +771,17 @@ unpack (mir_t *m)
     vecdrop (&x.pairs);
 
     return m->locals.n > x.nold;
+}
+
+void
+straighten (mir_t *m)
+{
+    bool isany = false;
+
+    for (uint32_t l = 1; l < m->locals.n; l++)
+        isany |= !m->locals.at[l].isparam
+                 && T (baseof (m->locals.at[l].type))->kind == t_gen;
+
+    if (isany && unpack (m))
+        shortcut (m);
 }

@@ -524,6 +524,10 @@ addlto (void)
     arg ("--lto-O%d", level);
     arg ("--lto-CGO%d", level);
 
+    /* The same as `newmachine` says.  */
+    if (!says (machine.fuse, "yes"))
+        pair ("-mllvm", "-fp-contract=off");
+
     if (target.format == f_macho)
     {
         pair ("-cache_path_lto", print ("%s/../lto", statedir));

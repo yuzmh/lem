@@ -38,6 +38,27 @@ melo(. 0 build -b asm ${MAX} -x linux/aarch64 -p main.s -s guard=full main.me)
 file(READ "${WORK}/main.s" out)
 expect("hint\t#25" "hint\t#34")
 
+# A product and a sum give the same digits everywhere, also where there are many units to join.
+set(text "")
+set(calls "")
+
+foreach(i RANGE 1 60)
+  string(APPEND text "#[inline(never)]\nfn line${i}(a: f64, b: f64) -> f64 {\n    a * b - 0.${i}\n}\n")
+  string(APPEND calls "    println!(line${i}(0.${i}, 1.0 / 3.0));\n")
+endforeach()
+
+file(WRITE "${WORK}/digits.me" "${text}fn main() {\n${calls}}\n")
+melo(. 0 run -o raw digits.me)
+set(plain "${out}")
+
+foreach(how IN ITEMS none thin full)
+  melo(. 0 run ${MAX} -a native -l ${how} digits.me)
+
+  if(NOT out STREQUAL plain)
+    message(FATAL_ERROR "other digits with -l ${how}")
+  endif()
+endforeach()
+
 # Products and sums are only joined if somebody asks for it.
 foreach(how IN ITEMS no yes)
   melo(. 0 build -b asm ${MAX} -x linux/x86_64 -a x86-64-v3 -p main.s -s fuse=${how} fuse.me)

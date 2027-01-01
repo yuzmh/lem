@@ -53,8 +53,9 @@ sections of profiles and targets in [`cask.melo`](cask.md). `-s list` shows them
 - `icf=all` can give two functions one address. With `safe`, those whose address is used keep their
   own.
 - `fuse=yes` lets LLVM join products and sums of floats where the processor has an instruction for
-  both, as with `-a native`. This is faster, but the last digits can differ from one processor to
-  another, and from what `const` computes. Without it, a program gives the same results everywhere.
+  both, as with `-a native`. Some programs are faster then, and others slower. The last digits can
+  differ from one processor to another, and from what `const` computes. Without it, a program gives
+  the same results everywhere.
 - `redzone` is `no` for `none` and `code=kernel`, as an interrupt writes there.
 - The last seven are for ELF, but `stack` is also for WebAssembly.
 - `llvm` and `args` go to LLVM and LLD as they are, with spaces between them. Melo promises nothing

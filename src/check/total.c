@@ -30,11 +30,12 @@ spanof (opnd_t o)
 
     v.isahead = true;
 
-    const struct shown *x = v.all.at + exprof (o);
+    /* This may move the list.  */
+    uint32_t n = exprof (o);
 
     v.isahead = before;
 
-    return (struct growth){ x->low, x->high };
+    return (struct growth){ v.all.at[n].low, v.all.at[n].high };
 }
 
 /* Return whether G is so small that sums of it have room.  */

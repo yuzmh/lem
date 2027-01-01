@@ -27,10 +27,12 @@ operators, drops or loops is hidden in the compiler.
 **`core` takes no memory, and `alloc` has an allocator that only the program replaces.** A path that
 names `alloc` is enough to have it, and a missing allocator is one clear error.
 
-**Products and sums of floats are not joined.** C may compute `a * b + c` with one rounding, which
-gives other results on other processors. In Melo a program gives the same ones everywhere.
-Who wants the speed asks for it with `-s fuse=yes`: with `-a x86-64-v3`, `body` of our benchmarks
-then needs a quarter less time.
+**Products and sums of floats are rounded apart.** C may compute `a * b + c` with one rounding,
+which gives other results on other processors. In Melo a program gives the same ones everywhere. It
+is no loss: on a Zen 3, the one instruction for both makes a sum of products 30 % slower, a
+polynomial 44 % and products of small matrices 25 %, for clang as well. LLVM still gets both as one
+operation, `fmuladd`, as it finds better vectors so: `body` of our benchmarks needs 15 % less time.
+Where the one instruction pays, as in `body` with `-a native`, there is `-s fuse=yes`.
 
 **The library for C is linked, and little of it is used.** `alloc` takes `malloc`, and `core` prints
 with `write`. All else is written in Melo, also the texts of floats and square roots, so results do
@@ -122,9 +124,12 @@ before.
 program faster, and the code for LLVM 1 % smaller.
 
 **Each pass has to pay.** Without `unpack`, the three programs run 3 % slower in `max`, and without
-`move` 5 % in `dev`. In `max` they run 1 % faster without `move`, so it only runs in `dev` now. A
-pass that took shorter ways through known choices changed nothing that could be measured. It had 170
-lines, and is gone.
+`move` 5 % in `dev`. In `max` they run 1 % faster without `move`, so it only runs in `dev` now.
+
+**Generators end in MIR, and not in LLVM.** LLVM knows the state of a generator too late, and then
+keeps one loop inside the other. Since Melo takes them apart itself, `filter` and `count` over a
+slice need a quarter of the time, and a chain of `filter`, `map` and `sum` 40 % less. It costs no
+time to build, as LLVM has less to do.
 
 **No order for the units, and no own settings for `malloc`.** To begin with the largest units, or to
 ask the system for memory less often, made no build faster.

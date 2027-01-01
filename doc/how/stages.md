@@ -123,7 +123,7 @@ program can notice:
 
 | Pass     | What it does                                               |
 | -------- | ---------------------------------------------------------- |
-| `cfg`    | joins blocks                                               |
+| `cfg`    | joins blocks, and leaves out choices whose answer is known |
 | `move`   | builds a struct where it goes, and not elsewhere first     |
 | `ssa`    | sets each value only once                                  |
 | `gvn`    | finds what was computed, or read from memory, already      |
@@ -131,6 +131,11 @@ program can notice:
 | `dce`    | removes what nobody reads                                  |
 | `inline` | copies small functions into their callers                  |
 | `yield`  | makes generators into state machines                       |
+
+A generator starts as a struct with a number that says where to go on. A function that takes one or
+makes one is copied into its caller, `unpack` puts all parts into locals, and `cfg` leaves out the
+questions for that number. So `a.iter().filter(f).count()` is the loop that one would write by hand,
+also for the proofs, which come after this.
 
 `move` only runs in `dev`: in `min` and `max`, LLVM makes programs without it that are as fast.
 

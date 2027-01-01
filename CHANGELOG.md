@@ -101,7 +101,10 @@ the old names.
 - More checks are proven and cost nothing: in binary searches, partitions, filters, steps of several
   elements, tables with `a[y * w + x]`, and slices such as `a[at..at + 8]`. A quicksort is 29 %
   faster in `dev`.
-- `-s fuse=yes` rounds `a * b + c` of floats once where the processor can, which is faster.
+- `-s fuse=yes` rounds `a * b + c` of floats once where the processor can.
+- Programs in `max` with products and sums of floats are up to 15 % faster, with the same results.
+- Chains such as `a.iter().filter(f).count()` are as fast as loops written by hand, up to four times
+  faster than before.
 - The standard casks are read and checked once, and come from a file in the cache then. Programs
   with collections are checked about 20 % faster.
 - Constants and macros run two to four times as fast, and functions in them can call one another as

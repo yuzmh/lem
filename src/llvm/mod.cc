@@ -566,7 +566,6 @@ melo_emit (const unit_t *u, char **out, size_t *size)
     emitter_t e (u, c, m);
     FastMathFlags how;
 
-    /* Only processors with an instruction for it round once then.  */
     how.setAllowContract (says (machine.fuse, "yes"));
     e.b.setFastMathFlags (how);
 

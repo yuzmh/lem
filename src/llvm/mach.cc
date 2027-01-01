@@ -129,6 +129,11 @@ newmachine ()
 
     how.MCOptions.ABIName = target.calls;
 
+    /* A program gives the same numbers everywhere, and on some processors one
+       instruction for a * b + c is slower than two.  */
+    how.AllowFPOpFusion = says (machine.fuse, "yes") ? FPOpFusion::Standard
+                                                     : FPOpFusion::Strict;
+
     if (machine.floats)
         how.FloatABIType
             = *machine.floats == 'h' ? FloatABI::Hard : FloatABI::Soft;

@@ -47,6 +47,7 @@ complete (inst_t i)
 {
     instinfo_t *f = F (i);
 
+    straighten (f->mir);
     ssa (f->mir);
     findvalues (f->mir);
     prove (i);
