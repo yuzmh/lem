@@ -454,5 +454,7 @@ fitall (struct fit *f, const node_t *types_, const node_t *values,
 
             if (i < held)
                 to[i] = hold (to[i], pos_ (values[i]));
+            else if (i + 1 < count)
+                to[i] = holdfar (to[i], pos_ (values[i]));
         }
 }

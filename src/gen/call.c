@@ -553,9 +553,10 @@ call (decl_t d, type_t self, list_t explicit_, uint32_t object, list_t args,
         type_t t = resolve (N (itemof (x->c, 0))->b, &e);
 
         /* Its conditions read the arguments when it is borrowed already.  */
-        if (attrof (D (d)->attrs, name_pre))
-            for (uint32_t i = first; i < count; i++)
-                v[i] = hold (v[i], pos);
+        bool isearly = attrof (D (d)->attrs, name_pre) != 0;
+
+        for (uint32_t i = first; i < count; i++)
+            v[i] = isearly ? hold (v[i], pos) : holdfar (v[i], pos);
 
         v[0] = T (t)->kind == t_ref && placetype (object) != t
                    ? borrow (object, T (t)->ismut, pos)

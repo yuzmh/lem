@@ -15,6 +15,9 @@ the old names.
   through `&mut g`. A trait with `op` can have functions with a body besides its own one.
 - `&` of a macro, a block, an `if` or a `match` can become a reference to a part, as in
   `f(&text!("a"))` for a `&str`.
+- The arguments of a call are read one after another, also those behind a reference, so
+  `x.add(x.n)` and `f(g(r), &mut *r)` need no `let` before them. A `&mut` that is only read, as in
+  `f(r.first(), sum(r))`, leaves room for other readers.
 - A condition `self != 0` leaves a number for `None`, so an `Option` of such a type is smaller.
 - `()` has `==`, a hash and the other traits of tuples.
 - The name `simd` in `#[when(simd)]` tells whether the processor has vectors.

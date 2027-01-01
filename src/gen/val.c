@@ -412,6 +412,21 @@ hold (val_t v, uint32_t pos)
     return taken (placeof (l));
 }
 
+val_t
+holdfar (val_t v, uint32_t pos)
+{
+    const place_t *p = M->places.at + indexof (v.o);
+    bool isfar = false;
+
+    if (kindof (v.o) != v_copy)
+        return v;
+
+    for (uint32_t i = 0; i < p->n; i++)
+        isfar |= M->projs.at[p->first + i].kind == p_deref;
+
+    return isfar ? hold (v, pos) : v;
+}
+
 bool
 isquiet (node_t n)
 {

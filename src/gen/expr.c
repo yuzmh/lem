@@ -135,6 +135,21 @@ argument (node_t n)
     return own < 0 ? NULL : T (itemof (g->env.args, own));
 }
 
+/* Return the value in PLACE for a WANT.  A `&mut` is only read where a `&` is
+   enough, so that others can read next to it.  */
+static val_t
+loadas (uint32_t place, type_t want, uint32_t pos)
+{
+    const typeinfo_t *to = T (baseof (want));
+    const typeinfo_t *from = T (baseof (placetype (place)));
+
+    if (want && to->kind == t_ref && !to->ismut && from->kind == t_ref
+        && from->ismut)
+        return refto (deref (again (place)), false, pos);
+
+    return loadfrom (place, pos);
+}
+
 /* Return the value of the path N.  */
 static val_t
 named (node_t n, type_t want)
@@ -143,7 +158,7 @@ named (node_t n, type_t want)
     uint32_t l = findname (n);
 
     if (l)
-        return loadfrom (namedby (l), x->pos);
+        return loadas (namedby (l), want, x->pos);
 
     const typeinfo_t *t = argument (n);
 
@@ -548,7 +563,7 @@ value (node_t n, type_t want)
     case n_field:
     case n_index:
     case n_deref:
-        return loadfrom (place (n), pos);
+        return loadas (place (n), want, pos);
 
     case n_ref:
     {

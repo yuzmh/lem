@@ -1,0 +1,53 @@
+// An argument is read where it stands, also through a reference, so what comes behind it can
+// change that.
+
+struct Box {
+    n: u32,
+    more: [u32; 2],
+}
+
+impl Box {
+    fn first(&self) -> &u32 {
+        &self.n
+    }
+
+    fn add(&mut self, a: u32, b: u32) -> u32 {
+        self.n += a + b;
+        self.n
+    }
+}
+
+fn change(a: u32, b: [u32; 2], x: &mut Box) -> u32 {
+    x.n = 100;
+    x.more = [9, 9];
+    a + b[0] + b[1]
+}
+
+#[test]
+fn before_what_follows() {
+    let mut x = Box { n: 1, more: [2, 3] };
+    let r = &mut x;
+
+    same!(change(*r.first(), r.more, r), 6);
+    same!(r.n, 100);
+    same!(r.add(r.n, *r.first()), 300);
+}
+
+fn sum(x: &Box) -> u32 {
+    x.n + x.more[0]
+}
+
+fn both(a: &u32, b: u32) -> u32 {
+    *a + b
+}
+
+// A `&mut` that only is read leaves room for other readers.
+#[test]
+fn read_through_mut() {
+    let mut x = Box { n: 1, more: [2, 3] };
+    let r = &mut x;
+
+    same!(both(r.first(), sum(r)), 4);
+    r.n = 5;
+    same!(x.n, 5);
+}

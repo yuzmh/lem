@@ -214,6 +214,10 @@ uint32_t namedby (uint32_t l);
 /* Return V so that nothing that runs later changes it.  */
 val_t hold (val_t v, uint32_t pos);
 
+/* The same only if V is read through a reference.  What comes behind it can so
+   change what the reference leads to.  */
+val_t holdfar (val_t v, uint32_t pos);
+
 /* Return a function that calls I and first checks what I asks for, or I if it
    asks for nothing.  */
 inst_t guarded (inst_t i);
