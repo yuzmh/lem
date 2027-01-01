@@ -192,6 +192,11 @@ impl Lexer {
                     return true;
                 }
 
+                if c == 'b' && self.peek(0) == '\'' {
+                    self.byte(start);
+                    return true;
+                }
+
                 let name = self.name(start);
                 let n = (name -% 1) as usize;
 
@@ -517,8 +522,8 @@ impl Lexer {
         }
     }
 
-    // Reads `'a'`, or the label `'name`, behind its `'`.
-    fn character(&mut self, start: usize) {
+    // Reads `'a'` behind its `'`, and returns it, or `None` if it is none.
+    fn letter(&mut self) -> Option<u32> {
         let c = self.peek(0);
 
         let code = if c == '\\' {
@@ -536,12 +541,35 @@ impl Lexer {
             }
         };
 
-        if let Some(c) = code && self.eat('\'') {
+        if self.eat('\'') { code } else { None }
+    }
+
+    // Reads `b'a'` behind its `b`: a `u8`.
+    fn byte(&mut self, start: usize) {
+        self.at += 1;
+
+        // A character above these has more than one byte, and an escape has one.
+        let most = if self.peek(0) == '\\' { 256 } else { 128 };
+        let code = self.letter().filter(|c| *c < most);
+
+        if let Some(c) = code {
+            self.to.add(Token::Int, start, self.to.numbers.len() as u32 | LARGE);
+            self.to.numbers.push(Number { value: c as u128, kind: self.names.put("u8") });
+        } else {
+            self.to.add(Token::Bad, start, 0);
+        }
+    }
+
+    // Reads `'a'`, or the label `'name`, behind its `'`.
+    fn character(&mut self, start: usize) {
+        if let Some(c) = self.letter() {
             self.to.add(Token::Int, start, c);
             return;
         }
 
         self.at = start + 1;
+
+        let c = self.peek(0);
 
         if c.alpha() || c == '_' {
             let name = self.name(start + 1);

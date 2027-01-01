@@ -171,46 +171,10 @@ fn ignore(folder: &str) -> Result<(), Str> {
     if file::exists(&path) { Ok(()) } else { write(&path, "/out/\n") }
 }
 
-const LIB: &str = "// What other casks can use.
-
-pub fn twice(x: u32) -> u32 {
-    x * 2
-}
-
-#[test]
-fn doubles() {
-    same!(twice(21), 42);
-}
-";
-
-const MAIN: &str = "fn main() {
-    println!(\"Hello from Melo\");
-}
-";
-
-const SUMS: &str = "// Measured with `melo bench`.
-
-use core::mem::keep;
-
-#[bench]
-fn sums() {
-    let mut sum = 0u64;
-
-    for i in 0..keep(1000u64) {
-        sum += i * i;
-    }
-
-    keep(sum);
-}
-";
-
-const WORKS: &str = "// Tests that only see what is public.
-
-#[test]
-fn works() {
-    same!(1 + 1, 2);
-}
-";
+const LIB: &str = embed!("../../new/lib.me");
+const MAIN: &str = embed!("../../new/main.me");
+const SUMS: &str = embed!("../../new/sums.me");
+const WORKS: &str = embed!("../../new/works.me");
 
 // Makes the files of a new cask.
 fn new_cask(folder: &str, name: &str, is_library: bool, is_member: bool) -> Result<(), Str> {

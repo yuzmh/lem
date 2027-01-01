@@ -15,44 +15,7 @@ use types::lay;
 use world::{Output, Run, World, BOOL, NEVER, U8};
 
 // What each file begins with. A name in capitals is a macro.
-const HEAD: &str = r#"
-#define ALIAS __attribute__ ((may_alias))
-typedef __UINT8_TYPE__ ALIAS u8;
-typedef __INT8_TYPE__ ALIAS i8;
-typedef __UINT16_TYPE__ ALIAS u16;
-typedef __INT16_TYPE__ ALIAS i16;
-typedef __UINT32_TYPE__ ALIAS u32;
-typedef __INT32_TYPE__ ALIAS i32;
-typedef __UINT64_TYPE__ ALIAS u64;
-typedef __INT64_TYPE__ ALIAS i64;
-typedef __UINTPTR_TYPE__ ALIAS usize;
-typedef float ALIAS f32;
-typedef double ALIAS f64;
-typedef u8 *ALIAS p;
-typedef struct ALIAS { p a; usize n; } fat;
-
-#pragma GCC diagnostic ignored "-Wtautological-compare"
-
-#define TEXT_(x) #x
-#define TEXT(x) TEXT_ (x)
-#define NAMED(x) __asm__ (TEXT (__USER_LABEL_PREFIX__) x)
-#define BAD(x) __builtin_expect (!!(x), 0)
-#define GOOD(x) __builtin_expect (!!(x), 1)
-
-#if defined __x86_64__ || defined __i386__
-#define PAUSE __builtin_ia32_pause ()
-#define BREAK __asm__ volatile ("int3")
-#define CYCLES __builtin_ia32_rdtsc ()
-#elif defined __aarch64__
-#define PAUSE __asm__ volatile ("yield")
-#define BREAK __asm__ volatile ("brk #0")
-#define CYCLES ({ u64 v; __asm__ volatile ("mrs %0, cntvct_el0" : "=r" (v)); v; })
-#else
-#define PAUSE ((void) 0)
-#define BREAK __builtin_trap ()
-#define CYCLES ((u64) 0)
-#endif
-"#;
+const HEAD: &str = embed!("../c/head.h");
 
 // What only some programs need: a name, and what it stands for.
 const PARTS: [(&str, &str); 11] = [
@@ -60,64 +23,13 @@ const PARTS: [(&str, &str); 11] = [
     ("f16", "typedef _Float16 ALIAS f16;\n"),
     ("f80", "typedef long double ALIAS f80;\n"),
     ("f128", "typedef __float128 ALIAS f128;\n"),
-    ("clz", r#"
-static inline u32 clz (u128 x, u32 n)
-{
-  u64 high = x >> 64, low = x;
-  return n - 128 + (high ? __builtin_clzll (high) : low ? 64 + __builtin_clzll (low) : 128);
-}
-"#),
-    ("ctz", r#"
-static inline u32 ctz (u128 x, u32 n)
-{
-  u64 high = x >> 64, low = x;
-  return low ? __builtin_ctzll (low) : high ? 64 + __builtin_ctzll (high) : n;
-}
-"#),
-    ("bitrev", r#"
-static inline u128 bitrev (u128 x, u32 n)
-{
-  u128 v = 0;
-  for (u32 i = 0; i < n; i++)
-    v |= (x >> i & 1) << (n - 1 - i);
-  return v;
-}
-"#),
-    ("pext", r#"
-static inline u128 pext (u128 x, u128 mask)
-{
-  u128 v = 0;
-  for (u32 k = 0; mask; mask &= mask - 1, k++)
-    v |= (u128) ((x & mask & -mask) != 0) << k;
-  return v;
-}
-"#),
-    ("pdep", r#"
-static inline u128 pdep (u128 x, u128 mask)
-{
-  u128 v = 0;
-  for (; mask; mask &= mask - 1, x >>= 1)
-    v |= x & 1 ? mask & -mask : 0;
-  return v;
-}
-"#),
-    ("clmul", r#"
-static inline u128 clmul (u128 a, u128 b)
-{
-  u128 v = 0;
-  for (; b; b >>= 1, a <<= 1)
-    v ^= b & 1 ? a : 0;
-  return v;
-}
-"#),
-    ("mulhigh", r#"
-static inline u128 mulhigh (u128 a, u128 b)
-{
-  u64 a0 = a, a1 = a >> 64, b0 = b, b1 = b >> 64;
-  u128 x = (u128) a1 * b0 + ((u128) a0 * b0 >> 64), y = (u128) a0 * b1 + (u64) x;
-  return (u128) a1 * b1 + (x >> 64) + (y >> 64);
-}
-"#),
+    ("clz", embed!("../c/clz.c")),
+    ("ctz", embed!("../c/ctz.c")),
+    ("bitrev", embed!("../c/bitrev.c")),
+    ("pext", embed!("../c/pext.c")),
+    ("pdep", embed!("../c/pdep.c")),
+    ("clmul", embed!("../c/clmul.c")),
+    ("mulhigh", embed!("../c/mulhigh.c")),
 ];
 
 const ORDERS: [&str; 5] = [

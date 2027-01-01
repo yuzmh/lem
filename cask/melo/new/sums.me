@@ -1,0 +1,14 @@
+// Measured with `melo bench`.
+
+use core::mem::keep;
+
+#[bench]
+fn sums() {
+    let mut sum = 0u64;
+
+    for i in 0..keep(1000u64) {
+        sum += i * i;
+    }
+
+    keep(sum);
+}

@@ -1,0 +1,10 @@
+// What other casks can use.
+
+pub fn twice(x: u32) -> u32 {
+    x * 2
+}
+
+#[test]
+fn doubles() {
+    same!(twice(21), 42);
+}

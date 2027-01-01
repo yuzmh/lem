@@ -1,11 +1,12 @@
 // Quotations, and calls of macros.
 
-use alloc::{fmt, Vec};
+use alloc::{fmt, Str, Vec};
 use err::Bad;
 use gen::{add, asm, copy, ensure_that, expr, give, hold, load, make, number, op, stop, Val, EMPTY};
 use item::{attr, mods, paths};
 use lex::word;
 use mir::{Ask, Do, End, Opnd, Stmt, Why};
+use std::{file, path};
 use tree::{Form, List, Node, ISMACRO};
 use world::{fail, wrong, World, BOOL, NEVER, STR, TREE, UNIT, USIZE};
 
@@ -228,6 +229,45 @@ fn saying(args: List, i: usize, w: &mut World) -> Result<Opnd, Bad> {
     Ok(expr::value(n, 0, w)?.o)
 }
 
+// What is in the file that `args` names from beside the source, as a text or as bytes.
+fn embed(args: List, is_bytes: bool, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    let n = if w.count(args) == 1 { w.item(args, 0) } else { 0 };
+
+    if w.form(n) != Form::Text || w.trees.op(n) != 0 {
+        return wrong(pos, "this needs the path of a file, such as \"help.txt\"", w);
+    }
+
+    let pos = w.trees.pos(n);
+    let (source, _, _) = w.place(pos);
+    let name = path::join(path::parent(&w.sources[source].path), w.text(w.trees.a(n)));
+
+    // A change of it is one of the program.
+    w.probes.push(name.clone());
+
+    let text = match file::read(&name) {
+        Err(e) => return fail(pos, fmt!("cannot read `", name, "`: ", e), w),
+        // A literal has a character below 256 for each byte.
+        Ok(all) if is_bytes => {
+            let mut text = Str::with(all.len());
+
+            for c in &all {
+                text.push(*c as u32);
+            }
+
+            text
+        },
+        Ok(all) => match Str::check(all) {
+            Some(text) => text,
+            None => return fail(pos, fmt!(
+                "`", name, "` is no text; `embed_bytes!` takes any file"), w),
+        },
+    };
+    let a = w.name(&text);
+    let made = w.trees.add(Form::Text, is_bytes as u32, pos, [a]);
+
+    expr::value(made, 0, w)
+}
+
 // The value of the call `n` of a macro.
 pub fn call(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let (path, args, pos) = (w.trees.a(n), w.trees.b(n), w.trees.pos(n));
@@ -251,6 +291,10 @@ pub fn call(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 
     if name == word::ASM {
         return asm::assembly(args, pos, w);
+    }
+
+    if name == word::EMBED || name == word::EMBED_BYTES {
+        return embed(args, name == word::EMBED_BYTES, pos, w);
     }
 
     let d = mods::macro_of(path, w.g.env.home, w)?;

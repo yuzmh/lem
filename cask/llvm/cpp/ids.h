@@ -247,7 +247,7 @@
     x (name_thread, 92) \
     x (name_weak, 96) \
     x (name_any, 131) \
-    x (name_memory, 146)
+    x (name_memory, 148)
 
 #define roleids(x) \
     x (r_panic, 45) \
