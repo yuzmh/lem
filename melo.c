@@ -10215,6 +10215,8 @@ nativeadd (feats_t feats)
     static const char all[] = natives (onenative);
 #undef onenative
 
+    /* Who names a type in <> has to have its features, and not these.  */
+    feats.on = f_all;
     nativemod = newroot (symof (""), NULL, feats);
 
     decl_t first = decls.n;
@@ -23800,7 +23802,9 @@ ismadeof (type_t t, type_t of)
 {
     t = kept (t);
 
-    if (t == of || (T (t)->of && ismadeof (T (t)->of, of)))
+    /* That of a closure is its name.  */
+    if (t == of
+        || (T (t)->of && T (t)->kind != t_closure && ismadeof (T (t)->of, of)))
         return true;
 
     each (a, T (t)->args)
@@ -41328,14 +41332,14 @@ setgoal (cask_t *p, sym_t key, char *value, uint32_t pos)
 }
 
 /* What sets the keys of a section, and which ones there are.  */
-struct section
+struct chapter
 {
     bool (*set) (cask_t *p, sym_t key, char *value, uint32_t pos);
     const char *keys;
 };
 
 /* Begin the section that LINE names, and return it.  */
-static struct section
+static struct chapter
 opensection (cask_t *p, char *line, uint32_t pos)
 {
     size_t n = strlen (line);
@@ -41346,7 +41350,7 @@ opensection (cask_t *p, char *line, uint32_t pos)
     const char *name = trimmed (line + 1, line + n - 1);
 
     if (!strcmp (name, "dep"))
-        return (struct section){ setdep, NULL };
+        return (struct chapter){ setdep, NULL };
 
     /* Only the name of a target has a slash.  */
     if (strchr (name, '/'))
@@ -41354,7 +41358,7 @@ opensection (cask_t *p, char *line, uint32_t pos)
         push (&p->goals, (struct goal){ .name = name });
         goal = &p->goals.at[p->goals.n - 1];
 
-        return (struct section){ setgoal,
+        return (struct chapter){ setgoal,
                                  "root, run, or a setting such as cpu" };
     }
 
@@ -41368,7 +41372,7 @@ opensection (cask_t *p, char *line, uint32_t pos)
 
     profile = p->profiles + i;
 
-    return (struct section){ setprofile,
+    return (struct chapter){ setprofile,
                              "lto, debug, or a setting such as cpu" };
 }
 
@@ -41409,7 +41413,7 @@ parsecask (const char *folder, const cask_t *w)
 
     cask_t *p = cask_begin (folder, w);
     const char *at = files.at[f].text, *start = at;
-    struct section section
+    struct chapter section
         = { setcask, "name, version, link, profile, target, enable, forbid, "
                      "late or casks" };
 

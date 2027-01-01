@@ -136,3 +136,11 @@ fn shifted() {
 
     assert!(n == 0x100_0000_0000);
 }
+
+// A function of the compiler needs no feature of its own for what its caller has.
+#[test]
+#[enable(f16, f128)]
+fn bits_of_all_floats() {
+    same!(__bits::<u16>(1.5f16), 0x3e00);
+    assert!(__bits::<f128>(0u128) == 0.0);
+}
