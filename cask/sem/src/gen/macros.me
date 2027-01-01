@@ -281,7 +281,8 @@ pub fn call(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
             ensure_that(v, Why::Assert, text, pos, w);
             return Ok(EMPTY);
         },
-        word::PANIC => if let Some(text) = saying(args, 0, w)? {
+        word::PANIC | word::TODO => if let Some(text) = saying(args, 0, w)? {
+            w.g.m.is_todo |= name == word::TODO;
             ensure_that(number(BOOL, 0, w), Why::Panic, text, pos, w);
             stop(End::Stop, w);
             return Ok(GONE);

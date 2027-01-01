@@ -371,6 +371,8 @@ pub struct Mir {
     pub has_links: bool,
     // Fields are moved out of locals.
     pub is_split: bool,
+    // There is a `todo!()` in it, so nobody knows yet what it returns.
+    pub is_todo: bool,
 }
 
 impl Mir {
@@ -387,6 +389,7 @@ impl Mir {
             given: 0,
             has_links: false,
             is_split: false,
+            is_todo: false,
         };
 
         m.local(t, 0, 0);

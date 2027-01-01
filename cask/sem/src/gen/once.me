@@ -347,7 +347,7 @@ impl Once {
         let text = w.trees.ident(name);
 
         match text {
-            word::ASSERT | word::PANIC => return self.all(args, w),
+            word::ASSERT | word::PANIC | word::TODO => return self.all(args, w),
             word::ASM => return Ok(()),
             _ => {},
         }

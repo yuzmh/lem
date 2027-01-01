@@ -159,6 +159,10 @@ the old names.
 - `make` builds it where there is none yet, and `make install` installs it. CMake, Ninja and Python
   are not needed any more.
 - A folder `out` belongs to no workspace around it.
+- A call through `&dyn Trait` of a function with `&self` no longer borrows its arguments for longer
+  than the call. In turn, a type that keeps a reference behind `&self` cannot be a `dyn Trait`.
+- With `todo!()` in a function, its result borrows all parameters that it could, so that callers stay
+  right when the rest is written. `todo!("text")` says what is missing.
 - `melo check` looks at all casks of a workspace at once, and only says the same again if nothing has
   changed. A build also says its warnings again.
 - A cask of a workspace only sees those that it names under `[dep]`.

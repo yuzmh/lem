@@ -63,6 +63,7 @@ Items may also stand inside a block.
 | `embed!("file")`                  | the text of a file beside this source           |
 | `embed_bytes!("file")`            | its bytes, of any file, as `&[u8]`              |
 | `panic!()`, `panic!("why")`       | ends the program                                |
+| `todo!()`, `todo!("what")`        | the same, for what is not written yet           |
 | `asm!("...", ...)`                | [instructions](../tour/asm.md); needs `unsafe`  |
 | `a.len()`                         | the length of an array, slice or text           |
 | `p.at(i)`                         | the pointer `i` elements further                |

@@ -16,7 +16,7 @@ and needs no library for C.
 | `Atomic`, `Sync`, `Range`                   | [atomics](../tour/atomics.md), what `a..b` is as a value                      |
 | `Parse`, `Write`                            | what a text can become, and where one can go                                  |
 | `write! writeln!`                           | [writing](text.md#writing)                                                    |
-| `todo! matches!`                            | code not written yet, and whether a value fits a pattern                      |
+| `matches!`                                  | whether a value fits a pattern                                                |
 | `swap replace`                              | exchange two places, or put a value into one                                  |
 
 Everything else is named by its module, such as `core::mem::take`.

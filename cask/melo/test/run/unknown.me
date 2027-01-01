@@ -1,0 +1,133 @@
+// Calls that borrow nothing for longer than they take, though the body is not known.
+
+use alloc::{Box, Str, Vec};
+use std::sync::Lock;
+
+trait Size {
+    fn size(&self, a: &str) -> usize;
+
+    fn name(&self, a: &str) -> &str;
+}
+
+struct One {}
+
+impl Size for One {
+    fn size(&self, a: &str) -> usize {
+        a.len()
+    }
+
+    fn name(&self, a: &str) -> &str {
+        "one"
+    }
+}
+
+// It changes behind `&self`, but keeps no reference.
+struct Sum {
+    all: Lock<usize>,
+    last: Lock<Str>,
+    inner: Box<dyn Size>,
+    name: &str,
+}
+
+impl Size for Sum {
+    fn size(&self, a: &str) -> usize {
+        let own = Str::from(a);
+        let n = self.inner.size(&own);
+
+        *self.all.lock() += n;
+        *self.last.lock() = own;
+        *self.all.lock()
+    }
+
+    fn name(&self, a: &str) -> &str {
+        self.name
+    }
+}
+
+fn run(p: &dyn Size) -> usize {
+    let a = Str::from("four");
+
+    p.size(&a)
+}
+
+fn all_of(all: &[&dyn Size], own: &Box<dyn Size>) -> usize {
+    let mut n = 0;
+
+    for p in all {
+        let a = Str::from("ab");
+
+        n += p.size(&a);
+    }
+
+    let b = Str::from("abc");
+
+    n + own.size(&b)
+}
+
+#[test]
+fn objects() {
+    let name = Str::from("sum");
+    let sum = Sum {
+        all: Lock::new(0),
+        last: Lock::new(Str::new()),
+        inner: Box::new(One {}),
+        name: &name,
+    };
+    let own: Box<dyn Size> = Box::new(One {});
+
+    assert!(run(&One {}) == 4 && run(&sum) == 4 && run(&sum) == 8);
+    assert!(all_of(&[&One {}, &sum], &own) == 2 + 10 + 3);
+    assert!(*sum.last.lock() == "ab" && sum.name("") == "sum");
+}
+
+#[test]
+fn closures() {
+    let count = Lock::new(0usize);
+    let f: &dyn fn(&str) = &|x: &str| *count.lock() += x.len();
+
+    {
+        let a = Str::from("abc");
+
+        f(&a);
+    }
+
+    assert!(*count.lock() == 3);
+}
+
+// What is not written yet only borrows what its result can.
+fn count(a: &str) -> usize {
+    todo!()
+}
+
+// A panic says that nothing comes back, and so borrows nothing.
+fn stopped(a: &str) -> &str {
+    panic!("never")
+}
+
+fn free(is_on: bool) -> Str {
+    let mut a = Str::from("a");
+
+    if is_on {
+        let n = count(&a);
+
+        a += "b";
+        assert!(n == 1);
+
+        let r = stopped(&a);
+
+        a += "c";
+        assert!(r == "");
+    }
+
+    a
+}
+
+#[test]
+fn unwritten() {
+    assert!(free(false) == "a");
+}
+
+#[test(panic)]
+fn runs() {
+    free(true);
+}

@@ -1,0 +1,69 @@
+// A body that is not written yet may return each parameter that the result can borrow.
+
+use alloc::{Str, Vec};
+
+fn pick(a: &str, b: &str) -> &str {
+    todo!()
+}
+
+fn both() {
+    let mut a = Str::from("a");
+    let b = Str::from("b");
+    let r = pick(&a, &b);
+
+    a += "c"; //! `a` cannot change, because it is borrowed
+    println!("{r}");
+}
+
+fn second() {
+    let a = Str::from("a");
+    let mut b = Str::from("b");
+    let r = pick(&a, &b);
+
+    b += "c"; //! `b` cannot change, because it is borrowed
+    println!("{r}");
+}
+
+// It counts on one way, too, and in a struct.
+struct Words {
+    first: &str,
+}
+
+fn some(a: &str, n: u32, all: &Vec<Str>) -> Option<Words> {
+    if n == 0 {
+        return Some(Words { first: a });
+    }
+
+    todo!("the words of `all`")
+}
+
+fn parts(n: u32) {
+    let a = Str::from("a");
+    let mut all = Vec::<Str>::new();
+    let r = some(&a, n, &all);
+
+    all.push(Str::new()); //! `all` cannot change, because it is borrowed
+    println!("{}", r.is_some());
+}
+
+// Also through another function, and in one for several types.
+fn through(a: &str, b: &str) -> &str {
+    pick(a, b)
+}
+
+fn one_of<T>(a: &T, b: &T) -> &T {
+    todo!()
+}
+
+fn outer() {
+    let mut a = Str::from("a");
+    let mut n = 1u32;
+    let r = through(&a, "b");
+    let s = one_of(&n, &2);
+
+    a += "c"; //! `a` cannot change, because it is borrowed
+    n = 3; //! `n` cannot change, because it is borrowed
+    println!("{r} {s}");
+}
+
+fn main() {}

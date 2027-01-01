@@ -470,6 +470,7 @@ fn bring(i: u32, from: Stage, stage: Stage, w: &mut World) -> Result<(), Bad> {
         }
 
         mir::flow::arrange(i, w);
+        check::loan::expect(i, w)?;
 
         let f = &mut w.c.insts[i];
 
