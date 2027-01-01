@@ -1,0 +1,1101 @@
+// Modules, and the declarations in them.
+//
+// The folders of a program are its modules: `math::vec` is in math/vec.me next to the first file. A
+// module is read when a path goes through it, so what nobody names costs nothing.
+
+use alloc::{fmt, Str, Vec};
+use err::Bad;
+use gen::make;
+use item::{attr, casks, impls, native, paths, role};
+use lex::{word, PAD, Tokens};
+use os::file::Kind;
+use std::{dir, file};
+use tree::{copy, parse::Parser, Form, ISCONST, ISMACRO, ISPUB, List, Node};
+use types::path;
+use world::{
+    bit, fail, got, paired, wrong, Decl, Expansion, Feat, Feats, Making, Source, State, Waiting,
+    World,
+};
+
+const NEW: Decl = Decl {
+    form: Form::Mod,
+    state: State::Unknown,
+    native: 0,
+    is_pub: true,
+    is_extern: false,
+    is_named: false,
+    is_many: false,
+    is_choice: false,
+    is_block: false,
+    is_folder: false,
+    is_copy: false,
+    nimpl: 0,
+    nhead: 0,
+    feats: Feats { on: world::USUAL as u16, locked: 0, is_quiet: false },
+    name: 0,
+    node: 0,
+    home: 0,
+    impl_: 0,
+    impl_home: 0,
+    of: 0,
+    attrs: 0,
+    generics: 0,
+    next: 0,
+    choice: 0,
+    trait_: 0,
+    from: 0,
+    target: 0,
+    blob: 0,
+    hash: 0,
+};
+
+// Makes the first declaration, which stands for none, and the functions of the compiler.
+pub fn start(feats: Feats, w: &mut World) {
+    let mut none = NEW;
+
+    none.form = Form::None;
+    w.decls.push(none);
+    w.expansions.push(Expansion { pos: 0, macro_: 0, outer: 0, is_item: false });
+    w.native_mod = new_root(0, 0, feats, w);
+
+    let first = w.decls.len();
+    let source = add_source(Str::from("the compiler"), Vec::from(
+        native::TEXT.bytes().iter().map(|c| *c)), true, w);
+
+    add_items(w.native_mod, source, w);
+
+    for i in first..w.decls.len() {
+        w.decls[i].native = (i - first + 1) as u8;
+    }
+}
+
+// Adds a declaration in the module `home` for the tree `n`.
+pub fn add_decl(home: u32, n: Node, name: u32, w: &mut World) -> u32 {
+    let d = w.decls.len() as u32;
+    let mut x = NEW;
+
+    if n != 0 {
+        x.form = w.form(n);
+        x.is_pub = w.trees.is(n, ISPUB);
+        x.attrs = w.trees.attrs(n);
+    }
+
+    x.name = name;
+    x.node = n;
+    x.home = home;
+    x.from = w.making;
+    w.decls.push(x);
+    d
+}
+
+// Files.
+
+// Adds a source, and returns its number.
+pub fn add_source(path: Str, text: Vec<u8>, is_extern: bool, w: &mut World) -> usize {
+    let base = match w.sources.last() {
+        Some(x) => x.base + (x.text.len() - PAD) as u32 + 1,
+        None => 1,
+    };
+    let mut source = Source { path, text, tokens: Tokens::default(), base, is_extern };
+
+    source.text.extend(&[0; PAD]);
+    lex::read(&source.text, &mut w.names, &mut source.tokens);
+    w.sources.push(source);
+    w.sources.len() - 1
+}
+
+// Adds what is in a source to the module `d`.
+fn add_items(d: u32, source: usize, w: &mut World) {
+    let is_late = w.d(root(d, w)).is_extern;
+
+    let Ok(file) = ({
+        let x = &w.sources[source];
+        let mut p = Parser::new(&x.text, &x.tokens, x.base, &mut w.trees, &mut w.names,
+            &mut w.errors, &w.given);
+
+        // All of a program is checked, so it is read at once.
+        p.file(is_late)
+    }) else {
+        return;
+    };
+
+    if attr::check(file.attrs, 0, w).ok()
+        && let Ok(f) = attr::scoped(w.d(d).feats, file.attrs, w)
+    {
+        w.decls[d as usize].feats = f;
+        collect(d, file.items, w);
+    }
+}
+
+// Reads the body `n` of a function, if nobody has done so.
+pub fn read_late(n: Node, w: &mut World) -> Result<(), Bad> {
+    if w.form(n) != Form::Late {
+        return Ok(());
+    }
+
+    let (source, _, _) = w.place(w.trees.pos(n));
+    let x = &w.sources[source];
+    let mut p = Parser::new(&x.text, &x.tokens, x.base, &mut w.trees, &mut w.names, &mut w.errors,
+        &w.given);
+
+    p.late(n)
+}
+
+// Reads the file at `path` as the module `d`. Returns false if there is none.
+fn read_module(d: u32, path: &str, w: &mut World) -> bool {
+    w.probes.push(Str::from(path));
+
+    let Ok(text) = file::read(path) else {
+        return false;
+    };
+    let is_extern = w.d(root(d, w)).is_extern;
+    let source = add_source(Str::from(path), text, is_extern, w);
+
+    add_items(d, source, w);
+    true
+}
+
+// Whether there is such a file or folder, or a link to one.
+fn is_there(path: &str, kind: Kind) -> bool {
+    match os::file::info(path, true) {
+        Ok(x) => x.kind == kind,
+        Err(_) => false,
+    }
+}
+
+// The module `name` in the folder of `home`, or 0. It is a file, or a folder whose own items are in
+// a file beside it, or in `mod.me` inside.
+fn find_module(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
+    let folder = w.d(home).target;
+
+    if folder == 0 || w.d(home).form != Form::Mod {
+        return Ok(0);
+    }
+
+    let inner = fmt!(w.text(folder), "/", w.text(name));
+    let beside = fmt!(inner, ".me");
+    let within = fmt!(inner, "/mod.me");
+    let is_file = is_there(&beside, Kind::File);
+    let is_folder = is_there(&inner, Kind::Folder);
+    let has_within = is_folder && is_there(&within, Kind::File);
+
+    if !is_file {
+        w.probes.push(beside.clone());
+    }
+
+    if !is_folder {
+        w.probes.push(inner.clone());
+    } else if !has_within {
+        w.probes.push(within.clone());
+    }
+
+    if has_within && is_file {
+        return fail(0, fmt!(
+            within, " and ", beside, " are both the module `", w.text(name), "`"), w);
+    }
+
+    if !is_file && !is_folder {
+        return Ok(0);
+    }
+
+    let d = add_decl(home, 0, name, w);
+    let own = w.name(&inner);
+    let feats = w.d(home).feats;
+    let x = &mut w.decls[d as usize];
+
+    x.target = own;
+    x.is_folder = is_folder;
+    x.feats = feats;
+    w.items.put(paired(home, name), d);
+
+    if is_file || has_within {
+        read_module(d, if has_within { &within } else { &beside }, w);
+        settle(w);
+    }
+
+    Ok(d)
+}
+
+// A new first module for the cask `name` in a folder.
+fn new_root(name: u32, folder: u32, feats: Feats, w: &mut World) -> u32 {
+    let d = add_decl(0, 0, name, w);
+    let x = &mut w.decls[d as usize];
+
+    x.target = folder;
+    x.feats = feats;
+    x.feats.is_quiet = true;
+    x.is_extern = true;
+
+    if name != 0 {
+        w.roots.put(name, d);
+    }
+
+    d
+}
+
+// Reads the cask `name` in a folder, but for the files in `late`, which only are read when
+// something names them. Nothing in it needs who names it, so what waits there goes on waiting, and
+// all in the cask is settled now.
+pub fn add_root(name: u32, folder: &str, feats: Feats, late: &[u32], w: &mut World)
+    -> Result<u32, Bad>
+{
+    let own = w.name(folder);
+    let d = new_root(name, own, feats, w);
+
+    if name == word::CORE {
+        w.core_mod = d;
+    } else if name == word::STD {
+        w.std_mod = d;
+    }
+
+    let others = replace(&mut w.waiting, Waiting::default());
+    let from = replace(&mut w.making, 0);
+
+    w.waiting.walking = 1;
+
+    let path = fmt!(folder, "/lib.me");
+    let is_there = read_module(d, &path, w);
+
+    if is_there {
+        load_all(d, late, w);
+    }
+
+    w.waiting.walking = 0;
+    settle(w);
+    w.waiting = others;
+    w.making = from;
+
+    if !is_there {
+        return fail(0, fmt!("cannot read ", path), w);
+    }
+
+    Ok(d)
+}
+
+// Reads the program whose first file is at `path`. Its paths begin with `name` if this is not 0.
+// With `is_all`, all files beside it belong to it.
+pub fn load(path: &str, name: u32, feats: Feats, is_all: bool, w: &mut World) -> Result<u32, Bad> {
+    let d = add_decl(0, 0, name, w);
+    let folder = match path.rcut("/") {
+        Some((a, _)) => a,
+        None => ".",
+    };
+    let own = w.name(folder);
+
+    w.decls[d as usize].target = own;
+    w.decls[d as usize].feats = feats;
+
+    // The program can be one of the standard casks, as when somebody works on that.
+    if w.base != 0 {
+        w.roots.put(w.base, d);
+
+        if w.base == word::CORE {
+            w.core_mod = d;
+        } else {
+            w.std_mod = d;
+        }
+
+        w.base = 0;
+    }
+
+    w.waiting.walking += 1;
+
+    let is_there = read_module(d, path, w);
+
+    if is_all && is_there {
+        load_all(d, &[], w);
+    }
+
+    w.waiting.walking -= 1;
+
+    if !is_there {
+        return fail(0, fmt!("cannot read ", path), w);
+    }
+
+    settle(w);
+    Ok(d)
+}
+
+// Reads all files in the folder of the module `d`: each is a part of the cask, whether something
+// names it or not, but for those in `late`.
+fn load_all(d: u32, late: &[u32], w: &mut World) {
+    let folder = w.d(d).target;
+    let mut found = Vec::<Str>::new();
+
+    if folder == 0 {
+        return;
+    }
+
+    let Ok(all) = dir::list(w.text(folder)) else {
+        return;
+    };
+
+    for x in &all {
+        let name = match x.rcut(".") {
+            Some((a, "me")) => a,
+            Some(_) => continue,
+            None => x,
+        };
+
+        // These are the module of the folder itself.
+        let is_own = if w.d(d).home != 0 { name == "mod" } else { name == "main" || name == "lib" };
+
+        if name != "" && !is_own {
+            found.push(Str::from(name));
+        }
+    }
+
+    // A folder has no order, and what is built must not depend on one.
+    found.sort();
+    found.dedup();
+
+    for x in &found {
+        let name = w.name(x);
+
+        if late.has(&name) {
+            continue;
+        }
+
+        let old = got(&w.items, paired(d, name));
+        let m = if old != 0 { old } else { find_module(d, name, w).or(0) };
+
+        if m != 0 && w.d(m).form == Form::Mod && w.d(m).node == 0 {
+            load_all(m, &[], w);
+        }
+    }
+}
+
+// Reads the files of the cask `d` that wait until something names them.
+pub fn load_late(d: u32, w: &mut World) {
+    if w.d(d).home == 0 {
+        load_all(d, &[], w);
+    }
+
+    settle(w);
+}
+
+// Modules.
+
+// The first module of the program or the cask around `d`.
+pub fn root(d: u32, w: &World) -> u32 {
+    let mut d = d;
+
+    while w.d(d).home != 0 {
+        d = w.d(d).home;
+    }
+
+    d
+}
+
+// Whether `d` belongs to the program, and not to a cask that it needs.
+pub fn is_ours(d: u32, w: &World) -> bool {
+    !w.d(root(d, w)).is_extern
+}
+
+// Whether `d` is in `core`.
+pub fn is_core(d: u32, w: &World) -> bool {
+    w.core_mod != 0 && root(d, w) == w.core_mod
+}
+
+// Whether code in `from` sees the private parts of the module `home`.
+pub fn sees(from: u32, home: u32, w: &World) -> bool {
+    let mut from = from;
+
+    while from != 0 && from != home {
+        from = w.d(from).home;
+    }
+
+    from != 0
+}
+
+// Names.
+
+// What `name` is in the module `home` without a `use`, or 0.
+pub fn ambient(name: u32, home: u32, w: &mut World) -> Result<u32, Bad> {
+    if w.text(name).starts("__") {
+        let d = inside(w.native_mod, name, w)?;
+
+        if d != 0 {
+            return Ok(d);
+        }
+    }
+
+    let d = if w.core_mod != 0 { lookup(w.core_mod, name, w)? } else { 0 };
+
+    if d != 0 || w.std_mod == 0 || root(home, w) == w.core_mod {
+        return Ok(d);
+    }
+
+    lookup(w.std_mod, name, w)
+}
+
+// The name of the macro `name`: a trait can have the same one.
+fn macro_name(name: u32, w: &mut World) -> u32 {
+    w.name(&fmt!(w.text(name), "!"))
+}
+
+// What `name` means at the beginning of a path in `home`: a cask, or something in the first module
+// around it.
+pub fn begin(name: u32, home: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    let first = root(home, w);
+    let to = got(&w.roots, name);
+
+    // Another cask can have the name of a module of this one. A file of tests has the name of what
+    // it tests, and only the folder gives them one.
+    if to != 0 && to != w.core_mod && to != w.std_mod
+        && (w.d(first).is_extern || w.d(first).name == 0)
+    {
+        let own = near(first, name, w)?;
+
+        return Ok(if own != 0 && w.d(own).form == Form::Mod { own } else { to });
+    }
+
+    if to != 0 {
+        return Ok(to);
+    }
+
+    // The files in the folder of a module are its own names.
+    if w.d(home).is_folder {
+        let old = got(&w.items, paired(home, name));
+        let own = if old != 0 { old } else { find_module(home, name, w)? };
+
+        if own != 0 && w.d(own).form == Form::Mod {
+            return Ok(own);
+        }
+    }
+
+    // What the cask itself has comes before what is standard.
+    if near(first, name, w)? == 0 {
+        let d = ambient(name, home, w)?;
+
+        if d != 0 {
+            return Ok(d);
+        }
+
+        if casks::add_std(name, w)? {
+            return Ok(got(&w.roots, name));
+        }
+    }
+
+    member(first, name, home, pos, w)
+}
+
+// The item or the file `name` of the module `d`, or 0.
+fn near(d: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
+    let own = lookup(d, name, w)?;
+
+    if own != 0 { Ok(own) } else { find_module(d, name, w) }
+}
+
+// The declaration that the path `n` of a `use` leads to. It begins in the first module of `home`,
+// or with a cask.
+fn walk(n: Node, home: u32, w: &mut World) -> Result<u32, Bad> {
+    let (name, before, pos) = (w.trees.a(n), w.trees.c(n), w.trees.pos(n));
+
+    if before == 0 {
+        return begin(name, home, pos, w);
+    }
+
+    let d = walk(before, home, w)?;
+
+    member(d, name, home, pos, w)
+}
+
+// What `d` stands for if it is a `use`.
+fn follow(d: u32, w: &mut World) -> Result<u32, Bad> {
+    if d == 0 || w.d(d).form != Form::Use {
+        return Ok(d);
+    }
+
+    let (node, home) = (w.d(d).node, w.d(d).home);
+
+    match w.d(d).state {
+        Known => return Ok(w.d(d).target),
+        Working => return wrong(w.trees.pos(node), "this use leads to itself", w),
+        _ => {},
+    }
+
+    // A module that this leads to is only read here, and settled behind it.
+    w.waiting.walking += 1;
+    w.decls[d as usize].state = State::Working;
+
+    let to = walk(w.trees.a(node), home, w);
+
+    // An error is told once, and then it means nothing.
+    w.decls[d as usize].state = State::Known;
+    w.decls[d as usize].target = to.or(0);
+    w.waiting.walking -= 1;
+    settle(w);
+    to
+}
+
+// What the module `home` declares or uses as `name`, or 0.
+pub fn inside(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
+    follow(got(&w.items, paired(home, name)), w)
+}
+
+// The same, and for a block also what is around it.
+pub fn lookup(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
+    let d = inside(home, name, w)?;
+
+    if d != 0 || !w.d(home).is_block { Ok(d) } else { lookup(w.d(home).home, name, w) }
+}
+
+// The macro `name` that the module `home` declares or uses, or 0.
+fn macro_in(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
+    let own = macro_name(name, w);
+    let d = got(&w.items, paired(home, own));
+
+    if d != 0 {
+        return Ok(d);
+    }
+
+    let d = got(&w.items, paired(home, name));
+
+    if d == 0 && w.d(home).is_block {
+        return macro_in(w.d(home).home, name, w);
+    }
+
+    if d == 0 || w.d(d).form != Form::Use || w.d(d).state == State::Working {
+        return Ok(0);
+    }
+
+    // A trait and a macro can have the same name, and a use is for both.
+    let path = w.trees.a(w.d(d).node);
+
+    if w.trees.c(path) == 0 {
+        return Ok(0);
+    }
+
+    let state = w.d(d).state;
+
+    w.decls[d as usize].state = State::Working;
+
+    let to = walk(w.trees.c(path), home, w)?;
+    let to = if w.d(to).form == Form::Mod { macro_in(to, w.trees.a(path), w)? } else { 0 };
+
+    w.decls[d as usize].state = state;
+
+    if to != 0 {
+        check_seen(to, home, w.trees.pos(path), w)?;
+        w.decls[d as usize].is_named = true;
+    }
+
+    Ok(to)
+}
+
+// Fails if `d` is private for the module `from`.
+fn check_seen(d: u32, from: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
+    if w.d(d).is_pub || sees(from, w.d(d).home, w) {
+        return Ok(());
+    }
+
+    fail(pos, fmt!("`", path(d, w), "` is private"), w)
+}
+
+// The macro that the path `n` names in the module `from`, or 0.
+pub fn macro_of(n: Node, from: u32, w: &mut World) -> Result<u32, Bad> {
+    if w.form(n) != Form::Name {
+        return Ok(0);
+    }
+
+    let (name, before, pos) = (w.trees.a(n), w.trees.c(n), w.trees.pos(n));
+    let mark = w.trees.d(n) as usize;
+    let home = if mark != 0 { w.d(w.expansions[mark].macro_).home } else { from };
+    let mut d = 0u32;
+
+    if before != 0 {
+        let e = paths::home_env(from, w);
+        let to = paths::find(before, &e, w)?;
+        let mut in_ = to.decl;
+
+        if in_ == 0 && w.trees.c(before) == 0 {
+            in_ = begin(w.trees.a(before), home, pos, w)?;
+        }
+
+        if in_ != 0 && to.rest == 0 && w.d(in_).form == Form::Mod {
+            d = macro_in(in_, name, w)?;
+        }
+
+        if d != 0 {
+            check_seen(d, home, pos, w)?;
+        }
+    } else {
+        let is_item = mark != 0 && w.expansions[mark].is_item;
+        let first = root(home, w);
+        let std = if first != w.core_mod { w.std_mod } else { 0 };
+
+        for m in [home, first, if is_item { from } else { 0 }, w.core_mod, std].iter() {
+            if d == 0 && *m != 0 {
+                d = macro_in(*m, name, w)?;
+            }
+        }
+    }
+
+    attr::mention(d, pos, w);
+    Ok(d)
+}
+
+// The module for the items in the block `n`, which is in the function `name` of the module `home`.
+// The call `from` of a macro made it, or 0.
+pub fn block_of(n: Node, home: u32, name: u32, feats: Feats, from: u32, w: &mut World) -> u32 {
+    let old = got(&w.blocks, n);
+
+    if old != 0 {
+        return old;
+    }
+
+    // No program can write this name, and each block has its own.
+    let mut count = 1u32;
+    let mut own = w.name(&fmt!(w.text(name), "{1}"));
+
+    while got(&w.items, paired(home, own)) != 0 {
+        count += 1;
+        own = w.name(&fmt!(w.text(name), "{", count, "}"));
+    }
+
+    let before = replace(&mut w.making, from);
+    let d = add_decl(home, 0, own, w);
+
+    w.blocks.put(n, d);
+    w.items.put(paired(home, own), d);
+    w.decls[d as usize].is_block = true;
+    w.decls[d as usize].feats = feats;
+
+    let all = w.trees.a(n);
+
+    for i in 0..w.count(all) {
+        let x = w.item(all, i);
+
+        if w.form(x) as u32 >= Form::Fn as u32 {
+            collect_one(d, x, w);
+        }
+    }
+
+    w.making = before;
+    settle(w);
+    d
+}
+
+// Whether the macros that wait in the module `d` make the item `name`. They are called now, one
+// after another, until one does.
+fn makes_now(d: u32, name: u32, w: &mut World) -> bool {
+    let mut i = w.waiting.call;
+
+    while i < w.waiting.calls.len() {
+        let c = w.waiting.calls[i];
+
+        if c.home == d && c.node != 0 {
+            let before = w.making;
+            let _ = expand(i, w);
+
+            w.making = before;
+
+            if got(&w.items, paired(d, name)) != 0 {
+                return true;
+            }
+        }
+
+        i += 1;
+    }
+
+    false
+}
+
+// The declaration for one more name behind `d`, seen from the module `from`.
+pub fn member(d: u32, name: u32, from: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    if w.d(d).form != Form::Mod {
+        return fail(pos, fmt!("`", path(d, w), "` is not a module"), w);
+    }
+
+    let mut raw = got(&w.items, paired(d, name));
+    let mut to = follow(raw, w)?;
+
+    if to == 0 {
+        to = find_module(d, name, w)?;
+        raw = to;
+    }
+
+    // Only a macro has the name.
+    if to == 0 {
+        to = macro_in(d, name, w)?;
+        raw = to;
+    }
+
+    if to == 0 && makes_now(d, name, w) {
+        return member(d, name, from, pos, w);
+    }
+
+    if to == 0 {
+        let where_ = if w.d(d).name != 0 { fmt!(" in ", path(d, w)) } else { Str::new() };
+
+        return fail(pos, fmt!("there is no `", w.text(name), "`", where_), w);
+    }
+
+    if !w.d(raw).is_pub && !sees(from, d, w) {
+        return fail(pos, fmt!("`", path(to, w), "` is private"), w);
+    }
+
+    Ok(to)
+}
+
+// Declarations.
+
+// Sets which types are copied, now that all names are known. Macros can ask for that, so they come
+// behind this.
+fn set_copies(w: &mut World) {
+    while w.waiting.copy < w.waiting.copies.len() {
+        let c = w.waiting.copies[w.waiting.copy];
+
+        w.waiting.copy += 1;
+
+        let e = paths::home_env(c.home, w);
+        let is_name = w.form(c.attr) == Form::Name;
+        let trait_ = if is_name { paths::find(c.attr, &e, w).map(|x| x.decl).or(0) } else { 0 };
+
+        if trait_ != 0 && trait_ == w.roles[role::COPY] {
+            let d = got(&w.items, paired(c.home, w.trees.a(c.node)));
+
+            w.decls[d as usize].is_copy = true;
+        } else {
+            w.waiting.calls.push(c);
+        }
+    }
+}
+
+// Tells which macro made `d`, after an error in it.
+pub fn tell_macro(d: u32, w: &mut World) {
+    let mut from = w.d(d).from as usize;
+
+    while from != 0 {
+        let x = w.expansions[from];
+        let text = fmt!("in what the macro `", w.text(w.d(x.macro_).name), "` made here");
+
+        w.errors.note(x.pos, text);
+        from = x.outer as usize;
+    }
+}
+
+// Adds what the call number `i` of a macro makes.
+fn expand(i: usize, w: &mut World) -> Result<(), Bad> {
+    let c = w.waiting.calls[i];
+    let (mut depth, mut k) = (0u32, c.from as usize);
+
+    // A `use` can have needed it before its turn.
+    if c.node == 0 {
+        return Ok(());
+    }
+
+    w.waiting.calls[i].node = 0;
+
+    while k != 0 {
+        depth += 1;
+        k = w.expansions[k].outer as usize;
+    }
+
+    if depth > 64 {
+        return wrong(w.trees.pos(c.node), "macros make one another too deeply", w);
+    }
+
+    let pos = w.trees.pos(if c.attr != 0 { c.attr } else { c.node });
+    let is_attr = c.attr != 0 && !c.is_derive;
+
+    if is_attr && w.count(w.trees.b(c.attr)) > 0 {
+        return wrong(pos, "an attribute that is a macro has no arguments", w);
+    }
+
+    let path = if is_attr {
+        w.trees.add(Form::Name, 0, pos, [w.trees.a(c.attr)])
+    } else if c.is_derive {
+        c.attr
+    } else {
+        w.trees.a(c.node)
+    };
+    let args = if c.attr != 0 { w.list(&[c.node]) } else { w.trees.b(c.node) };
+    let d = macro_of(path, c.home, w)?;
+
+    if d == 0 {
+        let name = if w.form(path) == Form::Name { w.text(w.trees.a(path)) } else { "" };
+
+        return fail(pos, if c.is_derive {
+            fmt!("there is no macro `", name, "` to derive this")
+        } else if is_attr {
+            fmt!("there is no attribute `", name, "`")
+        } else {
+            fmt!("there is no macro `", name, "`")
+        }, w);
+    }
+
+    let args = make::macro_args(d, args, pos, if c.attr != 0 { 3 } else { 0 }, 4, w)?;
+    let own = w.expansions.len() as u32;
+    let mark = if w.form(path) == Form::Name { w.trees.d(path) } else { 0 };
+    let made = make::expand(d, args, pos, mark, true, w)?;
+    let before = replace(&mut w.making, own);
+
+    w.expansions[own as usize].outer = c.from;
+    collect(c.home, copy::parts(made, w), w);
+    w.making = before;
+    Ok(())
+}
+
+// Does what waits: impls first, as macros can need them, and then one macro after another, each
+// with what it made. The order is that of the source.
+pub fn settle(w: &mut World) {
+    if w.waiting.is_busy || w.waiting.walking > 0 {
+        return;
+    }
+
+    w.waiting.is_busy = true;
+
+    loop {
+        if w.waiting.head < w.waiting.heads.len() {
+            let c = w.waiting.heads[w.waiting.head];
+
+            w.waiting.head += 1;
+            w.making = c.from;
+
+            let _ = impls::add(c.home, c.node, w);
+
+            w.making = 0;
+            continue;
+        }
+
+        set_copies(w);
+
+        if w.waiting.call == w.waiting.calls.len() {
+            break;
+        }
+
+        let _ = expand(w.waiting.call, w);
+
+        w.making = 0;
+        w.waiting.call += 1;
+    }
+
+    w.waiting = Waiting::default();
+}
+
+// Calls the macro `d`, and adds its items to the module that it is in.
+pub fn make_items(d: u32, args: List, w: &mut World) {
+    let pos = paths::pos(d, w);
+    let path = w.trees.add(Form::Name, 0, pos, [w.d(d).name]);
+    let node = w.trees.add(Form::Macro, 0, pos, [path, args]);
+
+    later(w.d(d).home, node, 0, false, w);
+    settle(w);
+}
+
+// Calls a macro for the item `node` of `home`, or only the macro that it is.
+fn later(home: u32, node: Node, attr: Node, is_derive: bool, w: &mut World) {
+    let c = Making { home, node, attr, from: w.making, is_derive };
+
+    if is_derive {
+        w.waiting.copies.push(c);
+    } else {
+        w.waiting.calls.push(c);
+    }
+}
+
+// Checks the attributes of the fields in a list.
+fn check_members(all: List, w: &mut World) -> Result<(), Bad> {
+    for i in 0..w.count(all) {
+        attr::check(w.trees.c(w.item(all, i)), w.item(all, i), w)?;
+    }
+
+    Ok(())
+}
+
+// Adds the functions and statics of another language.
+fn add_extern(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
+    let feats = attr::scoped(w.d(home).feats, w.trees.attrs(n), w)?;
+    let all = w.trees.a(n);
+
+    for i in 0..w.count(all) {
+        let f = w.item(all, i);
+        let (pos, name) = (w.trees.pos(f), w.trees.a(f));
+        let d = add_decl(home, f, name, w);
+
+        w.decls[d as usize].is_extern = true;
+
+        if w.form(f) == Form::Static {
+            if w.trees.op(f) != 0 {
+                return wrong(pos,
+                    "a static of another language needs no `mut`, as it can always change", w);
+            }
+
+            if w.trees.c(f) != 0 {
+                return wrong(pos, "a static of another language has its value there", w);
+            }
+        } else if w.trees.b(f) != 0 || w.item(w.trees.d(f), 1) != 0 {
+            return wrong(pos, "a function of another language has neither <> nor a body", w);
+        }
+
+        attr::check(w.trees.attrs(f), f, w)?;
+        w.decls[d as usize].feats = attr::scoped(feats, w.trees.attrs(f), w)?;
+        w.items.put(paired(home, name), d);
+    }
+
+    Ok(())
+}
+
+// Adds the name of the item `n` to a module, or keeps it for later.
+fn add_item(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
+    let (form, pos) = (w.form(n), w.trees.pos(n));
+
+    // `quote { name!(...); }` is a block with a statement.
+    if form == Form::Block && w.trees.b(n) == 0 {
+        collect(home, w.trees.a(n), w);
+        return Ok(());
+    }
+
+    if form == Form::Macro {
+        later(home, n, 0, false, w);
+        return Ok(());
+    }
+
+    if (form as u32) < Form::Fn as u32 {
+        return wrong(pos, "an item is expected here", w);
+    }
+
+    let attrs = w.trees.attrs(n);
+
+    // The first attribute that is a macro gets the item without it.
+    for i in 0..w.count(attrs) {
+        let own = w.item(attrs, i);
+
+        if !attr::is_attr(w.trees.a(own)) {
+            let rest = Vec::from(w.trees.of(attrs).iter().map(|x| *x).filter(|x| *x != own));
+            let list = w.list(&rest);
+
+            w.trees.set(n, 4, list);
+            later(home, n, own, false, w);
+            return Ok(());
+        }
+    }
+
+    attr::check(attrs, n, w)?;
+
+    let parts = w.trees.c(n);
+
+    match form {
+        Struct => check_members(parts, w)?,
+        Enum => {
+            for i in 0..w.count(parts) {
+                let v = w.item(parts, i);
+
+                attr::check(w.trees.d(v), v, w)?;
+                check_members(w.trees.b(v), w)?;
+            }
+        },
+        Impl => {
+            let from = w.making;
+
+            w.waiting.heads.push(Making { home, node: n, attr: 0, from, is_derive: false });
+            return Ok(());
+        },
+        Extern => return add_extern(home, n, w),
+        Mod if w.trees.a(n) == 0 => {
+            collect(home, w.trees.b(n), w);
+            return Ok(());
+        },
+        _ => {},
+    }
+
+    add_named(home, n, w)
+}
+
+// Adds the item `n`, which has a name.
+fn add_named(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
+    let (form, pos, attrs) = (w.form(n), w.trees.pos(n), w.trees.attrs(n));
+    let own = if form == Form::Use { w.trees.b(n) } else { w.trees.a(n) };
+    let name = if w.trees.is(n, ISMACRO) { macro_name(own, w) } else { own };
+    let key = paired(home, name);
+
+    if got(&w.items, key) != 0 {
+        return fail(pos, fmt!("there already is a `", w.text(name), "` here"), w);
+    }
+
+    if types::native(name, w) != 0 {
+        return fail(pos, fmt!("`", w.text(name), "` is a native type"), w);
+    }
+
+    if home != w.native_mod && w.text(name).starts("__")
+        && got(&w.items, paired(w.native_mod, name)) != 0
+    {
+        return fail(pos, fmt!("`", w.text(name), "` is a function of the compiler"), w);
+    }
+
+    if form == Form::Fn && w.trees.op(n) != 0 {
+        return wrong(pos, "only a function in `extern \"C\"` has `...`", w);
+    }
+
+    let d = add_decl(home, n, own, w);
+
+    w.items.put(key, d);
+
+    let feats = attr::scoped(w.d(home).feats, attrs, w)?;
+    let generics = match form {
+        Fn | Struct | Enum | Type | Trait => w.trees.b(n),
+        _ => 0,
+    };
+
+    w.decls[d as usize].feats = feats;
+    w.decls[d as usize].generics = generics;
+
+    if generics != 0 {
+        attr::needs(feats, bit(Feat::Generic), pos, w)?;
+    }
+
+    if form == Form::Mod {
+        let folder = w.d(home).target;
+
+        if folder != 0 {
+            let inner = w.name(&fmt!(w.text(folder), "/", w.text(name)));
+
+            w.decls[d as usize].target = inner;
+        }
+
+        collect(d, w.trees.b(n), w);
+    }
+
+    role::add(d, w)?;
+
+    if form == Form::Struct || form == Form::Enum { add_members(home, d, n, w) } else { Ok(()) }
+}
+
+// Adds the members of a struct or an enum, and what derives something for it.
+fn add_members(home: u32, d: u32, n: Node, w: &mut World) -> Result<(), Bad> {
+    let (attrs, parts) = (w.trees.attrs(n), w.trees.c(n));
+    let a = attr::find(attrs, word::DERIVE, w);
+
+    if a != 0 {
+        for i in 0..w.count(w.trees.b(a)) {
+            later(home, n, w.item(w.trees.b(a), i), true, w);
+        }
+    }
+
+    for i in 0..w.count(parts) {
+        let m = w.item(parts, i);
+        let name = w.trees.a(m);
+
+        if got(&w.members, paired(d, name)) != 0 {
+            return fail(w.trees.pos(m), fmt!("there already is a `", w.text(name), "`"), w);
+        }
+
+        w.members.put(paired(d, name), i as u32 + 1);
+    }
+
+    Ok(())
+}
+
+// Adds the item `n` to a module. An error in it leaves the others.
+fn collect_one(home: u32, n: Node, w: &mut World) {
+    let _ = add_item(home, n, w);
+}
+
+// Adds the names of items to a module. What else they mean waits for `settle`.
+fn collect(home: u32, items: List, w: &mut World) {
+    for i in 0..w.count(items) {
+        collect_one(home, w.item(items, i), w);
+    }
+}

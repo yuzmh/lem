@@ -58,7 +58,6 @@ endif()
 
 find_path(MELO_Z3_INCLUDE z3.h REQUIRED)
 find_path(MELO_GIT_INCLUDE git2.h REQUIRED)
-find_program(MELO_RE2C re2c REQUIRED)
 
 # Only its header is needed to build.  Without the library, a program that needs
 # a proof of Z3 is refused.
@@ -80,41 +79,25 @@ if(MELO_SANITIZE)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
-add_custom_command(
-  OUTPUT lex.c
-  COMMAND ${MELO_RE2C} -W -b "${PROJECT_SOURCE_DIR}/src/front/lex.re"
-          -o "${CMAKE_CURRENT_BINARY_DIR}/lex.c"
-  DEPENDS src/front/lex.re VERBATIM)
-
 # The cache knows a compiler by this number of its sources.
-file(GLOB MELO_ALL CONFIGURE_DEPENDS src/*.h src/*.c src/*/*.h src/*/*.c
-     src/*/*.cc src/*/*.re)
+file(GLOB MELO_ALL CONFIGURE_DEPENDS melo.c llvm/*.h llvm/*.cc)
 add_custom_command(
   OUTPUT stamp.h
   COMMAND ${CMAKE_COMMAND} "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/stamp.h"
           "-DMADE=${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION}"
-          -P "${PROJECT_SOURCE_DIR}/src/stamp.cmake" -- ${MELO_ALL}
-  DEPENDS ${MELO_ALL} src/stamp.cmake VERBATIM)
+          -P "${PROJECT_SOURCE_DIR}/llvm/stamp.cmake" -- ${MELO_ALL}
+  DEPENDS ${MELO_ALL} llvm/stamp.cmake VERBATIM)
 
-# The compiler.  LLVM and Z3 are only loaded when they are needed.
-file(GLOB MELO_SOURCES CONFIGURE_DEPENDS src/*.c src/*/*.c)
-list(FILTER MELO_SOURCES EXCLUDE REGEX "/src/host/")
+# The compiler in C, which builds the one in `src`.  LLVM and Z3 are only loaded
+# when they are needed.
+add_executable(melo melo.c "${CMAKE_CURRENT_BINARY_DIR}/stamp.h")
 
-# What depends on the system that `melo` runs on.
 if(WIN32)
   enable_language(RC)
-  list(APPEND MELO_SOURCES src/host/windows.c src/host/melo.rc)
-elseif(APPLE)
-  list(APPEND MELO_SOURCES src/host/unix.c src/host/macos.c)
-elseif(CMAKE_SYSTEM_NAME MATCHES "BSD")
-  list(APPEND MELO_SOURCES src/host/unix.c src/host/bsd.c)
-else()
-  list(APPEND MELO_SOURCES src/host/unix.c src/host/linux.c)
+  target_sources(melo PRIVATE llvm/melo.rc)
 endif()
 
-add_executable(melo ${MELO_SOURCES} "${CMAKE_CURRENT_BINARY_DIR}/lex.c"
-               "${CMAKE_CURRENT_BINARY_DIR}/stamp.h")
-target_include_directories(melo PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}
+target_include_directories(melo PRIVATE llvm ${CMAKE_CURRENT_BINARY_DIR}
                            ${MELO_Z3_INCLUDE} ${MELO_GIT_INCLUDE})
 target_compile_definitions(melo PRIVATE _GNU_SOURCE
                            MELO_VERSION="${PROJECT_VERSION}"
@@ -170,9 +153,9 @@ endif()
 # What makes machine code.  It uses functions of the compiler, which the linker
 # finds in the import library on Windows, and in `melo` itself when it is loaded.
 if(MELO_EMIT)
-  file(GLOB MELO_EMITTED CONFIGURE_DEPENDS src/llvm/*.cc)
+  file(GLOB MELO_EMITTED CONFIGURE_DEPENDS llvm/*.cc)
   add_library(melogen MODULE ${MELO_EMITTED})
-  target_include_directories(melogen PRIVATE src)
+  target_include_directories(melogen PRIVATE llvm)
   target_include_directories(melogen SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS}
                              ${MELO_LLD_INCLUDE})
   target_compile_options(melogen PRIVATE -fno-rtti -fno-exceptions
@@ -227,7 +210,7 @@ find_program(MELO_CLANG_FORMAT NAMES clang-format
 
 if(MELO_CLANG_FORMAT)
   file(GLOB MELO_STYLED CONFIGURE_DEPENDS
-       src/*.h src/*.c src/*/*.h src/*/*.c src/*/*.cc bench/*.c)
+       melo.c llvm/*.h llvm/*.cc bench/*.c)
   add_custom_target(format COMMAND "${MELO_CLANG_FORMAT}" -i ${MELO_STYLED}
                     VERBATIM)
   add_custom_target(check-format

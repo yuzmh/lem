@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PACKAGES: cmake ninja re2c gcc clang llvm lld z3 libgit2 python git
+  PACKAGES: cmake ninja gcc clang llvm lld z3 libgit2 python git
 
 jobs:
   test:
@@ -86,7 +86,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - run: brew install llvm lld z3 re2c ninja libgit2
+      - run: brew install llvm lld z3 ninja libgit2
       - name: Check that Homebrew has LLVM 23
         run: |
           have=$("$(brew --prefix llvm)/bin/llvm-config" --version)
@@ -116,7 +116,7 @@ jobs:
           update: true
           pacboy: >-
             toolchain:p cmake:p ninja:p llvm:p lld:p z3:p libgit2:p python:p
-          install: git re2c
+          install: git
       - name: Check that MSYS2 has LLVM 23
         run: |
           have=$(llvm-config --version)
@@ -138,7 +138,7 @@ jobs:
       # pkg says so if it has no llvm23.
       - uses: vmactions/freebsd-vm@v1
         with:
-          prepare: pkg install -y cmake ninja re2c llvm23 z3 libgit2 python3 git
+          prepare: pkg install -y cmake ninja llvm23 z3 libgit2 python3 git
           run: |
             cmake --preset release -DLLVM_DIR=/usr/local/llvm23/lib/cmake/llvm
             cmake --build build

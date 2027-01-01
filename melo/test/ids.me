@@ -1,7 +1,0 @@
-use melo::ids;
-use std::file;
-
-#[test]
-fn the_header_is_new() {
-    assert!(file::text("ids.h").get() == ids::header(), "`melo run` in `melo/` makes it");
-}

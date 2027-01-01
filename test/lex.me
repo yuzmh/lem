@@ -1,0 +1,113 @@
+use alloc::{fmt, vec, Str, Vec};
+use melo::lex::{self, names::Names, token::{Token, WORDS}, Tokens};
+
+// The tokens of a text, shown as in `Name(a) Set Int(1)`.
+fn shown(text: &str) -> Str {
+    let mut names = Names::new();
+    let mut all = Tokens::default();
+    let mut to = Str::new();
+    let mut source = Vec::from(text.bytes().iter().map(|c| *c));
+
+    source.extend(&[0; lex::PAD]);
+    lex::read(&source, &mut names, &mut all);
+
+    for i in 0..all.kinds.len() {
+        let value = all.rest[i].1;
+        let more = match all.kinds[i] {
+            Token::Name | Token::Text | Token::Bytes | Token::Label => {
+                fmt!("(", names.text(value), ")")
+            },
+            Token::Int if value < lex::LARGE => fmt!("(", value, ")"),
+            Token::Int => {
+                let n = &all.numbers[(value ^ lex::LARGE) as usize];
+
+                fmt!("(", n.value, " ", names.text(n.kind), ")")
+            },
+            Token::Float => {
+                let n = &all.floats[value as usize];
+
+                fmt!("(", names.text(n.digits), " ", names.text(n.kind), ")")
+            },
+            _ => Str::new(),
+        };
+
+        if i > 0 {
+            to += " ";
+        }
+
+        to += &fmt!(all.kinds[i], more);
+    }
+
+    to
+}
+
+#[test]
+fn words_and_names() {
+    same!(shown(""), "End");
+    same!(shown("fn fnx _ as1 as"), "Fn Name(fnx) Name(_) Name(as1) As End");
+    same!(shown("r rx 'a 'loop: 'a'"), "Name(r) Name(rx) Label(a) Label(loop) Colon Int(97) End");
+
+    for i in 0..WORDS.len() {
+        let (word, kind) = WORDS[i];
+
+        same!(shown(word), fmt!(kind, " End"));
+        same!(kind as usize, Token::As as usize + i);
+    }
+}
+
+#[test]
+fn numbers() {
+    same!(shown("0 12_3 0xfF 0b101 0o17"), "Int(0) Int(123) Int(255) Int(5) Int(15) End");
+    same!(shown("7u8 0x1fu32 2147483648"), "Int(7 u8) Int(31 u32) Int(2147483648 ) End");
+    same!(shown("1.5 1_0e-3 2f32 1.0f64"),
+        "Float(1.5 ) Float(10e-3 ) Float(2 f32) Float(1.0 f64) End");
+    same!(shown("a.0.1 0..2 1.x"),
+        "Name(a) Dot Int(0) Dot Int(1) Int(0) To Int(2) Int(1) Dot Name(x) End");
+    same!(shown("0..0.5"), "Int(0) To Float(0.5 ) End");
+    same!(shown("0b12 0x 12ab 1__"), "Bad Bad Bad Int(1) End");
+    same!(shown("340282366920938463463374607431768211456"), "Bad End");
+}
+
+#[test]
+fn texts() {
+    same!(shown("\"a b\" \"\""), "Text(a b) Text() End");
+    same!(shown(r#""\n\x41\u{e9}\"" "a\
+        b""#), "Text(\nAé\") Text(ab) End");
+    same!(shown("r\"a\\\" r#\"x\"y\"#"), "Text(a\\) Text(x\"y) End");
+    same!(shown("\"\\q\" \"a"), "Bad Bad End");
+    same!(shown(r"'\n' '\'' 'é'"), "Int(10) Int(39) Int(233) End");
+}
+
+#[test]
+fn signs() {
+    same!(shown("a+%=b -> => <=> <= << <<= ..= ... .. ::"),
+        "Name(a) SetAddWrap Name(b) Arrow Then Compare Most Shl SetShl Upto More To Path End");
+    same!(shown("&&& ||= !== *% >>="), "Both And Either Set Differ Set MulWrap SetShr End");
+}
+
+#[test]
+fn comments() {
+    same!(shown("a // b\nc /* d /* e */ f */ g // h"), "Name(a) Name(c) Name(g) End");
+    same!(shown("/* a /* b */").sub(0, 3), "Bad");
+}
+
+#[test]
+fn braces_know_their_ends() {
+    let mut names = Names::new();
+    let mut all = Tokens::default();
+    let mut source = Vec::from("{ a { } } {".bytes().iter().map(|c| *c));
+
+    source.extend(&[0; lex::PAD]);
+    lex::read(&source, &mut names, &mut all);
+    same!((all.rest[0].1, all.rest[2].1, all.rest[5].1), (4, 3, 0));
+}
+
+#[test]
+fn bytes() {
+    same!(shown(r#"b"a\n" b b"" "#), "Bytes(a\n) Name(b) Bytes() End");
+    same!(shown(r#"b"\xff\x41""#), "Bytes(\u{ff}A) End");
+    // A text is made of characters, and bytes have none.
+    same!(shown(r#""\xff""#), "Bad End");
+    same!(shown(r#"b"\u{ff}""#), "Bad End");
+    same!(shown("b\"\u{e9}\""), "Bad End");
+}

@@ -1,0 +1,1108 @@
+// Reads values and blocks.
+
+use alloc::{fmt, Str, Vec};
+use err::Bad;
+use ids::Op;
+use lex::{token::Token, word};
+use tree::{parse::Parser, pat, Form, List, Node};
+
+// Reads values with commas between them, up to the token `end`.
+pub fn values(p: &mut Parser, end: Token, want: &str) -> Result<List, Bad> {
+    let (start, no_new, is_asm) = (p.stack.len(), p.no_new, p.is_asm);
+
+    p.no_new = false;
+
+    while p.now != end {
+        let pos = p.pos;
+
+        // An argument or an element can depend on a `when`.
+        if p.now == Token::Hash {
+            let attrs = p.attrs(false)?;
+            let is_off = p.is_off;
+            let mut n = value(p)?;
+
+            if p.trees.count(attrs) > 0 {
+                n = p.add(Form::With, 0, pos, [attrs, n]);
+            }
+
+            if !is_off {
+                p.stack.push(n);
+            }
+        } else {
+            p.is_asm = false;
+
+            // `in` is a word, and only a name here.
+            let mut n = if is_asm && p.now == Token::In {
+                p.next();
+
+                let name = p.add(Form::Name, 0, pos, [word::IN]);
+                let n = behind_name(p, name, pos)?;
+
+                behind(p, n, 0)?
+            } else {
+                value(p)?
+            };
+
+            if is_asm && p.now != Token::Comma && p.now != end {
+                let x = value(p)?;
+
+                n = p.add(Form::Reg, 0, pos, [n, x]);
+            }
+
+            p.is_asm = is_asm;
+            p.stack.push(n);
+        }
+
+        if !p.accept(Token::Comma) {
+            break;
+        }
+    }
+
+    p.expect(end, want)?;
+    p.no_new = no_new;
+    Ok(p.since(start))
+}
+
+// Reads a condition: values and `let pattern = value`, with `&&` between. With `no_new`, a block
+// follows it.
+fn condition(p: &mut Parser, no_new: bool) -> Result<Node, Bad> {
+    let old = replace(&mut p.no_new, no_new);
+    let mut has_let = false;
+    let mut n = 0;
+    let mut at = p.pos;
+
+    loop {
+        let pos = p.pos;
+        let mut x = 0;
+
+        if p.accept(Token::Let) {
+            has_let = true;
+            x = pat::whole(p)?;
+            p.expect(Token::Set, "`=`")?;
+
+            let from = binary(p, 4)?;
+
+            x = p.add(Form::Is, 0, pos, [x, from]);
+        } else {
+            x = binary(p, 4)?;
+        }
+
+        n = if n != 0 { p.add(Form::Bin, Op::Both as u32, at, [n, x]) } else { x };
+        at = p.pos;
+
+        if !p.accept(Token::Both) {
+            break;
+        }
+    }
+
+    if has_let && p.now == Token::Either {
+        return Err(p.fail(p.pos, Str::from("a condition with `let` can only have `&&`")));
+    }
+
+    n = behind(p, n, 0)?;
+    p.no_new = old;
+    Ok(n)
+}
+
+// Reads an `if` and all that belongs to it.
+fn choice(p: &mut Parser) -> Result<Node, Bad> {
+    let pos = p.pos;
+
+    p.deeper()?;
+    p.expect(Token::If, "`if`")?;
+
+    let cond = condition(p, true)?;
+    let yes = block(p)?;
+    let mut no = 0;
+
+    if p.accept(Token::Else) {
+        no = if p.now == Token::If { choice(p)? } else { block(p)? };
+    }
+
+    p.higher();
+    Ok(p.add(Form::If, 0, pos, [cond, yes, no]))
+}
+
+// Reads an arm of a match. It is 0 if its `when` does not hold.
+fn arm(p: &mut Parser) -> Result<Node, Bad> {
+    p.only_when()?;
+
+    let is_off = p.is_off;
+    let pos = p.pos;
+    let x = pat::whole(p)?;
+    let cond = if p.accept(Token::If) { condition(p, false)? } else { 0 };
+
+    p.expect(Token::Then, "`=>`")?;
+
+    let result = if p.now == Token::Begin { block(p)? } else { value(p)? };
+    let n = p.add(Form::Arm, 0, pos, [x, cond, result]);
+
+    Ok(if is_off { 0 } else { n })
+}
+
+// Whether a `$x` here stands for arms, and not for a pattern of one.
+fn is_arms(p: &mut Parser) -> bool {
+    let at = p.at;
+
+    p.next();
+    skip(p);
+
+    // What follows a pattern, and never a list of arms.
+    let is = match p.now {
+        Begin | Open | Then | Or | If | Path | To | Upto => false,
+        _ => true,
+    };
+
+    p.go(at);
+    is
+}
+
+// Reads the arms of a match on `n`.
+fn arms(p: &mut Parser, pos: u32, n: Node) -> Result<Node, Bad> {
+    let start = p.stack.len();
+    let no_new = replace(&mut p.no_new, false);
+
+    p.expect(Token::Begin, "`{`")?;
+
+    while p.now != Token::Finish {
+        let many = p.now == Token::Dollar && is_arms(p);
+        let x = if many { p.splice()? } else { arm(p)? };
+
+        if x != 0 {
+            p.stack.push(x);
+        }
+
+        // An arm that ends with braces needs no comma.
+        if !p.accept(Token::Comma) && !many && p.tokens.kinds[p.at - 1] != Token::Finish {
+            break;
+        }
+    }
+
+    p.expect(Token::Finish, "`}`")?;
+    p.no_new = no_new;
+
+    let all = p.since(start);
+
+    Ok(p.add(Form::Match, 0, pos, [n, all]))
+}
+
+// Passes a group in braces, or one token.
+fn skip(p: &mut Parser) {
+    let mut depth = 0u32;
+
+    loop {
+        match p.now {
+            Open | Left | Begin => depth += 1,
+            Close | Right | Finish => {
+                if depth > 0 {
+                    depth -= 1;
+                }
+            },
+            _ => {},
+        }
+
+        p.next();
+
+        if depth == 0 || p.now == Token::End {
+            return;
+        }
+    }
+}
+
+// Whether an argument of a macro is a type that is no expression.
+fn is_kind(p: &mut Parser) -> bool {
+    let at = p.at;
+    let (now, pos) = (p.now, p.pos);
+    let is = looks_kind(p);
+
+    p.at = at;
+    p.now = now;
+    p.pos = pos;
+    is
+}
+
+// The same, and passes some of it.
+fn looks_kind(p: &mut Parser) -> bool {
+    while p.now == Token::And || p.now == Token::Both || p.now == Token::Mut {
+        p.next();
+    }
+
+    match p.now {
+        Mul => p.then() == Token::Const || p.then() == Token::Mut,
+        Fn => true,
+        Left | Open => {
+            // What is inside tells it.
+            let end = if p.now == Token::Left { Token::Right } else { Token::Close };
+
+            p.next();
+
+            while p.now != end && p.now != Token::End {
+                if is_kind(p) {
+                    return true;
+                }
+
+                while p.now != end && p.now != Token::End && p.now != Token::Comma {
+                    skip(p);
+                }
+
+                p.accept(Token::Comma);
+            }
+
+            false
+        },
+        Name => pat::is_object(p) || {
+            // `Name<...>` is one if nothing but a comma or an end follows.
+            p.next();
+
+            while p.now == Token::Path && p.then() == Token::Name {
+                p.next();
+                p.next();
+            }
+
+            angles(p) && match p.now {
+                Comma | Close | Right | Semi => true,
+                _ => false,
+            }
+        },
+        _ => false,
+    }
+}
+
+// Passes `<...>`, and returns whether it is here and has an end.
+fn angles(p: &mut Parser) -> bool {
+    let mut depth = 0i32;
+
+    if p.now != Token::Less {
+        return false;
+    }
+
+    loop {
+        match p.now {
+            Less => depth += 1,
+            Greater => depth -= 1,
+            Shr => depth -= 2,
+            Semi | Finish | End => return false,
+            _ => {},
+        }
+
+        skip(p);
+
+        if depth <= 0 {
+            return true;
+        }
+    }
+}
+
+// Reads the arguments of a macro, up to `)`: values or types.
+pub fn trees(p: &mut Parser) -> Result<List, Bad> {
+    let start = p.stack.len();
+    let no_new = replace(&mut p.no_new, false);
+
+    p.seq(Token::Close, "`)`", |p| if is_kind(p) { pat::kind(p) } else { value(p) })?;
+    p.no_new = no_new;
+    Ok(p.since(start))
+}
+
+// What a quotation has.
+#[bare]
+#[derive(Copy, Equal)]
+enum Quoted {
+    Block,
+    Items,
+    Arms,
+    Fields,
+}
+
+// What the quotation is that begins here. Its first tokens tell it, and nobody has to write it.
+fn quoted(p: &mut Parser) -> Quoted {
+    let at = p.at;
+    let kind = looks_quoted(p);
+
+    p.go(at);
+    kind
+}
+
+fn looks_quoted(p: &mut Parser) -> Quoted {
+    let at = p.at;
+
+    p.next();
+
+    while p.accept(Token::Hash) {
+        skip(p);
+    }
+
+    let is_splice = p.accept(Token::Dollar);
+    let mut is_fields = false;
+
+    if is_splice || p.now == Token::Name {
+        skip(p);
+        is_fields = p.now == Token::Colon;
+    }
+
+    if p.is_item() || p.now == Token::Mod || p.now == Token::Pub
+        || is_splice && (p.now == Token::Dollar || p.now == Token::Hash)
+    {
+        return Quoted::Items;
+    }
+
+    if is_fields {
+        return Quoted::Fields;
+    }
+
+    // Only arms have a `=>` outside of all braces.
+    p.go(at);
+    p.next();
+
+    loop {
+        match p.now {
+            Finish | End | Semi => return Quoted::Block,
+            Then => return Quoted::Arms,
+            _ => skip(p),
+        }
+    }
+}
+
+// Reads the trees of a quotation, and passes its braces.
+fn quote_(p: &mut Parser) -> Result<Node, Bad> {
+    let (pos, start) = (p.pos, p.stack.len());
+    let kind = quoted(p);
+
+    if p.is_quote {
+        return Err(p.fail(pos, Str::from("a quotation cannot be in another one")));
+    }
+
+    let no_new = replace(&mut p.no_new, false);
+
+    p.is_quote = true;
+
+    let n = match kind {
+        Block => {
+            let n = block(p)?;
+            let is_one = p.trees.count(p.trees.a(n)) == 0 && p.trees.c(n) == 0;
+
+            // A block with one value is only this value.
+            if is_one && p.trees.b(n) != 0 { p.trees.b(n) } else { n }
+        },
+        Fields => {
+            p.next();
+
+            let (all, _) = pat::inits(p, false)?;
+
+            p.add(Form::Items, 0, pos, [all])
+        },
+        Items | Arms => {
+            p.next();
+
+            while p.now != Token::Finish {
+                let n = if kind == Quoted::Items { p.item(Token::End)? } else { arm(p)? };
+
+                if n != 0 {
+                    p.stack.push(n);
+                }
+
+                if kind == Quoted::Arms {
+                    p.accept(Token::Comma);
+                }
+            }
+
+            p.next();
+
+            let all = p.since(start);
+
+            p.add(Form::Items, 0, pos, [all])
+        },
+    };
+
+    p.no_new = no_new;
+    p.is_quote = false;
+    Ok(n)
+}
+
+// Reads a closure, whose parameters are patterns.
+fn closure(p: &mut Parser) -> Result<Node, Bad> {
+    let (pos, start) = (p.pos, p.stack.len());
+
+    if !p.accept(Token::Either) {
+        p.next();
+        p.seq(Token::Or, "`|`", |p| {
+            let at = p.pos;
+            let x = pat::one(p)?;
+            let t = if p.accept(Token::Colon) { pat::kind(p)? } else { 0 };
+
+            Ok(p.add(Form::Let, 0, at, [x, t]))
+        })?;
+    }
+
+    let params = p.since(start);
+
+    p.differing(params);
+
+    let t = if p.accept(Token::Arrow) { pat::kind(p)? } else { 0 };
+    // With a type, the result needs braces, as the type has no end.
+    let body = if t != 0 { block(p)? } else { value(p)? };
+
+    Ok(p.add(Form::Closure, 0, pos, [params, t, body]))
+}
+
+// Reads the loop here, or a block that `break` can leave, called `label`.
+fn repeated(p: &mut Parser, label: u32) -> Result<Node, Bad> {
+    let (pos, kind) = (p.pos, p.now);
+
+    match kind {
+        Begin => {
+            let body = block(p)?;
+
+            Ok(p.add(Form::Loop, 1, pos, [body, label]))
+        },
+        Loop => {
+            p.next();
+
+            let body = block(p)?;
+
+            Ok(p.add(Form::Loop, 0, pos, [body, label]))
+        },
+        While => {
+            p.next();
+
+            let cond = condition(p, true)?;
+            let body = block(p)?;
+
+            Ok(p.add(Form::While, 0, pos, [cond, body, label]))
+        },
+        For => {
+            p.next();
+
+            let x = pat::whole(p)?;
+
+            p.expect(Token::In, "`in`")?;
+
+            let no_new = replace(&mut p.no_new, true);
+            let from = value(p)?;
+
+            p.no_new = no_new;
+
+            let body = block(p)?;
+
+            Ok(p.add(Form::For, 0, pos, [x, from, body, label]))
+        },
+        _ => Err(p.missing("a loop or a block")),
+    }
+}
+
+// The label here, or 0.
+fn label(p: &mut Parser) -> u32 {
+    let s = p.value();
+
+    if p.accept(Token::Label) { s } else { 0 }
+}
+
+// What can follow the name or path `n`: a macro and its arguments, or the fields of a struct.
+// All of it begins at `pos`.
+fn behind_name(p: &mut Parser, n: Node, pos: u32) -> Result<Node, Bad> {
+    if p.now == Token::Not && p.then() == Token::Open {
+        p.next();
+        p.next();
+
+        let name = p.trees.ident(n);
+        let was_asm = replace(&mut p.is_asm, name == word::ASM);
+        let args = if p.is_asm { values(p, Token::Close, "`)`")? } else { trees(p)? };
+
+        p.is_asm = was_asm;
+
+        // The same as #[when(...)], as a value.
+        if name == word::WHEN {
+            if p.trees.count(args) != 1 {
+                return Err(p.fail(pos, Str::from("write `when!(condition)`")));
+            }
+
+            let cond = p.trees.item(args, 0);
+            let holds = p.holds(cond)?;
+
+            return Ok(p.add(Form::Bool, 0, pos, [holds as u32]));
+        }
+
+        return Ok(p.add(Form::Macro, 0, pos, [n, args]));
+    }
+
+    if p.now == Token::Begin && !p.no_new {
+        p.next();
+
+        let (all, _) = pat::inits(p, false)?;
+
+        return Ok(p.add(Form::New, 0, pos, [n, all]));
+    }
+
+    postfix(p, n)
+}
+
+// Reads a value that is not made of others by operators.
+fn primary(p: &mut Parser) -> Result<Node, Bad> {
+    let (pos, start, no_new) = (p.pos, p.stack.len(), p.no_new);
+
+    match p.now {
+        Int | Float | Text | Bytes | True | False => pat::literal(p),
+        Open => {
+            p.next();
+            p.no_new = false;
+
+            let is_comma = p.seq(Token::Close, "`)`", |p| value(p))?;
+
+            p.no_new = no_new;
+
+            if p.stack.len() == start + 1 && !is_comma {
+                return Ok(p.stack.pop().or(0));
+            }
+
+            let all = p.since(start);
+
+            Ok(p.add(Form::Tuple, 0, pos, [all]))
+        },
+        Left => {
+            p.next();
+
+            if p.accept(Token::Right) {
+                return Ok(p.add(Form::Array, 0, pos, [0]));
+            }
+
+            p.no_new = false;
+
+            let first = value(p)?;
+            let n = if p.accept(Token::Semi) {
+                let many = value(p)?;
+
+                p.expect(Token::Right, "`]`")?;
+                p.add(Form::Repeat, 0, pos, [first, many])
+            } else {
+                p.stack.push(first);
+
+                while p.accept(Token::Comma) && p.now != Token::Right {
+                    let x = value(p)?;
+
+                    p.stack.push(x);
+                }
+
+                p.expect(Token::Right, "`]`")?;
+
+                let all = p.since(start);
+
+                p.add(Form::Array, 0, pos, [all])
+            };
+
+            p.no_new = no_new;
+            Ok(n)
+        },
+        Begin => block(p),
+        Hash => {
+            let attrs = p.attrs(false)?;
+
+            if p.is_off {
+                return Err(p.fail(pos, Str::from(
+                    "a value has to be there; use `if when!(...)`")));
+            }
+
+            let n = value(p)?;
+
+            Ok(p.add(Form::With, 0, pos, [attrs, n]))
+        },
+        If => choice(p),
+        Label => {
+            let s = label(p);
+
+            p.expect(Token::Colon, "`:`")?;
+            repeated(p, s)
+        },
+        While | Loop | For => repeated(p, 0),
+        Match => {
+            p.next();
+            p.no_new = true;
+
+            let n = value(p)?;
+
+            p.no_new = no_new;
+            arms(p, pos, n)
+        },
+        Break | Return => {
+            let is_break = p.now == Token::Break;
+
+            p.next();
+
+            let s = if is_break { label(p) } else { 0 };
+            let n = match p.now {
+                Semi | Finish | Comma | Close => 0,
+                _ => value(p)?,
+            };
+
+            if is_break {
+                Ok(p.add(Form::Break, 0, pos, [n, s]))
+            } else {
+                Ok(p.add(Form::Return, 0, pos, [n]))
+            }
+        },
+        Yield => {
+            p.next();
+
+            let is_each = p.is_word(word::EACH) && match p.then() {
+                Semi | Dot | Open => false,
+                _ => true,
+            };
+
+            if is_each {
+                p.next();
+            }
+
+            let is_bare = p.now == Token::Semi || p.now == Token::Finish;
+            let n = if is_bare { 0 } else { value(p)? };
+
+            Ok(p.add(Form::Yield, is_each as u32, pos, [n]))
+        },
+        Or | Either => closure(p),
+        Continue => {
+            p.next();
+
+            let s = label(p);
+
+            Ok(p.add(Form::Continue, 0, pos, [s]))
+        },
+        Dollar | Name => {
+            if p.is_word(word::QUOTE) && p.then() == Token::Begin {
+                p.next();
+
+                let n = quote_(p)?;
+
+                return Ok(p.add(Form::Quote, 0, pos, [n]));
+            }
+
+            let n = p.path(false)?;
+
+            behind_name(p, n, pos)
+        },
+        _ => Err(p.missing("a value")),
+    }
+}
+
+// Reads what is in `[]`: also a range that has no first or last number.
+fn index(p: &mut Parser) -> Result<Node, Bad> {
+    let pos = p.pos;
+    let is_upto = p.now == Token::Upto;
+    let low = if is_upto || p.now == Token::To { 0 } else { value(p)? };
+
+    if !is_upto && p.now != Token::To {
+        return Ok(low);
+    }
+
+    p.next();
+
+    let high = if !is_upto && p.now == Token::Right { 0 } else { binary(p, 0)? };
+
+    Ok(p.add(Form::Range, is_upto as u32, pos, [low, high]))
+}
+
+// The value `first` with the calls, fields and indices behind it.
+fn postfix(p: &mut Parser, first: Node) -> Result<Node, Bad> {
+    let mut n = first;
+
+    loop {
+        let pos = p.pos;
+
+        match p.now {
+            Open => {
+                p.next();
+
+                let args = values(p, Token::Close, "`)`")?;
+
+                n = p.add(Form::Call, 0, pos, [n, args]);
+            },
+            Left => {
+                let no_new = replace(&mut p.no_new, false);
+
+                p.next();
+
+                let i = index(p)?;
+
+                n = p.add(Form::Index, 0, pos, [n, i]);
+                p.no_new = no_new;
+                p.expect(Token::Right, "`]`")?;
+            },
+            Try => {
+                p.next();
+                n = p.add(Form::Try, 0, pos, [n]);
+            },
+            Dot => {
+                p.next();
+                n = member(p, n)?;
+            },
+            _ => return Ok(n),
+        }
+    }
+}
+
+// The field or the call of `n` that is named here, behind the dot.
+fn member(p: &mut Parser, n: Node) -> Result<Node, Bad> {
+    let pos = p.pos;
+
+    // A part of a tuple.
+    if p.now == Token::Int {
+        let s = p.names.put(&fmt!(p.value()));
+
+        p.next();
+        return Ok(p.add(Form::Field, 0, pos, [n, s]));
+    }
+
+    // `type` is a word, and only a name here.
+    let s = if p.accept(Token::Type) { word::TYPE } else { p.name("the name of a field")? };
+    let mut args = 0;
+
+    if p.accept(Token::Path) {
+        p.expect(Token::Less, "`<`")?;
+        args = p.args()?;
+
+        if p.now != Token::Open {
+            return Err(p.missing("`(`"));
+        }
+    }
+
+    if !p.accept(Token::Open) {
+        return Ok(p.add(Form::Field, 0, pos, [n, s]));
+    }
+
+    let all = values(p, Token::Close, "`)`")?;
+
+    Ok(p.add(Form::Method, 0, pos, [n, s, all, args]))
+}
+
+// Reads an operand with the operators before it.
+fn unary(p: &mut Parser) -> Result<Node, Bad> {
+    let pos = p.pos;
+
+    p.deeper()?;
+
+    let n = match p.now {
+        Sub | Not => {
+            let op = if p.now == Token::Sub { Op::Neg } else { Op::Not };
+
+            p.next();
+
+            let n = unary(p)?;
+
+            p.add(Form::Un, op as u32, pos, [n])
+        },
+        Mul => {
+            p.next();
+
+            let n = unary(p)?;
+
+            p.add(Form::Deref, 0, pos, [n])
+        },
+        Both | And => pat::reference(p, |p| unary(p))?,
+        _ => {
+            let n = primary(p)?;
+
+            postfix(p, n)?
+        },
+    };
+
+    p.higher();
+    Ok(n)
+}
+
+// How strongly each operator binds, from `Add` to `Either`, or 0 for a token that is none.
+const BINDS: [u8; 22] = [
+    9, 9, 10, 10, 10, 7, 5, 6, 8, 8, 4, 4, 4, 4, 4, 4, 9, 9, 10, 4, 3, 2,
+];
+
+#[inline]
+fn binds(t: Token) -> u32 {
+    let i = (t as u32 -% Token::Add as u32) as usize;
+
+    if i < BINDS.len() { BINDS[i] as u32 } else { 0 }
+}
+
+// Reads a value whose operators bind at least like `level`.
+fn binary(p: &mut Parser, level: u32) -> Result<Node, Bad> {
+    let n = unary(p)?;
+
+    behind(p, n, level)
+}
+
+// The value `first` with the operators behind it that bind at least like `level`.
+fn behind(p: &mut Parser, first: Node, level: u32) -> Result<Node, Bad> {
+    let mut n = first;
+
+    loop {
+        let pos = p.pos;
+
+        if p.accept(Token::As) {
+            let t = pat::kind(p)?;
+
+            n = p.add(Form::Cast, 0, pos, [n, t]);
+            continue;
+        }
+
+        let here = binds(p.now);
+
+        if here == 0 || here < level {
+            return Ok(n);
+        }
+
+        let op = p.now as u32 - Token::Add as u32;
+
+        p.next();
+
+        let right = binary(p, here + 1)?;
+
+        if here == 4 && binds(p.now) == 4 {
+            return Err(p.fail(p.pos, Str::from(
+                "comparisons cannot follow one another; use `&&`")));
+        }
+
+        n = p.add(Form::Bin, op, pos, [n, right]);
+    }
+}
+
+// Whether a value for `n` is taken apart.
+fn is_apart(p: &Parser, n: Node) -> bool {
+    match p.trees.form(n) {
+        Tuple | Array | New | Call => true,
+        _ => false,
+    }
+}
+
+// A pattern with a new name for each place in `n`. With `is_set`, what sets these is pushed.
+fn targets(p: &mut Parser, n: Node, is_set: bool) -> Node {
+    let pos = p.trees.pos(n);
+
+    if p.trees.is_wild(n) {
+        return p.add(Form::Any, 0, pos, []);
+    }
+
+    if !is_apart(p, n) {
+        let name = p.names.put(&fmt!("value ", n));
+
+        if is_set {
+            let from = p.add(Form::Name, 0, pos, [name]);
+            let set = p.add(Form::Set, 0, pos, [n, from]);
+
+            p.stack.push(set);
+        }
+
+        return p.add(Form::Bind, 0, pos, [name]);
+    }
+
+    let form = p.trees.form(n);
+    let from = if form == Form::New || form == Form::Call { p.trees.b(n) } else { p.trees.a(n) };
+    let mut all = Vec::<u32>::new();
+
+    for i in 0..p.trees.count(from) {
+        let y = p.trees.item(from, i);
+
+        all.push(if form == Form::New {
+            let (name, of, at) = (p.trees.a(y), p.trees.b(y), p.trees.pos(y));
+            let x = targets(p, of, is_set);
+
+            p.add(Form::Init, 0, at, [name, x])
+        } else {
+            targets(p, y, is_set)
+        });
+    }
+
+    let list = p.trees.list(&all);
+
+    match form {
+        New => p.add(Form::Fields, 0, pos, [p.trees.a(n), list]),
+        Call => p.add(Form::Part, 0, pos, [p.trees.a(n), list]),
+        _ => p.add(form, 0, pos, [list]),
+    }
+}
+
+// Pushes what names the parts of `from` for the places in `n`. Two tuples need not be made, so a
+// number still gets the type of its place.
+fn name_all(p: &mut Parser, n: Node, from: Node) {
+    let form = p.trees.form(n);
+    let is_list = form == Form::Tuple || form == Form::Array;
+
+    if is_list && form == p.trees.form(from) {
+        let (a, b) = (p.trees.a(n), p.trees.a(from));
+
+        if p.trees.count(a) == p.trees.count(b) {
+            for i in 0..p.trees.count(a) {
+                let (x, y) = (p.trees.item(a, i), p.trees.item(b, i));
+
+                name_all(p, x, y);
+            }
+
+            return;
+        }
+    }
+
+    let pos = p.trees.pos(n);
+    let x = targets(p, n, false);
+    let set = p.add(Form::Let, 0, pos, [x, 0, from]);
+
+    p.stack.push(set);
+}
+
+// Reads any value, also a range and one that sets a place.
+pub fn value(p: &mut Parser) -> Result<Node, Bad> {
+    p.deeper()?;
+
+    let mut n = binary(p, 0)?;
+    let pos = p.pos;
+
+    // `a[1..]` ends here, which `index` knows.
+    if p.now == Token::To && p.then() != Token::Right || p.now == Token::Upto {
+        let is_upto = p.now == Token::Upto;
+
+        p.next();
+
+        let high = binary(p, 0)?;
+
+        n = p.add(Form::Range, is_upto as u32, pos, [n, high]);
+    } else if p.accept(Token::Set) {
+        let from = value(p)?;
+
+        if is_apart(p, n) {
+            // This block has no end, unlike one of the program.
+            let start = p.stack.len();
+
+            name_all(p, n, from);
+            targets(p, n, true);
+
+            let all = p.since(start);
+
+            n = p.add(Form::Block, 0, pos, [all]);
+        } else {
+            n = p.add(Form::Set, 0, pos, [n, from]);
+        }
+    } else if p.now as u32 >= Token::SetAdd as u32 && p.now as u32 <= Token::SetMulWrap as u32 {
+        let now = p.now as u32;
+        let op = if now <= Token::SetShr as u32 {
+            now - Token::SetAdd as u32 + 1
+        } else {
+            now - Token::SetAddWrap as u32 + Op::Addw as u32 + 1
+        };
+
+        p.next();
+
+        let from = value(p)?;
+
+        n = p.add(Form::Set, op, pos, [n, from]);
+    }
+
+    p.higher();
+    Ok(n)
+}
+
+// Whether `n` needs no `;` as a statement.
+fn is_closed(p: &Parser, n: Node) -> bool {
+    match p.trees.form(n) {
+        With => is_closed(p, p.trees.b(n)),
+        Block => p.trees.d(n) != 0,
+        If | While | Loop | For | Match => true,
+        _ => false,
+    }
+}
+
+// Reads a statement. The second part of the result is whether the block ends with it as its value.
+fn statement(p: &mut Parser) -> Result<(Node, bool), Bad> {
+    let pos = p.pos;
+
+    if p.now == Token::Hash {
+        p.deeper()?;
+
+        let attrs = p.attrs(false)?;
+        let is_off = p.is_off;
+        let is_own = p.is_item();
+        let (n, is_last) = if is_own {
+            (p.item_with(attrs, Token::End)?, false)
+        } else {
+            statement(p)?
+        };
+
+        p.higher();
+
+        // A statement that is not there is an empty block.
+        if is_off {
+            return Ok((p.add(Form::Block, 0, pos, [0, 0, 0, pos]), false));
+        }
+
+        if p.trees.count(attrs) == 0 || is_own {
+            return Ok((n, is_last));
+        }
+
+        return Ok((p.add(Form::With, 0, pos, [attrs, n]), is_last));
+    }
+
+    if p.is_item() {
+        return Ok((p.item(Token::End)?, false));
+    }
+
+    if p.accept(Token::Let) {
+        let x = pat::whole(p)?;
+        let t = if p.accept(Token::Colon) { pat::kind(p)? } else { 0 };
+        let from = if p.accept(Token::Set) { value(p)? } else { 0 };
+        let other = if from != 0 && p.accept(Token::Else) { block(p)? } else { 0 };
+
+        p.expect(Token::Semi, "`;`")?;
+        return Ok((p.add(Form::Let, 0, pos, [x, t, from, other]), false));
+    }
+
+    // A statement that ends with a brace is complete: `if a {} *b = 1`.
+    let is_brace = match p.now {
+        Begin | If | While | Loop | For | Match | Label => true,
+        _ => false,
+    };
+    let mut n = if is_brace { primary(p)? } else { value(p)? };
+
+    if is_brace && p.now == Token::Dot {
+        n = postfix(p, n)?;
+    }
+
+    if p.now == Token::Finish {
+        return Ok((n, true));
+    }
+
+    if !p.accept(Token::Semi) && !is_closed(p, n) {
+        return Err(p.missing("`;`"));
+    }
+
+    Ok((n, false))
+}
+
+// Reads a block with its braces.
+pub fn block(p: &mut Parser) -> Result<Node, Bad> {
+    let (pos, start) = (p.pos, p.stack.len());
+
+    p.deeper()?;
+    p.expect(Token::Begin, "`{`")?;
+
+    let no_new = replace(&mut p.no_new, false);
+    let attrs = p.attrs(true)?;
+    let mut has_items = false;
+    let mut last = 0;
+
+    while p.now != Token::Finish {
+        if p.accept(Token::Semi) {
+            continue;
+        }
+
+        let (n, is_last) = statement(p)?;
+
+        if is_last {
+            last = n;
+            break;
+        }
+
+        has_items |= n != 0 && p.trees.form(n) as u32 >= Form::Fn as u32;
+        p.stack.push(n);
+    }
+
+    let end = p.pos;
+
+    p.expect(Token::Finish, "`}`")?;
+    p.no_new = no_new;
+    p.higher();
+
+    let all = p.since(start);
+
+    Ok(p.add(Form::Block, has_items as u32, pos, [all, last, attrs, end]))
+}

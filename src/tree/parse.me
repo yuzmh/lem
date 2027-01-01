@@ -1,0 +1,1190 @@
+// Reads items, and has what the parts of the parser share. `expr` reads values and blocks, and
+// `pat` types and patterns.
+//
+// All tokens of a file are there, so the parser goes back by going to an earlier number. The first
+// error ends the file, so that nothing is guessed.
+
+use alloc::{fmt, Str, Vec};
+use err::{Bad, Errors};
+use lex::{names::Names, token::Token, word, LARGE, Tokens};
+use tree::{expr, given::Given, pat, Form, ISCONST, ISMACRO, ISPUB, List, Node, SPLICED, Trees};
+
+// Deeper trees could take the whole stack of the compiler.
+const MOST: u32 = 256;
+
+pub struct Parser {
+    pub text: &[u8],
+    pub tokens: &Tokens,
+    pub trees: &mut Trees,
+    pub names: &mut Names,
+    pub errors: &mut Errors,
+    pub given: &Given,
+    // The position of the first byte of `text` over all files.
+    base: u32,
+    // The number of the token here, its kind, and where it begins. Of a `>>` that closes two lists,
+    // the second half is a token of its own.
+    pub at: usize,
+    pub now: Token,
+    pub pos: u32,
+    // A `{` does not begin the fields of a struct here.
+    pub no_new: bool,
+    // These are the arguments of asm!.
+    pub is_asm: bool,
+    // This is a quotation.
+    pub is_quote: bool,
+    // The bodies of functions wait until somebody needs them.
+    is_late: bool,
+    // The last attributes had a `when` that does not hold.
+    pub is_off: bool,
+    // How deep trees are nested.
+    depth: u32,
+    // The parts of lists that are not complete.
+    pub stack: Vec<u32>,
+    // In a parameter: what `impl` there adds to the <>.
+    pub some: Vec<u32>,
+    pub is_some: bool,
+    // The names of a list whose names have to differ.
+    seen: Vec<u32>,
+}
+
+// What was read of a file.
+pub struct File {
+    pub items: List,
+    pub attrs: List,
+}
+
+impl Parser {
+    pub fn new(
+        text: &[u8],
+        tokens: &Tokens,
+        base: u32,
+        trees: &mut Trees,
+        names: &mut Names,
+        errors: &mut Errors,
+        given: &Given,
+    ) -> Self {
+        let mut p = Self {
+            text,
+            tokens,
+            trees,
+            names,
+            errors,
+            given,
+            base,
+            at: 0,
+            now: Token::End,
+            pos: 0,
+            no_new: false,
+            is_asm: false,
+            is_quote: false,
+            is_late: false,
+            is_off: false,
+            depth: 0,
+            stack: Vec::new(),
+            some: Vec::new(),
+            is_some: false,
+            seen: Vec::new(),
+        };
+
+        p.go(0);
+        p
+    }
+
+    // Goes to the token with this number.
+    #[inline]
+    pub fn go(&mut self, at: usize) {
+        self.at = at;
+        self.now = self.tokens.kinds[at];
+        self.pos = self.base +% self.tokens.rest[at].0;
+    }
+
+    #[inline]
+    pub fn next(&mut self) {
+        if self.now != Token::End {
+            self.go(self.at + 1);
+        }
+    }
+
+    // The kind of the token behind this one.
+    #[inline]
+    pub fn then(&self) -> Token {
+        if self.at + 1 < self.tokens.kinds.len() {
+            self.tokens.kinds[self.at + 1]
+        } else {
+            Token::End
+        }
+    }
+
+    // The value of this token.
+    #[inline]
+    pub fn value(&self) -> u32 {
+        self.tokens.rest[self.at].1
+    }
+
+    // Takes the first half of a token with two signs, as `>>` and `&&`.
+    pub fn half(&mut self, rest: Token) {
+        self.now = rest;
+        self.pos += 1;
+    }
+
+    #[cold]
+    pub fn fail(&mut self, pos: u32, text: Str) -> Bad {
+        self.errors.fail(pos, text)
+    }
+
+    // What the token here is in the source.
+    fn shown(&mut self) -> Str {
+        if self.now == Token::End {
+            return Str::from("the end of the file");
+        }
+
+        let from = (self.pos - self.base) as usize;
+        let end = lex::end(self.text, from, self.names);
+
+        fmt!("`", Str::lossy(&self.text[from..end]), "`")
+    }
+
+    // Fails because `want` is missing.
+    #[cold]
+    pub fn missing(&mut self, want: &str) -> Bad {
+        if self.now == Token::Bad {
+            return self.fail(self.pos, Str::from("this is not a token of Melo"));
+        }
+
+        let here = self.shown();
+
+        self.fail(self.pos, fmt!("expected ", want, " before ", here))
+    }
+
+    // Passes the token if it is this one.
+    #[inline]
+    pub fn accept(&mut self, kind: Token) -> bool {
+        let is = self.now == kind;
+
+        if is {
+            self.next();
+        }
+
+        is
+    }
+
+    // Passes this token, which is written as `want`.
+    #[inline]
+    pub fn expect(&mut self, kind: Token, want: &str) -> Result<(), Bad> {
+        if self.accept(kind) { Ok(()) } else { Err(self.missing(want)) }
+    }
+
+    pub fn deeper(&mut self) -> Result<(), Bad> {
+        self.depth += 1;
+
+        if self.depth > MOST {
+            return Err(self.fail(self.pos, Str::from("this is nested too deeply")));
+        }
+
+        Ok(())
+    }
+
+    pub fn higher(&mut self) {
+        self.depth -= 1;
+    }
+
+    // Makes a list of the parts since `start`, and forgets them.
+    pub fn since(&mut self, start: usize) -> List {
+        let list = self.trees.list(&self.stack[start..]);
+
+        self.stack.trunc(start);
+        list
+    }
+
+    #[inline]
+    pub fn add<N: usize>(&mut self, form: Form, op: u32, pos: u32, fields: [u32; N]) -> Node {
+        self.trees.add(form, op, pos, fields)
+    }
+
+    // Whether the token is this name.
+    #[inline]
+    pub fn is_word(&self, name: u32) -> bool {
+        self.now == Token::Name && self.value() == name
+    }
+
+    // Passes what follows `$`, and returns the tree of it.
+    fn inner(&mut self) -> Result<Node, Bad> {
+        if !self.is_quote {
+            return Err(self.fail(self.pos, Str::from("`$` only is in a quotation of a macro")));
+        }
+
+        self.next();
+
+        if self.now == Token::Begin {
+            // This runs in the macro, and is not quoted.
+            self.is_quote = false;
+
+            let n = expr::block(self)?;
+
+            self.is_quote = true;
+            return Ok(n);
+        }
+
+        if self.now != Token::Name {
+            return Err(self.missing("a name or `{` behind `$`"));
+        }
+
+        let n = self.add(Form::Name, 0, self.pos, [self.value()]);
+
+        self.next();
+        Ok(n)
+    }
+
+    // Passes `$x` or `${ x }`, and returns a tree that stands for it.
+    pub fn splice(&mut self) -> Result<Node, Bad> {
+        let pos = self.pos;
+        let n = self.inner()?;
+
+        Ok(self.add(Form::Splice, 0, pos, [n]))
+    }
+
+    // Passes a name. `what` tells what it is for.
+    pub fn name(&mut self, what: &str) -> Result<u32, Bad> {
+        if self.now == Token::Name {
+            let s = self.value();
+
+            self.next();
+            return Ok(s);
+        }
+
+        if self.now == Token::Dollar {
+            return Ok(self.inner()? | SPLICED);
+        }
+
+        Err(self.missing(what))
+    }
+
+    // Passes a `>`, which may be the first half of `>>`.
+    fn close_angle(&mut self) -> Result<(), Bad> {
+        if self.now == Token::Shr {
+            self.half(Token::Greater);
+            return Ok(());
+        }
+
+        self.expect(Token::Greater, "`>`")
+    }
+
+    // Pushes what `read` returns until the token `end`, with commas between. Returns whether a
+    // comma came last.
+    pub fn seq<F: fn(&mut Parser) -> Result<Node, Bad>>(
+        &mut self,
+        end: Token,
+        want: &str,
+        read: F,
+    ) -> Result<bool, Bad> {
+        let mut is_comma = false;
+
+        while self.now != end {
+            let n = read(self)?;
+
+            self.stack.push(n);
+            is_comma = self.accept(Token::Comma);
+
+            if !is_comma {
+                break;
+            }
+        }
+
+        self.expect(end, want)?;
+        Ok(is_comma)
+    }
+
+    // The arguments up to `>`: types, or numbers.
+    pub fn args(&mut self) -> Result<List, Bad> {
+        let start = self.stack.len();
+
+        while self.now != Token::Greater && self.now != Token::Shr {
+            let n = match self.now {
+                Begin => expr::block(self)?,
+                Int | True | False => pat::literal(self)?,
+                Name if self.then() == Token::Set => {
+                    // What a type of the trait has to be: `Iter<Item = u32>`.
+                    let pos = self.pos;
+                    let s = self.value();
+
+                    self.next();
+                    self.next();
+
+                    let t = pat::kind(self)?;
+
+                    self.add(Form::Init, 0, pos, [s, t])
+                },
+                _ => pat::kind(self)?,
+            };
+
+            self.stack.push(n);
+
+            if !self.accept(Token::Comma) {
+                break;
+            }
+        }
+
+        self.close_angle()?;
+        Ok(self.since(start))
+    }
+
+    // A path. In an expression, arguments need `::` before them.
+    pub fn path(&mut self, is_type: bool) -> Result<Node, Bad> {
+        let mut n = 0;
+
+        loop {
+            let pos = self.pos;
+            let is_alone = self.now == Token::Dollar && n == 0;
+            let s = self.name("a name")?;
+            let is_args = self.now == Token::Path && self.then() == Token::Less;
+
+            // Any tree can stand before `::`, such as a type.
+            if is_alone && (self.now != Token::Less || !is_type) && !is_args {
+                n = self.add(Form::Splice, 0, pos, [s ^ SPLICED]);
+
+                if self.now == Token::Less {
+                    return Ok(n);
+                }
+            } else {
+                let mut args = 0;
+
+                if is_args {
+                    self.next();
+                }
+
+                if (is_type || is_args) && self.accept(Token::Less) {
+                    args = self.args()?;
+                }
+
+                n = self.add(Form::Name, 0, pos, [s, args, n]);
+            }
+
+            if !self.accept(Token::Path) {
+                return Ok(n);
+            }
+        }
+    }
+
+    // The attributes here: `#[...]`, or `#![...]` for inner ones.
+    pub fn attrs(&mut self, is_inner: bool) -> Result<List, Bad> {
+        let start = self.stack.len();
+        let mut is_off = false;
+
+        while self.now == Token::Hash && (self.then() == Token::Not) == is_inner {
+            self.next();
+
+            if is_inner {
+                self.next();
+            }
+
+            self.expect(Token::Left, "`[`")?;
+
+            loop {
+                let pos = self.pos;
+                let kind = self.now as u32;
+
+                // Some names are words, such as `extern`.
+                let s = if self.now == Token::Name {
+                    self.value()
+                } else if kind >= Token::As as u32 && kind <= Token::Yield as u32 {
+                    1 + kind - Token::As as u32
+                } else {
+                    return Err(self.missing("the name of an attribute"));
+                };
+
+                self.next();
+
+                let args = if self.accept(Token::Open) {
+                    expr::values(self, Token::Close, "`)`")?
+                } else {
+                    0
+                };
+
+                if s == word::WHEN {
+                    if self.trees.count(args) != 1 {
+                        return Err(self.fail(pos, Str::from("write `when(condition)`")));
+                    }
+
+                    let cond = self.trees.item(args, 0);
+
+                    is_off |= !self.holds(cond)?;
+                } else {
+                    let n = self.add(Form::Attr, 0, pos, [s, args]);
+
+                    self.stack.push(n);
+                }
+
+                if !self.accept(Token::Comma) {
+                    break;
+                }
+            }
+
+            self.expect(Token::Right, "`]`")?;
+        }
+
+        self.is_off = is_off;
+        Ok(self.since(start))
+    }
+
+    pub fn holds(&mut self, cond: Node) -> Result<bool, Bad> {
+        self.given.holds(cond, self.trees, self.names, self.errors)
+    }
+
+    // Reads attributes that can only be `when`.
+    pub fn only_when(&mut self) -> Result<(), Bad> {
+        let attrs = self.attrs(false)?;
+
+        if self.trees.count(attrs) == 0 {
+            return Ok(());
+        }
+
+        let pos = self.trees.pos(self.trees.item(attrs, 0));
+
+        Err(self.fail(pos, Str::from("only `when` can stand here")))
+    }
+
+    // The bounds here, with `+` between them. `first` is one that is read already, or 0.
+    pub fn bounds(&mut self, first: Node) -> Result<List, Bad> {
+        let start = self.stack.len();
+        let mut n = if first != 0 { first } else { pat::kind(self)? };
+
+        self.stack.push(n);
+
+        while self.accept(Token::Add) {
+            n = pat::kind(self)?;
+            self.stack.push(n);
+        }
+
+        Ok(self.since(start))
+    }
+
+    // What is behind `where`. The bounds of the names in `params` go to these.
+    fn wheres(&mut self, params: List) -> Result<List, Bad> {
+        let start = self.stack.len();
+
+        if !self.accept(Token::Where) {
+            return Ok(0);
+        }
+
+        while self.now != Token::Begin && self.now != Token::Semi {
+            let pos = self.pos;
+            let t = pat::kind(self)?;
+            let mut own = 0;
+
+            self.expect(Token::Colon, "`:`")?;
+
+            let bounds = self.bounds(0)?;
+
+            if self.trees.is_ident(t) {
+                for i in 0..self.trees.count(params) {
+                    let g = self.trees.item(params, i);
+
+                    if self.trees.a(g) == self.trees.a(t) {
+                        own = g;
+                    }
+                }
+            }
+
+            if own != 0 {
+                let all = self.trees.join(self.trees.b(own), bounds);
+
+                self.trees.set(own, 1, all);
+            } else {
+                let n = self.add(Form::Where, 0, pos, [t, bounds]);
+
+                self.stack.push(n);
+            }
+
+            if !self.accept(Token::Comma) {
+                break;
+            }
+        }
+
+        Ok(self.since(start))
+    }
+
+    // The parameters in <>, if there are any.
+    fn generics(&mut self) -> Result<List, Bad> {
+        let start = self.stack.len();
+
+        if !self.accept(Token::Less) {
+            return Ok(0);
+        }
+
+        while self.now != Token::Greater {
+            let pos = self.pos;
+            let s = self.name("the name of a parameter")?;
+            let mut bounds = 0;
+            let mut of = 0;
+
+            if self.accept(Token::Colon) {
+                let first = pat::kind(self)?;
+                let name = self.trees.ident(first);
+
+                // Native types are not traits, so `N: usize` is a number.
+                if name != 0 && is_native(self.names.text(name)) {
+                    of = first;
+                } else {
+                    bounds = self.bounds(first)?;
+                }
+            }
+
+            let n = self.add(Form::Generic, 0, pos, [s, bounds, of]);
+
+            self.stack.push(n);
+
+            if !self.accept(Token::Comma) {
+                break;
+            }
+        }
+
+        self.close_angle()?;
+
+        let all = self.since(start);
+
+        self.differing(all);
+        Ok(all)
+    }
+
+    // `self`, `&self` or `&mut self`, or 0 if there is none.
+    fn self_param(&mut self) -> Result<Node, Bad> {
+        let pos = self.pos;
+        let is_ref = self.now == Token::And;
+        let mut is_mut = false;
+
+        if is_ref && self.then() == Token::Mut {
+            // `&mut` always is `&mut self` before a name without a colon, which no other parameter
+            // begins with.
+            self.next();
+            self.next();
+            is_mut = true;
+        } else if is_ref && self.then() == Token::Name {
+            self.next();
+        } else if self.now == Token::Mut && self.then() == Token::Name
+            && self.tokens.rest[self.at + 1].1 == word::SELF
+        {
+            self.next();
+            is_mut = true;
+        }
+
+        if !self.is_word(word::SELF) {
+            return if is_ref { Err(self.missing("`self`")) } else { Ok(0) };
+        }
+
+        self.next();
+
+        let mut t = if !is_ref && self.accept(Token::Colon) {
+            pat::kind(self)?
+        } else {
+            self.add(Form::Name, 0, pos, [word::SELF_TYPE])
+        };
+
+        if is_ref {
+            t = self.add(Form::Ref, is_mut as u32, pos, [t]);
+        }
+
+        Ok(self.add(Form::Param, (!is_ref && is_mut) as u32, pos, [word::SELF, t]))
+    }
+
+    // A parameter whose place takes the pattern here. The function gets a `let` for this pattern
+    // in front of its body, which is added to `lets`.
+    fn pattern_param(&mut self, lets: &mut Vec<u32>) -> Result<Node, Bad> {
+        let pos = self.pos;
+        let pattern = pat::whole(self)?;
+        let s = self.names.put(&fmt!("{", lets.len(), "}"));
+
+        self.expect(Token::Colon, "`:`")?;
+
+        let t = pat::kind(self)?;
+        let value = self.add(Form::Name, 0, pos, [s]);
+
+        lets.push(self.add(Form::Let, 0, pos, [pattern, 0, value]));
+        Ok(self.add(Form::Param, 0, pos, [s, t]))
+    }
+
+    // The body of a function, which can wait until somebody needs it.
+    fn body(&mut self) -> Result<Node, Bad> {
+        let end = self.value() as usize;
+
+        if !self.is_late || self.is_quote || self.now != Token::Begin || end == 0 {
+            return expr::block(self);
+        }
+
+        let n = self.add(Form::Late, 0, self.pos, [self.at as u32]);
+
+        self.go(end + 1);
+        Ok(n)
+    }
+
+    // The parameters of a function up to `)`, or `...` at the end.
+    fn params(&mut self, lets: &mut Vec<u32>) -> Result<bool, Bad> {
+        let start = self.stack.len();
+
+        while self.now != Token::Close {
+            // A function of C can take more than it names.
+            if self.accept(Token::More) {
+                return Ok(true);
+            }
+
+            let is_first = self.stack.len() == start && self.now != Token::Dollar;
+            let mut n = if is_first { self.self_param()? } else { 0 };
+
+            if n == 0 {
+                let is_name = match self.now {
+                    Mut | Dollar => true,
+                    Name => match self.then() {
+                        Path | Open | Begin | At => false,
+                        _ => true,
+                    },
+                    _ => false,
+                };
+
+                if is_name {
+                    let pos = self.pos;
+                    let is_mut = self.accept(Token::Mut);
+                    let what = self.name("the name of a parameter")?;
+
+                    self.expect(Token::Colon, "`:`")?;
+
+                    let t = pat::kind(self)?;
+
+                    n = self.add(Form::Param, is_mut as u32, pos, [what, t]);
+                } else {
+                    n = self.pattern_param(lets)?;
+                }
+            }
+
+            self.stack.push(n);
+
+            if !self.accept(Token::Comma) {
+                break;
+            }
+        }
+
+        Ok(false)
+    }
+
+    // The function behind `fn` or `macro`.
+    fn function(&mut self, is_const: bool, is_macro: bool) -> Result<Node, Bad> {
+        let (pos, start) = (self.pos, self.stack.len());
+        let s = self.name("the name of a function")?;
+        let mut generics = self.generics()?;
+
+        self.expect(Token::Open, "`(`")?;
+
+        let mut lets = Vec::<u32>::new();
+        let before = replace(&mut self.some, Vec::new());
+        let was = replace(&mut self.is_some, true);
+        let is_open = self.params(&mut lets)?;
+        let some = replace(&mut self.some, before);
+
+        self.is_some = was;
+
+        let more = self.trees.list(&some);
+
+        generics = self.trees.join(generics, more);
+        self.expect(Token::Close, "`)`")?;
+
+        let params = self.since(start);
+
+        self.differing(params);
+
+        let result = if self.accept(Token::Arrow) { pat::kind(self)? } else { 0 };
+        let wheres = self.wheres(generics)?;
+        let mut body = 0;
+
+        if !self.accept(Token::Semi) {
+            body = if lets.empty() { self.body()? } else { expr::block(self)? };
+        }
+
+        if !lets.empty() {
+            if body == 0 {
+                return Err(self.fail(pos, Str::from(
+                    "a parameter with a pattern needs a body")));
+            }
+
+            let first = self.trees.list(&lets);
+            let all = self.trees.join(first, self.trees.a(body));
+
+            self.trees.set(body, 0, all);
+        }
+
+        let first = self.trees.list(&[result, body]);
+        let rest = self.trees.join(first, wheres);
+        let n = self.add(Form::Fn, is_open as u32, pos, [s, generics, params, rest]);
+
+        if is_const || is_macro {
+            self.trees.mark(n, ISCONST);
+        }
+
+        if is_macro {
+            self.trees.mark(n, ISMACRO);
+        }
+
+        Ok(n)
+    }
+
+    // The members up to the end, which have names or are a tuple.
+    fn members(&mut self, is_named: bool) -> Result<List, Bad> {
+        let start = self.stack.len();
+        let end = if is_named { Token::Finish } else { Token::Close };
+
+        while self.now != end {
+            let attrs = self.attrs(false)?;
+            let is_off = self.is_off;
+            let pos = self.pos;
+            let is_pub = self.accept(Token::Pub);
+
+            let s = if is_named {
+                let s = self.name("the name of a field")?;
+
+                self.expect(Token::Colon, "`:`")?;
+                s
+            } else {
+                self.names.put(&fmt!(self.stack.len() - start))
+            };
+            let t = pat::kind(self)?;
+            let n = self.add(Form::Member, is_pub as u32, pos, [s, t, attrs]);
+
+            if !is_off {
+                self.stack.push(n);
+            }
+
+            if !self.accept(Token::Comma) {
+                break;
+            }
+        }
+
+        self.expect(end, if is_named { "`}`" } else { "`)`" })?;
+        Ok(self.since(start))
+    }
+
+    // The items up to `}`.
+    fn items(&mut self, only: Token) -> Result<List, Bad> {
+        let start = self.stack.len();
+
+        self.expect(Token::Begin, "`{`")?;
+
+        while self.now != Token::Finish {
+            let n = self.item(only)?;
+
+            if n != 0 {
+                self.stack.push(n);
+            }
+        }
+
+        self.next();
+        Ok(self.since(start))
+    }
+
+    // The names that follow `before` in a `use`: one, or a module without a name for those in
+    // braces. Each gets `is_pub` and `attrs`.
+    fn import(&mut self, before: Node, is_pub: bool, attrs: List) -> Result<Node, Bad> {
+        let (pos, start) = (self.pos, self.stack.len());
+
+        if self.accept(Token::Begin) {
+            while self.now != Token::Finish {
+                let n = self.import(before, is_pub, attrs)?;
+
+                self.stack.push(n);
+
+                if !self.accept(Token::Comma) {
+                    break;
+                }
+            }
+
+            self.expect(Token::Finish, "`}`")?;
+
+            let all = self.since(start);
+
+            return Ok(self.add(Form::Mod, 0, pos, [0, all]));
+        }
+
+        if self.now == Token::Mul {
+            return Err(self.fail(pos, Str::from(
+                "a `use` names each item, so `*` cannot stand here")));
+        }
+
+        let mut name = self.name("a name")?;
+        let mut n = before;
+
+        // In braces, `self` is the module before them.
+        if before != 0 && name == word::SELF {
+            name = self.trees.a(before);
+        } else {
+            n = self.add(Form::Name, 0, pos, [name, 0, before]);
+
+            if self.accept(Token::Path) {
+                return self.import(n, is_pub, attrs);
+            }
+        }
+
+        if self.accept(Token::As) {
+            name = self.name("a name")?;
+        }
+
+        n = self.add(Form::Use, 0, pos, [n, name, 0, 0, attrs]);
+
+        if is_pub {
+            self.trees.mark(n, ISPUB);
+        }
+
+        Ok(n)
+    }
+
+    // Whether an item of a block begins here.
+    pub fn is_item(&self) -> bool {
+        match self.now {
+            Fn | Struct | Enum | Impl | Trait | Const | Static | Type | Use | Macro | Extern => {
+                true
+            },
+            _ => false,
+        }
+    }
+
+    // The next item, or 0 if an attribute leaves it out. `only` is `End`, or the item has to be a
+    // function or begin with this token.
+    pub fn item(&mut self, only: Token) -> Result<Node, Bad> {
+        let attrs = self.attrs(false)?;
+
+        self.item_with(attrs, only)
+    }
+
+    // What a macro makes, or what a quotation inserts.
+    fn made(&mut self, is_bare: bool) -> Result<Node, Bad> {
+        let pos = self.pos;
+
+        if !is_bare {
+            return Err(self.fail(pos, Str::from(
+                "an attribute or `pub` belongs before an item")));
+        }
+
+        let n = if self.now == Token::Dollar && self.is_quote {
+            self.splice()?
+        } else {
+            self.path(false)?
+        };
+
+        if self.trees.form(n) == Form::Splice && self.now != Token::Not {
+            self.accept(Token::Semi);
+            return Ok(n);
+        }
+
+        if self.now != Token::Not {
+            let name = Str::from(self.names.text(self.trees.a(n)));
+
+            return Err(self.fail(pos, fmt!(
+                "expected an item, such as `fn` or `struct`, before `", name, "`")));
+        }
+
+        self.next();
+        self.expect(Token::Open, "`(`")?;
+
+        let args = expr::trees(self)?;
+
+        self.expect(Token::Semi, "`;`")?;
+        Ok(self.add(Form::Macro, 0, pos, [n, args]))
+    }
+
+    fn variants(&mut self) -> Result<List, Bad> {
+        let start = self.stack.len();
+
+        self.expect(Token::Begin, "`{`")?;
+
+        while self.now != Token::Finish {
+            let attrs = self.attrs(false)?;
+            let is_off = self.is_off;
+            let pos = self.pos;
+            let what = self.name("the name of a variant")?;
+            let is_named = self.now == Token::Begin;
+            let mut members = 0;
+            let mut number = 0;
+
+            if self.accept(Token::Begin) || self.accept(Token::Open) {
+                members = self.members(is_named)?;
+            } else if self.accept(Token::Set) {
+                number = expr::value(self)?;
+            }
+
+            let n = self.add(
+                Form::Variant, is_named as u32, pos, [what, members, number, attrs]);
+
+            if !is_off {
+                self.stack.push(n);
+            }
+
+            if !self.accept(Token::Comma) {
+                break;
+            }
+        }
+
+        self.expect(Token::Finish, "`}`")?;
+        Ok(self.since(start))
+    }
+
+    // The type behind `type`. In an impl it has no parameters, and a trait only says what it can
+    // do.
+    fn alias(&mut self, pos: u32, is_inner: bool) -> Result<Node, Bad> {
+        let s = self.name("the name of a type")?;
+
+        if is_inner && (self.now == Token::Colon || self.now == Token::Semi) {
+            let bounds = if self.accept(Token::Colon) { self.bounds(0)? } else { 0 };
+
+            self.expect(Token::Semi, "`;`")?;
+            return Ok(self.add(Form::Type, 1, pos, [s, bounds]));
+        }
+
+        let params = if is_inner { 0 } else { self.generics()? };
+
+        self.expect(Token::Set, "`=`")?;
+
+        let t = pat::kind(self)?;
+        let cond = if self.accept(Token::Where) { expr::value(self)? } else { 0 };
+
+        self.expect(Token::Semi, "`;`")?;
+        Ok(self.add(Form::Type, 0, pos, [s, params, t, cond]))
+    }
+
+    // The same behind the attributes `attrs`.
+    pub fn item_with(&mut self, attrs: List, only: Token) -> Result<Node, Bad> {
+        let is_off = self.is_off;
+        let is_pub = self.accept(Token::Pub);
+        let pos = self.pos;
+        let mut kind = self.now;
+        let mut is_const = false;
+
+        if kind == Token::Dollar || kind == Token::Name && only == Token::End {
+            let n = self.made(self.trees.count(attrs) == 0 && !is_pub)?;
+
+            return Ok(if is_off { 0 } else { n });
+        }
+
+        if kind == Token::Const && self.then() == Token::Fn {
+            self.next();
+            is_const = true;
+            kind = Token::Fn;
+        }
+
+        let is_inner = only == Token::Impl && (kind == Token::Type || kind == Token::Const);
+
+        if only != Token::End && kind != Token::Fn && kind != only && !is_inner {
+            return Err(self.missing("`fn`"));
+        }
+
+        if kind as u32 >= Token::As as u32 && kind as u32 <= Token::Yield as u32 {
+            self.next();
+        }
+
+        let n = match kind {
+            Fn => self.function(is_const, false)?,
+            Macro => self.function(true, true)?,
+            Struct => {
+                let s = self.name("the name of a struct")?;
+                let params = self.generics()?;
+                let mut members = 0;
+
+                if self.accept(Token::Begin) {
+                    members = self.members(true)?;
+                } else {
+                    if self.accept(Token::Open) {
+                        members = self.members(false)?;
+                    }
+
+                    self.expect(Token::Semi, "`;`")?;
+                }
+
+                self.add(Form::Struct, 0, pos, [s, params, members])
+            },
+            Enum => {
+                let s = self.name("the name of an enum")?;
+                let params = self.generics()?;
+                let all = self.variants()?;
+
+                self.add(Form::Enum, 0, pos, [s, params, all])
+            },
+            Impl => {
+                let mut t = pat::kind(self)?;
+                let mut of = 0;
+
+                if self.accept(Token::For) {
+                    of = t;
+                    t = pat::kind(self)?;
+                }
+
+                let wheres = self.wheres(0)?;
+                let all = self.items(Token::Impl)?;
+
+                self.add(Form::Impl, 0, pos, [t, of, all, wheres])
+            },
+            Trait => {
+                let s = self.name("the name of a trait")?;
+                let params = self.generics()?;
+                let supers = if self.accept(Token::Colon) { self.bounds(0)? } else { 0 };
+                let all = self.items(Token::Impl)?;
+
+                self.differing(all);
+                self.add(Form::Trait, 0, pos, [s, params, all, supers])
+            },
+            Type => self.alias(pos, only == Token::Impl)?,
+            Const | Static => {
+                let is_mut = kind == Token::Static && self.accept(Token::Mut);
+                let s = self.name("the name of a constant")?;
+
+                self.expect(Token::Colon, "`:`")?;
+
+                let t = pat::kind(self)?;
+                // One of another language has its value there, and one of a trait can leave it to
+                // the impls.
+                let is_bare = (kind == only || is_inner) && self.now == Token::Semi;
+                let mut value = 0;
+
+                if !is_bare {
+                    self.expect(Token::Set, "`=`")?;
+                    value = expr::value(self)?;
+                }
+
+                self.expect(Token::Semi, "`;`")?;
+
+                let form = if kind == Token::Const { Form::Const } else { Form::Static };
+
+                self.add(form, is_mut as u32, pos, [s, t, value])
+            },
+            Use => {
+                let n = self.import(0, is_pub, attrs)?;
+
+                self.expect(Token::Semi, "`;`")?;
+                n
+            },
+            Mod => {
+                let s = self.name("the name of a module")?;
+                let all = self.items(Token::End)?;
+
+                self.add(Form::Mod, 0, pos, [s, all])
+            },
+            Extern => {
+                if self.now == Token::Text && self.value() != word::BIG_C {
+                    return Err(self.fail(self.pos, Str::from(
+                        "the only other language is \"C\"")));
+                }
+
+                self.expect(Token::Text, "`\"C\"`")?;
+
+                let all = self.items(Token::Static)?;
+
+                self.add(Form::Extern, 0, pos, [all])
+            },
+            _ => return Err(self.missing("an item, such as `fn` or `struct`")),
+        };
+
+        if is_pub {
+            self.trees.mark(n, ISPUB);
+        }
+
+        self.trees.set(n, 4, attrs);
+        Ok(if is_off { 0 } else { n })
+    }
+
+    // Reports it if two parameters, items or names of patterns in a list are the same.
+    pub fn differing(&mut self, all: List) {
+        self.seen.clear();
+
+        for i in 0..self.trees.count(all) {
+            self.add_names(self.trees.item(all, i));
+        }
+    }
+
+    // Adds the names that `n` declares to those before, or reports the ones that are there.
+    fn add_names(&mut self, n: Node) {
+        let form = self.trees.form(n);
+        let before = self.seen.len();
+
+        if form == Form::Alt {
+            // All of them have the same names.
+            for i in 0..self.trees.count(self.trees.a(n)) {
+                self.seen.trunc(before);
+                self.add_names(self.trees.item(self.trees.a(n), i));
+            }
+
+            return;
+        }
+
+        let is_item = form as u32 >= Form::Param as u32;
+
+        if form == Form::Bind || is_item {
+            let s = self.trees.a(n);
+
+            if self.seen.has(&s) {
+                let text = fmt!("there already is a `", self.names.text(s), "` here");
+
+                self.errors.report(self.trees.pos(n), text);
+            }
+
+            if s & SPLICED == 0 && s != word::WILD {
+                self.seen.push(s);
+            }
+        }
+
+        if !is_item {
+            let parts = Vec::from(self.trees.parts(n));
+
+            for x in &parts {
+                self.add_names(*x);
+            }
+        }
+    }
+
+    // Reads all items. With `is_late`, bodies of functions are only trees of the kind `Late`: a
+    // program needs few functions of its casks.
+    pub fn file(&mut self, is_late: bool) -> Result<File, Bad> {
+        self.is_late = is_late;
+
+        let attrs = self.attrs(true)?;
+        let is_off = self.is_off;
+
+        while self.now != Token::End {
+            let n = self.item(Token::End)?;
+
+            if n != 0 {
+                self.stack.push(n);
+            }
+        }
+
+        if is_off {
+            self.stack.clear();
+        }
+
+        Ok(File { items: self.since(0), attrs })
+    }
+
+    // Reads the body `n` that has waited. Who has the number of the tree finds the block there.
+    pub fn late(&mut self, n: Node) -> Result<(), Bad> {
+        self.go(self.trees.a(n) as usize);
+
+        let block = expr::block(self)?;
+
+        self.trees.turn(n, block);
+        Ok(())
+    }
+
+    // The value of an integer for a tree, whose large numbers are in one list for all files.
+    pub fn number(&mut self, value: u32) -> (u32, u32) {
+        if value & LARGE == 0 {
+            return (value, 0);
+        }
+
+        let from = &self.tokens.numbers[(value ^ LARGE) as usize];
+        let n = self.trees.numbers.len() as u32;
+
+        self.trees.numbers.push(lex::Number { value: from.value, kind: from.kind });
+        (n | LARGE, from.kind)
+    }
+}
+
+// Whether a type has this name by itself.
+fn is_native(name: &str) -> bool {
+    match name {
+        "bool" | "never" | "str" | "u8" | "u16" | "u32" | "u64" | "u128" | "usize" | "i8" | "i16"
+        | "i32" | "i64" | "i128" | "isize" | "f16" | "f32" | "f64" | "f80" | "f128" => true,
+        _ => false,
+    }
+}

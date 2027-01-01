@@ -1,0 +1,178 @@
+// The numbers that this compiler and its back end in C++ both know. They are declared here, and
+// `header` writes them for C: `melo run` makes `llvm/ids.h` new.
+
+use alloc::{fmt, Str, Vec};
+
+// What an item of `SHARED` needs: the names of its variants.
+macro Names(item: Item) -> Items {
+    let mut all = quote {};
+
+    for i in 0..item.count() {
+        all = all + quote { ${text(item.field(i).name())} };
+    }
+
+    quote {
+        impl ${item.type()} {
+            pub const NAMES: [&str; ${number(item.count())}] = [$all];
+        }
+    }
+}
+
+// What an operator does. The signs are in `token`, in the same order.
+#[bare]
+#[derive(Copy, Equal, Debug, Names)]
+pub enum Op {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    And,
+    Or,
+    Xor,
+    Shl,
+    Shr,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Addw, // These three wrap.
+    Subw,
+    Mulw,
+    Cmp, // Which of both is less, as an `Ordering`.
+    Both,
+    Either,
+    Not,
+    Neg,
+}
+
+// The kinds of types.
+#[bare]
+#[derive(Copy, Equal, Debug, Names)]
+pub enum Kind {
+    None,
+    Never,
+    Bool,
+    Int,
+    Float,
+    Tree, // `Expr`, which only exists while the compiler runs.
+    Ref,
+    Ptr,
+    Fn,
+    Array,
+    Slice,
+    Str,
+    Dyn,
+    Tuple,
+    Gen, // What a function with `yield` makes.
+    Closure,
+    Struct,
+    Enum,
+    Refine,
+    Value, // A number as an argument in <>.
+    Later, // One that a later use tells.
+}
+
+// The kinds of operands: nothing, a place that is read, one that is given away, or a constant.
+#[bare]
+#[derive(Copy, Equal, Debug, Names)]
+pub enum Operand {
+    None,
+    Copy,
+    Move,
+    Const,
+}
+
+// One step of the way to a place.
+#[bare]
+#[derive(Copy, Equal, Debug, Names)]
+pub enum Step {
+    Deref,
+    Field,
+    Index,
+    Variant,
+}
+
+// What a statement does.
+#[bare]
+#[derive(Copy, Equal, Debug, Names)]
+pub enum Does {
+    None,
+    Use,
+    Bin,
+    Un,
+    Cast,
+    Ref,
+    Addr,
+    Len,
+    Make,
+    Fill,
+    Tag,
+    Call,
+    Offset,
+    Check,
+    Bound,
+    Assume,
+    Drop,
+    Dead,
+    Tree,
+    Quote,
+    Atomic,
+    Asm,
+    Compare,
+    Copy,
+    Math,
+    Does,
+    Lanes,
+    Phi,
+}
+
+// How a block ends.
+#[bare]
+#[derive(Copy, Equal, Debug, Names)]
+pub enum End {
+    None,
+    Goto,
+    If,
+    Return,
+    Yield,
+    Stop,
+}
+
+fn list(to: &mut Str, what: &str, prefix: &str, names: &[&str]) {
+    *to += &fmt!("\n#define ", what, "(x)");
+
+    for i in 0..names.len() {
+        *to += &fmt!(" \\\n    x (", prefix, "_", Str::from(names[i]).lower(), ", ", i, ")");
+    }
+
+    *to += "\n";
+}
+
+// The text of `ids.h`. An enum is `#define x(name, number) name = number,` and then `opids (x)`
+// between its braces.
+pub fn header() -> Str {
+    let mut to = Str::from("/* ids.h - Numbers that the compiler and its back end share.
+
+   Part of the Melo project, under the MIT License.
+   SPDX-License-Identifier: MIT
+
+   Made by `melo run` in this folder from src/ids.me.  Change that one.  */
+
+#ifndef MELO_IDS_H
+#define MELO_IDS_H
+
+/* clang-format off */
+");
+
+    list(&mut to, "opids", "o", &Op::NAMES);
+    list(&mut to, "typeids", "t", &Kind::NAMES);
+    list(&mut to, "operandids", "v", &Operand::NAMES);
+    list(&mut to, "stepids", "p", &Step::NAMES);
+    list(&mut to, "stmtids", "s", &Does::NAMES);
+    list(&mut to, "endids", "e", &End::NAMES);
+    to += "/* clang-format on */\n\n#endif /* MELO_IDS_H */\n";
+    to
+}

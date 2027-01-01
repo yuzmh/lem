@@ -1,3 +1,0 @@
-# The compiler of Melo, in Melo. It is not done: `src` has the one in C that builds it.
-name = melo
-version = 0.1.0

@@ -7,7 +7,7 @@ OpenBSD and Windows with MinGW; see [what was tried](limits.md#the-tools).
 
 | Needed for        | What                                                                  |
 | ----------------- | --------------------------------------------------------------------- |
-| building          | CMake 3.25, Ninja, re2c, and a compiler for C17 and C++20             |
+| building          | CMake 3.25, Ninja, and a compiler for C17 and C++20                   |
 | building          | LLVM 23 and LLD 23 with headers, and the headers of Z3 and libgit2    |
 | programs          | the library for C of the system, with `Scrt1.o`; not its headers      |
 | proofs            | the library of Z3, which is loaded when a condition needs it          |
@@ -15,13 +15,13 @@ OpenBSD and Windows with MinGW; see [what was tried](limits.md#the-tools).
 | the tests         | Python 3                                                              |
 | the documentation | MkDocs, as `doc/req.txt` says; optional                               |
 
-| System               | Packages                                                   |
-| -------------------- | ---------------------------------------------------------- |
-| Arch Linux           | `cmake ninja re2c gcc llvm lld z3 libgit2 python`          |
-| Debian, Ubuntu       | `cmake ninja-build re2c g++ libz3-dev libgit2-dev python3` |
-| macOS, with Homebrew | `llvm lld z3 re2c cmake ninja libgit2`                     |
-| FreeBSD              | `cmake ninja re2c llvm23 z3 libgit2 python3`               |
-| Windows, MSYS2       | see below                                                  |
+| System               | Packages                                              |
+| -------------------- | ----------------------------------------------------- |
+| Arch Linux           | `cmake ninja gcc llvm lld z3 libgit2 python`          |
+| Debian, Ubuntu       | `cmake ninja-build g++ libz3-dev libgit2-dev python3` |
+| macOS, with Homebrew | `llvm lld z3 cmake ninja libgit2`                     |
+| FreeBSD              | `cmake ninja llvm23 z3 libgit2 python3`               |
+| Windows, MSYS2       | see below                                             |
 
 On Debian and Ubuntu, `llvm-23-dev` and `liblld-23-dev` come from apt.llvm.org.
 
@@ -35,7 +35,7 @@ cmake --preset release -DCMAKE_PREFIX_PATH="$(brew --prefix llvm);$(brew --prefi
 On Windows, install [MSYS2](https://www.msys2.org), open its UCRT64 shell and install:
 
 ```sh
-pacman -S --needed mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,llvm,lld,z3,libgit2,python} re2c
+pacman -S --needed mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,llvm,lld,z3,libgit2,python}
 ```
 
 Programs are linked with the libraries of this toolchain. `melo` looks for them where the variable

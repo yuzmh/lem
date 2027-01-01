@@ -24,21 +24,22 @@ cmake --workflow --preset release
 
 ## Where things are
 
-| Folder                       | What it has                                                      |
-| ---------------------------- | ---------------------------------------------------------------- |
-| `src/`                       | the compiler; see [its folders](doc/how/stages.md#source)        |
-| `melo/`                      | the compiler in Melo, which will take the place of `src/`        |
-| `std/`                       | the casks `core`, `std` and `alloc`, in Melo, with their tests   |
-| `test/run/`                  | programs whose `#[test]` functions pass, optimized and not       |
-| `test/bad/`                  | wrong programs; `//! text` stands behind each line with an error |
-| `test/cask/`, `test/target/` | whole casks and targets; a `test.cmake` says what to do          |
-| `proof/`                     | the rules for borrows, proven in Lean, and their checker         |
-| `bench/`                     | the measurements                                                 |
-| `doc/`                       | the documentation, whose examples run as tests                   |
+| Folder                       | What it has                                                       |
+| ---------------------------- | ----------------------------------------------------------------- |
+| `src/`                       | the compiler in Melo; see [its folders](doc/how/stages.md#source) |
+| `melo.c`, `llvm/`            | the one in C that builds it, and what needs LLVM                  |
+| `std/`                       | the casks `core`, `std` and `alloc`, in Melo, with their tests    |
+| `test/run/`                  | programs whose `#[test]` functions pass, optimized and not        |
+| `test/bad/`                  | wrong programs; `//! text` stands behind each line with an error  |
+| `test/cask/`, `test/target/` | whole casks and targets; a `test.cmake` says what to do           |
+| `proof/`                     | the rules for borrows, proven in Lean, and their checker          |
+| `bench/`                     | the measurements                                                  |
+| `doc/`                       | the documentation, whose examples run as tests                    |
 
 ## Rules
 
-- What can be C is C. Only what needs LLVM is C++, and only `src/llvm` includes its headers.
+- New code is in Melo. `melo.c` only gets fixes, and only `llvm/` is C++ and
+  includes the headers of LLVM.
 - Every function has a comment that says what it does. Comments in its body say why.
 - New behavior has a test, and a place in `doc/`. The examples there and in `README.md` run as
   tests: a block marked `rust` compiles without the others. Mark parts, and what has to fail, as

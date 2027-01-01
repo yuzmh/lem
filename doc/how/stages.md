@@ -41,7 +41,7 @@ commands for the other stages.
 
 ## 1. Tokens and trees
 
-The lexer is made by re2c, and the parser is written by hand. It never looks at more than two
+Lexer and parser are written by hand. It never looks at more than two
 tokens, and stops at the first error of a file, so that nothing is guessed. The bodies of generic
 functions and macros are only parsed at first. The bodies of functions in other casks are not even
 that: the lexer looks for their end, and the parser comes when somebody calls them.
@@ -187,19 +187,20 @@ each function, and none follows from another.
 
 ## Source
 
-| Place       | What it has                                                                   |
-| ----------- | ----------------------------------------------------------------------------- |
-| `src`       | what all stages need, such as names, types and items; and the commands        |
-| `src/front` | tokens and trees                                                              |
-| `src/gen`   | types of functions, patterns, and the way to MIR                              |
-| `src/mir`   | MIR, the passes that make it better, and the machine for constants and macros |
-| `src/check` | owners and borrows, conditions, and effects                                   |
-| `src/llvm`  | from MIR to LLVM, the processor, and LLD                                      |
-| `src/host`  | all that depends on the system that the compiler runs on                      |
+| Place        | What it has                                                      |
+| ------------ | ---------------------------------------------------------------- |
+| `melo.c`     | the compiler in C, which builds the one in Melo                  |
+| `llvm/`      | from MIR to LLVM, the processor, and LLD, in C++                 |
+| `src/lex/`   | tokens and names                                                 |
+| `src/tree/`  | trees, what makes them of tokens, and the usual form of a source |
+| `src/item/`  | modules, paths, attributes, and the `impl` of each type          |
+| `src/types/` | types, and where their parts are in memory                       |
+| `src/gen/`   | types of functions, patterns, and the way to MIR                 |
+| `std/`       | the [standard casks](../cask/index.md)                           |
 
-What the folders share is in `src/melo.h`. The [standard casks](../cask/index.md) are in `std/`.
-LLVM, Z3 and libgit2 are loaded when something needs them.
+The compiler is being written anew in Melo, in `src/`. It reads all sources and finds modules, types
+and layouts; what follows is still only in `melo.c`, whose parts are in the order of the stages
+above. That file goes away when the compiler in Melo can do all of it.
 
-Only `src/host` includes headers of a system. `host.h` says what the others can ask for: memory,
-files, processes, threads and libraries. CMake builds `windows.c` for Windows, and elsewhere
-`unix.c` with `linux.c`, `macos.c` or `bsd.c`.
+LLVM, Z3 and libgit2 are libraries that are loaded when something needs them. All that depends on
+the system that `melo` runs on is at the end of `melo.c`.

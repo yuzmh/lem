@@ -1,0 +1,211 @@
+// The names that mean something to the compiler. They are the first texts of each `Names`, so each
+// has a number that is known before anything is read, and two names are the same if their numbers
+// are.
+
+use lex::token::{Token, WORDS};
+
+// Makes a constant for the name of each text, and the list `KNOWN` of all of them.
+macro known(all: [Expr]) -> Items {
+    let mut made = quote {};
+    let mut list = quote {};
+
+    for i in 0..all.len() / 2 {
+        list = list + quote { ${all[2 * i + 1]} };
+        made = made + quote {
+            pub const ${all[2 * i]}: u32 = WORDS.len() as u32 + 1 + ${number(i)};
+        };
+    }
+
+    quote {
+        $made
+
+        pub const KNOWN: [&str; ${number(all.len() / 2)}] = [$list];
+    }
+}
+
+known!(
+    LEN, "len",
+    BYTES, "bytes",
+    AT, "at",
+    READ, "read",
+    WRITE, "write",
+    NEXT, "next",
+    ADD, "add",
+    SUB, "sub",
+    AND, "and",
+    OR, "or",
+    XOR, "xor",
+    MIN, "min",
+    MAX, "max",
+    NAME, "name",
+    ISENUM, "isenum",
+    COUNT, "count",
+    FIELD, "field",
+    TEXT, "text",
+    HAS, "has",
+    ISTEXT, "istext",
+    EXPR_TREE, "Expr",
+    TYPE_TREE, "Type",
+    ITEM_TREE, "Item",
+    ITEMS_TREE, "Items",
+    ALIGN, "align",
+    ALLOC, "alloc",
+    ATOMIC, "atomic",
+    ALLOW, "allow",
+    ARGS, "args",
+    BARE, "bare",
+    BENCH, "bench",
+    COLD, "cold",
+    COPY, "copy",
+    DEFAULT, "default",
+    DEPRECATED, "deprecated",
+    DERIVE, "derive",
+    DROP, "drop",
+    DYN, "dyn",
+    ENABLE, "enable",
+    EXPOSE, "expose",
+    FORBID, "forbid",
+    GLOBAL, "global",
+    INLINE, "inline",
+    LATE, "late",
+    INV, "inv",
+    LIKELY, "likely",
+    MUST_USE, "must_use",
+    NO_ALLOC, "no_alloc",
+    NO_PANIC, "no_panic",
+    OP, "op",
+    OPEN, "open",
+    PACKED, "packed",
+    PANIC, "panic",
+    POST, "post",
+    PRE, "pre",
+    PURE, "pure",
+    REM, "rem",
+    REPR, "repr",
+    SECTION, "section",
+    TARGET, "target",
+    TEST, "test",
+    TRY, "try",
+    TUPLE, "tuple",
+    UNLIKELY, "unlikely",
+    UNROLL, "unroll",
+    UNSAFE, "unsafe",
+    VECTORIZE, "vectorize",
+    WEAK, "weak",
+    MUL, "mul",
+    DIV, "div",
+    SHL, "shl",
+    SHR, "shr",
+    EQ, "eq",
+    CMP, "cmp",
+    NOT, "not",
+    NEG, "neg",
+    DEREF, "deref",
+    DEREF_MUT, "deref_mut",
+    ADD_ASSIGN, "add_assign",
+    SUB_ASSIGN, "sub_assign",
+    MUL_ASSIGN, "mul_assign",
+    DIV_ASSIGN, "div_assign",
+    REM_ASSIGN, "rem_assign",
+    AND_ASSIGN, "and_assign",
+    OR_ASSIGN, "or_assign",
+    XOR_ASSIGN, "xor_assign",
+    SHL_ASSIGN, "shl_assign",
+    SHR_ASSIGN, "shr_assign",
+    INDEX, "index",
+    INDEX_MUT, "index_mut",
+    ADD_WRAP, "add_wrap",
+    SUB_WRAP, "sub_wrap",
+    MUL_WRAP, "mul_wrap",
+    FROM, "from",
+    F16, "f16",
+    F80, "f80",
+    F128, "f128",
+    FLOAT, "float",
+    GENERIC, "generic",
+    MEM, "mem",
+    FFI, "ffi",
+    ASM, "asm",
+    WILD, "_",
+    ALWAYS, "always",
+    ANY, "any",
+    ASSERT, "assert",
+    BIG_C, "C",
+    C, "c",
+    CLOBBER, "clobber",
+    EACH, "each",
+    END, "end",
+    ERROR, "error",
+    GIVEN, "given",
+    IDENT, "ident",
+    INOUT, "inout",
+    INT, "int",
+    LIST, "list",
+    MAIN, "main",
+    MEMORY, "memory",
+    NEVER, "never",
+    NEW, "new",
+    NUMBER, "number",
+    OUT, "out",
+    QUOTE, "quote",
+    RESULT, "result",
+    SCALAR, "scalar",
+    GEN, "gen",
+    SEND, "send",
+    SELF_TYPE, "Self",
+    SELF, "self",
+    START, "start",
+    UNUSED, "unused",
+    USIZE, "usize",
+    VALUE, "value",
+    WHEN, "when",
+    RANGE, "range",
+    CASK, "cask",
+    CASKS, "casks",
+    WORK, "work",
+    BUILD, "build",
+    FEAT, "feat",
+    DEP, "dep",
+    PROFILE, "profile",
+    VERSION, "version",
+    LINK, "link",
+    DEBUG, "debug",
+    LTO, "lto",
+    ROOT, "root",
+    RUN, "run",
+    SCRIPT, "script",
+    STD, "std",
+    CORE, "core",
+    NONE, "none",
+    OS, "os",
+    ARCH, "arch",
+    ABI, "abi",
+    WORD, "word",
+    CPU, "cpu",
+    UNIX, "unix",
+    APPLE, "apple",
+    LIBC, "libc",
+    BIG, "big",
+    LITTLE, "little",
+    SIMD, "simd",
+);
+
+// Those that are words of the language as well, and names behind a `.` or in `#[]`.
+macro words(all: [Expr]) -> Items {
+    let mut made = quote {};
+
+    for i in 0..all.len() / 2 {
+        made = made + quote {
+            pub const ${all[2 * i]}: u32 =
+                1 + Token::${all[2 * i + 1]} as u32 - Token::As as u32;
+        };
+    }
+
+    made
+}
+
+words!(
+    TYPE, Type,
+    MACRO, Macro,
+    IN, In,
+);
