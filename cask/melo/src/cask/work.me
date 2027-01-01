@@ -5,7 +5,7 @@
 // folder of the workspace, so a file has the same name for each cask that uses it.
 
 use alloc::{fmt, Str, Vec};
-use cask::{about, git::{self, Lock}, joined, read, Cask, Depend};
+use cask::{about, git::{self, Lock}, joined, read, Cask, Depend, Part};
 use err::cannot;
 use std::{dir, file, path};
 
@@ -78,6 +78,29 @@ fn has_work(folder: &str) -> bool {
     match file::text(&joined(folder, "cask.melo")) {
         Ok(text) => list_in(&text).is_some(),
         Err(_) => false,
+    }
+}
+
+// Which parts of a cask a command is about.
+#[derive(Copy, Equal)]
+pub enum Want {
+    All,
+    // Its programs, or a library that has none.
+    Build,
+    // Its library, or the programs of a cask without one.
+    Library,
+    // One program.
+    Run,
+}
+
+impl Want {
+    fn has(self, x: &Part, cask: &Cask) -> bool {
+        match self {
+            All => true,
+            Build => !x.is_library || cask.parts.len() == 1,
+            Library => x.is_library || !cask.has_library(),
+            Run => !x.is_library,
+        }
     }
 }
 
@@ -334,56 +357,68 @@ impl Casks {
         Ok(Vec::from(all.order.iter().map(|k| (all.all[*k].0.clone(), all.all[*k].1))))
     }
 
-    // The casks that the command is for, from the cask `here`: this one, or all if this is the
-    // workspace. Only one with a program can be run.
-    pub fn choose(&mut self, here: usize, only: &str, is_run: bool) -> Result<Vec<usize>, Str> {
+    // What a command is about: what `want` asks for of each cask here, or only of the cask or the
+    // program `only`.
+    pub fn choose(&mut self, here: usize, only: &str, want: Want)
+        -> Result<Vec<(usize, Part)>, Str>
+    {
         let space = self.space(here);
+        let mut casks = Vec::<usize>::new();
 
-        if only != "" {
-            let found = match space {
-                Some(w) => self.member(w, only)?,
-                None if self.all[here].name == only => Some(here),
-                None => None,
-            };
+        // A cask of a workspace sees the others by name.
+        let from = if only != "" { space.or(here) } else { here };
 
-            return match found {
-                Some(i) => Ok(Vec::of([i])),
-                None => Err(fmt!("melo: there is no cask `{only}` here\n")),
-            };
+        if self.all[from].name != "" {
+            casks.push(from);
         }
 
-        let mut all = Vec::<usize>::new();
-
-        if self.all[here].name != "" {
-            all.push(here);
-        }
-
-        if space == Some(here) {
-            for folder in &self.all[here].members.clone() {
+        if self.all[from].is_work {
+            for folder in &self.all[from].members.clone() {
                 let i = self.read(folder)?;
                 let name = self.all[i].name.clone();
 
-                // Two of one name would write the same program.
-                self.member(here, &name)?;
-                all.push(i);
+                // Two of one name would write the same library.
+                self.member(from, &name)?;
+                casks.push(i);
             }
         }
 
-        if !is_run || all.len() < 2 {
-            return Ok(all);
+        let mut all = Vec::<(usize, Part)>::new();
+
+        for i in &casks {
+            for x in &self.all[*i].parts {
+                if want.has(x, &self.all[*i]) {
+                    all.push((*i, x.clone()));
+                }
+            }
         }
 
-        all.keep(|i| file::exists(&joined(&self.all[*i].folder, "src/main.me")));
+        if only != "" {
+            let is_cask = casks.iter().any(|i| self.all[*i].name == only);
+            let is_part = all.iter().any(|x| x.1.name == only);
 
-        if all.len() > 1 {
-            let mut names = Str::new();
-
-            for i in &all {
-                names += if names == "" { "" } else { ", " };
-                names += &self.all[*i].name;
+            if !is_cask && !is_part {
+                return Err(fmt!("melo: there is no cask `{only}` here\n"));
             }
 
-            return Err(fmt!("melo: -k names the cask to run: {names}\n"));
+            // To run a cask with several programs is to run the one with its name.
+            let is_one = is_part && (!is_cask || want == Want::Run);
+
+            all.keep(|x| if is_one { x.1.name == only } else { self.all[x.0].name == only });
+        }
+
+        let names = || Str::join(all.iter().map(|x| &*x.1.name), ", ");
+
+        if want == Want::Run && all.len() > 1 {
+            return Err(fmt!("melo: -k names the program to run: {}\n", names()));
+        }
+
+        for i in 0..all.len() {
+            let x = &all[i].1;
+
+            if all[..i].iter().any(|y| y.1.name == x.name && y.1.is_library == x.is_library) {
+                return Err(fmt!("melo: two programs are called `{x.name}`\n"));
+            }
         }
 
         Ok(all)

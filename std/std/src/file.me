@@ -88,6 +88,11 @@ impl File {
         Self::of(native::input(), false)
     }
 
+    // The output of the program, for bytes that must arrive as they are. `flush` sends them.
+    pub fn output() -> Self {
+        Self::of(native::output(), false)
+    }
+
     // Goes to the byte `at`.
     pub fn seek(&mut self, at: usize) -> Result<(), Error> {
         self.all.reset()?;

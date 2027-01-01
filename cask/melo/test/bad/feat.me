@@ -83,3 +83,29 @@ fn in_a_block() {
 fn unknown_in_a_block() {
     #![nonsense] //! there is no attribute `nonsense`
 }
+
+#[forbid(asm)]
+fn machine() {
+    unsafe asm!("nop"); //! `asm` is forbidden here
+}
+
+fn rare(x: f16) {} //! `f16` is not on all processors
+
+#[enable(f16)]
+fn rare_good(x: f16) {}
+
+#[forbid(f128)]
+mod none {
+    #[enable(f128)] //! this is forbidden by what is around it
+    fn one() {}
+}
+
+#[enable(float)] //! only f16, f80 and f128 have to be enabled
+fn usual() {}
+
+#[forbid(nothing)] //! there is no such feature
+fn nowhere() {}
+
+fn inside() { //! this stands before a function, a module or a file
+    #![forbid(panic)]
+}

@@ -291,7 +291,7 @@ declare (emitter_t &e, inst_t i)
             f->addFnAttr (Attribute::NoCallback);
         }
 
-        if (!(x->effects & ~ef_read))
+        if (!(x->effects & ef_all & ~ef_read))
         {
             f->setMemoryEffects (ismemory    ? MemoryEffects::argMemOnly ()
                                                    | MemoryEffects::readOnly ()

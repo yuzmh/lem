@@ -5,32 +5,56 @@ use err::Bad;
 use lex::{word, LARGE};
 use tree::{Form, List, Node};
 use types::path;
-use world::{fail, wrong, Rules, World};
+use world::{fail, wrong, Feat, Rules, World, DEEDS, FEATS};
 
-// `r` after the attributes `allow` and `forbid`.
+// `r` after the attributes `allow`, `enable` and `forbid`.
 pub fn scoped(r: Rules, attrs: List, w: &mut World) -> Result<Rules, Bad> {
     let mut r = r;
 
     for i in 0..w.count(attrs) {
         let a = w.item(attrs, i);
+        let name = w.trees.a(a);
 
-        if w.trees.a(a) == word::ALLOW {
+        if name == word::ALLOW {
             r.is_quiet = true;
-        } else if w.trees.a(a) == word::FORBID {
-            if w.trees.ident(w.item(w.trees.b(a), 0)) != word::UNSAFE {
-                return wrong(w.trees.pos(a), "only `unsafe` can be forbidden", w);
-            }
+        } else if name == word::FORBID || name == word::ENABLE {
+            let all = w.trees.b(a);
 
-            r.is_safe = true;
+            for k in 0..w.count(all) {
+                let x = w.item(all, k);
+
+                if let Err(why) = r.set(w.text(w.trees.ident(x)), name == word::ENABLE) {
+                    return wrong(w.trees.pos(x), why, w);
+                }
+            }
         }
     }
 
     Ok(r)
 }
 
-// Fails where unsafe code is forbidden.
-pub fn may_unsafe(r: Rules, pos: u32, w: &mut World) -> Result<(), Bad> {
-    if r.is_safe { wrong(pos, "`unsafe` is forbidden here", w) } else { Ok(()) }
+// The same in the body of a function, where nobody can say what the whole of it does.
+pub fn scoped_in(r: Rules, attrs: List, pos: u32, w: &mut World) -> Result<Rules, Bad> {
+    let new = scoped(r, attrs, w)?;
+
+    if (new.locked ^ r.locked) & DEEDS != 0 {
+        return wrong(pos, "this stands before a function, a module or a file", w);
+    }
+
+    Ok(new)
+}
+
+// Fails where `x` is forbidden, or not enabled.
+pub fn needs(r: Rules, x: Feat, pos: u32, w: &mut World) -> Result<(), Bad> {
+    if r.has(x) {
+        return Ok(());
+    }
+
+    let name = FEATS[x as usize];
+
+    fail(pos, if r.locked >> x as u32 & 1 != 0 { fmt!("`{name}` is forbidden here") } else {
+        fmt!("`{name}` is not on all processors; `#![enable({name})]` in the file allows it")
+    }, w)
 }
 
 // The attribute `name` of a list, or 0.
@@ -116,7 +140,7 @@ fn known(name: u32) -> (u32, usize, usize) {
         word::DEFAULT => (VARIANT, 0, 0),
         word::DEPRECATED => (ITEM, 0, 1),
         word::DERIVE => (TYPE, 1, 99),
-        word::FORBID => (SCOPE, 1, 1),
+        word::ENABLE | word::FORBID => (SCOPE, 1, 9),
         word::EXPOSE | word::WEAK => (FN | STATIC, 0, 0),
         word::INLINE | word::TEST => (FN, 0, 1),
         word::INV => (STRUCT, 1, 99),

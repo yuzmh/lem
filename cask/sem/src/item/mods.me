@@ -28,7 +28,7 @@ const NEW: Decl = Decl {
     is_copy: false,
     nimpl: 0,
     nhead: 0,
-    rules: Rules { is_safe: false, is_quiet: false },
+    rules: Rules::default(),
     name: 0,
     node: 0,
     home: 0,
@@ -144,11 +144,22 @@ pub fn read_late(n: Node, w: &mut World) -> Result<(), Bad> {
     p.late(n)
 }
 
+// The text of the file at `path`, as the editor has it.
+fn text_of(path: &str, w: &World) -> Option<Vec<u8>> {
+    if !w.editor.open.empty() && let Ok(full) = std::path::full(path)
+        && let Some(text) = w.editor.open.get(&full)
+    {
+        return Some(Vec::from(text.bytes().iter().map(|c| *c)));
+    }
+
+    file::read(path).value()
+}
+
 // Reads the file at `path` as the module `d`. Returns false if there is none.
 fn read_module(d: u32, path: &str, w: &mut World) -> bool {
     w.probes.push(Str::from(path));
 
-    let Ok(text) = file::read(path) else {
+    let Some(text) = text_of(path, w) else {
         return false;
     };
     let is_extern = w.d(root(d, w)).is_extern;
@@ -296,9 +307,20 @@ pub fn add_root(name: u32, folder: &str, rules: Rules, late: &[u32], w: &mut Wor
     Ok(d)
 }
 
+// Which files beside the first one belong to a program.
+pub enum Beside {
+    // Those that it names.
+    Named,
+    // All but these.
+    All(Vec<u32>),
+    // None, as they are of a library.
+    Others,
+}
+
 // Reads the program whose first file is at `path`. Its paths begin with `name` if this is not 0.
-// With `is_all`, all files beside it belong to it.
-pub fn load(path: &str, name: u32, rules: Rules, is_all: bool, w: &mut World) -> Result<u32, Bad> {
+pub fn load(path: &str, name: u32, rules: Rules, beside: Beside, w: &mut World)
+    -> Result<u32, Bad>
+{
     let d = add_decl(0, 0, name, w);
     let folder = match path.rcut("/") {
         Some((a, _)) => a,
@@ -306,7 +328,9 @@ pub fn load(path: &str, name: u32, rules: Rules, is_all: bool, w: &mut World) ->
     };
     let own = w.name(folder);
 
-    w.decls[d].target = own;
+    let has_folder = match beside { Others => false, _ => true };
+
+    w.decls[d].target = if has_folder { own } else { 0 };
     w.decls[d].rules = rules;
 
     // The program can be one of the standard casks, as when somebody works on that.
@@ -327,8 +351,8 @@ pub fn load(path: &str, name: u32, rules: Rules, is_all: bool, w: &mut World) ->
 
     let is_there = read_module(d, path, w);
 
-    if is_all && is_there {
-        load_all(d, &[], w);
+    if is_there && let All(others) = &beside {
+        load_all(d, others, w);
     }
 
     w.waiting.walking -= 1;

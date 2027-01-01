@@ -8,7 +8,7 @@ use item::{attr, mods::{self, is_core, root}, paths, role};
 use lex::word;
 use tree::{Form, List, Node};
 use types::{is_unsized, lay, path, text};
-use world::{fail, got, paired, wrong, Env, Rules, LAST, TREE, UNIT, USIZE, World};
+use world::{Feat, fail, got, paired, wrong, Env, Rules, LAST, TREE, UNIT, USIZE, World};
 
 // Keys for many types at once, which only the impls of core have.
 const MANY: u32 = 1 << 30;
@@ -277,7 +277,7 @@ fn promise(d: u32, is_unsafe: bool, rules: Rules, pos: u32, w: &mut World) -> Re
         return wrong(pos, "nothing checks this promise, so it needs `unsafe`", w);
     }
 
-    attr::may_unsafe(rules, pos, w)
+    attr::needs(rules, Feat::Unsafe, pos, w)
 }
 
 // Adds the functions of the impl `n` in the module `home`.
@@ -516,13 +516,6 @@ fn add_parts(own: u32, common: world::Decl, key: u32, w: &mut World) -> Result<(
             w.methods.put(paired(key, PART), f);
         }
 
-        // A loop finds it without its name.
-        if attr::find(attrs, word::EACH, w) != 0 {
-            let self_ = w.trees.b(w.item(w.trees.c(x), 0));
-
-            w.methods.put(paired(key, way(w.form(self_) == Form::Ref, w.trees.op(self_) != 0)), f);
-        }
-
         let rules = if is_own { common.rules } else { w.d(trait_).rules };
         let rules = attr::scoped(rules, attrs, w)?;
         let nhead = w.count(common.generics) as u16;
@@ -553,6 +546,21 @@ fn add_parts(own: u32, common: world::Decl, key: u32, w: &mut World) -> Result<(
         d.next = old;
         d.is_pub |= trait_ != 0;
         d.rules = rules;
+
+        // A loop finds it without its name.
+        if attr::find(attrs, word::EACH, w) != 0 {
+            let params = w.trees.c(x);
+            let first = w.item(params, 0);
+
+            if w.count(params) == 1 && w.trees.a(first) == word::SELF {
+                let t = w.trees.b(first);
+
+                w.methods.put(paired(key, way(w.form(t) == Form::Ref, w.trees.op(t) != 0)), f);
+            } else {
+                let _ = wrong::<()>(at, "a function with `#[each]` has `self` and no other parameter",
+                    w);
+            }
+        }
     }
 
     Ok(())

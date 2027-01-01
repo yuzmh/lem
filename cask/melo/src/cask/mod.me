@@ -43,6 +43,15 @@ pub struct Goal {
     pub machine: Machine,
 }
 
+// What a cask makes: its library, or one of its programs.
+#[derive(Clone)]
+pub struct Part {
+    pub name: Str,
+    // Its first file.
+    pub main: Str,
+    pub is_library: bool,
+}
+
 // A cask, or a workspace.
 pub struct Cask {
     pub folder: Str,
@@ -58,6 +67,8 @@ pub struct Cask {
     // One for each level.
     pub profiles: Vec<Profile>,
     pub goals: Vec<Goal>,
+    // The library comes first.
+    pub parts: Vec<Part>,
     // The folders of the casks of a workspace.
     pub members: Vec<Str>,
     pub is_work: bool,
@@ -71,16 +82,23 @@ pub struct Cask {
 enum Section {
     Cask,
     Dep,
+    Bin,
     Profile,
     Target,
 }
 
-const KEYS: [&str; 4] = [
-    "name, version, link, profile, target, forbid, late or casks",
+const KEYS: [&str; 5] = [
+    "name, version, link, profile, target, enable, forbid, late or casks",
+    "",
     "",
     "lto, debug, or a setting such as cpu",
     "root, run, or a setting such as cpu",
 ];
+
+// Whether `text` can be the name of a program, which can have a `-`.
+pub fn is_program(text: &str) -> bool {
+    text.split("-").all(|x| is_name(x))
+}
 
 // Whether `text` can be the name of a cask.
 pub fn is_name(text: &str) -> bool {
@@ -157,6 +175,19 @@ struct Reader {
     profile: usize,
 }
 
+impl Cask {
+    pub fn has_library(&self) -> bool {
+        self.parts.first().map(|x| x.is_library).or(false)
+    }
+
+    // The modules beside the library that are programs.
+    pub fn programs(&self) -> Vec<&str> {
+        Vec::from(self.parts.iter().filter(|x| !x.is_library)
+            .filter(|x| joined(&self.folder, "src") == path::parent(&x.main))
+            .map(|x| path::stem(&x.main)))
+    }
+}
+
 impl Reader {
     fn fail(&self, what: &str) -> Str {
         shown(&self.path, &self.text, self.at, Tone::Error, what)
@@ -209,8 +240,11 @@ impl Reader {
             "version" => self.cask.version = Str::from(value),
             "target" => self.cask.target = Some(Str::from(value)),
             "profile" => self.cask.level = Some(self.level(value)?),
-            "forbid" if value == "unsafe" => self.cask.rules.is_safe = true,
-            "forbid" => return Err(self.fail("only `unsafe` can be forbidden")),
+            "enable" | "forbid" => for x in value.words() {
+                if let Err(why) = self.cask.rules.set(x, key == "enable") {
+                    return Err(self.fail(&fmt!("`{x}`: {why}")));
+                }
+            },
             "late" => self.cask.late.append(&mut words(value)),
             "link" => self.cask.libraries.append(&mut words(value)),
             "casks" => {
@@ -251,6 +285,36 @@ impl Reader {
             at: self.at,
         });
         Ok(true)
+    }
+
+    fn for_bin(&mut self, key: &str, value: &str) -> Result<bool, Str> {
+        if !is_program(key) {
+            return Err(self.fail("a program has small letters, digits, _ and -"));
+        }
+
+        let main = joined(&self.cask.folder, value);
+
+        if !file::exists(&main) {
+            return Err(self.fail(&fmt!("there is no file {main}")));
+        }
+
+        self.cask.parts.push(Part { name: Str::from(key), main, is_library: false });
+        Ok(true)
+    }
+
+    // Finds the library, and the program if the file names none.
+    fn parts(&mut self) {
+        let x = &mut self.cask;
+        let (lib, main) = (joined(&x.folder, "src/lib.me"), joined(&x.folder, "src/main.me"));
+
+        if x.parts.empty() && file::exists(&main) {
+            x.parts.push(Part { name: x.name.clone(), main, is_library: false });
+        }
+
+        // Without a program, there has to be one.
+        if x.parts.empty() || file::exists(&lib) {
+            x.parts.insert(0, Part { name: x.name.clone(), main: lib, is_library: true });
+        }
     }
 
     fn for_profile(&mut self, key: &str, value: &str) -> Result<bool, Str> {
@@ -306,6 +370,10 @@ impl Reader {
             return Ok(Section::Dep);
         }
 
+        if name == "bin" {
+            return Ok(Section::Bin);
+        }
+
         // Only the name of a target has a slash.
         if name.has("/") {
             self.cask.goals.push(Goal {
@@ -317,7 +385,7 @@ impl Reader {
 
         match LEVELS.pos(|x| *x == name) {
             Some(i) => self.profile = i,
-            None => return Err(self.fail(&fmt!("there is no section `{name}`; use dep, a profile \
+            None => return Err(self.fail(&fmt!("there is no section `{name}`; use dep, bin, a profile \
                 such as max, or a target such as linux/aarch64"))),
         }
 
@@ -356,6 +424,7 @@ impl Reader {
             let is_known = match section {
                 Cask => self.for_cask(key, value)?,
                 Dep => self.for_dep(key, value)?,
+                Bin => self.for_bin(key, value)?,
                 Profile => self.for_profile(key, value)?,
                 Target => self.for_target(key, value)?,
             };
@@ -370,6 +439,10 @@ impl Reader {
 
         if self.cask.name == "" && !self.cask.is_work {
             return Err(self.fail("a cask needs a `name`"));
+        }
+
+        if self.cask.name != "" {
+            self.parts();
         }
 
         Ok(())
@@ -388,12 +461,13 @@ pub fn read(folder: &str, work: Option<(usize, &Cask)>) -> Result<Cask, Str> {
         version: Str::from("0.0.0"),
         target: None,
         level: None,
-        rules: Rules { is_safe: false, is_quiet: false },
+        rules: Rules::default(),
         late: Vec::new(),
         libraries: Vec::new(),
         depends: Vec::new(),
         profiles: Vec::repeat(Profile::default(), 4),
         goals: Vec::new(),
+        parts: Vec::new(),
         members: Vec::new(),
         is_work: false,
         work: None,

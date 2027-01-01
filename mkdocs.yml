@@ -118,6 +118,7 @@ nav:
           - Proofs: tour/proofs.md
           - Effects: tour/effects.md
           - Unsafe code: tour/unsafe.md
+          - Forbid and enable: tour/features.md
       - At compile time:
           - Constants: tour/consts.md
           - Macros: tour/macros.md
@@ -183,6 +184,7 @@ nav:
       - Measurements: tool/bench.md
       - Cache: tool/cache.md
       - Debugging: tool/debug.md
+      - Editors: tool/editor.md
       - Programs as C: tool/c.md
       - Performance: tool/perf.md
   - Reference:

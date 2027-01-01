@@ -60,7 +60,7 @@ pub fn close_types(w: &mut World) -> Result<(), Bad> {
 fn glue(i: u32, t: u32, w: &mut World) -> Result<(), Bad> {
     let e = Env {
         home: w.native_mod,
-        rules: Rules { is_safe: false, is_quiet: true },
+        rules: Rules { on: u16::MAX, locked: 0, is_quiet: true },
         ..paths::home_env(w.native_mod, w)
     };
     let x = *lay::layout(t, w)?;

@@ -5,13 +5,13 @@ use world::World;
 // A world with the items in `text`, for 64 bits.
 fn loaded(text: &str) -> World {
     let target = target::find("linux/x86_64-gnu", &target::Machine::default()).get();
-    let rules = world::Rules { is_safe: false, is_quiet: false };
+    let rules = world::Rules::default();
     let mut w = World::new(target, rules);
     let to = std::file::temp().get();
 
     std::file::write(&to, text.bytes()).get();
 
-    let _ = mods::load(&to, 0, rules, false, &mut w);
+    let _ = mods::load(&to, 0, rules, mods::Beside::Named, &mut w);
 
     w
 }

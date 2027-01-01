@@ -1,18 +1,18 @@
 // Builds one cask or one file, as the command line asks for it.
 
 use alloc::{fmt, Map, Str, Vec};
-use cask::{git, home, joined, script::Said, work::Casks, Cask, Profile};
+use cask::{git, home, joined, script::Said, work::Casks, Cask, Part, Profile};
 use check::all;
 use cmd::{args::{Args, Command}, state, test};
 use err::{cannot, plain, shown, Tone};
-use item::mods;
+use item::mods::{self, Beside};
 use key::Key;
 use lex::PAD;
 use mir::dump;
 use prove::ask;
 use std::{dir, env, file, path, proc::Cmd, thread, time::{Timer, SEC}};
 use target::{Format, Machine, Target};
-use llvm::{build::{self, took}, cache::{Cache, Part}, view::Back, Plan};
+use llvm::{build::{self, took}, cache::{self, Cache}, view::Back, Plan};
 use world::{Rules, Level, Lto, Make, Output, Run, World};
 
 pub const CACHE: &str = "out/.cache";
@@ -67,15 +67,13 @@ impl Made {
 pub struct Job {
     // Its number in `Casks`, or `None` for a file.
     cask: Option<usize>,
-    name: Str,
-    main: Str,
+    part: Part,
     rules: Rules,
     pub target: Target,
     machine: Machine,
     pub make: Make,
     root: Option<Str>,
     runner: Str,
-    is_library: bool,
 }
 
 // The file with the library for LLVM, which is beside the compiler or in `lib`.
@@ -101,13 +99,25 @@ fn features_of(target: &Target, machine: &Machine) -> Map<Str, bool> {
     }
 }
 
+// The file with the compiler, which is beside other programs that are made of it.
+fn compiler() -> Str {
+    let own = env::own().or_default();
+    let beside = fmt!("{}/melo{}", path::parent(&own), if target::host().starts("windows") {
+        ".exe"
+    } else {
+        ""
+    });
+
+    if file::exists(&beside) { beside } else { own }
+}
+
 // The key of the compiler and its library: who builds another one gets another cache.
 pub fn tools() -> Key {
     let mut key = Key::new();
 
     key.bytes(home::VERSION.bytes());
 
-    for path in &[env::own().or_default(), library()] {
+    for path in &[compiler(), library()] {
         if let Ok(x) = os::file::info(path, true) {
             key.add(x.size);
             // A copy may lose the rest of its time.
@@ -153,32 +163,23 @@ pub fn aim(args: &Args, x: Option<&Cask>) -> Result<(Target, Machine, Option<Str
 }
 
 impl Job {
-    // What the options and the cask number `cask` ask for.
-    pub fn new(args: &Args, cask: Option<usize>, casks: &Casks) -> Result<Self, Str> {
+    // What the options ask for with a part of a cask, or with the file that they name.
+    pub fn new(args: &Args, part: Option<(usize, Part)>, casks: &Casks) -> Result<Self, Str> {
+        let cask = part.as_ref().map(|x| x.0);
         let c = args.command;
         let x = cask.map(|i| &casks.all[i]);
         let (target, mut machine, root, runner) = aim(args, x)?;
         let is_host = target.name == target::host();
-        let (mut name, mut main) = (Str::new(), args.file.clone());
+        let part = match part {
+            Some(x) => x.1,
+            None => {
+                let Some(stem) = path::name(&args.file).strip_end(".me") else {
+                    return Err(fmt!("melo: {args.file} is no .me file\n"));
+                };
 
-        if let Some(x) = x {
-            name = x.name.clone();
-            main = joined(&x.folder, "src/main.me");
-        } else {
-            let Some(stem) = path::name(&args.file).strip_end(".me") else {
-                return Err(fmt!("melo: {args.file} is no .me file\n"));
-            };
-
-            name = Str::from(stem);
-        }
-
-        let has_main = cask.is_none() || file::exists(&main);
-
-        if !has_main {
-            main = joined(&x.get().folder, "src/lib.me");
-        }
-
-        let is_library = !has_main && c == Command::Build;
+                Part { name: Str::from(stem), main: args.file.clone(), is_library: false }
+            },
+        };
         let usual = if c == Command::Build || c == Command::Bench || c == Command::Install {
             Level::Max
         } else {
@@ -192,7 +193,7 @@ impl Job {
         };
         let output = args.output.or(if c == Command::Check {
             Output::Nothing
-        } else if is_library {
+        } else if part.is_library && c == Command::Build {
             Output::Lib
         } else {
             Output::Exe
@@ -235,10 +236,10 @@ impl Job {
         };
         let rules = match x {
             Some(x) => x.rules,
-            None => Rules { is_safe: false, is_quiet: false },
+            None => Rules::default(),
         };
 
-        Ok(Self { cask, name, main, rules, target, machine, make, root, runner, is_library })
+        Ok(Self { cask, part, rules, target, machine, make, root, runner })
     }
 
     fn is_host(&self) -> bool {
@@ -281,7 +282,7 @@ impl Job {
         }
 
         dir::make(&folder).map_err(|e| cannot("make", &folder, e))?;
-        Ok(fmt!("{folder}/{before}{self.name}{more}{behind}"))
+        Ok(fmt!("{folder}/{before}{self.part.name}{more}{behind}"))
     }
 
     // What the whole program is made with, but for its sources.
@@ -289,7 +290,7 @@ impl Job {
         let mut key = tools;
         let x = &self.make;
 
-        for text in &[&self.target.name, &self.main, &self.root.clone().or_default()] {
+        for text in &[&self.target.name, &self.part.main, &self.root.clone().or_default()] {
             key.bytes(text.bytes());
         }
 
@@ -336,7 +337,7 @@ fn load_more(i: usize, kind: &str, root: u32, casks: &Casks, w: &mut World) {
     for name in &names {
         if let Some(stem) = name.strip_end(".me") && stem != "" {
             let own = w.name(&fmt!("{kind}/{stem}"));
-            let _ = mods::load(&fmt!("{folder}/{name}"), own, x.rules, false, w);
+            let _ = mods::load(&fmt!("{folder}/{name}"), own, x.rules.for_tests(), Beside::Named, w);
         }
     }
 }
@@ -445,15 +446,34 @@ fn world_of(
 fn check(job: &Job, args: &Args, casks: &mut Casks, timer: &Timer, w: &mut World)
     -> Result<(Vec<u32>, u64), Str>
 {
-    let own = job.cask.map(|i| casks.all[i].name.clone()).or_default();
-    let own = if own == "" { 0 } else { w.name(&own) };
-    let root = mods::load(&job.main, own, job.rules, job.cask.is_some(), w).or(0);
+    let Some(i) = job.cask else {
+        let root = mods::load(&job.part.main, 0, job.rules, Beside::Named, w).or(0);
 
-    if let Some(i) = job.cask {
-        if own == lex::word::CORE && !args.is_alone {
-            home::add_usual(casks, job.cask, w)?;
-        }
+        return Ok((all::check(root, job.make.run, &args.filter, w), timer.elapsed()));
+    };
+    let x = &casks.all[i];
+    let mut own = w.name(&x.name);
+    let src = joined(&x.folder, "src");
+    let mut beside = Beside::All(Vec::from(x.programs().iter().map(|x| w.name(x))));
 
+    // A program sees the library of its cask like any other.
+    if !job.part.is_library && x.has_library() {
+        let _ = home::add(&x.name, x, w);
+
+        own = 0;
+        beside = if src == path::parent(&job.part.main) { Beside::Others } else {
+            Beside::All(Vec::new())
+        };
+    }
+
+    let root = mods::load(&job.part.main, own, job.rules, beside, w).or(0);
+
+    if own == lex::word::CORE && !args.is_alone {
+        home::add_usual(casks, job.cask, w)?;
+    }
+
+    // The tests are beside what comes first.
+    if casks.all[i].parts[0].main == job.part.main {
         for (kind, run) in &[("test", Run::Test), ("bench", Run::Bench)] {
             if args.command == Command::Check || job.make.run == *run {
                 load_more(i, *kind, root, casks, w);
@@ -466,13 +486,11 @@ fn check(job: &Job, args: &Args, casks: &mut Casks, timer: &Timer, w: &mut World
     Ok((all::check(root, job.make.run, &args.filter, w), read))
 }
 
-// Does what the command asks for with one cask or file. Returns whether all is good.
-pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<bool, Str> {
-    let (timer, c) = (Timer::new(), args.command);
-    let is_check = c == Command::Check;
-    let mut cache =
-        Cache::open(CACHE).map_err(|e| cannot("write", CACHE, e))?;
-    let (tools, mut needs, mut said) = (tools(), Vec::new(), Said::default());
+// The casks that the job needs, and what their build.me say.
+fn prepare(job: &Job, args: &Args, tools: Key, casks: &mut Casks)
+    -> Result<(Vec<(Str, usize)>, Said), Str>
+{
+    let (mut needs, mut said) = (Vec::new(), Said::default());
 
     if let Some(i) = job.cask {
         needs = casks.needs(i, false)?;
@@ -487,6 +505,31 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
         }
     }
 
+    Ok((needs, said))
+}
+
+// Checks a cask or a file for an editor that has the texts `open`, and returns all that is known.
+pub fn look(args: &Args, part: Option<(usize, Part)>, open: Map<Str, Str>, casks: &mut Casks)
+    -> Result<World, Str>
+{
+    let (job, tools) = (Job::new(args, part, casks)?, tools());
+    let (needs, said) = prepare(&job, args, tools, casks)?;
+    let mut w = world_of(&job, args, &needs, &said, casks)?;
+
+    w.editor.is_on = true;
+    w.editor.open = open;
+    check(&job, args, casks, &Timer::new(), &mut w)?;
+    Ok(w)
+}
+
+// Does what the command asks for with one cask or file. Returns whether all is good.
+pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<bool, Str> {
+    let (timer, c) = (Timer::new(), args.command);
+    let is_check = c == Command::Check;
+    let mut cache =
+        Cache::open(CACHE).map_err(|e| cannot("write", CACHE, e))?;
+    let tools = tools();
+    let (needs, mut said) = prepare(job, args, tools, casks)?;
     let key = job.key(tools, args, &said);
     let path = if is_check { Str::new() } else { job.path(args)? };
     let made = Made {
@@ -506,7 +549,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
         return if c == Command::Run { Err(start(&made, args, casks)?) } else { Ok(true) };
     }
 
-    let answers = cache.load(tools, Part::Proof).map(|x| x.0).or_default();
+    let answers = cache.load(tools, cache::Part::Proof).map(|x| x.0).or_default();
 
     let mut w = world_of(job, args, &needs, &said, casks)?;
     let start_time = timer.elapsed();
@@ -528,7 +571,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
     }
 
     if w.proven.asked.is_changed {
-        let _ = cache.save(tools, Part::Proof, &w.proven.asked.write());
+        let _ = cache.save(tools, cache::Part::Proof, &w.proven.asked.write());
     }
 
     tell(&w);
@@ -557,16 +600,16 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
         }
 
         if job.make.output == Output::Exe && !build::is_program(&roots, &w) && w.target.has_libc {
-            return Err(fmt!("melo: {job.main} has no function `main`\n"));
+            return Err(fmt!("melo: {job.part.main} has no function `main`\n"));
         }
 
         // Its code is in the programs that use it.
-        if job.is_library && !is_one && roots.len() == 0 {
+        if job.part.is_library && !is_one && roots.len() == 0 {
             return Ok(true);
         }
 
         if job.make.output != Output::Exe && roots.len() == 0 {
-            return Err(fmt!("melo: {job.main} exposes nothing; write #[expose] before a \
+            return Err(fmt!("melo: {job.part.main} exposes nothing; write #[expose] before a \
                 function\n"));
         }
 

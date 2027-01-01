@@ -13,41 +13,47 @@ enum Found {
     Wrong(Str),
 }
 
-// Formats the file at `path`, or only looks at it.
-fn one(path: &str, is_look: bool) -> Result<Found, std::Error> {
-    let mut text = file::read(path)?;
-    let size = text.len();
+// The `text` of the file `path` in the usual form, or what is wrong with it.
+pub fn formed(path: &str, text: &str) -> Result<Str, Str> {
+    let mut all = Vec::with(text.len() + PAD);
 
-    text.extend(&[0; PAD]);
+    all.extend(text.bytes());
+    all.extend(&[0; PAD]);
 
     let (mut names, mut trees) = (Names::new(), Trees::new());
     let (mut tokens, mut errors) = (Tokens::default(), Errors::default());
     let given = Given::new();
 
-    lex::read(&text, &mut names, &mut tokens);
+    lex::read(&all, &mut names, &mut tokens);
 
-    let is_good = Parser::new(&text, &tokens, 0, &mut trees, &mut names, &mut errors, &given)
+    let is_good = Parser::new(&all, &tokens, 0, &mut trees, &mut names, &mut errors, &given)
         .file(false).is_ok();
 
     if !is_good || errors.errors > 0 {
-        let mut all = Str::new();
+        let mut said = Str::new();
 
         for x in &errors.all {
-            all += &shown(path, &text[..size], x.pos.max(1) as usize - 1, x.tone, &x.text);
+            said += &shown(path, text.bytes(), x.pos.max(1) as usize - 1, x.tone, &x.text);
         }
 
-        return Ok(Found::Wrong(all));
+        return Err(said);
     }
 
-    let ends = lex::ends(&text, &tokens, &mut names);
-    let new = tidy::tidy(&text, &tokens, &ends, &trees);
+    let ends = lex::ends(&all, &tokens, &mut names);
 
-    if *new.bytes() == text[..size] {
-        return Ok(Found::Good);
-    }
+    Ok(tidy::tidy(&all, &tokens, &ends, &trees))
+}
 
-    if !is_look {
-        file::replace(path, new.bytes())?;
+// Formats the file at `path`, or only looks at it.
+fn one(path: &str, is_look: bool) -> Result<Found, std::Error> {
+    let text = file::text(path)?;
+
+    match formed(path, &text) {
+        Err(said) => return Ok(Found::Wrong(said)),
+        Ok(new) if new == text => return Ok(Found::Good),
+        Ok(new) => if !is_look {
+            file::replace(path, new.bytes())?;
+        },
     }
 
     Ok(Found::Other)

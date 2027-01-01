@@ -2,13 +2,16 @@
 
 use alloc::{fmt, Vec};
 use gen::make;
-use item::{attr, native::Native};
+use ids::Kind;
+use item::{attr, native::Native, paths};
 use lex::word;
 use mir::{
-    each_opnd, has_place, index_of, Do, Mir, Stage, CHECKED, E_ALL, E_ALLOC, E_OTHER, E_PANIC,
-    E_READ, E_WRITE,
+    each_opnd, has_place, index_of, Do, Mir, Stage, Stmt, CHECKED, E_ALL, E_ALLOC, E_FLOAT, E_OTHER,
+    E_PANIC, E_READ, E_WRITE,
 };
-use world::World;
+use tree::ISCONST;
+use types::lay;
+use world::{Feat, World};
 
 // A call by the function `from`, and the one before it of the same function, or 0.
 struct Call {
@@ -16,24 +19,57 @@ struct Call {
     before: u32,
 }
 
-// What `m` does by itself. Its calls are added to `all`, and `last` has the last one of each
-// function.
-fn own(m: &Mir, i: u32, all: &mut Vec<Call>, last: &mut Vec<u32>) -> u8 {
+// Whether a `t` is a float, or a vector of them.
+fn is_float(t: u32, w: &World) -> bool {
+    let x = w.t(lay::below(t, w));
+
+    x.kind == Kind::Float || x.kind == Kind::Array && is_float(x.of, w)
+}
+
+// What the statement `s` does, but for calls of known functions and for what it reads.
+fn deed(m: &Mir, s: &Stmt, w: &World) -> u8 {
+    let mut does = 0u8;
+
+    if s.check() == CHECKED {
+        does |= E_PANIC;
+    }
+
+    if s.dst != 0 && m.is_outside(s.dst, 0) || s.kind == Do::Copy {
+        does |= E_WRITE;
+    }
+
+    if s.fun != 0 {
+        return does;
+    }
+
+    // An array of floats can be moved without them.
+    let can_be = s.kind == Do::Lanes || s.dst != 0 && w.kind(m.places[s.dst].t) != Kind::Array;
+
+    if can_be && (s.dst != 0 && is_float(m.places[s.dst].t, w) || is_float(m.type_of(s.a), w)) {
+        does |= E_FLOAT;
+    }
+
+    does | match s.kind {
+        Call | Asm => E_ALL,
+        Does if s.op == Native::Trap as u8 || s.op == Native::Panic as u8 => E_PANIC,
+        Does if s.op >= Native::Cycles as u8 => E_OTHER,
+        Atomic => E_WRITE | E_OTHER,
+        _ => 0,
+    }
+}
+
+// What the function `i` with the body `m` does by itself. Its calls are added to `all`, and `last`
+// has the last one of each function.
+fn own(m: &Mir, i: u32, all: &mut Vec<Call>, last: &mut Vec<u32>, w: &World) -> u8 {
     let (mut does, mut is_reading, mut seen) = (0u8, false, 0u32);
 
     for n in &m.order {
-        let b = &m.blocks[*n as usize];
+        let b = &m.blocks[*n];
 
         is_reading |= has_place(b.cond) && m.is_outside(index_of(b.cond), 0);
 
         for s in &b.stmts {
-            if s.check() == CHECKED {
-                does |= E_PANIC;
-            }
-
-            if s.dst != 0 && m.is_outside(s.dst, 0) || s.kind == Do::Copy {
-                does |= E_WRITE;
-            }
+            does |= deed(m, s, w);
 
             if !is_reading {
                 is_reading = s.place != 0 && m.is_outside(s.place, 0) || s.kind == Do::Compare
@@ -43,35 +79,22 @@ fn own(m: &Mir, i: u32, all: &mut Vec<Call>, last: &mut Vec<u32>) -> u8 {
                 });
             }
 
-            if s.fun != 0 {
-                if s.fun != seen {
-                    seen = s.fun;
-                    all.push(Call { from: i, before: last[seen] });
-                    last[seen] = all.len() as u32;
-                }
-
-                continue;
+            if s.fun != 0 && s.fun != seen {
+                seen = s.fun;
+                all.push(Call { from: i, before: last[seen] });
+                last[seen] = all.len() as u32;
             }
-
-            does |= match s.kind {
-                Call | Asm => E_ALL,
-                Does if s.op == Native::Trap as u8 || s.op == Native::Panic as u8 => E_PANIC,
-                Does if s.op >= Native::Cycles as u8 => E_OTHER,
-                Atomic => E_WRITE | E_OTHER,
-                _ => 0,
-            };
         }
     }
 
     if is_reading { does | E_READ } else { does }
 }
 
-// Says where the function `i` does one of `set`, if this is a call.
+// Says where the function `i` does one of `set`.
 fn show(i: u32, set: u8, w: &mut World) {
     let found = match &w.c.insts[i].mir {
-        Some(m) => m.order.iter().map(|n| m.blocks[*n as usize].stmts.iter().find(|s| {
-            s.fun == 0 && s.kind == Do::Call
-                || s.fun != 0 && w.c.insts[s.fun].effects & set != 0
+        Some(m) => m.order.iter().map(|n| m.blocks[*n].stmts.iter().find(|s| {
+            deed(m, s, w) & set != 0 || s.fun != 0 && w.c.insts[s.fun].effects & set != 0
         })).find(|x| x.is_some()),
         None => None,
     };
@@ -79,10 +102,12 @@ fn show(i: u32, set: u8, w: &mut World) {
         return;
     };
     let (pos, to) = (s.pos, s.fun as usize);
-    let text = if to == 0 {
+    let text = if to != 0 && w.c.insts[to].effects & set != 0 {
+        fmt!("through this call of `{}`", w.c.insts[to].name)
+    } else if s.kind == Do::Call && to == 0 {
         fmt!("through this call, whose function is only known at run time")
     } else {
-        fmt!("through this call of `{}`", w.c.insts[to].name)
+        fmt!("here")
     };
 
     w.errors.note(pos, text);
@@ -97,10 +122,11 @@ fn check_promises(i: u32, w: &mut World) {
         return;
     }
 
-    for (name, set, text) in &[
-        (word::PURE, E_WRITE | E_OTHER, "change memory of others"),
-        (word::NO_ALLOC, E_ALLOC, "allocate memory"),
-        (word::NO_PANIC, E_PANIC, "end the program"),
+    for (name, set, feat, text) in &[
+        (word::PURE, E_WRITE | E_OTHER, None, "change memory of others"),
+        (word::NO_ALLOC, E_ALLOC, Some(Feat::Alloc), "allocate memory"),
+        (word::NO_PANIC, E_PANIC, Some(Feat::Panic), "end the program"),
+        (0, E_FLOAT, Some(Feat::Float), "use floats"),
     ] {
         if effects & *set == 0 {
             continue;
@@ -109,16 +135,67 @@ fn check_promises(i: u32, w: &mut World) {
         let (a, given) = (attr::find(w.d(d).attrs, *name, w), make::in_trait(d, w));
 
         // A trait promises it for all that have it.
-        if a == 0 && (given == 0 || attr::find(w.trees.attrs(given), *name, w) == 0) {
+        let is_promised = a != 0 || given != 0 && attr::find(w.trees.attrs(given), *name, w) != 0;
+
+        if !is_promised && !feat.map(|x| is_forbidden(d, x, w)).or(false) {
             continue;
         }
 
         let pos = w.trees.pos(if a != 0 { a } else { w.d(d).node });
-        let text = fmt!("`{}` may {text}", w.c.insts[i].name);
+        let why = if is_promised { "" } else { ", which is forbidden here" };
+        let text = fmt!("`{}` may {text}{why}", w.c.insts[i].name);
 
         w.errors.report(pos, text);
         show(i, *set, w);
         return;
+    }
+}
+
+// Whether `d` must not do `x`. Tests may do anything, and what a `const fn` does is only wrong where
+// the program calls it while it runs.
+fn is_forbidden(d: u32, x: Feat, w: &World) -> bool {
+    !w.d(d).rules.has(x) && !w.trees.is(w.d(d).node, ISCONST) && !attr::has(d, word::TEST, w)
+        && !attr::has(d, word::BENCH, w)
+}
+
+// Fails for functions that must not call themselves, also through others, but do. What is called by
+// its address is not seen.
+fn check_recursion(calls: &[Call], last: &[u32], w: &mut World) {
+    let n = last.len();
+    let banned = Vec::from((1..n).filter(|i| {
+        let d = w.c.insts[*i].decl;
+
+        d != 0 && is_forbidden(d, Feat::Recursion, w)
+    }));
+    let mut seen = Vec::repeat(0usize, if banned.empty() { 0 } else { n });
+    let mut work = Vec::<usize>::new();
+
+    // All that call one, up to itself.
+    for i in &banned {
+        work.push(*i);
+
+        while let Some(to) = work.pop() {
+            let mut k = last[to];
+
+            while k != 0 {
+                let call = &calls[k - 1];
+                let from = call.from as usize;
+
+                if from == *i && seen[from] != *i {
+                    let text = fmt!("`{}` may call itself, which is forbidden here",
+                        w.c.insts[*i].name);
+
+                    w.errors.report(paths::pos(w.c.insts[*i].decl, w), text);
+                }
+
+                if seen[from] != *i {
+                    seen[from] = *i;
+                    work.push(from);
+                }
+
+                k = call.before;
+            }
+        }
     }
 }
 
@@ -129,20 +206,21 @@ pub fn check(w: &mut World) {
         (Vec::<Call>::new(), Vec::repeat(0u32, n), Vec::<u32>::new());
 
     for i in 1..n {
-        let f = &mut w.c.insts[i];
+        let f = &w.c.insts[i];
 
         if f.stage != Stage::Done {
             continue;
         }
 
-        if let Some(m) = &f.mir {
-            let does = own(m, i as u32, &mut calls, &mut last);
-
+        let does = match &f.mir {
             // One that replaces it may do anything.
-            f.effects |= if f.is_weak { E_ALL } else { does };
-        }
+            Some(m) => own(m, i as u32, &mut calls, &mut last, w) | if f.is_weak { E_ALL } else { 0 },
+            None => 0,
+        };
 
-        if f.effects != 0 {
+        w.c.insts[i].effects |= does;
+
+        if w.c.insts[i].effects != 0 {
             work.push(i as u32);
         }
     }
@@ -169,4 +247,6 @@ pub fn check(w: &mut World) {
             check_promises(i as u32, w);
         }
     }
+
+    check_recursion(&calls, &last, w);
 }

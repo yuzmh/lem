@@ -2,4 +2,5 @@
 # standard casks is here.
 name = os
 version = 0.1.0
+enable = f16 f80 f128
 late = addr c error float heap info io math posix temp unix wasi whole windows

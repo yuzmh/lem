@@ -399,16 +399,8 @@ impl Parser {
 
                 self.next();
 
-                let args = if !self.accept(Token::Open) { 0 } else if s == word::FORBID {
-                    // `unsafe` is a word, and only a name here.
-                    let pos = self.pos;
-
-                    self.expect(Token::Unsafe, "`unsafe`")?;
-                    self.expect(Token::Close, "`)`")?;
-
-                    let n = self.add(Form::Name, 0, pos, [word::UNSAFE]);
-
-                    self.trees.list(&[n])
+                let args = if !self.accept(Token::Open) { 0 } else if s == word::FORBID || s == word::ENABLE {
+                    self.features()?
                 } else {
                     expr::values(self, Token::Close, "`)`")?
                 };
@@ -557,6 +549,27 @@ impl Parser {
 
         self.differing(all);
         Ok(all)
+    }
+
+    // The names in `forbid(...)`, up to the `)`. The word `unsafe` is only a name here.
+    fn features(&mut self) -> Result<List, Bad> {
+        let mut all = Vec::<Node>::new();
+
+        loop {
+            let pos = self.pos;
+            let name = if self.accept(Token::Unsafe) { word::UNSAFE } else {
+                self.name("the name of a feature")?
+            };
+
+            all.push(self.add(Form::Name, 0, pos, [name]));
+
+            if !self.accept(Token::Comma) {
+                break;
+            }
+        }
+
+        self.expect(Token::Close, "`)`")?;
+        Ok(self.trees.list(&all))
     }
 
     // `self`, `&self` or `&mut self`, or 0 if there is none.

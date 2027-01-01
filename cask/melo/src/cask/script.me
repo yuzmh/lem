@@ -64,7 +64,7 @@ fn run(program: &str, folder: &str, made: &str, job: &Job) -> Result<Str, Str> {
 
 impl Said {
     // Takes what the program of the cask in `folder` printed. Returns what it watches.
-    fn take(&mut self, text: &str, folder: &str, is_new: bool) -> Result<Vec<Str>, Str> {
+    fn take(&mut self, text: &str, folder: &str, is_new: bool, is_quiet: bool) -> Result<Vec<Str>, Str> {
         let mut watched = Vec::<Str>::new();
 
         for line in text.lines() {
@@ -78,7 +78,7 @@ impl Said {
 
                     self.defines.push((Str::from(name.trim()), Str::from(value.trim())));
                 },
-                _ => if is_new {
+                _ => if is_new && !is_quiet {
                     println!("{line}");
                 },
             }
@@ -129,7 +129,7 @@ impl Said {
         }
 
         let text = file::text(&out).map_err(|e| cannot("read", &out, e))?;
-        let mut watched = self.take(&text, folder, is_new)?;
+        let mut watched = self.take(&text, folder, is_new, args.is_quiet)?;
 
         if is_new {
             watched.push(program);

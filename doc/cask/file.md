@@ -134,6 +134,7 @@ ends.
 | `File::create(path)`                           | writes an empty one                  |
 | `File::append(path)`                           | writes behind what is there          |
 | `File::input()`                                | what is typed or piped in            |
+| `File::output()`                               | the output, as bytes                 |
 | `seek(at)`                                     | jumps to a byte                      |
 | `size()`                                       | the bytes of the file                |
 | `line`, `read`, `fill`, `rest`, `put`, `flush` | as for every [stream](io.md#streams) |

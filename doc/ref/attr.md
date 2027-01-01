@@ -20,17 +20,18 @@ fn squares() {
 
 ## Conditions and promises
 
-| Attribute        | On               | Meaning                                                          |
-| ---------------- | ---------------- | ---------------------------------------------------------------- |
-| `pre(c)`         | functions        | has to hold at each call; see [Conditions](../tour/contracts.md) |
-| `post(c)`        | functions        | holds for `result` when the function returns                     |
-| `inv(c)`         | structs          | always holds for `self`                                          |
-| `pure`           | functions        | changes no memory of others; see [Effects](../tour/effects.md)   |
-| `no_alloc`       | functions        | takes no memory from the heap                                    |
-| `forbid(unsafe)` | any scope        | has no [unsafe code](../tour/unsafe.md#forbidding-it) in it      |
-| `each`           | functions        | [`for`](../tour/iter.md#loops-over-your-own-container) calls it  |
-| `no_panic`       | functions        | cannot end the program                                           |
-| `must_use`       | functions, types | a result that nobody uses is a warning                           |
+| Attribute     | On                      | Meaning                                                          |
+| ------------- | ----------------------- | ---------------------------------------------------------------- |
+| `pre(c)`      | functions               | has to hold at each call; see [Conditions](../tour/contracts.md) |
+| `post(c)`     | functions               | holds for `result` when the function returns                     |
+| `inv(c)`      | structs                 | always holds for `self`                                          |
+| `pure`        | functions               | changes no memory of others; see [Effects](../tour/effects.md)   |
+| `no_alloc`    | functions               | takes no memory from the heap                                    |
+| `forbid(...)` | a function or any scope | must not do [this](../tour/features.md#forbid)                   |
+| `enable(...)` | any scope               | uses [`f16`, `f80` or `f128`](../tour/features.md#enable)        |
+| `each`        | functions               | [`for`](../tour/iter.md#loops-over-your-own-container) calls it  |
+| `no_panic`    | functions               | cannot end the program                                           |
+| `must_use`    | functions, types        | a result that nobody uses is a warning                           |
 
 ## Choosing code
 

@@ -88,6 +88,12 @@ pub fn input() -> i32 {
     0
 }
 
+// The same for its output.
+pub fn output() -> i32 {
+    unsafe _setmode(1, 0x8000);
+    1
+}
+
 // Removes a file, a link or an empty folder, also one that can only be read.
 pub fn remove(path: &str) -> Result<(), Error> {
     let path = wide(path)?;

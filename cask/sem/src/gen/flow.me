@@ -15,7 +15,7 @@ use lex::word;
 use mir::{index_of, kind_of, opnd, Do, End, Go, Part, Stmt, Why, CONST, COPY, MOVE};
 use tree::{Form, Node};
 use types::{kept, lay, text};
-use world::{fail, wrong, World, BOOL, NEVER, UNIT, USIZE};
+use world::{Feat, fail, wrong, World, BOOL, NEVER, UNIT, USIZE};
 
 // What never comes.
 const GONE: Val = Val { o: 0, t: NEVER };
@@ -179,15 +179,15 @@ fn with_any(n: Node, want: u32, is_place: bool, w: &mut World) -> Result<(Val, u
         }
     }
 
-    w.g.env.rules = attr::scoped(rules, attrs, w)?;
+    w.g.env.rules = attr::scoped_in(rules, attrs, w.trees.pos(n), w)?;
 
     if w.trees.op(n) == 1 {
-        attr::may_unsafe(rules, w.trees.pos(n), w)?;
+        attr::needs(rules, Feat::Unsafe, w.trees.pos(n), w)?;
         w.g.now.is_unsafe = true;
     }
 
     // What is forbidden now is not allowed by something around this.
-    w.g.now.is_unsafe &= !w.g.env.rules.is_safe;
+    w.g.now.is_unsafe &= w.g.env.rules.has(Feat::Unsafe);
 
     let (mut v, mut at) = (EMPTY, 0u32);
 
@@ -274,7 +274,7 @@ pub fn block(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let (mut last, mut dropped, mut is_left, mut is_wrong) = (0u32, 0u32, false, false);
 
     attr::check(attrs, 0, w)?;
-    w.g.env.rules = attr::scoped(rules, attrs, w)?;
+    w.g.env.rules = attr::scoped_in(rules, attrs, w.trees.pos(n), w)?;
 
     if w.trees.op(n) != 0 {
         let name = if d != 0 { w.d(d).name } else { word::VALUE };

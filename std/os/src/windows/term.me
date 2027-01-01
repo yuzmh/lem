@@ -9,7 +9,7 @@ extern "C" {
     fn GetConsoleScreenBufferInfo(file: usize, to: *mut i16) -> i32;
 }
 
-// The console of the input, the output or that for errors, and how it is set.
+// The console of the input, output, the output or that for errors, and how it is set.
 fn console(file: u32) -> Option<(usize, u32)> {
     if file > 2 {
         return None;

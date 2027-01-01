@@ -105,4 +105,4 @@ fn main() {}
 For a whole cask, write `forbid = unsafe` in [`cask.melo`](../ref/cask.md). What other casks have
 inside is their matter.
 
-Next: [Inline assembly](asm.md).
+Next: [Forbid and enable](features.md).

@@ -208,7 +208,8 @@ fn config() {
         ("name = app\n[max]\nname = app\n", "no key `name`"),
         ("name = app\n[linux/aarch64]\nlto = thin\n", "no key `lto`"),
         ("name = app\nforbid = unsafe\n", "forbidden"),
-        ("name = app\nforbid = floats\n", "only `unsafe`"),
+        ("name = app\nforbid = floats\n", "no such feature"),
+        ("name = app\nforbid = f16\nenable = f16\n", "forbidden by what is around it"),
         ("name = app\n[dep]\njson = work\n", "no workspace"),
     ] {
         w.write("cask.melo", text);
@@ -677,7 +678,7 @@ fn workspace() {
     w.change("app/src/main.me", "far::", "words::");
 
     for (old, new, folder, args, why) in &[
-        ("0.3.0", "0.3.0\nforbid = all", "lib/words", "check", "only `unsafe`"),
+        ("0.3.0", "0.3.0\nforbid = all", "lib/words", "check", "no such feature"),
         ("0.3.0", "0.3.0\n[dep]\nmaths = work", ".", "check -k words", "in a circle"),
         ("name = words", "name = maths", ".", "check", "casks called `maths`"),
     ] {
@@ -695,7 +696,7 @@ fn workspace() {
     w.melo(".", 0, "test");
     w.has(&["tool:", "more:"]);
     w.melo(".", 1, "run");
-    w.has(&["-k names the cask to run: app, tool"]);
+    w.has(&["-k names the program to run: app, tool"]);
     w.melo(".", 0, "run -k tool");
     w.has(&["Hello"]);
 
@@ -708,4 +709,59 @@ fn workspace() {
     w.has(&["Hello"]);
     w.melo("shop/front", 0, "clean");
     assert!(!w.exists("shop/out"));
+}
+
+// A library and several programs in one cask.
+#[test]
+fn programs() {
+    let mut w = Work::new("programs");
+
+    w.write("cask.melo", "name = tools\n\n[bin]\ntools = src/main.me\nword-count = src/count.me\n\
+        other = more/main.me\n");
+    w.write("src/lib.me", "pub fn seven() -> i32 {\n    7\n}\n\n#[test]\nfn inner() {\n    \
+        assert!(seven() == 7);\n}\n");
+    w.write("src/main.me", "fn main() -> i32 {\n    tools::seven()\n}\n");
+    w.write("src/count.me", "fn main() -> i32 {\n    tools::seven() + 1\n}\n");
+    w.write("more/main.me", "fn main() -> i32 {\n    tools::seven() + part::two()\n}\n");
+    w.write("more/part.me", "pub fn two() -> i32 {\n    2\n}\n");
+    w.write("test/all.me", "#[test]\nfn outer() {\n    assert!(tools::seven() == 7);\n}\n");
+
+    w.melo(".", 0, "build -o dev");
+    assert!(w.exists("out/dev/tools") && w.exists("out/dev/word-count"));
+    w.melo(".", 1, "run");
+    w.has(&["-k names the program to run: tools, word-count, other"]);
+    w.melo(".", 7, "run -k tools");
+    w.melo(".", 8, "run -k word-count");
+    w.melo(".", 9, "run -k other");
+    w.melo(".", 0, "test");
+    w.has(&["2 passed"]);
+    w.melo(".", 0, "check -w");
+    w.melo(".", 1, "build -b lib");
+    w.has(&["src/lib.me exposes nothing"]);
+    w.melo(".", 1, "run -k none");
+    w.has(&["there is no cask `none` here"]);
+
+    // A program does not see the modules of the library but through it.
+    w.change("src/count.me", "tools::seven() + 1", "seven()");
+    w.melo(".", 1, "check");
+    w.has(&["src/count.me:2:5: error: there is no `seven`"]);
+    w.change("cask.melo", "src/count.me", "src/none.me");
+    w.melo(".", 1, "check");
+    w.has(&["there is no file src/none.me"]);
+}
+
+// What a cask forbids holds for all that its functions call, but not for its tests.
+#[test]
+fn forbidden() {
+    let mut w = Work::new("forbidden");
+
+    w.write("cask.melo", "name = tiny\nforbid = float alloc panic recursion\n");
+    w.write("src/lib.me", "#[expose]\nfn add(a: u32, b: u32) -> u32 {\n    a +% b\n}\n");
+    w.write("test/all.me", "#[test]\nfn works() {\n    let all = alloc::vec!(1.5);\n\n    \
+        assert!(all[0] > 1.0);\n}\n");
+    w.melo(".", 0, "check -w");
+    w.melo(".", 0, "test");
+    w.change("src/lib.me", "a +% b", "a + b");
+    w.melo(".", 1, "check");
+    w.has(&["may end the program, which is forbidden here"]);
 }

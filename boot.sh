@@ -32,7 +32,7 @@ if [ "$1" = install ]; then
 
   # A file that an older version had would be a part of its cask.
   rm -rf "$to/share/melo/std"
-  cp "out/max/melo$exe" "$to/bin/melo$exe"
+  cp "out/max/melo$exe" "out/max/melo-lsp$exe" "$to/bin"
   cp "out/lib/$lib" "$to/lib/$lib"
 
   for cask in std/*/; do
@@ -93,3 +93,4 @@ wait
 # 3. That one builds itself, with all checks and without.
 out/boot/melo$exe build -k melo -o dev -p out/first/melo$exe
 out/first/melo$exe build -k melo
+out/max/melo$exe build -k lsp

@@ -1,4 +1,5 @@
 // Integers and floats of all sizes.
+#![enable(f16, f128)]
 
 #[test]
 fn arithmetic() {
@@ -77,6 +78,7 @@ fn widths() {
 
 #[when(arch == "x86_64" || arch == "x86")]
 #[test]
+#[enable(f80)]
 fn widest() {
     assert!(1.0f80 / 3.0 != 0.333);
 }

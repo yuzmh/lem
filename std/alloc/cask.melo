@@ -1,4 +1,5 @@
 # Memory that is asked for while a program runs, and the types that need it.
 name = alloc
 version = 0.1.0
+enable = f16 f80 f128
 late = arc arena bits box deque dict free group intern libc map pool priority rc set small str table tree vec

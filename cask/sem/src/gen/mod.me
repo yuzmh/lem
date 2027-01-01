@@ -119,6 +119,8 @@ pub struct Gen {
     // The locals of all scopes, and for each scope where its locals and its names begin.
     pub owned: Vec<u32>,
     pub scopes: Vec<(u32, u32)>,
+    // Where a local is named, for an editor: its type is known when this is done.
+    pub uses: Vec<(u32, u32)>,
     // The calls of `index` so far.
     pub indexed: Vec<Indexed>,
     // The closure that this is, or 0.
@@ -205,6 +207,7 @@ impl Gen {
             watched: Vec::new(),
             owned: Vec::new(),
             scopes: Vec::new(),
+            uses: Vec::new(),
             indexed: Vec::new(),
             fun: 0,
         }
@@ -875,6 +878,11 @@ pub fn find_name(n: Node, w: &mut World) -> Result<u32, Bad> {
             }
 
             w.g.m.locals[v.local].is_read = true;
+
+            if w.editor.is_on {
+                w.g.uses.push((w.trees.pos(n), v.local));
+            }
+
             return Ok(v.local);
         }
     }
@@ -926,6 +934,12 @@ pub fn begin(i: u32, env: Env, t: u32, w: &mut World) {
 // Forgets the function in work, and returns its MIR.
 pub fn finish(w: &mut World) -> Mir {
     let before = w.c.works.pop().get();
+
+    for (pos, local) in &w.g.uses {
+        let x = &w.g.m.locals[*local];
+
+        w.editor.note(*pos, x.pos, x.t);
+    }
 
     replace(&mut w.g, before).m
 }

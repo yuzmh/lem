@@ -1,0 +1,10 @@
+// `melo-lsp`, which an editor starts to know what the compiler knows.
+
+use alloc::Bins;
+
+#[global]
+static MEMORY: Bins = Bins {};
+
+fn main() {
+    melo::deep(|| lsp::serve());
+}

@@ -457,6 +457,12 @@ fn field(place: u32, name: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
 
             let of = w.item(lay::layout(t, w)?.fields, i);
 
+            if w.editor.is_on {
+                let at = w.trees.pos(w.item(w.trees.c(w.d(x.decl).node), i));
+
+                w.editor.note(pos, at, of);
+            }
+
             return Ok(step(place, Go::Field, i as u32, of, w));
         }
     } else if x.kind == Kind::Tuple && let Some(i) = w.text(name).parse::<usize>()

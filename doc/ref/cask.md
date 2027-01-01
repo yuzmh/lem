@@ -7,22 +7,24 @@ An unknown one is an error.
 
 They stand at the top, before all sections.
 
-| Key       | Meaning                                                                        | Without it            |
-| --------- | ------------------------------------------------------------------------------ | --------------------- |
-| `name`    | small letters, digits and `_`                                                  | an error              |
-| `version` | the version, or `work` for that of the workspace                               | `0.0.0`               |
-| `link`    | libraries of C                                                                 | only that of C itself |
-| `profile` | the profile of `run` and `test`                                                | `dev`                 |
-| `target`  | the [target](../tool/target.md) to build for                                   | this computer         |
-| `forbid`  | only `unsafe`: no file has [unsafe code](../tour/unsafe.md#forbidding-it)      |                       |
-| `late`    | files in `src` that other casks only read when they name them                  |                       |
-| `casks`   | the folders of a [workspace](../tool/work.md), or patterns; it needs no `name` |                       |
+| Key       | Meaning                                                                                    | Without it            |
+| --------- | ------------------------------------------------------------------------------------------ | --------------------- |
+| `name`    | small letters, digits and `_`                                                              | an error              |
+| `version` | the version, or `work` for that of the workspace                                           | `0.0.0`               |
+| `link`    | libraries of C                                                                             | only that of C itself |
+| `profile` | the profile of `run` and `test`                                                            | `dev`                 |
+| `target`  | the [target](../tool/target.md) to build for                                               | this computer         |
+| `forbid`  | what its code must [not do](../tour/features.md): `unsafe asm float alloc panic recursion` |                       |
+| `enable`  | types that are not everywhere: `f16 f80 f128`                                              |                       |
+| `late`    | files in `src` that other casks only read when they name them                              |                       |
+| `casks`   | the folders of a [workspace](../tool/work.md), or patterns; it needs no `name`             |                       |
 
 ## Sections
 
 | Section                             | Keys                                                                     |
 | ----------------------------------- | ------------------------------------------------------------------------ |
 | `[dep]`                             | any name, for a [dependency](../tool/dep.md)                             |
+| `[bin]`                             | the name of a [program](../tool/cask.md#several-programs), and its file  |
 | `[raw]` `[dev]` `[min]` `[max]`     | `lto` (`none thin full`), `debug` (`yes no`), and [settings](machine.md) |
 | `[linux/aarch64]` or another target | `root`, `run`, and [settings](machine.md)                                |
 

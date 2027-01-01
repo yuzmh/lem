@@ -110,7 +110,8 @@ enum effect
     ef_alloc = 2,
     ef_write = 4,
     ef_other = 8,
-    ef_read = 16
+    ef_read = 16,
+    ef_all = 31
 };
 
 enum inlining
@@ -217,7 +218,8 @@ struct niche_t
 
 struct rules_t
 {
-    bool issafe, isquiet;
+    uint16_t on, locked;
+    bool isquiet;
 };
 
 struct env_t

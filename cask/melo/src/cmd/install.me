@@ -1,7 +1,7 @@
 // `melo install` and `melo uninstall`, for programs that work in all folders.
 
 use alloc::{fmt, Str, Vec};
-use cask::{git, home, is_name, joined, work::Casks, Depend};
+use cask::{git, home, is_program, work::{Casks, Want}, Depend};
 use cmd::{add::{is_address, last_of}, args::Args, build::{self, Job}};
 use err::cannot;
 use std::{dir, env, file, path, proc};
@@ -24,37 +24,41 @@ fn folder() -> Result<Str, Str> {
     Ok(fmt!("{}/bin", home::user_folder()?))
 }
 
-// Builds the program of the cask `name`, or the only one here, and puts it into `to`.
+// Builds the programs here, or the one that -k names, and puts them into `to`.
 fn from_here(args: &Args, to: &str) -> Result<bool, Str> {
     let mut casks = Casks::new(args.is_quiet);
     let Some(here) = casks.find()? else {
         return Err(Str::from("melo: there is no cask.melo to install from\n"));
     };
-    let all = casks.choose(here, &args.only, true)?;
+    let want = if args.only == "" { Want::Build } else { Want::Run };
+    let mut all = casks.choose(here, &args.only, want)?;
 
-    if all.len() != 1 || !file::exists(&joined(&casks.all[all[0]].folder, "src/main.me")) {
+    all.keep(|x| !x.1.is_library);
+
+    if all.empty() {
         return Err(Str::from("melo: there is no program to install\n"));
     }
 
     git::open_lock(&mut casks)?;
 
-    let name = casks.all[all[0]].name.clone();
-    let path = fmt!("{to}/{name}{ENDING}");
-    let job = Job::new(args, Some(all[0]), &casks)?;
+    for x in all {
+        let path = fmt!("{to}/{x.1.name}{ENDING}");
+        let job = Job::new(args, Some(x), &casks)?;
 
-    // Whoever runs the old one keeps it, as a new file takes its place at once.
-    if !build::work(&job, args, &mut casks, true)? {
-        return Ok(false);
-    }
+        // Whoever runs the old one keeps it, as a new file takes its place at once.
+        if !build::work(&job, args, &mut casks, true)? {
+            return Ok(false);
+        }
 
-    let (from, new) = (job.path(args)?, fmt!("{path}.new"));
-    let fail = |e: std::Error| cannot("write", &path, e);
+        let (from, new) = (job.path(args)?, fmt!("{path}.new"));
+        let fail = |e: std::Error| cannot("write", &path, e);
 
-    file::copy(&from, &new).map_err::<Str>(fail)?;
-    file::rename(&new, &path).map_err::<Str>(fail)?;
+        file::copy(&from, &new).map_err::<Str>(fail)?;
+        file::rename(&new, &path).map_err::<Str>(fail)?;
 
-    if !args.is_quiet {
-        println!("installed {path}");
+        if !args.is_quiet {
+            println!("installed {path}");
+        }
     }
 
     Ok(true)
@@ -112,7 +116,7 @@ fn from_address(args: &Args, to: &str) -> Result<bool, Str> {
 pub fn uninstall(args: &Args) -> Result<(), Str> {
     let path = fmt!("{}/{args.file}{ENDING}", folder()?);
 
-    if !is_name(&args.file) || !file::exists(&path) {
+    if !is_program(&args.file) || !file::exists(&path) {
         return Err(fmt!("melo: there is no program `{args.file}` in {}\n", folder()?));
     }
 

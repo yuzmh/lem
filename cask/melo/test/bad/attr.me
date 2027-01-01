@@ -112,3 +112,12 @@ mod instructions {
         fn go(&self) {} //! `go` is not unsafe in the trait
     }
 }
+
+struct Row {}
+
+impl Row {
+    #[each]
+    fn one(&self, n: u32) -> u32 { //! has `self` and no other parameter
+        n
+    }
+}

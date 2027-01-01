@@ -2,4 +2,5 @@
 # network. All that asks the system is in the cask `os`.
 name = std
 version = 0.1.0
+enable = f16 f80 f128
 late = cmd dir env file io math net pages path proc rand sync term thread time

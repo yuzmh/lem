@@ -1,0 +1,81 @@
+// What an editor says, and what it gets.
+
+use alloc::{fmt, Str, Vec};
+use json::Json;
+use lsp::Server;
+use std::{dir, file, path};
+
+const SOURCE: &str = "// Twice \u{1f34b} `x`.\nfn twice(x: u32) -> u32 {\n    x * 2\n}\n\n\
+    fn main() {\n    /* \u{1f34b} */ twice(3);\n}\n";
+
+// Sends `method`, as a question if `is_asked`, and returns all that came back.
+fn say(s: &mut Server, method: &str, params: &str, is_asked: bool) -> Str {
+    let id = if is_asked { "\"id\":7," } else { "" };
+    let message = fmt!("{{{id}\"method\":\"{method}\",\"params\":{params}}}");
+
+    s.answer(&Json::read(&message).get());
+    s.look();
+
+    let mut all = Str::new();
+
+    for x in &replace(&mut s.out, Vec::new()) {
+        all += &fmt!("{x}\n");
+    }
+
+    all
+}
+
+fn has(text: &str, what: &str) {
+    if !text.has(what) {
+        panic!("`{what}` is not in {text}");
+    }
+}
+
+#[test]
+fn editor() {
+    let folder = dir::temp().get();
+    let path = fmt!("{}/a b.me", path::full(&folder).get());
+    let uri = fmt!("file://{}", path.replace(" ", "%20"));
+    let doc = fmt!("\"textDocument\":{{\"uri\":\"{uri}\"}}");
+    let mut s = Server::new();
+
+    file::write(&path, "".bytes()).get();
+    has(&say(&mut s, "initialize", "{}", true), "\"id\":7,\"result\":{\"capabilities\"");
+
+    let open = |text: &str| fmt!("{{\"textDocument\":{{\"uri\":\"{uri}\",\"text\":{}}}}}",
+        Json::Text(Str::from(text)));
+
+    // It sees what the editor has, and not the file.
+    assert!(say(&mut s, "textDocument/didOpen", &open(SOURCE), false) == "");
+
+    // The lemon is one character, but two units of UTF-16.
+    let at = fmt!("{{{doc},\"position\":{{\"line\":6,\"character\":13}}}}");
+    let said = say(&mut s, "textDocument/hover", &at, true);
+
+    has(&said, "fn twice(x: u32) -> u32");
+    has(&said, "Twice \u{1f34b} `x`.");
+
+    let place = "\"range\":{\"start\":{\"line\":1,\"character\":3},\"end\":{\"line\":1,\"character\":8}}";
+
+    has(&say(&mut s, "textDocument/definition", &at, true), place);
+
+    let all = say(&mut s, "textDocument/references", &at, true);
+
+    has(&all, place);
+    has(&all, "\"start\":{\"line\":6,\"character\":13}");
+
+    let at = fmt!("{{{doc},\"position\":{{\"line\":2,\"character\":4}}}}");
+
+    has(&say(&mut s, "textDocument/hover", &at, true), "x: u32");
+
+    // A mistake is shown where it is, and goes away with it.
+    let bad = open(&Str::from(SOURCE).replace("twice(3)", "twice(true)"));
+
+    has(&say(&mut s, "textDocument/didOpen", &bad, false), "expected `u32`, but this is `bool`");
+    has(&say(&mut s, "textDocument/didOpen", &open(SOURCE), false), "\"diagnostics\":[]");
+
+    say(&mut s, "textDocument/didOpen", &open("fn  main( ) {}\n"), false);
+    has(&say(&mut s, "textDocument/formatting", &fmt!("{{{doc}}}"), true),
+        "\"newText\":\"fn main() {}\\n\"");
+    has(&say(&mut s, "what/else", "{}", true), "-32601");
+}

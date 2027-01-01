@@ -1,0 +1,15 @@
+// The commands of the compiler, and the casks that they build.
+
+pub use base::{err, glob, key, target};
+pub use sem::{check, item, mir, prove, world};
+pub use syntax::{lex, tree};
+
+use std::thread;
+
+// Trees can be deep, and each level of a tree is a call.
+const STACK: usize = 512 << 20;
+
+// Runs `f` with enough room for any program that it reads.
+pub fn deep<T: Send, F: fn() -> T + Send>(f: F) -> T {
+    thread::deep(STACK, f)
+}

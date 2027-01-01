@@ -18,6 +18,11 @@ the old names.
   in place of `sub`.
 - `for` goes through an array itself, as in `for x in [a, b]`, and through all containers, as in
   `for (k, v) in &map`. `#[each]` says which function of a type it calls. `for i in 0..` has no end.
+- `melo-lsp` is a language server: mistakes while typing, types and comments, definitions, uses and
+  formatting in any editor that speaks LSP.
+- A cask can have a library and several programs, which `[bin]` names in `cask.melo`. `-k` also
+  takes the name of a program.
+- `File::output()` writes bytes to the output as they are.
 - Arrays have `clone` and `map`.
 - `Option` and `Result` have `is_some`, `is_none`, `is_ok`, `is_err` and `and_then`, which were
   `some`, `none`, `ok`, `err` and `then`.
@@ -25,8 +30,10 @@ the old names.
   nothing, and a mistake in what a macro of another cask made is shown where the program calls it.
 - A closure in a variable gets its types from what calls or takes it, as in `let e = |x| x + 1;
   r.map_err(e)`.
-- `#[forbid(unsafe)]` is the only rule for a part of a program. `enable`, `forbid` with other names,
-  and the features `float`, `generic`, `macro`, `f16`, `f80` and `f128` are gone: all is on.
+- `forbid` takes `unsafe`, `asm`, `float`, `alloc`, `panic` and `recursion`. The last four look at
+  all that a function calls. `enable` is for `f16`, `f80` and `f128`, which not all processors have.
+  Both are attributes, and keys of `cask.melo`. `disable`, `deny(unused)` and `hot` are gone: use
+  `forbid`, and `melo -w`.
 - `#[vectorize]` and `#[unroll]` are gone. LLVM knows better, and [`Simd`](doc/cask/simd.md) is for
   the rest.
 - `unsafe` is a word, as in `unsafe { }`, `unsafe f(x)`, `unsafe fn` and `unsafe impl`. It was the

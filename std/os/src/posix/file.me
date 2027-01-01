@@ -77,6 +77,10 @@ pub fn input() -> i32 {
     0
 }
 
+pub fn output() -> i32 {
+    1
+}
+
 // Removes a file, a link or an empty folder.
 pub fn remove(path: &str) -> Result<(), Error> {
     let path = ended(path)?;

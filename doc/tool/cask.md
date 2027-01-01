@@ -9,7 +9,7 @@ one:
 ```text
 app/
   cask.melo         the configuration
-  src/main.me      the program; src/lib.me is what other casks see
+  src/main.me       the program; src/lib.me is the library, which other casks see
   test/all.me      tests that only see what is public
   bench/all.me     measurements
   .gitignore       leaves out what melo writes
@@ -41,11 +41,36 @@ What the cask is stands at the top. Only `name` is needed. Sections come behind 
 | Section                    | What it says                                     |
 | -------------------------- | ------------------------------------------------ |
 | `[dep]`                    | the [casks](dep.md) that this one needs          |
+| `[bin]`                    | its [programs](#several-programs)                |
 | `[max]`, or `raw dev min`  | changes this [profile](prof.md#change-a-profile) |
 | `[linux/aarch64]` and such | changes this [target](target.md#in-caskmelo)     |
 
 A value is the rest of its line, without quotes or escapes, and a list has spaces between its words.
 `#` begins a comment, also behind a value. An unknown section or key is an error.
+
+## Several programs
+
+A cask can have a library, one program, or many. `[bin]` names each program and its first file:
+
+```ini
+name = tools
+
+[bin]
+tools = src/main.me
+word-count = src/count.me
+```
+
+With `src/lib.me`, a program sees the library by the name of the cask, as all others do:
+
+```melo
+fn main() {
+    tools::start();
+}
+```
+
+`melo build` builds all of them, and `melo run -k word-count` runs one. `melo check` also looks at
+the library, and `melo test` runs its tests. Without `[bin]`, `src/main.me` is the only program, and
+has the name of the cask.
 
 ## Libraries of C
 

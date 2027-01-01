@@ -8,10 +8,11 @@ use gen::{
 };
 use ids::Kind;
 use lex::word;
+use item::attr;
 use mir::{opnd, Asm, Do, Go, Is, Stmt, COPY};
 use tree::{Form, List, Node};
 use types::lay;
-use world::{fail, wrong, World, USIZE};
+use world::{Feat, fail, wrong, World, USIZE};
 
 // The text that the argument of the call `n` is.
 fn register(n: Node, w: &mut World) -> Result<u32, Bad> {
@@ -65,6 +66,7 @@ pub fn assembly(args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let (mut values, mut clobbers) = (Vec::<Val>::new(), Vec::<u32>::new());
     let (mut places, mut types_) = (Vec::<u32>::new(), Vec::<u32>::new());
 
+    attr::needs(w.g.env.rules, Feat::Asm, pos, w)?;
     place::must_allow("assembly", pos, w)?;
 
     if w.count(args) == 0 || w.form(w.item(args, 0)) != Form::Text {

@@ -242,14 +242,14 @@
 
 #define wordids(x) \
     x (name_cold, 63) \
-    x (name_expose, 70) \
+    x (name_expose, 71) \
     x (name_name, 45) \
-    x (name_section, 89) \
-    x (name_target, 90) \
-    x (name_thread, 92) \
-    x (name_weak, 96) \
-    x (name_any, 131) \
-    x (name_memory, 148)
+    x (name_section, 90) \
+    x (name_target, 91) \
+    x (name_thread, 93) \
+    x (name_weak, 97) \
+    x (name_any, 132) \
+    x (name_memory, 149)
 
 #define roleids(x) \
     x (r_panic, 45) \

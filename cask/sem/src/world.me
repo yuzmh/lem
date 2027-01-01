@@ -27,14 +27,87 @@ pub struct Source {
     pub is_extern: bool,
 }
 
+// What a scope can forbid, and the types that it has to enable.
+#[bare]
+#[derive(Copy, Equal)]
+pub enum Feat {
+    Unsafe,
+    Asm,
+    // What functions do, also in those that they call.
+    Float,
+    Alloc,
+    Panic,
+    Recursion,
+    F16,
+    F80,
+    F128,
+}
+
+pub const FEATS: [&str; 9] =
+    ["unsafe", "asm", "float", "alloc", "panic", "recursion", "f16", "f80", "f128"];
+
+const fn bits(all: &[Feat]) -> u16 {
+    let mut to = 0u16;
+
+    for x in all {
+        to |= 1 << *x as u32;
+    }
+
+    to
+}
+
+pub const DEEDS: u16 = bits(&[Feat::Float, Feat::Alloc, Feat::Panic, Feat::Recursion]);
+const TYPES: u16 = bits(&[Feat::F16, Feat::F80, Feat::F128]);
+
 // What holds in a scope, and in all scopes inside it.
 #[repr(c)]
-#[derive(Copy, Equal, Default)]
+#[derive(Copy, Equal)]
 pub struct Rules {
-    // There is no unsafe code.
-    pub is_safe: bool,
-    // No warnings about what nobody uses.
+    // One bit for each that it may use, and for each that nothing inside can have again.
+    pub on: u16,
+    pub locked: u16,
+    // Nobody hears of what is not used.
     pub is_quiet: bool,
+}
+
+impl Default for Rules {
+    const fn default() -> Self {
+        Self { on: !TYPES, locked: 0, is_quiet: false }
+    }
+}
+
+impl Rules {
+    #[inline]
+    pub fn has(self, x: Feat) -> bool {
+        self.on >> x as u32 & 1 != 0
+    }
+
+    // Takes over `enable` or `forbid` of the feature `name`, or returns what is wrong with it.
+    pub fn set(&mut self, name: &str, is_on: bool) -> Result<(), &str> {
+        let Some(i) = FEATS.pos(|x| *x == name) else {
+            return Err("there is no such feature; there are unsafe, asm, float, alloc, panic, \
+                recursion, f16, f80 and f128");
+        };
+        let one = 1u16 << i as u32;
+
+        if !is_on {
+            self.on &= !one;
+            self.locked |= one;
+        } else if self.locked & one != 0 {
+            return Err("this is forbidden by what is around it");
+        } else if TYPES & one == 0 {
+            return Err("only f16, f80 and f128 have to be enabled");
+        } else {
+            self.on |= one;
+        }
+
+        Ok(())
+    }
+
+    // The same for tests, which may do anything that code cannot hide.
+    pub fn for_tests(self) -> Self {
+        Self { on: self.on | DEEDS, locked: self.locked & !DEEDS, ..self }
+    }
 }
 
 #[bare]
@@ -321,6 +394,35 @@ pub struct World {
     pub proven: Proven,
     // The certificates of all functions.
     pub proof: Str,
+    pub editor: Editor,
+}
+
+// A name in a source, and what it means.
+#[derive(Copy)]
+pub struct Use {
+    pub pos: u32,
+    // Where that is declared.
+    pub at: u32,
+    // The type of a variable or a field, or 0.
+    pub t: u32,
+}
+
+// What an editor knows more than the files, and what it asks about.
+#[derive(Default)]
+pub struct Editor {
+    pub is_on: bool,
+    // The texts that it has not written yet, by the full path.
+    pub open: Map<Str, Str>,
+    pub uses: Vec<Use>,
+}
+
+impl Editor {
+    #[inline]
+    pub fn note(&mut self, pos: u32, at: u32, t: u32) {
+        if self.is_on && pos != 0 && at != 0 {
+            self.uses.push(Use { pos, at, t });
+        }
+    }
 }
 
 // How much the compiler does to make a program fast.
@@ -452,6 +554,7 @@ impl World {
             std: Str::new(),
             standard: Map::new(),
             proven: Proven::default(),
+            editor: Editor::default(),
             proof: Str::new(),
         };
 

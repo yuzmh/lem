@@ -1,0 +1,526 @@
+// Answers an editor in the protocol for language servers, LSP.
+//
+// After each change it checks the cask of the file again, and keeps all that it learned. Questions
+// only look there. What is typed is read beside it, so many changes at once are one check.
+
+use alloc::{fmt, Map, Str, Vec};
+use base::err::Tone;
+use json::Json;
+use melo::{cask::{git, home, work::Casks}, cmd::{args::{Args, Command}, build, format}};
+use sem::{types, world::{Use, World}};
+use std::{dir, file, path, sync::Channel, thread};
+use syntax::lex::PAD;
+
+// What the protocol calls a method that there is not.
+const NO_METHOD: f64 = -32601.0;
+
+fn object<N: usize>(all: [(&str, Json); N]) -> Json {
+    let mut to = Vec::with(N);
+
+    for (name, x) in all {
+        to.push((Str::from(name), x));
+    }
+
+    Json::Object(to)
+}
+
+fn text(x: &str) -> Json {
+    Json::Text(Str::from(x))
+}
+
+fn number(x: usize) -> Json {
+    Json::Number(x as f64)
+}
+
+fn send(all: &Json) {
+    let all = fmt!("{all}");
+    let mut out = file::File::output();
+
+    // Who cannot send leaves soon, as nothing more comes in.
+    let _ = out.put(fmt!("Content-Length: {}\r\n\r\n{all}", all.len()).bytes());
+    let _ = out.flush();
+}
+
+// The next message, or `None` at the end. One that is no JSON is `null`.
+fn read(from: &mut file::File) -> Option<Json> {
+    let mut size = 0usize;
+
+    loop {
+        let line = from.line().value()??;
+
+        if line.empty() {
+            break;
+        }
+
+        if let Some(n) = line.strip_start("Content-Length:") {
+            size = n.trim().parse::<usize>()?;
+        }
+    }
+
+    let mut all = Vec::repeat(0u8, size);
+
+    if from.fill(&mut all).value()? != size {
+        return None;
+    }
+
+    Some(Json::read(&Str::lossy(&all)).value().or(Json::Null))
+}
+
+// The path of an address such as `file:///home/a%20b`.
+fn path_of(uri: &str) -> Option<Str> {
+    let all = uri.strip_start("file://")?.bytes();
+    let (mut to, mut i) = (Vec::<u8>::new(), 0usize);
+
+    while i < all.len() {
+        if all[i] == b'%' && i + 2 < all.len()
+            && let Ok(code) = Str::check(Vec::from(all[i + 1..i + 3].iter().map(|c| *c))).ok_or(())
+            && let Some(c) = u8::parse_base(&code, 16)
+        {
+            to.push(c);
+            i += 3;
+        } else {
+            to.push(all[i]);
+            i += 1;
+        }
+    }
+
+    let path = Str::lossy(&to);
+
+    // `/c:/x` of Windows has no `/` before its letter.
+    let path = if path.bytes().get(2) == Some(&b':') { Str::from(&path[1..]) } else { path };
+
+    Some(path::full(&path).or(path))
+}
+
+fn uri_of(path: &str) -> Str {
+    let mut to = Str::from(if path.starts("/") { "file://" } else { "file:///" });
+
+    for c in path.bytes() {
+        if (*c).alnum() || "/-_.~".bytes().has(c) {
+            to.push(*c as u32);
+        } else {
+            to += &fmt!("%{:02x}", *c);
+        }
+    }
+
+    to
+}
+
+fn is_word(c: u8) -> bool {
+    c.alnum() || c == b'_' || c >= 128
+}
+
+// Where the name is of what is declared at `pos`. Some begin with words such as `pub struct`.
+fn name_of(pos: u32, w: &World) -> u32 {
+    let (i, _, _) = w.place(pos);
+    let all = &w.sources[i].text;
+    let mut at = (pos - w.sources[i].base) as usize;
+
+    loop {
+        let end = at + all[at..].pos(|c| !is_word(*c)).or(0);
+
+        match &*Str::lossy(&all[at..end]) {
+            "pub" | "const" | "unsafe" | "struct" | "enum" | "trait" | "type" | "static" | "mut"
+            | "macro" | "fn" => at = end + 1,
+            _ => return w.sources[i].base + at as u32,
+        }
+    }
+}
+
+pub struct Server {
+    // The messages to send.
+    pub out: Vec<Json>,
+    // The texts that the editor has, by their paths.
+    open: Map<Str, Str>,
+    // The file that changed since the last check.
+    changed: Option<Str>,
+    w: Option<World>,
+    // The full path of each source in `w`.
+    places: Vec<Str>,
+    // The files that the editor shows something for.
+    told: Vec<Str>,
+    // Whether columns count bytes, and not units of UTF-16.
+    is_bytes: bool,
+}
+
+impl Server {
+    pub fn new() -> Self {
+        Self {
+            out: Vec::new(),
+            open: Map::new(),
+            changed: None,
+            w: None,
+            places: Vec::new(),
+            told: Vec::new(),
+            is_bytes: false,
+        }
+    }
+
+    // Tells the editor something that it did not ask for.
+    fn tell(&mut self, method: &str, params: Json) {
+        self.out.push(object([("jsonrpc", text("2.0")), ("method", text(method)),
+            ("params", params)]));
+    }
+
+    // Shows `all` as what is wrong in the file `path`.
+    fn show(&mut self, path: &str, all: Vec<Json>) {
+        self.tell("textDocument/publishDiagnostics", object([("uri", text(&uri_of(path))),
+            ("diagnostics", Json::List(all))]));
+    }
+
+    // How many columns `line` takes.
+    fn width(&self, line: &[u8]) -> usize {
+        if self.is_bytes {
+            return line.len();
+        }
+
+        let mut n = 0usize;
+
+        // What begins with 0xf0 or more takes two units, and what follows none.
+        for c in line {
+            n += (*c & 0xc0 != 0x80) as usize + (*c >= 0xf0) as usize;
+        }
+
+        n
+    }
+
+    fn position(&self, all: &[u8], at: usize) -> Json {
+        let start = all[..at].rpos(|c| *c == '\n').map(|i| i + 1).or(0);
+        let line = all[..start].iter().filter(|c| **c == '\n').count();
+
+        object([("line", number(line)), ("character", number(self.width(&all[start..at])))])
+    }
+
+    // The word at the position `pos` of all sources, with its file.
+    fn place(&self, pos: u32, w: &World) -> Json {
+        let (i, _, _) = w.place(pos);
+        let all = &w.sources[i].text[..w.sources[i].text.len() - PAD];
+        let at = ((pos - w.sources[i].base) as usize).min(all.len());
+        let end = all[at..].pos(|c| !is_word(*c)).map(|n| at + n).or(all.len());
+
+        object([("uri", text(&uri_of(&self.places[i]))), ("range", self.range(all, at, end))])
+    }
+
+    fn range(&self, all: &[u8], from: usize, to: usize) -> Json {
+        object([("start", self.position(all, from)), ("end", self.position(all, to))])
+    }
+
+    // Checks the cask that has the file `path`, or this alone if none has it.
+    fn check(&self, path: &str) -> Result<World, Str> {
+        let _ = dir::go(path::parent(path));
+
+        let mut args = Args {
+            command: Command::Check,
+            is_quiet: true,
+            jobs: thread::count(),
+            ..Args::default()
+        };
+        let mut casks = Casks::new(true);
+
+        if let Some(i) = casks.find()? {
+            git::open_lock(&mut casks)?;
+
+            for part in casks.all[i].parts.clone() {
+                let w = build::look(&args, Some((i, part)), self.open.clone(), &mut casks)?;
+
+                if w.sources.iter().any(|x| path::full(&x.path).value() == Some(Str::from(path))) {
+                    return Ok(w);
+                }
+            }
+        }
+
+        args.file = Str::from(path);
+        build::look(&args, None, self.open.clone(), &mut Casks::new(true))
+    }
+
+    // Checks again if something has changed, and tells the editor what is wrong.
+    pub fn look(&mut self) {
+        let Some(path) = self.changed.take() else {
+            return;
+        };
+        let mut w = match self.check(&path) {
+            Ok(w) => w,
+            Err(what) => {
+                let what = what.trim();
+
+                return self.tell("window/showMessage", object([("type", number(1)),
+                    ("message", text(what))]));
+            },
+        };
+
+        for i in 0..w.editor.uses.len() {
+            w.editor.uses[i].at = name_of(w.editor.uses[i].at, &w);
+        }
+
+        self.places = Vec::from(w.sources.iter().map(|x|
+            path::full(&x.path).or(x.path.clone())));
+
+        let mut files = Vec::<(usize, Vec<Json>)>::new();
+
+        for (i, x) in w.errors.all.iter().index() {
+            if x.tone == Tone::Note || x.pos == 0 {
+                continue;
+            }
+
+            let (source, _, _) = w.place(x.pos);
+            let mut more = Vec::<Json>::new();
+
+            for note in &w.errors.all[i + 1..] {
+                if note.tone != Tone::Note {
+                    break;
+                }
+
+                if note.pos != 0 {
+                    more.push(object([("location", self.place(note.pos, &w)),
+                        ("message", text(&note.text))]));
+                }
+            }
+
+            let place = self.place(x.pos, &w);
+            let one = object([
+                ("range", place.get("range").get().clone()),
+                ("severity", number(if x.tone == Tone::Error { 1 } else { 2 })),
+                ("source", text("melo")),
+                ("message", text(&x.text)),
+                ("relatedInformation", Json::List(more)),
+            ]);
+
+            match files.iter_mut().find(|x| x.0 == source) {
+                Some(x) => x.1.push(one),
+                None => files.push((source, Vec::of([one]))),
+            }
+        }
+
+        // What was wrong before and is good now has an empty list.
+        for path in replace(&mut self.told, Vec::new()) {
+            if !files.iter().any(|x| self.places[x.0] == path) {
+                self.show(&path, Vec::new());
+            }
+        }
+
+        for (source, all) in files {
+            let path = self.places[source].clone();
+
+            self.show(&path, all);
+            self.told.push(path);
+        }
+
+        self.w = Some(w);
+    }
+
+    // What the name means that the question `params` is about.
+    fn asked(&self, params: &Json) -> Option<(Use, &World)> {
+        let w = self.w.as_ref()?;
+        let path = path_of(params.get("textDocument")?.get("uri")?.text()?)?;
+        let i = self.places.pos(|x| *x == path)?;
+        let all = &w.sources[i].text[..w.sources[i].text.len() - PAD];
+        let place = params.get("position")?;
+        let (line, column) =
+            (place.get("line")?.number()? as usize, place.get("character")?.number()? as usize);
+        let mut at = 0usize;
+
+        for _ in 0..line {
+            at += all[at..].pos(|c| *c == '\n')? + 1;
+        }
+
+        let start = at;
+
+        while at < all.len() && all[at] != '\n' && self.width(&all[start..at]) < column {
+            at += 1;
+        }
+
+        while at > 0 && is_word(all[at - 1]) {
+            at -= 1;
+        }
+
+        let pos = w.sources[i].base + at as u32;
+        let uses = &w.editor.uses;
+
+        // The last one counts: types are only known at the end.
+        let i = match uses.rpos(|x| x.pos == pos) {
+            Some(i) => i,
+            None => uses.rpos(|x| x.at == pos)?,
+        };
+
+        Some((uses[i], w))
+    }
+
+    fn hover(&self, params: &Json) -> Option<Json> {
+        let (x, w) = self.asked(params)?;
+        let (i, _, _) = w.place(x.at);
+        let all = Str::lossy(&w.sources[i].text[..w.sources[i].text.len() - PAD]);
+        let at = (x.at - w.sources[i].base) as usize;
+        let said = if x.t != 0 {
+            let end = all.bytes()[at..].pos(|c| !is_word(*c)).map(|n| at + n).or(all.len());
+
+            fmt!("```melo\n{}: {}\n```", &all[at..end], types::text(x.t, w))
+        } else {
+            declared(&all, at)
+        };
+
+        Some(object([("contents", object([("kind", text("markdown")), ("value", text(&said))]))]))
+    }
+
+    // Where the name is used, and where it is declared.
+    fn uses(&self, params: &Json) -> Option<Json> {
+        let (x, w) = self.asked(params)?;
+        let mut all = Vec::from(w.editor.uses.iter().filter(|u| u.at == x.at).map(|u| u.pos));
+
+        all.push(x.at);
+        all.sort();
+        all.dedup();
+        Some(Json::List(Vec::from(all.iter().map(|pos| self.place(*pos, w)))))
+    }
+
+    // The text in the usual form, as one change of all of it.
+    fn tidy(&self, params: &Json) -> Option<Json> {
+        let path = path_of(params.get("textDocument")?.get("uri")?.text()?)?;
+        let old = self.open.get(&path)?;
+        let new = format::formed(&path, old).value()?;
+
+        Some(Json::List(Vec::of([object([("range", self.range(old.bytes(), 0, old.len())),
+            ("newText", Json::Text(new))])])))
+    }
+
+    // Takes over what the editor says of its files.
+    fn change(&mut self, method: &str, params: &Json) -> Option<()> {
+        let file = params.get("textDocument")?;
+        let path = path_of(file.get("uri")?.text()?)?;
+
+        match method {
+            "textDocument/didOpen" => {
+                self.open.put(path.clone(), Str::from(file.get("text")?.text()?));
+            },
+            "textDocument/didChange" => {
+                let new = params.get("contentChanges")?.list()?.last()?.get("text")?.text()?;
+
+                self.open.put(path.clone(), Str::from(new));
+            },
+            "textDocument/didClose" => {
+                self.open.remove(&path);
+            },
+            "textDocument/didSave" => {},
+            _ => return None,
+        }
+
+        self.changed = Some(path);
+        Some(())
+    }
+
+    // What the protocol wants to know first.
+    fn begin(&mut self, params: &Json) -> Json {
+        let known = params.get("capabilities").and_then(|x| x.get("general"))
+            .and_then(|x| x.get("positionEncodings")).and_then(|x| x.list());
+
+        self.is_bytes = known.map(|all| all.iter().any(|x| x.text() == Some("utf-8"))).or(false);
+
+        object([
+            ("capabilities", object([
+                ("positionEncoding", text(if self.is_bytes { "utf-8" } else { "utf-16" })),
+                // The whole text comes with each change.
+                ("textDocumentSync", object([("openClose", Json::Bool(true)),
+                    ("change", number(1)), ("save", Json::Bool(true))])),
+                ("hoverProvider", Json::Bool(true)),
+                ("definitionProvider", Json::Bool(true)),
+                ("referencesProvider", Json::Bool(true)),
+                ("documentFormattingProvider", Json::Bool(true)),
+            ])),
+            ("serverInfo", object([("name", text("melo")),
+                ("version", text(home::VERSION))])),
+        ])
+    }
+
+    // Takes one message, and answers if it is a question.
+    pub fn answer(&mut self, message: &Json) {
+        let method = message.get("method").and_then(|x| x.text()).or("");
+        let params = message.get("params").or(&Json::Null);
+        let Some(id) = message.get("id") else {
+            if method == "exit" {
+                std::proc::exit(0);
+            }
+
+            self.change(method, params);
+            return;
+        };
+
+        // A question is about the text as it is now.
+        self.look();
+
+        let found = match method {
+            "initialize" => Some(self.begin(params)),
+            "textDocument/hover" => self.hover(params),
+            "textDocument/definition" =>
+                self.asked(params).map(|x| self.place(x.0.at, x.1)),
+            "textDocument/references" => self.uses(params),
+            "textDocument/formatting" => self.tidy(params),
+            "shutdown" => None,
+            _ => {
+                let what = object([("code", Json::Number(NO_METHOD)),
+                    ("message", text("there is no such method"))]);
+
+                return self.out.push(object([("jsonrpc", text("2.0")), ("id", id.clone()),
+                    ("error", what)]));
+            },
+        };
+
+        self.out.push(object([("jsonrpc", text("2.0")), ("id", id.clone()),
+            ("result", found.or(Json::Null))]));
+    }
+}
+
+// The head of the item whose name is at `at`, and the comment above it.
+fn declared(all: &str, at: usize) -> Str {
+    let start = all[..at].rfind("\n").map(|i| i + 1).or(0);
+    let rest = &all[start..];
+    let line = rest.cut("\n").map(|x| x.0).or(rest);
+
+    // A head can take several lines, and ends before its body.
+    let end = if line.trim().ends(",") { line.len() } else {
+        rest.bytes().pos(|c| *c == '{' || *c == ';').or(line.len())
+    };
+    let mut comment = Str::new();
+
+    for line in all[..start].lines() {
+        let line = line.trim();
+
+        if let Some(x) = line.strip_start("//") {
+            comment += x.trim();
+            comment += "\n";
+        } else if !line.starts("#[") {
+            comment.clear();
+        }
+    }
+
+    fmt!("```melo\n{}\n```\n\n{comment}", rest[..end].trim())
+}
+
+// Answers until the editor leaves.
+pub fn serve() {
+    let mail = Channel::<Json>::new();
+
+    thread::both(|| {
+        let mut input = file::File::input();
+
+        while let Some(x) = read(&mut input) {
+            mail.send(x);
+        }
+
+        mail.close();
+    }, || {
+        let mut s = Server::new();
+
+        while let Some(x) = mail.recv() {
+            s.answer(&x);
+
+            while let Some(x) = mail.try_recv() {
+                s.answer(&x);
+            }
+
+            s.look();
+
+            for x in replace(&mut s.out, Vec::new()) {
+                send(&x);
+            }
+        }
+    });
+}

@@ -73,6 +73,7 @@ there for a system does not compile.
 | `seek(at, n, from)`                                                                   | jumps; `from` is 0 start, 1 here, 2 end       |
 | `close(at)`                                                                           | closes it: nothing else does                  |
 | `input()`                                                                             | the number of the input                       |
+| `output()`                                                                            | the number of the output                      |
 | `info(path, follow)`                                                                  | an [`Info`](file.md#what-is-known-of-a-file)  |
 | `read_dir(path)`, `make_dir`                                                          | a folder to step through, and a new folder    |
 | `here`, `go`, `absolute`                                                              | the current folder and full paths             |

@@ -1,7 +1,7 @@
 // The commands.
 
 use alloc::{fmt, Str, Vec};
-use cask::{git, work::Casks};
+use cask::{git, work::{Casks, Want}};
 use cmd::args::{Args, Command, Listed, Other};
 use err::cannot;
 use std::file;
@@ -99,9 +99,19 @@ fn update(args: &Args, here: usize, casks: &mut Casks) -> Result<(), Str> {
 
 // Builds, runs or checks each cask that the command is for.
 fn work(args: &mut Args, here: usize, casks: &mut Casks) -> Result<bool, Str> {
-    let all = casks.choose(here, &args.only, args.command == Command::Run)?;
+    let want = match args.command {
+        Run => Want::Run,
+        Build if args.output != Some(Output::Dyn) && args.output != Some(Output::Lib) => Want::Build,
+        Check => Want::All,
+        _ => Want::Library,
+    };
+    let all = casks.choose(here, &args.only, want)?;
 
-    if all.len() == 0 {
+    if all.empty() && want == Want::Run {
+        return Err(Str::from("melo: there is no program to run\n"));
+    }
+
+    if all.empty() {
         return Err(Str::from("melo: there is no cask for this; `melo new NAME` makes one\n"));
     }
 
@@ -122,16 +132,18 @@ fn work(args: &mut Args, here: usize, casks: &mut Casks) -> Result<bool, Str> {
     let (is_tests, mut is_good) =
         (args.command == Command::Test || args.command == Command::Bench, true);
 
-    for (n, i) in all.iter().index() {
-        if is_tests && !args.is_quiet && all.len() > 1 {
-            println!("{}{}:", if n > 0 { "\n" } else { "" }, casks.all[*i].name);
+    let is_one = all.len() == 1;
+
+    for (n, x) in all.iter().index() {
+        if is_tests && !args.is_quiet && !is_one {
+            println!("{}{}:", if n > 0 { "\n" } else { "" }, x.1.name);
         }
 
-        let job = build::Job::new(args, Some(*i), casks)?;
+        let job = build::Job::new(args, Some(x.clone()), casks)?;
 
-        match build::work(&job, args, casks, all.len() == 1) {
+        match build::work(&job, args, casks, is_one) {
             Ok(x) => is_good &= x,
-            Err(what) if all.len() == 1 => return Err(what),
+            Err(what) if is_one => return Err(what),
             Err(what) => {
                 eprint!("{what}");
                 is_good = false;

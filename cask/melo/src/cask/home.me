@@ -110,7 +110,9 @@ fn standard(x: &Cask, w: &mut World) -> Standard {
     Standard {
         folder: if x.folder == "." { Str::from("src") } else { fmt!("{x.folder}/src") },
         rules: x.rules,
-        late: Vec::from(x.late.iter().map(|name| w.name(name))),
+        // Its programs are no part of the library.
+        late: Vec::from(x.late.iter().map(|name| &**name).chain(x.programs().iter().map(|x| *x))
+            .map(|name| w.name(name))),
     }
 }
 

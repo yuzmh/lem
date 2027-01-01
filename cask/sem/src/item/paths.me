@@ -8,7 +8,7 @@ use item::{attr, impls, mods, role};
 use lex::word;
 use tree::{Form, List, Node};
 use types::{is_unsized, lay, native, path, text};
-use world::{fail, got, paired, wrong, BOOL, Env, Rules, STR, State, TREE, U32, UNIT, USIZE, World};
+use world::{Feat, fail, got, paired, wrong, BOOL, Env, Rules, STR, State, TREE, U32, UNIT, USIZE, World};
 
 // Where a path leads: a declaration, or 0. What is left is a name, as that of a variant or of a
 // function of a type, and the path before it.
@@ -122,6 +122,14 @@ pub fn trait_env(trait_: u32, self_: u32, args: List, w: &World) -> Env {
     Env { home: x.home, self_, names: x.generics, args, rules: x.rules, of: 0 }
 }
 
+// Tells an editor that the name at `pos` is `d`.
+#[inline]
+pub fn note(d: u32, pos: u32, w: &mut World) {
+    if w.editor.is_on && d != 0 {
+        w.editor.note(pos, w.trees.pos(w.d(d).node), 0);
+    }
+}
+
 // The same as `find`, but a static that the program replaced is itself.
 fn walk(n: Node, e: &Env, w: &mut World) -> Result<Way, Bad> {
     let (name, before, mark, pos) =
@@ -139,6 +147,7 @@ fn walk(n: Node, e: &Env, w: &mut World) -> Result<Way, Bad> {
 
         let d = if d != 0 { d } else { mods::ambient(name, home, w)? };
 
+        note(d, pos, w);
         return Ok(Way { decl: d, rest: 0, owner: 0 });
     }
 
@@ -164,6 +173,8 @@ fn walk(n: Node, e: &Env, w: &mut World) -> Result<Way, Bad> {
             // Names in <>, Self and native types are for the caller.
             d = mods::begin(s, home, pos, w)?;
         }
+
+        note(d, pos, w);
     } else {
         let to = walk(before, e, w)?;
 
@@ -177,6 +188,7 @@ fn walk(n: Node, e: &Env, w: &mut World) -> Result<Way, Bad> {
     if d != 0 && w.d(d).form == Form::Mod {
         d = mods::member(d, name, home, pos, w)?;
         attr::mention(d, pos, w);
+        note(d, pos, w);
         return Ok(Way { decl: d, rest: 0, owner: 0 });
     }
 
@@ -578,6 +590,13 @@ fn named(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
 
         if t == world::F80 && !w.target.is_x86 {
             return fail(pos, fmt!("{w.target.name} has no f80"), w);
+        }
+
+        match t {
+            world::F16 => attr::needs(e.rules, Feat::F16, pos, w)?,
+            world::F80 => attr::needs(e.rules, Feat::F80, pos, w)?,
+            world::F128 => attr::needs(e.rules, Feat::F128, pos, w)?,
+            _ => {},
         }
 
         if t != 0 {
