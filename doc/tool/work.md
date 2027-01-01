@@ -62,6 +62,9 @@ the same version.
 
 `-k NAME` chooses one cask from anywhere: `melo run -k front`.
 
+`melo build` leaves out a library that another cask here needs, as the programs have what they use of
+it. Name it with `-k` to build it.
+
 A cask in a folder `out` belongs to no workspace around that, as all there was made by a build.
 
 Next: [Profiles](prof.md).

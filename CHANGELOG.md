@@ -165,6 +165,12 @@ the old names.
   right when the rest is written. `todo!("text")` says what is missing.
 - `melo check` looks at all casks of a workspace at once, and only says the same again if nothing has
   changed. A build also says its warnings again.
+- `melo test` and `melo bench` do not run again what was good if nothing has changed, and show `kept`.
+  `-y` runs it anyway.
+- `melo build` no longer checks and builds a library by itself that another cask of the workspace
+  needs. `-k` still does.
+- `melo build` shows in a terminal how far it is, and which cask it compiles.
+- `melo fmt` without a file leaves data of tests as it is if it is no Melo, in folders in `test/`.
 - A cask of a workspace only sees those that it names under `[dep]`.
 - A new file in `src/` is noticed by the next command.
 - `melo test` keeps no memory of programs that crash, so tests that have to panic are much faster.

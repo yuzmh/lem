@@ -154,7 +154,11 @@ fn work(args: &mut Args, here: usize, casks: &mut Casks) -> Result<bool, Str> {
         Check => Want::Check,
         _ => Want::Library,
     };
-    let all = casks.choose(here, &args.only, want)?;
+    let mut all = casks.choose(here, &args.only, want)?;
+
+    if want == Want::Build && args.only == "" {
+        casks.drop_needed(&mut all)?;
+    }
 
     if all.empty() && want == Want::Run {
         return Err(Str::from("melo: there is no program to run\n"));
@@ -222,7 +226,7 @@ fn tidy(args: &Args, casks: &mut Casks) -> Result<bool, Str> {
         paths.sort();
     }
 
-    format::all(&paths, args.jobs, args.is_look, args.is_quiet)
+    format::all(&paths, args.jobs, !args.file.ends(".me"), args.is_look, args.is_quiet)
 }
 
 // Does what the command line asks for. Returns whether all was good.

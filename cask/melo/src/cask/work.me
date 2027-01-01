@@ -439,6 +439,18 @@ impl Casks {
         Ok(all)
     }
 
+    // Removes the libraries from `all` that others in it need: they have what they use of them.
+    pub fn drop_needed(&mut self, all: &mut Vec<(usize, Part)>) -> Result<(), Str> {
+        let mut needed = Vec::<usize>::new();
+
+        for (i, _) in all.iter() {
+            needed.extend(&Vec::from(self.needs(*i, false)?.iter().map(|x| x.1)));
+        }
+
+        all.keep(|x| !x.1.is_library || !needed.has(&x.0));
+        Ok(())
+    }
+
     // Takes the newest version of all that the cask `i` or its workspace needs.
     pub fn update(&mut self, i: usize) -> Result<(), Str> {
         let w = self.space(i).or(i);

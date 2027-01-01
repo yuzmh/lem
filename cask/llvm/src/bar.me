@@ -1,0 +1,61 @@
+// How far a build is, in one line of a terminal that goes away at its end.
+
+use alloc::{fmt, Str};
+use item::mods;
+use std::{sync::Lock, term, time::{self, Timer}};
+use world::World;
+
+// What is done sooner shows nothing.
+const SOON: u64 = 150 * time::MS;
+
+// The whole bar.
+const FULL: &str = "========================";
+
+pub struct Bar {
+    timer: Timer,
+    is_on: bool,
+    // How many units are done.
+    done: Lock<usize>,
+}
+
+impl Bar {
+    pub fn new(is_wanted: bool) -> Self {
+        let is_on = is_wanted && term::tty(2) && os::term::ansi(2);
+
+        Self { timer: Timer::new(), is_on, done: Lock::new(0) }
+    }
+
+    // One more of `all` units is done, which was of the cask of the module `home`.
+    pub fn step(&self, home: u32, all: usize, w: &World) {
+        if !self.is_on {
+            return;
+        }
+
+        let mut done = self.done.lock();
+
+        *done += 1;
+
+        if self.timer.elapsed() < SOON {
+            return;
+        }
+
+        let own = *done;
+        let part = &FULL[..own * FULL.len() / all];
+        let name = w.text(w.d(mods::root(home, w)).name);
+
+        eprint!("\r\x1b[K[{part:<24}] {own}/{all}  {name}");
+    }
+
+    // Says what the build does now, which may take long.
+    pub fn say(&self, what: &str, is_long: bool) {
+        if self.is_on && (is_long || self.timer.elapsed() >= SOON) {
+            eprint!("\r\x1b[K{what}");
+        }
+    }
+
+    pub fn end(&self) {
+        if self.is_on {
+            eprint!("\r\x1b[K");
+        }
+    }
+}

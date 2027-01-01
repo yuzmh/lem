@@ -45,6 +45,10 @@ ok     wrong
   not disturb others, and none can rely on the order.
 - What a test prints is only shown if it fails.
 - `melo test` ends with 1 if one has failed.
+- If all were good and nothing has changed since, they do not run again, and show `kept` in place of
+  `ok`. What counts is the program, and all files of the cask and its workspace, but for `out/` and
+  hidden ones. `-y` runs them anyway, such as for a test that needs the network or the time, and so
+  does `-p`. Tests of a single file always run.
 - The variable `MELO` has the path of the compiler, for tests that run it.
 
 Functions that only tests need get `#[when(test)]`. It holds in the cask that is tested, and not in

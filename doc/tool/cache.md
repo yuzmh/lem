@@ -36,8 +36,10 @@ that the program uses.
 `melo check` keeps what it said, too, and says it again if nothing has changed. In a workspace, it
 looks at all casks at once, so that each function is checked only once.
 
-To build, it then divides the functions into units. The key of a unit is a hash of all that its machine code
-depends on:
+`melo test` and `melo bench` do the same with [results that were good](test.md#run-them).
+
+To build, it then divides the functions into units. The key of a unit is a hash of all that its
+machine code depends on:
 
 - the functions in it, and those that it copies from other units;
 - the profile, the processor and the other flags;

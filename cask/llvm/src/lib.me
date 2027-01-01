@@ -33,6 +33,8 @@ pub struct Plan {
     // Some numbers are not those of the processor.
     pub is_helped: bool,
     pub is_timed: bool,
+    // Whether a terminal shows how far it is.
+    pub is_shown: bool,
 }
 
 // Units have about this many functions if LLVM runs no passes, and if it does.
@@ -54,7 +56,7 @@ const COPIED: usize = 700;
 const TINY: usize = 8;
 
 // The module that a function belongs to.
-fn home_of(f: &Inst, w: &World) -> u32 {
+pub fn home_of(f: &Inst, w: &World) -> u32 {
     let d = if f.form == Body::Glue { w.t(f.what).decl } else { f.decl };
 
     if d != 0 { w.d(d).home } else if f.env.home != 0 { f.env.home } else { 1 }

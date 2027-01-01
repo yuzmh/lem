@@ -807,3 +807,62 @@ fn checks() {
     w.melo(".", 1, "check");
     w.has(&["three/src/main.me:2:13: error: there is no `one`"]);
 }
+
+// Tests and benches that were good run again only if something has changed that they can see.
+#[test]
+fn kept() {
+    let mut w = Work::new("kept");
+
+    w.write("cask.melo", "name = kept\n");
+    w.write("src/lib.me", "pub fn one() -> u32 {\n    1\n}\n");
+    w.write("data/number", "1");
+    w.write("test/all.me", "#[test]\nfn reads() {\n    let text = std::file::text(\"data/number\")\
+        .get();\n\n    assert!(text == \"1\" && kept::one() == 1);\n}\n");
+    w.write("bench/all.me", "#[bench]\nfn adds() {\n    assert!(kept::one() == 1);\n}\n");
+
+    w.melo(".", 0, "test");
+    w.has(&["ok     test/all::reads", "1 passed, 0 failed"]);
+    w.melo(".", 0, "test");
+    w.has(&["kept   test/all::reads", "1 passed, and nothing has changed"]);
+    w.melo(".", 0, "test -q");
+    w.lacks("kept");
+    w.melo(".", 0, "test -y");
+    w.has(&["ok     test/all::reads"]);
+
+    // One that fails is never kept.
+    w.write("data/number", "2");
+    w.melo(".", 1, "test");
+    w.has(&["FAILED test/all::reads"]);
+    w.melo(".", 1, "test");
+    w.has(&["FAILED test/all::reads"]);
+    w.write("data/number", "1");
+    w.melo(".", 0, "test");
+
+    // A new file could be one that it looks for.
+    w.write("data/more", "");
+    w.melo(".", 0, "test");
+    w.has(&["ok     test/all::reads"]);
+
+    w.melo(".", 0, "bench");
+    w.lacks("kept\n");
+    w.melo(".", 0, "bench");
+    w.has(&["bench/all::adds", "  kept\n"]);
+}
+
+// Without the name of a file, what tests have as their data can be wrong.
+#[test]
+fn format_all() {
+    let mut w = Work::new("format");
+
+    w.write("cask.melo", "name = format\n");
+    w.write("src/lib.me", "pub fn one()->u32{1}\n");
+    w.write("test/bad/one.me", "fn (\n");
+    w.melo(".", 1, "fmt -c");
+    w.has(&["src/lib.me"]);
+    w.melo(".", 0, "fmt");
+    w.melo(".", 0, "fmt -c");
+    w.melo(".", 1, "fmt test/bad/one.me");
+    w.write("test/one.me", "fn (\n");
+    w.melo(".", 1, "fmt");
+    w.has(&["test/one.me:1:3: error"]);
+}

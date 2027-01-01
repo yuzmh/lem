@@ -10,7 +10,7 @@ use key::Key;
 use lex::PAD;
 use mir::dump;
 use prove::ask;
-use std::{dir, env, file, path, proc::Cmd, thread, time::{Timer, SEC}};
+use std::{dir, env, file, path, proc::Cmd, thread, time::{self, Timer, SEC}};
 use target::{Format, Machine, Target};
 use llvm::{build::{self, took}, cache::{self, Cache}, view::Back, Plan};
 use world::{got, paired, Rules, Level, Lto, Make, Output, Run, World};
@@ -346,6 +346,15 @@ impl Job {
             key.bytes(dir::here().or_default().bytes());
         }
 
+        key
+    }
+
+    // The same for what its tests say.
+    fn run_key(&self, own: Key, args: &Args) -> Key {
+        let mut key = own;
+
+        key.bytes(args.filter.bytes());
+        key.bytes(self.runner.bytes());
         key
     }
 }
@@ -685,6 +694,25 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
     let is_kept = is_check && !args.is_mir && !args.is_checks && args.proof == ""
         || matches!(c, Command::Build | Command::Run | Command::Install)
         && job.make.output <= Output::Obj;
+    let is_run = job.make.run != Run::Main && job.cask.is_some() && job.make.output == Output::Exe
+        && !args.is_told;
+    let run_key = job.run_key(key, args);
+    let run_name = fmt!("run {path} {args.filter}");
+
+    if is_run && !args.is_again && let Some((_, text)) = state::last(&run_name, run_key, &cache) {
+        let (warnings, said) = text.cut("\0").or(("", &text));
+
+        eprint!("{warnings}");
+
+        // Without the names, it is the last line.
+        if args.is_quiet && job.make.run == Run::Test {
+            println!("{}", said.trim().rcut("\n").map(|x| x.1).or(said.trim()));
+        } else {
+            print!("{said}");
+        }
+
+        return Ok(true);
+    }
 
     if is_kept && let Some((is_good, text)) = state::last(&path, key, &cache) {
         eprint!("{text}");
@@ -764,6 +792,10 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
 
         // Its code is in the programs that use it.
         if job.part.is_library && !is_one && roots.len() == 0 {
+            if is_kept {
+                keep(&mut w, casks, &cache, true);
+            }
+
             return Ok(true);
         }
 
@@ -786,6 +818,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
             is_host: job.is_host(),
             is_helped: false,
             is_timed: args.is_timed,
+            is_shown: !args.is_timed && !args.is_quiet,
         };
 
         build::build(&mut plan, tools, back, &mut cache, &mut w)
@@ -809,7 +842,30 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
         match job.make.run {
             Main if c == Command::Run => return Err(start(&made, args, casks)?),
             Main => {},
-            _ => is_good = run_cases(made, &cases, job, args, casks)?,
+            _ => {
+                let start = time::unix();
+                let said = run_cases(made, &cases, job, args, casks)?;
+
+                is_good = said.is_some();
+
+                if is_run && let Some(said) = said {
+                    let mut probes = w.probes.clone();
+                    let mut left = state::MOST_BYTES;
+                    let folder = &casks.all[job.cask.get()].folder;
+
+                    probes.append(&mut casks.probes.clone());
+                    probes.push(path.clone());
+
+                    // They can also read what is around the cask, in its workspace.
+                    if state::all_in(".", start, &mut left, &mut probes)
+                        && (!folder.starts("..")
+                            || state::all_in(folder, start, &mut left, &mut probes))
+                    {
+                        state::save(&run_name, run_key, &mut probes, &cache, &w.sources,
+                            (true, &fmt!("{text}\0{said}")));
+                    }
+                }
+            },
         }
     } else if args.is_timed {
         eprintln!("{} ms  in all", took(timer.elapsed()));
@@ -831,9 +887,10 @@ fn start(made: &Made, args: &Args, casks: &Casks) -> Result<Str, Str> {
     Ok(whole.run(&args.rest))
 }
 
-// Runs tests or benches. They find their files beside the cask.
+// Runs tests or benches, and returns what to say the next time if all are good. They find their files
+// beside the cask.
 fn run_cases(made: Made, all: &[test::Case], job: &Job, args: &Args, casks: &Casks)
-    -> Result<bool, Str>
+    -> Result<Option<Str>, Str>
 {
     let (mut x, here) = (made, dir::here().or_default());
 
@@ -843,7 +900,7 @@ fn run_cases(made: Made, all: &[test::Case], job: &Job, args: &Args, casks: &Cas
             .map_err(|e| cannot("go to", &casks.all[i].folder, e))?;
     }
 
-    let is_good = if job.make.run == Run::Test {
+    let said = if job.make.run == Run::Test {
         test::run(&x, all, args)
     } else {
         test::measure_all(&x, all)
@@ -851,7 +908,7 @@ fn run_cases(made: Made, all: &[test::Case], job: &Job, args: &Args, casks: &Cas
 
     let _ = dir::go(&here);
 
-    is_good
+    said
 }
 
 // Builds the program in the file `source`, which the build of another one runs.

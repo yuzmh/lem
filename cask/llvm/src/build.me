@@ -6,6 +6,7 @@
 // same, so is the file, and nobody has to track what depends on what.
 
 use alloc::{fmt, Str, Vec};
+use bar::Bar;
 use item::role;
 use key::Key;
 use lex::word;
@@ -150,6 +151,7 @@ fn compile(
     plan: &Plan,
     cache: &mut Cache,
     back: &Back,
+    bar: &Bar,
     w: &World,
 ) -> Result<(Vec<Str>, usize), Str> {
     let is_whole = w.make.output >= Output::Obj;
@@ -189,6 +191,10 @@ fn compile(
                 has_main: is_first && has_main,
                 texts: if is_first && is_whole { Some(texts) } else { None },
             });
+
+            if let Some(f) = x.own.first() {
+                bar.step(home_of(&w.c.insts[*f], w), left.len(), w);
+            }
 
             all.push((i, if is_kept { cache.save(keys[i], Part::Obj, &bytes) } else {
                 write(&plan.path, &bytes).map(|_| plan.path.clone())
@@ -283,7 +289,12 @@ pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>
     }
 
     let back = back.get().map_err(|e| fmt!("cannot load LLVM: {e}"))?;
-    let (mut files, fresh) = compile(&units, &keys, &texts, plan, cache, &back, w)?;
+    let bar = Bar::new(plan.is_shown);
+    let compiled = compile(&units, &keys, &texts, plan, cache, &back, &bar, w);
+
+    bar.end();
+
+    let (mut files, fresh) = compiled?;
     let made = timer.elapsed();
 
     if !is_object {
@@ -299,7 +310,12 @@ pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>
     } else {
         files.push(texts_file(&texts, stamp, cache, &back, w)?);
         plan.is_helped = !plan.is_host || link::needs_help(&all, w);
-        join(&files, plan, cache, &back, w)?;
+        bar.say(&fmt!("linking {plan.path}"), w.make.lto != Lto::Off);
+
+        let joined = join(&files, plan, cache, &back, w);
+
+        bar.end();
+        joined?;
     }
 
     if let Ok(bytes) = program(&plan.path) {

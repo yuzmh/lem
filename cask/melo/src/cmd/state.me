@@ -2,14 +2,15 @@
 //
 // The first line has the key of the work, and the second one when it was done. For each file that was
 // read or looked for, a line has its size, its time, its number, a hash of it, and its path. Behind
-// an empty line is what the work said, after `+` if it was good, and `-` if not. A file is only read again if size or time are not the same, or if it changed
-// so shortly before the last build that its time could lie. Of one that is not there, it keeps the
-// folder, which has another time when something new is in it.
+// an empty line is what the work said, after `+` if it was good, and `-` if not. A file is only read
+// again if size or time are not the same, or if it changed so shortly before the last build that its
+// time could lie. Of one that is not there, it keeps the folder, which has another time when
+// something new is in it.
 
 use alloc::{fmt, Str, Vec};
 use key::Key;
 use lex::PAD;
-use std::{file, path, time};
+use std::{dir, file, path, time};
 use llvm::cache::Cache;
 use world::Source;
 
@@ -19,6 +20,10 @@ const UNSURE: u64 = 20 * time::MS;
 // The sizes of what is not there, and of a folder.
 const NONE: u64 = u64::MAX;
 const FOLDER: u64 = NONE - 1;
+
+// What tests can read is only looked at up to so many files, and so many bytes.
+const MOST_FILES: usize = 10000;
+pub const MOST_BYTES: u64 = 256 << 20;
 
 #[derive(Copy, Equal)]
 struct Seen {
@@ -85,6 +90,41 @@ fn same(text: &str) -> Option<(bool, Str)> {
     }
 
     Some((said.starts("+"), Str::from(&said[1..])))
+}
+
+// Adds all that is in `folder` to `to`, but what is built or hidden: tests can read it, and nobody
+// knows what they do. Returns false if that is too much to look at, or if a file is newer than
+// `start`.
+pub fn all_in(folder: &str, start: u64, left: &mut u64, to: &mut Vec<Str>) -> bool {
+    to.push(Str::from(folder));
+
+    for name in &dir::list(folder).or_default() {
+        if name.starts(".") || *name == "out" {
+            continue;
+        }
+
+        let path = if folder == "." { name.clone() } else { fmt!("{folder}/{name}") };
+        let Ok(x) = os::file::info(&path, false) else {
+            continue;
+        };
+
+        if x.kind == file::Kind::Folder {
+            if !all_in(&path, start, left, to) {
+                return false;
+            }
+
+            continue;
+        }
+
+        if x.modified >= start || x.size > *left || to.len() > MOST_FILES {
+            return false;
+        }
+
+        *left -= x.size;
+        to.push(path);
+    }
+
+    true
 }
 
 // What the work called `name` said, and whether it was good, if it was done with `key` and nothing

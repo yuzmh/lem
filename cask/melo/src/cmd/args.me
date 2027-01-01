@@ -100,6 +100,7 @@ enum What {
     Strict,
     Quiet,
     Look,
+    Again,
 }
 
 const KINDS: [&str; 8] = ["exe", "dyn", "lib", "obj", "asm", "llvm", "c", "mir"];
@@ -107,7 +108,7 @@ const KINDS: [&str; 8] = ["exe", "dyn", "lib", "obj", "asm", "llvm", "c", "mir"]
 type Flag = (&str, u8, What, u32, &str, &str);
 
 // The group in the help, the letter, and the value, or "" for none.
-const FLAGS: [Flag; 34] = [
+const FLAGS: [Flag; 31] = [
     ("Flags", 'l', What::Library, NEW, "", "a library, and not a program"),
     ("Flags", 'w', What::Work, NEW, "", "a workspace, for several casks"),
     ("Flags", 'l', What::List, UPDATE, "", "only list the casks, and change nothing"),
@@ -116,6 +117,7 @@ const FLAGS: [Flag; 34] = [
     ("Flags", 't', What::Version, ADD | INSTALL, "VERSION",
         "a tag, a branch or a commit of the repository"),
     ("Flags", 'f', What::Filter, TESTS, "TEXT", "only those with TEXT in their name"),
+    ("Flags", 'y', What::Again, TESTS, "", "run them even if nothing has changed"),
     ("Flags", 'p', What::Told, set(&[Command::Test]), "", "print what good tests print, too"),
     ("Flags", 'k', What::Only, ANY | INSTALL, "NAME", "only this cask of the workspace"),
     ("Flags", 'o', What::Level, MAKE, "PROFILE", "how much to optimize: raw, dev, min, max"),
@@ -141,10 +143,6 @@ const FLAGS: [Flag; 34] = [
     ("Output", 't', What::Timed, ANY, "", "show how long each step takes"),
     ("Output", 'w', What::Strict, ANY, "", "warnings are errors"),
     ("Output", 'q', What::Quiet, ANY | UPDATE | ADD | INSTALL | FMT, "", "say less"),
-    ("", 0, What::Quiet, 0, "", ""),
-    ("", 0, What::Quiet, 0, "", ""),
-    ("", 0, What::Quiet, 0, "", ""),
-    ("", 0, What::Quiet, 0, "", ""),
 ];
 
 // What a flag with the value `list` shows.
@@ -185,6 +183,7 @@ pub struct Args {
     pub is_list: bool,
     pub is_look: bool,
     pub is_told: bool,
+    pub is_again: bool,
     pub is_debug: bool,
     pub is_alone: bool,
     pub is_checks: bool,
@@ -344,6 +343,7 @@ impl Args {
             List => self.is_list = true,
             Look => self.is_look = true,
             Told => self.is_told = true,
+            Again => self.is_again = true,
             Debug => self.is_debug = true,
             Alone => self.is_alone = true,
             Checks => self.is_checks = true,

@@ -47,8 +47,9 @@ fn command(x: &Made, i: usize, n: u64) -> Cmd {
     cmd.arg(&fmt!("{i}")).arg(&fmt!("{n}")).env("MELO", &env::own().or_default())
 }
 
-// Runs all tests, and returns whether they are good.
-pub fn run(x: &Made, all: &[Case], args: &Args) -> Result<bool, Str> {
+// Runs all tests. Returns what to say if nothing changes until the next time, or `None` if one has
+// failed.
+pub fn run(x: &Made, all: &[Case], args: &Args) -> Result<Option<Str>, Str> {
     #[when(unix)]
     os::proc::forget_crashes();
 
@@ -89,7 +90,19 @@ pub fn run(x: &Made, all: &[Case], args: &Args) -> Result<bool, Str> {
     let bad = *out.lock();
 
     println!("{} passed, {bad} failed in {} ms", all.len() - bad, timer.elapsed() / time::MS);
-    Ok(bad == 0)
+
+    if bad > 0 {
+        return Ok(None);
+    }
+
+    let mut said = Str::new();
+
+    for x in all {
+        said += &fmt!("kept   {x.name}\n");
+    }
+
+    said += &fmt!("{} passed, and nothing has changed\n", all.len());
+    Ok(Some(said))
 }
 
 // How many nanoseconds function `i` needs for `n` runs, or `None` if it fails.
@@ -153,9 +166,10 @@ fn exact(x: f64) -> Str {
     fmt!("{}.{:03}", all / 1000, all % 1000)
 }
 
-// Measures all benches, and returns whether they are good.
-pub fn measure_all(x: &Made, all: &[Case]) -> Result<bool, Str> {
-    let mut is_good = true;
+// Measures all benches. Returns what to say if nothing changes until the next time, or `None` if one
+// has failed.
+pub fn measure_all(x: &Made, all: &[Case]) -> Result<Option<Str>, Str> {
+    let (mut is_good, mut said) = (true, Str::new());
 
     for (i, case) in all.iter().index() {
         let Some((mut each, more)) = result(x, i)? else {
@@ -170,8 +184,12 @@ pub fn measure_all(x: &Made, all: &[Case]) -> Result<bool, Str> {
             unit += 1;
         }
 
-        println!("{case.name:<40} {:>9} {}  +{} %", exact(each), units[unit], (more + 0.5) as u64);
+        let line = fmt!("{case.name:<40} {:>9} {}  +{} %", exact(each), units[unit],
+            (more + 0.5) as u64);
+
+        println!("{line}");
+        said += &fmt!("{line}  kept\n");
     }
 
-    Ok(is_good)
+    Ok(if is_good { Some(said) } else { None })
 }
