@@ -541,7 +541,11 @@ pub fn fail<T>(pos: u32, text: Str, w: &mut World) -> Result<T, Bad> {
         return Err(Bad {});
     }
 
-    Err(w.errors.fail(if pos != 0 { pos } else { w.here }, text))
+    let pos = if pos != 0 { pos } else { w.here };
+    let at = w.g.now.at;
+
+    // What a macro of another cask made is wrong where somebody calls it.
+    Err(w.errors.fail(if at != 0 && w.sources[w.place(pos).0].is_extern { at } else { pos }, text))
 }
 
 // The same with a text that needs no parts.

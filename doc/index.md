@@ -77,7 +77,7 @@ Melo runs on Linux, macOS, Windows and FreeBSD.
     }
 
     fn main() {
-        println!(off(2000, 101)); // error: this value does not fit its type
+        println!("{}", off(2000, 101)); // error: this value does not fit its type
     }
     ```
 

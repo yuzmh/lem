@@ -146,7 +146,7 @@ fn digits() {
     for i in 1..61 {
         all += &fmt!("#[inline(never)]\nfn line{i}(a: f64, b: f64) -> f64 \
             {{\n    a * b - 0.{i}\n}}\n");
-        calls += &fmt!("    println!(line{i}(0.{i}, 1.0 / 3.0));\n");
+        calls += &fmt!("    println!(\"{{}}\", line{i}(0.{i}, 1.0 / 3.0));\n");
     }
 
     w.write("digits.me", &fmt!("{all}fn main() {{\n{calls}}}\n"));

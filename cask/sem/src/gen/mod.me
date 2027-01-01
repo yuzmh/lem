@@ -869,6 +869,11 @@ pub fn find_name(n: Node, w: &mut World) -> Result<u32, Bad> {
         let v = w.g.vars[i];
 
         if v.name == name && v.mark == mark {
+            // What should have made it failed, which was told there.
+            if v.local == 0 {
+                return Err(Bad {});
+            }
+
             w.g.m.locals[v.local as usize].is_read = true;
             return Ok(v.local);
         }

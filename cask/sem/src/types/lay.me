@@ -791,10 +791,8 @@ pub fn limits(t: u32, w: &World) -> (i128, i128) {
 // Fails, as the layout of `t` needs itself.
 fn endless(t: u32, w: &mut World) -> Result<(), Bad> {
     // An error in it left it in this state, and is all there is to say.
-    for x in &w.begun {
-        if x.0 == t && x.1 != w.errors.errors {
-            return Err(Bad {});
-        }
+    if !w.begun.iter().any(|x| x.0 == t && x.1 == w.errors.errors) {
+        return Err(Bad {});
     }
 
     if w.kind(t) == Kind::Gen {

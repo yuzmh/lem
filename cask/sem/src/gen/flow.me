@@ -14,7 +14,7 @@ use item::{attr, impls, mods, paths, role};
 use lex::word;
 use mir::{index_of, kind_of, opnd, Do, End, Go, Part, Stmt, Why, CONST, COPY, MOVE};
 use tree::{Form, Node};
-use types::{fixed, lay, text};
+use types::{kept, lay, text};
 use world::{fail, wrong, World, BOOL, NEVER, UNIT, USIZE};
 
 // What never comes.
@@ -271,7 +271,7 @@ pub fn block(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let (all, value, attrs, end) = (w.trees.a(n), w.trees.b(n), w.trees.c(n), w.trees.d(n));
     let (rules, home) = (w.g.env.rules, w.g.env.home);
     let d = w.c.insts[w.g.inst as usize].decl;
-    let (mut last, mut dropped, mut is_left) = (0u32, 0u32, false);
+    let (mut last, mut dropped, mut is_left, mut is_wrong) = (0u32, 0u32, false, false);
 
     attr::check(attrs, 0, w)?;
     w.g.env.rules = attr::scoped(rules, attrs, w)?;
@@ -297,11 +297,28 @@ pub fn block(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
         }
 
         last = s;
-        dropped = statement(s, w)?.t;
-        is_left |= dropped == NEVER;
+
+        let before = learn::mark(w);
+
+        match statement(s, w) {
+            Ok(v) => {
+                dropped = v.t;
+                is_left |= dropped == NEVER;
+            },
+            Err(bad) if w.is_trial => return Err(bad),
+            // The others can have mistakes of their own. What needs a name from here says nothing.
+            Err(_) => {
+                is_wrong = true;
+                learn::back(before, w);
+
+                if w.form(s) == Form::Let {
+                    learn::hide(w.trees.a(s), w);
+                }
+            },
+        }
     }
 
-    if value == 0 && !is_left && want != 0 && want == dropped && !is_empty(want) {
+    if value == 0 && !is_left && !is_wrong && want != 0 && want == dropped && !is_empty(want) {
         return fail(w.trees.pos(last), fmt!("expected `{}`, but the `;` behind this drops it",
             text(want, w)), w);
     }
@@ -324,6 +341,10 @@ pub fn block(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
         if is_left {
             v = GONE;
         }
+    }
+
+    if is_wrong {
+        return Err(Bad {});
     }
 
     v = quit_with(v, pos, end, w)?;
@@ -957,7 +978,7 @@ pub fn leave_with(v: Val, pos: u32, w: &mut World) -> Result<(), Bad> {
 
     // The first result of a closure tells the type of all.
     if t == 0 && v.t != NEVER {
-        t = fixed(v.t, w);
+        t = kept(v.t, w);
         w.g.m.locals[0].t = t;
     }
 

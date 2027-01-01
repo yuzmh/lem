@@ -1,7 +1,7 @@
 // Functions with known types, and constants.
 
 use alloc::{fmt, Str, Vec};
-use err::{Bad, Errors};
+use err::{Bad, Errors, Tone};
 use gen::{expr, fun, learn, macros, once};
 use ids::Kind;
 use item::{attr, impls, mods, paths, role};
@@ -400,7 +400,7 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
     let is_held = is_first && !is_ours && w.c.held.none();
     let works = w.c.works.len();
     let was_trial = replace(&mut w.is_trial, false);
-    let mut told = if is_first && is_ours { w.c.held.take() } else { None };
+    let mut told = if is_ours { w.c.held.take() } else { None };
 
     // A function of ours in between says by itself what is wrong with it.
     if let Some(outer) = &mut told {
@@ -423,7 +423,8 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
         let outer = w.c.held.take().get();
         let own = replace(&mut w.errors, outer);
 
-        if done.err() && let Some(said) = own.all.first() {
+        // This one can be right, and what it asked for not.
+        if own.errors > 0 && let Some(said) = own.all.iter().find(|x| x.tone == Tone::Error) {
             w.errors.report(pos, said.text.clone());
             w.errors.note(said.pos, fmt!("in `{}`", w.c.insts[i as usize].name));
         }

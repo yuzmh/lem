@@ -12,7 +12,7 @@ use gen::{body, expr, flow, Learning, Now, Val};
 use ids::Kind;
 use tree::{Form, Node};
 use types::{kept, real, set};
-use world::{got, World};
+use world::{got, Env, World};
 
 // Notes what the tree `n` is.
 pub fn found(n: Node, what: u32, w: &mut World) {
@@ -206,7 +206,7 @@ pub fn is_alike(a: u32, b: u32, w: &mut World) -> Result<bool, Bad> {
 }
 
 // Hides what the names of the pattern `n` would hide, as they have no value.
-fn hide(n: Node, w: &mut World) {
+pub fn hide(n: Node, w: &mut World) {
     if w.form(n) == Form::Bind {
         gen::bind_name(w.trees.a(n), w.trees.d(n), 0, w);
     }
@@ -280,32 +280,59 @@ pub fn attempt_value(n: Node, want: u32, w: &mut World) -> Option<Val> {
     try_(n, want, false, w)
 }
 
+// Where the work on a function was before something that may fail.
+#[derive(Copy)]
+pub struct Mark {
+    works: usize,
+    env: Env,
+    now: Now,
+    lens: [usize; 6],
+}
+
+pub fn mark(w: &World) -> Mark {
+    Mark {
+        works: w.c.works.len(),
+        env: w.g.env,
+        now: w.g.now,
+        lens: [
+            w.g.vars.len(),
+            w.g.loops.len(),
+            w.g.watched.len(),
+            w.g.owned.len(),
+            w.g.scopes.len(),
+            w.g.indexed.len(),
+        ],
+    }
+}
+
+// Goes back to `to`, in a block that nothing reaches.
+pub fn back(to: Mark, w: &mut World) {
+    while w.c.works.len() > to.works {
+        gen::finish(w);
+    }
+
+    let g = &mut w.g;
+
+    g.env = to.env;
+    g.now = to.now;
+    g.vars.trunc(to.lens[0]);
+    g.loops.trunc(to.lens[1]);
+    g.watched.trunc(to.lens[2]);
+    g.owned.trunc(to.lens[3]);
+    g.scopes.trunc(to.lens[4]);
+    g.indexed.trunc(to.lens[5]);
+    g.now.cur = g.m.block();
+}
+
 fn try_(n: Node, want: u32, is_stmt: bool, w: &mut World) -> Option<Val> {
-    let works = w.c.works.len();
-    let (env, now) = (w.g.env, w.g.now);
-    let lens = [w.g.vars.len(), w.g.loops.len(), w.g.watched.len(), w.g.owned.len(),
-        w.g.scopes.len(), w.g.indexed.len()];
+    let before = mark(w);
     let v = if is_stmt { flow::statement(n, w) } else { expr::value(n, want, w) };
 
     if let Ok(v) = v {
         return Some(v);
     }
 
-    while w.c.works.len() > works {
-        gen::finish(w);
-    }
-
-    let g = &mut w.g;
-
-    g.env = env;
-    g.now = now;
-    g.vars.trunc(lens[0]);
-    g.loops.trunc(lens[1]);
-    g.watched.trunc(lens[2]);
-    g.owned.trunc(lens[3]);
-    g.scopes.trunc(lens[4]);
-    g.indexed.trunc(lens[5]);
-    g.now.cur = g.m.block();
+    back(before, w);
 
     // A block inside did this already.
     if !w.c.learn.is_done {

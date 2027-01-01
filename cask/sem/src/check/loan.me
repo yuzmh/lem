@@ -28,6 +28,8 @@ pub struct Loan {
     // The one before it of the same local.
     pub next: u32,
     pub is_mut: bool,
+    // Something was wrong with it, and what follows from that says nothing.
+    pub is_told: bool,
 }
 
 // Rows of bits. The first ones are for what is in work, so that nothing takes memory for that: what
@@ -711,7 +713,7 @@ impl Borrower {
     // Fails if a loan that is still held forbids this access to `place`. What is set in `now` is
     // read later, and `skip` is the holder that gets a new value.
     fn access(
-        &self,
+        &mut self,
         m: &Mir,
         place: u32,
         how: How,
@@ -727,7 +729,7 @@ impl Borrower {
 
             i = l.next;
 
-            if how == How::Read && !l.is_mut || !touches(m, place, l.place, is_deep, w) {
+            if l.is_told || how == How::Read && !l.is_mut || !touches(m, place, l.place, is_deep, w) {
                 continue;
             }
 
@@ -745,6 +747,7 @@ impl Borrower {
                 let text = fmt!("{} cannot {words}, because it is borrowed{}",
                     place_name(m, place, w), if l.is_mut { " with &mut" } else { "" });
 
+                self.loans[n as usize].is_told = true;
                 w.errors.report(pos, text);
                 w.errors.note(l.pos,
                     fmt!("it is borrowed here, and the reference is still used later"));
@@ -992,6 +995,7 @@ impl Borrower {
         // Without a loan, no access can be wrong.
         let has_loans = self.loans.len() as u32 > self.first_loan();
         let hw = (self.count / 64 + 1) as usize;
+        let mut is_wrong = false;
 
         self.hw = hw;
 
@@ -1042,7 +1046,7 @@ impl Borrower {
                 let s = &b.stmts[j];
 
                 if has_loans {
-                    self.see(m, s, j, w)?;
+                    is_wrong |= self.see(m, s, j, w).error().some();
                 }
 
                 let before = self.kept_in_itself();
@@ -1065,7 +1069,7 @@ impl Borrower {
             self.hand_out(m, i, b, w)?;
         }
 
-        Ok(())
+        if is_wrong { Err(Bad {}) } else { Ok(()) }
     }
 
     // Only finds what callers of the function `i` get.
@@ -1144,6 +1148,7 @@ impl Borrower {
                         pos: s.pos,
                         next: self.lent[l],
                         is_mut: s.op != 0,
+                        is_told: false,
                     });
                     self.lent[l] = self.loans.len() as u32 - 1;
                 }

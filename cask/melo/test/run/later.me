@@ -308,3 +308,25 @@ fn hidden_results() {
     shelf.put(5);
     assert!(shelf.each().count() == 2);
 }
+
+// A closure in a variable gets its types from what calls it or takes it.
+
+fn twice<T, F: fn(T) -> T>(f: F, x: T) -> T {
+    f(f(x))
+}
+
+#[test]
+fn named() {
+    let neg = |x| -x;
+    let half = |x| x / 2;
+    let more = 3u8;
+    let add = |x| x + more;
+    let show = |s| s.len();
+    let all = [4i64, 8];
+    assert!(twice(neg, 7i16) == 7 && twice(half, 40u64) == 10 && twice(add, 1) == 7);
+    assert!(show("abc") == 3);
+    assert!(all.iter().map(|x| half(*x as u64)).sum() == 6);
+    let big = |x| x > 5;
+    assert!(Some(7u8).filter(|x| big(*x)).some());
+    assert!(Some(7u8).map(big) == Some(true));
+}

@@ -313,7 +313,7 @@ pub fn call(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 
     w.c.macros -= 1;
 
-    if v.error().some() && !w.is_trial {
+    if v.error().some() && !w.is_trial && !w.errors.is_at(pos) {
         w.errors.note(pos, fmt!("in this call of the macro `{}`", w.text(w.d(d).name)));
     }
 

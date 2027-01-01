@@ -15,7 +15,7 @@ use ids::{Kind, Op, SIGNS};
 use item::{impls, paths, role};
 use mir::{index_of, kind_of, CONST, Do, Go, MOVE, OPEN, Stmt, Why};
 use tree::{Form, Node};
-use types::{fixed, is_unsized, lay, real, text};
+use types::{is_unsized, kept, lay, real, text};
 use world::{fail, wrong, BOOL, F64, NEVER, STR, TREE, U32, U8, USIZE, World};
 
 // Changes of types.
@@ -242,7 +242,7 @@ pub fn binary(op: Op, a: Val, b: Val, pos: u32, w: &mut World) -> Result<Val, Ba
     }
 
     if is_shift {
-        a.t = fixed(a.t, w);
+        a.t = kept(a.t, w);
     }
 
     if w.t(a.t).is_open && w.kind(b.t) == Kind::Int {
@@ -595,7 +595,7 @@ pub fn negate(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     a = plain(a, pos, w)?;
 
     if op == Op::Neg {
-        a.t = fixed(a.t, w);
+        a.t = kept(a.t, w);
     }
 
     let t = *w.t(a.t);

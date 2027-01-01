@@ -321,6 +321,21 @@ fn fit_function(f: &mut Fit, n: Node, sign: Node, is_item: bool, w: &mut World)
     Ok(v)
 }
 
+// Lets what is called like the tree `sign` and the type `t` of a value for it tell of one another.
+fn fit_sign(f: &mut Fit, sign: Node, t: u32, w: &mut World) -> Result<(), Bad> {
+    let (parts, own) = (w.trees.a(sign), fun::sign_of(t, w));
+
+    for i in 0..w.count(parts).min(w.count(own)) {
+        let known = type_of(w.item(parts, i), f, w)?;
+
+        if known != 0 {
+            learn::is_alike(w.item(own, i), known, w)?;
+        }
+    }
+
+    infer(sign, t, f.d, &mut f.args, w)
+}
+
 // The best type for the value `value` of a parameter like the tree `n`, when `f` does not know all
 // of it. The elements of a list do not depend on how many there are.
 fn hint(n: Node, f: &Fit, value: Node, w: &mut World) -> Result<u32, Bad> {
@@ -470,7 +485,7 @@ pub fn fit_all(f: &mut Fit, types_: &[Node], values: &[Node], to: &mut [Val], w:
                 continue;
             }
 
-            if !*is_late && t == 0 && (is_fun || is_open(value, w)) {
+            if !*is_late && t == 0 && (sign != 0 || is_open(value, w)) {
                 continue;
             }
 
@@ -484,6 +499,11 @@ pub fn fit_all(f: &mut Fit, types_: &[Node], values: &[Node], to: &mut [Val], w:
 
             if t == 0 {
                 infer(n, v.t, f.d, &mut f.args, w)?;
+            }
+
+            // A variable with a closure, whose types can follow from this call.
+            if sign != 0 && !is_fun {
+                fit_sign(f, sign, v.t, w)?;
             }
 
             let t = type_of(n, f, w)?;

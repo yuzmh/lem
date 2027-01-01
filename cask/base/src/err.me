@@ -83,6 +83,11 @@ impl Errors {
         self.all.push(Said { tone, pos, text });
     }
 
+    // Whether the last one was at `pos`.
+    pub fn is_at(&self, pos: u32) -> bool {
+        self.all.last().map(|x| x.pos) == Some(pos)
+    }
+
     // Tells an error, and goes on.
     #[cold]
     pub fn report(&mut self, pos: u32, text: Str) {

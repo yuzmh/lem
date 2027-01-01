@@ -33,6 +33,8 @@ pub struct Owner {
     flags: Vec<u32>,
     // Before each block: what may have a value, and behind this, what may have none.
     pub sets: Vec<Bits>,
+    // The numbers that had a mistake. What follows from it says nothing.
+    told: Vec<u32>,
 }
 
 // A text that names the local `l`.
@@ -250,14 +252,14 @@ impl Owner {
     }
 
     // Fails if something in `place` may have no value.
-    fn read(&self, m: &Mir, place: u32, pos: u32, set: &Bits, w: &mut World) -> Result<(), Bad> {
+    fn read(&mut self, m: &Mir, place: u32, pos: u32, set: &Bits, w: &mut World) -> Result<(), Bad> {
         let Some((p, _)) = self.part(m, place) else {
             return Ok(());
         };
         let n = self.places.len();
 
         for i in p.first as usize..(p.first + p.n) as usize {
-            if !set.has(n + i) {
+            if !set.has(n + i) || self.told.iter().any(|x| *x == i as u32) {
                 continue;
             }
 
@@ -270,6 +272,7 @@ impl Owner {
                 " may have been moved before"
             };
 
+            self.told.push(i as u32);
             return fail(pos, fmt!("{}{why}", place_name(m, place, w)), w);
         }
 
@@ -277,7 +280,7 @@ impl Owner {
     }
 
     // Checks the statement `s`, and goes over it.
-    fn see(&self, m: &Mir, s: &Stmt, set: &mut Bits, w: &mut World) -> Result<(), Bad> {
+    fn see(&mut self, m: &Mir, s: &Stmt, set: &mut Bits, w: &mut World) -> Result<(), Bad> {
         let mut all = Vec::<Opnd>::new();
 
         each_opnd(m, s, |o| if has_place(o) { all.push(o); });
@@ -340,7 +343,7 @@ impl Owner {
                 self.follow(m, s, set);
             }
         });
-        let mut has_flags = false;
+        let (mut has_flags, mut is_wrong) = (false, false);
 
         self.flags.resize(n, 0);
 
@@ -361,7 +364,7 @@ impl Owner {
                     continue;
                 }
 
-                self.see(m, &s, &mut set, w)?;
+                is_wrong |= self.see(m, &s, &mut set, w).error().some();
 
                 if is_open {
                     if self.flags[first] == 0 {
@@ -374,6 +377,10 @@ impl Owner {
                     has_flags = true;
                 }
             }
+        }
+
+        if is_wrong {
+            return Err(Bad {});
         }
 
         if has_flags {
