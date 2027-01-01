@@ -3,7 +3,9 @@
 # Part of the Melo project, under the MIT License.
 # SPDX-License-Identifier: MIT
 
-# Each test has a folder of its own, which run.cmake empties first.
+# Each test has a folder of its own, which run.cmake empties first.  In `out`, no
+# workspace is around it.
+cmake_path(GET CMAKE_BINARY_DIR FILENAME melo_build)
 function(melo_test name kind file)
   add_test(NAME ${name}
            COMMAND ${CMAKE_COMMAND} -DMELO=$<TARGET_FILE:melo> -DKIND=${kind}
@@ -11,7 +13,7 @@ function(melo_test name kind file)
                    "-DEMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}"
                    "-DPYTHON=${Python_EXECUTABLE}"
                    "-DAUDIT=${PROJECT_SOURCE_DIR}/proof/.lake/build/bin/audit"
-                   "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/work/${name}"
+                   "-DWORK=${PROJECT_SOURCE_DIR}/out/test/${melo_build}/${name}"
                    -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
   set_tests_properties(${name} PROPERTIES TIMEOUT 200)
 endfunction()
@@ -65,6 +67,12 @@ foreach(kind cask target)
 
   foreach(folder ${folders})
     cmake_path(GET folder FILENAME name)
+
+    # Only the compiler in Melo knows `build.me`.
+    if(name STREQUAL "build")
+      continue()
+    endif()
+
     melo_test(${kind}.${name} cask "${folder}")
   endforeach()
 endforeach()

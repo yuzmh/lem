@@ -187,24 +187,32 @@ each function, and none follows from another.
 
 ## Source
 
-| Place        | What it has                                                      |
-| ------------ | ---------------------------------------------------------------- |
-| `melo.c`     | the compiler in C, which builds the one in Melo                  |
-| `llvm/`      | from MIR to LLVM, the processor, and LLD, in C++                 |
-| `src/lex/`   | tokens and names                                                 |
-| `src/tree/`  | trees, what makes them of tokens, and the usual form of a source |
-| `src/item/`  | modules, paths, attributes, and the `impl` of each type          |
-| `src/types/` | types, and where their parts are in memory                       |
-| `src/gen/`   | types of functions, patterns, and the way to MIR                 |
-| `src/mir/`   | MIR, and the interpreter for constants and macros                |
-| `src/check/` | moves, borrows, effects, and the check of all declarations       |
-| `src/pass/`  | the passes that make MIR smaller                                 |
-| `src/prove/` | ranges, chains of facts and Z3, which remove checks              |
-| `std/`       | the [standard casks](../cask/index.md)                           |
+| Place          | What it has                                                            |
+| -------------- | ---------------------------------------------------------------------- |
+| `cask/base/`   | what all parts share: errors, keys of work, targets                    |
+| `cask/syntax/` | `lex`: tokens and names; `tree`: trees, and the usual form of a source |
+| `cask/sem/`    | what a program means, from names to MIR that is checked and proven     |
+| `cask/back/`   | units, the cache, the linker, and what shows MIR to LLVM               |
+| `cask/melo/`   | the commands, and the casks that they build                            |
+| `llvm/`        | from MIR to LLVM, the processor, and LLD, in C++                       |
+| `melo.c`       | the compiler in C, which builds the one in Melo                        |
+| `std/`         | the [standard casks](../cask/index.md)                                 |
 
-The compiler is being written anew in Melo, in `src/`. It reads all sources, makes
-MIR of them, checks moves, and runs macros and constants. Borrows, proofs and all that follows are
-still only in `melo.c`, whose parts are in the order of the stages above. That file goes away when the compiler in Melo can do all of it.
+Each cask only knows those above it in this table, and has its own tests. The parts of `sem` call
+one another, as the layout of a type can need a constant, whose function has to be checked first:
+
+| Folder   | What it has                                                |
+| -------- | ---------------------------------------------------------- |
+| `item/`  | modules, paths, attributes, and the `impl` of each type    |
+| `types/` | types, and where their parts are in memory                 |
+| `gen/`   | types of functions, patterns, and the way to MIR           |
+| `mir/`   | MIR, and the interpreter for constants and macros          |
+| `check/` | moves, borrows, effects, and the check of all declarations |
+| `pass/`  | the passes that make MIR smaller                           |
+| `prove/` | ranges, chains of facts and Z3, which remove checks        |
+
+The compiler in Melo does all of this but for the certificates of borrows. `melo.c` goes away when
+it has these, and can build itself without C.
 
 LLVM, Z3 and libgit2 are libraries that are loaded when something needs them. All that depends on
 the system that `melo` runs on is at the end of `melo.c`.

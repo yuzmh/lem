@@ -62,4 +62,6 @@ the same version.
 
 `-k NAME` chooses one cask from anywhere: `melo run -k front`.
 
+A cask in a folder `out` belongs to no workspace around that, as all there was made by a build.
+
 Next: [Profiles](prof.md).

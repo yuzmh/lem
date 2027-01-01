@@ -1,8 +1,8 @@
 # Working on Melo
 
-Melo is a systems language, and this is its compiler, which is being written anew in Melo in `src/`.
-`melo.c` has the one in C that builds it. It checks owners, borrows and conditions on
-its own form of a program, MIR, and makes machine code with LLVM. It is only for processors. Its
+Melo is a systems language, and this is its compiler, which is being written anew in Melo in
+`cask/`. `melo.c` has the one in C that builds it. It checks owners, borrows and conditions on its
+own form of a program, MIR, and makes machine code with LLVM. It is only for processors. Its
 vectors, `Simd` in `core`, are arrays that LLVM computes with at once.
 
 @CONTRIBUTING.md has the commands, the folders and the rules for every change. [How it
@@ -34,8 +34,8 @@ them before you change a pass. This file only adds what these leave out.
   used.
 - `core` needs no library for C, and `std` uses it. `core` takes no memory, and `alloc` only takes
   it from the static with `#[global]`. The compiler knows none of them by name: what it needs of
-  them has an attribute in `src/item/role.me`.
-- Facts about processors and systems are in `src/target.me`, and nowhere else.
+  them has an attribute in `cask/sem/src/item/role.me`.
+- Facts about processors and systems are in `cask/base/src/target.me`, and nowhere else.
 - The language is not stable before 1.0. Rename or remove things directly: change the tests and
   `doc/`, and leave no old way behind.
 - Fix the cause of a problem where it arises, not its symptom in a later stage.

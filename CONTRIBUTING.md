@@ -24,17 +24,17 @@ cmake --workflow --preset release
 
 ## Where things are
 
-| Folder                       | What it has                                                       |
-| ---------------------------- | ----------------------------------------------------------------- |
-| `src/`                       | the compiler in Melo; see [its folders](doc/how/stages.md#source) |
-| `melo.c`, `llvm/`            | the one in C that builds it, and what needs LLVM                  |
-| `std/`                       | the casks `core`, `std` and `alloc`, in Melo, with their tests    |
-| `test/run/`                  | programs whose `#[test]` functions pass, optimized and not        |
-| `test/bad/`                  | wrong programs; `//! text` stands behind each line with an error  |
-| `test/cask/`, `test/target/` | whole casks and targets; a `test.cmake` says what to do           |
-| `proof/`                     | the rules for borrows, proven in Lean, and their checker          |
-| `bench/`                     | the measurements                                                  |
-| `doc/`                       | the documentation, whose examples run as tests                    |
+| Folder                       | What it has                                                      |
+| ---------------------------- | ---------------------------------------------------------------- |
+| `cask/`                      | the compiler in Melo; see [its casks](doc/how/stages.md#source)  |
+| `melo.c`, `llvm/`            | the one in C that builds it, and what needs LLVM                 |
+| `std/`                       | the casks `core`, `std` and `alloc`, in Melo, with their tests   |
+| `test/run/`                  | programs whose `#[test]` functions pass, optimized and not       |
+| `test/bad/`                  | wrong programs; `//! text` stands behind each line with an error |
+| `test/cask/`, `test/target/` | whole casks and targets; a `test.cmake` says what to do          |
+| `proof/`                     | the rules for borrows, proven in Lean, and their checker         |
+| `bench/`                     | the measurements                                                 |
+| `doc/`                       | the documentation, whose examples run as tests                   |
 
 ## Rules
 

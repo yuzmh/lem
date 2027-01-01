@@ -42984,7 +42984,8 @@ static vec (const cask_t *) casks;
 /* Where `findwork` was called, or NULL if it went nowhere.  */
 static const char *came;
 
-/* Return the folder around FOLDER, or NULL if there is none to look at.  */
+/* Return the folder around FOLDER, or NULL if there is none to look at.  What
+   is in `out` was made, and belongs to nothing around that.  */
 static const char *
 above (const char *folder)
 {
@@ -42992,6 +42993,7 @@ above (const char *folder)
 
     if (!strcmp (folder, ".") || !strcmp (folder, "..")
         || (slash && !strcmp (slash, "/..")) || !strcmp (folder, "/")
+        || !strcmp (slash ? slash + 1 : folder, "out")
         || (!slash && isabsolute (folder)))
         return NULL;
 

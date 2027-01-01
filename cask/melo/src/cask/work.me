@@ -24,9 +24,11 @@ pub struct Casks {
     pub std: Option<Str>,
 }
 
-// The folder around `folder`, or `None` if there is none to look at.
+// The folder around `folder`, or `None` if there is none to look at. What is in `out` was made, and
+// belongs to nothing around that.
 fn above(folder: &str) -> Option<&str> {
     if folder == "." || folder == ".." || folder.ends("/..") || folder == "/"
+        || folder == "out" || folder.ends("/out")
         || !folder.has("/") && folder.has(":")
     {
         return None;

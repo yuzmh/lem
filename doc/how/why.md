@@ -111,9 +111,10 @@ orders by its own runs, from `cmake --build build -t fast`, is another 12 % fast
 each needs one function only. A check of 135 000 lines takes 117 ms in place of 143 ms. With one
 thread, all is done for a function at once, as its memory is still in the cache then.
 
-**Functions of the compiler are declared as text.** `src/item/native.me` has a line for each, such
-as `__clz`, with its types as Melo. The compiler reads these lines like any other file, so there is
-no second way to check a call. LLVM has an instruction or a function of its own for each of them.
+**Functions of the compiler are declared as text.** `cask/sem/src/item/native.me` has a line for
+each, such as `__clz`, with its types as Melo. The compiler reads these lines like any other file,
+so there is no second way to check a call. LLVM has an instruction or a function of its own for each
+of them.
 
 **No `fma` among them.** Processors without the instruction would need the library for math of C.
 
@@ -211,8 +212,8 @@ for this processor and with full LTO. That is a choice of its own, which `-a` an
 ## Targets
 
 **A name is `os/arch-abi`.** The system decides most of the rest, so it comes first. The vendor in
-the names of LLVM says nothing. One table in `src/target.me` has all facts about processors, and
-another one those about systems.
+the names of LLVM says nothing. One table in `cask/base/src/target.me` has all facts about
+processors, and another one those about systems.
 
 **Features are not a part of the name.** They belong to one processor, and there are hundreds. LLVM
 has the lists of them, so `-a list`, `-i list` and `has(...)` ask it, and Melo keeps none.
