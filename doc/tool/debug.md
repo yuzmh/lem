@@ -20,9 +20,9 @@ and not later with wrong data.
 | ... needs `unsafe`                              | say so at the smallest place, and make sure that it is right                            |
 | this does not cover all values                  | add an arm, or `_`                                                                      |
 | nothing tells the type                          | write it, as in `let x: u8` or `f::<u8>()`                                              |
-| ... is forbidden here                           | a scope around it has [`forbid(unsafe)`](../tour/unsafe.md#forbidding-it)               |
+| ... is forbidden here                           | a scope around it has [`forbid(unsafe)`](../tour/features.md)                           |
 
-There is one error for each function. Correct it, and the next one shows.
+An error can follow from another one. So correct the first one first.
 
 ## When a program ends
 
@@ -111,4 +111,4 @@ The stages of the compiler can be printed as text:
 
 [How it works](../how/stages.md) explains the stages.
 
-Next: [Programs as C](c.md).
+Next: [Programs as C](c.md), or [In an editor](editor.md).

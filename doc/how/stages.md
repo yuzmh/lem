@@ -41,7 +41,7 @@ commands for the other stages.
 ## 1. Tokens and trees
 
 Lexer and parser are written by hand. It never looks at more than two
-tokens, and stops at the first error of a file, so that nothing is guessed. The bodies of generic
+tokens. The bodies of generic
 functions and macros are only parsed at first. The bodies of functions in other casks are not even
 that: the lexer looks for their end, and the parser comes when somebody calls them.
 
@@ -193,6 +193,7 @@ each function, and none follows from another.
 | `cask/sem/`    | what a program means, from names to MIR that is checked and proven     |
 | `cask/llvm/`   | units, the cache, the linker, in `cpp/` what calls LLVM, and `c.me`    |
 | `cask/melo/`   | the commands, and the casks that they build                            |
+| `cask/lsp/`    | `melo-lsp`, which answers [editors](../tool/editor.md)                 |
 | `boot.sh`      | builds the first compiler, from a file in C that an older Melo wrote   |
 | `std/`         | the [standard casks](../cask/index.md)                                 |
 

@@ -157,7 +157,8 @@ the macro". `melo check -m file.me` prints the program after all macros.
 
 - **Trees, not types.** Macros run before types are known.
 - **One item.** A derive sees only its own type.
-- **No input.** No files, time or environment, so the same call always gives the same tree.
+- **No input.** No time and no environment, so the same call always gives the same tree. Files come
+  in with [`embed!`](../ref/syntax.md) only.
 - **An end.** At most 50 million steps and 64 MB per run, and 64 levels of macros in each other.
 - **What is forbidden stays so.** Code from a macro obeys [`forbid(unsafe)`](unsafe.md) where it is
   called.

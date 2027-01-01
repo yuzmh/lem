@@ -107,13 +107,15 @@ of 229.7, and the build four times as long.
 
 ## Builds
 
-**No passes of LLVM for `run` and `test`, and `O2` for `build`.** A program of 2000 functions and 44
+**No passes of LLVM for `run` and `test`, and `O3` for `build`.** A program of 2000 functions and 44
 000 lines is built in 106 ms with `-o dev`. Two cheap passes of LLVM and the level 1 of its code
 generator made that 325 ms. The programs are slower for it, by 11 to 135 % in three of the
-benchmarks, but they are run once and changed again. `O3` takes 6 % more instructions than `O2`. The
-eight benchmarks are as large and as fast with both, and so is the compiler itself to 2 %.
+benchmarks, but they are run once and changed again. With `O2`,
+`body` of the eight benchmarks takes 267 ms in place of 163, as its short loops keep their indices
+and checks. The others are as fast with both. For the compiler itself, `O3` takes 1 % more time and
+makes a program that is 2 % larger.
 
-**No pass of `O2` is left out.** 18 kinds were left out of a build of the compiler, one after
+**No pass of `O3` is left out.** 18 kinds were left out of a build of the compiler, one after
 another. Most save less than 1.5 %. `gvn` saves 4.5 %, but then the compiler needs 0.8 % more
 instructions.
 

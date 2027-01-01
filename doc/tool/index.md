@@ -13,7 +13,9 @@ On this page: what `melo` can do, and how it reports errors. All flags are in th
 | `melo check [FILE]`, `c` | only looks for errors                                              |
 | `melo test [FILE]`, `t`  | runs the [tests](test.md)                                          |
 | `melo bench [FILE]`      | runs the [measurements](bench.md)                                  |
+| `melo fmt [PATH]`, `f`   | writes the sources in the usual form; `-c` only looks              |
 | `melo add PLACE`, `a`    | adds a [dependency](dep.md) to `cask.melo`                         |
+| `melo install`, `i`      | builds a program for use in all folders                            |
 | `melo prune`, `p`        | removes what [no program needs](cache.md#make-it-smaller) any more |
 | `melo clean`             | removes `out/`, with programs and the cache                        |
 | `melo update`, `u`       | takes the newest versions of the [dependencies](dep.md#casklock)   |

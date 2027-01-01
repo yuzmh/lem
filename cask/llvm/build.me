@@ -1,7 +1,8 @@
 // Builds the part of the compiler in C++, which calls LLVM and LLD, as a library in `out/lib`.
 //
 // It needs a compiler for C++, which CXX can name, and `llvm-config` of LLVM 23, which LLVM_CONFIG
-// can. LLD is the folder with `lib` and `include` of LLD if it is not with LLVM. A file is only compiled again if it or a header has changed.
+// can. LLD is the folder with `lib` and `include` of LLD if it is not with LLVM. A file is only
+// compiled again if it or a header has changed.
 
 use alloc::{fmt, Map, Str, Vec};
 use std::{dir, env, file, path, proc::Cmd, thread};

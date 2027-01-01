@@ -2,7 +2,7 @@
 
 On this page: how to make a program, and a build, faster.
 
-`melo build` optimizes with the passes of `O2`. This page lists what is left to you, in the order
+`melo build` optimizes with the passes of `O3`. This page lists what is left to you, in the order
 that usually pays most.
 
 ## Measure
@@ -101,10 +101,10 @@ ten call one another in a row:
 
 | ms                              | melo | clang | rustc |
 | ------------------------------- | ---- | ----- | ----- |
-| only look for errors            | 17   | 48    | 319   |
-| debug build                     | 39   | 175   | 487   |
-| optimized build                 | 560  | 1565  | 2816  |
-| optimized, one function changed | 118  |       |       |
+| only look for errors            | 24   | 47    | 297   |
+| debug build                     | 46   | 173   | 463   |
+| optimized build                 | 537  | 1546  | 2627  |
+| optimized, one function changed | 120  |       |       |
 | nothing changed                 | 2    |       |       |
 
 The builds begin with an empty cache.
@@ -118,14 +118,14 @@ The size is without symbols:
 
 | ms, and KB                 | melo    | clang    | rustc     |
 | -------------------------- | ------- | -------- | --------- |
-| `body`: planets            | 163 / 7 | 166 / 18 | 165 / 283 |
-| `hash`: a table            | 151 / 3 | 143 / 14 | 148 / 279 |
-| `mat`: products            | 206 / 6 | 207 / 14 | 210 / 282 |
-| `parse`: a text of numbers | 328 / 4 | 319 / 14 | 331 / 280 |
-| `sha`: SHA-256             | 254 / 5 | 241 / 14 | 248 / 280 |
-| `sieve`: primes            | 141 / 3 | 140 / 14 | 140 / 279 |
-| `sort`                     | 224 / 4 | 219 / 14 | 223 / 280 |
-| `tree`: many small values  | 150 / 3 | 147 / 14 | 203 / 279 |
+| `body`: planets            | 163 / 7 | 167 / 18 | 165 / 283 |
+| `hash`: a table            | 152 / 4 | 141 / 14 | 145 / 279 |
+| `mat`: products            | 203 / 9 | 204 / 14 | 213 / 282 |
+| `parse`: a text of numbers | 328 / 5 | 317 / 14 | 330 / 280 |
+| `sha`: SHA-256             | 255 / 5 | 240 / 14 | 247 / 280 |
+| `sieve`: primes            | 134 / 4 | 136 / 14 | 135 / 279 |
+| `sort`                     | 222 / 4 | 219 / 14 | 222 / 280 |
+| `tree`: many small values  | 150 / 3 | 146 / 14 | 201 / 279 |
 
-All three use LLVM, so the differences are small. Melo is slowest at `hash` and `sha`, which take 5
-to 7 % longer than in C. They check indices, and the C programs do not.
+All three use LLVM, so the differences are small. Melo is slowest at `hash` and `sha`, which take 6
+to 8 % longer than in C. They check indices, and the C programs do not.
