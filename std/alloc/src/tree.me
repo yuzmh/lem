@@ -1,6 +1,6 @@
 // A map in the order of its keys: a B-tree, whose nodes hold up to 15 entries side by side.
 
-use core::fmt::Write;
+use core::fmt::{paired, Write};
 
 // The most entries of a node. All but the root have at least half of them.
 const MOST: usize = 15;
@@ -405,16 +405,6 @@ impl Default for Tree<K, V> {
 
 impl Debug for Tree<K, V> {
     fn debug<W: Write>(&self, to: &mut W) {
-        let mut before = "{";
-
-        for (key, value) in self.iter() {
-            to.write(before);
-            key.debug(to);
-            to.write(": ");
-            value.debug(to);
-            before = ", ";
-        }
-
-        to.write(if self.len == 0 { "{}" } else { "}" });
+        paired(to, self.iter());
     }
 }

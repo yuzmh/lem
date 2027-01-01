@@ -59,6 +59,9 @@ impl Debug for Pad<T> {
     }
 }
 
+// The signs of all digits up to base 36.
+const SIGNS: &str = "0123456789abcdefghijklmnopqrstuvwxyz";
+
 pub struct Digits {
     value: u128,
     below: bool,
@@ -95,12 +98,21 @@ impl Debug for Digits {
         let mut text = [48u8; 128];
         let mut n = self.value;
         let mut at = 128usize;
-        let base = self.base as u128;
+        let base = self.base as u64;
 
-        while at > 0 && (n > 0 || at == 128) {
+        // A division of 128 bits is slow, so it only runs while the number needs one.
+        while at > 0 && n >> 64 != 0 {
             at -= 1;
-            text[at] = "0123456789abcdefghijklmnopqrstuvwxyz".bytes()[(n % base) as usize];
-            n = n / base;
+            text[at] = SIGNS.bytes()[(n % base as u128) as usize];
+            n = n / base as u128;
+        }
+
+        let mut low = n as u64;
+
+        while at > 0 && (low > 0 || at == 128) {
+            at -= 1;
+            text[at] = SIGNS.bytes()[(low % base) as usize];
+            low = low / base;
         }
 
         if self.below {

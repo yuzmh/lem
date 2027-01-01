@@ -242,6 +242,21 @@ pub trait Iter<T> {
         None
     }
 
+    // The number of the first value that fits, from 0 on.
+    fn pos<F: fn(T) -> bool>(self, fits: F) -> Option<usize> {
+        let mut n = 0usize;
+
+        for x in self {
+            if fits(x) {
+                return Some(n);
+            }
+
+            n += 1;
+        }
+
+        None
+    }
+
     // Stops at the first value that fits.
     fn any<F: fn(T) -> bool>(self, fits: F) -> bool {
         for x in self {

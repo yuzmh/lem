@@ -107,6 +107,32 @@ impl [T] {
         None
     }
 
+    // The last index of an element that fits.
+    pub fn rpos<F: fn(&T) -> bool>(&self, fits: F) -> Option<usize> {
+        let mut i = self.len();
+
+        while i > 0 {
+            i -= 1;
+
+            if fits(&self[i]) {
+                return Some(i);
+            }
+        }
+
+        None
+    }
+
+    // How many elements fit.
+    pub fn count<F: fn(&T) -> bool>(&self, fits: F) -> usize {
+        let mut n = 0usize;
+
+        for x in self {
+            n += fits(x) as usize;
+        }
+
+        n
+    }
+
     pub fn starts(&self, with: &[T]) -> bool {
         with.len() <= self.len() && self[..with.len()] == *with
     }

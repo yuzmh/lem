@@ -129,25 +129,59 @@ pub fn listed<W: Write, G>(to: &mut W, open: &str, all: G, close: &str) {
     to.write(close);
 }
 
+// Writes the pairs of a map as `{k: v}`, with commas between them.
+pub fn paired<W: Write, G>(to: &mut W, all: G) {
+    let mut before = "{";
+
+    for (key, value) in all {
+        to.write(before);
+        key.debug(to);
+        to.write(": ");
+        value.debug(to);
+        before = ", ";
+    }
+
+    // Without a pair, the `{` is not written yet.
+    to.write(if before == "{" { "{}" } else { "}" });
+}
+
 impl Debug for list {
     fn debug<W: Write>(&self, to: &mut W) {
         listed(to, "[", self, "]");
     }
 }
 
+// All pairs of decimal digits, one behind the other.
+const PAIRS: &str = "0001020304050607080910111213141516171819\
+    2021222324252627282930313233343536373839\
+    4041424344454647484950515253545556575859\
+    6061626364656667686970717273747576777879\
+    8081828384858687888990919293949596979899";
+
 // Writes the digits of `n` to the end of `text`, and returns where they begin.
 pub fn digits(text: &mut [u8; 21], n: u64) -> usize {
+    let pairs = PAIRS.bytes();
     let mut left = n;
     let mut at = 21usize;
 
-    // At most 20 digits are needed, so the place never gets to the start.
-    while at > 0 {
+    // Two digits for each division. At most 20 are needed, so the place never gets to the start.
+    while left >= 100 && at >= 2 {
+        let two = (left % 100) as usize * 2;
+
+        at -= 2;
+        text[at] = pairs[two];
+        text[at + 1] = pairs[two + 1];
+        left = left / 100;
+    }
+
+    // One or two digits are left.
+    if at >= 2 {
         at -= 1;
         text[at] = '0' + (left % 10) as u8;
-        left = left / 10;
 
-        if left == 0 {
-            break;
+        if left >= 10 {
+            at -= 1;
+            text[at] = '0' + (left / 10) as u8;
         }
     }
 

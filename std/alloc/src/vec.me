@@ -47,14 +47,9 @@ impl Vec<T> {
 
     // `n` copies of `x`.
     pub fn repeat(x: T, n: usize) -> Self {
-        let mut v = Self::with(n);
+        let mut v = Self::new();
 
-        for i in 0..n {
-            #[unsafe(mem)]
-            v.at.at(i).write(T::clone(&x));
-            v.len = i + 1;
-        }
-
+        v.resize(n, x);
         v
     }
 
@@ -70,10 +65,7 @@ impl Vec<T> {
     pub fn from<G: Iter<T>>(all: G) -> Self {
         let mut v = Self::new();
 
-        for x in all {
-            v.push(x);
-        }
-
+        v.push_all(all);
         v
     }
 
@@ -127,6 +119,13 @@ impl Vec<T> {
         #[unsafe(mem)]
         self.at.at(self.len).write(x);
         self.len +%= 1;
+    }
+
+    // Adds all values of a generator, or of what else `for` can go through, such as `more.each()`.
+    pub fn push_all<G: Iter<T>>(&mut self, all: G) {
+        for x in all {
+            self.push(x);
+        }
     }
 
     // Takes the last value.
@@ -336,6 +335,7 @@ impl Vec<T> {
 
         let to = #[unsafe(mem)] self.at.at(0);
 
+        // The length grows once, so that the loop can become a fill of memory.
         for i in self.len..n {
             #[unsafe(mem)]
             to.at(i).write(T::clone(&x));

@@ -96,3 +96,14 @@ fn changing_each() {
     assert!(a == [11, 22, 33]);
     same!(a[..0].iter_mut().count(), 0);
 }
+
+#[test]
+fn counted_and_last() {
+    let a = [1, 7, 2, 9];
+
+    same!(a.rpos(|x| *x > 6), Some(3));
+    same!(a.rpos(|x| *x < 2), Some(0));
+    same!(a.rpos(|x| *x > 9), None);
+    same!(a.count(|x| *x > 6), 2);
+    same!(a[..0].count(|_| true), 0);
+}

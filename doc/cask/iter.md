@@ -36,8 +36,9 @@ These go through the values and give a result:
 | `sum()`, `count()` | the sum, and how many there are         |
 | `any(f)`, `all(f)` | whether `f` is true for one, or for all |
 | `find(f)`          | the first value that `f` is true for    |
+| `pos(f)`           | the number of that value, from 0 on     |
 
-`any`, `all` and `find` stop as soon as the result is known.
+`any`, `all`, `find` and `pos` stop as soon as the result is known.
 
 A generator is not a list: to keep all values, make a [`Vec`](vec.md) with `Vec::from`.
 

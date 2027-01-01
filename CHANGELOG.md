@@ -62,6 +62,10 @@ the old names.
 
 ### The casks
 
+- Slices have `rpos` and `count`, what has `Iter` has `pos`, `Option` has `ok_or_else`, and `Vec`
+  has `push_all`.
+- `json` writes texts six times as fast and reads them 1.5 times as fast. Integers are written 1.5
+  times as fast. `Str::pop` and `Str::remove` take no memory any more.
 - `Map` and `Set` compare 16 slots at once. In a table of 10000 numbers, `get` takes half the time.
 - `alloc` has `Dict`, `Intern` with `Name`, `Pool` with `Id`, `Small` and `Table`.
 - `Bits` has `below`, `from`, `join`, `meet`, `cut`, `meets`, `subset` and `next`.

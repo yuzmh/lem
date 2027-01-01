@@ -25,3 +25,11 @@ fn bases() {
     write!(&mut to, right(hex(0xabcu16), 6));
     same!(to.text(), "   abc");
 }
+
+#[test]
+fn large_numbers() {
+    let mut to = Buf::<300>::new();
+
+    write!(&mut to, digits(u128::MAX, 10, 0), " ", hex(1u128 << 64), " ", hex(u64::MAX));
+    same!(to.text(), "340282366920938463463374607431768211455 10000000000000000 ffffffffffffffff");
+}

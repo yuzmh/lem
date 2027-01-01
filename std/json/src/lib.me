@@ -82,29 +82,32 @@ impl Json {
 
 // Writes a text with its quotes.
 fn quoted<W: Write>(text: &str, to: &mut W) {
+    let all = text.bytes();
     let mut from = 0usize;
 
     to.write("\"");
 
-    for (at, c) in text.indices() {
-        if c >= 32 && c != '"' && c != '\\' {
-            continue;
-        }
+    loop {
+        let at = from + read::plain(&all[from..]);
 
         to.write(text.sub(from, at));
+
+        if at == all.len() {
+            break;
+        }
+
         from = at + 1;
 
-        match c {
+        match all[at] {
             '"' => to.write("\\\""),
             '\\' => to.write("\\\\"),
             '\n' => to.write("\\n"),
             '\t' => to.write("\\t"),
             '\r' => to.write("\\r"),
-            _ => write!(to, "\\u", digits(c, 16, 4)),
+            c => write!(to, "\\u", digits(c, 16, 4)),
         }
     }
 
-    to.write(text.sub(from, text.len()));
     to.write("\"");
 }
 

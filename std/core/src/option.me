@@ -87,6 +87,14 @@ impl Option<T> {
             None => Err(wrong),
         }
     }
+
+    // The same, with an error that `wrong` only makes if there is no value.
+    pub fn ok_or_else<E, F: fn() -> E>(self, wrong: F) -> Result<T, E> {
+        match self {
+            Some(x) => Ok(x),
+            None => Err(wrong()),
+        }
+    }
 }
 
 impl Default for Option<T> {

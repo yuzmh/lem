@@ -36,6 +36,7 @@ Everything else is named by its module, such as `core::mem::take`.
 | `as_ref()`, `as_mut()`  | an `Option` of a reference                   |
 | `take()`                | takes it out, and leaves `None`              |
 | `ok_or(e)`              | a `Result`, with `e` for `None`              |
+| `ok_or_else(f)`         | the same, with `f()` made only for `None`    |
 
 ```rust
 #[test]

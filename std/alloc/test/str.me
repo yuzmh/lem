@@ -73,3 +73,15 @@ fn cut_inside_a_character() {
 
     s.trunc(1);
 }
+
+#[test]
+fn characters_taken_out() {
+    let mut s = Str::from("a\u{e9}b\u{20ac}c");
+
+    same!(s.remove(1), 0xe9);
+    same!(s.pop(), Some('c' as u32));
+    same!(s.pop(), Some(0x20ac));
+    same!(*s, *"ab");
+    same!(s.remove(0), 'a' as u32);
+    same!(*s, *"b");
+}
