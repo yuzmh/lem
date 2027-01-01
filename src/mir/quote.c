@@ -3,7 +3,7 @@
    Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#include "mir/run.h"
+#include "mir/code.h"
 
 /* The values for the names of a quotation.  */
 struct inserted

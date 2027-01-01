@@ -14,19 +14,13 @@ extern struct running
 {
     char *stack;
     size_t used;
-    uint32_t steps, calls;
+    uint32_t steps;
     uint32_t pos;  /* The statement that runs.  */
     uint32_t mark; /* The expansion that quotations are for.  */
 } running;
 
-/* A function that runs.  */
-struct frame
-{
-    const mir_t *m;
-    char *at;
-    bool isglue;
-    bool isother; /* Of another cask, so errors are where it is called.  */
-};
+/* A function that runs, in code.h.  */
+struct frame;
 
 /* Return the address or length at AT, and write one there.  They have the size
    that they have in the program.  With fewer than 64 bits, the numbers of
@@ -76,8 +70,7 @@ uint64_t word (const struct frame *f, opnd_t o, int i);
 /* Fail as the program would.  */
 void stopped (const mir_t *m, const stmt_t *s);
 
-/* Write A op B, two integers or two floats of the type T, to TO.  */
-void compute (const stmt_t *s, type_t t, uwide_t a, uwide_t b, void *to);
+/* Write A op B, two floats of the type T, to TO.  */
 void computefloat (op_t op, type_t t, const void *a, const void *b, void *to);
 
 /* Write the native function S of A and B, which are T, to TO.  */

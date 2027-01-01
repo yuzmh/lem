@@ -68,3 +68,9 @@ fn closure() {
 fn itself(n: u32) {
     let add = |x| x = |x| x + n; //! this cannot change, because `x` is not `mut`
 }
+
+fn inside() {
+    let mut v = Vec::new(); //! nothing tells what `T` is
+
+    v.push(v);
+}

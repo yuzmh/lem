@@ -122,12 +122,29 @@ later (node_t n, type_t t)
     push (&learning->open, (struct open){ n, t });
 }
 
+/* Return whether T is OF, or made of it.  */
+static bool
+ismadeof (type_t t, type_t of)
+{
+    t = kept (t);
+
+    if (t == of || (T (t)->of && ismadeof (T (t)->of, of)))
+        return true;
+
+    each (a, T (t)->args)
+        if (ismadeof (a, of))
+            return true;
+
+    return false;
+}
+
 void
 settle (type_t t, type_t as)
 {
     as = kept (as);
 
-    if (as == t)
+    /* No type is a part of itself.  */
+    if (ismadeof (as, t))
         leave ();
 
     settype (t, as);

@@ -302,20 +302,6 @@ computemath (const stmt_t *s, type_t t, const void *a, const void *b, void *to)
 }
 
 void
-compute (const stmt_t *s, type_t t, uwide_t a, uwide_t b, void *to)
-{
-    uwide_t v;
-
-    if (!fold (s, t, a, b, &v))
-        stopped (NULL, s);
-
-    memcpy (to, &v,
-            (s->op >= o_eq && s->op <= o_ge) || s->op == o_cmp
-                ? 1
-                : layout (t)->size);
-}
-
-void
 computefloat (op_t op, type_t t, const void *a, const void *b, void *to)
 {
     bool is = false;

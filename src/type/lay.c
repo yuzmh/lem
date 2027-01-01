@@ -265,8 +265,7 @@ arrangeniche (typeinfo_t *t, list_t parts, uint64_t size)
     return true;
 }
 
-/* Return the size of what tells the variant of a T.  */
-static uint32_t
+uint32_t
 tagsize (type_t t)
 {
     const typeinfo_t *x = T (t);

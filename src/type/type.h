@@ -187,6 +187,9 @@ extern table (niche_t) niches;
 /* Return the number of the variant that the T at FROM has.  */
 uint32_t readtag (type_t t, const char *from);
 
+/* Return the size of what tells the variant of a T.  */
+uint32_t tagsize (type_t t);
+
 /* Set IS to the tag of variant V of the enum T.  Return false if it has none,
    as its own field says it.  */
 bool tagfor (type_t t, uint32_t v, uint64_t *is);
