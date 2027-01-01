@@ -15,6 +15,7 @@
 #   bad    check that the errors of FILE are where they belong
 #   doc    compile the examples of a page, and run their tests
 #   std    check a copy of a cask, and run its tests, optimized and not
+#   self   the same for the compiler itself
 #   proof  let AUDIT, the checker of proof/, look at all programs in FILE
 #   cask   copy the folder FILE, and follow its test.cmake
 
@@ -182,8 +183,17 @@ elseif(KIND STREQUAL "bad")
   bad()
 elseif(KIND STREQUAL "doc")
   doc()
-elseif(KIND STREQUAL "std")
-  copy()
+elseif(KIND STREQUAL "std" OR KIND STREQUAL "self")
+  if(KIND STREQUAL "self")
+    # Only its cask, as there is much more beside it.
+    file(GLOB tests "${FILE}/test/*.me")
+    file(COPY "${FILE}/cask.melo" "${FILE}/src" DESTINATION "${WORK}")
+    file(COPY "${FILE}/llvm/ids.h" DESTINATION "${WORK}/llvm")
+    file(COPY ${tests} DESTINATION "${WORK}/test")
+  else()
+    copy()
+  endif()
+
   melo(. 0 check -w)
   melo(. 0 test)
   melo(. 0 test ${MAX})

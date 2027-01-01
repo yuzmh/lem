@@ -79,7 +79,7 @@ foreach(file ${folders})
 endforeach()
 
 # The compiler in Melo.
-melo_test(self std "${PROJECT_SOURCE_DIR}")
+melo_test(self self "${PROJECT_SOURCE_DIR}")
 
 # A few programs made at random; fuzz.py says how to run more.
 function(melo_fuzz name)
