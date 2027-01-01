@@ -1,0 +1,803 @@
+// What paths and types mean.
+
+use alloc::{fmt, Str, Vec};
+use err::Bad;
+use ids::Kind;
+use role;
+use tree::{Form, List, Node};
+use types::{isunsized, native, path, text};
+use world::{
+    fail, got, paired, wrong, Env, Feats, State, World, BOOL, STR, TREE, U32, UNIT, USIZE,
+};
+
+// Where a path leads: a declaration, or 0. What is left is a name, as that of a variant or of a
+// function of a type, and the path before it.
+#[derive(Copy)]
+pub struct Way {
+    pub decl: u32,
+    pub rest: u32,
+    pub owner: Node,
+}
+
+// The part `name` of the struct or the enum `d`.
+pub fn member(d: u32, name: u32, w: &World) -> Option<usize> {
+    let i = got(&w.members, paired(d, name));
+
+    if i == 0 { None } else { Some(i as usize - 1) }
+}
+
+// What names mean in the module `home`, outside of any item.
+pub fn homeenv(home: u32, w: &World) -> Env {
+    Env { home, self_: 0, names: 0, args: 0, feats: w.d(home).feats, of: 0 }
+}
+
+// What names mean in `d` for these arguments. Without them, the names have no types yet.
+pub fn env(d: u32, self_: u32, args: List, w: &mut World) -> Result<Env, Bad> {
+    let x = *w.d(d);
+    let mut e = Env {
+        home: x.home, self_, names: x.generics, args, feats: x.feats, of: x.of };
+
+    if self_ == 0 && x.impl_ != 0 {
+        e.self_ = headtype(d, args, w)?;
+    }
+
+    Ok(e)
+}
+
+// The type that the impl around `d` is for, with these arguments, or 0 if it needs them.
+fn headtype(d: u32, args: List, w: &mut World) -> Result<u32, Bad> {
+    let x = *w.d(d);
+    let head = w.trees.a(x.impl_);
+    let n = x.nimpl as usize;
+    let isknown = args != 0;
+
+    match w.form(head) {
+        Repeat if isknown => {
+            let length = w.t(w.item(args, 1)).value;
+
+            return Ok(types::array(w.item(args, 0), length, w));
+        },
+        Slice if isknown => return Ok(types::slice(w.item(args, 0), w)),
+        Tuple if isknown => {
+            let own = first(args, n, w);
+
+            return Ok(types::tuple(own, w));
+        },
+        Tuple if w.count(w.trees.a(head)) == 0 => return Ok(UNIT),
+        Name => {},
+        _ => return Ok(0),
+    }
+
+    if w.trees.c(head) == 0 {
+        let t = native(w.trees.a(head), w);
+
+        if t != 0 {
+            return Ok(t);
+        }
+    }
+
+    let outer = Env { home: x.implhome, self_: 0, names: 0, args: 0, feats: x.feats, of: 0 };
+    let to = find(head, &outer, w)?.decl;
+    let kind = match w.d(to).form {
+        Struct => Kind::Struct,
+        Enum => Kind::Enum,
+        Type => Kind::Refine,
+        _ => return Ok(0),
+    };
+
+    if w.count(w.d(to).generics) > 0 && !isknown {
+        return Ok(0);
+    }
+
+    if kind == Kind::Refine {
+        let mut inner = outer;
+
+        inner.names = x.generics;
+        inner.args = args;
+        return resolve(head, &inner, w);
+    }
+
+    let own = first(args, n, w);
+
+    Ok(types::named(kind, to, own, w))
+}
+
+// The first `n` of a list.
+fn first(list: List, n: usize, w: &mut World) -> List {
+    let n = n.min(w.count(list));
+
+    if n == w.count(list) {
+        return list;
+    }
+
+    let all = Vec::from(w.trees.of(list)[..n].iter().map(|x| *x));
+
+    w.list(&all)
+}
+
+// What names mean in the items of a trait for the type `self_`.
+pub fn traitenv(trait_: u32, self_: u32, args: List, w: &World) -> Env {
+    let x = w.d(trait_);
+
+    Env { home: x.home, self_, names: x.generics, args, feats: x.feats, of: 0 }
+}
+
+// The same as `find`, but a static that the program replaced is itself.
+fn walk(n: Node, e: &Env, w: &mut World) -> Result<Way, Bad> {
+    let (name, before, mark, pos) =
+        (w.trees.a(n), w.trees.c(n), w.trees.d(n) as usize, w.trees.pos(n));
+
+    // A name that a macro wrote means what it does where the macro is.
+    let home = if mark != 0 { w.d(w.expansions[mark].macro_).home } else { e.home };
+
+    if before == 0 {
+        let d = alone(name, mark, home, e, w)?;
+
+        if d != 0 {
+            attr::mention(d, pos, w);
+        }
+
+        let d = if d != 0 { d } else { mods::ambient(name, home, w)? };
+
+        return Ok(Way { decl: d, rest: 0, owner: 0 });
+    }
+
+    // A type that is no name, which a macro put here.
+    if w.form(before) != Form::Name {
+        return Ok(Way { decl: 0, rest: name, owner: before });
+    }
+
+    let to = walk(before, e, w)?;
+    let mut d = to.decl;
+
+    if to.rest != 0 {
+        return fail(pos, fmt!("there is nothing in `", w.text(to.rest), "`"), w);
+    }
+
+    if d == 0 && w.trees.c(before) == 0 {
+        // Names in <>, Self and native types are for the caller.
+        let s = w.trees.a(before);
+
+        if native(s, w) == 0 && s != word::SELF_TYPE && impls::nameat(e.names, s, w).none() {
+            d = mods::begin(s, home, w.trees.pos(before), w)?;
+        }
+    }
+
+    if d != 0 && w.d(d).form == Form::Mod {
+        d = mods::member(d, name, home, pos, w)?;
+        attr::mention(d, pos, w);
+        return Ok(Way { decl: d, rest: 0, owner: 0 });
+    }
+
+    Ok(Way { decl: d, rest: name, owner: before })
+}
+
+// What a name alone means, or 0. What needs no `use` comes after all of this.
+fn alone(name: u32, mark: usize, home: u32, e: &Env, w: &mut World) -> Result<u32, Bad> {
+    // One in a block that came with it is nearer.
+    let mut m = e.home;
+
+    while mark != 0 && w.d(m).isblock {
+        if w.d(m).from as usize == mark {
+            let d = mods::inside(m, name, w)?;
+
+            if d != 0 {
+                return Ok(d);
+            }
+        }
+
+        m = w.d(m).home;
+    }
+
+    let d = mods::lookup(home, name, w)?;
+
+    if d != 0 {
+        return Ok(d);
+    }
+
+    let d = mods::lookup(mods::root(home, w), name, w)?;
+
+    // An item that a macro made can name what came with it.
+    if d == 0 && mark != 0 && w.expansions[mark].isitem {
+        return mods::lookup(e.home, name, w);
+    }
+
+    Ok(d)
+}
+
+// What the path `n` names.
+pub fn find(n: Node, e: &Env, w: &mut World) -> Result<Way, Bad> {
+    let mut to = walk(n, e, w)?;
+
+    to.decl = role::current(to.decl, w)?;
+    Ok(to)
+}
+
+// The item that all of the path `n` names, or 0. A pattern that is only a name can mean an item as
+// well.
+pub fn item(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
+    let d = match w.form(n) {
+        Name => find(n, e, w)?,
+        Bind => {
+            let (name, mark, pos) = (w.trees.a(n), w.trees.d(n), w.trees.pos(n));
+            let path = w.trees.add(Form::Name, 0, pos, [name, 0, 0, mark]);
+
+            find(path, e, w)?
+        },
+        _ => return Ok(0),
+    };
+
+    Ok(if d.rest == 0 { d.decl } else { 0 })
+}
+
+pub fn needtrait(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
+    let d = item(n, e, w)?;
+
+    if w.d(d).form != Form::Trait {
+        return wrong(w.trees.pos(n), "this is not a trait", w);
+    }
+
+    Ok(d)
+}
+
+// Which kind of trees the type `n` names: 1 for Expr, 2 for Type, 3 for Item, 4 for Items, or 0.
+pub fn treekind(n: Node, w: &World) -> u32 {
+    let name = if n != 0 { w.trees.ident(n) } else { 0 };
+
+    if name >= word::EXPR_TREE && name <= word::ITEMS_TREE { name - word::EXPR_TREE + 1 } else { 0 }
+}
+
+// The argument `n` for the parameter `g` in <>.
+pub fn argfor(n: Node, g: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
+    let of = w.trees.c(g);
+
+    if of == 0 {
+        let t = resolve(n, e, w)?;
+
+        if w.kind(t) == Kind::Value {
+            return wrong(w.trees.pos(n), "a type is expected", w);
+        }
+
+        return Ok(t);
+    }
+
+    // A name may be that of a parameter around this.
+    if let Some(i) = impls::nameat(e.names, w.trees.ident(n), w) && e.args != 0 {
+        let t = w.item(e.args, i);
+
+        if w.kind(t) != Kind::Value {
+            return wrong(w.trees.pos(n), "a number is expected", w);
+        }
+
+        return Ok(t);
+    }
+
+    let t = resolve(of, e, w)?;
+    let x = make::number(n, t, e, w)?;
+
+    Ok(types::value(x, t, w))
+}
+
+// Whether the bound `b` is that of what a loop can go through: `Iter<T>`.
+pub fn isloop(b: Node, e: &Env, w: &mut World) -> Result<bool, Bad> {
+    let trait_ = w.roles[role::NEXT];
+
+    if trait_ == 0 || w.form(b) != Form::Name || w.count(w.trees.b(b)) != 1
+        || w.form(w.item(w.trees.b(b), 0)) == Form::Init
+    {
+        return Ok(false);
+    }
+
+    Ok(item(b, e, w)? == trait_)
+}
+
+// The types of the arguments that the bound `b` gives its trait.
+pub fn boundargs(b: Node, trait_: u32, e: &Env, w: &mut World) -> Result<List, Bad> {
+    let (given, names) = (w.trees.b(b), w.d(trait_).generics);
+    let want = w.count(names);
+    let mut all = Vec::<u32>::new();
+    let mut n = 0usize;
+
+    // Those with a name say what a type of the trait has to be.
+    for i in 0..w.count(given) {
+        let a = w.item(given, i);
+
+        if w.form(a) != Form::Init {
+            if n < want {
+                all.push(argfor(a, w.item(names, n), e, w)?);
+            }
+
+            n += 1;
+        }
+    }
+
+    if n != want {
+        let end = if want == 1 { "" } else { "s" };
+
+        return fail(w.trees.pos(b), fmt!(
+            "`", w.text(w.trees.a(b)), "` needs ", want, " argument", end, " in <>, and not ", n),
+            w);
+    }
+
+    Ok(w.list(&all))
+}
+
+// Why no other thread can have a `t`, or `None` if one can.
+pub fn notsent(t: u32, w: &mut World) -> Result<Option<Str>, Bad> {
+    let bad = impls::unsent(t, w)?;
+
+    if bad == 0 {
+        return Ok(None);
+    }
+
+    let why = if bad == t {
+        Str::new()
+    } else {
+        fmt!(", because of the `", text(bad, w), "` in it")
+    };
+
+    Ok(Some(fmt!("other threads cannot have a `", text(t, w), "`", why)))
+}
+
+// Why a `t` does not fit the bound `b`, whose names are those of `e`, or `None`.
+pub fn misfit(t: u32, b: Node, e: &Env, w: &mut World) -> Result<Option<Str>, Bad> {
+    if w.form(b) == Form::Sign {
+        let as_ = resolve(b, e, w)?;
+
+        if make::iscallable(t, as_, w)? {
+            return Ok(None);
+        }
+
+        return Ok(Some(fmt!("`", text(t, w), "` is no `", text(as_, w), "`")));
+    }
+
+    // A loop also goes through slices and generators, which have no impl.
+    if isloop(b, e, w)? {
+        let as_ = resolve(w.item(w.trees.b(b), 0), e, w)?;
+
+        if impls::givenby(t, w)? == as_ {
+            return Ok(None);
+        }
+
+        return Ok(Some(fmt!(
+            "a loop over `", text(t, w), "` does not give `", text(as_, w), "`")));
+    }
+
+    let trait_ = needtrait(b, e, w)?;
+
+    if trait_ == w.roles[role::COPY] {
+        if lay::layout(t, w)?.iscopy {
+            return Ok(None);
+        }
+
+        return Ok(Some(fmt!("`", text(t, w), "` is not ", path(trait_, w))));
+    }
+
+    if trait_ == w.roles[role::SEND] {
+        return notsent(t, w);
+    }
+
+    let args = boundargs(b, trait_, e, w)?;
+
+    if !impls::implements(t, trait_, args, false, w)? {
+        let name = types::object(trait_, args, w);
+
+        return Ok(Some(fmt!(
+            "`", text(t, w), "` has no impl of the trait `", types::withargs(name, w), "`")));
+    }
+
+    let given = w.trees.b(b);
+
+    for i in 0..w.count(given) {
+        let a = w.item(given, i);
+
+        if w.form(a) != Form::Init {
+            continue;
+        }
+
+        let name = w.trees.a(a);
+        let d = impls::member(t, name, w)?;
+        let want = resolve(w.trees.b(a), e, w)?;
+
+        if w.d(d).form != Form::Type {
+            return fail(w.trees.pos(a), fmt!(
+                "the trait `", path(trait_, w), "` has no type `", w.text(name), "`"), w);
+        }
+
+        let is = membertype(d, t, w)?;
+
+        if is != want {
+            return Ok(Some(fmt!(
+                "the type `", w.text(name), "` of `", text(t, w), "` is `", text(is, w),
+                "`, and not `", text(want, w), "`")));
+        }
+    }
+
+    Ok(None)
+}
+
+// Fails at `pos` if it does not fit.
+pub fn needsfit(t: u32, b: Node, e: &Env, pos: u32, w: &mut World) -> Result<(), Bad> {
+    match misfit(t, b, e, w)? {
+        Some(why) => fail(pos, why, w),
+        None => Ok(()),
+    }
+}
+
+// Fails unless the types behind a `where` fit their bounds.
+fn checkwhere(n: Node, e: &Env, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let t = resolve(w.trees.a(n), e, w)?;
+
+    for i in 0..w.count(w.trees.b(n)) {
+        needsfit(t, w.item(w.trees.b(n), i), e, pos, w)?;
+    }
+
+    Ok(())
+}
+
+// Fails at `pos` unless the arguments fit the names in <> of `d`.
+pub fn checkargs(d: u32, args: List, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let x = *w.d(d);
+    let e = env(d, 0, args, w)?;
+
+    for i in 0..w.count(x.generics) {
+        let bounds = w.trees.b(w.item(x.generics, i));
+
+        for k in 0..w.count(bounds) {
+            needsfit(w.item(args, i), w.item(bounds, k), &e, pos, w)?;
+        }
+    }
+
+    if x.form == Form::Fn {
+        let rest = w.trees.d(x.node);
+
+        for i in 2..w.count(rest) {
+            checkwhere(w.item(rest, i), &e, pos, w)?;
+        }
+    }
+
+    if x.of != 0 && w.count(w.trees.d(x.impl_)) > 0 {
+        let outer = env(x.of, e.self_, args, w)?;
+
+        for i in 0..w.count(w.trees.d(x.impl_)) {
+            checkwhere(w.item(w.trees.d(x.impl_), i), &outer, pos, w)?;
+        }
+    }
+
+    Ok(())
+}
+
+// The one of `d`, functions of the same trait for the `t`, that a bound of a parameter says, as with
+// `T: Into<u32>`, or 0.
+pub fn implgiven(d: u32, t: u32, e: &Env, w: &mut World) -> Result<u32, Bad> {
+    let trait_ = w.d(d).trait_;
+
+    for i in 0..if e.args != 0 { w.count(e.names) } else { 0 } {
+        if w.item(e.args, i) != t {
+            continue;
+        }
+
+        let bounds = w.trees.b(w.item(e.names, i));
+
+        for k in 0..w.count(bounds) {
+            let b = w.item(bounds, k);
+
+            if item(b, e, w)? != trait_ {
+                continue;
+            }
+
+            let args = boundargs(b, trait_, e, w)?;
+            let as_ = types::object(trait_, args, w);
+            let mut o = d;
+
+            while o != 0 {
+                let own = impls::traitargs(o, t, w)?;
+
+                if types::object(trait_, own, w) == as_ {
+                    return Ok(o);
+                }
+
+                o = impls::next(o, t, w)?;
+            }
+        }
+    }
+
+    Ok(0)
+}
+
+// `d`, a type or a constant that `t` has. If several impls of its trait have one, it is that of the
+// impl that `e` is in, or that a bound tells.
+pub fn meant(d: u32, t: u32, e: &Env, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    if impls::next(d, t, w)? == 0 {
+        return Ok(d);
+    }
+
+    let mut o = if e.of != 0 && t == e.self_ { d } else { 0 };
+
+    while o != 0 {
+        if w.d(o).of == e.of {
+            return Ok(o);
+        }
+
+        o = impls::next(o, t, w)?;
+    }
+
+    let given = implgiven(d, t, e, w)?;
+
+    if given != 0 {
+        return Ok(given);
+    }
+
+    fail(pos, fmt!(
+        "`", text(t, w), "` has several impls of `", path(w.d(d).trait_, w),
+        "`, and nothing tells which one this is"), w)
+}
+
+// The type behind `d`, whose names are those of `e`.
+fn behind(d: u32, e: &Env, w: &mut World) -> Result<u32, Bad> {
+    let node = w.d(d).node;
+
+    if w.d(d).state == State::Working {
+        return wrong(w.trees.pos(node), "this type is made of itself", w);
+    }
+
+    w.decls[d as usize].state = State::Working;
+
+    let t = resolve(w.trees.c(node), e, w);
+
+    w.decls[d as usize].state = State::Unknown;
+    t
+}
+
+// The type that `d`, a type in an impl, is for the type `t`.
+pub fn membertype(d: u32, t: u32, w: &mut World) -> Result<u32, Bad> {
+    let args = impls::args(d, t, w)?;
+    let e = env(d, t, args, w)?;
+
+    behind(d, &e, w)
+}
+
+// The type of the path `n`.
+fn named(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
+    let (name, given, pos) = (w.trees.a(n), w.trees.b(n), w.trees.pos(n));
+
+    if w.trees.c(n) == 0 {
+        if let Some(i) = impls::nameat(e.names, name, w) && e.args != 0 {
+            return Ok(w.item(e.args, i));
+        }
+
+        let t = native(name, w);
+
+        if t != 0 {
+            return Ok(t);
+        }
+
+        if name == word::SELF_TYPE && e.self_ != 0 {
+            return Ok(e.self_);
+        }
+    }
+
+    let to = find(n, e, w)?;
+    let d = to.decl;
+
+    if d == 0 && w.trees.c(n) == 0 && treekind(n, w) != 0 {
+        return Ok(TREE);
+    }
+
+    if to.rest != 0 {
+        let of = resolve(to.owner, e, w)?;
+        let own = impls::member(of, to.rest, w)?;
+
+        if w.d(own).form != Form::Type {
+            return fail(pos, fmt!("`", text(of, w), "` has no type `", w.text(name), "`"), w);
+        }
+
+        let own = meant(own, of, e, pos, w)?;
+
+        return membertype(own, of, w);
+    }
+
+    if d == 0 {
+        return fail(pos, fmt!("there is no type `", w.text(name), "`"), w);
+    }
+
+    let x = *w.d(d);
+    let kind = match x.form {
+        Struct => Kind::Struct,
+        Enum => Kind::Enum,
+        Type => Kind::Refine,
+        _ => return fail(pos, fmt!("`", w.text(name), "` is not a type"), w),
+    };
+    let count = w.count(x.generics);
+    let mut args = Vec::<u32>::new();
+
+    if w.count(given) != count {
+        return fail(pos, fmt!(
+            "`", w.text(name), "` needs ", count, " arguments in <>, and not ", w.count(given)), w);
+    }
+
+    for i in 0..count {
+        args.push(argfor(w.item(given, i), w.item(x.generics, i), e, w)?);
+    }
+
+    let list = w.list(&args);
+
+    if count > 0 {
+        checkargs(d, list, pos, w)?;
+    }
+
+    if kind != Kind::Refine {
+        return Ok(types::named(kind, d, list, w));
+    }
+
+    // Another name, or a refinement.
+    let inner = env(d, 0, list, w)?;
+    let of = behind(d, &inner, w)?;
+
+    if w.trees.d(x.node) == 0 {
+        return Ok(of);
+    }
+
+    let base = lay::base(of, w)?;
+
+    if w.kind(base) as u32 > Kind::Float as u32 {
+        return wrong(w.trees.pos(x.node), "only numbers and bool can be refined", w);
+    }
+
+    let t = types::named(Kind::Refine, d, list, w);
+
+    w.types[t as usize].of = of;
+    Ok(t)
+}
+
+// The type that the tree `n` describes.
+pub fn resolve(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
+    let (pos, op) = (w.trees.pos(n), w.trees.op(n) != 0);
+
+    let t = match w.form(n) {
+        Name => named(n, e, w)?,
+        Ref => {
+            let to = resolve(w.trees.a(n), e, w)?;
+
+            types::reference(to, op, w)
+        },
+        Ptr => {
+            let to = resolve(w.trees.a(n), e, w)?;
+
+            types::pointer(to, op, w)
+        },
+        Slice => {
+            let of = resolve(w.trees.a(n), e, w)?;
+
+            types::slice(of, w)
+        },
+        Repeat => {
+            let of = resolve(w.trees.a(n), e, w)?;
+            let many = w.trees.b(n);
+
+            // A name in <> already is a number.
+            let length = match impls::nameat(e.names, w.trees.ident(many), w) {
+                Some(i) if e.args != 0 => w.t(w.item(e.args, i)).value,
+                _ => make::number(many, USIZE, e, w)?,
+            };
+
+            types::array(of, length, w)
+        },
+        Tuple | Sign => {
+            let all = w.trees.a(n);
+            let mut parts = Vec::<u32>::new();
+
+            for i in 0..w.count(all) {
+                let t = resolve(w.item(all, i), e, w)?;
+
+                if isunsized(w.kind(t)) {
+                    return fail(w.trees.pos(w.item(all, i)), fmt!(
+                        "a `", text(t, w), "` has no known size"), w);
+                }
+
+                parts.push(t);
+            }
+
+            let list = w.list(&parts);
+
+            if w.form(n) == Form::Tuple { types::tuple(list, w) } else { types::function(list, w) }
+        },
+        Some => return wrong(pos, "`impl` is only for the result of a function", w),
+        Dyn => {
+            let of = w.trees.a(n);
+
+            if w.form(of) == Form::Sign {
+                let sign = resolve(of, e, w)?;
+
+                types::callable(sign, op, w)
+            } else {
+                let d = needtrait(of, e, w)?;
+                let args = boundargs(of, d, e, w)?;
+
+                types::object(d, args, w)
+            }
+        },
+        _ => return wrong(pos, "a type is expected", w),
+    };
+
+    attr::needs(e.feats, w.t(t).feats as u32, pos, w)?;
+    Ok(t)
+}
+
+// The types of the parts of `t`, a struct or an enum, whose declaration has them. For an enum these
+// are tuples.
+pub fn partsof(t: u32, w: &mut World) -> Result<List, Bad> {
+    let d = w.t(t).decl;
+    let all = w.trees.c(w.d(d).node);
+    let e = env(d, t, w.t(t).args, w)?;
+    let mut parts = Vec::<u32>::new();
+
+    for i in 0..w.count(all) {
+        let m = w.item(all, i);
+
+        if w.form(m) == Form::Member {
+            parts.push(resolve(w.trees.b(m), &e, w)?);
+            continue;
+        }
+
+        let mut inner = Vec::<u32>::new();
+
+        for k in 0..w.count(w.trees.b(m)) {
+            inner.push(resolve(w.trees.b(w.item(w.trees.b(m), k)), &e, w)?);
+        }
+
+        let list = w.list(&inner);
+
+        parts.push(types::tuple(list, w));
+    }
+
+    for i in 0..parts.len() {
+        if isunsized(w.kind(parts[i])) {
+            return wrong(w.trees.pos(w.item(all, i)), "a field needs a known size", w);
+        }
+    }
+
+    Ok(w.list(&parts))
+}
+
+// The numbers of the variants of the enum `t`.
+pub fn numbersof(t: u32, w: &mut World) -> Result<List, Bad> {
+    let d = w.t(t).decl;
+    let all = w.trees.c(w.d(d).node);
+    let e = env(d, t, 0, w)?;
+    let hasrepr = attr::has(d, word::REPR, w);
+    let mut numbers = Vec::<u32>::new();
+    let mut next = 0u32;
+
+    for i in 0..w.count(all) {
+        let v = w.item(all, i);
+        let pos = w.trees.pos(v);
+
+        if w.trees.c(v) != 0 {
+            next = make::number(w.trees.c(v), U32, &e, w)? as u32;
+        }
+
+        if numbers.has(&next) {
+            return fail(pos, fmt!("two variants have the number ", next), w);
+        }
+
+        if hasrepr {
+            let tag = lay::tagof(t, w)?;
+
+            if next as i128 > types::most(tag, w) {
+                return fail(pos, fmt!(
+                    "the number ", next, " does not fit into a `", text(tag, w), "`"), w);
+            }
+        }
+
+        numbers.push(next);
+        next +%= 1;
+    }
+
+    Ok(w.list(&numbers))
+}
+
+// The position of `d`, or 0.
+pub fn pos(d: u32, w: &World) -> u32 {
+    w.trees.pos(w.d(d).node)
+}

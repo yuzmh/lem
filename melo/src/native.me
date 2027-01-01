@@ -1,0 +1,245 @@
+// The functions that every program has, such as `__size` and `__clz`. They do what no function can,
+// or what a processor does in one instruction.
+//
+// Each has a number and how it is written in Melo; `mods::start` reads these texts as any other
+// file, and `gen` makes MIR of them.
+
+#[bare]
+#[derive(Copy, Equal)]
+pub enum Native {
+    None,
+
+    // Types and memory.
+    Size,
+    Align,
+    SizeVal,
+    AlignVal,
+    Plain,
+    NeedsDrop,
+    TypeName,
+    TypeId,
+    Tag,
+    Bits,
+    Unset,
+    Slice,
+    SliceMut,
+    Text,
+    Drop,
+    Copy,
+    Fill,
+    Compare,
+    Peek,
+    Poke,
+
+    // What the program and the processor do.
+    Assume,
+    Unreachable,
+    Trap,
+    Prefetch,
+    Pause,
+    Cycles,
+    Break,
+    Caller,
+    Frame,
+
+    // Where this is in the source.
+    File,
+    Line,
+    Column,
+
+    // Memory that several threads change. HOW is the order, from 0 for relaxed to 4 for one order
+    // of all, as `Sync` in core has them.
+    Load,
+    Store,
+    Swap,
+    AddAt,
+    SubAt,
+    AndAt,
+    OrAt,
+    XorAt,
+    MinAt,
+    MaxAt,
+    Cas,
+    Fence,
+
+    // The bits of integers.
+    Clz,
+    Ctz,
+    Popcnt,
+    Bswap,
+    Bitrev,
+    Rotl,
+    Rotr,
+    Pext,
+    Pdep,
+    Clmul,
+    MulHigh,
+
+    // Integers. The first three say if it does not fit.
+    AddOver,
+    SubOver,
+    MulOver,
+    AddSat,
+    SubSat,
+    MulSat,
+    ShlSat,
+    Min,
+    Max,
+
+    // Floats, and `abs` for integers with a sign, too.
+    Abs,
+    Sign,
+    Sqrt,
+    Floor,
+    Ceil,
+    Trunc,
+    Round,
+    Even,
+
+    // Which way an `if` goes nearly always.
+    Likely,
+    Unlikely,
+
+    // Arrays of up to 128 numbers, which LLVM computes with at once. Many of the functions above
+    // take them, too. The first 16 are in the order of the operators.
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    And,
+    Or,
+    Xor,
+    Shl,
+    Shr,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    AddWrap,
+    SubWrap,
+    MulWrap,
+    Neg,
+    Not,
+    Cast,
+    Pick,
+    Shuffle,
+
+    // One number of all. Floats are added in pairs.
+    Sum,
+    Product,
+    Least,
+    Most,
+    Mask,
+
+    // How many T a register of the processor holds.
+    Lanes,
+}
+
+pub const TEXT: &str = r#"pub const fn __size<T>() -> usize;
+pub const fn __align<T>() -> usize;
+pub const fn __size_val<T>(x: &T) -> usize;
+pub const fn __align_val<T>(x: &T) -> usize;
+pub const fn __plain<T>() -> u32;
+pub const fn __needs_drop<T>() -> bool;
+pub const fn __type_name<T>() -> &str;
+pub const fn __type_id<T>() -> u64;
+pub const fn __tag<T>(x: &T) -> u32;
+pub const fn __bits<U, T>(x: T) -> U;
+#[unsafe(mem)] pub const fn __unset<T>() -> T;
+#[unsafe(mem)] pub const fn __slice<T>(at: *const T, n: usize) -> &[T];
+#[unsafe(mem)] pub const fn __slice_mut<T>(at: *mut T, n: usize) -> &mut [T];
+#[unsafe(mem)] pub const fn __text(bytes: &[u8]) -> &str;
+#[unsafe(mem)] pub const fn __drop<T>(at: *mut T);
+#[unsafe(mem)] pub const fn __copy<T>(from: *const T, to: *mut T, n: usize);
+#[unsafe(mem)] pub const fn __fill(at: *mut u8, byte: u8, n: usize);
+#[unsafe(mem)] pub const fn __compare(a: *const u8, b: *const u8, n: usize) -> i32;
+#[unsafe(mem)] pub const fn __peek<T>(at: *const T) -> T;
+#[unsafe(mem)] pub const fn __poke<T>(at: *mut T, x: T);
+#[unsafe(mem)] pub const fn __assume(c: bool);
+#[unsafe(mem)] pub const fn __unreachable() -> never;
+pub const fn __trap() -> never;
+pub const fn __prefetch<T>(at: *const T);
+pub const fn __pause();
+pub const fn __cycles() -> u64;
+pub const fn __break();
+pub const fn __caller() -> usize;
+pub const fn __frame() -> usize;
+pub const fn __file() -> &str;
+pub const fn __line() -> u32;
+pub const fn __column() -> u32;
+#[unsafe(mem)] pub const fn __load<T>(at: &T, how: u32) -> T;
+#[unsafe(mem)] pub const fn __store<T>(at: &T, x: T, how: u32);
+#[unsafe(mem)] pub const fn __swap<T>(at: &T, x: T, how: u32) -> T;
+#[unsafe(mem)] pub const fn __add_at<T>(at: &T, x: T, how: u32) -> T;
+#[unsafe(mem)] pub const fn __sub_at<T>(at: &T, x: T, how: u32) -> T;
+#[unsafe(mem)] pub const fn __and_at<T>(at: &T, x: T, how: u32) -> T;
+#[unsafe(mem)] pub const fn __or_at<T>(at: &T, x: T, how: u32) -> T;
+#[unsafe(mem)] pub const fn __xor_at<T>(at: &T, x: T, how: u32) -> T;
+#[unsafe(mem)] pub const fn __min_at<T>(at: &T, x: T, how: u32) -> T;
+#[unsafe(mem)] pub const fn __max_at<T>(at: &T, x: T, how: u32) -> T;
+#[unsafe(mem)] pub const fn __cas<T>(at: &T, old: T, new: T, how: u32) -> T;
+pub const fn __fence(how: u32);
+pub const fn __clz<T>(x: T) -> u32;
+pub const fn __ctz<T>(x: T) -> u32;
+pub const fn __popcnt<T>(x: T) -> u32;
+pub const fn __bswap<T>(x: T) -> T;
+pub const fn __bitrev<T>(x: T) -> T;
+pub const fn __rotl<T>(x: T, n: T) -> T;
+pub const fn __rotr<T>(x: T, n: T) -> T;
+pub const fn __pext<T>(x: T, mask: T) -> T;
+pub const fn __pdep<T>(x: T, mask: T) -> T;
+pub const fn __clmul<T>(a: T, b: T) -> T;
+pub const fn __mul_high<T>(a: T, b: T) -> T;
+pub const fn __add_over<T>(a: T, b: T) -> (T, bool);
+pub const fn __sub_over<T>(a: T, b: T) -> (T, bool);
+pub const fn __mul_over<T>(a: T, b: T) -> (T, bool);
+pub const fn __add_sat<T>(a: T, b: T) -> T;
+pub const fn __sub_sat<T>(a: T, b: T) -> T;
+pub const fn __mul_sat<T>(a: T, b: T) -> T;
+pub const fn __shl_sat<T>(x: T, n: T) -> T;
+pub const fn __min<T>(a: T, b: T) -> T;
+pub const fn __max<T>(a: T, b: T) -> T;
+pub const fn __abs<T>(x: T) -> T;
+pub const fn __sign<T>(x: T, sign: T) -> T;
+pub const fn __sqrt<T>(x: T) -> T;
+pub const fn __floor<T>(x: T) -> T;
+pub const fn __ceil<T>(x: T) -> T;
+pub const fn __trunc<T>(x: T) -> T;
+pub const fn __round<T>(x: T) -> T;
+pub const fn __even<T>(x: T) -> T;
+pub const fn __likely(c: bool) -> bool;
+pub const fn __unlikely(c: bool) -> bool;
+pub const fn __add<T>(a: T, b: T) -> T;
+pub const fn __sub<T>(a: T, b: T) -> T;
+pub const fn __mul<T>(a: T, b: T) -> T;
+pub const fn __div<T>(a: T, b: T) -> T;
+pub const fn __rem<T>(a: T, b: T) -> T;
+pub const fn __and<T>(a: T, b: T) -> T;
+pub const fn __or<T>(a: T, b: T) -> T;
+pub const fn __xor<T>(a: T, b: T) -> T;
+pub const fn __shl<T>(a: T, n: u32) -> T;
+pub const fn __shr<T>(a: T, n: u32) -> T;
+pub const fn __eq<M, T>(a: T, b: T) -> M;
+pub const fn __ne<M, T>(a: T, b: T) -> M;
+pub const fn __lt<M, T>(a: T, b: T) -> M;
+pub const fn __le<M, T>(a: T, b: T) -> M;
+pub const fn __gt<M, T>(a: T, b: T) -> M;
+pub const fn __ge<M, T>(a: T, b: T) -> M;
+pub const fn __add_wrap<T>(a: T, b: T) -> T;
+pub const fn __sub_wrap<T>(a: T, b: T) -> T;
+pub const fn __mul_wrap<T>(a: T, b: T) -> T;
+pub const fn __neg<T>(x: T) -> T;
+pub const fn __not<T>(x: T) -> T;
+pub const fn __cast<U, T>(x: T) -> U;
+pub const fn __pick<M, T>(m: M, a: T, b: T) -> T;
+pub const fn __shuffle<U, T, I>(x: T, at: I) -> U;
+pub const fn __sum<U, T>(x: T) -> U;
+pub const fn __product<U, T>(x: T) -> U;
+pub const fn __least<U, T>(x: T) -> U;
+pub const fn __most<U, T>(x: T) -> U;
+pub const fn __mask<U, T>(x: T) -> U;
+pub const fn __lanes<T>() -> usize;
+"#;

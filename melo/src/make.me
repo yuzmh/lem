@@ -1,0 +1,56 @@
+// What the rest of the compiler needs of functions.
+
+use alloc::Str;
+use err::Bad;
+use tree::{List, Node};
+use world::{wrong, Env, World};
+
+pub fn genname(i: u32, w: &World) -> Str {
+    Str::new()
+}
+
+pub fn genpos(i: u32, w: &World) -> u32 {
+    0
+}
+
+pub fn genfields(i: u32, w: &mut World) -> Result<(List, bool), Bad> {
+    Ok((0, false))
+}
+
+pub fn statictype(d: u32, w: &mut World) -> Result<u32, Bad> {
+    Ok(0)
+}
+
+pub fn resultof(d: u32, t: u32, args: List, w: &mut World) -> Result<u32, Bad> {
+    Ok(0)
+}
+
+pub fn number(n: Node, t: u32, e: &Env, w: &mut World) -> Result<u64, Bad> {
+    Ok(w.trees.a(n) as u64)
+}
+
+pub fn iscallable(t: u32, as_: u32, w: &mut World) -> Result<bool, Bad> {
+    Ok(true)
+}
+
+pub fn macroargs(
+    d: u32,
+    args: List,
+    pos: u32,
+    first: u32,
+    result: u32,
+    w: &mut World,
+) -> Result<List, Bad> {
+    Ok(args)
+}
+
+pub fn expand(
+    d: u32,
+    args: List,
+    pos: u32,
+    mark: u32,
+    isitem: bool,
+    w: &mut World,
+) -> Result<Node, Bad> {
+    wrong(pos, "macros are not there yet", w)
+}

@@ -1,0 +1,578 @@
+// The processors and systems that programs can be for.
+//
+// A name is the system, the processor, and how functions call one another where a system has several
+// ways: `linux/x86_64-gnu`, `none/thumb`. It says nothing of what one processor can do more than
+// others, which `Machine` has. LLVM has another order, and a vendor between them that says nothing.
+//
+// All that depends on a target is in the tables of this file, or asks for the members of `Target`.
+
+use alloc::{fmt, Map, Str};
+
+// The numbers of the processors in files of ELF, which also tell them apart elsewhere.
+pub const EM_SPARC: u16 = 2;
+pub const EM_386: u16 = 3;
+pub const EM_68K: u16 = 4;
+pub const EM_MIPS: u16 = 8;
+pub const EM_PPC: u16 = 20;
+pub const EM_PPC64: u16 = 21;
+pub const EM_S390: u16 = 22;
+pub const EM_ARM: u16 = 40;
+pub const EM_SPARCV9: u16 = 43;
+pub const EM_X86_64: u16 = 62;
+pub const EM_AVR: u16 = 83;
+pub const EM_ARC_COMPACT: u16 = 93;
+pub const EM_XTENSA: u16 = 94;
+pub const EM_MSP430: u16 = 105;
+pub const EM_QDSP6: u16 = 164;
+pub const EM_AARCH64: u16 = 183;
+pub const EM_XCORE: u16 = 203;
+pub const EM_RISCV: u16 = 243;
+pub const EM_LANAI: u16 = 244;
+pub const EM_BPF: u16 = 247;
+pub const EM_VE: u16 = 251;
+pub const EM_CSKY: u16 = 252;
+pub const EM_LOONGARCH: u16 = 258;
+
+// The kinds of object files.
+#[bare]
+#[derive(Copy, Equal)]
+pub enum Format {
+    Elf,
+    Coff,
+    Macho,
+    Wasm,
+    Xcoff,
+    Goff,
+}
+
+// What a processor has.
+const A_BIG: u32 = 1; // The first byte of a number is its largest.
+const A_ROOT: u32 = 2; // An instruction for square roots.
+const A_ARM: u32 = 4; // The ABI says where floats are.
+const A_APPLE: u32 = 8; // This line is for the systems of Apple.
+const A_COFF: u32 = 16; // And this one for those with the files of Windows.
+const A_SIMD: u32 = 32; // Registers of 16 bytes for several numbers.
+
+// What a system has.
+const S_LIBC: u32 = 1;
+const S_UNIX: u32 = 2;
+const S_WINDOWS: u32 = 4;
+const S_APPLE: u32 = 8;
+const S_LINUX: u32 = 16;
+const S_FREEBSD: u32 = 32;
+const S_WASI: u32 = 64;
+const S_BARE: u32 = 128;
+const S_THREADS: u32 = 256;
+
+// What an ABI has.
+const B_SOFT: u32 = 1; // No registers for floats.
+const B_SHORT: u32 = 2; // Addresses of 32 bits on a processor of 64.
+const B_ELF: u32 = 4; // Only where files are ELF.
+const B_MUSL: u32 = 8;
+const B_ANDROID: u32 = 16;
+
+// No list of words: all of them are meant, or it is as usual.
+const ANY: &str = "*";
+
+type Arch = (&str, &str, &str, &str, &str, &str, u16, u32, u32, u32);
+
+// The names of Melo and of LLVM, the part of LLVM that knows it, the usual processor with its
+// features, its ABI for LLVM, its number in ELF, the bytes of an address, those of an atomic, and
+// what else it has. The first line of a name that suits the system counts.
+const ARCHS: [Arch; 43] = [
+    ("x86_64", "x86_64", "X86", "x86-64", "", "", EM_X86_64, 8, 8, A_ROOT | A_SIMD),
+    ("x86", "i686", "X86", "i686", "+sse2", "", EM_386, 4, 8, A_ROOT | A_SIMD),
+    (
+        "aarch64", "arm64", "AArch64", "apple-a14", "+neon", "", EM_AARCH64, 8, 8,
+        A_ROOT | A_APPLE | A_SIMD,
+    ),
+    ("aarch64", "aarch64", "AArch64", "generic", "+neon", "", EM_AARCH64, 8, 8, A_ROOT | A_SIMD),
+    (
+        "aarch64_be", "aarch64_be", "AArch64", "generic", "+neon", "", EM_AARCH64, 8, 8,
+        A_BIG | A_ROOT | A_SIMD,
+    ),
+    (
+        "aarch64_32", "arm64_32", "AArch64", "generic", "+neon", "", EM_AARCH64, 4, 8,
+        A_ROOT | A_APPLE | A_SIMD,
+    ),
+    (
+        "arm", "armv7", "ARM", "generic", "+vfp3,+neon", "aapcs", EM_ARM, 4, 8,
+        A_ROOT | A_ARM | A_SIMD,
+    ),
+    (
+        "armeb", "armebv7", "ARM", "generic", "+vfp3,+neon", "aapcs", EM_ARM, 4, 8,
+        A_BIG | A_ROOT | A_ARM | A_SIMD,
+    ),
+    (
+        "thumb", "thumbv7", "ARM", "cortex-a9", "+vfp3,+neon", "aapcs", EM_ARM, 4, 8,
+        A_ROOT | A_ARM | A_COFF | A_SIMD,
+    ),
+    ("thumb", "thumb", "ARM", "cortex-m3", "", "aapcs", EM_ARM, 4, 4, A_ARM),
+    ("thumbeb", "thumbeb", "ARM", "cortex-m3", "", "aapcs", EM_ARM, 4, 4, A_BIG | A_ARM),
+    (
+        "riscv64", "riscv64", "RISCV", "generic-rv64", "+m,+a,+f,+d,+c", "lp64d", EM_RISCV, 8, 8,
+        A_ROOT,
+    ),
+    (
+        "riscv32", "riscv32", "RISCV", "generic-rv32", "+m,+a,+f,+d,+c", "ilp32d", EM_RISCV, 4, 4,
+        A_ROOT,
+    ),
+    (
+        "riscv64be", "riscv64be", "RISCV", "generic-rv64", "+m,+a,+f,+d,+c", "lp64d", EM_RISCV, 8,
+        8, A_BIG | A_ROOT,
+    ),
+    (
+        "riscv32be", "riscv32be", "RISCV", "generic-rv32", "+m,+a,+f,+d,+c", "ilp32d", EM_RISCV,
+        4, 4, A_BIG | A_ROOT,
+    ),
+    (
+        "loongarch64", "loongarch64", "LoongArch", "generic-la64", "+f,+d", "lp64d", EM_LOONGARCH,
+        8, 8, A_ROOT,
+    ),
+    (
+        "loongarch32", "loongarch32", "LoongArch", "generic-la32", "+f,+d", "ilp32d",
+        EM_LOONGARCH, 4, 4, A_ROOT,
+    ),
+    (
+        "powerpc64le", "powerpc64le", "PowerPC", "ppc64le", "", "elfv2", EM_PPC64, 8, 8,
+        A_ROOT | A_SIMD,
+    ),
+    ("powerpc64", "powerpc64", "PowerPC", "ppc64", "", "elfv2", EM_PPC64, 8, 8, A_BIG),
+    ("powerpcle", "powerpcle", "PowerPC", "ppc", "", "", EM_PPC, 4, 4, 0),
+    ("powerpc", "powerpc", "PowerPC", "ppc", "", "", EM_PPC, 4, 4, A_BIG),
+    ("mips64el", "mips64el", "Mips", "mips64r2", "", "n64", EM_MIPS, 8, 8, A_ROOT),
+    ("mips64", "mips64", "Mips", "mips64r2", "", "n64", EM_MIPS, 8, 8, A_BIG | A_ROOT),
+    ("mipsel", "mipsel", "Mips", "mips32r2", "+fpxx,+nooddspreg", "o32", EM_MIPS, 4, 4, A_ROOT),
+    ("mips", "mips", "Mips", "mips32r2", "+fpxx,+nooddspreg", "o32", EM_MIPS, 4, 4, A_BIG | A_ROOT),
+    ("s390x", "s390x", "SystemZ", "z10", "", "", EM_S390, 8, 8, A_BIG | A_ROOT),
+    ("sparc64", "sparc64", "Sparc", "v9", "", "", EM_SPARCV9, 8, 8, A_BIG | A_ROOT),
+    ("sparc", "sparc", "Sparc", "v8", "", "", EM_SPARC, 4, 4, A_BIG | A_ROOT),
+    ("sparcel", "sparcel", "Sparc", "v8", "", "", EM_SPARC, 4, 4, A_ROOT),
+    ("m68k", "m68k", "M68k", "M68020", "", "", EM_68K, 4, 4, A_BIG),
+    ("hexagon", "hexagon", "Hexagon", "hexagonv68", "", "", EM_QDSP6, 4, 8, 0),
+    ("csky", "csky", "CSKY", "ck860", "", "", EM_CSKY, 4, 4, 0),
+    ("arc", "arc", "ARC", "generic", "", "", EM_ARC_COMPACT, 4, 4, 0),
+    ("xtensa", "xtensa", "Xtensa", "generic", "", "", EM_XTENSA, 4, 4, 0),
+    ("ve", "ve", "VE", "generic", "", "", EM_VE, 8, 8, 0),
+    ("avr", "avr", "AVR", "atmega328p", "", "", EM_AVR, 2, 1, 0),
+    ("msp430", "msp430", "MSP430", "msp430x", "", "", EM_MSP430, 2, 2, 0),
+    ("bpf", "bpfel", "BPF", "v3", "", "", EM_BPF, 8, 8, 0),
+    ("bpfeb", "bpfeb", "BPF", "v3", "", "", EM_BPF, 8, 8, A_BIG),
+    ("lanai", "lanai", "Lanai", "generic", "", "", EM_LANAI, 4, 4, A_BIG),
+    ("xcore", "xcore", "XCore", "generic", "", "", EM_XCORE, 4, 4, 0),
+    ("wasm32", "wasm32", "WebAssembly", "generic", "", "", 0, 4, 8, A_ROOT),
+    ("wasm64", "wasm64", "WebAssembly", "generic", "", "", 0, 8, 8, A_ROOT),
+];
+
+type System = (&str, &str, &str, &str, u32, Format);
+
+// The systems: their names, the processors that they run on, and their ABIs, the usual one first.
+// UEFI has the files and calls of Windows, and LLVM only knows it by itself for one processor.
+const SYSTEMS: [System; 31] = [
+    (
+        "linux", "unknown-linux",
+        "x86_64 x86 aarch64 aarch64_be arm armeb thumb thumbeb riscv64 riscv32 riscv64be \
+        riscv32be loongarch64 loongarch32 powerpc64le powerpc64 powerpcle powerpc mips64el mips64 \
+        mipsel mips s390x sparc64 sparc m68k hexagon csky arc xtensa ve",
+        "gnu musl android ohos gnusf muslsf gnux32 muslx32 gnun32 musln32 gnuilp32",
+        S_LIBC | S_UNIX | S_LINUX, Format::Elf,
+    ),
+    (
+        "windows", "pc-windows", "x86_64 x86 aarch64 thumb", "gnu msvc cygwin",
+        S_LIBC | S_WINDOWS, Format::Coff,
+    ),
+    ("uefi", "unknown-windows", "x86_64 x86 aarch64 thumb", "", 0, Format::Coff),
+    ("macos", "apple-macosx", "x86_64 aarch64", "", S_LIBC | S_UNIX | S_APPLE, Format::Macho),
+    ("ios", "apple-ios", "aarch64 x86_64", " sim macabi", S_LIBC | S_UNIX | S_APPLE, Format::Macho),
+    ("tvos", "apple-tvos", "aarch64 x86_64", " sim", S_LIBC | S_UNIX | S_APPLE, Format::Macho),
+    (
+        "watchos", "apple-watchos", "aarch64 aarch64_32 x86_64", " sim",
+        S_LIBC | S_UNIX | S_APPLE, Format::Macho,
+    ),
+    ("visionos", "apple-xros", "aarch64", " sim", S_LIBC | S_UNIX | S_APPLE, Format::Macho),
+    (
+        "driverkit", "apple-driverkit", "aarch64 x86_64", "", S_LIBC | S_UNIX | S_APPLE,
+        Format::Macho,
+    ),
+    (
+        "freebsd", "unknown-freebsd",
+        "x86_64 x86 aarch64 arm riscv64 powerpc64le powerpc64 powerpc sparc64", "",
+        S_LIBC | S_UNIX | S_FREEBSD | S_THREADS, Format::Elf,
+    ),
+    (
+        "netbsd", "unknown-netbsd",
+        "x86_64 x86 aarch64 aarch64_be arm armeb riscv64 riscv32 powerpc mips64el mips64 mipsel \
+        mips sparc64 sparc m68k", "", S_LIBC | S_UNIX | S_THREADS, Format::Elf,
+    ),
+    (
+        "openbsd", "unknown-openbsd",
+        "x86_64 x86 aarch64 arm riscv64 powerpc64 powerpc mips64el mips64 sparc64", "",
+        S_LIBC | S_UNIX | S_THREADS, Format::Elf,
+    ),
+    ("dragonfly", "unknown-dragonfly", "x86_64", "", S_LIBC | S_UNIX | S_THREADS, Format::Elf),
+    ("solaris", "pc-solaris", "x86_64 x86 sparc64 sparc", "", S_LIBC | S_UNIX, Format::Elf),
+    ("aix", "ibm-aix", "powerpc64 powerpc", "", S_LIBC | S_UNIX, Format::Xcoff),
+    ("zos", "ibm-zos", "s390x", "", S_LIBC | S_UNIX, Format::Goff),
+    ("hurd", "unknown-hurd", "x86_64 x86 aarch64", "gnu", S_LIBC | S_UNIX, Format::Elf),
+    (
+        "haiku", "unknown-haiku", "x86_64 x86 aarch64 arm riscv64 powerpc sparc64 m68k", "",
+        S_LIBC | S_UNIX, Format::Elf,
+    ),
+    ("fuchsia", "unknown-fuchsia", "x86_64 aarch64 riscv64", "", S_LIBC | S_UNIX, Format::Elf),
+    ("serenity", "pc-serenity", "x86_64 aarch64 riscv64", "", S_LIBC | S_UNIX, Format::Elf),
+    ("managarm", "pc-managarm", "x86_64 aarch64 riscv64", "mlibc", S_LIBC | S_UNIX, Format::Elf),
+    ("hermit", "unknown-hermit", "x86_64 aarch64 riscv64", "", S_LIBC, Format::Elf),
+    (
+        "rtems", "unknown-rtems",
+        "x86 aarch64 arm thumb riscv64 riscv32 powerpc sparc64 sparc mips m68k", "",
+        S_LIBC | S_UNIX, Format::Elf,
+    ),
+    ("liteos", "unknown-liteos", "arm thumb aarch64", "ohos", S_LIBC, Format::Elf),
+    ("cheriot", "unknown-cheriotrtos", "riscv32", "", 0, Format::Elf),
+    ("qurt", "unknown-qurt", "hexagon", "", S_LIBC, Format::Elf),
+    ("ps4", "scei-ps4", "x86_64", "", S_LIBC | S_UNIX, Format::Elf),
+    ("ps5", "sie-ps5", "x86_64", "", S_LIBC | S_UNIX, Format::Elf),
+    ("wasi", "unknown-wasi", "wasm32 wasm64", "", S_LIBC | S_WASI, Format::Wasm),
+    ("emscripten", "unknown-emscripten", "wasm32 wasm64", "", S_LIBC | S_UNIX, Format::Wasm),
+    ("none", "unknown-none", ANY, " ilp32", S_BARE, Format::Elf),
+];
+
+type Abi = (&str, &str, &str, &str, u32);
+
+// The ABIs on some processors, or on all: what LLVM calls them, and how functions call one another
+// if this is not the usual way. The first line that fits counts.
+const ABIS: [Abi; 26] = [
+    ("gnu", "arm armeb thumb thumbeb", "gnueabihf", ANY, B_ELF),
+    ("gnu", "mips64 mips64el", "gnuabi64", ANY, 0),
+    ("gnu", "powerpc64", "gnu", "elfv1", 0),
+    ("gnu", ANY, "gnu", ANY, 0),
+    ("gnusf", "arm", "gnueabi", ANY, B_SOFT),
+    ("gnusf", "mips mipsel loongarch64", "gnusf", ANY, B_SOFT),
+    ("gnux32", "x86_64", "gnux32", "", B_SHORT),
+    ("gnun32", "mips64 mips64el", "gnuabin32", "n32", B_SHORT),
+    ("gnuilp32", "aarch64", "gnu_ilp32", "ilp32", B_SHORT),
+    ("musl", "arm armeb thumb thumbeb", "musleabihf", ANY, B_MUSL),
+    ("musl", "mips64 mips64el", "muslabi64", ANY, B_MUSL),
+    ("musl", ANY, "musl", ANY, B_MUSL),
+    ("muslsf", "arm", "musleabi", ANY, B_MUSL | B_SOFT),
+    ("muslsf", "mips mipsel loongarch64", "muslsf", ANY, B_MUSL | B_SOFT),
+    ("muslx32", "x86_64", "muslx32", "", B_MUSL | B_SHORT),
+    ("musln32", "mips64 mips64el", "muslabin32", "n32", B_MUSL | B_SHORT),
+    ("android", "arm", "androideabi", ANY, B_ANDROID),
+    ("android", "x86_64 x86 aarch64 riscv64", "android", ANY, B_ANDROID),
+    ("ohos", "x86_64 aarch64 arm riscv64 loongarch64", "ohos", ANY, 0),
+    ("mlibc", ANY, "mlibc", ANY, 0),
+    ("ilp32", "aarch64", "gnu_ilp32", "ilp32", B_SHORT),
+    ("msvc", ANY, "msvc", ANY, 0),
+    ("cygwin", "x86_64 x86", "cygnus", ANY, 0),
+    ("sim", ANY, "simulator", ANY, 0),
+    ("macabi", "x86_64 aarch64", "macabi", ANY, 0),
+    ("", ANY, "", ANY, 0),
+];
+
+// The oldest version of a system that programs run on.
+const OLDEST: [(&str, &str); 10] = [
+    ("macos", "11.0"),
+    ("ios", "14.0"),
+    ("tvos", "14.0"),
+    ("watchos", "7.0"),
+    ("visionos", "1.0"),
+    ("driverkit", "20.0"),
+    ("freebsd", "14"),
+    ("netbsd", "10"),
+    ("solaris", "2.11"),
+    ("aix", "7.2"),
+];
+
+// What else somebody can say of the machine and the program for it: a name, the values that it can
+// have, or "" for any, and what it is.
+pub const SETTINGS: [(&str, &str, &str); 31] = [
+    ("cpu", "", "the processor; `-a list` shows them"),
+    ("tune", "", "the one that the order of instructions is for"),
+    ("with", "", "features to use too, such as avx2,bmi2; `-i list` shows them"),
+    ("without", "", "features not to use"),
+    ("abi", "", "how functions call one another, such as lp64d"),
+    ("float", "hard soft", "whether floats are in registers of their own"),
+    ("code", "tiny small kernel medium large", "how far addresses can be"),
+    ("reloc", "static pic", "whether the program can lie anywhere"),
+    ("system", "", "the oldest version of the system, such as 14.0"),
+    ("guard", "none branch return full", "what the processor checks of jumps"),
+    ("canary", "none strong all", "which functions watch their stack"),
+    ("frame", "none calls all", "which functions keep a frame pointer"),
+    ("redzone", "yes no", "whether data can lie below the stack"),
+    ("unwind", "none sync async", "tables to walk up the stack"),
+    ("align", "1 2 4 8 16 32 64 128 256", "where functions start"),
+    ("vector", "none 128 256 512", "the bits of the vectors that LLVM makes"),
+    ("fuse", "yes no", "whether a * b + c of floats is rounded only once"),
+    ("llvm", "", "options for LLVM, such as -inline-threshold=500"),
+    ("triple", "", "what LLVM calls the target"),
+    ("stack", "", "the bytes of the stack"),
+    ("script", "", "a script for the linker"),
+    ("entry", "", "the function that the system starts"),
+    ("loader", "", "what loads the program and its libraries"),
+    ("icf", "none safe all", "which functions with the same code become one"),
+    ("gc", "yes no", "whether what nobody uses is left out"),
+    ("strip", "none debug all", "which names are left out"),
+    ("bind", "lazy now", "when functions of libraries are found"),
+    ("id", "none fast sha1 uuid", "a number that names the build"),
+    ("soname", "", "the name that a library has for programs"),
+    ("rpath", "", "where the program looks for its libraries"),
+    ("args", "", "arguments for the linker"),
+];
+
+// The values of the settings that somebody has given.
+#[derive(Default)]
+pub struct Machine {
+    all: Map<&str, Str>,
+}
+
+impl Machine {
+    // The value of the setting `key`, or "".
+    pub fn get(&self, key: &str) -> &str {
+        match self.all.get(&key) {
+            Some(x) => x,
+            None => "",
+        }
+    }
+
+    // Gives a setting its value. Returns what is wrong with that.
+    pub fn set(&mut self, key: &str, value: &str) -> Option<Str> {
+        let Some(i) = SETTINGS.pos(|x| x.0 == key) else {
+            return Some(fmt!("there is no setting `", key, "`"));
+        };
+        let choices = SETTINGS[i].1;
+
+        if value == "" || choices != "" && !word(choices, value) {
+            let all = if choices == "" { "any text" } else { choices };
+
+            return Some(fmt!("`", key, "` is one of: ", all));
+        }
+
+        self.all.put(SETTINGS[i].0, Str::from(value));
+        None
+    }
+}
+
+// One target, whose name is `os/arch` or `os/arch-abi`.
+pub struct Target {
+    // As Melo and as LLVM call it.
+    pub name: Str,
+    pub triple: Str,
+    pub os: &str,
+    pub arch: &str,
+    pub abi: &str,
+    // What of LLVM makes its code, and what it calls the ABI, or "".
+    pub part: &str,
+    pub env: &str,
+    // What each such processor has.
+    pub cpu: &str,
+    pub features: &str,
+    // The name of its ABI for LLVM, or "".
+    pub calls: Str,
+    // The oldest version of the system that programs run on.
+    pub system: Str,
+    pub format: Format,
+    // The bytes of an address and of a `usize`, and the most of an atomic.
+    pub word: u32,
+    pub atomic: u32,
+    // The registers for a result that is no float.
+    pub results: u32,
+    // The number of the processor in ELF.
+    pub object: u16,
+    pub isbig: bool,
+    pub isx86: bool,
+    pub ismacho: bool,
+    // An instruction for square roots of f32 and f64, and registers for several numbers.
+    pub hasroot: bool,
+    pub hassimd: bool,
+    pub haslibc: bool,
+    // Threads are in a library of their own.
+    pub hasthreads: bool,
+    pub ismusl: bool,
+    pub isandroid: bool,
+    pub isunix: bool,
+    pub iswindows: bool,
+    pub islinux: bool,
+    pub isfreebsd: bool,
+    pub iswasi: bool,
+    // There is no system.
+    pub isbare: bool,
+}
+
+// Whether a list, with one space between its words, has a word.
+fn word(list: &str, what: &str) -> bool {
+    list == ANY || list.split(" ").any(|x| x == what)
+}
+
+// The processor `name` for the system `x`.
+fn archof(x: &System, name: &str) -> Option<&Arch> {
+    for a in &ARCHS {
+        if a.0 == name && (a.9 & A_APPLE == 0 || x.4 & S_APPLE != 0)
+            && (a.9 & A_COFF == 0 || x.5 == Format::Coff)
+        {
+            return if word(x.2, name) { Some(a) } else { None };
+        }
+    }
+
+    None
+}
+
+// The ABI `name`, if the system `x` runs on `a` with it.
+fn abiof(x: &System, a: &Arch, name: &str) -> Option<&Abi> {
+    // Of the systems of Apple, only a simulator runs on other processors.
+    if !word(x.3, name)
+        || x.4 & S_APPLE != 0 && name == "" && a.6 == EM_X86_64 && x.3.starts(" ")
+    {
+        return None;
+    }
+
+    for y in &ABIS {
+        if y.0 == name && word(y.1, a.0) && (y.4 & B_ELF == 0 || x.5 == Format::Elf) {
+            return Some(y);
+        }
+    }
+
+    None
+}
+
+// What programs for `a` use without a word of anybody.
+fn featuresof(a: &Arch, issoft: bool, hascpu: bool) -> &str {
+    let (isrisc, isloong) = (a.6 == EM_RISCV, a.6 == EM_LOONGARCH);
+
+    // Here a processor has all by its name, and others have less.
+    if hascpu && (isrisc || isloong || a.6 == EM_ARM) {
+        ""
+    } else if !issoft {
+        a.4
+    } else if isrisc {
+        "+m,+a,+c"
+    } else if isloong {
+        "-lasx,-lsx,-d,-f"
+    } else {
+        ""
+    }
+}
+
+// How functions call one another on `a` with `y`.
+fn callsof(a: &Arch, y: &Abi, issoft: bool) -> &str {
+    if y.3 != ANY {
+        y.3
+    } else if issoft && a.6 == EM_RISCV {
+        if a.7 == 8 { "lp64" } else { "ilp32" }
+    } else if issoft && a.6 == EM_LOONGARCH {
+        if a.7 == 8 { "lp64s" } else { "ilp32s" }
+    } else {
+        a.5
+    }
+}
+
+// What LLVM calls `y` on `a` with `x`, where it may have no name.
+fn environment(a: &Arch, x: &System, y: &Abi) -> &str {
+    let hasall = x.2 != ANY;
+
+    if y.2 != "" || x.5 != Format::Elf || a.6 == 0 {
+        y.2
+    } else if a.9 & A_ARM != 0 {
+        if hasall || a.9 & A_ROOT != 0 { "eabihf" } else { "eabi" }
+    } else if hasall {
+        ""
+    } else {
+        "elf"
+    }
+}
+
+// The target with this name, or what is wrong with it.
+pub fn find(name: &str, machine: &Machine) -> Result<Target, Str> {
+    match known(name, machine) {
+        Some(x) => Ok(x),
+        None => Err(fmt!("there is no target `", name, "`; its name is os/arch or os/arch-abi, ",
+            "such as linux/aarch64-musl, and `-x list` shows them")),
+    }
+}
+
+fn known(name: &str, machine: &Machine) -> Option<Target> {
+    let (os, rest) = name.cut("/")?;
+    let (arch, abi) = rest.cut("-").or((rest, ""));
+    let x = SYSTEMS.iter().find(|x| x.0 == os)?;
+    let a = archof(x, arch)?;
+    let abi = if abi != "" { abi } else { x.3.split(" ").next().or("") };
+    let y = abiof(x, a, abi)?;
+
+    let hascpu = machine.get("cpu") != "";
+    let floats = machine.get("float");
+    let issoft = if floats != "" { floats == "soft" } else { y.4 & B_SOFT != 0 };
+    let isandroid = y.4 & B_ANDROID != 0;
+    let oldest = if isandroid {
+        "24"
+    } else {
+        OLDEST.iter().find(|v| v.0 == os).map(|v| v.1).or("")
+    };
+    let system = machine.get("system");
+    let version = if system != "" { system } else { oldest };
+    let env = environment(a, x, y);
+
+    // A processor that somebody names has its own version of ARM.
+    let llvm = if a.1 == "armv7" && hascpu { "arm" } else { a.1 };
+    let sys = if a.6 != 0 || x.2 != ANY { x.1 } else { "unknown-unknown" };
+    let own = machine.get("abi");
+    let calls = if own != "" {
+        own
+    } else if x.5 != Format::Elf {
+        ""
+    } else {
+        callsof(a, y, issoft)
+    };
+    let format = if a.6 != 0 { x.5 } else { Format::Wasm };
+
+    Some(Target {
+        name: fmt!(x.0, "/", a.0, if abi != "" { "-" } else { "" }, abi),
+        triple: fmt!(llvm, "-", sys, if isandroid { "" } else { version },
+            if env != "" { "-" } else { "" }, env, if isandroid { version } else { "" }),
+        os: x.0,
+        arch: a.0,
+        abi: y.0,
+        part: a.2,
+        env,
+        cpu: a.3,
+        features: featuresof(a, issoft, hascpu),
+        calls: Str::from(calls),
+        system: Str::from(version),
+        format,
+        word: if y.4 & B_SHORT != 0 { 4 } else { a.7 },
+        atomic: a.8,
+        results: if a.6 == EM_X86_64 || a.6 == EM_AARCH64 { 3 } else { 2 },
+        object: a.6,
+        isbig: a.9 & A_BIG != 0,
+        isx86: a.6 == EM_X86_64 || a.6 == EM_386,
+        ismacho: format == Format::Macho,
+        hasroot: a.9 & A_ROOT != 0 && !issoft,
+        hassimd: a.9 & A_SIMD != 0 && !issoft,
+        haslibc: x.4 & S_LIBC != 0,
+        hasthreads: x.4 & S_THREADS != 0,
+        ismusl: y.4 & B_MUSL != 0,
+        isandroid,
+        isunix: x.4 & S_UNIX != 0,
+        iswindows: x.4 & S_WINDOWS != 0,
+        islinux: x.4 & S_LINUX != 0,
+        isfreebsd: x.4 & S_FREEBSD != 0,
+        iswasi: x.4 & S_WASI != 0,
+        isbare: x.4 & S_BARE != 0,
+    })
+}
+
+// The names of all targets.
+pub fn all() -> impl Iter<Str> {
+    for x in &SYSTEMS {
+        for a in &ARCHS {
+            if archof(x, a.0).none() {
+                continue;
+            }
+
+            for abi in x.3.split(" ") {
+                if abiof(x, a, abi).some() {
+                    yield fmt!(x.0, "/", a.0, if abi != "" { "-" } else { "" }, abi);
+                }
+            }
+        }
+    }
+}
