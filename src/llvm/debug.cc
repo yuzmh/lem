@@ -480,7 +480,8 @@ debugvalue (emitter_t &e, uint32_t l, Value *v)
 
     if (isstored)
         storeto (e, e.mir->locals.at[l].type, v, x->second);
-    else if (!x->second)
+    /* What a call gives that never returns is behind the end of its block.  */
+    else if (!x->second && !e.b.GetInsertBlock ()->getTerminatorOrNull ())
         e.d->b.insertDbgValueIntrinsic (
             isdouble ? half (e, v, 0) : v, x->first,
             isdouble ? e.d->b.createExpression (

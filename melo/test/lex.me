@@ -14,19 +14,19 @@ fn shown(text: &str) -> Str {
     for i in 0..all.kinds.len() {
         let value = all.rest[i].1;
         let more = match all.kinds[i] {
-            Token::Name | Token::Text | Token::Label => {
-                fmt!("(", names.text(alloc::Name::of(value)), ")")
+            Token::Name | Token::Text | Token::Bytes | Token::Label => {
+                fmt!("(", names.text(value), ")")
             },
             Token::Int if value < lex::LARGE => fmt!("(", value, ")"),
             Token::Int => {
                 let n = &all.numbers[(value ^ lex::LARGE) as usize];
 
-                fmt!("(", n.value, " ", n.kind.map(|x| names.text(x)).or(""), ")")
+                fmt!("(", n.value, " ", names.text(n.kind), ")")
             },
             Token::Float => {
                 let n = &all.floats[value as usize];
 
-                fmt!("(", names.text(n.digits), " ", n.kind.map(|x| names.text(x)).or(""), ")")
+                fmt!("(", names.text(n.digits), " ", names.text(n.kind), ")")
             },
             _ => Str::new(),
         };
@@ -89,4 +89,25 @@ fn signs() {
 fn comments() {
     same!(shown("a // b\nc /* d /* e */ f */ g // h"), "Name(a) Name(c) Name(g) End");
     same!(shown("/* a /* b */").sub(0, 3), "Bad");
+}
+
+#[test]
+fn braces_know_their_ends() {
+    let mut names = Names::new();
+    let mut all = Tokens::default();
+    let mut source = Vec::from("{ a { } } {".bytes().iter().map(|c| *c));
+
+    source.extend(&[0; lex::PAD]);
+    lex::read(&source, &mut names, &mut all);
+    same!((all.rest[0].1, all.rest[2].1, all.rest[5].1), (4, 3, 0));
+}
+
+#[test]
+fn bytes() {
+    same!(shown(r#"b"a\n" b b"" "#), "Bytes(a\n) Name(b) Bytes() End");
+    same!(shown(r#"b"\xff\x41""#), "Bytes(\u{ff}A) End");
+    // A text is made of characters, and bytes have none.
+    same!(shown(r#""\xff""#), "Bad End");
+    same!(shown(r#"b"\u{ff}""#), "Bad End");
+    same!(shown("b\"\u{e9}\""), "Bad End");
 }

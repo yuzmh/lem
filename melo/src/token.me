@@ -8,6 +8,7 @@ pub enum Token {
     Int,
     Float,
     Text,
+    Bytes, // b"...", whose text has a character below 256 for each byte.
     Bad,
 
     // Words, in the order of `WORDS`.

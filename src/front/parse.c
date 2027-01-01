@@ -946,6 +946,7 @@ start (const file_t *f, uint32_t pos)
     p.stack.n = 0;
     p.depth = 0;
     p.nonew = p.isquote = p.isasm = false;
+    p.some = NULL;
     nexttoken ();
     nexttoken ();
 }

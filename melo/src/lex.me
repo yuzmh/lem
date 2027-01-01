@@ -1,21 +1,21 @@
 // Texts to tokens. A file is read in one go into two lists side by side, as the parser mostly
 // asks for kinds: one byte for each token, and the rest is only read where it is needed.
 
-use alloc::{Name, Str, Vec};
-use core::utf8;
+use alloc::{Str, Vec};
+use core::{seek, utf8};
 use names::Names;
 use token::{Token, WORDS};
 
-// A number that `Tokens::value` has no room for, or one with a type behind it.
+// A number that the value of a token has no room for, or one with a type behind it.
 pub struct Number {
     pub value: u128,
-    pub kind: Option<Name>,
+    pub kind: u32,
 }
 
-// A float: its digits, and the type behind it.
+// A float: its digits, and the type behind it, or 0.
 pub struct Decimal {
-    pub digits: Name,
-    pub kind: Option<Name>,
+    pub digits: u32,
+    pub kind: u32,
 }
 
 // Set in the value of an integer that is a place in `numbers`, and not the number itself.
@@ -28,6 +28,8 @@ pub struct Tokens {
     pub rest: Vec<(u32, u32)>,
     pub numbers: Vec<Number>,
     pub floats: Vec<Decimal>,
+    // The `{` that have no `}` yet. The value of each is the number of the token that closes it.
+    open: Vec<u32>,
 }
 
 impl Tokens {
@@ -42,6 +44,7 @@ impl Tokens {
         self.rest.clear();
         self.numbers.clear();
         self.floats.clear();
+        self.open.clear();
     }
 }
 
@@ -180,13 +183,18 @@ impl Lexer {
                     return true;
                 }
 
+                if c == 'b' && self.eat('"') {
+                    self.text(start, true);
+                    return true;
+                }
+
                 let name = self.name(start);
-                let n = name.id();
+                let n = (name -% 1) as usize;
 
                 if n < WORDS.len() {
                     WORDS[n].1
                 } else {
-                    self.to.add(Token::Name, start, n as u32);
+                    self.to.add(Token::Name, start, name);
                     return true;
                 }
             },
@@ -195,7 +203,7 @@ impl Lexer {
                 return true;
             },
             '"' => {
-                self.text(start);
+                self.text(start, false);
                 return true;
             },
             '\'' => {
@@ -214,8 +222,17 @@ impl Lexer {
             ')' => Token::Close,
             '[' => Token::Left,
             ']' => Token::Right,
-            '{' => Token::Begin,
-            '}' => Token::Finish,
+            '{' => {
+                self.to.open.push(self.to.kinds.len() as u32);
+                Token::Begin
+            },
+            '}' => {
+                if let Some(i) = self.to.open.pop() {
+                    self.to.rest[i as usize].1 = self.to.kinds.len() as u32;
+                }
+
+                Token::Finish
+            },
             ',' => Token::Comma,
             ';' => Token::Semi,
             '#' => Token::Hash,
@@ -252,7 +269,7 @@ impl Lexer {
             },
             '/' => {
                 if self.peek(0) == '/' {
-                    self.at = core::seek::byte(self.all, '\n', self.at).or(self.all.len() - PAD);
+                    self.at = seek::byte(self.all, '\n', self.at).or(self.all.len() - PAD);
                     return true;
                 }
 
@@ -296,7 +313,7 @@ impl Lexer {
 
     // The name that began at `start`.
     #[inline]
-    fn name(&mut self, start: usize) -> Name {
+    fn name(&mut self, start: usize) -> u32 {
         self.inner();
         self.names.take(&self.all[start..], self.at - start)
     }
@@ -369,7 +386,7 @@ impl Lexer {
             Some(text) => {
                 let name = self.names.put(text);
 
-                self.to.add(Token::Text, start, name.id() as u32);
+                self.to.add(Token::Text, start, name);
             },
             None => self.to.add(Token::Bad, start, 0),
         }
@@ -377,8 +394,19 @@ impl Lexer {
         true
     }
 
-    // Reads a text behind its `"`.
-    fn text(&mut self, start: usize) {
+    // The text from `from` up to the byte before this one, if it is right.
+    fn part(&self, from: usize, isbytes: bool) -> Option<&str> {
+        let all = &self.all[from..self.at - 1];
+
+        if isbytes && seek::ascii(all, 0) < all.len() {
+            return None;
+        }
+
+        utf8::check(all)
+    }
+
+    // Reads a text behind its `"`, or bytes. Only these can have a byte that is no character.
+    fn text(&mut self, start: usize, isbytes: bool) {
         let mut from = self.at;
         let mut good = true;
         let mut plain = true;
@@ -404,7 +432,7 @@ impl Lexer {
             }
 
             // What stands before the escape is as it is.
-            match utf8::check(&self.all[from..self.at - 1]) {
+            match self.part(from, isbytes) {
                 Some(part) => self.buf += part,
                 None => good = false,
             }
@@ -417,16 +445,18 @@ impl Lexer {
                     self.at += 1;
                 }
             } else {
+                let isbyte = self.peek(0) == 'x';
+
                 match self.escape() {
-                    Some(c) => self.buf.push(c),
-                    None => good = false,
+                    Some(c) if c < 128 || isbyte == isbytes => self.buf.push(c),
+                    _ => good = false,
                 }
             }
 
             from = self.at;
         }
 
-        match utf8::check(&self.all[from..self.at - 1]) {
+        match self.part(from, isbytes) {
             Some(part) if good => {
                 let name = if plain {
                     self.names.put(part)
@@ -435,7 +465,7 @@ impl Lexer {
                     self.names.put(&self.buf)
                 };
 
-                self.to.add(Token::Text, start, name.id() as u32);
+                self.to.add(if isbytes { Token::Bytes } else { Token::Text }, start, name);
             },
             _ => self.to.add(Token::Bad, start, 0),
         }
@@ -512,7 +542,7 @@ impl Lexer {
         if c.alpha() || c == '_' {
             let name = self.name(start + 1);
 
-            self.to.add(Token::Label, start, name.id() as u32);
+            self.to.add(Token::Label, start, name);
         } else {
             self.to.add(Token::Bad, start, 0);
         }
@@ -571,10 +601,10 @@ impl Lexer {
         }
 
         let end = self.at;
-        let mut kind = None;
+        let mut kind = 0u32;
 
         if self.peek(0) == 'f' && self.peek(1).digit() {
-            kind = Some(self.name(end));
+            kind = self.name(end);
         } else if end == before {
             return false;
         }
@@ -602,7 +632,7 @@ impl Lexer {
     fn integer(&mut self, from: usize, start: usize, base: u32) {
         let mut value = 0u128;
         let mut good = false;
-        let mut kind = None;
+        let mut kind = 0u32;
 
         self.at = from;
 
@@ -633,7 +663,7 @@ impl Lexer {
         if good && (self.peek(0) == 'i' || self.peek(0) == 'u') {
             let at = self.at;
 
-            kind = Some(self.name(at));
+            kind = self.name(at);
         }
 
         if !good || self.isinner() {
@@ -642,7 +672,7 @@ impl Lexer {
             return;
         }
 
-        if kind.none() && value < LARGE as u128 {
+        if kind == 0 && value < LARGE as u128 {
             self.to.add(Token::Int, start, value as u32);
             return;
         }
@@ -652,4 +682,30 @@ impl Lexer {
         self.to.numbers.push(Number { value, kind });
         self.to.add(Token::Int, start, place);
     }
+}
+
+// Where each token of `text` ends.
+pub fn ends(text: &[u8], tokens: &Tokens, names: &mut Names) -> Vec<u32> {
+    let mut all = Vec::with(tokens.kinds.len());
+    let mut to = Tokens::default();
+    let mut l = Lexer { all: text, at: 0, names, to: &mut to, buf: Str::new() };
+
+    for x in &tokens.rest {
+        l.at = x.0 as usize;
+        l.token();
+        l.to.clear();
+        all.push(l.at as u32);
+    }
+
+    all
+}
+
+// Where the token that begins at `start` ends, for what an error shows of it.
+#[cold]
+pub fn end(text: &[u8], start: usize, names: &mut Names) -> usize {
+    let mut to = Tokens::default();
+    let mut l = Lexer { all: text, at: start, names, to: &mut to, buf: Str::new() };
+
+    l.token();
+    l.at
 }

@@ -4,8 +4,9 @@
 // last one, so a search compares one vector and never looks at the text. The key of a longer text
 // is made of its hash, and the text decides.
 
-use alloc::{Name, Str, Table, Vec};
+use alloc::{Str, Table, Vec};
 use token::WORDS;
+use word::KNOWN;
 
 pub type Key = Simd<u8, 16>;
 
@@ -54,7 +55,8 @@ fn hashof(key: Key) -> u64 {
 }
 
 impl Names {
-    // All `WORDS` are in it, as the first ones.
+    // The empty text is the number 0, which stands for no name in trees. Then come `WORDS`, and
+    // those of `word`.
     pub fn new() -> Self {
         let mut to = Self {
             all: Str::with(1 << 14),
@@ -65,14 +67,20 @@ impl Names {
 
         to.places.reserve(1 << 10, |_| 0);
 
+        to.put("");
+
         for i in 0..WORDS.len() {
             to.put(WORDS[i].0);
+        }
+
+        for i in 0..KNOWN.len() {
+            to.put(KNOWN[i]);
         }
 
         to
     }
 
-    pub fn put(&mut self, text: &str) -> Name {
+    pub fn put(&mut self, text: &str) -> u32 {
         let n = text.len();
 
         if n > SHORT {
@@ -91,7 +99,7 @@ impl Names {
     // The name of the first `n` bytes of `from`, which are a text. At least 16 bytes are there.
     #[inline(always)]
     #[pre(n <= from.len() && from.len() >= 16)]
-    pub fn take(&mut self, from: &[u8], n: usize) -> Name {
+    pub fn take(&mut self, from: &[u8], n: usize) -> u32 {
         #[unsafe(mem)]
         let text = __text(&from[..n]);
 
@@ -104,18 +112,18 @@ impl Names {
 
     // The name of a short text with this key.
     #[inline(always)]
-    fn find(&mut self, key: Key, text: &str) -> Name {
+    fn find(&mut self, key: Key, text: &str) -> u32 {
         let hash = hashof(key);
         let keys = &self.keys;
 
         match self.places.find(hash, |i| keys[*i as usize].same(key).all()) {
-            Some(i) => Name::of(#[unsafe(mem)] *self.places.at(i)),
+            Some(i) => #[unsafe(mem)] *self.places.at(i),
             None => self.add(key, hash, text),
         }
     }
 
     #[inline(never)]
-    fn long(&mut self, text: &str) -> Name {
+    fn long(&mut self, text: &str) -> u32 {
         let hash = text.hash(0);
         // No short text has this length.
         let key = Simd::of([hash, !0u64]).view::<u8, 16>();
@@ -126,14 +134,14 @@ impl Names {
         });
 
         match found {
-            Some(i) => Name::of(#[unsafe(mem)] *self.places.at(i)),
+            Some(i) => #[unsafe(mem)] *self.places.at(i),
             None => self.add(key, hash, text),
         }
     }
 
     #[cold]
     #[inline(never)]
-    fn add(&mut self, key: Key, hash: u64, text: &str) -> Name {
+    fn add(&mut self, key: Key, hash: u64, text: &str) -> u32 {
         let n = self.ends.len();
 
         // The numbers of names and of bytes have 32 bits.
@@ -145,11 +153,11 @@ impl Names {
         let keys = &self.keys;
 
         self.places.add(hash, n as u32, |i| hashof(keys[*i as usize]));
-        Name::of(n as u32)
+        n as u32
     }
 
-    pub fn text(&self, name: Name) -> &str {
-        self.at(name.id())
+    pub fn text(&self, name: u32) -> &str {
+        self.at(name as usize)
     }
 
     fn at(&self, i: usize) -> &str {

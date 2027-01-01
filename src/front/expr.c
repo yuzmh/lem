@@ -78,6 +78,7 @@ static node_t
 readcond (bool nonew)
 {
     bool old = p.nonew, haslet = false;
+    uint32_t at = 0;
     node_t n = 0;
 
     p.nonew = nonew;
@@ -97,7 +98,8 @@ readcond (bool nonew)
         else
             x = readbinary (4);
 
-        n = n ? addnode (n_bin, o_both, pos, n, x, 0, 0) : x;
+        n = n ? addnode (n_bin, o_both, at, n, x, 0, 0) : x;
+        at = p.now.pos;
     } while (accept (k_both));
 
     if (haslet && p.now.kind == k_either)
