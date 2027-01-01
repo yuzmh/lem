@@ -1,0 +1,7 @@
+# What a program means: names, types, MIR, its checks and passes.
+name = sem
+version = work
+
+[dep]
+base = work
+syntax = work

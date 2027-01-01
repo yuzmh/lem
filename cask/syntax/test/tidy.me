@@ -1,0 +1,44 @@
+use alloc::{Str, Vec};
+use syntax::{
+    err::Errors, lex::{self, names::Names}, tree::{given::Given, parse::Parser, tidy, Trees},
+};
+
+fn tidied(text: &str) -> Str {
+    let mut names = Names::new();
+    let mut trees = Trees::new();
+    let mut errors = Errors::default();
+    let mut tokens = lex::Tokens::default();
+    let given = Given::new();
+    let mut source = Vec::from(text.bytes().iter().map(|c| *c));
+
+    source.extend(&[0; lex::PAD]);
+    lex::read(&source, &mut names, &mut tokens);
+
+    let file = Parser::new(&source, &tokens, 0, &mut trees, &mut names, &mut errors, &given)
+        .file(false);
+
+    assert!(file.ok());
+
+    let ends = lex::ends(&source, &tokens, &mut names);
+
+    tidy::tidy(&source, &tokens, &ends, &trees)
+}
+
+#[test]
+fn spaces() {
+    same!(tidied("fn f ( a:&mut[u8;3],b : Vec < Vec<u8> > )->u8{a*-b}"),
+        "fn f(a: &mut [u8; 3], b: Vec<Vec<u8>>) -> u8 { a * -b }\n");
+    same!(tidied("use a::{ b,c };fn f(){x . y+=*p&&!q;m!( a );|a,b|a|b;}"),
+        "use a::{b, c}; fn f() { x.y += *p && !q; m!(a); |a, b| a | b; }\n");
+    same!(tidied("fn f(){for i in 0 .. n{g::<u8>(a[1 ..],x as u8)}}"),
+        "fn f() { for i in 0..n { g::<u8>(a[1..], x as u8) } }\n");
+}
+
+#[test]
+fn lines() {
+    same!(tidied("// a\n\n\n\nfn f() {\n\n  // b\n  a; // c\n\n b\n .c()\n\n}\n\n"),
+        "// a\n\nfn f() {\n    // b\n    a; // c\n\n    b\n        .c()\n}\n");
+    same!(tidied("fn f() {\nif a\n|| b {\nc(\nd,\ne)\n}\n}"),
+        "fn f() {\n    if a\n        || b\n    {\n        c(\n            d,\n            \
+        e)\n    }\n}\n");
+}

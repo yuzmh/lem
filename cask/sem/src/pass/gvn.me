@@ -1,0 +1,959 @@
+// Finds values that are known, or were computed before.
+//
+// This is a value numbering over the tree of dominators: each computation is looked up among those
+// that always ran before it. It runs before the proofs, which then have fewer checks to look at and
+// know equal values as one.
+//
+// What memory holds is a value as well. Each number that is read from there gets a statement of its
+// own, and nothing else reads memory after this. So two reads of `self.len` are one if nothing
+// between them can write to it. A short list of places and of what is in them tells that. A write
+// takes those out that it could change, and a call nearly all. Nobody changes what is behind a
+// shared reference, so what was read there stays known.
+//
+// Which places can be the same follows from the rules of references: what a parameter with `&mut`
+// points to is reached by nothing else, but by what was made of that parameter.
+
+use alloc::{Map, Vec};
+use ids::{Kind, Op};
+use item::native::Native;
+use mir::{
+    calc, flow, has_place, index_of, kind_of, opnd, Constant, Do, End, Go, Is, Mir, Opnd, Place,
+    Stmt, CONST, COPY, NEVER,
+};
+use key::mix;
+use pass::cfg;
+use types::{lay, wrap};
+use world::{got, World, USIZE};
+
+// The most places whose value is known at the same time, and the most parts of a new struct that
+// are.
+const HELD: usize = 16;
+const MADE: usize = 8;
+
+// What the way to a place begins with.
+#[bare]
+#[derive(Copy, Equal, Default)]
+enum Root {
+    #[default]
+    Unknown,
+    // The memory of a local.
+    Own,
+    // What a parameter refers to.
+    Param,
+    // A pointer that came from memory.
+    Raw,
+}
+
+// What is known of a local that is a value.
+#[derive(Copy, Default)]
+struct About {
+    // What it is as well, or 0.
+    same: Opnd,
+    // Where it leads, if it is a new reference, or 0.
+    place: u32,
+    // What is behind its address, or 0, and another reference with the same one, or 0.
+    length: Opnd,
+    like: u32,
+    root: Root,
+}
+
+// A computation that ran in `block`, and what it gave.
+#[derive(Copy)]
+struct Made {
+    block: u32,
+    is: Opnd,
+    // Another one with the same hash, plus 1.
+    next: u32,
+    s: Stmt,
+}
+
+// What is in `place`, or if `is_tag`, the number of the variant there.
+#[derive(Copy)]
+struct Held {
+    place: u32,
+    is: Opnd,
+    is_tag: bool,
+}
+
+struct Finder {
+    values: Vec<About>,
+    // The last computation with a hash, plus 1.
+    first: Map<u64, u32>,
+    all: Vec<Made>,
+    // What each block knew at its end, where that is in `memory`, and the same for this block.
+    memory: Vec<Held>,
+    ends: Vec<(u32, u32)>,
+    at: usize,
+    // A reference became a pointer.
+    has_raw: bool,
+    // The block in work, its new statements, and where the old one is.
+    b: u32,
+    list: Vec<Stmt>,
+    pos: u32,
+    // A branch is gone.
+    is_new: bool,
+}
+
+// The number that `o` is.
+fn number(m: &Mir, o: Opnd) -> Option<&Constant> {
+    let c = &m.constants[if kind_of(o) == CONST { index_of(o) as usize } else { 0 }];
+
+    if kind_of(o) == CONST && c.is == Is::Bits { Some(c) } else { None }
+}
+
+// A hash of `o` that is the same for the same value, or 0 if its value can change.
+fn hash_of(m: &Mir, o: Opnd, w: &World) -> u64 {
+    let l = m.value_in(o);
+
+    if l != 0 {
+        return l as u64;
+    }
+
+    match number(m, o) {
+        Some(c) => {
+            let h = mix(c.bits as u64, (c.bits >> 64) as u64);
+
+            mix(h, lay::below(c.t, w) as u64) | 1u64 << 63
+        },
+        None => 0,
+    }
+}
+
+// Whether `a` and `b` are the same value.
+fn is_equal(m: &Mir, a: Opnd, b: Opnd, w: &World) -> bool {
+    if a == b {
+        return true;
+    }
+
+    let (x, y) = (m.value_in(a), m.value_in(b));
+
+    if x != 0 || y != 0 {
+        return x == y;
+    }
+
+    match (number(m, a), number(m, b)) {
+        (Some(x), Some(y)) => x.bits == y.bits && lay::below(x.t, w) == lay::below(y.t, w),
+        _ => false,
+    }
+}
+
+// What `s`, a computation with integers, always gives, or 0.
+fn folded(m: &mut Mir, s: &Stmt, w: &World) -> Opnd {
+    let of = lay::below(m.type_of(s.a), w);
+    let t = m.at(s.dst).t;
+    let to = lay::below(t, w);
+    let is_int = w.kind(of) == Kind::Int;
+    let Some(b) = (match number(m, s.b) {
+        Some(b) => Some((b.bits, b.is_far)),
+        None if s.b == 0 => Some((0u128, false)),
+        None => None,
+    }) else {
+        return 0;
+    };
+
+    if let Some(a) = number(m, s.a) && (is_int || w.kind(of) == Kind::Bool) {
+        let (x, is_far) = (a.bits, a.is_far || b.1);
+        let is = match s.kind {
+            Math => Some(calc::math(Native::ALL[s.op as usize], of, x, b.0, w)),
+            Cast if s.op == 0 && w.kind(to) == Kind::Int => Some(wrap(to, wrap(of, x, w), w)),
+            Bin => calc::binary(Op::ALL[s.op as usize], of, x, b.0, s.check() != NEVER, w),
+            _ => None,
+        };
+
+        if let Some(v) = is {
+            let o = m.bits(t, v);
+
+            m.constants[index_of(o) as usize].is_far = is_far;
+            return o;
+        }
+    }
+
+    if s.kind != Do::Bin || s.b == 0 || !is_int || m.value_in(s.a) == 0 {
+        return 0;
+    }
+
+    // X and a number that changes nothing.
+    let is_same = match Op::ALL[s.op as usize] {
+        Add | Addw | Sub | Subw | Shl | Shr | Or | Xor => b.0 == 0,
+        Mul | Mulw | Div => b.0 == 1,
+        _ => false,
+    };
+
+    if is_same { s.a } else { 0 }
+}
+
+impl Finder {
+    // What `o` is in the end.
+    fn resolved(&self, m: &Mir, o: Opnd) -> Opnd {
+        let mut o = o;
+        let mut l = m.value_in(o);
+
+        while l != 0 && self.values[l as usize].same != 0 {
+            o = self.values[l as usize].same;
+            l = m.value_in(o);
+        }
+
+        o
+    }
+
+    // Where the result of `s` belongs, which is 0 if nothing before it in this block computes or
+    // checks the same, or nothing if it can change. What `s` reads from memory stays the same.
+    fn before(&mut self, m: &Mir, s: &Stmt, w: &World) -> Option<usize> {
+        let mut u = 0u64;
+        let v = if s.b != 0 { hash_of(m, s.b, w) } else { 1 };
+
+        if s.place != 0 {
+            u = m.at(s.place).local as u64;
+
+            for x in m.path(s.place) {
+                u = mix(u, (x.a as u64) << 8 | x.go as u64);
+            }
+        } else {
+            u = hash_of(m, s.a, w);
+        }
+
+        if u == 0 && s.place == 0 || v == 0 {
+            return None;
+        }
+
+        let t = if s.dst != 0 { lay::below(m.at(s.dst).t, w) } else { 0 };
+        let what = (t as u64) << 32 | (s.kind as u64) << 8 | s.op as u64;
+        let key = mix(mix(u, v), what);
+        let first = got(&self.first, key);
+        let mut i = first as usize;
+
+        while i != 0 {
+            let y = &self.all[i - 1];
+            let is_same = y.s.kind == s.kind && y.s.op == s.op && if s.place != 0 {
+                m.is_same(y.s.place, s.place)
+            } else {
+                is_equal(m, y.s.a, s.a, w) && is_equal(m, y.s.b, s.b, w)
+            };
+
+            if is_same && (s.dst == 0 || lay::below(m.at(y.s.dst).t, w) == t)
+                && m.dominates(y.block, self.b)
+            {
+                return Some(i - 1);
+            }
+
+            i = y.next as usize;
+        }
+
+        self.all.push(Made { block: self.b, is: 0, next: first, s: *s });
+        self.first.put(key, self.all.len() as u32);
+        Some(self.all.len() - 1)
+    }
+
+    // What the way to `p` begins with.
+    fn origin(&self, m: &Mir, p: &Place) -> Root {
+        if p.n == 0 || m.steps[p.first as usize].go != Go::Deref {
+            return Root::Own;
+        }
+
+        self.values[p.local as usize].root
+    }
+
+    // Whether a write to `a` can change what is in `b`.
+    fn changes(&self, m: &Mir, a: u32, b: u32) -> bool {
+        let (x, y) = (m.at(a), m.at(b));
+
+        if x.local == y.local {
+            return m.overlap(a, b);
+        }
+
+        let from = self.origin(m, x);
+        let is_far = from != Root::Own && from != Root::Param;
+
+        match self.origin(m, y) {
+            Own => is_far && m.locals[y.local as usize].is_borrowed,
+            Param => is_far && (from != Root::Raw || self.has_raw),
+            _ => true,
+        }
+    }
+
+    // Takes those out that a write to `place` can change, or if it is 0, a call.
+    fn forget(&mut self, m: &Mir, place: u32) {
+        let mut n = self.at;
+
+        for i in self.at..self.memory.len() {
+            let y = self.memory[i];
+            let is_gone = if place != 0 {
+                self.changes(m, place, y.place)
+            } else {
+                m.is_outside(y.place, 0) || m.in_(y.place).is_borrowed
+            };
+
+            if !is_gone {
+                self.memory[n] = y;
+                n += 1;
+            }
+        }
+
+        self.memory.trunc(n);
+    }
+
+    // What is known to be in `place`, or 0.
+    fn held(&self, m: &Mir, place: u32, is_tag: bool) -> Opnd {
+        let mut i = self.memory.len();
+
+        while i > self.at {
+            i -= 1;
+
+            let y = &self.memory[i];
+
+            if y.is_tag == is_tag && m.is_same(y.place, place) {
+                return y.is;
+            }
+        }
+
+        0
+    }
+
+    // Notes that `is` is in `place` from here on.
+    fn hold(&mut self, place: u32, is_tag: bool, is: Opnd) {
+        if self.memory.len() - self.at == HELD {
+            self.memory.remove(self.at);
+        }
+
+        self.memory.push(Held { place, is, is_tag });
+    }
+
+    // Begins with what all blocks that lead to the one in work knew. If one of them comes later,
+    // this is a loop, which may write to anything.
+    fn begin(&mut self, m: &Mir, w: &World) {
+        let b = &m.blocks[self.b as usize];
+
+        self.at = self.memory.len();
+
+        if b.from.empty()
+            || b.from.iter().any(|from| m.blocks[*from as usize].order >= b.order)
+        {
+            return;
+        }
+
+        let (at, n) = self.ends[b.from[0] as usize];
+
+        for i in at as usize..(at + n) as usize {
+            let y = self.memory[i];
+            let is_held = b.from[1..].iter().all(|from| {
+                let (at, n) = self.ends[*from as usize];
+
+                self.memory[at as usize..(at + n) as usize].iter().any(|z| {
+                    z.is_tag == y.is_tag && is_equal(m, z.is, y.is, w)
+                        && m.is_same(z.place, y.place)
+                })
+            });
+
+            if is_held {
+                self.memory.push(y);
+            }
+        }
+    }
+
+    // A new local of the type `t` that is a value, and a place for it.
+    fn value(&mut self, m: &mut Mir, t: u32) -> u32 {
+        self.values.push(About::default());
+        m.value(t, self.pos)
+    }
+
+    // What is in `place`, which has been through `settle`, or the number of the variant there. If
+    // this is not known, the value `to` gets it, or if this is 0, a new one. `was` is the same
+    // place behind the reference that led there.
+    fn fetch(
+        &mut self,
+        m: &mut Mir,
+        (place, was): (u32, u32),
+        is_tag: bool,
+        t: u32,
+        to: u32,
+        w: &World,
+    ) -> Opnd {
+        let of = lay::at(m.in_(was).t, w);
+        let is_fixed = m.at(was).n > 0 && m.path(was)[0].go == Go::Deref && of.kind == Kind::Ref
+            && !of.is_mut;
+        let kind = if is_tag { Do::Tag } else { Do::Use };
+        let mut s = Stmt { kind, pos: self.pos, place: was, ..Stmt::default() };
+        let known = if is_fixed { self.before(m, &s, w) } else { None };
+
+        if let Some(i) = known && self.all[i].is != 0 {
+            return self.all[i].is;
+        }
+
+        let mut is = self.held(m, place, is_tag);
+
+        if is == 0 {
+            s.dst = if to != 0 { m.place(to) } else { self.value(m, t) };
+            s.place = if is_tag { place } else { 0 };
+            s.a = if is_tag { 0 } else { opnd(COPY, place) };
+            is = opnd(COPY, s.dst);
+            self.list.push(s);
+
+            // A pointer from memory behind another one.
+            if lay::at(t, w).kind == Kind::Ptr && m.is_outside(place, 0) {
+                self.values[m.at(s.dst).local as usize].root = Root::Raw;
+            }
+
+            self.hold(place, is_tag, is);
+        }
+
+        if let Some(i) = known {
+            self.all[i].is = is;
+        }
+
+        is
+    }
+
+    // The local with the value `o`. An index and a pointer need one also for a constant.
+    fn local(&mut self, m: &mut Mir, o: Opnd, t: u32) -> u32 {
+        let l = m.value_in(o);
+
+        if l != 0 {
+            return l;
+        }
+
+        let dst = self.value(m, t);
+        let l = m.at(dst).local;
+
+        self.list.push(Stmt { kind: Do::Use, pos: self.pos, dst, a: o, ..Stmt::default() });
+        self.values[l as usize].same = o;
+        l
+    }
+
+    // The first local with the same value as the value `l`.
+    fn first_of(&mut self, m: &mut Mir, l: u32, w: &World) -> u32 {
+        let mut l = l;
+
+        while m.value_in(self.values[l as usize].same) != 0 {
+            l = m.value_in(self.values[l as usize].same);
+        }
+
+        let a = self.values[l as usize].same;
+
+        if a == 0 {
+            return l;
+        }
+
+        // A constant, which has other locals as well.
+        let dst = m.place(l);
+
+        match self.before(m, &Stmt { kind: Do::Use, dst, a, ..Stmt::default() }, w) {
+            Some(i) => {
+                if self.all[i].is == 0 {
+                    self.all[i].is = opnd(COPY, dst);
+                }
+
+                m.value_in(self.all[i].is)
+            },
+            None => l,
+        }
+    }
+
+    // `place` as a way that only depends on values: from a local, or from what a pointer refers to,
+    // by fields and indices. Pointers on the way are read first. The second one is the same place
+    // behind the reference that leads there.
+    fn settle(&mut self, m: &mut Mir, place: u32, w: &World) -> (u32, u32) {
+        let mut place = place;
+        let mut p = *m.at(place);
+        let (mut is_new, mut i) = (false, 0u32);
+
+        if p.n > 0 && m.locals[p.local as usize].is_value {
+            let l = self.first_of(m, p.local, w);
+
+            is_new = l != p.local;
+            p.local = l;
+        }
+
+        while i < p.n {
+            let step = m.steps[(p.first + i) as usize];
+
+            if step.go == Go::Deref && (i > 0 || !m.locals[p.local as usize].is_value) {
+                // The pointer is in memory.
+                let mut t = m.locals[p.local as usize].t;
+
+                for k in 0..i {
+                    t = mir::step_type(t, m.steps[(p.first + k) as usize], w);
+                }
+
+                m.places.push(Place { local: p.local, t, first: p.first, n: i });
+
+                let last = m.places.len() as u32 - 1;
+                let at = self.settle(m, last, w);
+                let o = self.fetch(m, at, false, t, 0, w);
+
+                p.local = self.local(m, o, t);
+                p.first += i;
+                p.n -= i;
+                i = 1;
+                is_new = true;
+                continue;
+            }
+
+            i += 1;
+
+            if step.go != Go::Index {
+                continue;
+            }
+
+            let mut l = step.a;
+
+            if m.locals[l as usize].is_value {
+                l = self.first_of(m, l, w);
+            } else {
+                let (at, t) = (m.place(l), m.locals[l as usize].t);
+                let o = self.fetch(m, (at, at), false, t, 0, w);
+
+                l = self.local(m, o, t);
+            }
+
+            if l != step.a {
+                let first = m.steps.len() as u32;
+
+                m.copy_steps(p.first, p.n);
+                m.steps[(first + i - 1) as usize].a = l;
+                p.first = first;
+                is_new = true;
+            }
+        }
+
+        if is_new {
+            m.places.push(p);
+            place = m.places.len() as u32 - 1;
+        }
+
+        // What a new reference leads to has a name of its own.
+        if p.n > 0 && m.steps[p.first as usize].go == Go::Deref {
+            let to = self.values[p.local as usize].place;
+
+            if to != 0 {
+                return (m.behind(to, place, 1), place);
+            }
+        }
+
+        (place, place)
+    }
+
+    fn settled(&mut self, m: &mut Mir, o: Opnd, w: &World) -> Opnd {
+        if !has_place(o) {
+            return o;
+        }
+
+        if m.value_in(o) != 0 {
+            return self.resolved(m, o);
+        }
+
+        let t = m.type_of(o);
+        let at = self.settle(m, index_of(o), w);
+
+        if lay::is_scalar(t, w) && w.t(t).size > 0 {
+            self.fetch(m, at, false, t, 0, w)
+        } else {
+            opnd(kind_of(o), at.0)
+        }
+    }
+
+    // What the way through the value `o` begins with, if that is a pointer.
+    fn root_in(&self, m: &Mir, o: Opnd, w: &World) -> Root {
+        let l = m.value_in(o) as usize;
+
+        if l != 0 && lay::at(m.locals[l].t, w).kind == Kind::Ptr {
+            self.values[l].root
+        } else {
+            Root::Unknown
+        }
+    }
+
+    // Lets the reference `to` have the same length as `o`.
+    fn share_length(&mut self, m: &mut Mir, to: u32, o: Opnd, w: &World) {
+        let l = m.value_in(o);
+
+        if l != 0 {
+            let from = self.values[l as usize];
+            let x = &mut self.values[to as usize];
+
+            x.length = from.length;
+            x.like = if from.like != 0 { from.like } else { l };
+        } else if kind_of(o) == CONST && m.constants[index_of(o) as usize].is == Is::Text {
+            let n = w.text(m.constants[index_of(o) as usize].a).len();
+
+            self.values[to as usize].length = m.bits(USIZE, n as u128);
+        }
+    }
+
+    // Notes what is known of the length behind the reference `to`, which is what the cast `s` makes
+    // of another one.
+    fn cast_length(&mut self, m: &mut Mir, s: &Stmt, to: u32, w: &World) {
+        let from = lay::at(m.type_of(s.a), w);
+        let of = lay::at(m.locals[to as usize].t, w);
+
+        if from.kind != Kind::Ref || of.kind != Kind::Ref || w.kind(of.of) == Kind::Dyn {
+            return;
+        }
+
+        if w.kind(from.of) == Kind::Array {
+            self.values[to as usize].length = m.bits(USIZE, w.t(from.of).value as u128);
+        } else {
+            self.share_length(m, to, s.a, w);
+        }
+    }
+
+    // What `s`, which only computes with values and sets the value `to`, gives, or 0 if that is
+    // new.
+    fn result(&mut self, m: &mut Mir, s: &mut Stmt, to: u32, w: &World) -> Opnd {
+        match s.kind {
+            Use => return s.a,
+            Make => self.values[to as usize].length = m.lists[s.list as usize + 2],
+            Offset if s.list == 0 => {
+                self.values[to as usize].root = self.root_in(m, s.a, w);
+            },
+            Ref => {
+                let p = *m.at(s.place);
+
+                // The same reference again.
+                if p.n == 1 && m.steps[p.first as usize].go == Go::Deref {
+                    let o = opnd(COPY, m.place(p.local));
+
+                    if m.locals[p.local as usize].t == m.locals[to as usize].t {
+                        return o;
+                    }
+
+                    self.share_length(m, to, o, w);
+                }
+
+                self.values[to as usize].place = s.place;
+            },
+            Len | Bin | Un | Math | Cast => {
+                let from = if s.kind == Do::Len { m.value_in(s.a) as usize } else { 0 };
+
+                if from != 0 && self.values[from].length != 0 {
+                    return self.values[from].length;
+                }
+
+                if from != 0 && self.values[from].like != 0 {
+                    s.a = opnd(COPY, m.place(self.values[from].like));
+                }
+
+                let o = folded(m, s, w);
+
+                if o != 0 {
+                    return o;
+                }
+
+                if let Some(i) = self.before(m, s, w) {
+                    if self.all[i].is != 0 {
+                        return self.all[i].is;
+                    }
+
+                    self.all[i].is = opnd(COPY, s.dst);
+                }
+
+                if s.kind == Do::Cast {
+                    self.values[to as usize].root = self.root_in(m, s.a, w);
+                    self.cast_length(m, s, to, w);
+                }
+            },
+            _ => {},
+        }
+
+        0
+    }
+
+    // Writes the value `o` to `place`.
+    fn store(&mut self, m: &mut Mir, place: u32, o: Opnd, w: &World) {
+        let (place, _) = self.settle(m, place, w);
+        let old = self.held(m, place, false);
+
+        // It may be there already.
+        if old != 0 && is_equal(m, old, o, w) {
+            return;
+        }
+
+        self.list.push(Stmt { kind: Do::Use, pos: self.pos, dst: place, a: o, ..Stmt::default() });
+        self.forget(m, place);
+
+        if o != 0 {
+            self.hold(place, false, o);
+        }
+    }
+
+    // Notes what is in the parts of what `s` makes.
+    fn hold_parts(&mut self, m: &mut Mir, s: &Stmt, w: &World) {
+        let t = lay::below(m.at(s.dst).t, w);
+        let of = w.t(t);
+        let n = m.lists[s.list as usize] as usize;
+
+        if of.kind == Kind::Enum {
+            let as_ = of.tag as u32;
+            let is = m.bits(as_, w.item(of.numbers, s.op as usize) as u128);
+
+            self.hold(s.dst, true, is);
+        }
+
+        if of.kind != Kind::Struct && of.kind != Kind::Tuple || n > MADE {
+            return;
+        }
+
+        for i in 0..n {
+            let (o, t) = (m.lists[s.list as usize + 1 + i], w.item(of.fields, i));
+
+            if o != 0 && lay::is_scalar(t, w) && w.t(t).size > 0 {
+                let place = m.step(s.dst, Go::Field, i as u32, t);
+
+                self.hold(place, false, o);
+            }
+        }
+    }
+
+    // The place `to` gets a copy of `from`: notes what is known of its parts.
+    fn hold_copy(&mut self, m: &mut Mir, to: u32, from: u32) {
+        let b = *m.at(from);
+        let old = Vec::copy(&self.memory[self.at..]);
+
+        self.forget(m, to);
+
+        for x in &old {
+            let part = *m.at(x.place);
+
+            if part.local == b.local && part.n >= b.n
+                && m.path(x.place)[..b.n as usize] == *m.path(from)
+            {
+                let place = m.behind(to, x.place, b.n);
+
+                self.hold(place, x.is_tag, x.is);
+            }
+        }
+    }
+
+    // The value `to` is `o`, and nothing else has to be computed for it.
+    fn is_known(&mut self, m: &mut Mir, to: u32, o: Opnd) {
+        self.values[to as usize].same = o;
+
+        // An index still needs a local for a constant.
+        if m.value_in(o) == 0 {
+            let dst = m.place(to);
+
+            self.list.push(Stmt { kind: Do::Use, pos: self.pos, dst, a: o, ..Stmt::default() });
+        }
+    }
+
+    // Looks at the statement `s`.
+    fn look(&mut self, m: &mut Mir, s: Stmt, w: &World) {
+        let mut s = s;
+        let (mut to, mut place) = (0u32, 0u32);
+
+        self.pos = s.pos;
+
+        if s.dst != 0 && m.at(s.dst).n == 0 && m.in_(s.dst).is_value {
+            to = m.at(s.dst).local;
+        }
+
+        if s.kind == Do::Use && to != 0 && has_place(s.a) && m.value_in(s.a) == 0 {
+            let t = m.locals[to as usize].t;
+            let at = self.settle(m, index_of(s.a), w);
+            let o = self.fetch(m, at, false, t, to, w);
+
+            if m.value_in(o) != to {
+                self.is_known(m, to, o);
+            }
+
+            return;
+        }
+
+        for i in 0..m.reads(&s) {
+            let o = m.read(&s, i);
+            let o = self.settled(m, o, w);
+
+            m.set_read(&mut s, i, o);
+        }
+
+        if s.kind == Do::Dead {
+            self.forget(m, s.place);
+            self.list.push(s);
+            return;
+        }
+
+        if s.place != 0 {
+            let at = self.settle(m, s.place, w);
+
+            s.place = at.0;
+
+            if s.kind == Do::Tag {
+                let t = m.at(s.dst).t;
+                let o = self.fetch(m, at, true, t, to, w);
+
+                if to == 0 {
+                    self.store(m, s.dst, o, w);
+                } else if m.value_in(o) != to {
+                    self.is_known(m, to, o);
+                }
+
+                return;
+            }
+        }
+
+        // A number gets into memory by a statement that does nothing else.
+        if s.dst != 0 && to == 0 {
+            let t = m.at(s.dst).t;
+
+            if !lay::is_scalar(t, w) || w.t(t).size == 0 {
+                s.dst = self.settle(m, s.dst, w).0;
+            } else if s.kind == Do::Use {
+                self.store(m, s.dst, s.a, w);
+                return;
+            } else {
+                place = s.dst;
+                s.dst = self.value(m, t);
+                to = m.at(s.dst).local;
+            }
+        }
+
+        match s.kind {
+            Check if number(m, s.a).map(|c| c.bits != 0).or(false) => return,
+            Check | Bound => {
+                if let Some(i) = self.before(m, &s, w) {
+                    if self.all[i].is != 0 {
+                        return;
+                    }
+
+                    self.all[i].is = s.a;
+                }
+            },
+            Call | Drop | Atomic | Asm | Copy => self.forget(m, 0),
+            _ => {},
+        }
+
+        if to == 0 {
+            self.list.push(s);
+
+            if s.dst != 0 && s.kind == Do::Use && has_place(s.a) {
+                self.hold_copy(m, s.dst, index_of(s.a));
+            } else if s.dst != 0 {
+                self.forget(m, s.dst);
+            }
+
+            if s.kind == Do::Make && s.dst != 0 {
+                self.hold_parts(m, &s, w);
+            }
+
+            return;
+        }
+
+        let mut o = self.result(m, &mut s, to, w);
+
+        if o == 0 {
+            self.list.push(s);
+            o = opnd(COPY, s.dst);
+        } else if place == 0 {
+            self.is_known(m, to, o);
+        }
+
+        if place != 0 {
+            self.store(m, place, o, w);
+        }
+    }
+
+    // Goes through the block in work.
+    fn through(&mut self, m: &mut Mir, w: &World) {
+        let n = self.b as usize;
+        let old = replace(&mut m.blocks[n].stmts, Vec::new());
+
+        self.begin(m, w);
+        self.list.clear();
+
+        for s in &old {
+            if s.kind == Do::Phi {
+                self.list.push(*s);
+            } else if s.kind != Do::None {
+                self.look(m, *s, w);
+            }
+        }
+
+        let cond = m.blocks[n].cond;
+        let cond = self.settled(m, cond, w);
+        let is = match number(m, cond) {
+            Some(c) => Some(c.bits != 0),
+            None => None,
+        };
+        let b = &mut m.blocks[n];
+
+        b.cond = cond;
+
+        if b.end == End::If && let Some(is) = is {
+            b.end = End::Goto;
+            b.to[0] = if is { b.to[0] } else { b.to[1] };
+            b.cond = 0;
+            self.is_new = true;
+        }
+
+        // Others run until a generator goes on.
+        if b.end == End::Yield {
+            self.memory.trunc(self.at);
+        }
+
+        self.ends[n] = (self.at as u32, (self.memory.len() - self.at) as u32);
+
+        // The next block gets the memory of the old statements.
+        b.stmts = replace(&mut self.list, old);
+    }
+}
+
+pub fn find(m: &mut Mir, w: &World) {
+    let mut x = Finder {
+        values: Vec::repeat(About::default(), m.locals.len()),
+        first: Map::new(),
+        all: Vec::new(),
+        memory: Vec::new(),
+        ends: Vec::repeat((0u32, 0u32), m.blocks.len()),
+        at: 0,
+        has_raw: false,
+        b: 0,
+        list: Vec::new(),
+        pos: 0,
+        is_new: false,
+    };
+
+    for l in 1..m.locals.len() {
+        let y = &m.locals[l];
+
+        if y.is_param && y.is_value && lay::at(y.t, w).kind == Kind::Ref {
+            x.values[l].root = Root::Param;
+        }
+    }
+
+    for n in &m.order {
+        for s in &m.blocks[*n as usize].stmts {
+            x.has_raw |= s.kind == Do::Addr
+                || s.kind == Do::Cast && lay::at(m.type_of(s.a), w).kind == Kind::Ref
+                && lay::at(m.at(s.dst).t, w).kind == Kind::Ptr;
+        }
+    }
+
+    for k in 0..m.order.len() {
+        x.b = m.order[k];
+        x.through(m, w);
+    }
+
+    // A phi may read what is only found behind it.
+    for k in 0..m.order.len() {
+        let n = m.order[k] as usize;
+
+        for j in 0..m.blocks[n].stmts.len() {
+            let mut s = m.blocks[n].stmts[j];
+
+            if s.kind != Do::Phi {
+                break;
+            }
+
+            for i in 2..m.reads(&s) {
+                let o = x.resolved(m, m.read(&s, i));
+
+                m.set_read(&mut s, i, o);
+            }
+        }
+    }
+
+    if x.is_new {
+        flow::order(m);
+    }
+
+    cfg::join(m, x.is_new);
+}

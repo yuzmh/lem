@@ -1,0 +1,203 @@
+// Divides functions into units, which LLVM makes object files of.
+
+pub use base::{glob, ids, key, target};
+pub use syntax::{lex, tree};
+pub use sem::{gen, item, mir, prove, types, world};
+
+use alloc::{Set, Str, Vec};
+use item::attr::Inlining;
+use key::Key;
+use mir::{Body, Inst, Mir};
+use world::{Level, Lto, Output, World};
+
+// Functions that LLVM sees together.
+#[derive(Default)]
+pub struct Unit {
+    pub own: Vec<u32>,
+    // Small functions of other units that may be copied into it.
+    pub seen: Vec<u32>,
+}
+
+// What a build makes, and where.
+pub struct Plan {
+    // The functions that start it, or that C can call.
+    pub roots: Vec<u32>,
+    pub path: Str,
+    // Those that the program names.
+    pub libraries: Vec<Str>,
+    // The folder with the system of the target.
+    pub root: Option<Str>,
+    pub jobs: usize,
+    // The target is this computer.
+    pub is_host: bool,
+    // Some numbers are not those of the processor.
+    pub is_helped: bool,
+    pub is_timed: bool,
+}
+
+// Units have about this many functions if LLVM runs no passes, and if it does.
+const FEW: usize = 48;
+const MANY: usize = 32;
+
+// How many calls deep the functions of other units are found. Without an end, a change of one
+// function would reach all units.
+const CALLS: u32 = 3;
+
+// How many statements a unit copies. Without an end, all other units would wait for one that calls
+// many functions.
+const COPIED: usize = 700;
+
+// What is so small that other units get a copy.
+const SMALL: usize = 30;
+
+// The module that a function belongs to.
+fn home_of(f: &Inst, w: &World) -> u32 {
+    let d = if f.form == Body::Glue { w.t(f.what).decl } else { f.decl };
+
+    if d != 0 { w.d(d).home } else if f.env.home != 0 { f.env.home } else { 1 }
+}
+
+// Where a function is in the sources, or 0.
+fn place_of(f: &Inst, w: &World) -> u32 {
+    if f.decl != 0 {
+        w.trees.pos(w.d(f.decl).node)
+    } else if f.form == Body::Value {
+        w.trees.pos(f.what)
+    } else {
+        0
+    }
+}
+
+fn mir_of(i: u32, w: &World) -> &Mir {
+    w.c.insts[i as usize].mir.as_ref().get()
+}
+
+// How many statements a function has.
+fn size_of(i: u32, w: &World) -> usize {
+    let m = mir_of(i, w);
+
+    m.order.iter().map(|n| m.blocks[*n as usize].stmts.len()).sum()
+}
+
+fn is_small(i: u32, w: &World) -> bool {
+    let inlining = w.c.insts[i as usize].inlining;
+
+    inlining == Inlining::Hint || inlining == Inlining::Always || size_of(i, w) <= SMALL
+}
+
+// Finds the small functions of other units that the unit number `unit` calls.
+fn look_around(x: &mut Unit, unit: u32, w: &World) {
+    let mut known = Set::<u32>::new();
+    let (mut i, mut end, mut calls, mut copied) = (0usize, x.own.len(), 0u32, 0usize);
+
+    while i < x.own.len() + x.seen.len() && copied < COPIED {
+        if i == end {
+            end = x.own.len() + x.seen.len();
+            calls += 1;
+
+            if calls == CALLS {
+                break;
+            }
+        }
+
+        let f = if i < x.own.len() { x.own[i] } else { x.seen[i - x.own.len()] };
+        let m = mir_of(f, w);
+
+        i += 1;
+
+        for s in m.order.iter().map(|n| &m.blocks[*n as usize].stmts) {
+            for to in s.iter().map(|s| s.fun) {
+                let y = &w.c.insts[to as usize];
+
+                if to != 0 && !y.is_extern && y.unit != unit && !known.has(&to)
+                    && is_small(to, w)
+                {
+                    known.add(to);
+                    x.seen.push(to);
+                    copied += size_of(to, w);
+                }
+            }
+        }
+    }
+}
+
+// Marks what the functions in `all`, which are in the unit number `unit`, need of others.
+fn share(all: &[u32], unit: u32, w: &mut World) {
+    let mut to = Vec::<u32>::new();
+
+    for i in all {
+        let m = w.c.insts[*i as usize].mir.take().get();
+
+        reach::callees(&m, &mut to, w);
+        w.c.insts[*i as usize].mir = Some(m);
+    }
+
+    for i in &to {
+        let f = &mut w.c.insts[*i as usize];
+
+        f.is_shared |= f.unit != unit;
+    }
+}
+
+// Divides the functions in `all` into units. Neighbors call one another most, so they stay
+// together. A unit ends where the hash of a name says so, and not after a number of functions: then
+// one more function only changes its own unit, and not all behind it.
+pub fn divide(all: &mut Vec<u32>, roots: &[u32], w: &mut World) -> Vec<Unit> {
+    let is_optimized = w.make.level > Level::Dev;
+    let mut many = if is_optimized { MANY } else { FEW };
+    let (mut units, mut home) = (Vec::<Unit>::new(), 0u32);
+
+    // A program of a few functions is optimized best, and fastest, as one.
+    if w.make.output >= Output::Obj || is_optimized && all.len() <= MANY {
+        many = 0;
+    }
+
+    let mut sorted = Vec::<(u32, u32)>::from(all.iter().map(|i| {
+        (place_of(&w.c.insts[*i as usize], w), *i)
+    }));
+
+    sorted.sort_by(|a, b| a.0 < b.0 || a.0 == b.0
+        && w.c.insts[a.1 as usize].name < w.c.insts[b.1 as usize].name);
+
+    for (i, x) in sorted.iter().index() {
+        all[i] = x.1;
+    }
+
+    for i in all.iter() {
+        let f = &w.c.insts[*i as usize];
+        let (mod_, hash) = (home_of(f, w), f.name.hash(7));
+        let n = units.last().map(|x| x.own.len()).or(0);
+
+        if n == 0 || many != 0 && (mod_ != home || n >= many * 3 / 2
+            || n >= many / 2 && hash as usize % (many / 2) == 0)
+        {
+            units.push(Unit::default());
+        }
+
+        let symbol = if f.is_named { f.name.clone() } else { sym::mangled(0, &f.name) };
+        let (unit, f) = (units.len(), &mut w.c.insts[*i as usize]);
+
+        home = mod_;
+        f.unit = unit as u32;
+        f.symbol = symbol;
+        units[unit - 1].own.push(*i);
+    }
+
+    for i in roots {
+        w.c.insts[*i as usize].is_shared = true;
+    }
+
+    for (i, x) in units.iter_mut().index() {
+        let unit = i as u32 + 1;
+
+        // The linker does this better if it optimizes all units.
+        if is_optimized && w.make.lto == Lto::Off && sorted.len() != x.own.len() {
+            look_around(x, unit, w);
+        }
+
+        share(&x.own, unit, w);
+        share(&x.seen, unit, w);
+    }
+
+    units
+}

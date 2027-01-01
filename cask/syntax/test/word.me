@@ -1,0 +1,14 @@
+use syntax::lex::{names::Names, word};
+
+#[test]
+fn known_names() {
+    let mut names = Names::new();
+    let n = names.len();
+
+    same!(names.put("len"), word::LEN);
+    same!(names.put("simd"), word::SIMD);
+    same!(names.put("type"), word::TYPE);
+    same!(names.put("Type"), word::TYPE_TREE);
+    same!(names.put(""), 0);
+    same!(names.len(), n);
+}

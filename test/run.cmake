@@ -185,11 +185,9 @@ elseif(KIND STREQUAL "doc")
   doc()
 elseif(KIND STREQUAL "std" OR KIND STREQUAL "self")
   if(KIND STREQUAL "self")
-    # Only its cask, as there is much more beside it.
-    file(GLOB tests "${FILE}/test/*.me")
-    file(COPY "${FILE}/cask.melo" "${FILE}/src" DESTINATION "${WORK}")
+    # Only its casks, as there is much more beside them.
+    file(COPY "${FILE}/cask.melo" "${FILE}/cask" DESTINATION "${WORK}")
     file(COPY "${FILE}/llvm/ids.h" DESTINATION "${WORK}/llvm")
-    file(COPY ${tests} DESTINATION "${WORK}/test")
     file(COPY "${FILE}/std/core" DESTINATION "${WORK}/std")
   else()
     copy()

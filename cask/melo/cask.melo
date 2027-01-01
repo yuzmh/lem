@@ -1,0 +1,9 @@
+# The commands, and the casks that they build.
+name = melo
+version = work
+
+[dep]
+base = work
+syntax = work
+sem = work
+back = work

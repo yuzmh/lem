@@ -1,0 +1,35 @@
+// Names for work that is done once: a hash of all that its result depends on.
+
+// Mixes `x` into the hash `h`. Both have different parts in it, as small numbers would meet.
+#[inline]
+pub fn mix(h: u64, x: u64) -> u64 {
+    let both = h *% 0x9e3779b97f4a7c15 ^ x ^ 0xe7037ed1a0b428db;
+    let wide = both as u128 *% 0xd6e8feb86659fd93a0761d6478bd642f;
+
+    wide as u64 ^ (wide >> 64) as u64
+}
+
+// Two hashes of 64 bits with different seeds. Nobody meets another one of them by chance.
+#[derive(Copy, Equal)]
+pub struct Key {
+    pub a: u64,
+    pub b: u64,
+}
+
+impl Key {
+    pub const fn new() -> Self {
+        Self { a: 0x243f6a8885a308d3, b: 0x13198a2e03707345 }
+    }
+
+    #[inline]
+    pub fn add(&mut self, x: u64) {
+        self.a = mix(self.a, x);
+        self.b = mix(self.b, x);
+    }
+
+    // Adds bytes, and how many there are.
+    pub fn bytes(&mut self, all: &[u8]) {
+        self.a = core::hash::bytes(all, self.a);
+        self.b = core::hash::bytes(all, self.b);
+    }
+}

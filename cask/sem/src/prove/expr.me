@@ -1,0 +1,409 @@
+// The expressions that values stand for.
+
+use ids::{Kind, Op};
+use item::native::Native;
+use key::mix;
+use mir::{index_of, kind_of, opnd, Do, Is, Mir, Opnd, Stmt, CONST, COPY};
+use prove::{fact::ends, range::{combine, Range, HIGH, LOW}, Prover, TRIES};
+use types::{lay, least, most};
+use world::{got, World, BOOL, UNIT, USIZE};
+
+// Equal expressions have the same number. As nobody changes a value, an expression means the same
+// wherever its parts are known.
+#[bare]
+#[derive(Copy, Equal, Default)]
+pub enum Shape {
+    // Something that only its range tells about.
+    #[default]
+    Value,
+    Number,
+    Both,
+    Not,
+}
+
+#[derive(Copy, Default)]
+pub struct Expr {
+    // What holds everywhere.
+    pub low: i128,
+    pub high: i128,
+    // What was found with `depth`, when the facts were those of this number.
+    pub range: Range,
+    pub when: u32,
+    // The last fact about it.
+    pub fact: u32,
+    pub a: u32,
+    pub b: u32,
+    pub shape: Shape,
+    pub op: u8,
+    pub depth: u8,
+}
+
+impl Expr {
+    // Whether it is `a op b`.
+    #[inline(always)]
+    pub fn is(&self, op: Op) -> bool {
+        self.shape == Shape::Both && self.op == op as u8
+    }
+}
+
+fn add_expr(v: &mut Prover, shape: Shape, op: u8, (a, b): (u32, u32), (low, high): Range) -> u32 {
+    let new = Expr { low, high, a, b, shape, op, ..Expr::default() };
+    let next = v.all.len() as u32;
+
+    if shape == Shape::Value {
+        v.all.push(new);
+        return next;
+    }
+
+    // The range is a part of what it is: a sum of two u8 is known to be below 256 only where it
+    // was checked to be a u8.
+    let mut h = mix((a as u64) << 32 | b as u64, (op as u64) << 8 | shape as u64);
+
+    for x in &[low, high] {
+        h = mix(mix(h, *x as u64), (*x >> 64) as u64);
+    }
+
+    let old = got(&v.known, h);
+
+    if old != 0 {
+        return old;
+    }
+
+    v.all.push(new);
+    v.known.put(h, next);
+    next
+}
+
+pub fn number(v: &mut Prover, n: i128) -> u32 {
+    add_expr(v, Shape::Number, 0, (0, 0), (n, n))
+}
+
+fn within(v: &mut Prover, range: Range) -> u32 {
+    add_expr(v, Shape::Value, 0, (0, 0), range)
+}
+
+// A new value of the type `t`.
+fn any_of(v: &mut Prover, t: u32, w: &World) -> u32 {
+    let range = match lay::at(t, w).kind {
+        Bool => (0i128, 1i128),
+        Int => lay::limits(t, w),
+        _ => (LOW, HIGH),
+    };
+
+    within(v, range)
+}
+
+// The expression `a op b` of the type `t`.
+pub fn both(v: &mut Prover, op: Op, a: u32, b: u32, t: u32, is_exact: bool, w: &World) -> u32 {
+    let (x, y) = (v.all[a as usize], v.all[b as usize]);
+    let (mut left, mut right) = ((x.low, x.high), (y.low, y.high));
+    let (mut op, mut a, mut b, mut is_exact) = (op, a, b, is_exact);
+
+    // A division only is here if the check before it held.
+    if (op == Op::Div || op == Op::Rem) && !v.is_ahead {
+        v.steps = TRIES;
+        left = ends(v, a, 2);
+        right = ends(v, b, 2);
+    }
+
+    let t = lay::below(t, w);
+    let (is_bool, x) = (w.kind(t) == Kind::Bool, w.t(t));
+
+    if (op as u8) >= Op::Eq as u8 && (op as u8) <= Op::Ge as u8 {
+        // Only < and <= are needed.
+        if op == Op::Gt || op == Op::Ge {
+            swap(&mut a, &mut b);
+            swap(&mut left, &mut right);
+            op = if op == Op::Gt { Op::Lt } else { Op::Le };
+        }
+
+        if left.0 == left.1 && right.0 == right.1 {
+            let is = match op {
+                Eq => left.0 == right.0,
+                Ne => left.0 != right.0,
+                Lt => left.0 < right.0,
+                _ => left.0 <= right.0,
+            };
+
+            return number(v, is as i128);
+        }
+
+        return add_expr(v, Shape::Both, op as u8, (a, b), (0, 1));
+    }
+
+    if is_bool && (op == Op::And || op == Op::Or) {
+        return add_expr(v, Shape::Both, op as u8, (a, b), (0, 1));
+    }
+
+    if x.kind != Kind::Int || x.bits > 64 {
+        return any_of(v, t, w);
+    }
+
+    let (min, max) = (least(t, w), most(t, w));
+
+    // An operator that wraps is exact if it does not have to.
+    if let Some(plain) = plain(op) {
+        op = plain;
+        is_exact = false;
+    }
+
+    if (op == Op::Add || op == Op::Sub) && a != 0 && b != 0 {
+        if op == Op::Sub && a == b {
+            return number(v, 0);
+        }
+
+        let rest = undone(v, op, a, b);
+
+        if rest != 0 && v.all[rest as usize].low >= min
+            && v.all[rest as usize].high <= max
+        {
+            return rest;
+        }
+    }
+
+    let Some((low, high)) = combine(op, left, right) else {
+        return any_of(v, t, w);
+    };
+
+    if !is_exact && (low < min || high > max) {
+        return any_of(v, t, w);
+    }
+
+    let range = (low.max(min), high.min(max));
+
+    if op == Op::Shr {
+        if right.0 != right.1 {
+            return within(v, range);
+        }
+
+        op = Op::Div;
+        b = number(v, 1i128 << right.0 as u32);
+    }
+
+    if (op == Op::Add || op == Op::Mul) && a > b {
+        swap(&mut a, &mut b);
+    }
+
+    if low == high {
+        return number(v, low);
+    }
+
+    add_expr(v, Shape::Both, op as u8, (a, b), range)
+}
+
+// What is added and taken away again leaves the other side, such as the length of
+// `a[at..at + 8]`. Returns that, or 0.
+fn undone(v: &Prover, op: Op, a: u32, b: u32) -> u32 {
+    let (p, q) = (&v.all[a as usize], &v.all[b as usize]);
+
+    if p.is(if op == Op::Add { Op::Sub } else { Op::Add }) && (p.b == b || p.a == b) {
+        return if p.b == b { p.a } else if op == Op::Sub { p.b } else { 0 };
+    }
+
+    if op == Op::Add && q.is(Op::Sub) && q.b == a { q.a } else { 0 }
+}
+
+// The statement that sets the local `l`.
+pub fn set_of(v: &Prover, m: &Mir, l: u32) -> Option<Stmt> {
+    if l == 0 || l as usize >= v.sets.len() || v.sets[l as usize].0 == 0 {
+        return None;
+    }
+
+    let (b, k) = v.sets[l as usize];
+
+    Some(m.blocks[b as usize].stmts[k as usize])
+}
+
+// The length that `s` reads from a reference.
+fn length(v: &mut Prover, m: &Mir, s: &Stmt, w: &World) -> u32 {
+    let of = w.t(lay::at(m.type_of(s.a), w).of);
+    let size = if of.kind == Kind::Slice { lay::at(of.of, w).size } else { 1 };
+
+    // Those from B on, of so many.
+    if let Some(from) = set_of(v, m, m.value_in(s.a)) && from.kind == Do::Offset
+        && from.list != 0
+    {
+        let all = read(v, m, m.lists[from.list as usize + 1], w);
+        let before = read(v, m, from.b, w);
+
+        return both(v, Op::Sub, all, before, USIZE, true, w);
+    }
+
+    let most = if size != 0 { lay::most_memory(w) / size } else { lay::most_size(w) };
+
+    within(v, (0, most as i128))
+}
+
+// The range that the values of the phi `s` have wherever they are, if they only grow or only
+// shrink from the first one.
+fn phi(v: &mut Prover, m: &Mir, s: &Stmt, l: u32, w: &World) -> u32 {
+    let t = lay::below(m.locals[l as usize].t, w);
+    let e = any_of(v, t, w);
+    let (mut is_up, mut is_down, mut low, mut high) = (true, true, HIGH, LOW);
+
+    v.of[l as usize] = e;
+
+    if w.kind(t) != Kind::Int || w.t(t).bits > 64 {
+        return e;
+    }
+
+    for (_, o) in m.ways(s.list) {
+        if o == 0 {
+            return e;
+        }
+
+        let x = anywhere(v, m, o, w);
+        let y = v.all[x as usize];
+
+        if x == e {
+            continue;
+        }
+
+        let is_add = y.is(Op::Add);
+
+        if (is_add || y.is(Op::Sub)) && (y.a == e || y.b == e) {
+            let by = v.all[if y.a == e { y.b } else { y.a } as usize];
+
+            if y.a == y.b || !is_add && y.b == e {
+                return e;
+            }
+
+            is_up &= if is_add { by.low >= 0 } else { by.high <= 0 };
+            is_down &= if is_add { by.high <= 0 } else { by.low >= 0 };
+            continue;
+        }
+
+        low = low.min(y.low);
+        high = high.max(y.high);
+    }
+
+    let x = &mut v.all[e as usize];
+
+    if low <= high && is_up {
+        x.low = x.low.max(low);
+    }
+
+    if low <= high && is_down {
+        x.high = x.high.min(high);
+    }
+
+    v.when += 1;
+    e
+}
+
+// The expression of `o` for what it is in any turn of a loop, as the facts here may be those of
+// another one.
+pub fn anywhere(v: &mut Prover, m: &Mir, o: Opnd, w: &World) -> u32 {
+    let before = replace(&mut v.is_ahead, true);
+    let e = read(v, m, o, w);
+
+    v.is_ahead = before;
+    e
+}
+
+// The expression that `s` computes for the local `l`.
+fn computed(v: &mut Prover, m: &Mir, s: &Stmt, l: u32, w: &World) -> u32 {
+    let t = m.locals[l as usize].t;
+    let (from, to) = (lay::below(m.type_of(s.a), w), lay::below(t, w));
+    let kind = w.kind(from);
+
+    match s.kind {
+        Use => read(v, m, s.a, w),
+        Len => length(v, m, s, w),
+        Phi => phi(v, m, s, l, w),
+        Bin if kind == Kind::Int || kind == Kind::Bool || kind == Kind::Ptr => {
+            let (a, b) = (read(v, m, s.a, w), read(v, m, s.b, w));
+
+            both(v, Op::ALL[s.op as usize], a, b, t, true, w)
+        },
+        Un if s.op == Op::Not as u8 && to == BOOL => {
+            let a = read(v, m, s.a, w);
+
+            add_expr(v, Shape::Not, 0, (a, 0), (0, 1))
+        },
+        Un if s.op == Op::Neg as u8 && w.kind(to) == Kind::Int => {
+            let (a, b) = (number(v, 0), read(v, m, s.a, w));
+
+            both(v, Op::Sub, a, b, t, true, w)
+        },
+        Math => {
+            let a = read(v, m, s.a, w);
+            let b = if s.b != 0 { read(v, m, s.b, w) } else { 0 };
+            let (x, y) = (v.all[a as usize], v.all[b as usize]);
+
+            match Native::ALL[s.op as usize] {
+                Likely | Unlikely => a,
+                Clz | Ctz | Popcnt => within(v, (0, w.t(from).bits as i128)),
+                Min => within(v, (x.low.min(y.low), x.high.min(y.high))),
+                Max => within(v, (x.low.max(y.low), x.high.max(y.high))),
+                _ => any_of(v, t, w),
+            }
+        },
+        Cast if s.op == 0 && w.kind(to) == Kind::Int
+            && (kind == Kind::Int || kind == Kind::Bool) =>
+        {
+            let e = read(v, m, s.a, w);
+            let x = &v.all[e as usize];
+            let is_big = w.t(from).bits > 64 && !w.t(from).is_signed;
+
+            // The number stays the same if it fits.
+            if !is_big && x.low >= least(to, w) && x.high <= most(to, w) {
+                e
+            } else {
+                any_of(v, t, w)
+            }
+        },
+        _ => any_of(v, t, w),
+    }
+}
+
+// The expression of the value `l`.
+pub fn local(v: &mut Prover, m: &Mir, l: u32, w: &World) -> u32 {
+    if v.of[l as usize] == 0 {
+        let e = match set_of(v, m, l) {
+            Some(s) => computed(v, m, &s, l, w),
+            None => any_of(v, m.locals[l as usize].t, w),
+        };
+
+        v.of[l as usize] = e;
+    }
+
+    v.of[l as usize]
+}
+
+pub fn read(v: &mut Prover, m: &Mir, o: Opnd, w: &World) -> u32 {
+    if o == 0 {
+        return any_of(v, UNIT, w);
+    }
+
+    if kind_of(o) == CONST {
+        let c = &m.constants[index_of(o) as usize];
+        let t = lay::at(c.t, w);
+        let is_big = !t.is_signed && c.bits >> 127 != 0;
+
+        if c.is != Is::Bits || is_big || t.kind != Kind::Int && t.kind != Kind::Bool {
+            return any_of(v, c.t, w);
+        }
+
+        return number(v, c.bits as i128);
+    }
+
+    // What a statement reads from memory is a new value.
+    let l = m.value_in(o);
+
+    if l != 0 { local(v, m, l, w) } else { any_of(v, m.type_of(o), w) }
+}
+
+// The expression of what `s` sets.
+pub fn result(v: &mut Prover, m: &Mir, s: &Stmt, w: &World) -> u32 {
+    read(v, m, opnd(COPY, s.dst), w)
+}
+// The operator that `op` is if it does not have to wrap.
+pub fn plain(op: Op) -> Option<Op> {
+    match op {
+        Addw => Some(Op::Add),
+        Subw => Some(Op::Sub),
+        Mulw => Some(Op::Mul),
+        _ => None,
+    }
+}

@@ -1,0 +1,243 @@
+// Runs macros, and what they do with trees.
+
+use alloc::{fmt, Vec};
+use err::Bad;
+use gen::copy;
+use ids::Kind;
+use item::attr;
+use lex::{Number, LARGE};
+use mir::{run, Ask};
+use tree::{Form, List, Node};
+use world::{fail, wrong, Expansion, World, TREE};
+
+// What a macro gets when it asks.
+pub enum Answer {
+    Tree(Node),
+    Flag(bool),
+    Count(usize),
+    // A text, by its name.
+    Said(u32),
+}
+
+// A copy of the quotation `n` with the trees that `given` has for its names.
+pub fn made(n: Node, given: &[(u32, u32)], w: &mut World) -> Result<Node, Bad> {
+    let find = |name: Node, w: &mut World| {
+        for x in given {
+            if x.0 == name {
+                return Ok(x.1);
+            }
+        }
+
+        Ok(0)
+    };
+
+    copy::tree(n, w.run.mark, &find, w)
+}
+
+// The parts of the tree `n` that a macro can ask for: its fields or variants, or the values of a
+// variant.
+fn fields(n: Node, w: &mut World) -> List {
+    match w.form(n) {
+        Struct | Enum | Fn => w.trees.c(n),
+        Variant => w.trees.b(n),
+        Items | Block => copy::parts(n, w),
+        _ => 0,
+    }
+}
+
+// The attributes of `n`, which is an item or a part of one.
+fn attrs(n: Node, w: &World) -> List {
+    match w.form(n) {
+        Member => w.trees.c(n),
+        Variant => w.trees.d(n),
+        _ if w.trees.is_item(n) => w.trees.attrs(n),
+        _ => 0,
+    }
+}
+
+// What the tree `n` has in its place for a type.
+fn type_in(n: Node, w: &mut World) -> Result<Node, Bad> {
+    match w.form(n) {
+        Member | Param => Ok(w.trees.b(n)),
+        Struct | Enum => {
+            // The item with the names that it has in <>.
+            let (generics, pos) = (w.trees.b(n), w.trees.pos(n));
+            let mut names = Vec::<u32>::new();
+
+            for i in 0..w.count(generics) {
+                let name = w.trees.a(w.item(generics, i));
+
+                names.push(w.trees.add(Form::Name, 0, pos, [name]));
+            }
+
+            let (all, mark) = (w.list(&names), w.expansions[w.run.mark as usize].mark);
+
+            Ok(w.trees.add(Form::Name, 0, pos, [w.trees.a(n), all, 0, mark]))
+        },
+        _ => wrong(w.run.pos, "this has no type", w),
+    }
+}
+
+// Does what `ask` says with the tree or the number `n`, and with `k`, `text` and `more`.
+pub fn ask(ask: Ask, n: u128, k: Option<u128>, text: &str, more: &str, w: &mut World)
+    -> Result<Answer, Bad>
+{
+    let pos = w.run.pos;
+    let (number, n) = (n, n as u32);
+    let form = if matches!(ask, Ask::Number | Ask::Ident | Ask::Text | Ask::Error) { Form::None }
+    else { w.form(n) };
+
+    match ask {
+        Error => {
+            return fail(w.expansions[w.run.mark as usize].pos, fmt!(text), w);
+        },
+        IsText => return Ok(Answer::Flag(n != 0 && form == Form::Text)),
+        Text => {
+            let name = w.name(&fmt!(text, more));
+
+            return Ok(Answer::Tree(w.trees.add(Form::Text, 0, pos, [name])));
+        },
+        Ident => {
+            let all = match k {
+                Some(k) => fmt!(text, k as u64),
+                None => fmt!(text),
+            };
+
+            if all.empty() {
+                return wrong(pos, "a name has at least one letter", w);
+            }
+
+            if all.bytes().iter().any(|c| !c.alnum() && *c != '_') {
+                return fail(pos, fmt!("`", all, "` is not a name"), w);
+            }
+
+            // It means what it does where the macro is called.
+            let (name, mark) = (w.name(&all), w.expansions[w.run.mark as usize].mark);
+
+            return Ok(Answer::Tree(w.trees.add(Form::Name, 0, pos, [name, 0, 0, mark])));
+        },
+        Number => {
+            let x = if number < LARGE as u128 { number as u32 } else {
+                w.trees.numbers.push(Number { value: number, kind: 0 });
+                (w.trees.numbers.len() as u32 - 1) | LARGE
+            };
+
+            return Ok(Answer::Tree(w.trees.add(Form::Int, 0, pos, [x])));
+        },
+        Add => {
+            let (a, b) = (copy::parts(n, w), copy::parts(k.or(0) as u32, w));
+            let all = w.trees.join(a, b);
+            let pos = w.trees.pos(n);
+
+            return Ok(Answer::Tree(w.trees.add(Form::Items, 0, pos, [all])));
+        },
+        _ => {},
+    }
+
+    if n == 0 {
+        return wrong(pos, "there is no tree here", w);
+    }
+
+    if ask == Ask::Said {
+        if form != Form::Text {
+            return wrong(pos, "this tree is no text", w);
+        }
+
+        return Ok(Answer::Said(w.trees.a(n)));
+    }
+
+    if (form as u32) < Form::Attr as u32 && form != Form::Items && form != Form::Block {
+        return wrong(pos, "this tree is no item, and no part of one", w);
+    }
+
+    Ok(match ask {
+        Name => {
+            if matches!(form, Form::Items | Form::Block | Form::Impl | Form::Extern) {
+                return wrong(pos, "this item has no name", w);
+            }
+
+            Answer::Said(w.trees.a(n))
+        },
+        IsEnum => Answer::Flag(form == Form::Enum),
+        Count => Answer::Count(w.count(fields(n, w))),
+        Field => {
+            let (all, i) = (fields(n, w), k.or(0));
+
+            if i >= w.count(all) as u128 {
+                return fail(pos, fmt!("there is no field ", i as u64), w);
+            }
+
+            Answer::Tree(w.item(all, i as usize))
+        },
+        Type => Answer::Tree(type_in(n, w)?),
+        _ => {
+            let name = w.name(more);
+
+            Answer::Flag(attr::find(attrs(n, w), name, w) != 0)
+        },
+    })
+}
+
+// What the macro `i` makes of `args`. The call is at `pos`, and its name comes from `mark`.
+pub fn expand(i: u32, args: List, pos: u32, mark: u32, is_item: bool, w: &mut World)
+    -> Result<Node, Bad>
+{
+    let f = &w.c.insts[i as usize];
+    let (d, types, result) = (f.decl, f.params, f.result);
+    let (node, n, count) = (w.d(d).node, w.count(types), w.count(args));
+    let params = w.trees.c(node);
+
+    if result != TREE {
+        return wrong(w.trees.pos(node), "a macro returns an Expr or Items", w);
+    }
+
+    let mut trees = Vec::<u32>::with(count + 1);
+
+    for k in 0..count {
+        trees.push(w.item(args, k));
+    }
+
+    trees.push(0);
+
+    let first = &trees[..] as *const u32 as usize as u64;
+    let mut rest = 0u128;
+    let end = &mut rest as *mut u128 as usize as u64;
+    let mut all = Vec::<u64>::with(n);
+
+    for k in 0..n {
+        let (t, at) = (w.item(types, k), first + 4 * k as u64);
+
+        if t == TREE {
+            all.push(at);
+        } else if w.kind(t) == Kind::Ref {
+            // The last one can take all that are left.
+            run::put_word(end, at, w)?;
+            run::put_word(end + w.target.word as u64, (count - k) as u64, w)?;
+            all.push(end);
+        } else {
+            return wrong(w.trees.pos(w.item(params, k)),
+                "a macro has parameters of the types Expr, Type and Item, and [Expr] at the end",
+                w);
+        }
+    }
+
+    if w.expansions.len() > 1000000 {
+        return wrong(pos, "there are too many calls of macros", w);
+    }
+
+    let before = replace(&mut w.run.mark, w.expansions.len() as u32);
+
+    w.expansions.push(Expansion { macro_: d, pos, mark, outer: 0, is_item });
+
+    let made = run::evaluate(i, &all, 4, pos, w);
+
+    w.run.mark = before;
+
+    let n = made?[0] as u32;
+
+    if n == 0 {
+        return wrong(pos, "this macro returns nothing", w);
+    }
+
+    Ok(n)
+}
