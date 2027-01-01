@@ -33,6 +33,7 @@ fn four_at_once() {
 | `array()`                | the numbers as an array                                  |
 | `get(i)`, `with(i, x)`   | the number at `i`, and the same vector with another one  |
 | `cast::<U>()`            | each number [`as`](../tour/numbers.md) a `U`             |
+| `view::<U, M>()`         | the same bytes as `M` numbers `U`                        |
 | `min max abs`            | of each number                                           |
 | `add_sat sub_sat`        | stop at the ends of the type                             |
 | `sqrt floor ceil trunc`  | of each float, also `round`                              |

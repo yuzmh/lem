@@ -291,3 +291,11 @@ fn total(a: &[f32]) -> f32 {
 fn proven() {
     same!(total(&[1.5; 20]), 24.0);
 }
+
+#[test]
+fn the_same_bytes() {
+    let all: Simd<u8, 8> = Simd::splat(1);
+
+    same!(all.view::<u32, 2>().array(), [0x01010101u32; 2]);
+    same!(all.view::<u64, 1>().view::<u8, 8>(), all);
+}

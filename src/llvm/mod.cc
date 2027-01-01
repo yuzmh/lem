@@ -13,11 +13,17 @@
 #include "llvm/Transforms/Scalar/SROA.h"
 #include "llvm/Transforms/Utils/IntegerDivision.h"
 
+#include "../melo/ids.h"
 #include "llvm/emit.h"
 
-/* Let the linker keep one of the many copies of F.  */
-static void
-share (GlobalObject &f)
+/* The compiler in Melo has the same numbers.  */
+#define same(name, number) static_assert ((int)name == number);
+opids (same) typeids (same) operandids (same) stepids (same) stmtids (same)
+    endids (same)
+#undef same
+
+    /* Let the linker keep one of the many copies of F.  */
+    static void share (GlobalObject &f)
 {
     f.setLinkage (GlobalValue::LinkOnceODRLinkage);
     f.setVisibility (GlobalValue::HiddenVisibility);

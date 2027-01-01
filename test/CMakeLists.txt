@@ -78,6 +78,9 @@ foreach(file ${folders})
   melo_test(std.${name} std "${folder}")
 endforeach()
 
+# The compiler in Melo.
+melo_test(self std "${PROJECT_SOURCE_DIR}/melo")
+
 # A few programs made at random; fuzz.py says how to run more.
 function(melo_fuzz name)
   add_test(NAME fuzz.${name}

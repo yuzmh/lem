@@ -86,6 +86,26 @@ impl Simd<T, N> {
         Simd { all }
     }
 
+    // The same bytes as `M` numbers of another type, which have to fill the same memory. What
+    // these are depends on the order of bytes of the processor.
+    #[inline]
+    pub fn view<U, M: usize>(self) -> Simd<U, M> {
+        assert!(__size::<[U; M]>() == __size::<Self>() && __plain::<T>() != 0);
+        assert!(__plain::<U>() != 0);
+
+        #[unsafe(mem)]
+        {
+            let mut all = __unset::<[U; M]>();
+
+            __copy(
+                &self as *const Self as *const u8,
+                &mut all as *mut U as *mut u8,
+                __size::<Self>(),
+            );
+            Simd { all }
+        }
+    }
+
     // Each number as `as` makes it.
     #[inline]
     pub const fn cast<U>(self) -> Simd<U, N> {

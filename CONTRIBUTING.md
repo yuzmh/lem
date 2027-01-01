@@ -27,6 +27,7 @@ cmake --workflow --preset release
 | Folder                       | What it has                                                      |
 | ---------------------------- | ---------------------------------------------------------------- |
 | `src/`                       | the compiler; see [its folders](doc/how/stages.md#source)        |
+| `melo/`                      | the compiler in Melo, which will take the place of `src/`        |
 | `std/`                       | the casks `core`, `std` and `alloc`, in Melo, with their tests   |
 | `test/run/`                  | programs whose `#[test]` functions pass, optimized and not       |
 | `test/bad/`                  | wrong programs; `//! text` stands behind each line with an error |
