@@ -39,7 +39,7 @@ typedef struct cask cask_t;
 struct cask
 {
     const char *folder;
-    sym_t name; /* It is 0 if there is only [work].  */
+    sym_t name; /* A workspace can have none, which is 0.  */
     const char *version;
     int level; /* Of `run` and `test`, or -1.  */
     nums_t libraries;
@@ -53,7 +53,6 @@ struct cask
     /* The workspace that this belongs to, which can be itself, or NULL.  */
     const cask_t *work;
     vec (const char *) members; /* The folders of its casks.  */
-    const char *common;         /* The version that these can take.  */
 };
 
 /* What `melo` can do.  */
@@ -97,9 +96,6 @@ void readargs (int argc, char **argv);
    profile, and the cache.  */
 #define outside "out"
 #define cachepath outside "/.cache"
-
-/* What the profiles are if nothing changes them.  */
-extern const struct profile plain[l_max + 1];
 
 /* The names of `enum lto`, and a NULL.  */
 extern const char *const ltos[];

@@ -20,4 +20,4 @@ A scope turns parts of the language on or off with `#[enable(...)]` and `#[forbi
 A capability being on means that `#[unsafe(...)]` may allow it, not that code needs no
 `#[unsafe(...)]`.
 
-For a whole cask, `cask.melo` has the keys `enable` and `forbid` under [`[feat]`](cask.md).
+For a whole cask, `cask.melo` has the keys [`enable` and `forbid`](cask.md#keys).

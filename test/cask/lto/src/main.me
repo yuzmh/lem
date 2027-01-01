@@ -1,0 +1,21 @@
+use alloc::{fmt, Map, Str, Vec};
+
+fn main() {
+    let mut words: Map<Str, u32> = Map::new();
+
+    for word in "one two one three two one".split(" ") {
+        *words.or_put(Str::from(word), 0) += 1;
+    }
+
+    let mut all = Vec::new();
+
+    for (word, n) in words.iter() {
+        all.push(fmt!(*n, word));
+    }
+
+    all.sort();
+
+    for x in &all {
+        println!(x);
+    }
+}

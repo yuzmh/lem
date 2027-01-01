@@ -37,7 +37,7 @@ newcask (const char *folder, const char *name, bool islibrary, bool ismember)
 
     makefolder (print ("%s/src", folder));
     writenew (print ("%s/cask.melo", folder),
-              print ("[cask]\nname = %s\nversion = 0.1.0\n\n[dep]\n", name));
+              print ("name = %s\nversion = 0.1.0\n", name));
 
     if (islibrary)
         writenew (
@@ -83,6 +83,6 @@ newwork (const char *folder)
     makefolder (folder);
     writenew (print ("%s/cask.melo", folder),
               "# The casks that share this folder.\n"
-              "[work]\ncasks = *\nversion = 0.1.0\n\n[dep]\n");
+              "casks = *\nversion = 0.1.0\n");
     writeignore (folder);
 }

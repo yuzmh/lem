@@ -3,7 +3,7 @@
    Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   A workspace is a cask.melo with a section [work], which lists the folders of
+   A workspace is a cask.melo with the key `casks`, which lists the folders of
    its casks.  They share its settings, one cask.lock, one cache, and one folder
    for programs.  All paths are seen from the folder of the workspace, so a file
    has the same name for each cask that uses it.  */
@@ -46,32 +46,32 @@ issame (const char *a, const char *b)
                && x.volume == y.volume);
 }
 
-/* Return where the section for a workspace begins in TEXT, or NULL.  */
+/* Return the line of TEXT with the key `casks`, or NULL.  It stands before all
+   sections.  */
 static char *
-sectionin (char *text)
+listin (char *text)
 {
-    for (char *at = text; at && (at = strstr (at, "[work]")); at++)
+    for (char *at = text; at && *at && *at != '[';)
     {
-        const char *line = at;
+        at += strspn (at, " \t\r\n");
 
-        while (line > text && strchr (" \t", line[-1]))
-            line--;
-
-        if (line == text || line[-1] == '\n')
+        if (!strncmp (at, "casks", 5) && at[5 + strspn (at + 5, " \t")] == '=')
             return at;
+
+        at += strcspn (at, "\n");
     }
 
     return NULL;
 }
 
-/* Return whether FOLDER has a cask.melo with a workspace.  */
+/* Return whether FOLDER has a workspace.  Other casks above one are not read,
+   as their mistakes are none of this one.  */
 static bool
 haswork (const char *folder)
 {
-    const char *path = joined (folder, "cask.melo");
     size_t size;
-    char *text = readall (path, &size);
-    bool has = sectionin (text);
+    char *text = readall (joined (folder, "cask.melo"), &size);
+    bool has = listin (text);
 
     free (text);
 
@@ -212,23 +212,18 @@ joinwork (const cask_t *w, const char *folder)
     const char *path = joined (w->folder, "cask.melo");
     size_t size;
     char *text = readall (path, &size);
-    char *at = sectionin (text);
+    char *end = listin (text);
 
-    /* Behind the last word of the list, or as a new one.  */
-    char *list = at ? strstr (at, "\ncasks") : NULL;
-    char *next = at ? strstr (at, "\n[") : NULL;
-
-    if (!at)
+    if (!end)
         die ("cannot read %s", path);
 
-    bool islist = list && (!next || list < next);
-    char *end = islist ? list + 1 + strcspn (list + 1, "#\n") : at + 6;
+    /* Behind the last word of the list.  */
+    end += strcspn (end, "#\n");
 
-    while (islist && strchr (" \t\r", end[-1]))
+    while (strchr (" \t\r", end[-1]))
         end--;
 
-    const char *new = print ("%.*s%s%s%s", (int)(end - text), text,
-                             islist ? " " : "\ncasks = ", folder, end);
+    const char *new = print ("%.*s %s%s", (int)(end - text), text, folder, end);
 
     if (!writeall (path, new, strlen (new)))
         die ("cannot write %s", path);

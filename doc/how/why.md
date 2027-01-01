@@ -98,10 +98,11 @@ copied to all units, and an optimized build took 4.2 s instead of 1.5 s.
 **One unit and no LTO for small programs.** The linker has nothing to add if LLVM saw all at once.
 This needs 13 to 28 % fewer instructions for the benchmarks, and the programs are the same.
 
-**No LTO in `max`.** With thin LTO, LLVM did most of its work twice, and the second time inside the
-linker, which needs 3 ms itself. Now units only get copies of functions with up to 30 statements.
-The tests of `std` are built in 400 ms in place of 610, small programs up to 17 % sooner, and all
-are as fast to 2 %. In `min`, LTO stays, as programs are up to 10 % smaller with it.
+**No LTO unless somebody asks.** With thin LTO, LLVM did most of its work twice, and the second time
+inside the linker, which needs 3 ms itself. Now units only get copies of functions with up to 30
+statements. In `max`, the tests of `std` are built in 400 ms in place of 610, small programs up to
+17 % sooner, and all are as fast to 2 %. In `min`, a build takes a fifth less, for programs that are
+up to 10 % larger.
 
 **A unit copies about 700 statements.** All others waited for the unit of a `main` that calls 100
 functions, and the build took 770 ms in place of 610.
@@ -127,6 +128,10 @@ be left out would cost as much, and could be wrong.
 **A format of its own for `cask.melo`.** Version 0.1 used attributes in a file of Melo. That needed
 quotes, brackets and a compiler to read it. Now each line is a key and a value, which any script can
 read and write.
+
+**Few sections in `cask.melo`.** `[cask]`, `[build]`, `[feat]` and `[work]` only sorted keys that no
+two of them shared, so these stand at the top now. A profile or a target is a section with its own
+name: only targets have a `/`, so nothing has to say which of them it is.
 
 **One line for each cask in `cask.lock`.** Changes of it are easy to read and to merge.
 

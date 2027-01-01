@@ -1,5 +1,5 @@
 # `input` gives one line after another without its end, and then `None`.
-file(WRITE "${WORK}/cask.melo" "[cask]\nname = input\n")
+file(WRITE "${WORK}/cask.melo" "name = input\n")
 file(WRITE "${WORK}/src/main.me" [=[
 fn main() {
     print!("name? ");

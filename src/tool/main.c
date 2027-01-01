@@ -124,7 +124,8 @@ setoptions (const cask_t *x)
 
     options.level = args.level >= 0 ? args.level : usual;
 
-    const struct profile *y = (x ? x->profiles : plain) + options.level;
+    static const struct profile plain;
+    const struct profile *y = x ? x->profiles + options.level : &plain;
 
     options.lto = args.lto >= 0 ? args.lto : y->lto;
     options.isdebug |= y->isdebug;

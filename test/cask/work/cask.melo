@@ -1,9 +1,6 @@
 # What the casks below share.
-[work]
 casks = app lib/*
 version = 1.2.0
-
-[feat]
 forbid = asm
 
 [dep]

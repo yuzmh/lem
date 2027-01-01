@@ -54,10 +54,10 @@ replace(app/cask.melo "nowhere = work" "words = work")
 replace(app/src/main.me "far::" "words::")
 
 # What is forbidden is so for all casks.
-replace(lib/words/cask.melo "0.3.0" "0.3.0\n[feat]\nenable = asm")
+replace(lib/words/cask.melo "0.3.0" "0.3.0\nenable = asm")
 melo(lib/words 1 check)
 expect("enabled and forbidden")
-replace(lib/words/cask.melo "\n[feat]\nenable = asm" "")
+replace(lib/words/cask.melo "\nenable = asm" "")
 
 # Circles, and two casks of one name.
 replace(lib/words/cask.melo "0.3.0" "0.3.0\n[dep]\nmaths = work")

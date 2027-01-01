@@ -1,7 +1,7 @@
 # Settings of the machine
 
-`-s KEY=VALUE` changes a setting, and can be given several times. The same keys go into
-`[profile NAME]` and `[target NAME]` in [`cask.melo`](cask.md). `-s list` shows them.
+`-s KEY=VALUE` changes a setting, and can be given several times. The same keys go into the
+sections of profiles and targets in [`cask.melo`](cask.md). `-s list` shows them.
 
 ## Processor and system
 

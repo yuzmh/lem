@@ -85,8 +85,11 @@ the old names.
   proven.
 - Programs in `dev` are faster, as they read what they know from memory only once, and structs and
   enums that nobody needs as a whole are taken apart.
-- `max` does without LTO. Most programs are built sooner, those with many units by a third, and are
-  as fast. `-l thin` brings it back.
+- `cask.melo` is simpler. What was in `[cask]`, `[build]`, `[feat]` and `[work]` stands at the top,
+  without a section, and `[profile max]` is `[max]`, as `[target linux/aarch64]` is
+  `[linux/aarch64]`. The old sections are errors.
+- No profile uses LTO by itself. Most programs are built sooner, those with many units by a third.
+  They are as fast in `max`, and up to 10 % larger in `min`. `-l thin` or `lto = thin` turns it on.
 - `melo check` is faster, as it leaves out what only makes better programs.
 - `min` and `max` no longer fail for a `match` whose comparisons are used again, and no profile
   fails for `x = x` in some loops.

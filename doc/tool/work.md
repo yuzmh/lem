@@ -15,35 +15,31 @@ shop/
   out/             programs and the cache of all casks
 ```
 
-The `cask.melo` of the workspace has the section `[work]`:
+The `cask.melo` of the workspace lists them with `casks`:
 
 ```ini
-[work]
 casks = front lib/*
 version = 1.2.0
-
-[feat]
 forbid = asm
 
 [dep]
 json = https://example.org/json.git v1.2.0
 
-[profile max]
+[max]
 cpu = x86-64-v3
 ```
 
 `casks` lists folders. A pattern such as `lib/*` takes every folder that has a `cask.melo`. The file
-may also have a `[cask]`, and is then a cask of the workspace itself.
+may also have a `name`, and is then a cask of the workspace itself.
 
 ## Shared settings
 
-What is in `[build]` (except `link`), `[feat]`, `[profile ...]` and `[target ...]` holds for every
-cask. A cask may change it for itself, but cannot enable what the workspace forbids.
+`profile`, `target`, `enable`, `forbid` and the sections of profiles and targets hold for every
+cask. A cask may change them for itself, but cannot enable what the workspace forbids.
 
 The version and the places of dependencies are only for those who ask with `work`:
 
 ```ini
-[cask]
 name = front
 version = work
 

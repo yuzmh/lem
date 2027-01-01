@@ -102,14 +102,13 @@ melo test -x linux/riscv64 -r /usr/riscv64-linux-gnu -e qemu-riscv64
 
 ## In cask.melo
 
-A section saves the flags of a target. It has `root`, `run`, and all settings of the machine.
+A section with the name of a target saves its flags. It has `root`, `run`, and all settings of the machine.
 `target` is the one to build for without `-x`:
 
 ```ini
-[build]
 target = linux/aarch64
 
-[target linux/aarch64]
+[linux/aarch64]
 cpu = cortex-a72
 with = crc,aes
 root = /usr/aarch64-linux-gnu

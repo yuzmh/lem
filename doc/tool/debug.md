@@ -73,7 +73,7 @@ perf report
 A build with `-g` takes about a third longer. The information is in the program file, and never
 changes the code of the profiles above `dev`.
 
-`debug = yes` in a [profile](../ref/cask.md#profiles-and-targets) turns it on for good.
+`debug = yes` in a [profile](../ref/cask.md#sections) turns it on for good.
 
 ## Looking at values
 

@@ -2,12 +2,12 @@
 melo(. 0 new app)
 melo(. 0 new maths -l)
 file(MAKE_DIRECTORY "${WORK}/app/src/deep")
-file(APPEND "${WORK}/app/cask.melo" "\n[profile max]\nlto = thin\n")
+file(APPEND "${WORK}/app/cask.melo" "\n[dep]\n\n[max]\nlto = thin\n")
 
 # The path is seen from the cask, and not from where somebody is.
 melo(app/src/deep 0 add ../../../maths)
 file(READ "${WORK}/app/cask.melo" text)
-string(FIND "${text}" "[dep]\nmaths = ../maths\n\n[profile max]" at)
+string(FIND "${text}" "[dep]\nmaths = ../maths\n\n[max]" at)
 
 if(at EQUAL -1)
   message(FATAL_ERROR "wrong file:\n${text}")

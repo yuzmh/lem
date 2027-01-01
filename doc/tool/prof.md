@@ -9,7 +9,7 @@ folder of its own in `out/`:
 | -------- | ------------------------------------ | ----------------------------------------- |
 | `-o raw` | no optimization at all               | looking at the code as it was written     |
 | `-o dev` | the passes of Melo, and none of LLVM | `run` and `test`, which use it by default |
-| `-o min` | `Oz` and thin LTO                    | small programs                            |
+| `-o min` | `Oz`                                 | small programs                            |
 | `-o max` | `O3`                                 | `build`, which uses it by default         |
 
 ```sh
@@ -53,13 +53,13 @@ optimization_ (LTO) then looks across them:
 
 | Flag      | Meaning                                                                  |
 | --------- | ------------------------------------------------------------------------ |
-| `-l none` | each unit alone, with copies of small functions that it calls. For `max` |
+| `-l none` | each unit alone, with copies of small functions that it calls. The usual |
 | `-l thin` | units take what they need from each other, still at the same time        |
 | `-l full` | all units become one. The most thorough, and the slowest                 |
 
 LLVM optimizes each unit twice with LTO, and the second time counts as `linker and LTO` in the
-output of `-t`. That makes programs smaller, so `min` uses `thin`. It rarely makes them faster, so
-`max` does without.
+output of `-t`. So no profile does it unless you ask, with `-l` or `lto = thin` in a section. It
+rarely makes a program faster, but one in `min` can get up to 10 % smaller.
 
 A program that is small enough for one part needs none, so Melo leaves it out there.
 
@@ -68,19 +68,18 @@ libraries of C.
 
 ## Change a profile
 
-A section in `cask.melo` (see [its keys](../ref/cask.md#profiles-and-targets)) changes a profile for
+A section in `cask.melo` (see [its keys](../ref/cask.md#sections)) changes a profile for
 a cask, and a flag changes it for one build:
 
 ```ini
-[build]
 profile = raw           # of run and test
 
-[profile max]
+[max]
 cpu = x86-64-v3
 ```
 
 ```sh
-melo build -l none -g
+melo build -l thin -g
 ```
 
 Next: [Targets](target.md).

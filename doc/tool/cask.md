@@ -24,44 +24,32 @@ there is a dependency from Git. Put `cask.lock` into Git, and leave `out/` out.
 ## cask.melo
 
 ```ini
-# What this cask is.
-[cask]
 name = app
 version = 0.1.0
-
-[build]
 link = z m
 
 [dep]
 maths = ../maths
 json = https://example.org/json.git v1.2.0
 
-[profile max]
+[max]
 cpu = x86-64-v3
 ```
 
-There are three kinds of lines:
+What the cask is stands at the top. Only `name` is needed. Sections come behind it:
 
-- `[section]`, which goes on up to the next one.
-- `key = value`. The value is the rest of the line, without quotes or escapes. A list has spaces
-  between its words.
-- `# comment`, also behind a value.
+| Section                    | What it says                                     |
+| -------------------------- | ------------------------------------------------ |
+| `[dep]`                    | the [casks](dep.md) that this one needs          |
+| `[max]`, or `raw dev min`  | changes this [profile](prof.md#change-a-profile) |
+| `[linux/aarch64]` and such | changes this [target](target.md#in-caskmelo)     |
 
-Only `[cask]` with a `name` is needed. An unknown section or key is an error.
-
-| Section          | What it says                                                |
-| ---------------- | ----------------------------------------------------------- |
-| `[cask]`         | the name and the version                                    |
-| `[build]`        | the profile, the target and the libraries of C              |
-| `[dep]`          | the [casks](dep.md) that this one needs                     |
-| `[feat]`         | the [features](../tour/features.md) that the source may use |
-| `[profile NAME]` | changes a [profile](prof.md#change-a-profile)               |
-| `[target NAME]`  | changes a [target](target.md#in-caskmelo)                   |
-| `[work]`         | the casks of a [workspace](work.md)                         |
+A value is the rest of its line, without quotes or escapes, and a list has spaces between its words.
+`#` begins a comment, also behind a value. An unknown section or key is an error.
 
 ## Libraries of C
 
-`link = z m` under `[build]` links with `libz` and `libm`. The library for C is always linked where
+`link = z m` links with `libz` and `libm`. The library for C is always linked where
 a system has one. [Calling C](../tour/ffi.md) shows how to call them.
 
 Next: [Dependencies](dep.md).

@@ -151,7 +151,6 @@ The program is linked with the library for C, if its [target](../tool/target.md)
 others in `cask.melo`; `link = z m` is `-lz -lm`.
 
 ```ini
-[build]
 link = z m
 ```
 
