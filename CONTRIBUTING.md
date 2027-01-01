@@ -26,7 +26,7 @@ Bugs, ideas and changes are welcome. For a large change, open an issue first.
 | Folder                          | What it has                                                      |
 | ------------------------------- | ---------------------------------------------------------------- |
 | `cask/`                         | the compiler in Melo; see [its casks](doc/how/stages.md#source)  |
-| `melo.c`                        | the one in C that builds it                                      |
+| `boot.sh`, `boot.sum`           | build the first compiler, from a file in C that Melo wrote       |
 | `cask/llvm/cpp/`                | what calls LLVM and LLD, in C++                                  |
 | `std/`                          | the casks `core`, `std` and `alloc`, in Melo, with their tests   |
 | `cask/*/test/`                  | the tests of each cask; those of `melo` start the compiler       |
@@ -39,8 +39,9 @@ Bugs, ideas and changes are welcome. For a large change, open an issue first.
 
 ## Rules
 
-- New code is in Melo. `melo.c` only gets fixes, and only `cask/llvm/cpp/` is C++
-  and includes the headers of LLVM.
+- New code is in Melo. Only `cask/llvm/cpp/` is C++ and includes the headers of LLVM.
+- The compiler may only use what the one in `boot.sum` knows. Who changes that writes the files anew
+  with `melo build -b c -k melo -x TARGET`, for each system.
 - Every function has a comment that says what it does. Comments in its body say why.
 - New behavior has a test, and a place in `doc/`. The examples there and in `README.md` run as
   tests: a block marked `rust` compiles without the others. Mark parts, and what has to fail, as

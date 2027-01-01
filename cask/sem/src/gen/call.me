@@ -14,7 +14,7 @@ use lex::word;
 use mir::{index_of, opnd, Do, Go, Stmt, Why, COPY};
 use tree::{Form, List, Node};
 use types::{fixed, is_unsized, lay, path, real, text};
-use world::{bit, fail, wrong, Env, Feat, World, F64, I32, NEVER, TREE, U8, UNIT, USIZE};
+use world::{fail, wrong, Env, World, F64, I32, NEVER, TREE, U8, UNIT, USIZE};
 
 // A new `t` with the values `v`, which is this variant if it is an enum.
 pub fn new_value(t: u32, variant: usize, v: &[Val], pos: u32, w: &mut World) -> Result<Val, Bad> {
@@ -207,9 +207,8 @@ fn construct(d: u32, variant: Option<usize>, from: Given, want: u32, pos: u32, w
 
     let args = fit::all_known(&mut f, pos, w)?;
     let t = types::named(if own != 0 { Kind::Enum } else { Kind::Struct }, d, args, w);
-    let feats = lay::layout(t, w)?.feats;
 
-    attr::needs(w.g.env.feats, feats as u32, pos, w)?;
+    lay::layout(t, w)?;
     new_value(t, variant.or(0), &sorted, pos, w)
 }
 

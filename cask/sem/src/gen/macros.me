@@ -7,7 +7,7 @@ use item::{attr, mods, paths};
 use lex::word;
 use mir::{Ask, Do, End, Opnd, Stmt, Why};
 use tree::{Form, List, Node, ISMACRO};
-use world::{bit, fail, wrong, Feat, World, BOOL, NEVER, STR, TREE, UNIT, USIZE};
+use world::{fail, wrong, World, BOOL, NEVER, STR, TREE, UNIT, USIZE};
 
 // What never comes.
 const GONE: Val = Val { o: 0, t: NEVER };
@@ -232,8 +232,6 @@ fn saying(args: List, i: usize, w: &mut World) -> Result<Opnd, Bad> {
 pub fn call(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let (path, args, pos) = (w.trees.a(n), w.trees.b(n), w.trees.pos(n));
     let (name, count) = (w.trees.ident(path), w.count(args));
-
-    attr::needs(w.g.env.feats, bit(Feat::Macro), pos, w)?;
 
     if name == word::ASSERT && (count == 1 || count == 2) {
         let v = op::expr_to(w.item(args, 0), BOOL, w)?;

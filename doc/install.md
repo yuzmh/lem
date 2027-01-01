@@ -7,8 +7,8 @@ OpenBSD and Windows with MinGW; see [what was tried](limits.md#the-tools).
 
 | Needed for        | What                                                                  |
 | ----------------- | --------------------------------------------------------------------- |
-| building          | a shell, and a compiler for C17 and C++20                             |
-| building          | LLVM 23 and LLD 23 with headers, and the headers of Z3 and libgit2    |
+| building          | a shell, `curl`, and a compiler for C and C++20                       |
+| building          | LLVM 23 and LLD 23 with headers, and Z3 and libgit2                   |
 | programs          | the library for C of the system, with `Scrt1.o`; not its headers      |
 | proofs            | the library of Z3, which is loaded when a condition needs it          |
 | casks from Git    | the library `libgit2`, which is loaded when a cask needs it; optional |
@@ -42,24 +42,27 @@ This makes the compiler, `out/max/melo`, in about half a minute:
 sh boot.sh
 ```
 
-It builds an older compiler in C first, with that the one in Melo, and lets this build itself. Later
-changes only need `out/max/melo build -k melo`.
+The compiler is written in Melo. So the script first gets one that Melo wrote as a file in C, for
+your system, and compares it with the sum in `boot.sum`. This one builds the compiler, which then
+builds itself. Later changes only need `out/max/melo build -k melo`.
+
+Without a network, put the file `melo-SYSTEM.c.gz` of the release `boot` into `out/boot/`, or name a
+`melo` of the same version in the variable `MELO`.
 
 Variables say what is not at its usual place:
 
-| Variable      | Default       | Meaning                                                |
-| ------------- | ------------- | ------------------------------------------------------ |
-| `CC`, `CXX`   | `cc`, `c++`   | the compilers for C and C++                            |
-| `LLVM_CONFIG` | `llvm-config` | the program of LLVM 23 that knows where it is          |
-| `LLD`         |               | the folder with `lib` and `include` of LLD             |
-| `CFLAGS`      |               | more flags for C, such as the folders of other headers |
+| Variable      | Default       | Meaning                                       |
+| ------------- | ------------- | --------------------------------------------- |
+| `CC`, `CXX`   | `cc`, `c++`   | the compilers for C and C++                   |
+| `LLVM_CONFIG` | `llvm-config` | the program of LLVM 23 that knows where it is |
+| `LLD`         |               | the folder with `lib` and `include` of LLD    |
+| `MELO`        |               | a compiler that builds this one               |
 
 On FreeBSD, `LLVM_CONFIG` is `/usr/local/llvm23/bin/llvm-config`. On macOS, the command line tools
 of Xcode have the SDK that programs are linked with, and Homebrew keeps its packages apart:
 
 ```sh
-LLVM_CONFIG="$(brew --prefix llvm)/bin/llvm-config" LLD="$(brew --prefix lld)" \
-  CFLAGS="-I$(brew --prefix)/include" sh boot.sh
+LLVM_CONFIG="$(brew --prefix llvm)/bin/llvm-config" LLD="$(brew --prefix lld)" sh boot.sh
 ```
 
 To have it in the system, in `/usr/local` or the folder that you name last:

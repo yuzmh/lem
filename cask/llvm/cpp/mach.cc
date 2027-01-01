@@ -283,35 +283,6 @@ setattributes (Module &m)
     }
 }
 
-#ifndef MELO_SELF
-/* Return whether A and B are the same name.  A name of Melo has no `.` or `-`,
-   so `sse4_2` is `sse4.2`.  */
-static bool
-issame (StringRef a, StringRef b)
-{
-    auto plain = [] (char c)
-    {
-        return c == '.' || c == '-' ? '_' : c;
-    };
-
-    return a.size () == b.size ()
-           && std::equal (a.begin (), a.end (), b.begin (), [&] (char x, char y)
-                          { return plain (x) == plain (y); });
-}
-
-extern "C" int
-melo_has (const char *name)
-{
-    auto tm = newmachine ();
-    const MCSubtargetInfo &info = tm->getMCSubtargetInfo ();
-
-    for (const SubtargetFeatureKV &x : info.getAllProcessorFeatures ())
-        if (issame (x.key (), name))
-            return info.hasFeature (x.Value);
-
-    return -1;
-}
-#else
 /* Take the processor X, and return what LLVM knows of it.  */
 static std::unique_ptr<TargetMachine>
 machineof (const cpu_t *x)
@@ -345,12 +316,12 @@ melo_features (const cpu_t *x, char **out, size_t *size)
     *out = (char *)malloc (*size + 1);
     memcpy (*out, all.data (), *size);
 }
-#endif
 
+/* Print the processors that there are for X, or what they can have.  */
 extern "C" void
-melo_list (bool iscpus)
+melo_cpus (const cpu_t *x, bool iscpus)
 {
-    auto tm = newmachine ();
+    auto tm = machineof (x);
     const MCSubtargetInfo &info = tm->getMCSubtargetInfo ();
 
     if (iscpus)
@@ -364,13 +335,3 @@ melo_list (bool iscpus)
 
     outs ().flush ();
 }
-
-#ifdef MELO_SELF
-/* Print the processors that there are for X, or what they can have.  */
-extern "C" void
-melo_cpus (const cpu_t *x, bool iscpus)
-{
-    machineof (x);
-    melo_list (iscpus);
-}
-#endif

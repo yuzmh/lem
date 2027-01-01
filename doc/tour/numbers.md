@@ -173,6 +173,6 @@ fn floats() {
 
 Floats are binary, so `0.1 + 0.2` is not exactly `0.3`, as in all languages that use them. Floats do
 not end the program: `1.0 / 0.0` is infinity. There are also
-[`f16`, `f80` and `f128`](features.md), which a program has to ask for.
+`f16`, `f128` and, on x86, `f80`.
 
 Next: [Control flow](flow.md).

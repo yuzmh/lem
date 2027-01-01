@@ -8,7 +8,7 @@ use item::{attr, impls, mods, role};
 use lex::word;
 use tree::{Form, List, Node};
 use types::{is_unsized, lay, native, path, text};
-use world::{fail, got, paired, wrong, BOOL, Env, Feats, STR, State, TREE, U32, UNIT, USIZE, World};
+use world::{fail, got, paired, wrong, BOOL, Env, Rules, STR, State, TREE, U32, UNIT, USIZE, World};
 
 // Where a path leads: a declaration, or 0. What is left is a name, as that of a variant or of a
 // function of a type, and the path before it.
@@ -28,14 +28,14 @@ pub fn member(d: u32, name: u32, w: &World) -> Option<usize> {
 
 // What names mean in the module `home`, outside of any item.
 pub fn home_env(home: u32, w: &World) -> Env {
-    Env { home, self_: 0, names: 0, args: 0, feats: w.d(home).feats, of: 0 }
+    Env { home, self_: 0, names: 0, args: 0, rules: w.d(home).rules, of: 0 }
 }
 
 // What names mean in `d` for these arguments. Without them, the names have no types yet.
 pub fn env(d: u32, self_: u32, args: List, w: &mut World) -> Result<Env, Bad> {
     let x = *w.d(d);
     let mut e = Env {
-        home: x.home, self_, names: x.generics, args, feats: x.feats, of: x.of };
+        home: x.home, self_, names: x.generics, args, rules: x.rules, of: x.of };
 
     if self_ == 0 && x.impl_ != 0 {
         e.self_ = head_type(d, args, w)?;
@@ -76,7 +76,7 @@ fn head_type(d: u32, args: List, w: &mut World) -> Result<u32, Bad> {
         }
     }
 
-    let outer = Env { home: x.impl_home, self_: 0, names: 0, args: 0, feats: x.feats, of: 0 };
+    let outer = Env { home: x.impl_home, self_: 0, names: 0, args: 0, rules: x.rules, of: 0 };
     let to = find(head, &outer, w)?.decl;
     let kind = match w.d(to).form {
         Struct => Kind::Struct,
@@ -119,7 +119,7 @@ fn first(list: List, n: usize, w: &mut World) -> List {
 pub fn trait_env(trait_: u32, self_: u32, args: List, w: &World) -> Env {
     let x = w.d(trait_);
 
-    Env { home: x.home, self_, names: x.generics, args, feats: x.feats, of: 0 }
+    Env { home: x.home, self_, names: x.generics, args, rules: x.rules, of: 0 }
 }
 
 // The same as `find`, but a static that the program replaced is itself.
@@ -579,6 +579,10 @@ fn named(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
 
         let t = native(name, w);
 
+        if t == world::F80 && !w.target.is_x86 {
+            return fail(pos, fmt!(w.target.name, " has no f80"), w);
+        }
+
         if t != 0 {
             return Ok(t);
         }
@@ -731,7 +735,6 @@ pub fn resolve(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
         _ => return wrong(pos, "a type is expected", w),
     };
 
-    attr::needs(e.feats, w.t(t).feats as u32, pos, w)?;
     Ok(t)
 }
 

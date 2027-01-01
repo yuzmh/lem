@@ -15,7 +15,7 @@ use lex::word;
 use mir::{index_of, kind_of, Blob, Do, Is, Stmt, CONST};
 use tree::{Form, List, Node};
 use types::{is_unsized, lay, real, text};
-use world::{bit, fail, wrong, Feat, World, BOOL, F64, NEVER, STR, U8, UNIT, USIZE};
+use world::{fail, wrong, World, BOOL, F64, NEVER, STR, U8, UNIT, USIZE};
 
 // The constant that is in blob `b`.
 fn constant(b: u32, t: u32, w: &mut World) -> Result<Val, Bad> {
@@ -84,7 +84,6 @@ pub fn const_value(d: u32, t: u32, w: &mut World) -> Result<(u32, u32), Bad> {
 pub fn own_const(d: u32, t: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let (b, of) = const_value(d, t, w)?;
 
-    attr::needs(w.g.env.feats, w.t(of).feats as u32, pos, w)?;
     attr::mention(d, pos, w);
     constant(b, of, w)
 }
@@ -173,7 +172,6 @@ fn named(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
             let b = make::value_of(d, w)?;
             let t = w.d(d).target;
 
-            attr::needs(e.feats, w.t(t).feats as u32, pos, w)?;
             return constant(b, t, w);
         }
 
@@ -455,7 +453,6 @@ pub fn value(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let t = real(v.t, w);
 
     // This also finds types that nobody wrote here.
-    attr::needs(w.g.env.feats, w.t(t).feats as u32, pos, w)?;
     Ok(Val { o: v.o, t })
 }
 

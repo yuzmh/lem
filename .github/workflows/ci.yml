@@ -85,7 +85,7 @@ jobs:
       - name: Build
         run: |
           export LLVM_CONFIG="$(brew --prefix llvm)/bin/llvm-config"
-          export LLD="$(brew --prefix lld)" CFLAGS="-I$(brew --prefix)/include"
+          export LLD="$(brew --prefix lld)"
           sh boot.sh
           out/max/melo test
 

@@ -33,7 +33,7 @@ fn time(path: &str) -> u64 {
 fn compile(cxx: &str, source: &str, object: &str, include: &str) -> Result<(), Str> {
     let lld = env::var("LLD").map(|x| fmt!("-I", x, "/include")).or_default();
     let more = if lld == "" { "-w" } else { &lld };
-    let end = Cmd::new(cxx).arg("-c").arg("-O2").arg("-fPIC").arg("-std=c++20").arg("-DMELO_SELF")
+    let end = Cmd::new(cxx).arg("-c").arg("-O2").arg("-fPIC").arg("-std=c++20")
         .arg("-DNDEBUG").arg("-fno-rtti").arg("-fno-exceptions").arg(&fmt!("-I", include)).arg(more)
         .arg("-o").arg(object).arg(source).run();
 

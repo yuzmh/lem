@@ -562,7 +562,7 @@ const BAD: u32 = !0;
 fn find_value(d: u32, w: &mut World) -> Result<u32, Bad> {
     let (x, node) = (*w.d(d), w.d(d).node);
     let pos = w.trees.pos(node);
-    let e = Env { feats: x.feats, ..paths::home_env(x.home, w) };
+    let e = Env { rules: x.rules, ..paths::home_env(x.home, w) };
     let t = paths::resolve(w.trees.b(node), &e, w)?;
 
     w.decls[d as usize].target = t;
@@ -643,7 +643,7 @@ pub fn sign_env(d: u32, self_: u32, w: &mut World) -> Result<Env, Bad> {
     let e = paths::trait_env(w.d(d).trait_, self_, args, w);
 
     // The impl chose the types, so they are as good as it may be.
-    Ok(Env { feats: w.d(d).feats, of: w.d(d).of, ..e })
+    Ok(Env { rules: w.d(d).rules, of: w.d(d).of, ..e })
 }
 
 // Checks the signature that an impl gives for each function of its trait.
@@ -743,7 +743,7 @@ fn check_impl(d: u32, w: &mut World) -> Result<(), Bad> {
 // Checks the declaration `d`.
 pub fn check_decl(d: u32, w: &mut World) -> Result<(), Bad> {
     let (x, node) = (*w.d(d), w.d(d).node);
-    let e = Env { feats: x.feats, ..paths::home_env(x.home, w) };
+    let e = Env { rules: x.rules, ..paths::home_env(x.home, w) };
     let is_member = x.impl_ != 0;
     let self_ = if is_member { impls::self_of(d, w)? } else { 0 };
     let is_open = is_member && self_ == 0;

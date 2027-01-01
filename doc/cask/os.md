@@ -59,7 +59,7 @@ fn missing() {
 | `os::term`   | `tty`, `size`, `ansi`                              |
 | `os::dll`    | libraries that are loaded while the program runs   |
 
-The files of the casks for one system are chosen by [`when`](../tour/features.md), so what is not
+The files of the casks for one system are chosen by [`when`](../ref/when.md), so what is not
 there for a system does not compile.
 
 ## Files by number

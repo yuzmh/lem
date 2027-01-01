@@ -88,7 +88,21 @@ pointer.
 
 ## Forbidding it
 
-`#![forbid(unsafe)]` at the top of a file, or `forbid = unsafe` in `cask.melo`, turns it off,
-also for macros. See [features](features.md).
+`#[forbid(unsafe)]` before an item says that there is no unsafe code in it, and `#![forbid(unsafe)]`
+says so for the file, module or block around it. Nothing inside can allow it again, and it holds for
+the code of macros that are called there, too:
 
-Next: [Features](features.md).
+```melo
+#![forbid(unsafe)]
+
+fn first(all: &[u32]) -> u32 {
+    unsafe *(all as *const u32) // error: `unsafe` is forbidden here
+}
+
+fn main() {}
+```
+
+For a whole cask, write `forbid = unsafe` in [`cask.melo`](../ref/cask.md). What other casks have
+inside is their matter.
+
+Next: [Inline assembly](asm.md).

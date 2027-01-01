@@ -109,7 +109,7 @@ pub fn std_folder(c: &mut Casks) -> Result<Str, Str> {
 fn standard(x: &Cask, w: &mut World) -> Standard {
     Standard {
         folder: if x.folder == "." { Str::from("src") } else { fmt!(x.folder, "/src") },
-        feats: x.feats,
+        rules: x.rules,
         late: Vec::from(x.late.iter().map(|name| w.name(name))),
     }
 }
@@ -118,7 +118,7 @@ fn standard(x: &Cask, w: &mut World) -> Standard {
 pub fn add(name: &str, x: &Cask, w: &mut World) -> Result<(), Bad> {
     let (own, x) = (w.name(name), standard(x, w));
 
-    mods::add_root(own, &x.folder, x.feats, &x.late, w)?;
+    mods::add_root(own, &x.folder, x.rules, &x.late, w)?;
     Ok(())
 }
 

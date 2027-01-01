@@ -50,8 +50,7 @@ A number without a type takes the one its use asks for, and else is an `i32` or 
 | `*const T`, `*mut T`               | a pointer                                                                  | of a `usize`    |
 | `fn(T, U) -> V`                    | a function                                                                 | of a `usize`    |
 
-Types with names in lowercase are native. `f16`, `f80` and `f128` need their
-[feature](features.md), and `f80` only exists on x86.
+Types with names in lowercase are native. `f80` only exists on x86.
 
 ## Conversions
 

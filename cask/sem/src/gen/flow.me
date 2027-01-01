@@ -15,7 +15,7 @@ use lex::word;
 use mir::{index_of, kind_of, opnd, Do, End, Go, Part, Stmt, Why, CONST, COPY, MOVE};
 use tree::{Form, Node};
 use types::{fixed, lay, text};
-use world::{bit, fail, wrong, Feat, World, BOOL, NEVER, UNIT, USIZE};
+use world::{fail, wrong, World, BOOL, NEVER, UNIT, USIZE};
 
 // What never comes.
 const GONE: Val = Val { o: 0, t: NEVER };
@@ -165,7 +165,7 @@ fn let_(n: Node, w: &mut World) -> Result<(), Bad> {
 // place that it names, or 0.
 fn with_any(n: Node, want: u32, is_place: bool, w: &mut World) -> Result<(Val, u32), Bad> {
     let (attrs, inner) = (w.trees.a(n), w.trees.b(n));
-    let (is_unsafe, feats) = (w.g.now.is_unsafe, w.g.env.feats);
+    let (is_unsafe, rules) = (w.g.now.is_unsafe, w.g.env.rules);
 
     attr::check(attrs, inner, w)?;
 
@@ -175,25 +175,19 @@ fn with_any(n: Node, want: u32, is_place: bool, w: &mut World) -> Result<(Val, u
         match w.trees.a(a) {
             word::LIKELY => w.g.now.odds = 1,
             word::UNLIKELY => w.g.now.odds = 2,
-            word::UNROLL => w.g.now.unroll = attr::number(a, 128, w)? as u8,
-            word::VECTORIZE => {
-                let n = attr::number(a, 128, w)? as u8;
-
-                w.g.now.vector = if n != 0 { n } else { 255 };
-            },
             _ => {},
         }
     }
 
-    w.g.env.feats = attr::scoped(feats, attrs, w)?;
+    w.g.env.rules = attr::scoped(rules, attrs, w)?;
 
     if w.trees.op(n) == 1 {
-        attr::needs(feats, bit(Feat::Unsafe), w.trees.pos(n), w)?;
+        attr::may_unsafe(rules, w.trees.pos(n), w)?;
         w.g.now.is_unsafe = true;
     }
 
     // What is forbidden now is not allowed by something around this.
-    w.g.now.is_unsafe &= w.g.env.feats.on as u32 & bit(Feat::Unsafe) != 0;
+    w.g.now.is_unsafe &= !w.g.env.rules.is_safe;
 
     let (mut v, mut at) = (EMPTY, 0u32);
 
@@ -204,7 +198,7 @@ fn with_any(n: Node, want: u32, is_place: bool, w: &mut World) -> Result<(Val, u
     }
 
     w.g.now.is_unsafe = is_unsafe;
-    w.g.env.feats = feats;
+    w.g.env.rules = rules;
     Ok((v, at))
 }
 
@@ -275,17 +269,17 @@ pub fn statement(n: Node, w: &mut World) -> Result<Val, Bad> {
 // The value of the block `n`.
 pub fn block(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let (all, value, attrs, end) = (w.trees.a(n), w.trees.b(n), w.trees.c(n), w.trees.d(n));
-    let (feats, home) = (w.g.env.feats, w.g.env.home);
+    let (rules, home) = (w.g.env.rules, w.g.env.home);
     let d = w.c.insts[w.g.inst as usize].decl;
     let (mut last, mut dropped, mut is_left) = (0u32, 0u32, false);
 
     attr::check(attrs, 0, w)?;
-    w.g.env.feats = attr::scoped(feats, attrs, w)?;
+    w.g.env.rules = attr::scoped(rules, attrs, w)?;
 
     if w.trees.op(n) != 0 {
         let name = if d != 0 { w.d(d).name } else { word::VALUE };
 
-        w.g.env.home = mods::block_of(n, home, name, w.g.env.feats, w.g.now.made, w);
+        w.g.env.home = mods::block_of(n, home, name, w.g.env.rules, w.g.now.made, w);
     }
 
     enter(w);
@@ -333,7 +327,7 @@ pub fn block(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     }
 
     v = quit_with(v, pos, end, w)?;
-    w.g.env.feats = feats;
+    w.g.env.rules = rules;
     w.g.env.home = home;
     Ok(v)
 }
@@ -437,27 +431,8 @@ pub fn choose(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 // Loops.
 
 // What the program says about the next loop, for LLVM.
-#[derive(Copy)]
-struct Hints {
-    unroll: u8,
-    vector: u8,
-}
-
-// Goes back to the first block of a loop, which is `head`.
-fn repeat(head: u32, hints: Hints, w: &mut World) {
-    jump(head, w);
-
-    let b = last(w);
-
-    b.unroll = hints.unroll;
-    b.vector = hints.vector;
-}
-
-// Begins a loop called `label` at `head` whose `continue` goes to `next`, and returns the hints for
-// it.
-fn open_loop(label: u32, head: u32, next: u32, end: u32, w: &mut World) -> Hints {
-    let now = &mut w.g.now;
-    let hints = Hints { unroll: replace(&mut now.unroll, 0), vector: replace(&mut now.vector, 0) };
+// Begins a loop called `label` at `head` whose `continue` goes to `next`.
+fn open_loop(label: u32, head: u32, next: u32, end: u32, w: &mut World) {
     let depth = w.g.scopes.len() as u32;
 
     jump(head, w);
@@ -473,20 +448,20 @@ fn open_loop(label: u32, head: u32, next: u32, end: u32, w: &mut World) -> Hints
         is_block: false,
     });
     w.g.now.cur = head;
-    hints
 }
 
 pub fn while_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
     let (head, body, no, end) = (w.g.m.block(), w.g.m.block(), w.g.m.block(), w.g.m.block());
     let pos = w.trees.pos(n);
-    let hints = open_loop(w.trees.c(n), head, head, end, w);
+
+    open_loop(w.trees.c(n), head, head, end, w);
 
     enter(w);
     op::cond(w.trees.a(n), body, no, w)?;
     w.g.now.cur = body;
     op::expr_to(w.trees.b(n), UNIT, w)?;
     leave_scopes(w.g.scopes.len() - 1, pos, w)?;
-    repeat(head, hints, w);
+    jump(head, w);
     w.g.now.cur = no;
     quit(pos, w)?;
     jump(end, w);
@@ -582,7 +557,8 @@ pub fn leave(n: Node, w: &mut World) -> Result<Val, Bad> {
 pub fn endless(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let (body, is_block, pos) = (w.trees.a(n), w.trees.op(n) != 0, w.trees.pos(n));
     let (head, end) = (w.g.m.block(), w.g.m.block());
-    let hints = open_loop(w.trees.b(n), head, head, end, w);
+
+    open_loop(w.trees.b(n), head, head, end, w);
     let i = w.g.loops.len() - 1;
     let own = &mut w.g.loops[i];
 
@@ -598,7 +574,7 @@ pub fn endless(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
         last(w).end = End::Stop;
     } else {
         op::expr_to(body, UNIT, w)?;
-        repeat(head, hints, w);
+        jump(head, w);
     }
 
     w.g.now.cur = end;
@@ -624,7 +600,8 @@ fn count(n: Node, low: Val, high: Val, is_upto: bool, list: u32, is_mut: bool, w
     w.g.m.locals[at as usize].is_mut = true;
 
     let high = hold(high, pos, w)?;
-    let hints = open_loop(w.trees.d(n), head, next, end, w);
+
+    open_loop(w.trees.d(n), head, next, end, w);
     let i = copy_of(at, w);
     let goes_on = operate(if is_upto { Op::Le } else { Op::Lt }, i, high, BOOL, pos, w);
 
@@ -685,7 +662,7 @@ fn count(n: Node, low: Val, high: Val, is_upto: bool, list: u32, is_mut: bool, w
     let more = operate(Op::Add, i, one, t, pos, w);
 
     store_local(at, more, pos, w);
-    repeat(head, hints, w);
+    jump(head, w);
     w.g.now.cur = end;
     w.g.loops.pop();
     Ok(())
@@ -714,7 +691,8 @@ pub fn is_try(t: u32, w: &mut World) -> Result<bool, Bad> {
 fn iterate(n: Node, object: u32, d: u32, w: &mut World) -> Result<(), Bad> {
     let (pattern, pos) = (w.trees.a(n), w.trees.pos(n));
     let (head, body, no, end) = (w.g.m.block(), w.g.m.block(), w.g.m.block(), w.g.m.block());
-    let hints = open_loop(w.trees.d(n), head, head, end, w);
+
+    open_loop(w.trees.d(n), head, head, end, w);
 
     enter(w);
 
@@ -754,7 +732,7 @@ fn iterate(n: Node, object: u32, d: u32, w: &mut World) -> Result<(), Bad> {
     op::expr_to(w.trees.c(n), UNIT, w)?;
     quit(pos, w)?;
     leave_scopes(w.g.scopes.len() - 1, pos, w)?;
-    repeat(head, hints, w);
+    jump(head, w);
     w.g.now.cur = no;
     quit(pos, w)?;
     jump(end, w);

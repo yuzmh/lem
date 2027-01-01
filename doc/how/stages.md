@@ -193,7 +193,7 @@ each function, and none follows from another.
 | `cask/sem/`    | what a program means, from names to MIR that is checked and proven     |
 | `cask/llvm/`   | units, the cache, the linker, in `cpp/` what calls LLVM, and `c.me`    |
 | `cask/melo/`   | the commands, and the casks that they build                            |
-| `melo.c`       | an older compiler in C, which only builds the first one of these       |
+| `boot.sh`      | builds the first compiler, from a file in C that an older Melo wrote   |
 | `std/`         | the [standard casks](../cask/index.md)                                 |
 
 Each cask only knows those above it in this table, and has its own tests. The parts of `sem` call
@@ -209,8 +209,5 @@ one another, as the layout of a type can need a constant, whose function has to 
 | `pass/`  | the passes that make MIR smaller                           |
 | `prove/` | ranges, chains of facts and Z3, which remove checks        |
 
-The compiler in Melo does all of this but for the certificates of borrows. `melo.c` goes away when
-it has these, and can build itself without C.
-
 LLVM, Z3 and libgit2 are libraries that are loaded when something needs them. All that depends on
-the system that `melo` runs on is at the end of `melo.c`.
+the system that `melo` runs on is in the cask `os`.

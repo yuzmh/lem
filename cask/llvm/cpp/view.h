@@ -3,9 +3,9 @@
    Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   It has the same names as melo.h, but these are only views: the lists are
-   those of the compiler itself, which src/view.me describes in the same order.
-   Nobody changes anything as long as LLVM is at work.  */
+   These are only views: the lists are those of the compiler itself, which
+   src/view.me describes in the same order.  Nobody changes anything as long as
+   LLVM is at work.  */
 
 #ifndef MELO_VIEW_H
 #define MELO_VIEW_H
@@ -197,7 +197,6 @@ struct typeinfo_t
 {
     uint8_t kind, state, bits, borrows, stores, keeps, depth;
     bool ismut, isopen, issigned;
-    uint16_t feats;
     bool iscopy, isdrop, hasref, hasatomic, haslink, ispacked, isown, isready;
     uint8_t tag;
     uint16_t align;
@@ -216,10 +215,9 @@ struct niche_t
     uint64_t first, count;
 };
 
-struct feats_t
+struct rules_t
 {
-    uint16_t on, locked;
-    bool isquiet;
+    bool issafe, isquiet;
 };
 
 struct env_t
@@ -227,7 +225,7 @@ struct env_t
     decl_t home;
     type_t self;
     list_t names, args;
-    feats_t feats;
+    rules_t rules;
     decl_t of;
 };
 
@@ -236,7 +234,7 @@ struct declinfo_t
     uint8_t form, state, native;
     bool ispub, isextern, isnamed, ismany, ischoice, isblock, isfolder, iscopy;
     uint16_t nimpl, nhead;
-    feats_t feats;
+    rules_t rules;
     sym_t name;
     node_t node;
     decl_t mod;
@@ -302,11 +300,6 @@ struct block_t
     uint8_t end;
     bool isfirst;
     uint8_t odds;
-
-    struct
-    {
-        uint8_t unroll, vector;
-    } hints;
 };
 
 struct mir_t

@@ -1,6 +1,5 @@
 // Integers and floats of all sizes.
 
-#![enable(f16, f128)]
 
 #[test]
 fn arithmetic() {
@@ -78,7 +77,6 @@ fn widths() {
 }
 
 #[when(arch == "x86_64" || arch == "x86")]
-#[enable(f80)]
 #[test]
 fn widest() {
     assert!(1.0f80 / 3.0 != 0.333);
@@ -139,7 +137,6 @@ fn shifted() {
 
 // A function of the compiler needs no feature of its own for what its caller has.
 #[test]
-#[enable(f16, f128)]
 fn bits_of_all_floats() {
     same!(__bits::<u16>(1.5f16), 0x3e00);
     assert!(__bits::<f128>(0u128) == 0.0);

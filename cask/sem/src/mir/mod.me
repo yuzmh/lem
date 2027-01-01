@@ -327,9 +327,6 @@ pub struct Block {
     pub is_first: bool,
     // Of an `if`: 1 if the first way is likely, 2 the other.
     pub odds: u8,
-    // On the way back of a loop: how often to unroll it or how many lanes, or 0. 255 is any.
-    pub unroll: u8,
-    pub vector: u8,
 }
 
 impl Block {

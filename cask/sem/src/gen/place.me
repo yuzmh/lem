@@ -13,7 +13,7 @@ use lex::word;
 use mir::{index_of, kind_of, opnd, Do, Go, Is, Stmt, Why, CONST, COPY, NEVER, OPEN};
 use tree::{Form, List, Node};
 use types::{lay, path, text};
-use world::{bit, fail, paired, wrong, Feat, World, BOOL, USIZE};
+use world::{fail, paired, wrong, World, BOOL, USIZE};
 
 // The length of the array or the slice in `place`.
 pub fn length(place: u32, pos: u32, w: &mut World) -> Val {

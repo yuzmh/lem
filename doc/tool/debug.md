@@ -20,7 +20,7 @@ and not later with wrong data.
 | ... needs `unsafe`                              | say so at the smallest place, and make sure that it is right                            |
 | this does not cover all values                  | add an arm, or `_`                                                                      |
 | nothing tells the type                          | write it, as in `let x: u8` or `f::<u8>()`                                              |
-| ... is forbidden here                           | a [scope](../tour/features.md) around it forbids the feature                            |
+| ... is forbidden here                           | a scope around it has [`forbid(unsafe)`](../tour/unsafe.md#forbidding-it)               |
 
 There is one error for each function. Correct it, and the next one shows.
 

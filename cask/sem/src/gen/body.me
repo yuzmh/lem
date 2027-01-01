@@ -15,7 +15,7 @@ use lex::word;
 use mir::{Body, Do, End, Go, Inst, Part, Why};
 use tree::{Form, Node};
 use types::{fixed, lay, text, wrap};
-use world::{fail, wrong, Env, Feats, World, I32, NEVER, UNIT};
+use world::{fail, wrong, Env, Rules, World, I32, NEVER, UNIT};
 
 // Gives all in the function in work the type that it has in the end.
 pub fn close_types(w: &mut World) -> Result<(), Bad> {
@@ -60,7 +60,7 @@ pub fn close_types(w: &mut World) -> Result<(), Bad> {
 fn glue(i: u32, t: u32, w: &mut World) -> Result<(), Bad> {
     let e = Env {
         home: w.native_mod,
-        feats: Feats { on: world::ALL as u16, locked: 0, is_quiet: true },
+        rules: Rules { is_safe: false, is_quiet: true },
         ..paths::home_env(w.native_mod, w)
     };
     let x = *lay::layout(t, w)?;
@@ -230,7 +230,7 @@ pub fn tried_main(i: u32, w: &mut World) -> Result<u32, Bad> {
     let name = w.trees.add(Form::Name, 0, pos, [w.d(d).name]);
     let run = w.trees.add(Form::Call, 0, pos, [name]);
     let what = w.trees.add(Form::Match, 0, pos, [run, arms]);
-    let env = Env { feats: w.d(d).feats, ..paths::home_env(w.d(d).home, w) };
+    let env = Env { rules: w.d(d).rules, ..paths::home_env(w.d(d).home, w) };
 
     w.c.insts.push(Inst {
         decl: d,

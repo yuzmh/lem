@@ -159,7 +159,8 @@ the macro". `melo check -m file.me` prints the program after all macros.
 - **One item.** A derive sees only its own type.
 - **No input.** No files, time or environment, so the same call always gives the same tree.
 - **An end.** At most 50 million steps and 64 MB per run, and 64 levels of macros in each other.
-- **Features stay.** Code from a macro obeys the [features](features.md) where it is called.
+- **What is forbidden stays so.** Code from a macro obeys [`forbid(unsafe)`](unsafe.md) where it is
+  called.
 
 ## Which to take
 

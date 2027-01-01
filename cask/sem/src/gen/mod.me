@@ -104,8 +104,6 @@ pub struct Now {
     pub start: u32,
     // Hints for the next `if` or loop.
     pub odds: u8,
-    pub unroll: u8,
-    pub vector: u8,
 }
 
 // The function in work.
@@ -813,7 +811,7 @@ pub fn quit(pos: u32, w: &mut World) -> Result<(), Bad> {
         {
             let name = Str::from(w.text(l.name));
 
-            attr::unused(w.g.env.feats, l.pos, "the variable", &name, w);
+            attr::unused(w.g.env.rules, l.pos, "the variable", &name, w);
         }
     }
 

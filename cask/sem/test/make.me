@@ -4,17 +4,17 @@ use sem::{
     check::all::{check, check_lib}, ids, item::{mods, native::Native}, mir::{calc, dump},
     target, types, world,
 };
-use world::{Run, World, I8, U128, U8, USUAL};
+use world::{Run, World, I8, U128, U8};
 
 // A world with `core` and the program in `text`, all of which was checked.
 fn checked(text: &str) -> World {
     let target = target::find("linux/x86_64-gnu", &target::Machine::default()).get();
-    let feats = world::Feats { on: USUAL as u16, locked: 0, is_quiet: true };
-    let mut w = World::new(target, feats);
+    let rules = world::Rules { is_safe: false, is_quiet: true };
+    let mut w = World::new(target, rules);
     let core = w.name("core");
 
     mods::add_root(
-        core, "../../std/core/src", world::Feats { on: world::ALL as u16, ..feats }, &[], &mut w)
+        core, "../../std/core/src", rules, &[], &mut w)
         .get();
     check_lib(&mut w);
 
@@ -22,7 +22,7 @@ fn checked(text: &str) -> World {
 
     std::file::write(&to, text.bytes()).get();
 
-    let root = mods::load(&to, 0, feats, false, &mut w).get();
+    let root = mods::load(&to, 0, rules, false, &mut w).get();
     let _ = check(root, Run::Main, "", &mut w);
 
     w

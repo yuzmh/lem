@@ -34,8 +34,8 @@ may also have a `name`, and is then a cask of the workspace itself.
 
 ## Shared settings
 
-`profile`, `target`, `enable`, `forbid` and the sections of profiles and targets hold for every
-cask. A cask may change them for itself, but cannot enable what the workspace forbids.
+`profile`, `target`, `forbid` and the sections of profiles and targets hold for every
+cask. A cask may change them for itself, but cannot allow what the workspace forbids.
 
 The version and the places of dependencies are only for those who ask with `work`:
 

@@ -87,7 +87,6 @@ fn include(t: &mut Type, x: &Type) {
     t.has_ref |= x.has_ref;
     t.has_link |= x.has_link;
     t.has_atomic |= x.has_atomic;
-    t.feats |= x.feats;
     t.align = t.align.max(x.align);
 }
 

@@ -43,7 +43,7 @@ fn check_used(d: u32, w: &mut World) {
 
     let name = Str::from(w.text(x.name));
 
-    attr::unused(x.feats, w.trees.pos(x.node), what, &name, w);
+    attr::unused(x.rules, w.trees.pos(x.node), what, &name, w);
 }
 
 // Brings all functions that something needs to `stage`, and what those need.

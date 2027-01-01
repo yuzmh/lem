@@ -86,40 +86,16 @@ needopnd (mir_t *m, opnd_t *o, void *data)
         needlocal (*static_cast<emitter_t *> (data), indexof (*o));
 }
 
-/* Tell LLVM what the program says of the end B of the block X.  */
+/* Tell LLVM which way the end B of the block X mostly goes.  */
 static void
 hint (emitter_t &e, Instruction *b, const block_t *x)
 {
     MDBuilder md (e.c);
-    SmallVector<Metadata *> all = { nullptr };
-    auto add = [&] (const char *name, Constant *v)
-    {
-        all.push_back (MDNode::get (
-            e.c, { MDString::get (e.c, name), ConstantAsMetadata::get (v) }));
-    };
 
     if (x->odds)
         b->setMetadata (LLVMContext::MD_prof,
                         x->odds == 1 ? md.createLikelyBranchWeights ()
                                      : md.createUnlikelyBranchWeights ());
-
-    if (x->hints.vector)
-        add ("llvm.loop.vectorize.enable", e.b.getTrue ());
-
-    if (x->hints.vector && x->hints.vector < 255)
-        add ("llvm.loop.vectorize.width", e.b.getInt32 (x->hints.vector));
-
-    if (x->hints.unroll)
-        add ("llvm.loop.unroll.count", e.b.getInt32 (x->hints.unroll));
-
-    if (all.size () == 1)
-        return;
-
-    /* Such a node is its own first part, so that no two loops are one.  */
-    MDNode *loop = MDNode::getDistinct (e.c, all);
-
-    loop->replaceOperandWith (0, loop);
-    b->setMetadata (LLVMContext::MD_loop, loop);
 }
 
 /* Return the comparison with a constant at the end of block B that decides
@@ -335,7 +311,7 @@ define (emitter_t &e, inst_t i, bool isown)
         switch (x->end)
         {
         case e_goto:
-            hint (e, e.b.CreateBr (e.blocks[x->to[0]]), x);
+            e.b.CreateBr (e.blocks[x->to[0]]);
             break;
 
         case e_if:

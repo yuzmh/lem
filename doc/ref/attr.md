@@ -20,22 +20,16 @@ fn squares() {
 
 ## Conditions and promises
 
-| Attribute  | On               | Meaning                                                          |
-| ---------- | ---------------- | ---------------------------------------------------------------- |
-| `pre(c)`   | functions        | has to hold at each call; see [Conditions](../tour/contracts.md) |
-| `post(c)`  | functions        | holds for `result` when the function returns                     |
-| `inv(c)`   | structs          | always holds for `self`                                          |
-| `pure`     | functions        | changes no memory of others; see [Effects](../tour/effects.md)   |
-| `no_alloc` | functions        | takes no memory from the heap                                    |
-| `no_panic` | functions        | cannot end the program                                           |
-| `must_use` | functions, types | a result that nobody uses is a warning                           |
-
-## Features
-
-| Attribute        | On        | Meaning                                  |
-| ---------------- | --------- | ---------------------------------------- |
-| `enable(f, ...)` | any scope | turns [features](../tour/features.md) on |
-| `forbid(f, ...)` | any scope | turns them off for all inside, for good  |
+| Attribute        | On               | Meaning                                                          |
+| ---------------- | ---------------- | ---------------------------------------------------------------- |
+| `pre(c)`         | functions        | has to hold at each call; see [Conditions](../tour/contracts.md) |
+| `post(c)`        | functions        | holds for `result` when the function returns                     |
+| `inv(c)`         | structs          | always holds for `self`                                          |
+| `pure`           | functions        | changes no memory of others; see [Effects](../tour/effects.md)   |
+| `no_alloc`       | functions        | takes no memory from the heap                                    |
+| `forbid(unsafe)` | any scope        | has no [unsafe code](../tour/unsafe.md#forbidding-it) in it      |
+| `no_panic`       | functions        | cannot end the program                                           |
+| `must_use`       | functions, types | a result that nobody uses is a warning                           |
 
 ## Choosing code
 
@@ -69,22 +63,19 @@ fn squares() {
 
 These are hints. They never change what a program does.
 
-| Attribute                   | On        | Meaning                                                    |
-| --------------------------- | --------- | ---------------------------------------------------------- |
-| `inline`                    | functions | better copy it into its callers                            |
-| `inline(always)`            | functions | always do so, also if it is large; `raw` has no copies     |
-| `inline(never)`             | functions | never do so                                                |
-| `cold`                      | functions | runs rarely: keep it out of the way                        |
-| `likely`, `unlikely`        | `if`      | its condition is mostly true, or mostly false              |
-| `vectorize`, `vectorize(n)` | loops     | use vectors, of `n` elements                               |
-| `unroll(n)`                 | loops     | write the body out `n` times                               |
-| `target(f, ...)`            | functions | may use instructions such as `avx2`; see [target](#target) |
+| Attribute            | On        | Meaning                                                    |
+| -------------------- | --------- | ---------------------------------------------------------- |
+| `inline`             | functions | better copy it into its callers                            |
+| `inline(always)`     | functions | always do so, also if it is large; `raw` has no copies     |
+| `inline(never)`      | functions | never do so                                                |
+| `cold`               | functions | runs rarely: keep it out of the way                        |
+| `likely`, `unlikely` | `if`      | its condition is mostly true, or mostly false              |
+| `target(f, ...)`     | functions | may use instructions such as `avx2`; see [target](#target) |
 
 ```rust
 fn sum(a: &[u32]) -> u32 {
     let mut n = 0u32;
 
-    #[vectorize(8)]
     for x in a {
         n +%= *x;
     }

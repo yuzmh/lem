@@ -11,7 +11,7 @@ use alloc::{fmt, Str, Vec};
 use err::{shown, Tone};
 use std::{dir, file, path};
 use target::Machine;
-use world::{bit, Feats, Level, Lto, FEATS, USUAL};
+use world::{Rules, Level, Lto};
 
 pub const LEVELS: [&str; 4] = ["raw", "dev", "min", "max"];
 pub const LTOS: [&str; 3] = ["none", "thin", "full"];
@@ -51,7 +51,7 @@ pub struct Cask {
     pub version: Str,
     pub target: Option<Str>,
     pub level: Option<Level>,
-    pub feats: Feats,
+    pub rules: Rules,
     pub late: Vec<Str>,
     pub libraries: Vec<Str>,
     pub depends: Vec<Depend>,
@@ -76,7 +76,7 @@ enum Section {
 }
 
 const KEYS: [&str; 4] = [
-    "name, version, link, profile, target, enable, forbid, late or casks",
+    "name, version, link, profile, target, forbid, late or casks",
     "",
     "lto, debug, or a setting such as cpu",
     "root, run, or a setting such as cpu",
@@ -162,30 +162,6 @@ impl Reader {
         shown(&self.path, &self.text, self.at, Tone::Error, what)
     }
 
-    // Enables or forbids the features in `value`, as `key` says.
-    fn features(&mut self, key: &str, value: &str) -> Result<(), Str> {
-        for x in value.words() {
-            let Some(i) = FEATS.pos(|f| f.1 == x) else {
-                return Err(self.fail(&fmt!("there is no feature `", x, "`")));
-            };
-            let one = 1u16 << i as u32;
-            let feats = &mut self.cask.feats;
-
-            if key == "enable" {
-                feats.on |= one;
-            } else {
-                feats.on &= !one;
-                feats.locked |= one;
-            }
-        }
-
-        if self.cask.feats.on & self.cask.feats.locked != 0 {
-            return Err(self.fail("a feature is enabled and forbidden"));
-        }
-
-        Ok(())
-    }
-
     fn level(&self, name: &str) -> Result<Level, Str> {
         match LEVELS.pos(|x| *x == name) {
             Some(i) => Ok(Level::ALL[i]),
@@ -233,7 +209,8 @@ impl Reader {
             "version" => self.cask.version = Str::from(value),
             "target" => self.cask.target = Some(Str::from(value)),
             "profile" => self.cask.level = Some(self.level(value)?),
-            "enable" | "forbid" => self.features(key, value)?,
+            "forbid" if value == "unsafe" => self.cask.rules.is_safe = true,
+            "forbid" => return Err(self.fail("only `unsafe` can be forbidden")),
             "late" => self.cask.late.append(&mut words(value)),
             "link" => self.cask.libraries.append(&mut words(value)),
             "casks" => {
@@ -412,7 +389,7 @@ pub fn read(folder: &str, work: Option<(usize, &Cask)>) -> Result<Cask, Str> {
         version: Str::from("0.0.0"),
         target: None,
         level: None,
-        feats: Feats { on: USUAL as u16, locked: 0, is_quiet: false },
+        rules: Rules { is_safe: false, is_quiet: false },
         late: Vec::new(),
         libraries: Vec::new(),
         depends: Vec::new(),
@@ -427,7 +404,7 @@ pub fn read(folder: &str, work: Option<(usize, &Cask)>) -> Result<Cask, Str> {
         cask.work = Some(i);
         cask.level = w.level;
         cask.target = w.target.clone();
-        cask.feats = w.feats;
+        cask.rules = w.rules;
         cask.profiles = w.profiles.clone();
         cask.goals = w.goals.clone();
     }

@@ -226,8 +226,7 @@ impl Hasher {
                 }
             }
 
-            key.add(b.end as u64 | (b.odds as u64) << 8 | (b.unroll as u64) << 16
-                | (b.vector as u64) << 24 | (b.cond as u64) << 32);
+            key.add(b.end as u64 | (b.odds as u64) << 8 | (b.cond as u64) << 32);
             key.add((b.to[0] as u64) << 32 | b.to[1] as u64);
         }
 

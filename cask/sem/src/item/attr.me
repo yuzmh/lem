@@ -1,90 +1,36 @@
-// Features and attributes.
+// Attributes.
 
 use alloc::{fmt, Set, Str};
 use err::Bad;
 use lex::{word, LARGE};
 use tree::{Form, List, Node};
 use types::path;
-use world::{bit, fail, wrong, FEATS, Feat, Feats, World};
+use world::{fail, wrong, Rules, World};
 
-// The set of features that the arguments of the attribute `a` name.
-pub fn featset(a: Node, w: &mut World) -> Result<u32, Bad> {
-    let all = w.trees.b(a);
-    let mut set = 0u32;
-
-    for i in 0..w.count(all) {
-        let x = w.item(all, i);
-        let name = w.trees.ident(x);
-        let mut one = 0u32;
-
-        for k in 0..FEATS.len() {
-            if FEATS[k].0 == name {
-                one = 1 << k as u32;
-            }
-        }
-
-        if one == 0 {
-            return wrong(w.trees.pos(x), "there is no feature with this name", w);
-        }
-
-        set |= one;
-    }
-
-    Ok(set)
-}
-
-// The name of the first feature in a set.
-pub fn named(set: u32) -> &str {
-    FEATS[set.ctz() as usize].1
-}
-
-// `f` after the attributes `enable`, `allow` and `forbid`.
-pub fn scoped(f: Feats, attrs: List, w: &mut World) -> Result<Feats, Bad> {
-    let mut f = f;
+// `r` after the attributes `allow` and `forbid`.
+pub fn scoped(r: Rules, attrs: List, w: &mut World) -> Result<Rules, Bad> {
+    let mut r = r;
 
     for i in 0..w.count(attrs) {
         let a = w.item(attrs, i);
-        let (name, pos) = (w.trees.a(a), w.trees.pos(a));
 
-        if name == word::ENABLE {
-            let set = featset(a, w)?;
-            let taken = set & f.locked as u32;
-
-            if set & bit(Feat::F80) != 0 && !w.target.is_x86 {
-                return fail(pos, fmt!(w.target.name, " has no f80"), w);
+        if w.trees.a(a) == word::ALLOW {
+            r.is_quiet = true;
+        } else if w.trees.a(a) == word::FORBID {
+            if w.trees.ident(w.item(w.trees.b(a), 0)) != word::UNSAFE {
+                return wrong(w.trees.pos(a), "only `unsafe` can be forbidden", w);
             }
 
-            if taken != 0 {
-                return fail(pos, fmt!(
-                    "`", named(taken), "` is forbidden by a scope around this"), w);
-            }
-
-            f.on |= set as u16;
-        } else if name == word::ALLOW {
-            f.is_quiet = true;
-        } else if name == word::FORBID {
-            let set = featset(a, w)? as u16;
-
-            f.on &= !set;
-            f.locked |= set;
+            r.is_safe = true;
         }
     }
 
-    Ok(f)
+    Ok(r)
 }
 
-// Fails unless `f` allows all of `want`.
-pub fn needs(f: Feats, want: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
-    let left = want & !(f.on as u32);
-
-    if left == 0 {
-        return Ok(());
-    }
-
-    let why =
-        if left & f.locked as u32 != 0 { "` is forbidden here" } else { "` is not enabled here" };
-
-    fail(pos, fmt!("`", named(left), why), w)
+// Fails where unsafe code is forbidden.
+pub fn may_unsafe(r: Rules, pos: u32, w: &mut World) -> Result<(), Bad> {
+    if r.is_safe { wrong(pos, "`unsafe` is forbidden here", w) } else { Ok(()) }
 }
 
 // The attribute `name` of a list, or 0.
@@ -170,7 +116,7 @@ fn known(name: u32) -> (u32, usize, usize) {
         word::DEFAULT => (VARIANT, 0, 0),
         word::DEPRECATED => (ITEM, 0, 1),
         word::DERIVE => (TYPE, 1, 99),
-        word::ENABLE | word::FORBID => (SCOPE, 1, 99),
+        word::FORBID => (SCOPE, 1, 1),
         word::EXPOSE | word::WEAK => (FN | STATIC, 0, 0),
         word::INLINE | word::TEST => (FN, 0, 1),
         word::INV => (STRUCT, 1, 99),
@@ -180,8 +126,6 @@ fn known(name: u32) -> (u32, usize, usize) {
         word::OP => (OTHER, 1, 1),
         word::POST | word::PRE | word::TARGET => (FN, 1, 99),
         word::REPR => (TYPE, 1, 1),
-        word::UNROLL => (LOOP, 1, 1),
-        word::VECTORIZE => (LOOP, 0, 1),
         _ => (0, 0, 0),
     }
 }
@@ -347,7 +291,7 @@ pub fn mention(d: u32, pos: u32, w: &mut World) {
 }
 
 // Tells that nobody uses the `what` with this name.
-pub fn unused(f: Feats, pos: u32, what: &str, name: &str, w: &mut World) {
+pub fn unused(f: Rules, pos: u32, what: &str, name: &str, w: &mut World) {
     if name.starts("_") || f.is_quiet || pos == 0 || w.is_trial {
         return;
     }

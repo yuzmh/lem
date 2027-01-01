@@ -12,10 +12,7 @@ use os::file::Kind;
 use std::{dir, file};
 use tree::{parse::Parser, Form, ISCONST, ISMACRO, ISPUB, List, Node};
 use types::path;
-use world::{
-    bit, fail, got, paired, wrong, Decl, Expansion, Feat, Feats, Making, Source, State, Waiting,
-    World,
-};
+use world::{fail, got, paired, wrong, Decl, Expansion, Rules, Making, Source, State, Waiting, World};
 
 const NEW: Decl = Decl {
     form: Form::Mod,
@@ -31,7 +28,7 @@ const NEW: Decl = Decl {
     is_copy: false,
     nimpl: 0,
     nhead: 0,
-    feats: Feats { on: world::USUAL as u16, locked: 0, is_quiet: false },
+    rules: Rules { is_safe: false, is_quiet: false },
     name: 0,
     node: 0,
     home: 0,
@@ -50,14 +47,14 @@ const NEW: Decl = Decl {
 };
 
 // Makes the first declaration, which stands for none, and the functions of the compiler.
-pub fn start(feats: Feats, w: &mut World) {
+pub fn start(rules: Rules, w: &mut World) {
     let mut none = NEW;
 
     none.form = Form::None;
     w.decls.push(none);
     w.expansions.push(Expansion { pos: 0, macro_: 0, outer: 0, mark: 0, is_item: false });
     // Who names a type in <> has to have its features, and not these.
-    w.native_mod = new_root(0, 0, Feats { on: world::ALL as u16, ..feats }, w);
+    w.native_mod = new_root(0, 0, rules, w);
 
     let first = w.decls.len();
     let source = add_source(Str::from("the compiler"), Vec::from(
@@ -123,9 +120,9 @@ fn add_items(d: u32, source: usize, w: &mut World) {
     };
 
     if attr::check(file.attrs, 0, w).ok()
-        && let Ok(f) = attr::scoped(w.d(d).feats, file.attrs, w)
+        && let Ok(f) = attr::scoped(w.d(d).rules, file.attrs, w)
     {
-        w.decls[d as usize].feats = f;
+        w.decls[d as usize].rules = f;
         collect(d, file.items, w);
     }
 }
@@ -218,12 +215,12 @@ fn find_module(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
 
     let d = add_decl(home, 0, name, w);
     let own = w.name(&inner);
-    let feats = w.d(home).feats;
+    let rules = w.d(home).rules;
     let x = &mut w.decls[d as usize];
 
     x.target = own;
     x.is_folder = is_folder;
-    x.feats = feats;
+    x.rules = rules;
     w.items.put(paired(home, name), d);
 
     if is_file || has_within {
@@ -235,13 +232,13 @@ fn find_module(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
 }
 
 // A new first module for the cask `name` in a folder.
-fn new_root(name: u32, folder: u32, feats: Feats, w: &mut World) -> u32 {
+fn new_root(name: u32, folder: u32, rules: Rules, w: &mut World) -> u32 {
     let d = add_decl(0, 0, name, w);
     let x = &mut w.decls[d as usize];
 
     x.target = folder;
-    x.feats = feats;
-    x.feats.is_quiet = true;
+    x.rules = rules;
+    x.rules.is_quiet = true;
     x.is_extern = true;
 
     if name != 0 {
@@ -257,18 +254,18 @@ fn add_standard(name: u32, w: &mut World) -> Result<bool, Bad> {
         return Ok(false);
     };
 
-    add_root(name, &x.folder, x.feats, &x.late, w)?;
+    add_root(name, &x.folder, x.rules, &x.late, w)?;
     Ok(true)
 }
 
 // Reads the cask `name` in a folder, but for the files in `late`, which only are read when
 // something names them. Nothing in it needs who names it, so what waits there goes on waiting, and
 // all in the cask is settled now.
-pub fn add_root(name: u32, folder: &str, feats: Feats, late: &[u32], w: &mut World)
+pub fn add_root(name: u32, folder: &str, rules: Rules, late: &[u32], w: &mut World)
     -> Result<u32, Bad>
 {
     let own = w.name(folder);
-    let d = new_root(name, own, feats, w);
+    let d = new_root(name, own, rules, w);
 
     if name == word::CORE {
         w.core_mod = d;
@@ -302,7 +299,7 @@ pub fn add_root(name: u32, folder: &str, feats: Feats, late: &[u32], w: &mut Wor
 
 // Reads the program whose first file is at `path`. Its paths begin with `name` if this is not 0.
 // With `is_all`, all files beside it belong to it.
-pub fn load(path: &str, name: u32, feats: Feats, is_all: bool, w: &mut World) -> Result<u32, Bad> {
+pub fn load(path: &str, name: u32, rules: Rules, is_all: bool, w: &mut World) -> Result<u32, Bad> {
     let d = add_decl(0, 0, name, w);
     let folder = match path.rcut("/") {
         Some((a, _)) => a,
@@ -311,7 +308,7 @@ pub fn load(path: &str, name: u32, feats: Feats, is_all: bool, w: &mut World) ->
     let own = w.name(folder);
 
     w.decls[d as usize].target = own;
-    w.decls[d as usize].feats = feats;
+    w.decls[d as usize].rules = rules;
 
     // The program can be one of the standard casks, as when somebody works on that.
     if w.base != 0 {
@@ -669,7 +666,7 @@ pub fn macro_of(n: Node, from: u32, w: &mut World) -> Result<u32, Bad> {
 
 // The module for the items in the block `n`, which is in the function `name` of the module `home`.
 // The call `from` of a macro made it, or 0.
-pub fn block_of(n: Node, home: u32, name: u32, feats: Feats, from: u32, w: &mut World) -> u32 {
+pub fn block_of(n: Node, home: u32, name: u32, rules: Rules, from: u32, w: &mut World) -> u32 {
     let old = got(&w.blocks, n);
 
     if old != 0 {
@@ -691,7 +688,7 @@ pub fn block_of(n: Node, home: u32, name: u32, feats: Feats, from: u32, w: &mut 
     w.blocks.put(n, d);
     w.items.put(paired(home, own), d);
     w.decls[d as usize].is_block = true;
-    w.decls[d as usize].feats = feats;
+    w.decls[d as usize].rules = rules;
 
     let all = w.trees.a(n);
 
@@ -939,7 +936,7 @@ fn check_members(all: List, w: &mut World) -> Result<(), Bad> {
 
 // Adds the functions and statics of another language.
 fn add_extern(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
-    let feats = attr::scoped(w.d(home).feats, w.trees.attrs(n), w)?;
+    let rules = attr::scoped(w.d(home).rules, w.trees.attrs(n), w)?;
     let all = w.trees.a(n);
 
     for i in 0..w.count(all) {
@@ -963,7 +960,7 @@ fn add_extern(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
         }
 
         attr::check(w.trees.attrs(f), f, w)?;
-        w.decls[d as usize].feats = attr::scoped(feats, w.trees.attrs(f), w)?;
+        w.decls[d as usize].rules = attr::scoped(rules, w.trees.attrs(f), w)?;
         w.items.put(paired(home, name), d);
     }
 
@@ -1065,18 +1062,14 @@ fn add_named(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
 
     w.items.put(key, d);
 
-    let feats = attr::scoped(w.d(home).feats, attrs, w)?;
+    let rules = attr::scoped(w.d(home).rules, attrs, w)?;
     let generics = match form {
         Fn | Struct | Enum | Type | Trait => w.trees.b(n),
         _ => 0,
     };
 
-    w.decls[d as usize].feats = feats;
+    w.decls[d as usize].rules = rules;
     w.decls[d as usize].generics = generics;
-
-    if generics != 0 {
-        attr::needs(feats, bit(Feat::Generic), pos, w)?;
-    }
 
     if form == Form::Mod {
         let folder = w.d(home).target;

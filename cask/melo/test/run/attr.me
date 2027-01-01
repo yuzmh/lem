@@ -60,7 +60,6 @@ fn packed() {
 fn sum(a: &[u32]) -> u32 {
     let mut n = 0u32;
 
-    #[vectorize(8)]
     for x in a {
         n +%= *x;
     }
@@ -77,7 +76,6 @@ fn odd(n: u32) -> u32 {
     let mut i = 0;
     let mut all = 0;
 
-    #[unroll(4)]
     while i < n {
         #[likely]
         if i % 2 == 1 && i > 0 {

@@ -1,7 +1,7 @@
 # Working on Melo
 
-Melo is a systems language, and this is its compiler, in Melo, in `cask/`. `melo.c` has an older one
-in C, which only builds the first one of these. The compiler checks owners, borrows and conditions
+Melo is a systems language, and this is its compiler, in Melo, in `cask/`. An older Melo
+wrote it as a file in C, which builds the first one; see `boot.sh`. The compiler checks owners, borrows and conditions
 on its own form of a program, MIR, and makes machine code with LLVM. It is only for processors. Its
 vectors, `Simd` in `core`, are arrays that LLVM computes with at once.
 

@@ -1,5 +1,4 @@
 // What a scope does not allow.
-#![forbid(f80)]
 
 extern "C" {
     fn getpid() -> i32;
@@ -10,9 +9,6 @@ mod safe {
     fn pid() {
         unsafe getpid(); //! `unsafe` is forbidden here
     }
-
-    #[enable(unsafe)] //! `unsafe` is forbidden by a scope around this
-    fn sneaky() {}
 
     macro peek(p: Expr) -> Expr {
         quote { unsafe getpid() } //! `unsafe` is forbidden here
@@ -48,16 +44,6 @@ fn read_good(p: *const u8) {
     unsafe *p;
 }
 
-#[forbid(float)]
-fn floats() {
-    let x = 1.5; //! `float` is forbidden here
-}
-
-fn wide(x: f128) {} //! `f128` is not enabled here
-
-#[enable(f128)]
-fn wide_good(x: f128) {}
-
 unsafe fn trusted(p: *const u8) -> u8 {
     unsafe *p
 }
@@ -76,18 +62,6 @@ fn nested() {
     unsafe {} //! `unsafe` is forbidden here
 }
 
-fn same<T>(x: T) -> T {
-    x
-}
-
-#[forbid(float)]
-fn by_generic() {
-    same(1.5); //! `float` is forbidden here
-}
-
-#[typo] //! there is no attribute `typo`
-fn attribute() {}
-
 struct Holder {
     x: u32,
 }
@@ -100,17 +74,6 @@ impl Holder {
         unsafe p.read() //! `unsafe` is forbidden here
     }
 }
-
-#[forbid(float)]
-trait Scale {
-    fn scaled(&self) -> u32 {
-        let x = 1.5; //! `float` is forbidden here
-
-        x as u32
-    }
-}
-
-impl Scale for Holder {}
 
 // What a block cannot have.
 fn in_a_block() {

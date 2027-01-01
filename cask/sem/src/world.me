@@ -27,42 +27,12 @@ pub struct Source {
     pub is_extern: bool,
 }
 
-// Features, which are bits of one set.
-#[bare]
-#[derive(Copy, Equal)]
-pub enum Feat {
-    F16,
-    F80,
-    F128,
-    Macro,
-    Float,
-    Generic,
-    Unsafe,
-}
-
-pub const FEATS: [(u32, &str); 7] = [
-    (word::F16, "f16"),
-    (word::F80, "f80"),
-    (word::F128, "f128"),
-    (word::MACRO, "macro"),
-    (word::FLOAT, "float"),
-    (word::GENERIC, "generic"),
-    (word::UNSAFE, "unsafe"),
-];
-
-pub const fn bit(f: Feat) -> u32 {
-    1 << f as u32
-}
-
-pub const ALL: u32 = 0xffff;
-pub const USUAL: u32 = 0x7f & !(bit(Feat::F16) | bit(Feat::F80) | bit(Feat::F128));
-
-// What a scope may use, and what no scope inside it can turn on again.
+// What holds in a scope, and in all scopes inside it.
 #[repr(c)]
 #[derive(Copy, Equal, Default)]
-pub struct Feats {
-    pub on: u16,
-    pub locked: u16,
+pub struct Rules {
+    // There is no unsafe code.
+    pub is_safe: bool,
     // No warnings about what nobody uses.
     pub is_quiet: bool,
 }
@@ -100,7 +70,7 @@ pub struct Decl {
     // `nhead`, and then those of its trait if the body is there.
     pub nimpl: u16,
     pub nhead: u16,
-    pub feats: Feats,
+    pub rules: Rules,
     pub name: u32,
     pub node: Node,
     // The module, or 0 for a root.
@@ -148,7 +118,6 @@ pub struct Type {
     // It stands for the type `of`, if that is known.
     pub is_open: bool,
     pub is_signed: bool,
-    pub feats: u16,
     // From here on, the layout.
     pub is_copy: bool,
     // Something happens at its end.
@@ -233,7 +202,7 @@ pub struct Env {
     // The trees of the names, and their types.
     pub names: List,
     pub args: List,
-    pub feats: Feats,
+    pub rules: Rules,
     // The impl that this is in, or 0.
     pub of: u32,
 }
@@ -283,7 +252,7 @@ pub struct Waiting {
 // that wait in the same way.
 pub struct Standard {
     pub folder: Str,
-    pub feats: Feats,
+    pub rules: Rules,
     pub late: Vec<u32>,
 }
 
@@ -437,7 +406,7 @@ pub fn got<K>(map: &Map<K, u32>, key: K) -> u32 where K: Equal + Hash {
 
 impl World {
     // A world with the native types and the functions of the compiler, and nothing else.
-    pub fn new(target: Target, feats: Feats) -> Self {
+    pub fn new(target: Target, rules: Rules) -> Self {
         let mut w = Self {
             target,
             names: names::Names::new(),
@@ -488,7 +457,7 @@ impl World {
 
         w.given.target(&w.target);
         types::start(&mut w);
-        mods::start(feats, &mut w);
+        mods::start(rules, &mut w);
         w
     }
 

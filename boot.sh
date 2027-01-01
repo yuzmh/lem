@@ -7,6 +7,10 @@
 #   sh boot.sh                     makes out/max/melo
 #   sh boot.sh install [PREFIX]    copies it to PREFIX, which is /usr/local
 #
+# The compiler is in Melo. The first one is a file in C, which an older Melo
+# wrote: `boot.sum` says which one, and out/boot/melo-SYSTEM.c.gz can be there
+# already. MELO names a compiler to use in its place.
+#
 # CC and CXX name the compilers for C and C++, LLVM_CONFIG that of LLVM 23, and
 # LLD the folder with `lib` and `include` of LLD if it is not with LLVM.
 
@@ -39,49 +43,53 @@ if [ "$1" = install ]; then
   exit
 fi
 
-# 1. The compiler in C, and its part for LLVM.
-first=out/boot
-mkdir -p $first/obj out/first
-rm -rf $first/std
-cp -R std $first/std
-
-include=$("$LLVM_CONFIG" --includedir)
-libs=$("$LLVM_CONFIG" --libdir)
-paths="-I$include -L$libs ${LLD:+-I$LLD/include -L$LLD/lib}"
-stamp=$(cat melo.c cask/llvm/cpp/* | cksum | tr ' ' .)
-parts="-llldELF -llldMinGW -llldCOFF -llldMachO -llldWasm -llldCommon"
-own="-ldl -lm -lpthread"
-link="-rdynamic"
-module="-Wl,-rpath,$libs"
+from=https://github.com/yuzmh/melo/releases/download/boot
+own=-lm
+arch=$(uname -m)
 
 case $(uname -s) in
-  MINGW* | MSYS* | UCRT*)
-    own="-lpsapi -D__USE_MINGW_ANSI_STDIO=1"
-    link="-Wl,--export-all-symbols,--out-implib,$first/libmelo.a"
-    module="$first/libmelo.a -lz -lzstd"
-    ;;
-  Darwin) module="$module -undefined dynamic_lookup" ;;
-  FreeBSD) own="-lm -lpthread -I/usr/local/include" ;;
+  MINGW* | MSYS* | UCRT*) system=windows-x86_64-gnu ;;
+  Darwin) system=macos-aarch64 ;;
+  FreeBSD) system=freebsd-x86_64 own="-lm -lpthread" ;;
+  *) system=linux-$arch ;;
 esac
 
-# shellcheck disable=SC2086 # these are lists of flags
-{
-  $CC -std=gnu17 -O1 -w -Icask/llvm/cpp -D_GNU_SOURCE -DMELO_STAMP="\"$stamp\"" $CFLAGS \
-    -o $first/melo$exe melo.c $link $own
-
-  for file in cask/llvm/cpp/*.cc; do
-    $CXX -std=c++20 -O1 -w -fPIC -fno-rtti -fno-exceptions -Icask/llvm/cpp $paths -c \
-      -o "$first/obj/$(basename "$file" .cc).o" "$file" &
-  done
-
-  wait
-  $CXX -shared -o $first/$lib $first/obj/*.o $paths $parts \
-    $("$LLVM_CONFIG" --libs) $module
+# Make the program $2 of the file $1.
+make() {
+  "$CC" -O0 -w -ffp-contract=off "$1" -o "$2$exe" $own
 }
 
-# 2. With it, the one in Melo and the part for LLVM of this one.
-$first/melo build -k melo -o dev -p out/first/melo$exe
-(cd cask/llvm && ../../$first/melo run build.me > /dev/null)
+mkdir -p out/boot out/first out/max
 
-# 3. That one builds itself.
-out/first/melo build -k melo
+# 1. An older compiler.
+if [ -z "$MELO" ]; then
+  MELO=out/boot/old$exe
+  file=melo-$system.c.gz
+
+  if ! [ -f "out/boot/$file" ]; then
+    curl -fsSL "$from/$file" -o "out/boot/$file"
+  fi
+
+  sum=sha256sum
+  command -v $sum > /dev/null || sum="shasum -a 256"
+  (cd out/boot && grep " $file\$" ../../boot.sum | $sum -c -) > /dev/null
+  gzip -dc "out/boot/$file" > out/boot/old.c
+  make out/boot/old.c out/boot/old
+fi
+
+# 2. It writes this one as C, and the program that builds the part for LLVM.
+#    The script of `llvm` would need LLVM, so this copy is without it.
+mkdir -p out/boot/all
+cp -R cask cask.melo out/boot/all
+rm out/boot/all/cask/llvm/build.me
+MELO=$(cd "$(dirname "$MELO")" && pwd)/$(basename "$MELO")
+(cd out/boot/all && "$MELO" build -b c -k melo -p ../melo.c)
+"$MELO" build -b c -o dev -p out/boot/llvm.c cask/llvm/build.me
+make out/boot/llvm.c out/boot/llvm &
+make out/boot/melo.c out/boot/melo
+wait
+(cd cask/llvm && ../../out/boot/llvm$exe > /dev/null)
+
+# 3. That one builds itself, with all checks and without.
+out/boot/melo$exe build -k melo -o dev -p out/first/melo$exe
+out/first/melo$exe build -k melo

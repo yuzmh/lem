@@ -9,7 +9,6 @@ Exact tables, to look things up. The [tour](../tour/index.md) explains the langu
 | [Operators](ops.md)                    | order, and the traits behind them                  |
 | [Patterns](patterns.md)                | all patterns                                       |
 | [Attributes](attr.md)                  | all attributes                                     |
-| [Features](features.md)                | what can be enabled, disabled and forbidden        |
 | [Names of when](when.md)               | choosing code by target and profile                |
 | [Functions of the compiler](native.md) | every `__name`                                     |
 | [Flags](flags.md)                      | the flags of `melo`                                |

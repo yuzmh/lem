@@ -39,7 +39,7 @@ struct Once {
 impl Once {
     fn new(d: u32, w: &World) -> Self {
         let x = w.d(d);
-        let e = Env { feats: x.feats, names: x.generics, ..paths::home_env(x.home, w) };
+        let e = Env { rules: x.rules, names: x.generics, ..paths::home_env(x.home, w) };
 
         Self { d, e, vars: Vec::new() }
     }
@@ -440,9 +440,9 @@ impl Once {
                 let home = self.e.home;
 
                 if w.trees.op(n) != 0 {
-                    let (name, feats) = (w.d(self.d).name, self.e.feats);
+                    let (name, rules) = (w.d(self.d).name, self.e.rules);
 
-                    self.e.home = mods::block_of(n, home, name, feats, 0, w);
+                    self.e.home = mods::block_of(n, home, name, rules, 0, w);
                 }
 
                 self.all(a, w)?;

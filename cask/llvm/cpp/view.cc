@@ -7,8 +7,6 @@
 
 #include "emit.h"
 
-#ifdef MELO_SELF
-
 static view shown;
 const view *now = &shown;
 target_t target;
@@ -277,5 +275,3 @@ die (const char *format, ...)
     fprintf (stderr, "melo: %s\n", text);
     exit (1);
 }
-
-#endif

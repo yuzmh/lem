@@ -23,11 +23,7 @@
 #include "llvm/Target/TargetMachine.h"
 
 /* This comes last, as its macros have short names.  */
-#ifdef MELO_SELF
 #include "view.h"
-#else
-#include "melo.h"
-#endif
 
 using namespace llvm;
 

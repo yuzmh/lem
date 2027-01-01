@@ -21,7 +21,7 @@ struct D {
 }
 
 fn e(n: u32) {
-    #[unroll(2)] //! `unroll` has no meaning here
+    #[cold] //! `cold` has no meaning here
     if n == 1 {}
 }
 

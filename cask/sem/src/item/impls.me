@@ -8,7 +8,7 @@ use item::{attr, mods::{self, is_core, root}, paths, role};
 use lex::word;
 use tree::{Form, List, Node};
 use types::{is_unsized, lay, path, text};
-use world::{bit, fail, got, paired, wrong, Env, Feat, Feats, LAST, TREE, UNIT, USIZE, World};
+use world::{fail, got, paired, wrong, Env, Rules, LAST, TREE, UNIT, USIZE, World};
 
 // Keys for many types at once, which only the impls of core have.
 const MANY: u32 = 1 << 30;
@@ -64,7 +64,7 @@ pub fn choice(d: u32, w: &mut World) -> Result<List, Bad> {
         return Ok(own.choice);
     }
 
-    let e = Env { home: own.impl_home, self_: 0, names: 0, args: 0, feats: own.feats, of: 0 };
+    let e = Env { home: own.impl_home, self_: 0, names: 0, args: 0, rules: own.rules, of: 0 };
     let mut args = Vec::<u32>::new();
 
     for i in 0..own.nhead as usize {
@@ -269,7 +269,7 @@ fn head_names(n: Node, d: u32, many: u32, home: u32, w: &mut World) -> Result<(L
 
 // Fails unless an impl that promises that other threads can have what the type `d` has may stand at
 // `pos`.
-fn promise(d: u32, is_unsafe: bool, feats: Feats, pos: u32, w: &mut World) -> Result<(), Bad> {
+fn promise(d: u32, is_unsafe: bool, rules: Rules, pos: u32, w: &mut World) -> Result<(), Bad> {
     if d == 0 {
         return wrong(pos, "only a struct or an enum needs a promise for threads", w);
     }
@@ -278,7 +278,7 @@ fn promise(d: u32, is_unsafe: bool, feats: Feats, pos: u32, w: &mut World) -> Re
         return wrong(pos, "nothing checks this promise, so it needs `unsafe`", w);
     }
 
-    attr::needs(feats, bit(Feat::Unsafe), pos, w)
+    attr::may_unsafe(rules, pos, w)
 }
 
 // Adds the functions of the impl `n` in the module `home`.
@@ -339,7 +339,7 @@ pub fn add(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
     // `std` is a part of `core` that needs a system.
     let is_base = is_core(home, w) || w.std_mod != 0 && root(home, w) == w.std_mod;
     let own = mods::add_decl(home, n, 0, w);
-    let feats = attr::scoped(w.d(home).feats, w.trees.attrs(n), w)?;
+    let rules = attr::scoped(w.d(home).rules, w.trees.attrs(n), w)?;
     let key = if many != 0 { many } else if d != 0 { d } else { native | NATIVE };
     let is_unsafe = w.trees.is(n, tree::ISUNSAFE);
     let mut is_choice = false;
@@ -361,7 +361,7 @@ pub fn add(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
         }
 
         if trait_ == w.roles[role::SEND] {
-            promise(d, is_unsafe, feats, pos, w)?;
+            promise(d, is_unsafe, rules, pos, w)?;
         }
 
         if trait_ == w.roles[role::DROP] && is_choice {
@@ -406,7 +406,7 @@ pub fn add(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
         x.is_choice = is_choice;
         x.generics = generics;
         x.nimpl = 0;
-        x.feats = feats;
+        x.rules = rules;
         *x
     };
     let n = w.count(generics) as u16;
@@ -513,8 +513,8 @@ fn add_parts(own: u32, common: world::Decl, key: u32, w: &mut World) -> Result<(
 
         w.methods.put(paired(key, name), f);
 
-        let feats = if is_own { common.feats } else { w.d(trait_).feats };
-        let feats = attr::scoped(feats, attrs, w)?;
+        let rules = if is_own { common.rules } else { w.d(trait_).rules };
+        let rules = attr::scoped(rules, attrs, w)?;
         let nhead = w.count(common.generics) as u16;
         let mut generics = common.generics;
         let mut nimpl = nhead;
@@ -542,7 +542,7 @@ fn add_parts(own: u32, common: world::Decl, key: u32, w: &mut World) -> Result<(
         d.generics = generics;
         d.next = old;
         d.is_pub |= trait_ != 0;
-        d.feats = feats;
+        d.rules = rules;
     }
 
     Ok(())

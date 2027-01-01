@@ -118,7 +118,6 @@ nav:
           - Proofs: tour/proofs.md
           - Effects: tour/effects.md
           - Unsafe code: tour/unsafe.md
-          - Features: tour/features.md
       - At compile time:
           - Constants: tour/consts.md
           - Macros: tour/macros.md
@@ -193,7 +192,6 @@ nav:
       - Operators: ref/ops.md
       - Patterns: ref/patterns.md
       - Attributes: ref/attr.md
-      - Features: ref/features.md
       - Names of when: ref/when.md
       - Functions of the compiler: ref/native.md
       - Flags: ref/flags.md

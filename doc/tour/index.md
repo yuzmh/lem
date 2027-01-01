@@ -25,7 +25,7 @@ Plain blocks show a part of a program, or code that is **wrong on purpose**. The
 |                      | [Closures](closures.md), [Loops and generators](iter.md), [Objects](objects.md),    |
 |                      | [Modules](modules.md)                                                               |
 | Safety               | [Refinements](refine.md), [Contracts](contracts.md), [Proofs](proofs.md),           |
-|                      | [Effects](effects.md), [Unsafe code](unsafe.md), [Features](features.md)            |
+|                      | [Effects](effects.md), [Unsafe code](unsafe.md)                                     |
 | At compile time      | [Constants](consts.md), [Macros](macros.md), [Derives](derives.md)                  |
 | Close to the machine | [Layout in memory](layout.md), [Tasks](tasks.md), [Atomics](atomics.md),            |
 |                      | [Assembly](asm.md), [Calling C](ffi.md)                                             |

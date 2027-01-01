@@ -11,7 +11,7 @@ use lex::word;
 use mir::{opnd, Asm, Do, Go, Is, Stmt, COPY};
 use tree::{Form, List, Node};
 use types::lay;
-use world::{bit, fail, wrong, Feat, World, USIZE};
+use world::{fail, wrong, World, USIZE};
 
 // The text that the argument of the call `n` is.
 fn register(n: Node, w: &mut World) -> Result<u32, Bad> {

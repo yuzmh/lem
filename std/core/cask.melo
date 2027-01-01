@@ -1,4 +1,3 @@
 # What each program has without a `use`. It needs nothing but the compiler.
 name = core
 version = 0.1.0
-enable = f16 f80 f128

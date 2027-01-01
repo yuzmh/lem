@@ -13,7 +13,7 @@ use prove::ask;
 use std::{dir, env, file, path, proc::Cmd, thread, time::{Timer, SEC}};
 use target::{Format, Machine, Target};
 use llvm::{build::{self, took}, cache::{Cache, Part}, view::Back, Plan};
-use world::{Feats, Level, Lto, Make, Output, Run, World, USUAL};
+use world::{Rules, Level, Lto, Make, Output, Run, World};
 
 pub const CACHE: &str = "out/.cache";
 
@@ -69,7 +69,7 @@ pub struct Job {
     cask: Option<usize>,
     name: Str,
     main: Str,
-    feats: Feats,
+    rules: Rules,
     pub target: Target,
     machine: Machine,
     pub make: Make,
@@ -233,12 +233,12 @@ impl Job {
             jobs: args.jobs,
             is_full: output != Output::Nothing,
         };
-        let feats = match x {
-            Some(x) => x.feats,
-            None => Feats { on: USUAL as u16, locked: 0, is_quiet: false },
+        let rules = match x {
+            Some(x) => x.rules,
+            None => Rules { is_safe: false, is_quiet: false },
         };
 
-        Ok(Self { cask, name, main, feats, target, machine, make, root, runner, is_library })
+        Ok(Self { cask, name, main, rules, target, machine, make, root, runner, is_library })
     }
 
     fn is_host(&self) -> bool {
@@ -336,7 +336,7 @@ fn load_more(i: usize, kind: &str, root: u32, casks: &Casks, w: &mut World) {
     for name in &names {
         if let Some(stem) = name.strip_end(".me") && stem != "" {
             let own = w.name(&fmt!(kind, "/", stem));
-            let _ = mods::load(&fmt!(folder, "/", *name), own, x.feats, false, w);
+            let _ = mods::load(&fmt!(folder, "/", *name), own, x.rules, false, w);
         }
     }
 }
@@ -396,7 +396,7 @@ fn world_of(
     said: &Said,
     casks: &mut Casks,
 ) -> Result<World, Str> {
-    let mut w = World::new(job.target.clone(), Feats { is_quiet: true, ..job.feats });
+    let mut w = World::new(job.target.clone(), Rules { is_quiet: true, ..job.rules });
 
     w.make = job.make;
     w.machine = job.machine.clone();
@@ -448,7 +448,7 @@ fn check(job: &Job, args: &Args, casks: &mut Casks, timer: &Timer, w: &mut World
 {
     let own = job.cask.map(|i| casks.all[i].name.clone()).or_default();
     let own = if own == "" { 0 } else { w.name(&own) };
-    let root = mods::load(&job.main, own, job.feats, job.cask.some(), w).or(0);
+    let root = mods::load(&job.main, own, job.rules, job.cask.some(), w).or(0);
 
     if let Some(i) = job.cask {
         if own == lex::word::CORE && !args.is_alone {
