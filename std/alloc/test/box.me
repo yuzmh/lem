@@ -1,6 +1,5 @@
 use alloc::Box;
 
-
 #[test]
 fn leaked_and_owned_again() {
     let at = Box::new(5u32).leak();

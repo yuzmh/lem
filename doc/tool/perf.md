@@ -2,8 +2,8 @@
 
 On this page: how to make a program, and a build, faster.
 
-`melo build` optimizes with `O3` and across the whole program. This page lists what is left to you,
-in the order that usually pays most.
+`melo build` optimizes with the passes of `O2`. This page lists what is left to you, in the order
+that usually pays most.
 
 ## Measure
 
@@ -112,7 +112,8 @@ The builds begin with an empty cache.
 The C program is one file, so clang only uses one thread. `melo` uses all twelve, and so does
 `rustc` where it can: an optimized build is one unit for it here, for the fastest program.
 
-These programs do the same work in each language, optimized with `-O3`, and with LTO for `rustc`.
+These programs do the same work in each language, optimized with `-O3` for C and Rust, and
+with LTO for `rustc`.
 The size is without symbols:
 
 | ms, and KB                 | melo    | clang    | rustc     |

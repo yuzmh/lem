@@ -153,9 +153,9 @@ the functions, whichever thread was first.
 ## 6. Units and keys
 
 The functions of a module are divided into units of about 32, by a hash of their names. So a
-function stays in its unit when others come and go. A unit gets copies of small functions of other
-units, at most three calls deep and about 700 statements. A program of up to 32 functions is one
-unit in `min` and `max`.
+function stays in its unit when others come and go. Modules with fewer than 12 share one. A unit
+gets copies of functions of other units if they are tiny or have `#[inline]`, at most three calls
+deep and about 700 statements. A program of up to 48 functions is one unit in `min` and `max`.
 
 The key of a unit is a hash of its MIR, of the flags, and of `melo` and LLVM themselves. If [the
 cache](../tool/cache.md) has a file with this name, the unit is done.
@@ -191,9 +191,8 @@ each function, and none follows from another.
 | `cask/base/`   | what all parts share: errors, keys of work, targets                    |
 | `cask/syntax/` | `lex`: tokens and names; `tree`: trees, and the usual form of a source |
 | `cask/sem/`    | what a program means, from names to MIR that is checked and proven     |
-| `cask/back/`   | units, the cache, the linker, and what shows MIR to LLVM               |
+| `cask/llvm/`   | units, the cache, the linker, and in `cpp/` what calls LLVM and LLD    |
 | `cask/melo/`   | the commands, and the casks that they build                            |
-| `llvm/`        | from MIR to LLVM, the processor, and LLD, in C++                       |
 | `melo.c`       | an older compiler in C, which only builds the first one of these       |
 | `std/`         | the [standard casks](../cask/index.md)                                 |
 

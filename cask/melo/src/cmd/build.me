@@ -12,7 +12,7 @@ use mir::dump;
 use prove::ask;
 use std::{dir, env, file, path, proc::Cmd, thread, time::{Timer, SEC}};
 use target::{Format, Machine, Target};
-use back::{build::{self, took}, cache::{Cache, Part}, view::Back, Plan};
+use llvm::{build::{self, took}, cache::{Cache, Part}, view::Back, Plan};
 use world::{Feats, Level, Lto, Make, Output, Run, World, USUAL};
 
 pub const CACHE: &str = "out/.cache";

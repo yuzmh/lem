@@ -950,6 +950,7 @@ pub fn is_fat(t: u32, w: &World) -> bool {
 }
 
 // Whether values of `t` are kept in registers.
+#[inline]
 pub fn is_scalar(t: u32, w: &World) -> bool {
     let kind = w.kind(below(t, w)) as u32;
 

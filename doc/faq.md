@@ -38,7 +38,7 @@ Yes. `Vec<&T>` works, and the list borrows what you put into it. See
 
 ## Why is my build slow the first time?
 
-`melo build` uses `-O3` and optimizes across the whole program. `melo run` and `melo test` do not.
+`melo build` uses the passes of `-O2`. `melo run` and `melo test` do not.
 Later builds take what did not change from the [cache](tool/cache.md).
 
 ## Do two builds give the same bytes?

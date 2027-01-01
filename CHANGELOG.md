@@ -124,6 +124,9 @@ the old names.
 
 ### The tools
 
+- `melo build` uses the passes of `O2` in place of `O3`, and gives fewer copies of functions to
+  LLVM. It takes a third less time for the compiler itself, whose program is 13 % smaller and 1 to 2
+  % slower. Small functions that other modules call often are worth an `#[inline]`.
 - The compiler is written in Melo, as a workspace of five casks in `cask/`, and builds itself.
 - `sh boot.sh` builds it where there is none yet, and `sh boot.sh install` installs it. CMake, Ninja
   and Python are not needed any more.

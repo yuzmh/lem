@@ -2,15 +2,15 @@
 
 use std::file;
 
-const PATH: &str = "../../llvm/ids.h";
+const PATH: &str = "cpp/ids.h";
 
 // Writes the header again if it is old, so the next run is good.
 #[test]
 fn the_header_is_new() {
-    let new = back::head::header();
+    let new = llvm::head::header();
 
     if file::text(PATH).or_default() != new {
         file::write(PATH, new.bytes()).get();
-        panic!("llvm/ids.h was old, and is written again: build the library for LLVM");
+        panic!("cpp/ids.h was old, and is written again: build the library for LLVM");
     }
 }

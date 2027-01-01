@@ -339,6 +339,7 @@ impl Block {
     }
 
     // The same end without statements, and without what leads here.
+    #[inline]
     pub fn bare(&self) -> Self {
         Self { stmts: Vec::new(), from: Vec::new(), ..*self }
     }
@@ -426,6 +427,7 @@ impl Mir {
     }
 
     // A new place that is all of a local.
+    #[inline]
     pub fn place(&mut self, local: u32) -> u32 {
         let t = self.locals[local as usize].t;
 
@@ -543,6 +545,7 @@ impl Mir {
     }
 
     // The type of an operand.
+    #[inline]
     pub fn type_of(&self, o: Opnd) -> u32 {
         match kind_of(o) {
             0 => world::UNIT,
@@ -552,6 +555,7 @@ impl Mir {
     }
 
     // Whether a reference or a pointer is on the way to `place`, from its step `from` on.
+    #[inline]
     pub fn is_outside(&self, place: u32, from: usize) -> bool {
         self.path(place)[from..].iter().any(|x| x.go == Go::Deref)
     }

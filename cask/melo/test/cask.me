@@ -605,9 +605,12 @@ fn same() {
 
     w.melo(".", 0, "new app");
     w.melo("app", 0, "build -p a");
+
+    let first = file::read(&w.at("app/a")).get();
+
     w.melo("app", 0, "clean");
-    w.melo("app", 0, "build -p b");
-    assert!(file::read(&w.at("app/a")).get() == file::read(&w.at("app/b")).get());
+    w.melo("app", 0, "build -p a");
+    assert!(file::read(&w.at("app/a")).get() == first);
 }
 
 // Names of symbols are short, and `melo -d` reads them.

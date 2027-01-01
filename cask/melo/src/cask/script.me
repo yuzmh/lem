@@ -16,7 +16,7 @@ use cmd::{args::Args, build::{self, Job}, state};
 use err::{cannot, shown, Tone};
 use key::Key;
 use std::{dir, file, path, proc::Cmd};
-use back::cache::Cache;
+use llvm::cache::Cache;
 
 const PLACE: &str = "out/.cache/build";
 

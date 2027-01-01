@@ -36,7 +36,7 @@ jobs:
       - name: Check the layout
         run: |
           for cask in cask/*/; do out/max/melo fmt -c "${cask}src"; done
-          clang-format --dry-run -Werror llvm/*.h llvm/*.cc
+          clang-format --dry-run -Werror cask/llvm/cpp/*
       - name: Compare random programs
         run: python3 cask/melo/test/fuzz.py out/max/melo compare 400 "$GITHUB_RUN_NUMBER"
       # This one has all checks.

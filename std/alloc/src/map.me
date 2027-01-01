@@ -62,6 +62,7 @@ impl Map<K, V> {
         })
     }
 
+    #[inline]
     pub fn get<Q: Hash + Equal>(&self, key: &Q) -> Option<&V> {
         let i = self.slot(key, key.hash(0))?;
 
@@ -74,6 +75,7 @@ impl Map<K, V> {
         Some(self.value(i))
     }
 
+    #[inline]
     pub fn has<Q: Hash + Equal>(&self, key: &Q) -> bool {
         self.slot(key, key.hash(0)).some()
     }

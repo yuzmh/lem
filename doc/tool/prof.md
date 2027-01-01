@@ -10,7 +10,7 @@ folder of its own in `out/`:
 | `-o raw` | no optimization at all               | looking at the code as it was written     |
 | `-o dev` | the passes of Melo, and none of LLVM | `run` and `test`, which use it by default |
 | `-o min` | `Oz`                                 | small programs                            |
-| `-o max` | `O3`                                 | `build`, which uses it by default         |
+| `-o max` | `O2`                                 | `build`, which uses it by default         |
 
 ```sh
 melo run              # dev

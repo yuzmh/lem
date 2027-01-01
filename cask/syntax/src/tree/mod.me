@@ -235,6 +235,7 @@ impl Trees {
         }
     }
 
+    #[inline]
     pub fn list(&mut self, all: &[u32]) -> List {
         if all.empty() {
             return 0;

@@ -5,7 +5,7 @@ pub use syntax::{lex, tree};
 pub use sem::{gen, item, mir, prove, types, world};
 
 use alloc::{Set, Str, Vec};
-use item::attr::Inlining;
+use item::attr::{self, Inlining};
 use key::Key;
 use mir::{Body, Inst, Mir};
 use world::{Level, Lto, Output, World};
@@ -39,6 +39,9 @@ pub struct Plan {
 const FEW: usize = 48;
 const MANY: usize = 32;
 
+// Another module begins a new unit if the one before has at least this many.
+const LEAST: usize = 12;
+
 // How many calls deep the functions of other units are found. Without an end, a change of one
 // function would reach all units.
 const CALLS: u32 = 3;
@@ -47,8 +50,8 @@ const CALLS: u32 = 3;
 // many functions.
 const COPIED: usize = 700;
 
-// What is so small that other units get a copy.
-const SMALL: usize = 30;
+// How many statements a function has at most that other units get a copy of without a mark.
+const TINY: usize = 8;
 
 // The module that a function belongs to.
 fn home_of(f: &Inst, w: &World) -> u32 {
@@ -79,13 +82,23 @@ fn size_of(i: u32, w: &World) -> usize {
     m.order.iter().map(|n| m.blocks[*n as usize].stmts.len()).sum()
 }
 
-fn is_small(i: u32, w: &World) -> bool {
-    let inlining = w.c.insts[i as usize].inlining;
+fn is_cold(i: u32, w: &World) -> bool {
+    let d = w.c.insts[i as usize].decl;
 
-    inlining == Inlining::Hint || inlining == Inlining::Always || size_of(i, w) <= SMALL
+    d != 0 && attr::find(w.d(d).attrs, lex::word::COLD, w) != 0
 }
 
-// Finds the small functions of other units that the unit number `unit` calls.
+// Whether other units get a copy of a function, which LLVM can take in place of a call. Each copy is
+// optimized again, so they are a third of all work: only what is tiny, or marked, is worth it.
+fn is_shown(i: u32, w: &World) -> bool {
+    match w.c.insts[i as usize].inlining {
+        Always | Hint => true,
+        Never => false,
+        Any => size_of(i, w) <= TINY && !is_cold(i, w),
+    }
+}
+
+// Finds the small functions of other units that the unit number `unit` calls where it matters.
 fn look_around(x: &mut Unit, unit: u32, w: &World) {
     let mut known = Set::<u32>::new();
     let (mut i, mut end, mut calls, mut copied) = (0usize, x.own.len(), 0u32, 0usize);
@@ -105,12 +118,16 @@ fn look_around(x: &mut Unit, unit: u32, w: &World) {
 
         i += 1;
 
+        if is_cold(f, w) {
+            continue;
+        }
+
         for s in m.order.iter().map(|n| &m.blocks[*n as usize].stmts) {
             for to in s.iter().map(|s| s.fun) {
                 let y = &w.c.insts[to as usize];
 
                 if to != 0 && !y.is_extern && y.unit != unit && !known.has(&to)
-                    && is_small(to, w)
+                    && is_shown(to, w)
                 {
                     known.add(to);
                     x.seen.push(to);
@@ -168,7 +185,7 @@ pub fn divide(all: &mut Vec<u32>, roots: &[u32], w: &mut World) -> Vec<Unit> {
         let (mod_, hash) = (home_of(f, w), f.name.hash(7));
         let n = units.last().map(|x| x.own.len()).or(0);
 
-        if n == 0 || many != 0 && (mod_ != home || n >= many * 3 / 2
+        if n == 0 || many != 0 && (mod_ != home && n >= LEAST || n >= many * 3 / 2
             || n >= many / 2 && hash as usize % (many / 2) == 0)
         {
             units.push(Unit::default());

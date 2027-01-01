@@ -170,11 +170,14 @@ fn is_there(path: &str, kind: Kind) -> bool {
 }
 
 // The module `name` in the folder of `home`, or 0. It is a file, or a folder whose own items are in
-// a file beside it, or in `mod.me` inside.
+// a file beside it, or in `mod.me` inside. The name of a type is never one: some systems would take
+// `simd.me` for `Simd`.
 fn find_module(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
     let folder = w.d(home).target;
 
-    if folder == 0 || w.d(home).form != Form::Mod || w.absent.has(&paired(home, name)) {
+    if folder == 0 || lex::is_capital(w.text(name))
+        || w.d(home).form != Form::Mod || w.absent.has(&paired(home, name))
+    {
         return Ok(0);
     }
 
@@ -403,6 +406,7 @@ pub fn load_late(d: u32, w: &mut World) {
 // Modules.
 
 // The first module of the program or the cask around `d`.
+#[inline]
 pub fn root(d: u32, w: &World) -> u32 {
     let mut d = d;
 
@@ -414,6 +418,7 @@ pub fn root(d: u32, w: &World) -> u32 {
 }
 
 // Whether `d` belongs to the program, and not to a cask that it needs.
+#[inline]
 pub fn is_ours(d: u32, w: &World) -> bool {
     !w.d(root(d, w)).is_extern
 }

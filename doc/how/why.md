@@ -101,11 +101,15 @@ of 229.7, and the build four times as long.
 
 ## Builds
 
-**No passes of LLVM for `run` and `test`, and `O3` for `build`.** A program of 2000 functions and 44
+**No passes of LLVM for `run` and `test`, and `O2` for `build`.** A program of 2000 functions and 44
 000 lines is built in 106 ms with `-o dev`. Two cheap passes of LLVM and the level 1 of its code
 generator made that 325 ms. The programs are slower for it, by 11 to 135 % in three of the
-benchmarks, but they are run once and changed again. `O3` takes 16 % longer than `O2`, and
-`melo build` is for programs that are used more often than they are built.
+benchmarks, but they are run once and changed again. `O3` takes 6 % more instructions than `O2`. The
+eight benchmarks are as large and as fast with both, and so is the compiler itself to 2 %.
+
+**No pass of `O2` is left out.** 18 kinds were left out of a build of the compiler, one after
+another. Most save less than 1.5 %. `gvn` saves 4.5 %, but then the compiler needs 0.8 % more
+instructions.
 
 **32 functions in a unit.** For 1000 functions, of which ten call one another in a row, units of 16
 to 48 take 0.67 s. Those of 32 to 96 take 0.73 s, and those of 16 to 256 take 0.90 s, as many
@@ -137,10 +141,15 @@ copied to all units, and an optimized build took 4.2 s instead of 1.5 s.
 This needs 13 to 28 % fewer instructions for the benchmarks, and the programs are the same.
 
 **No LTO unless somebody asks.** With thin LTO, LLVM did most of its work twice, and the second time
-inside the linker, which needs 3 ms itself. Now units only get copies of functions with up to 30
-statements. In `max`, the tests of `std` are built in 400 ms in place of 610, small programs up to
-17 % sooner, and all are as fast to 2 %. In `min`, a build takes a fifth less, for programs that are
-up to 10 % larger.
+inside the linker, which needs 3 ms itself. Now units only get copies of small functions. In `max`,
+the tests of `std` are built in 400 ms in place of 610, small programs up to 17 % sooner, and all
+are as fast to 2 %. In `min`, a build takes a fifth less, for programs that are up to 10 % larger.
+
+**Units get copies of functions with up to 8 statements, and of those with `#[inline]`.** LLVM
+optimizes each copy again, which was a third of its work. With up to 30 statements, and `O3`, it
+took 2.1 s for the compiler itself, and takes 1.45 s now. The compiler is 13 % smaller, and 1 to 2 %
+slower. `#[cold]` functions are not copied, nor is what they call. Small modules share a unit of 12
+functions or more, which saves another 6 %.
 
 **A unit copies about 700 statements.** All others waited for the unit of a `main` that calls 100
 functions, and the build took 770 ms in place of 610.

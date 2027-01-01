@@ -5,7 +5,7 @@ use cask::{git, home, is_name, joined, work::Casks, Depend};
 use cmd::{add::{is_address, last_of}, args::Args, build::{self, Job}};
 use err::cannot;
 use std::{dir, env, file, path, proc};
-use back::cache::Gone;
+use llvm::cache::Gone;
 
 #[when(os == "windows")]
 const ENDING: &str = ".exe";

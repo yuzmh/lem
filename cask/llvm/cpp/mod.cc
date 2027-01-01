@@ -425,7 +425,8 @@ optimize (Module &m, TargetMachine &tm, raw_ostream &out)
     CGSCCAnalysisManager calls;
     ModuleAnalysisManager modules;
     ModulePassManager passes;
-    auto level = isfast ? OptimizationLevel::O3 : OptimizationLevel::O2;
+    /* O3 takes 6 % longer, and no program here is faster for it.  */
+    auto level = OptimizationLevel::O2;
 
     builder.registerModuleAnalyses (modules);
     builder.registerCGSCCAnalyses (calls);

@@ -64,7 +64,8 @@ impl Reader {
     // Goes behind spaces, and returns what comes then.
     fn seek(&mut self) -> u8 {
         while self.next() == ' ' || self.next() == '\n' || self.next() == '\t'
-            || self.next() == '\r' {
+            || self.next() == '\r'
+        {
             self.at += 1;
         }
 

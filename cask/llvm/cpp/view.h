@@ -4,8 +4,8 @@
    SPDX-License-Identifier: MIT
 
    It has the same names as melo.h, but these are only views: the lists are
-   those of the compiler itself, which src/unit/view.me describes in the same
-   order. Nobody changes anything as long as LLVM is at work.  */
+   those of the compiler itself, which src/view.me describes in the same order.
+   Nobody changes anything as long as LLVM is at work.  */
 
 #ifndef MELO_VIEW_H
 #define MELO_VIEW_H

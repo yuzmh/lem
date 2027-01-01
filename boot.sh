@@ -48,7 +48,7 @@ cp -R std $first/std
 include=$("$LLVM_CONFIG" --includedir)
 libs=$("$LLVM_CONFIG" --libdir)
 paths="-I$include -L$libs ${LLD:+-I$LLD/include -L$LLD/lib}"
-stamp=$(cat melo.c llvm/* | cksum | tr ' ' .)
+stamp=$(cat melo.c cask/llvm/cpp/* | cksum | tr ' ' .)
 parts="-llldELF -llldMinGW -llldCOFF -llldMachO -llldWasm -llldCommon"
 own="-ldl -lm -lpthread"
 link="-rdynamic"
@@ -66,11 +66,11 @@ esac
 
 # shellcheck disable=SC2086 # these are lists of flags
 {
-  $CC -std=gnu17 -O1 -w -Illvm -D_GNU_SOURCE -DMELO_STAMP="\"$stamp\"" $CFLAGS \
+  $CC -std=gnu17 -O1 -w -Icask/llvm/cpp -D_GNU_SOURCE -DMELO_STAMP="\"$stamp\"" $CFLAGS \
     -o $first/melo$exe melo.c $link $own
 
-  for file in llvm/*.cc; do
-    $CXX -std=c++20 -O1 -w -fPIC -fno-rtti -fno-exceptions -Illvm $paths -c \
+  for file in cask/llvm/cpp/*.cc; do
+    $CXX -std=c++20 -O1 -w -fPIC -fno-rtti -fno-exceptions -Icask/llvm/cpp $paths -c \
       -o "$first/obj/$(basename "$file" .cc).o" "$file" &
   done
 
@@ -81,7 +81,7 @@ esac
 
 # 2. With it, the one in Melo and the part for LLVM of this one.
 $first/melo build -k melo -o dev -p out/first/melo$exe
-(cd cask/back && ../../$first/melo run build.me > /dev/null)
+(cd cask/llvm && ../../$first/melo run build.me > /dev/null)
 
 # 3. That one builds itself.
 out/first/melo build -k melo
