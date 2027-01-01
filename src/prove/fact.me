@@ -1,0 +1,518 @@
+// Ranges, and chains of facts.
+
+use ids::Op;
+use prove::{
+    ask::by_z3, expr::{number, Expr, Shape}, range::{combine, plus, Range, HIGH, LOW}, Prover,
+    TRIES,
+};
+use world::World;
+
+// That `a` and `more` `op` b, which is `Lt`, `Le`, `Eq` or `Ne`.
+#[derive(Copy)]
+pub struct Fact {
+    pub op: Op,
+    pub a: u32,
+    pub b: u32,
+    // Only with `Le`.
+    pub more: i128,
+    // The facts before it about `a` and `b`.
+    before: [u32; 2],
+}
+
+pub const NOTHING: Fact = Fact { op: Op::Eq, a: 0, b: 0, more: 0, before: [0, 0] };
+
+// The facts about `e`, the last one first, but not too many.
+pub struct About {
+    pub e: u32,
+    next: u32,
+    left: u32,
+}
+
+impl About {
+    #[inline]
+    pub fn next(&mut self, v: &Prover) -> Option<Fact> {
+        if self.next == 0 || self.left == 0 {
+            return None;
+        }
+
+        let f = v.facts[self.next as usize];
+
+        self.next = f.before[(f.a != self.e) as usize];
+        self.left -= 1;
+        Some(f)
+    }
+
+    // The number of the next one, if there is one.
+    pub fn number(&self) -> u32 {
+        if self.left > 0 { self.next } else { 0 }
+    }
+}
+
+// What decides a comparison: facts, or Z3.
+#[bare]
+#[derive(Copy, Equal)]
+pub enum By {
+    Facts,
+    Z3,
+}
+
+// The comparison that holds when the comparison `x` is `truth`.
+pub fn told(x: &Expr, truth: bool) -> Fact {
+    let op = Op::ALL[x.op as usize];
+
+    if truth {
+        return Fact { op, a: x.a, b: x.b, ..NOTHING };
+    }
+
+    // What is not below is at least as large, and equal and not are the other one.
+    match op {
+        Lt => Fact { op: Op::Le, a: x.b, b: x.a, ..NOTHING },
+        Le => Fact { op: Op::Lt, a: x.b, b: x.a, ..NOTHING },
+        Eq => Fact { op: Op::Ne, a: x.a, b: x.b, ..NOTHING },
+        _ => Fact { op: Op::Eq, a: x.a, b: x.b, ..NOTHING },
+    }
+}
+
+// The most facts about one expression that are looked at, and how many are searched for a product.
+const ABOUT: u32 = 24;
+const PRODUCTS: usize = 64;
+
+// Numbers that are added to a side stay below this.
+const ADDED: i128 = 1i128 << 100;
+
+#[inline]
+pub fn about(v: &Prover, e: u32) -> About {
+    About { e, next: v.all[e as usize].fact, left: ABOUT }
+}
+
+fn push_more(v: &mut Prover, op: Op, a: u32, b: u32, more: i128) {
+    let before = [v.all[a as usize].fact, v.all[b as usize].fact];
+    let n = v.facts.len() as u32;
+
+    v.facts.push(Fact { op, a, b, more, before });
+    v.all[a as usize].fact = n;
+    v.all[b as usize].fact = n;
+    v.when += 1;
+}
+
+// Learns that `a op b`.
+pub fn push(v: &mut Prover, op: Op, a: u32, b: u32) {
+    let x = v.all[a as usize];
+
+    push_more(v, op, a, b, 0);
+
+    // With i + 4 <= n, something is known of i as well.
+    if op != Op::Lt && op != Op::Le || !x.is(Op::Add) {
+        return;
+    }
+
+    for (i, by) in &[(x.a, x.b), (x.b, x.a)] {
+        let y = v.all[*by as usize];
+
+        if y.shape == Shape::Number && y.low > 0 && y.low < i32::MAX as i128 {
+            push_more(v, Op::Le, *i, b, y.low + (op == Op::Lt) as i128);
+        }
+    }
+}
+
+// Forgets all facts from number `n` on.
+pub fn pop(v: &mut Prover, n: usize) {
+    v.when += (v.facts.len() > n) as u32;
+
+    while v.facts.len() > n {
+        let f = v.facts.pop().get();
+
+        v.all[f.b as usize].fact = f.before[1];
+        v.all[f.a as usize].fact = f.before[0];
+    }
+}
+
+// From here on, `e` is `truth`.
+pub fn learn(v: &mut Prover, e: u32, truth: bool) {
+    let x = v.all[e as usize];
+
+    match x.shape {
+        Number => v.dead += (x.low != truth as i128) as u32,
+        Not => learn(v, x.a, !truth),
+        Value => {
+            let is = number(v, truth as i128);
+
+            push(v, Op::Eq, e, is);
+        },
+        Both if x.op == (if truth { Op::And } else { Op::Or }) as u8 => {
+            learn(v, x.a, truth);
+            learn(v, x.b, truth);
+        },
+        Both if x.op >= Op::Eq as u8 && x.op <= Op::Le as u8 => {
+            let f = told(&x, truth);
+
+            push(v, f.op, f.a, f.b);
+        },
+        _ => {},
+    }
+}
+
+// What is known about `e` here. The same is asked many times, so the answer stays until the
+// facts change.
+pub fn ends(v: &mut Prover, e: u32, depth: u8) -> Range {
+    let x = v.all[e as usize];
+    let (mut low, mut high) = (x.low, x.high);
+
+    if x.shape == Shape::Number || depth == 0 || v.steps == 0 {
+        return (low, high);
+    }
+
+    if x.when == v.when && x.depth == depth {
+        return x.range;
+    }
+
+    v.steps -= 1;
+
+    if x.shape == Shape::Both && x.op <= Op::And as u8 {
+        let (a, b) = (ends(v, x.a, depth - 1), ends(v, x.b, depth - 1));
+
+        if a.0 <= a.1 && b.0 <= b.1
+            && let Some(y) = combine(Op::ALL[x.op as usize], a, b)
+        {
+            low = low.max(y.0);
+            high = high.min(y.1);
+        }
+    }
+
+    let mut all = about(v, e);
+
+    while let Some(f) = all.next(v) {
+        let other = if f.a == e { f.b } else { f.a };
+
+        if other == e {
+            continue;
+        }
+
+        let is_number = v.all[other as usize].shape == Shape::Number;
+        let (mut from, mut to) = ends(v, other, if is_number { 0 } else { depth - 1 });
+
+        if f.op == Op::Ne {
+            if from == to && from == low {
+                low += 1;
+            } else if from == to && from == high {
+                high -= 1;
+            }
+
+            continue;
+        }
+
+        if f.op == Op::Eq || f.b == e {
+            from += (f.op == Op::Lt && from < HIGH) as i128;
+            from += if from != LOW && from < HIGH - f.more { f.more } else { 0 };
+            low = low.max(from);
+        }
+
+        if f.op == Op::Eq || f.a == e {
+            to -= (f.op == Op::Lt && to > LOW) as i128;
+            to -= if to != HIGH && to > LOW + f.more { f.more } else { 0 };
+            high = high.min(to);
+        }
+    }
+
+    // With no steps left, more could have been found.
+    if v.steps > 0 {
+        let x = &mut v.all[e as usize];
+
+        x.range = (low, high);
+        x.when = v.when;
+        x.depth = depth;
+    }
+
+    (low, high)
+}
+
+// Whether the product `p`, such as i * 4, and `k` are at most `b`, because of something like
+// i < n / 4.
+fn is_scaled(v: &mut Prover, p: &Expr, b: u32, k: i128, depth: u8) -> bool {
+    for (x, by) in &[(p.a, p.b), (p.b, p.a)] {
+        let y = v.all[*by as usize];
+
+        if y.shape != Shape::Number || y.low < 1 || y.low > 1i128 << 64 {
+            continue;
+        }
+
+        let mut all = about(v, *x);
+
+        while let Some(f) = all.next(v) {
+            let q = v.all[f.b as usize];
+            let less = if f.op == Op::Lt { y.low } else { 0 };
+
+            if f.a == *x && (f.op == Op::Lt || f.op == Op::Le) && q.is(Op::Div) && q.b == *by
+                && below(v, q.a, b, k - less, depth - 1)
+            {
+                return true;
+            }
+        }
+    }
+
+    false
+}
+
+// Whether the sum `p` and `k` are at most `b`, where `p` lies between two numbers, such as
+// x + (y - x) / 2.
+fn is_between(v: &mut Prover, p: &Expr, b: u32, k: i128, depth: u8) -> bool {
+    for (x, y) in &[(p.a, p.b), (p.b, p.a)] {
+        let q = v.all[*y as usize];
+        let u = v.all[q.a as usize];
+
+        if !q.is(Op::Div) || !u.is(Op::Sub) || u.b != *x || u.low < 0
+            || v.all[q.b as usize].low < 1
+        {
+            continue;
+        }
+
+        // With at least a half, it does not get to the end.
+        let is_less = v.all[q.b as usize].low > 1 && below(v, *x, u.a, 1, depth - 1);
+
+        if below(v, u.a, b, k - is_less as i128, depth - 1) {
+            return true;
+        }
+    }
+
+    false
+}
+
+// Whether (y + 1) * w + k <= b, as `y` is below the height of a table with rows of `w`
+// elements.
+pub fn is_row(v: &mut Prover, y: u32, w: u32, b: u32, k: i128, depth: u8) -> bool {
+    if depth == 0 || v.all[w as usize].low < 0 || v.all[y as usize].low < 0 {
+        return false;
+    }
+
+    let mut all = about(v, y);
+
+    while let Some(f) = all.next(v) {
+        if f.op != Op::Lt || f.a != y {
+            continue;
+        }
+
+        // The size of the table is in a fact, such as n == w * h.
+        let n = v.facts.len();
+
+        for i in 1..n.min(PRODUCTS + 1) {
+            let g = v.facts[n - i];
+
+            for t in &[g.a, g.b] {
+                let x = v.all[*t as usize];
+
+                if x.is(Op::Mul) && (x.a == f.b && x.b == w || x.a == w && x.b == f.b)
+                    && below(v, *t, b, k, depth - 1)
+                {
+                    return true;
+                }
+            }
+        }
+    }
+
+    false
+}
+
+// Whether the sum of `p` and `k` are at most `b`, where the sum is an index such as y * w + x of
+// a table with w * h elements.
+pub fn is_in_table(v: &mut Prover, p: (u32, u32), b: u32, k: i128, depth: u8) -> bool {
+    for (q, x) in &[(p.1, p.0), (p.0, p.1)] {
+        let q = v.all[*q as usize];
+
+        if !q.is(Op::Mul) {
+            continue;
+        }
+
+        for (y, w) in &[(q.a, q.b), (q.b, q.a)] {
+            if below(v, *x, *w, 1, depth - 1) && is_row(v, *y, *w, b, k - 1, depth - 1) {
+                return true;
+            }
+        }
+    }
+
+    false
+}
+
+// Whether `a` + `k` <= `b`, by at most `depth` steps.
+pub fn below(v: &mut Prover, a: u32, b: u32, k: i128, depth: u8) -> bool {
+    if a == b && k <= 0 {
+        return true;
+    }
+
+    if k > ADDED || k < -ADDED || v.steps == 0 {
+        return false;
+    }
+
+    v.steps -= 1;
+
+    let (p, q) = (v.all[a as usize], v.all[b as usize]);
+    let (x, y) = (ends(v, a, 2), ends(v, b, 2));
+
+    if let Some(sum) = plus(x.1, k) && sum <= y.0 {
+        return true;
+    }
+
+    if depth == 0 {
+        return false;
+    }
+
+    let mut all = about(v, a);
+    let depth = depth - 1;
+
+    while let Some(f) = all.next(v) {
+        if f.a == f.b {
+            continue;
+        }
+
+        if f.a == a && f.op != Op::Ne
+            && below(v, f.b, b, k - (f.op == Op::Lt) as i128 - f.more, depth)
+        {
+            return true;
+        }
+
+        if f.b == a && f.op == Op::Eq && below(v, f.a, b, k, depth) {
+            return true;
+        }
+    }
+
+    p.shape == Shape::Both && is_part_below(v, &p, x, b, k, depth)
+        || q.shape == Shape::Both && is_below_part(v, a, x, &q, k, depth)
+}
+
+// The same for what `p`, whose range is `x`, is made of.
+fn is_part_below(v: &mut Prover, p: &Expr, x: Range, b: u32, k: i128, depth: u8) -> bool {
+    let r = ends(v, p.b, 2);
+
+    match Op::ALL[p.op as usize] {
+        Add => {
+            if is_between(v, p, b, k, depth + 1)
+                || is_in_table(v, (p.a, p.b), b, k, depth + 1)
+                || r.1 < ADDED && below(v, p.a, b, k + r.1, depth)
+            {
+                return true;
+            }
+
+            let r = ends(v, p.a, 2);
+
+            r.1 < ADDED && below(v, p.b, b, k + r.1, depth)
+        },
+        Sub => r.0 > -ADDED && below(v, p.a, b, k - r.0, depth),
+        Mul => is_scaled(v, p, b, k, depth + 1),
+        Rem => below(v, p.b, b, k - 1, depth) || below(v, p.a, b, k, depth),
+        And => {
+            let s = ends(v, p.a, 2);
+
+            s.0 >= 0 && below(v, p.a, b, k, depth)
+                || r.0 >= 0 && below(v, p.b, b, k, depth)
+        },
+        Div if x.0 >= 0 && r.0 > 0 => {
+            // The larger a number is, the more a division takes away.
+            let s = ends(v, p.a, 2);
+
+            s.0 >= 0 && below(v, p.a, b, k - (s.0 - s.0 / r.0), depth)
+        },
+        _ => false,
+    }
+}
+
+// The same for what `q` on the other side is made of.
+fn is_below_part(v: &mut Prover, a: u32, x: Range, q: &Expr, k: i128, depth: u8) -> bool {
+    if q.is(Op::Add) {
+        let r = ends(v, q.b, 2);
+
+        if r.0 > -ADDED && below(v, a, q.a, k - r.0, depth) {
+            return true;
+        }
+
+        let r = ends(v, q.a, 2);
+
+        return r.0 > -ADDED && below(v, a, q.b, k - r.0, depth);
+    }
+
+    if !q.is(Op::Sub) {
+        return false;
+    }
+
+    let r = ends(v, q.b, 2);
+
+    r.1 < ADDED && below(v, a, q.a, k + r.1, depth)
+        || x.1 < ADDED && below(v, q.b, q.a, k + x.1, depth)
+}
+
+// Whether `a op b` holds here.
+pub fn holds(v: &mut Prover, op: Op, a: u32, b: u32) -> bool {
+    if v.dead > 0 {
+        return true;
+    }
+
+    if op == Op::Lt || op == Op::Le {
+        return below(v, a, b, (op == Op::Lt) as i128, 5);
+    }
+
+    let (x, y) = (ends(v, a, 3), ends(v, b, 3));
+
+    if op == Op::Eq {
+        return a == b || x.0 == x.1 && y.0 == y.1 && x.0 == y.0
+            || below(v, a, b, 0, 3) && below(v, b, a, 0, 3);
+    }
+
+    if x.1 < y.0 || y.1 < x.0 {
+        return true;
+    }
+
+    let mut all = about(v, a);
+
+    while let Some(f) = all.next(v) {
+        if f.op == Op::Ne && (f.a == a && f.b == b || f.a == b && f.b == a) {
+            return true;
+        }
+    }
+
+    below(v, a, b, 1, 3) || below(v, b, a, 1, 3)
+}
+
+fn decide(v: &mut Prover, by: By, f: &Fact, w: &mut World) -> bool {
+    match by {
+        Facts => holds(v, f.op, f.a, f.b),
+        Z3 => by_z3(v, f.op, f.a, f.b, w),
+    }
+}
+
+// Whether the condition `e` is `truth` here.
+pub fn is_true(v: &mut Prover, e: u32, truth: bool, by: By, w: &mut World) -> bool {
+    let x = v.all[e as usize];
+
+    if v.dead > 0 {
+        return true;
+    }
+
+    match x.shape {
+        Number => x.low == truth as i128,
+        Not => is_true(v, x.a, !truth, by, w),
+        Both if x.op == Op::And as u8 || x.op == Op::Or as u8 => {
+            let is_first = is_true(v, x.a, truth, by, w);
+
+            // Either both have to be so, or one is enough.
+            if is_first == ((x.op == Op::And as u8) == truth) {
+                is_true(v, x.b, truth, by, w)
+            } else {
+                is_first
+            }
+        },
+        Both if x.op >= Op::Eq as u8 && x.op <= Op::Le as u8 => {
+            let f = told(&x, truth);
+
+            decide(v, by, &f, w)
+        },
+        _ => {
+            let r = ends(v, e, 2);
+
+            r.0 == truth as i128 && r.1 == truth as i128
+        },
+    }
+}
+
+// Begins to look for a new answer.
+#[inline(always)]
+pub fn again(v: &mut Prover) {
+    v.steps = TRIES;
+}

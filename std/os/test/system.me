@@ -1,4 +1,4 @@
-use os::{env, heap, rand, time};
+use os::{dll::Dll, env, heap, rand, time};
 
 #[test]
 fn memory() {
@@ -9,6 +9,21 @@ fn memory() {
 
         assert!(at as usize != 0);
         heap::free(at);
+    }
+}
+
+#[test]
+#[when(unix)]
+fn libraries() {
+    assert!(Dll::open("/no/such/library.so").err());
+
+    #[when(os == "linux" && abi == "gnu")]
+    {
+        let math = Dll::open("libm.so.6").get();
+        let root = #[unsafe(ffi)] { math.get::<fn(f64) -> f64>("sqrt") }.get();
+
+        same!(root(9.0), 3.0);
+        assert!(#[unsafe(ffi)] { math.get::<fn()>("no_such_function") }.err());
     }
 }
 

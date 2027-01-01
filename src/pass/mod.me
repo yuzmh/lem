@@ -1,0 +1,52 @@
+// The passes over a function, once its borrows are checked.
+
+use err::Bad;
+use mir::{Mir, Part};
+use world::{Level, World};
+
+// Makes the function better for LLVM. This comes after the proofs, so that they are the same in
+// each profile and for `melo check`, which does not need it.
+fn improve(m: &mut Mir, w: &mut World) -> Result<(), Bad> {
+    let mut is_new = unpack::unpack(m, w)?;
+
+    // With its own passes, LLVM makes programs without this that are as fast.
+    if w.make.level == Level::Dev {
+        is_new |= place::build(m, w);
+    }
+
+    if is_new {
+        ssa::number(m, w);
+        gvn::find(m, w)?;
+    }
+
+    dce::sweep(m, w);
+    Ok(())
+}
+
+pub fn complete(i: u32, w: &mut World) -> Result<(), Bad> {
+    let Some(mut m) = w.c.insts[i as usize].mir.take() else {
+        return Ok(());
+    };
+    let done = complete_mir(&mut m, i, w);
+
+    w.c.insts[i as usize].mir = Some(m);
+    done
+}
+
+fn complete_mir(m: &mut Mir, i: u32, w: &mut World) -> Result<(), Bad> {
+    unpack::straighten(m, w)?;
+    ssa::number(m, w);
+    gvn::find(m, w)?;
+    prove::prove(m, w.c.insts[i as usize].decl, w)?;
+
+    if w.make.is_full {
+        improve(m, w)?;
+    }
+
+    // The type of a generator tells its parts by the numbers of its locals.
+    if w.c.insts[i as usize].maker == 0 {
+        tidy::tidy(m, w);
+    }
+
+    Ok(())
+}

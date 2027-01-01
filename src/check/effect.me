@@ -1,0 +1,172 @@
+// What functions may do, and what their attributes promise.
+
+use alloc::{fmt, Vec};
+use gen::make;
+use item::{attr, native::Native};
+use lex::word;
+use mir::{
+    each_opnd, has_place, index_of, Do, Mir, Stage, CHECKED, E_ALL, E_ALLOC, E_OTHER, E_PANIC,
+    E_READ, E_WRITE,
+};
+use world::World;
+
+// A call by the function `from`, and the one before it of the same function, or 0.
+struct Call {
+    from: u32,
+    before: u32,
+}
+
+// What `m` does by itself. Its calls are added to `all`, and `last` has the last one of each
+// function.
+fn own(m: &Mir, i: u32, all: &mut Vec<Call>, last: &mut Vec<u32>) -> u8 {
+    let (mut does, mut is_reading, mut seen) = (0u8, false, 0u32);
+
+    for n in &m.order {
+        let b = &m.blocks[*n as usize];
+
+        is_reading |= has_place(b.cond) && m.is_outside(index_of(b.cond), 0);
+
+        for s in &b.stmts {
+            if s.check() == CHECKED {
+                does |= E_PANIC;
+            }
+
+            if s.dst != 0 && m.is_outside(s.dst, 0) || s.kind == Do::Copy {
+                does |= E_WRITE;
+            }
+
+            if !is_reading {
+                is_reading = s.place != 0 && m.is_outside(s.place, 0) || s.kind == Do::Compare
+                    || s.kind == Do::Copy;
+                each_opnd(m, s, |o| {
+                    is_reading |= has_place(o) && m.is_outside(index_of(o), 0);
+                });
+            }
+
+            if s.fun != 0 {
+                if s.fun != seen {
+                    seen = s.fun;
+                    all.push(Call { from: i, before: last[seen as usize] });
+                    last[seen as usize] = all.len() as u32;
+                }
+
+                continue;
+            }
+
+            does |= match s.kind {
+                Call | Asm => E_ALL,
+                Does if s.op == Native::Trap as u8 => E_PANIC,
+                Does if s.op >= Native::Cycles as u8 => E_OTHER,
+                Atomic => E_WRITE | E_OTHER,
+                _ => 0,
+            };
+        }
+    }
+
+    if is_reading { does | E_READ } else { does }
+}
+
+// Says where the function `i` does one of `set`, if this is a call.
+fn show(i: u32, set: u8, w: &mut World) {
+    let found = match &w.c.insts[i as usize].mir {
+        Some(m) => m.order.iter().map(|n| m.blocks[*n as usize].stmts.iter().find(|s| {
+            s.fun == 0 && s.kind == Do::Call
+                || s.fun != 0 && w.c.insts[s.fun as usize].effects & set != 0
+        })).find(|x| x.some()),
+        None => None,
+    };
+    let Some(Some(s)) = found else {
+        return;
+    };
+    let (pos, to) = (s.pos, s.fun as usize);
+    let text = if to == 0 {
+        fmt!("through this call, whose function is only known at run time")
+    } else {
+        fmt!("through this call of `", w.c.insts[to].name, "`")
+    };
+
+    w.errors.note(pos, text);
+}
+
+// Fails if an attribute of the function `i` promises something else.
+fn check_promises(i: u32, w: &mut World) {
+    let f = &w.c.insts[i as usize];
+    let (d, effects) = (f.decl, f.effects);
+
+    if d == 0 {
+        return;
+    }
+
+    for (name, set, text) in &[
+        (word::PURE, E_WRITE | E_OTHER, "change memory of others"),
+        (word::NO_ALLOC, E_ALLOC, "allocate memory"),
+        (word::NO_PANIC, E_PANIC, "end the program"),
+    ] {
+        if effects & *set == 0 {
+            continue;
+        }
+
+        let (a, given) = (attr::find(w.d(d).attrs, *name, w), make::in_trait(d, w));
+
+        // A trait promises it for all that have it.
+        if a == 0 && (given == 0 || attr::find(w.trees.attrs(given), *name, w) == 0) {
+            continue;
+        }
+
+        let pos = w.trees.pos(if a != 0 { a } else { w.d(d).node });
+        let text = fmt!("`", w.c.insts[i as usize].name, "` may ", text);
+
+        w.errors.report(pos, text);
+        show(i, *set, w);
+        return;
+    }
+}
+
+// Finds what all functions do, and checks what they promise.
+pub fn check(w: &mut World) {
+    let n = w.c.insts.len();
+    let (mut calls, mut last, mut work) =
+        (Vec::<Call>::new(), Vec::repeat(0u32, n), Vec::<u32>::new());
+
+    for i in 1..n {
+        let f = &mut w.c.insts[i];
+
+        if f.stage != Stage::Done {
+            continue;
+        }
+
+        if let Some(m) = &f.mir {
+            let does = own(m, i as u32, &mut calls, &mut last);
+
+            // One that replaces it may do anything.
+            f.effects |= if f.is_weak { E_ALL } else { does };
+        }
+
+        if f.effects != 0 {
+            work.push(i as u32);
+        }
+    }
+
+    // What a function does, all that call it do.
+    while let Some(to) = work.pop() {
+        let (does, mut k) = (w.c.insts[to as usize].effects, last[to as usize]);
+
+        while k != 0 {
+            let call = &calls[k as usize - 1];
+            let from = &mut w.c.insts[call.from as usize];
+
+            if from.effects | does != from.effects {
+                from.effects |= does;
+                work.push(call.from);
+            }
+
+            k = call.before;
+        }
+    }
+
+    for i in 1..n {
+        if w.c.insts[i].stage == Stage::Done && w.c.insts[i].mir.some() {
+            check_promises(i as u32, w);
+        }
+    }
+}

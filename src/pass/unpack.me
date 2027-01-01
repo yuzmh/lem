@@ -1,0 +1,677 @@
+// Looks through references, and takes structs apart.
+//
+// What `self.len` or the `next` of a loop does is known here, as small functions are in their
+// callers already. But it goes through references to locals, and through structs and enums that
+// nobody needs as a whole. So this lets places behind a reference name what it refers to. A local
+// that is only used part by part then becomes one local for each part, and one for the number of
+// its variant. These are values for `ssa`, which are cheaper than memory. It runs after the proofs,
+// which `melo check` makes without it.
+
+use alloc::Vec;
+use err::Bad;
+use ids::Kind;
+use mir::{
+    each_opnd, has_place, index_of, kind_of, opnd, Do, Go, Local, Mir, Opnd, Place, Stmt, COPY,
+    MOVE,
+};
+use pass::{cfg, dce};
+use types::lay;
+use world::World;
+
+// More parts than this stay together. A generator has what its parameters have and all that lives
+// over a `yield`, and few of them change.
+const PARTS: u32 = 12;
+const SAVED: u32 = 64;
+
+// Two locals, one of which goes into the other as a whole. If `is_tied`, both are in parts, or
+// none.
+#[derive(Copy)]
+struct Pair {
+    a: u32,
+    b: u32,
+    is_tied: bool,
+}
+
+// One side of a copy: the first local of its parts, or if this is 0, a place in memory.
+#[derive(Copy)]
+struct Side {
+    local: u32,
+    place: u32,
+    // Of the operand.
+    kind: u32,
+}
+
+struct Unpacker {
+    // The locals from before, how often each is set, but at most 2, and the block and the number of
+    // the last statement that sets it.
+    old: usize,
+    times: Vec<u8>,
+    set: Vec<(u32, u32)>,
+    // The number of its first part, plus 1, or 0.
+    first: Vec<u32>,
+    // How often each place is read, and written.
+    reads: Vec<u32>,
+    writes: Vec<u32>,
+    // Places whose address something takes.
+    borrowed: Vec<u32>,
+    pairs: Vec<Pair>,
+}
+
+// Whether a `t` has parts, and not only one value.
+fn has_parts(t: u32, w: &World) -> bool {
+    matches!(lay::at(t, w).kind,
+        Kind::Struct | Kind::Tuple | Kind::Enum | Kind::Closure | Kind::Gen)
+}
+
+// How many values a `t` has, or more than `SAVED`.
+fn parts_in(t: u32, w: &World) -> u32 {
+    if !has_parts(t, w) {
+        return 1;
+    }
+
+    let x = lay::at(t, w);
+    let mut n = (x.kind == Kind::Enum) as u32;
+
+    for i in 0..w.count(x.fields) {
+        if n > SAVED {
+            break;
+        }
+
+        n += parts_in(w.item(x.fields, i), w);
+    }
+
+    n
+}
+
+// Whether a `t` has an enum in it that is taken apart, or a generator. In memory, only some of
+// their parts have values.
+fn has_choice(t: u32, w: &World) -> bool {
+    let x = lay::at(t, w);
+
+    has_parts(t, w) && (x.kind == Kind::Enum || x.kind == Kind::Gen
+        || (0..w.count(x.fields)).any(|i| has_choice(w.item(x.fields, i), w)))
+}
+
+// Where in the parts of its local `place` leads to: the number of that part, how many steps there
+// are up to there, and its type.
+fn part_at(m: &Mir, place: u32, w: &World) -> (u32, u32, u32) {
+    let path = m.path(place);
+    let (mut n, mut i, mut t) = (0u32, 0usize, m.in_(place).t);
+
+    while i < path.len() && has_parts(t, w) {
+        let x = lay::at(t, w);
+
+        n += (x.kind == Kind::Enum) as u32;
+
+        for k in 0..path[i].a as usize {
+            n += parts_in(w.item(x.fields, k), w);
+        }
+
+        t = w.item(x.fields, path[i].a as usize);
+        i += 1;
+    }
+
+    (n, i as u32, t)
+}
+
+// Adds a local for each value in a `t`, which is a part of `l`.
+fn add_parts(m: &mut Mir, t: u32, l: u32, w: &mut World) -> Result<(), Bad> {
+    let new = Local { t, is_borrowed: false, ..m.locals[l as usize] };
+
+    if !has_parts(t, w) {
+        m.locals.push(new);
+        return Ok(());
+    }
+
+    let of = lay::below(t, w);
+    let fields = w.t(of).fields;
+
+    if w.kind(of) == Kind::Enum {
+        m.locals.push(Local { t: lay::tag_of(of, w)?, ..new });
+    }
+
+    for i in 0..w.count(fields) {
+        add_parts(m, w.item(fields, i), l, w)?;
+    }
+
+    Ok(())
+}
+
+// Field `i` of `s`, a `t`, whose parts before it are `n`.
+fn field_of(m: &mut Mir, s: Side, n: u32, i: usize, t: u32) -> Side {
+    if s.local != 0 {
+        Side { local: s.local + n, ..s }
+    } else {
+        Side { place: m.step(s.place, Go::Field, i as u32, t), ..s }
+    }
+}
+
+// Adds statements to `all` that copy `from`, a `t`, to `to`, at `pos`. Without a `from`, `to` has
+// no value then.
+fn spread(
+    m: &mut Mir,
+    all: &mut Vec<Stmt>,
+    pos: u32,
+    t: u32,
+    to: Side,
+    from: Option<Side>,
+    w: &World,
+) {
+    if let Some(x) = from && to.local != 0 && to.local == x.local {
+        return;
+    }
+
+    let (x, is_whole) = (lay::at(t, w), !has_parts(t, w));
+    let mut n = 0u32;
+
+    if is_whole || x.kind == Kind::Enum {
+        let a = match from {
+            Some(x) => opnd(x.kind, if x.local != 0 { m.place(x.local) } else { x.place }),
+            None => 0,
+        };
+        let dst = if to.local != 0 { m.place(to.local) } else { to.place };
+
+        all.push(Stmt { kind: Do::Use, pos, dst, a, ..Stmt::default() });
+        n = 1;
+    }
+
+    // The variants of an enum lie behind its number, and only in locals.
+    for i in 0.. if is_whole { 0 } else { w.count(x.fields) } {
+        let f = w.item(x.fields, i);
+        let part = match from {
+            Some(x) => Some(field_of(m, x, n, i, f)),
+            None => None,
+        };
+        let next = field_of(m, to, n, i, f);
+
+        spread(m, all, pos, f, next, part, w);
+        n += parts_in(f, w);
+    }
+}
+
+impl Unpacker {
+    // Whether `l` is a scalar that is set once. It has the same value wherever it is read, as the
+    // check of moves found that nothing reads it before.
+    fn is_once(&self, m: &Mir, l: u32, w: &World) -> bool {
+        let x = &m.locals[l as usize];
+
+        l != 0 && (l as usize) < self.old && self.times[l as usize] == 1 && !x.is_borrowed
+            && lay::is_scalar(x.t, w)
+    }
+
+    // Whether `place` always leads to the same memory.
+    fn is_fixed(&self, m: &Mir, place: u32, w: &World) -> bool {
+        let (path, l) = (m.path(place), m.at(place).local);
+
+        !path.iter().index().any(|(i, x)| {
+            x.go == Go::Deref && (i > 0 || !self.is_once(m, l, w))
+                || x.go == Go::Index && !self.is_once(m, x.a, w)
+        })
+    }
+
+    // Lets `place` begin with what its reference refers to.
+    fn look_through(&self, m: &mut Mir, place: u32, w: &World) {
+        for _ in 0..16 {
+            let p = *m.at(place);
+
+            if p.n == 0 || m.steps[p.first as usize].go != Go::Deref
+                || !self.is_once(m, p.local, w)
+            {
+                return;
+            }
+
+            let (b, k) = self.set[p.local as usize];
+
+            if b == 0 {
+                return;
+            }
+
+            let s = m.blocks[b as usize].stmts[k as usize];
+
+            if s.kind == Do::Ref && self.is_fixed(m, s.place, w) {
+                let to = *m.at(s.place);
+                let first = m.steps.len() as u32;
+
+                m.copy_steps(to.first, to.n);
+                m.copy_steps(p.first + 1, p.n - 1);
+                m.places[place as usize] =
+                    Place { local: to.local, t: p.t, first, n: to.n + p.n - 1 };
+                continue;
+            }
+
+            let mut is_moved = s.kind == Do::Use;
+
+            // The elements of a slice that was an array.
+            if s.kind == Do::Cast && p.n > 1 && s.op == 0 {
+                let (to, of) = (lay::at(m.locals[p.local as usize].t, w),
+                    lay::at(m.type_of(s.a), w));
+
+                is_moved = to.kind == Kind::Ref && of.kind == Kind::Ref
+                    && w.kind(to.of) == Kind::Slice && w.kind(of.of) == Kind::Array;
+            }
+
+            if !is_moved || !has_place(s.a) || m.at(index_of(s.a)).n > 0
+                || !self.is_once(m, m.at(index_of(s.a)).local, w)
+            {
+                return;
+            }
+
+            m.places[place as usize].local = m.at(index_of(s.a)).local;
+        }
+    }
+
+    // The local of `place` if it may be taken apart and `place` names several parts of it, or 0.
+    fn whole(&self, m: &Mir, place: u32, w: &World) -> u32 {
+        let l = m.at(place).local;
+
+        if place == 0 || self.first[l as usize] == 0 {
+            return 0;
+        }
+
+        if has_parts(part_at(m, place, w).2, w) { l } else { 0 }
+    }
+
+    fn whole_in(&self, m: &Mir, o: Opnd, w: &World) -> u32 {
+        if has_place(o) { self.whole(m, index_of(o), w) } else { 0 }
+    }
+
+    // Looks at `o`, a `t` with several parts, that goes into the local `to`, or if this is 0, into
+    // memory.
+    fn pass(&mut self, m: &Mir, to: u32, o: Opnd, t: u32, w: &World) {
+        let from = self.whole_in(m, o, w);
+        let is_tied = has_choice(t, w);
+
+        if to != 0 && from != 0 {
+            self.pairs.push(Pair { a: to, b: from, is_tied });
+        } else if to != 0 && (is_tied || !has_place(o)) {
+            self.first[to as usize] = 0;
+        } else if is_tied {
+            self.first[from as usize] = 0;
+        }
+    }
+
+    // Finds out which locals `s` needs as a whole.
+    fn look(&mut self, m: &Mir, s: &Stmt, w: &World) {
+        let to = self.whole(m, s.dst, w);
+        let t = m.at(s.dst).t;
+        let is_parted = s.dst != 0 && has_parts(t, w);
+
+        if matches!(s.kind, Do::Ref | Do::Addr | Do::Drop) || s.kind == Do::Atomic && s.place != 0
+        {
+            self.borrowed.push(s.place);
+        }
+
+        match s.kind {
+            None | Dead | Tag => {},
+            Use => if is_parted {
+                self.pass(m, to, s.a, t, w);
+            },
+            Make => for o in m.of(s.list) {
+                let of = m.type_of(*o);
+
+                if !is_parted {
+                    let l = self.whole_in(m, *o, w);
+
+                    self.first[l as usize] = 0;
+                } else if has_parts(of, w) {
+                    self.pass(m, to, *o, of, w);
+                }
+            },
+            _ => {
+                each_opnd(m, s, |o| {
+                    let l = self.whole_in(m, o, w);
+
+                    self.first[l as usize] = 0;
+                });
+                self.first[to as usize] = 0;
+
+                let l = self.whole(m, s.place, w);
+
+                self.first[l as usize] = 0;
+            },
+        }
+    }
+
+    // Where `place` is now.
+    fn side(&self, m: &Mir, place: u32, kind: u32, w: &World) -> Side {
+        let first = self.first[m.at(place).local as usize];
+
+        // A reference in a part leads to memory.
+        if first == 0 || m.is_outside(place, 0) {
+            return Side { local: 0, place, kind };
+        }
+
+        Side { local: first - 1 + part_at(m, place, w).0, place: 0, kind }
+    }
+
+    // Adds to `all` what `s`, which makes something of its parts, is now. Each part that is not set
+    // has no value.
+    fn spread_make(
+        &self,
+        m: &mut Mir,
+        all: &mut Vec<Stmt>,
+        s: &Stmt,
+        w: &mut World,
+    ) -> Result<(), Bad> {
+        let mut to = self.side(m, s.dst, 0, w);
+        let t = lay::below(m.at(s.dst).t, w);
+        let (is_enum, v, mut fields) = (w.kind(t) == Kind::Enum, s.op as usize, w.t(t).fields);
+
+        if is_enum && to.local != 0 {
+            let as_ = lay::tag_of(t, w)?;
+            let a = m.bits(as_, w.item(w.t(t).numbers, v) as u128);
+            let dst = m.place(to.local);
+            let (mut n, mut at) = (1u32, 0u32);
+
+            all.push(Stmt { kind: Do::Use, pos: s.pos, dst, a, ..Stmt::default() });
+
+            for i in 0..w.count(fields) {
+                let f = w.item(fields, i);
+
+                if i == v {
+                    at = n;
+                } else {
+                    spread(m, all, s.pos, f, Side { local: to.local + n, ..to }, None, w);
+                }
+
+                n += parts_in(f, w);
+            }
+
+            to.local += at;
+        } else if is_enum {
+            to.place = m.step(to.place, Go::Variant, v as u32, w.item(fields, v));
+        }
+
+        if is_enum {
+            fields = lay::at(w.item(fields, v), w).fields;
+        }
+
+        let mut n = 0u32;
+
+        for i in 0..m.lists[s.list as usize] as usize {
+            let (o, f) = (m.lists[s.list as usize + 1 + i], w.item(fields, i));
+            let part = field_of(m, to, n, i, f);
+
+            n += parts_in(f, w);
+
+            if has_parts(f, w) && (to.local != 0 || self.whole_in(m, o, w) != 0) {
+                let from = self.side(m, index_of(o), kind_of(o), w);
+
+                spread(m, all, s.pos, f, part, Some(from), w);
+
+                if to.local == 0 {
+                    m.lists[s.list as usize + 1 + i] = opnd(MOVE, part.place);
+                }
+            } else if to.local != 0
+                // It may be there already.
+                && (!has_place(o) || self.side(m, index_of(o), 0, w).local != part.local)
+            {
+                let dst = m.place(part.local);
+
+                all.push(Stmt { kind: Do::Use, pos: s.pos, dst, a: o, ..Stmt::default() });
+            }
+        }
+
+        if to.local == 0 {
+            all.push(*s);
+        }
+
+        Ok(())
+    }
+
+    // Gives the block `n` statements for the parts.
+    fn rewrite(&self, m: &mut Mir, n: usize, w: &mut World) -> Result<(), Bad> {
+        let old = replace(&mut m.blocks[n].stmts, Vec::new());
+        let mut all = Vec::<Stmt>::with(old.len() + 8);
+
+        for s in &old {
+            let to = self.whole(m, s.dst, w);
+            let t = m.at(s.dst).t;
+            let is_parted = s.dst != 0 && has_parts(t, w);
+
+            if s.kind == Do::None
+                || s.kind == Do::Dead && self.first[m.at(s.place).local as usize] != 0
+            {
+                continue;
+            }
+
+            if s.kind == Do::Tag && self.whole(m, s.place, w) != 0 {
+                let a = opnd(COPY, m.place(self.side(m, s.place, COPY, w).local));
+
+                all.push(Stmt { kind: Do::Use, pos: s.pos, dst: s.dst, a, ..Stmt::default() });
+            } else if s.kind == Do::Use && is_parted
+                && (to != 0 || self.whole_in(m, s.a, w) != 0)
+            {
+                let from = self.side(m, index_of(s.a), kind_of(s.a), w);
+                let to = self.side(m, s.dst, 0, w);
+
+                spread(m, &mut all, s.pos, t, to, Some(from), w);
+            } else if s.kind == Do::Make && is_parted
+                && (to != 0 || m.of(s.list).iter().any(|o| self.whole_in(m, *o, w) != 0))
+            {
+                self.spread_make(m, &mut all, s, w)?;
+            } else {
+                all.push(*s);
+            }
+        }
+
+        m.blocks[n].stmts = all;
+        Ok(())
+    }
+
+    // Gives each part of the locals that can be apart a local.
+    fn take_apart(&mut self, m: &mut Mir, w: &mut World) -> Result<(), Bad> {
+        let mut is_any = false;
+
+        for l in 1..self.old {
+            let y = &m.locals[l];
+            let most = if lay::at(y.t, w).kind == Kind::Gen { SAVED } else { PARTS };
+
+            // A debugger wants to see each variable.
+            let is = !y.is_param && has_parts(y.t, w) && !(w.make.is_debug && y.name != 0)
+                && w.t(y.t).size > 0 && parts_in(y.t, w) <= most;
+
+            self.first[l] = is as u32;
+            is_any |= is;
+        }
+
+        for n in &m.order {
+            for s in &m.blocks[*n as usize].stmts {
+                self.look(m, s, w);
+            }
+        }
+
+        let mut is_new = is_any;
+
+        while is_new {
+            is_new = false;
+
+            for p in &self.pairs {
+                let (a, b) = (p.a as usize, p.b as usize);
+
+                if p.is_tied && (self.first[a] == 0) != (self.first[b] == 0) {
+                    self.first[a] = 0;
+                    self.first[b] = 0;
+                    is_new = true;
+                }
+            }
+        }
+
+        for l in 1.. if is_any { self.old } else { 0 } {
+            if self.first[l] != 0 {
+                self.first[l] = m.locals.len() as u32 + 1;
+
+                let t = m.locals[l].t;
+
+                add_parts(m, t, l as u32, w)?;
+            }
+        }
+
+        // Most functions need all of them as a whole.
+        if m.locals.len() == self.old {
+            return Ok(());
+        }
+
+        for k in 0..m.order.len() {
+            let n = m.order[k] as usize;
+
+            self.rewrite(m, n, w)?;
+        }
+
+        for i in 1..m.places.len() {
+            let p = m.places[i];
+
+            if p.local as usize >= self.old || self.first[p.local as usize] == 0 {
+                continue;
+            }
+
+            let (k, after, _) = part_at(m, i as u32, w);
+
+            m.places[i] = Place {
+                local: self.first[p.local as usize] - 1 + k,
+                t: p.t,
+                first: p.first + after,
+                n: p.n - after,
+            };
+        }
+
+        Ok(())
+    }
+
+    // Looks at all statements once.
+    fn survey(&mut self, m: &Mir) {
+        for l in 1..self.old {
+            self.times[l] = m.locals[l].is_param as u8;
+        }
+
+        for n in &m.order {
+            let b = &m.blocks[*n as usize];
+
+            if has_place(b.cond) {
+                self.reads[index_of(b.cond) as usize] += 1;
+            }
+
+            for (k, s) in b.stmts.iter().index() {
+                if s.kind == Do::Dead {
+                    continue;
+                }
+
+                each_opnd(m, s, |o| if has_place(o) {
+                    self.reads[index_of(o) as usize] += 1;
+                });
+                self.reads[s.place as usize] += 1;
+                self.writes[s.dst as usize] += 1;
+
+                if s.dst != 0 && m.at(s.dst).n == 0 {
+                    let l = m.at(s.dst).local as usize;
+
+                    self.times[l] = 2u8.min(self.times[l] + 1);
+                    self.set[l] = (*n, k as u32);
+                }
+            }
+        }
+    }
+
+    // Removes what nobody reads any more, mostly references that are not on the way to a place now.
+    fn forget(&self, m: &mut Mir, w: &World) {
+        let mut c = dce::Uses::new(m);
+        let mut work = Vec::<u32>::new();
+
+        for i in 1..self.reads.len() {
+            c.place(m, i as u32, self.reads[i], true, true);
+            c.place(m, i as u32, self.writes[i], false, true);
+        }
+
+        for l in 1..self.old {
+            if c.of[l] == 0 && self.set[l].0 != 0 {
+                work.push(l as u32);
+            }
+        }
+
+        while let Some(l) = work.pop() {
+            let (l, (n, k)) = (l as usize, self.set[l as usize]);
+
+            if c.of[l] != 0 || n == 0 || self.times[l] > 1 {
+                continue;
+            }
+
+            let s = m.blocks[n as usize].stmts[k as usize];
+
+            if !dce::is_useless(m, &s, &c, w) {
+                continue;
+            }
+
+            c.stmt(m, &s, false);
+            m.blocks[n as usize].stmts[k as usize].kind = Do::None;
+
+            // What it reads may be useless then, too.
+            work.push(m.at(s.place).local);
+
+            for o in &[s.a, s.b] {
+                if has_place(*o) {
+                    work.push(m.at(index_of(*o)).local);
+                }
+            }
+        }
+    }
+}
+
+// Returns whether something is in parts now.
+pub fn unpack(m: &mut Mir, w: &mut World) -> Result<bool, Bad> {
+    // Without a local that has parts, or a reference that is set, there is nothing to do.
+    if !m.locals[1..].iter().any(|l| {
+        !l.is_param && (has_parts(l.t, w) || lay::at(l.t, w).kind == Kind::Ref)
+    }) {
+        return Ok(false);
+    }
+
+    let (old, places) = (m.locals.len(), m.places.len());
+    let mut x = Unpacker {
+        old,
+        times: Vec::repeat(0u8, old),
+        set: Vec::repeat((0u32, 0u32), old),
+        first: Vec::repeat(0u32, old),
+        reads: Vec::repeat(0u32, places),
+        writes: Vec::repeat(0u32, places),
+        borrowed: Vec::new(),
+        pairs: Vec::new(),
+    };
+
+    x.survey(m);
+
+    for i in 1..places {
+        if x.reads[i] + x.writes[i] > 0 {
+            x.look_through(m, i as u32, w);
+        }
+    }
+
+    x.forget(m, w);
+    x.take_apart(m, w)?;
+
+    // Fewer locals have an address now.
+    for l in &mut m.locals[..old] {
+        l.is_borrowed = false;
+    }
+
+    for p in &x.borrowed {
+        if !m.is_outside(*p, 0) {
+            m.locals[m.places[*p as usize].local as usize].is_borrowed = true;
+        }
+    }
+
+    Ok(m.locals.len() > old)
+}
+
+// Takes generators apart, and lets the blocks that know their state go on at once. So the proofs
+// see the loops of a program as they are.
+pub fn straighten(m: &mut Mir, w: &mut World) -> Result<(), Bad> {
+    let is_any = m.locals[1..].iter().any(|l| {
+        !l.is_param && lay::at(l.t, w).kind == Kind::Gen
+    });
+
+    if is_any && unpack(m, w)? {
+        cfg::shortcut(m, w);
+    }
+
+    Ok(())
+}

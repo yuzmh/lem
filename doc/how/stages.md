@@ -197,7 +197,9 @@ each function, and none follows from another.
 | `src/types/` | types, and where their parts are in memory                       |
 | `src/gen/`   | types of functions, patterns, and the way to MIR                 |
 | `src/mir/`   | MIR, and the interpreter for constants and macros                |
-| `src/check/` | moves, and the check of all declarations                         |
+| `src/check/` | moves, borrows, effects, and the check of all declarations       |
+| `src/pass/`  | the passes that make MIR smaller                                 |
+| `src/prove/` | ranges, chains of facts and Z3, which remove checks              |
 | `std/`       | the [standard casks](../cask/index.md)                           |
 
 The compiler is being written anew in Melo, in `src/`. It reads all sources, makes

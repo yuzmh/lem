@@ -1,0 +1,703 @@
+// Sums in loops that never get too large.
+//
+// A loop over a slice has no more turns than the slice has elements, and those are in memory. So a
+// total that gets little in each turn stays small, and needs no check. Nothing here depends on the
+// facts of one place, as those of another turn can be others.
+//
+// It also finds how the numbers of a loop stay to one another: one that only counts some of the
+// turns is never above one that counts all.
+
+use alloc::Vec;
+use ids::{Kind, Op};
+use mir::{kind_of, opnd, Do, End, Mir, Opnd, Stmt, CONST, COPY};
+use prove::{
+    expr::{anywhere, read, result, set_of}, fact::{again, holds, learn, pop, push}, range::Range,
+    Prover,
+};
+use types::{lay, least, most};
+use world::{World, BOOL};
+
+// How many statements a value is followed through, and how many numbers of a loop are compared with
+// one another.
+const DEPTH: u32 = 12;
+const PHIS: usize = 8;
+
+// With fewer turns than this, a loop is not worth a question.
+const TURNS: i128 = 65536;
+
+// What to ask before a loop, so that a sum in it needs no check: whether `end` is at most `turns`,
+// and `first` at most `most`. Both can be 0.
+#[derive(Copy, Default)]
+pub struct Doubt {
+    // Where the sum is, and the block before the loop.
+    pub block: u32,
+    pub number: u32,
+    gate: u32,
+    end: Opnd,
+    first: Opnd,
+    turns: i128,
+    most: i128,
+    // What reads `end`, if this is a length read in the loop.
+    read: Stmt,
+}
+
+// A side of what may hold in all turns: a phi, or else a value that does not change.
+#[derive(Copy)]
+struct Side {
+    phi: Option<Stmt>,
+    first: Opnd,
+}
+
+// Whether `g` is so small that sums of it have room.
+fn is_small(g: Range) -> bool {
+    g.0 > -(1i128 << 66) && g.1 < 1i128 << 66
+}
+
+fn sum(a: Range, b: Range) -> Range {
+    (a.0 + b.0, a.1 + b.1)
+}
+
+fn wider(a: Range, b: Range) -> Range {
+    (a.0.min(b.0), a.1.max(b.1))
+}
+
+// Whether block `b` begins a loop.
+fn is_loop(m: &Mir, b: u32) -> bool {
+    m.blocks[b as usize].from.iter().any(|from| m.dominates(b, *from))
+}
+
+// What the phi `s` is when the loop of block `b` begins, or 0 if there are several such values.
+fn first_of(m: &Mir, s: &Stmt, b: u32) -> Opnd {
+    let mut first = 0u32;
+
+    for (from, o) in m.ways(s.list) {
+        if m.dominates(b, from) {
+            continue;
+        }
+
+        if first != 0 || o == 0 {
+            return 0;
+        }
+
+        first = o;
+    }
+
+    first
+}
+
+// The condition of each turn of the loop of block `b`, and whether it has to hold or not to get to
+// the next one, or 0.
+fn condition(m: &Mir, b: u32) -> (Opnd, bool) {
+    let x = &m.blocks[b as usize];
+
+    if x.end != End::If || x.to[0] == x.to[1] {
+        return (0, false);
+    }
+
+    for i in 0..2 {
+        let to = x.to[i];
+
+        if m.blocks[to as usize].from.len() == 1
+            && x.from.iter().all(|from| !m.dominates(b, *from) || m.dominates(to, *from))
+        {
+            return (x.cond, i == 0);
+        }
+    }
+
+    (0, false)
+}
+
+// The block that leads to the loop of block `b`, if it is the only one and goes nowhere else, or 0.
+fn gate_of(m: &Mir, b: u32) -> u32 {
+    let mut gate = 0u32;
+
+    for from in &m.blocks[b as usize].from {
+        if m.dominates(b, *from) {
+            continue;
+        }
+
+        if gate != 0 || m.blocks[*from as usize].end != End::Goto {
+            return 0;
+        }
+
+        gate = *from;
+    }
+
+    gate
+}
+
+// What `o` is wherever it is.
+fn span(v: &mut Prover, m: &Mir, o: Opnd, w: &World) -> Range {
+    let n = anywhere(v, m, o, w);
+
+    (v.all[n as usize].low, v.all[n as usize].high)
+}
+
+// The statement that sets the value `o`, if there is one.
+fn source(v: &Prover, m: &Mir, o: Opnd) -> Option<Stmt> {
+    set_of(v, m, m.value_in(o))
+}
+
+// What the phi `l` is when its loop begins, and what it gets in each turn. With `from`, the
+// first is what it has more than `from` then. None if that is not known, or if this is no loop.
+fn circle(v: &mut Prover, m: &Mir, l: u32, from: u32, depth: u32, w: &World)
+    -> Option<(Range, Range)>
+{
+    let (s, b) = (set_of(v, m, l)?, v.sets[l as usize].0);
+    let (mut first, mut step) = (None::<Range>, None::<Range>);
+
+    for (at, o) in m.ways(s.list) {
+        let (x, is_back) = (m.value_in(o), m.dominates(b, at));
+
+        if o == 0 {
+            return None;
+        }
+
+        let g = if !is_back && from == 0 {
+            span(v, m, o, w)
+        } else if x == 0 {
+            return None;
+        } else {
+            gain(v, m, x, if is_back { l } else { from }, depth - 1, w)?
+        };
+        let to = if is_back { &mut step } else { &mut first };
+
+        *to = Some(match *to {
+            Some(x) => wider(x, g),
+            None => g,
+        });
+    }
+
+    let (first, step) = (first?, step?);
+
+    if is_small(first) && is_small(step) { Some((first, step)) } else { None }
+}
+
+// The loop that begins with block `b` has at most as many turns as the first is above the
+// second: it has a number that grows, and only goes on while this is below something.
+fn limit(v: &mut Prover, m: &Mir, b: u32, depth: u32, w: &World) -> Option<(Opnd, i128)> {
+    let x = &m.blocks[b as usize];
+    let s = if x.end == End::If { source(v, m, x.cond)? } else { return None };
+
+    if s.kind != Do::Bin || s.op != Op::Lt as u8 || x.to[0] == x.to[1]
+        || m.blocks[x.to[0] as usize].from.len() != 1
+    {
+        return None;
+    }
+
+    let i = m.value_in(s.a);
+
+    if set_of(v, m, i)?.kind != Do::Phi || v.sets[i as usize].0 != b {
+        return None;
+    }
+
+    let (first, step) = circle(v, m, i, 0, depth, w)?;
+
+    // All ways back come from where the condition holds.
+    if step.0 < 1
+        || x.from.iter().any(|from| m.dominates(b, *from) && !m.dominates(x.to[0], *from))
+    {
+        return None;
+    }
+
+    Some((s.b, first.0))
+}
+
+// The most turns of the loop that begins with block `b`.
+fn turns(v: &mut Prover, m: &Mir, b: u32, depth: u32, w: &World) -> Option<i128> {
+    let (o, from) = limit(v, m, b, depth, w)?;
+    let end = span(v, m, o, w);
+
+    if !is_small(end) {
+        return None;
+    }
+
+    let turns = (end.1 - from).max(0);
+
+    if turns < 1i128 << 58 { Some(turns) } else { None }
+}
+
+// What a value has at most after a loop with the phi `l`.
+fn total(v: &mut Prover, m: &Mir, l: u32, from: u32, depth: u32, w: &World) -> Option<Range> {
+    let (first, step) = circle(v, m, l, from, depth, w)?;
+    let b = v.sets[l as usize].0;
+    let turns = turns(v, m, b, depth, w)?;
+
+    Some((first.0 + step.0.min(0) * turns, first.1 + step.1.max(0) * turns))
+}
+
+// What the value `l` has more than the value `from`.
+fn gain(v: &mut Prover, m: &Mir, l: u32, from: u32, depth: u32, w: &World) -> Option<Range> {
+    if l == from {
+        return Some((0, 0));
+    }
+
+    let s = set_of(v, m, l)?;
+
+    if depth == 0 || v.steps == 0 {
+        return None;
+    }
+
+    v.steps -= 1;
+
+    if s.kind == Do::Use {
+        let a = m.value_in(s.a);
+
+        return if a != 0 { gain(v, m, a, from, depth - 1, w) } else { None };
+    }
+
+    let is_add = s.op == Op::Add as u8;
+
+    if s.kind == Do::Bin && (is_add || s.op == Op::Sub as u8) {
+        let (a, b) = (m.value_in(s.a), m.value_in(s.b));
+        let mut g = if a != 0 { gain(v, m, a, from, depth - 1, w) } else { None };
+        let mut by = s.b;
+
+        if g.none() && is_add && b != 0 {
+            g = gain(v, m, b, from, depth - 1, w);
+            by = s.a;
+        }
+
+        let g = g?;
+        let by = span(v, m, by, w);
+
+        if !is_small(by) || !is_small(g) {
+            return None;
+        }
+
+        return Some(sum(g, if is_add { by } else { (-by.1, -by.0) }));
+    }
+
+    if s.kind != Do::Phi {
+        return None;
+    }
+
+    let b = v.sets[l as usize].0;
+
+    if m.ways(s.list).any(|(at, _)| m.dominates(b, at)) {
+        let g = total(v, m, l, from, depth, w)?;
+
+        return if is_small(g) { Some(g) } else { None };
+    }
+
+    let mut all = None::<Range>;
+
+    for (_, o) in m.ways(s.list) {
+        let x = m.value_in(o);
+        let one = if x != 0 { gain(v, m, x, from, depth - 1, w)? } else { return None };
+
+        all = Some(match all {
+            Some(x) => wider(x, one),
+            None => one,
+        });
+    }
+
+    all
+}
+
+// Whether the value `o`, which gets `by` more, stays in `ends` as a total of loops.
+fn stays(v: &mut Prover, m: &Mir, o: Opnd, by: Range, ends: Range, depth: u32, w: &World) -> bool {
+    let (l, set) = (m.value_in(o), source(v, m, o));
+    let Some(s) = set else {
+        return false;
+    };
+
+    if depth == 0 || v.steps == 0 || !is_small(by) {
+        return false;
+    }
+
+    if s.kind == Do::Use {
+        return stays(v, m, s.a, by, ends, depth - 1, w);
+    }
+
+    if s.kind == Do::Bin && s.op == Op::Add as u8 {
+        let (a, b) = (span(v, m, s.a, w), span(v, m, s.b, w));
+
+        return is_small(b) && stays(v, m, s.a, sum(by, b), ends, depth - 1, w)
+            || is_small(a) && stays(v, m, s.b, sum(by, a), ends, depth - 1, w);
+    }
+
+    if s.kind != Do::Phi {
+        return false;
+    }
+
+    if let Some(all) = total(v, m, l, 0, depth, w)
+        && all.0 + by.0 >= ends.0 && all.1 + by.1 <= ends.1
+    {
+        return true;
+    }
+
+    // It can be the total of a loop around this one.
+    for (_, y) in m.ways(s.list) {
+        let x = m.value_in(y);
+
+        if x != l && let Some(z) = set_of(v, m, x) && z.kind == Do::Phi
+            && let Some(all) = gain(v, m, l, x, depth, w)
+            && stays(v, m, y, sum(by, all), ends, depth - 1, w)
+        {
+            return true;
+        }
+    }
+
+    false
+}
+
+// Whether the sum `s` is one of a loop that stays in `ends`.
+pub fn is_total(v: &mut Prover, m: &Mir, s: &Stmt, ends: Range, w: &World) -> bool {
+    if s.kind != Do::Bin || s.op != Op::Add as u8 {
+        return false;
+    }
+
+    again(v);
+
+    let b = span(v, m, s.b, w);
+
+    if stays(v, m, s.a, b, ends, DEPTH, w) {
+        return true;
+    }
+
+    let a = span(v, m, s.a, w);
+
+    stays(v, m, s.b, a, ends, DEPTH, w)
+}
+
+// Whether the value `o` stays the same in all turns of the loop of block `b`.
+fn is_same(v: &Prover, m: &Mir, o: Opnd, b: u32) -> bool {
+    if kind_of(o) == CONST {
+        return true;
+    }
+
+    let l = m.value_in(o);
+
+    // A length may be read in the loop itself.
+    l != 0 && match set_of(v, m, l) {
+        Some(s) => !m.dominates(b, v.sets[l as usize].0)
+            || s.kind == Do::Len && is_same(v, m, s.a, b),
+        None => true,
+    }
+}
+
+// The statement that joins two ways without a loop to the value `o`, and its block.
+fn join_of(v: &Prover, m: &Mir, o: Opnd) -> Option<(Stmt, u32)> {
+    let (s, b) = (source(v, m, o)?, v.sets[m.value_in(o) as usize].0);
+
+    if s.kind == Do::Phi && !is_loop(m, b) { Some((s, b)) } else { None }
+}
+
+// Whether `x` <= `y` at the end of a turn. Where ways join, this has to be so for each of them,
+// and for both sides of the same way.
+fn is_under(v: &mut Prover, m: &Mir, x: Opnd, y: Opnd, depth: u32, w: &World) -> bool {
+    if x == 0 || y == 0 {
+        return false;
+    }
+
+    let (a, b) = (read(v, m, x, w), read(v, m, y, w));
+
+    if holds(v, Op::Le, a, b) {
+        return true;
+    }
+
+    if depth == 0 {
+        return false;
+    }
+
+    match (join_of(v, m, x), join_of(v, m, y)) {
+        (Some((s, a)), Some((z, b))) if a == b => {
+            m.ways(s.list).zip(m.ways(z.list)).all(|(p, q)| {
+                p.0 == q.0 && is_under(v, m, p.1, q.1, depth - 1, w)
+            })
+        },
+        (Some((s, _)), _) => {
+            m.ways(s.list).all(|(_, o)| is_under(v, m, o, y, depth - 1, w))
+        },
+        (None, Some((z, _))) => {
+            m.ways(z.list).all(|(_, o)| is_under(v, m, x, o, depth - 1, w))
+        },
+        _ => false,
+    }
+}
+
+// Learns that `x` <= `y` at the start of each turn of the loop of block `b`, if this is so: it
+// is when the loop begins, and if it is in one turn, then also in the next one.
+fn induce(v: &mut Prover, m: &Mir, x: Side, y: Side, b: u32, w: &World) {
+    let now = |s: Side| match s.phi {
+        Some(s) => opnd(COPY, s.dst),
+        None => s.first,
+    };
+    let (e, f) = (read(v, m, now(x), w), read(v, m, now(y), w));
+    let (facts, dead) = (v.facts.len(), v.dead);
+
+    again(v);
+
+    let (p, q) = (read(v, m, x.first, w), read(v, m, y.first, w));
+
+    if !holds(v, Op::Le, p, q) {
+        return;
+    }
+
+    let (c, truth) = condition(m, b);
+    let before = replace(&mut v.is_ahead, true);
+
+    push(v, Op::Le, e, f);
+
+    if c != 0 {
+        let c = read(v, m, c, w);
+
+        learn(v, c, truth);
+    }
+
+    // What it is at the end of the way from `at`.
+    let next = |s: Side, at: u32| match s.phi {
+        Some(s) => m.ways(s.list).find(|x| x.0 == at).or((0, 0)).1,
+        None => s.first,
+    };
+    let is_good = m.blocks[b as usize].from.iter().all(|at| {
+        again(v);
+        !m.dominates(b, *at) || is_under(v, m, next(x, *at), next(y, *at), 3, w)
+    });
+
+    v.is_ahead = before;
+    pop(v, facts);
+    v.dead = dead;
+
+    if is_good {
+        push(v, Op::Le, e, f);
+    }
+}
+
+// What the phi `s` gets more in all turns of the loop of block `b`.
+fn drift(v: &mut Prover, m: &Mir, s: &Stmt, b: u32, w: &World) -> Range {
+    let mut all = (0i128, 0i128);
+
+    for (at, o) in m.ways(s.list) {
+        if !m.dominates(b, at) {
+            continue;
+        }
+
+        again(v);
+
+        let x = m.value_in(o);
+        let g = if x != 0 { gain(v, m, x, m.at(s.dst).local, DEPTH, w) } else { None };
+
+        all = wider(all, g.or((-1, 1)));
+    }
+
+    all
+}
+
+// Learns how the numbers that change in the loop of block `b`, if it begins one, stay to their
+// first values, to the end of the loop, and to one another.
+pub fn relate(v: &mut Prover, m: &Mir, b: u32, w: &World) {
+    if !is_loop(m, b) {
+        return;
+    }
+
+    let mut all = Vec::<Side>::new();
+
+    for s in &m.blocks[b as usize].stmts {
+        if s.kind != Do::Phi || all.len() == PHIS {
+            break;
+        }
+
+        let t = lay::at(m.at(s.dst).t, w);
+        let is_small = t.kind == Kind::Int && t.bits <= 64;
+        let first = if is_small { first_of(m, s, b) } else { 0 };
+
+        if first != 0 {
+            all.push(Side { phi: Some(*s), first });
+        }
+    }
+
+    for x in &all {
+        let s = x.phi.get();
+        let e = result(v, m, &s, w);
+        let g = drift(v, m, &s, b, w);
+        let first = read(v, m, x.first, w);
+
+        if g.0 >= 0 {
+            push(v, Op::Le, first, e);
+        }
+
+        if g.1 <= 0 {
+            push(v, Op::Le, e, first);
+        } else {
+            induce(v, m, *x, Side { phi: None, first: x.first }, b, w);
+        }
+    }
+
+    // What the condition compares with is an end, if it stays the same.
+    let n = all.len();
+
+    if let Some(s) = source(v, m, condition(m, b).0) && s.kind == Do::Bin
+        && s.op >= Op::Lt as u8
+    {
+        for o in &[s.a, s.b] {
+            if is_same(v, m, *o, b) {
+                all.push(Side { phi: None, first: *o });
+            }
+        }
+    }
+
+    for i in 0..n {
+        for j in 0..all.len() {
+            if i != j {
+                induce(v, m, all[i], all[j], b, w);
+            }
+        }
+    }
+}
+
+// What to ask if `a`, a part of the sum `s`, comes from a total of the loop of block `b`, and
+// the other part is `by`.
+fn limited(v: &mut Prover, m: &Mir, s: &Stmt, a: Opnd, by: Range, b: u32, w: &World)
+    -> Option<Doubt>
+{
+    let t = lay::below(m.at(s.dst).t, w);
+    let (max, l, gate) = (most(t, w), m.value_in(a), gate_of(m, b));
+
+    if l == 0 || gate == 0 || !is_small(by) {
+        return None;
+    }
+
+    let (end, from) = limit(v, m, b, 8, w)?;
+
+    if !is_same(v, m, end, b) {
+        return None;
+    }
+
+    for phi in &m.blocks[b as usize].stmts {
+        if phi.kind != Do::Phi {
+            break;
+        }
+
+        let p = m.at(phi.dst).local;
+
+        if lay::below(m.at(phi.dst).t, w) != t {
+            continue;
+        }
+
+        let Some(here) = gain(v, m, l, p, DEPTH, w) else {
+            continue;
+        };
+        let Some((first, step)) = circle(v, m, p, 0, DEPTH, w) else {
+            continue;
+        };
+
+        // What the total begins with may be anything, and is asked for too.
+        let is_open = first.1 > max / 2;
+
+        if step.1 <= 0 || step.0 < 0 || here.0 + by.0 < 0 || is_open && w.t(t).is_signed {
+            continue;
+        }
+
+        let mut q = Doubt {
+            gate,
+            end,
+            most: if is_open { max / 2 } else { 0 },
+            first: if is_open { first_of(m, phi, b) } else { 0 },
+            ..Doubt::default()
+        };
+        let room = max - (if is_open { q.most } else { first.1 }) - (here.1 + by.1).max(0);
+        let turns = room / step.1;
+
+        if turns < TURNS || first.0 < least(t, w) || is_open && q.first == 0 {
+            continue;
+        }
+
+        // No end of this type is too far.
+        if span(v, m, end, w).1 > turns + from {
+            q.turns = turns + from;
+        }
+
+        let e = m.value_in(end);
+
+        if q.turns != 0 && let Some(of) = set_of(v, m, e)
+            && m.dominates(b, v.sets[e as usize].0)
+        {
+            q.read = of;
+        }
+
+        return if q.turns != 0 || q.first != 0 { Some(q) } else { None };
+    }
+
+    None
+}
+
+// What to ask before the loop around the sum `s`, which is at `at`, so that it needs no check.
+pub fn doubt(v: &mut Prover, m: &Mir, s: &Stmt, at: (u32, u32), w: &World)
+    -> Option<Doubt>
+{
+    let mut n = at.0;
+
+    if s.kind != Do::Bin || s.op != Op::Add as u8 {
+        return None;
+    }
+
+    while !is_loop(m, n) {
+        if n == 1 {
+            return None;
+        }
+
+        n = m.blocks[n as usize].idom;
+    }
+
+    again(v);
+
+    let by = span(v, m, s.b, w);
+    let mut q = limited(v, m, s, s.a, by, n, w);
+
+    if q.none() {
+        let by = span(v, m, s.a, w);
+
+        q = limited(v, m, s, s.b, by, n, w);
+    }
+
+    Some(Doubt { block: at.0, number: at.1, ..q? })
+}
+
+// Adds `s`, whose result is a `t`, to the end of the block `n`, and returns this result.
+fn pushed(m: &mut Mir, n: u32, s: Stmt, t: u32) -> Opnd {
+    let dst = m.value(t, 0);
+
+    m.blocks[n as usize].stmts.push(Stmt { dst, ..s });
+    opnd(COPY, dst)
+}
+
+// Adds `q` to the program. If its answer is true, its sum always fits.
+pub fn ask_before(m: &mut Mir, q: &Doubt, w: &World) {
+    let pos = m.blocks[q.block as usize].stmts[q.number as usize].pos;
+    let mut end = q.end;
+    let mut all = Vec::<Opnd>::new();
+
+    if q.read.kind != Do::None {
+        let t = m.type_of(end);
+
+        end = pushed(m, q.gate, q.read, t);
+    }
+
+    for (o, most) in &[(end, q.turns), (q.first, q.most)] {
+        if *most == 0 || *o == 0 {
+            continue;
+        }
+
+        let b = m.bits(lay::below(m.type_of(*o), w), *most as u128);
+        let s = Stmt { kind: Do::Bin, op: Op::Le as u8, pos, a: *o, b, ..Stmt::default() };
+
+        all.push(pushed(m, q.gate, s, BOOL));
+    }
+
+    let is = if all.len() == 1 { all[0] } else {
+        let s = Stmt {
+            kind: Do::Bin,
+            op: Op::And as u8,
+            pos,
+            a: all[0],
+            b: all[1],
+            ..Stmt::default()
+        };
+
+        pushed(m, q.gate, s, BOOL)
+    };
+
+    m.blocks[q.block as usize].stmts[q.number as usize].list = m.list(&[is]);
+}

@@ -1,0 +1,361 @@
+// Removes the checks that cannot fail.
+//
+// Overflow, bounds, refinements, contracts and assertions all are conditions at a place of the
+// program. This walks the blocks so that each comes after those that dominate it, and keeps the
+// facts that hold there: conditions of branches that led here, and checks that did not fail.
+//
+// A condition is tried in three ways, the cheapest first:
+//
+// 1. The ranges of both sides.
+// 2. A chain of facts, such as i < n and n <= len.
+// 3. Z3, in a function with `#[no_panic]`, which needs it to hold.
+//
+// What none of them proves stays a check at run time, or is an error in a function with
+// `#[no_panic]`. Z3 counts steps and not time, so each computer gives the same answer.
+
+use alloc::{fmt, Map, Set, Str, Vec};
+use err::Bad;
+use ids::{Kind, Op};
+use item::{attr, mods};
+use lex::word;
+use mir::{
+    has_place, index_of, kind_of, Do, End, Mir, Stmt, Why, CHECKED, CONST, FAR, NEVER, OPEN,
+};
+use prove::{
+    ask::by_z3, expr::{both, number, read, result, set_of, Expr},
+    fact::{
+        again, below, ends, holds, is_in_table, is_row, is_true, learn, pop, push, By, Fact,
+        NOTHING,
+    },
+    range::{combine, Range}, turn::{doubt, is_total, relate, Doubt},
+};
+use types::{lay, least, most};
+use world::{fail, wrong, Level, World, BOOL};
+
+// The most steps for one condition.
+pub const TRIES: u32 = 2000;
+
+// How many checks there were, and what became of them.
+#[derive(Default)]
+pub struct Proofs {
+    pub all: u32,
+    pub by_range: u32,
+    pub by_z3: u32,
+    pub left: u32,
+    pub cached: u32,
+    // The checks that were shown, as copies of a function have the same ones.
+    told: Set<u64>,
+}
+
+#[derive(Default)]
+pub struct Prover {
+    all: Vec<Expr>,
+    facts: Vec<Fact>,
+    // Expressions by hash, and that of each local, or 0.
+    known: Map<u64, u32>,
+    of: Vec<u32>,
+    // Where each value is set, or 0.
+    sets: Vec<(u32, u32)>,
+    // The facts here contradict one another.
+    dead: u32,
+    // Another number each time that the facts change.
+    when: u32,
+    // What is left of the time for one condition.
+    steps: u32,
+    // No check may stay, and those that do are shown.
+    is_strict: bool,
+    is_told: bool,
+    // What is looked at is from another turn of a loop, so the facts here tell nothing about it.
+    is_ahead: bool,
+    // What is asked before loops, when all is proven.
+    doubts: Vec<Doubt>,
+    // For each block, one that it dominates, and another one with the same dominator.
+    child: Vec<u32>,
+    next: Vec<u32>,
+}
+
+// What the error about `s` says.
+pub fn reason(m: &Mir, s: &Stmt, w: &World) -> Str {
+    Str::from(if s.kind == Do::Check && s.b != 0 {
+        w.text(m.constants[index_of(s.b) as usize].a)
+    } else {
+        mir::REASONS[s.why as usize]
+    })
+}
+
+// What nothing proves, for a function that needs it.
+fn missing(why: Why) -> &str {
+    match why {
+        Over => "an overflow",
+        Zero => "a division by zero",
+        Shift => "a shift by too many bits",
+        Bound => "an index out of bounds",
+        Panic => "this",
+        _ => "a broken condition",
+    }
+}
+
+// Whether all that `s` computes with is of this function. What a call returns may be known
+// because the call was replaced by its function. If it then always fails, this only is an error
+// once it happens.
+fn is_own(v: &Prover, m: &Mir, s: &Stmt, depth: u32) -> bool {
+    if s.check() == FAR {
+        return false;
+    }
+
+    for o in &[s.a, s.b] {
+        if kind_of(*o) == CONST {
+            if m.constants[index_of(*o) as usize].is_far {
+                return false;
+            }
+        } else if depth < 20 && has_place(*o)
+            && let Some(from) = set_of(v, m, m.at(index_of(*o)).local)
+            && !is_own(v, m, &from, depth + 1)
+        {
+            return false;
+        }
+    }
+
+    true
+}
+
+// Whether the result of `s` always fits its type. With `is_asking`, Z3 may be asked.
+fn fits(v: &mut Prover, m: &Mir, s: &Stmt, is_asking: bool, w: &mut World) -> Result<bool, Bad> {
+    let t = lay::below(m.at(s.dst).t, w);
+
+    if w.t(t).bits > 64 {
+        return Ok(v.dead > 0);
+    }
+
+    let (is_neg, min, max) = (s.kind == Do::Un, least(t, w), most(t, w));
+    let op = if is_neg { Op::Sub } else { Op::ALL[s.op as usize] };
+    let x = if is_neg { number(v, 0) } else { read(v, m, s.a, w) };
+    let y = read(v, m, if is_neg { s.a } else { s.b }, w);
+
+    if v.dead > 0 {
+        return Ok(true);
+    }
+
+    let (a, b): (Range, Range) = (ends(v, x, 3), ends(v, y, 3));
+
+    if op == Op::Div || op == Op::Rem {
+        return Ok(a.0 > min || b.0 > -1 || b.1 < -1);
+    }
+
+    if let Some((low, high)) = combine(op, a, b) {
+        if low >= min && high <= max {
+            return Ok(true);
+        }
+
+        if low <= high && (low > max || high < min) && is_own(v, m, s, 0) {
+            return fail(s.pos, reason(m, s, w), w);
+        }
+    }
+
+    if op == Op::Add && is_total(v, m, s, (min, max), w) {
+        return Ok(true);
+    }
+
+    again(v);
+
+    if w.t(t).is_signed {
+        return Ok(false);
+    }
+
+    // a - b >= 0 if b <= a.
+    if op == Op::Sub {
+        return Ok(below(v, y, x, 0, 5) || is_asking && by_z3(v, Op::Le, y, x, w));
+    }
+
+    let top = number(v, max);
+
+    if op == Op::Mul {
+        return Ok(is_row(v, x, y, top, 0, 4) || is_row(v, y, x, top, 0, 4));
+    }
+
+    // a + b <= max if a <= max - b.
+    Ok(below(v, x, top, b.1, 4) || below(v, y, top, a.1, 4)
+        || is_in_table(v, (x, y), top, 0, 4))
+}
+
+// Tries the check of `s`, which nobody has proven yet, and returns whether it can go.
+fn try_check(v: &mut Prover, m: &Mir, s: &Stmt, w: &mut World) -> Result<bool, Bad> {
+    let (mut is_bad, mut is_good, mut e) = (false, false, 0u32);
+
+    w.proofs.all += 1;
+    again(v);
+
+    if s.kind == Do::Check {
+        e = read(v, m, s.a, w);
+        is_good = is_true(v, e, true, By::Facts, w);
+        again(v);
+        is_bad = !is_good && s.why != Why::Assert && s.why != Why::Panic
+            && is_true(v, e, false, By::Facts, w);
+    } else if s.kind == Do::Bound {
+        let (a, b) = (read(v, m, s.a, w), read(v, m, s.b, w));
+
+        is_good = holds(v, Op::Lt, a, b);
+        again(v);
+        is_bad = !is_good && holds(v, Op::Le, b, a);
+        e = both(v, Op::Lt, a, b, BOOL, true, w);
+    } else {
+        is_good = fits(v, m, s, false, w)?;
+
+        if !is_good && v.is_strict && fits(v, m, s, true, w)? {
+            w.proofs.by_z3 += 1;
+            return Ok(true);
+        }
+    }
+
+    if is_good {
+        w.proofs.by_range += 1;
+        return Ok(true);
+    }
+
+    if is_bad && is_own(v, m, s, 0) {
+        return fail(s.pos, reason(m, s, w), w);
+    }
+
+    if v.is_strict && e != 0 && is_true(v, e, true, By::Z3, w) {
+        w.proofs.by_z3 += 1;
+        return Ok(true);
+    }
+
+    if v.is_strict && w.asked.is_missing {
+        return wrong(s.pos, "this proof needs Z3, whose library cannot be loaded", w);
+    }
+
+    if v.is_strict {
+        return fail(s.pos, fmt!("nothing proves that ", missing(s.why),
+            " never happens here, which `#[no_panic]` needs"), w);
+    }
+
+    w.proofs.left += 1;
+
+    if v.is_told && s.pos != 0 && w.proofs.told.add((s.pos as u64) << 8 | s.why as u64) {
+        let text = fmt!(reason(m, s, w), ", unless this is checked at run time");
+
+        w.errors.note(s.pos, text);
+    }
+
+    Ok(false)
+}
+
+// Walks the block `b`, and then all that it dominates.
+fn walk(v: &mut Prover, m: &mut Mir, b: u32, w: &mut World) -> Result<(), Bad> {
+    let n = b as usize;
+    let (facts, dead) = (v.facts.len(), v.dead);
+
+    if m.blocks[n].from.len() == 1 {
+        let from = &m.blocks[m.blocks[n].from[0] as usize];
+        let (cond, is_first) = (from.cond, from.to[0] == b);
+
+        if from.end == End::If && from.to[0] != from.to[1] && cond != 0 {
+            let e = read(v, m, cond, w);
+
+            learn(v, e, is_first);
+        }
+    } else if m.blocks[n].from.len() > 1 {
+        relate(v, m, b, w);
+    }
+
+    for j in 0..m.blocks[n].stmts.len() {
+        let mut s = m.blocks[n].stmts[j];
+
+        if s.check() == OPEN || s.check() == FAR {
+            s.set_check(if try_check(v, m, &s, w)? { NEVER } else { CHECKED });
+        }
+
+        // LLVM makes two loops then, and only one of them has the check.
+        if w.make.level == Level::Max && s.check() == CHECKED
+            && let Some(q) = doubt(v, m, &s, (b, j as u32), w)
+        {
+            v.doubts.push(q);
+        }
+
+        if w.make.level > Level::Dev {
+            s.set_sure(sure::find(v, m, &s, w));
+        }
+
+        m.blocks[n].stmts[j] = s;
+
+        match s.kind {
+            // What is known of a division may only depend on what holds here, and not on what
+            // holds where it is used first.
+            Bin if s.op == Op::Div as u8 || s.op == Op::Rem as u8 => {
+                result(v, m, &s, w);
+            },
+            // Whoever gets behind a check knows that it held.
+            Check | Assume => {
+                let e = read(v, m, s.a, w);
+
+                learn(v, e, true);
+            },
+            Bound => {
+                let (a, b) = (read(v, m, s.a, w), read(v, m, s.b, w));
+
+                push(v, Op::Lt, a, b);
+            },
+            _ => {},
+        }
+    }
+
+    let mut c = v.child[n];
+
+    while c != 0 {
+        walk(v, m, c, w)?;
+        c = v.next[c as usize];
+    }
+
+    pop(v, facts);
+    v.dead = dead;
+    Ok(())
+}
+// Proves what can be proven of `m`, which is the function of the declaration `d`, or 0.
+pub fn prove(m: &mut Mir, d: u32, w: &mut World) -> Result<(), Bad> {
+    // Only the passes of LLVM ask for more than the checks.
+    if w.make.level <= Level::Dev && !m.order.iter().any(|n| {
+        m.blocks[*n as usize].stmts.iter().any(|s| s.check() == OPEN || s.check() == FAR)
+    }) {
+        return Ok(());
+    }
+
+    let (locals, blocks) = (m.locals.len(), m.blocks.len());
+    let mut v = Prover {
+        when: 1,
+        is_strict: d != 0 && attr::find(w.d(d).attrs, word::NO_PANIC, w) != 0,
+        is_told: w.make.is_told && (d == 0 || mods::is_ours(d, w)),
+        of: Vec::repeat(0u32, locals),
+        sets: Vec::repeat((0u32, 0u32), locals),
+        child: Vec::repeat(0u32, blocks),
+        next: Vec::repeat(0u32, blocks),
+        ..Prover::default()
+    };
+
+    v.all.push(Expr::default());
+    v.facts.push(NOTHING);
+
+    for k in 0..m.order.len() {
+        let b = m.order[m.order.len() - 1 - k];
+        let x = &m.blocks[b as usize];
+
+        if b != 1 {
+            v.next[b as usize] = v.child[x.idom as usize];
+            v.child[x.idom as usize] = b;
+        }
+
+        for (j, s) in x.stmts.iter().index() {
+            if s.dst != 0 && m.at(s.dst).n == 0 {
+                v.sets[m.at(s.dst).local as usize] = (b, j as u32);
+            }
+        }
+    }
+
+    walk(&mut v, m, 1, w)?;
+
+    for q in &v.doubts {
+        turn::ask_before(m, q, w);
+    }
+
+    Ok(())
+}

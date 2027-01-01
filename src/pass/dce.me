@@ -1,0 +1,215 @@
+// Removes what nobody needs.
+
+use alloc::Vec;
+use ids::Op;
+use mir::{
+    each_opnd, has_place, index_of, kind_of, Block, Do, Go, Mir, Opnd, Stmt, Why, CONST, NEVER,
+};
+use world::{Level, World};
+
+// How often each local is read.
+pub struct Uses {
+    pub of: Vec<u32>,
+}
+
+impl Uses {
+    pub fn new(m: &Mir) -> Self {
+        Self { of: Vec::repeat(0u32, m.locals.len()) }
+    }
+
+    fn change(&mut self, l: u32, by: u32, is_more: bool) {
+        let n = &mut self.of[l as usize];
+
+        *n = if is_more { *n + by } else { *n - by };
+    }
+
+    // `place` is used `by` more or fewer times. To set a local is no use of it, but the way to what
+    // is set is one.
+    pub fn place(&mut self, m: &Mir, place: u32, by: u32, is_read: bool, is_more: bool) {
+        let mut is_read = is_read;
+
+        for x in m.path(place) {
+            is_read |= x.go == Go::Deref;
+
+            if x.go == Go::Index {
+                self.change(x.a, by, is_more);
+            }
+        }
+
+        if is_read {
+            self.change(m.at(place).local, by, is_more);
+        }
+    }
+
+    pub fn opnd(&mut self, m: &Mir, o: Opnd, is_more: bool) {
+        if has_place(o) {
+            self.place(m, index_of(o), 1, true, is_more);
+        }
+    }
+
+    pub fn stmt(&mut self, m: &Mir, s: &Stmt, is_more: bool) {
+        each_opnd(m, s, |o| self.opnd(m, o, is_more));
+
+        if s.place != 0 {
+            self.place(m, s.place, 1, true, is_more);
+        }
+
+        if s.dst != 0 {
+            self.place(m, s.dst, 1, false, is_more);
+        }
+    }
+}
+
+// Whether `s` only sets a local that nothing uses.
+pub fn is_useless(m: &Mir, s: &Stmt, c: &Uses, w: &World) -> bool {
+    if s.dst == 0 || s.check() > NEVER
+        || matches!(s.kind, Do::None | Do::Call | Do::Atomic | Do::Asm | Do::Does)
+    {
+        return false;
+    }
+
+    let l = m.at(s.dst).local;
+    let x = &m.locals[l as usize];
+
+    // A reference to it would be a use. A debugger wants to see it.
+    l != 0 && c.of[l as usize] == 0 && !m.is_outside(s.dst, 0)
+        && (x.is_value || x.name == 0 || !w.make.is_debug)
+}
+
+// Whether statement `k` of `b` compares something for an assumption that follows it.
+fn is_assumed(m: &Mir, b: &Block, k: usize, w: &World) -> bool {
+    let s = &b.stmts[k];
+
+    if w.make.level < Level::Max || s.kind != Do::Bin || s.op < Op::Eq as u8
+        || s.op > Op::Ge as u8
+    {
+        return false;
+    }
+
+    b.stmts[k + 1..b.stmts.len().min(k + 4)].iter().any(|x| {
+        x.kind == Do::Assume && has_place(x.a) && m.at(index_of(x.a)).local == m.at(s.dst).local
+    })
+}
+
+// Whether something else than statement `k` of `b` uses `o`, or it is a number or a simple
+// computation with one.
+fn is_needed(m: &Mir, b: &Block, k: usize, o: Opnd, c: &Uses) -> bool {
+    if kind_of(o) == CONST {
+        return true;
+    }
+
+    let l = m.value_in(o);
+
+    if l == 0 {
+        return false;
+    }
+
+    if c.of[l as usize] > 1 {
+        return true;
+    }
+
+    for i in k.max(4) - 4..k {
+        let s = &b.stmts[i];
+
+        if s.kind == Do::Bin && m.at(s.dst).n == 0 && m.at(s.dst).local == l {
+            return kind_of(s.b) == CONST && is_needed(m, b, i, s.a, c);
+        }
+    }
+
+    false
+}
+
+// Keeps the assumptions that cost no more than a comparison.
+fn assumptions(m: &mut Mir, c: &Uses, w: &World) {
+    for i in 0..m.order.len() {
+        let n = m.order[i] as usize;
+        // The local of the last comparison that is kept.
+        let mut made = 0u32;
+
+        for k in 0..m.blocks[n].stmts.len() {
+            let b = &m.blocks[n];
+            let s = &b.stmts[k];
+            let mut is_good = true;
+
+            if s.kind == Do::Assume {
+                is_good = made != 0 && has_place(s.a) && m.at(index_of(s.a)).local == made;
+            } else if s.dst != 0 && m.at(s.dst).n == 0 && c.of[m.at(s.dst).local as usize] == 0
+                && is_assumed(m, b, k, w)
+            {
+                is_good = is_needed(m, b, k, s.a, c) && is_needed(m, b, k, s.b, c);
+                made = if is_good { m.at(s.dst).local } else { made };
+            }
+
+            if !is_good {
+                m.blocks[n].stmts[k].kind = Do::None;
+            }
+        }
+    }
+}
+
+pub fn sweep(m: &mut Mir, w: &World) {
+    let mut c = Uses::new(m);
+
+    for i in 0..m.order.len() {
+        let n = m.order[i] as usize;
+
+        for k in 0..m.blocks[n].stmts.len() {
+            let mut s = m.blocks[n].stmts[k];
+            let is_proven = s.check() == NEVER;
+
+            // What a contract told or proved is news for LLVM, too.
+            if w.make.level == Level::Max && s.kind == Do::Check && is_proven
+                && matches!(s.why, Why::Refine | Why::Pre | Why::Post | Why::Inv | Why::Assert)
+            {
+                s.kind = Do::Assume;
+            }
+
+            // These only told something to the passes before.
+            if s.kind == Do::Dead || (s.kind == Do::Check || s.kind == Do::Bound) && is_proven {
+                s.kind = Do::None;
+            }
+
+            if s.kind != Do::None && s.kind != Do::Assume {
+                c.stmt(m, &s, true);
+            }
+
+            m.blocks[n].stmts[k] = s;
+        }
+
+        c.opnd(m, m.blocks[n].cond, true);
+    }
+
+    let mut is_new = true;
+
+    while is_new {
+        is_new = false;
+
+        for i in 0..m.order.len() {
+            let n = m.order[m.order.len() - 1 - i] as usize;
+            let mut k = m.blocks[n].stmts.len();
+
+            while k > 0 {
+                k -= 1;
+
+                let s = m.blocks[n].stmts[k];
+
+                // Whether an assumption needs it is only known at the end.
+                if !is_useless(m, &s, &c, w) || is_assumed(m, &m.blocks[n], k, w) {
+                    continue;
+                }
+
+                c.stmt(m, &s, false);
+                m.blocks[n].stmts[k].kind = Do::None;
+
+                // All else is set before it is used, so this walk still gets there.
+                is_new |= s.kind == Do::Phi;
+            }
+        }
+    }
+
+    assumptions(m, &c, w);
+
+    for n in &m.order {
+        m.blocks[*n as usize].prune();
+    }
+}

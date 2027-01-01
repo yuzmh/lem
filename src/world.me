@@ -8,6 +8,7 @@ use alloc::{fmt, Map, Str, Vec};
 use err::{Bad, Errors};
 use gen::{Code, Gen};
 use ids::Kind;
+use prove::{ask::Asked, Proofs};
 use item::mods;
 use lex::{names::Names, word, Tokens};
 use mir::run::Running;
@@ -139,6 +140,7 @@ pub struct Type {
     pub bits: u8,
     // Of `borrowing` and `keeps_own`: 0 unknown, 1 no, 2 yes.
     pub borrows: u8,
+    pub stores: u8,
     pub keeps: u8,
     // How many types are around the innermost one in it.
     pub depth: u8,
@@ -324,6 +326,32 @@ pub struct World {
     pub c: Code,
     pub here: u32,
     pub run: Running,
+    pub make: Make,
+    pub proofs: Proofs,
+    pub asked: Asked,
+}
+
+// How much the compiler does to make a program fast.
+#[bare]
+#[derive(Copy, Equal, Order, Default)]
+pub enum Level {
+    Raw,
+    #[default]
+    Dev,
+    Min,
+    Max,
+}
+
+// What the command line asks for.
+#[derive(Copy, Default)]
+pub struct Make {
+    pub level: Level,
+    // Debuggers want to see each variable.
+    pub is_debug: bool,
+    // The checks that stay are shown.
+    pub is_told: bool,
+    // There will be code, and not only errors.
+    pub is_full: bool,
 }
 
 // One key of two numbers.
@@ -381,6 +409,9 @@ impl World {
             c: Code::new(),
             here: 0,
             run: Running::new(),
+            make: Make::default(),
+            proofs: Proofs::default(),
+            asked: Asked::default(),
         };
 
         w.given.target(&w.target);

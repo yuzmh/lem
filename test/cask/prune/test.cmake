@@ -9,10 +9,10 @@ function(write text)
   file(WRITE "${WORK}/app/src/main.me" "${text}\nfn main() { println!(\"one\"); }\n")
 endfunction()
 
-melo(. 0 prune)
+melo(. 0 new app)
+melo(app 0 prune)
 expect("removed 0 files")
 
-melo(. 0 new app)
 write("")
 melo(app 0 build -o dev)
 melo(app 0 build -o max)

@@ -394,12 +394,18 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
 
     // What is wrong with a function of another cask for these types is an error where somebody asks
     // for it. A trial of the caller is none of this function, which is made only once.
-    let is_first = from < Stage::Work && d != 0;
-    let is_ours = d == 0 || mods::is_ours(d, w);
+    let is_first = from < Stage::Work && (d != 0 || f.is_fun);
+    let home = if f.is_fun { f.env.home } else { d };
+    let is_ours = home == 0 || mods::is_ours(home, w);
     let is_held = is_first && !is_ours && w.c.held.none();
     let works = w.c.works.len();
     let was_trial = replace(&mut w.is_trial, false);
-    let told = if is_first && is_ours { w.c.held.take() } else { None };
+    let mut told = if is_first && is_ours { w.c.held.take() } else { None };
+
+    // A function of ours in between says by itself what is wrong with it.
+    if let Some(outer) = &mut told {
+        swap(outer, &mut w.errors);
+    }
 
     if is_held {
         w.c.held = Some(replace(&mut w.errors, Errors::default()));
@@ -423,8 +429,9 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
         }
     }
 
-    if told.some() {
-        w.c.held = told;
+    if let Some(mut outer) = told {
+        swap(&mut outer, &mut w.errors);
+        w.c.held = Some(outer);
     }
 
     if done.err() {
@@ -432,7 +439,7 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
             gen::finish(w);
         }
 
-        if is_first && w.c.held.none() {
+        if is_first && d != 0 && w.c.held.none() {
             mods::tell_macro(d, w);
         }
 
@@ -471,12 +478,14 @@ fn bring(i: u32, from: Stage, stage: Stage, w: &mut World) -> Result<(), Bad> {
             check::moves(i, w)?;
         }
 
+        pass::inline::calls(i, w)?;
+
         w.c.insts[i as usize].stage = Stage::Owned;
     }
 
     if stage == Stage::Done {
         w.c.insts[i as usize].stage = Stage::Work;
-        mir::pass::complete(i, w)?;
+        pass::complete(i, w)?;
         w.c.insts[i as usize].stage = Stage::Done;
     }
 

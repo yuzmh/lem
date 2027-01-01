@@ -4,6 +4,7 @@
 #![when(os == "windows")]
 
 use alloc::Box;
+use dll::Dll;
 
 pub use addr::{each, lookup, text};
 
@@ -47,50 +48,41 @@ struct Winsock {
 }
 
 extern "C" {
-    fn LoadLibraryA(name: *const u8) -> usize;
-    fn GetProcAddress(library: usize, name: *const u8) -> usize;
     fn SetHandleInformation(handle: usize, mask: u32, value: u32) -> i32;
 }
 
-// The function `name` of `library`, of the type `F`.
-#[unsafe(mem)]
-fn find<F>(library: usize, name: &str) -> F {
-    #[unsafe(mem, ffi)]
-    {
-        let at = GetProcAddress(library, name as *const u8);
-
-        assert!(at != 0);
-        (&at as *const usize as *const F).read()
-    }
+// The function `name`, which every Windows has.
+#[unsafe(ffi)]
+fn find<F>(dll: Dll, name: &str) -> F {
+    #[unsafe(ffi)]
+    dll.get::<F>(name).get()
 }
 
 fn load() -> Winsock {
     #[unsafe(mem, ffi)]
     {
-        let dll = LoadLibraryA("ws2_32.dll\0" as *const u8);
-
-        assert!(dll != 0);
+        let dll = Dll::open("ws2_32.dll").get();
 
         let all = Winsock {
-            startup: find(dll, "WSAStartup\0"),
-            last: find(dll, "WSAGetLastError\0"),
-            socket: find(dll, "socket\0"),
-            close: find(dll, "closesocket\0"),
-            connect: find(dll, "connect\0"),
-            bind: find(dll, "bind\0"),
-            listen: find(dll, "listen\0"),
-            accept: find(dll, "accept\0"),
-            send: find(dll, "send\0"),
-            recv: find(dll, "recv\0"),
-            sendto: find(dll, "sendto\0"),
-            recvfrom: find(dll, "recvfrom\0"),
-            shutdown: find(dll, "shutdown\0"),
-            getsockname: find(dll, "getsockname\0"),
-            getpeername: find(dll, "getpeername\0"),
-            setsockopt: find(dll, "setsockopt\0"),
-            getaddrinfo: find(dll, "getaddrinfo\0"),
-            freeaddrinfo: find(dll, "freeaddrinfo\0"),
-            getnameinfo: find(dll, "getnameinfo\0"),
+            startup: find(dll, "WSAStartup"),
+            last: find(dll, "WSAGetLastError"),
+            socket: find(dll, "socket"),
+            close: find(dll, "closesocket"),
+            connect: find(dll, "connect"),
+            bind: find(dll, "bind"),
+            listen: find(dll, "listen"),
+            accept: find(dll, "accept"),
+            send: find(dll, "send"),
+            recv: find(dll, "recv"),
+            sendto: find(dll, "sendto"),
+            recvfrom: find(dll, "recvfrom"),
+            shutdown: find(dll, "shutdown"),
+            getsockname: find(dll, "getsockname"),
+            getpeername: find(dll, "getpeername"),
+            setsockopt: find(dll, "setsockopt"),
+            getaddrinfo: find(dll, "getaddrinfo"),
+            freeaddrinfo: find(dll, "freeaddrinfo"),
+            getnameinfo: find(dll, "getnameinfo"),
         };
         // Version 2.2, and room for its `WSADATA`.
         let mut data = [0u64; 64];

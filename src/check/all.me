@@ -1,6 +1,7 @@
 // Checks all declarations.
 
 use alloc::{fmt, Map, Str, Vec};
+use check::effect;
 use err::{Bad, Errors};
 use gen::make;
 use item::{attr, mods, role};
@@ -87,7 +88,7 @@ pub fn check_lib(w: &mut World) {
         d += 1;
     }
 
-    ensure_all(Stage::Owned, w);
+    ensure_all(Stage::Done, w);
     w.errors = outer;
 }
 
@@ -210,6 +211,8 @@ pub fn check(root: u32, run: Run, filter: &str, w: &mut World) -> Vec<u32> {
     }
 
     ensure_all(Stage::Owned, w);
+    ensure_all(Stage::Done, w);
+    effect::check(w);
 
     // No function may get lost without a word.
     for i in 1.. if w.errors.errors == 0 { w.c.insts.len() } else { 0 } {

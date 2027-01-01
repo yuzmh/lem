@@ -102,6 +102,12 @@ pub fn function(i: u32, w: &World) -> Str {
                 };
             }
 
+            for (i, name) in ["nuw", "nsw", "same", "plus", "some"].iter().index() {
+                if s.sure() >> i as u32 & 1 != 0 {
+                    to += &fmt!("  ", name);
+                }
+            }
+
             to += match s.check() {
                 NEVER => "\n",
                 CHECKED => "  [checked]\n",

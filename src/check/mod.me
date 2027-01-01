@@ -3,9 +3,13 @@
 use err::Bad;
 use world::World;
 
-// Checks the moves of the function `i`, and adds the flags that tell at its drops whether something
-// is there.
+// Checks the loans and the moves of the function `i`, and adds the flags that tell at its drops
+// whether something is there.
 pub fn moves(i: u32, w: &mut World) -> Result<(), Bad> {
+    if w.c.insts[i as usize].mir.some() {
+        loan::check(i, w)?;
+    }
+
     let Some(mut m) = w.c.insts[i as usize].mir.take() else {
         return Ok(());
     };

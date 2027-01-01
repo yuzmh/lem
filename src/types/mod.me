@@ -11,6 +11,7 @@ pub const NONE: Type = Type {
     state: State::Unknown,
     bits: 0,
     borrows: 0,
+    stores: 0,
     keeps: 0,
     depth: 0,
     is_mut: false,
@@ -464,34 +465,77 @@ pub fn path(d: u32, w: &World) -> Str {
     let x = w.d(d);
 
     if x.impl_ != 0 {
-        // The names in <> stand for themselves.
-        return fmt!(shown(w.trees.a(x.impl_), w), "::", w.text(x.name));
+        let own = fmt!(shown(w.trees.a(x.impl_), false, w), "::", w.text(x.name));
+
+        // Without a trait, the type is of the same module.
+        return if x.trait_ != 0 || is_root(x.impl_home, w) { own } else {
+            fmt!(path(x.impl_home, w), "::", own)
+        };
     }
 
-    if x.home == 0 || w.d(x.home).home == 0 && w.d(x.home).name == 0 {
-        return Str::from(w.text(x.name));
+    if is_root(x.home, w) { Str::from(w.text(x.name)) } else {
+        fmt!(path(x.home, w), "::", w.text(x.name))
     }
-
-    fmt!(path(x.home, w), "::", w.text(x.name))
 }
 
-// A hash of it, which is the same in all runs.
+// Whether `home` is no module with a name.
+fn is_root(home: u32, w: &World) -> bool {
+    home == 0 || w.d(home).home == 0 && w.d(home).name == 0
+}
+
+// A hash of it, which is the same in all runs. Impls of one trait have types with the same name.
 pub fn path_hash(d: u32, w: &mut World) -> u64 {
-    if w.d(d).hash == 0 {
-        w.decls[d as usize].hash = path(d, w).hash(1);
+    let x = *w.d(d);
+
+    if x.hash != 0 {
+        return x.hash;
     }
 
-    w.d(d).hash
+    let mut h = path(d, w).hash(1);
+
+    if x.impl_ != 0 {
+        h = path(x.impl_home, w).hash(shown(w.trees.a(x.impl_), true, w).hash(h));
+    }
+
+    if x.trait_ != 0 {
+        h = mix(h, path_hash(x.trait_, w));
+    }
+
+    w.decls[d as usize].hash = h;
+    h
 }
 
-// The head of an impl, as in its source, but without what is in <>.
-fn shown(n: u32, w: &World) -> Str {
+// The head of an impl, as in its source. What is in <> is only there with `is_full`.
+fn shown(n: u32, is_full: bool, w: &World) -> Str {
+    let (a, list) = (w.trees.a(n), |list: u32| {
+        let mut all = Str::new();
+
+        for x in w.trees.of(list) {
+            all += &shown(*x, true, w);
+            all += ",";
+        }
+
+        all
+    });
+
     match w.form(n) {
-        Name if w.trees.c(n) != 0 => {
-            fmt!(shown(w.trees.c(n), w), "::", w.text(w.trees.a(n)))
+        Name => {
+            let mut all = if w.trees.c(n) == 0 { Str::new() } else {
+                fmt!(shown(w.trees.c(n), is_full, w), "::")
+            };
+
+            all += w.text(a);
+
+            if is_full && w.trees.b(n) != 0 {
+                all += &fmt!("<", list(w.trees.b(n)), ">");
+            }
+
+            all
         },
-        Name => Str::from(w.text(w.trees.a(n))),
-        Tuple => Str::from("()"),
+        Tuple => if is_full { fmt!("(", list(a), ")") } else { Str::from("()") },
+        Ref | Ptr | Slice | Array if is_full => {
+            fmt!(w.form(n) as u32, "[", w.trees.op(n), shown(a, true, w), "]")
+        },
         _ => Str::from("[]"),
     }
 }

@@ -1,0 +1,510 @@
+// Builds values where they are needed.
+//
+// A struct is first made in a place of its own, and then moved: into a variable, a field, or the
+// result. Here such a place becomes the one that the value goes to, so nothing is left to move.
+// LLVM can do this only for some of them, and not at all in builds without its passes.
+//
+// Two locals can share their memory if neither gets a value while that of the other is still
+// needed. Whoever has an address is needed until it is moved or ends, as nobody follows the
+// address here.
+
+use alloc::{Bits, Vec};
+use err::Bad;
+use ids::Kind;
+use mir::{
+    each_opnd, flow, has_place, index_of, kind_of, opnd, Block, Do, End, Go, Mir, Opnd, Place,
+    Step, Stmt, CONST, COPY, MOVE,
+};
+use types::lay;
+use world::World;
+
+// More locals than this are not looked at, in one function.
+const WATCHED: usize = 512;
+
+// A way that a value takes: the statement, the local that it leaves, and the place that gets it.
+#[derive(Copy)]
+struct Way {
+    block: u32,
+    stmt: u32,
+    from: u32,
+    to: u32,
+}
+
+// What shares the memory of a watched local: another one, and where in it that is.
+#[derive(Copy)]
+struct Member {
+    root: u32,
+    place: u32,
+}
+
+struct Mover {
+    // The number of each local that is watched, plus 1, and these locals.
+    number: Vec<u32>,
+    all: Vec<u32>,
+    // Pairs that cannot share their memory.
+    bad: Vec<Bits>,
+    // What the statement that is looked at reads, and what it reads twice.
+    reads: Bits,
+    twice: Bits,
+}
+
+impl Mover {
+    fn watch(&mut self, l: u32) {
+        if self.number[l as usize] == 0 && self.all.len() < WATCHED {
+            self.all.push(l);
+            self.number[l as usize] = self.all.len() as u32;
+        }
+    }
+
+    // The number of the local that `place` is a part of, if it is watched.
+    #[inline]
+    fn watched(&self, m: &Mir, place: u32) -> Option<usize> {
+        let n = if place != 0 { self.number[m.at(place).local as usize] as usize } else { 0 };
+
+        if n != 0 { Some(n - 1) } else { None }
+    }
+
+    // The same for an operand that gives away all of its local, or with `COPY` reads it.
+    fn whole(&self, m: &Mir, o: Opnd, kind: u32) -> Option<usize> {
+        if kind_of(o) == kind && m.at(index_of(o)).n == 0 {
+            self.watched(m, index_of(o))
+        } else {
+            None
+        }
+    }
+
+    // The number of the local that `s` writes to.
+    fn written(&self, m: &Mir, s: &Stmt) -> Option<usize> {
+        if s.dst != 0 && !m.is_outside(s.dst, 0) { self.watched(m, s.dst) } else { None }
+    }
+
+    // The same if `s` takes its address. Who has that may get its value through it.
+    fn taken(&self, m: &Mir, s: &Stmt) -> Option<usize> {
+        if (s.kind == Do::Ref || s.kind == Do::Addr) && !m.is_outside(s.place, 0) {
+            self.watched(m, s.place)
+        } else {
+            None
+        }
+    }
+
+    // Finds what `s` reads.
+    fn find_reads(&mut self, m: &Mir, s: &Stmt) {
+        self.reads.clear();
+        self.twice.clear();
+        each_opnd(m, s, |o| {
+            if has_place(o) && let Some(n) = self.watched(m, index_of(o)) && !self.reads.add(n) {
+                self.twice.add(n);
+            }
+        });
+
+        if s.kind != Do::Dead && let Some(n) = self.watched(m, s.place) {
+            self.reads.add(n);
+        }
+
+        // The way to what gets the value.
+        if m.is_outside(s.dst, 0) && let Some(n) = self.watched(m, s.dst) {
+            self.reads.add(n);
+        }
+    }
+
+    // Changes `set`, those with a value, to what it is after `s`.
+    fn forward(&self, m: &Mir, s: &Stmt, set: &mut Bits) {
+        // What is moved as a whole has no value any more.
+        each_opnd(m, s, |o| if let Some(n) = self.whole(m, o, MOVE) { set.remove(n); });
+
+        if (s.kind == Do::Dead || s.kind == Do::Drop) && m.at(s.place).n == 0
+            && let Some(n) = self.watched(m, s.place)
+        {
+            set.remove(n);
+        }
+
+        if let Some(n) = self.taken(m, s) {
+            set.add(n);
+        }
+
+        if let Some(n) = self.written(m, s) {
+            set.add(n);
+        }
+    }
+
+    // Changes `live`, those that are read later, to what it is before `s`.
+    fn back(&mut self, m: &Mir, s: &Stmt, live: &mut Bits) {
+        if m.at(s.dst).n == 0 && let Some(n) = self.written(m, s) {
+            live.remove(n);
+        }
+
+        self.find_reads(m, s);
+        live.join(&self.reads);
+    }
+
+    // Adds those to `live` that the end of the block `b` reads.
+    fn end(&self, m: &Mir, b: &Block, live: &mut Bits) {
+        if has_place(b.cond) && let Some(n) = self.watched(m, index_of(b.cond)) {
+            live.add(n);
+        }
+
+        if b.end == End::Return && self.number[0] != 0 {
+            live.add(self.number[0] as usize - 1);
+        }
+    }
+
+    // Finds the pairs that need their memory at the same time. A value may be moved along one of
+    // `ways` to memory that it is in already. `sets` are those with a value at the start of each
+    // block, and `lives` those that are read later.
+    fn conflicts(&mut self, m: &mut Mir, ways: &[Way], sets: &[Bits], lives: &[Bits]) {
+        let (mut borrowed, mut moved, mut next) = (Bits::new(), Bits::new(), 0usize);
+
+        for (i, l) in self.all.iter().index() {
+            if m.locals[*l as usize].is_borrowed {
+                borrowed.add(i);
+            }
+        }
+
+        for k in 0..m.order.len() {
+            let n = m.order[k] as usize;
+            let count = m.blocks[n].stmts.len();
+            let mut after = Vec::<Bits>::with(count);
+            let (mut live, mut set) = (Bits::new(), sets[n].clone());
+
+            for e in 0..m.blocks[n].ways() {
+                live.join(&lives[m.blocks[n].to[e] as usize]);
+            }
+
+            self.end(m, &m.blocks[n], &mut live);
+
+            for j in 0..count {
+                after.push(live.clone());
+                self.back(m, &m.blocks[n].stmts[count - 1 - j], &mut live);
+            }
+
+            for j in 0..count {
+                let s = m.blocks[n].stmts[j];
+                let to = match self.written(m, &s) {
+                    Some(to) => Some(to),
+                    None => self.taken(m, &s),
+                };
+
+                moved.clear();
+
+                while next < ways.len() && ways[next].block as usize == n
+                    && ways[next].stmt as usize == j
+                {
+                    let from = self.number[ways[next].from as usize];
+
+                    if from != 0 {
+                        moved.add(from as usize - 1);
+                    }
+
+                    next += 1;
+                }
+
+                self.forward(m, &s, &mut set);
+
+                // Who is still needed after the statement.
+                let left = &mut after[count - 1 - j];
+
+                left.join(&borrowed);
+                left.meet(&set);
+
+                if to.none() && s.kind != Do::Call {
+                    continue;
+                }
+
+                self.find_reads(m, &s);
+
+                if s.kind == Do::Call {
+                    self.last_uses(m, n, j, left);
+                }
+
+                let Some(to) = to else {
+                    continue;
+                };
+
+                for i in 0..self.all.len() {
+                    let is_read = self.reads.has(i) && (self.twice.has(i) || !moved.has(i));
+
+                    if i != to && (left.has(i) || is_read) {
+                        self.bad[i].add(to);
+                        self.bad[to].add(i);
+                    }
+                }
+            }
+        }
+    }
+
+    // The last use of a value is no copy, so the function that statement `j` of block `n` calls
+    // gets the value itself.
+    fn last_uses(&self, m: &mut Mir, n: usize, j: usize, left: &Bits) {
+        let mut s = m.blocks[n].stmts[j];
+
+        for i in 0..m.reads(&s) {
+            let o = m.read(&s, i);
+
+            if let Some(k) = self.whole(m, o, COPY) && !left.has(k) && !self.twice.has(k) {
+                m.set_read(&mut s, i, opnd(MOVE, index_of(o)));
+            }
+        }
+
+        m.blocks[n].stmts[j] = s;
+    }
+
+    // Lets the value of a way begin where it ends, if this is good for all that are there. Returns
+    // whether it is so now.
+    fn share(&self, m: &mut Mir, way: Way, ways: &[Way], members: &mut Vec<Member>) -> bool {
+        let (from, l) = (self.number[way.from as usize] as usize, way.from);
+        let to = self.number[m.at(way.to).local as usize] as usize;
+
+        if from == 0 || to == 0 || members[from - 1].root != l || members[to - 1].root == l {
+            return false;
+        }
+
+        let root = members[to - 1].root;
+        let place = m.behind(members[to - 1].place, way.to, 0);
+
+        // Whoever is in the one must get along with those of the other.
+        for a in 0..members.len() {
+            if members[a].root != l {
+                continue;
+            }
+
+            let at = m.behind(place, members[a].place, 0);
+
+            for b in 0..members.len() {
+                if members[b].root == root && self.bad[a].has(b) && m.overlap(at, members[b].place)
+                {
+                    return false;
+                }
+            }
+        }
+
+        let old = members.clone();
+
+        for x in &mut *members {
+            if x.root == l {
+                *x = Member { root, place: m.behind(place, x.place, 0) };
+            }
+        }
+
+        // Each way between two of them has to lead to where the value is.
+        for y in ways {
+            let (a, b) = (self.number[y.from as usize] as usize,
+                self.number[m.at(y.to).local as usize] as usize);
+
+            if a == 0 || b == 0 || members[a - 1].root != root || members[b - 1].root != root {
+                continue;
+            }
+
+            let to = m.behind(members[b - 1].place, y.to, 0);
+
+            if !m.is_same(members[a - 1].place, to) {
+                *members = old;
+                return false;
+            }
+        }
+
+        m.locals[root as usize].is_borrowed |= m.locals[l as usize].is_borrowed;
+        true
+    }
+}
+
+// Whether `place` is in the memory of its local itself, by fields only, and as well aligned as
+// elsewhere.
+fn is_plain(m: &Mir, place: u32, w: &World) -> bool {
+    let mut t = m.in_(place).t;
+
+    for x in m.path(place) {
+        if x.go != Go::Field && x.go != Go::Variant || lay::at(t, w).is_packed {
+            return false;
+        }
+
+        t = mir::step_type(t, *x, w);
+    }
+
+    !lay::at(t, w).is_packed
+}
+
+// The local whose value `o` is, if a way can begin there, or 0.
+fn starts(m: &Mir, o: Opnd, w: &World) -> u32 {
+    if !has_place(o) {
+        return 0;
+    }
+
+    let p = m.at(index_of(o));
+    let l = &m.locals[p.local as usize];
+
+    // A debugger wants to see each variable.
+    let is = p.n == 0 && !l.is_param && !(w.make.is_debug && l.name != 0)
+        && !lay::is_scalar(p.t, w) && lay::at(p.t, w).size > 0;
+
+    if is { p.local } else { 0 }
+}
+
+// Finds all ways, and the locals with large values that functions get. Returns false for a
+// generator, whose locals become parts of it.
+fn find_ways(m: &mut Mir, ways: &mut Vec<Way>, args: &mut Vec<u32>, w: &World) -> bool {
+    for i in 0..m.order.len() {
+        let n = m.order[i];
+
+        if m.blocks[n as usize].end == End::Yield {
+            return false;
+        }
+
+        for k in 0..m.blocks[n as usize].stmts.len() {
+            let s = m.blocks[n as usize].stmts[k];
+
+            if s.kind == Do::Call {
+                for o in m.of(s.list) {
+                    let p = m.at(if kind_of(*o) == COPY { index_of(*o) } else { 0 });
+
+                    if kind_of(*o) == COPY && p.n == 0
+                        && lay::at(p.t, w).size > 2 * w.target.word as u64
+                    {
+                        args.push(p.local);
+                    }
+                }
+            }
+
+            if s.kind != Do::Use && s.kind != Do::Make || s.dst == 0 || m.in_(s.dst).is_param
+                || !is_plain(m, s.dst, w)
+            {
+                continue;
+            }
+
+            let own = m.at(s.dst).local;
+            let t = lay::below(m.at(s.dst).t, w);
+
+            if s.kind == Do::Use {
+                let from = starts(m, s.a, w);
+
+                if from != 0 && from != own && lay::below(m.locals[from as usize].t, w) == t {
+                    ways.push(Way { block: n, stmt: k as u32, from, to: s.dst });
+                }
+
+                continue;
+            }
+
+            let kind = w.kind(t);
+
+            if kind != Kind::Struct && kind != Kind::Tuple && kind != Kind::Enum {
+                continue;
+            }
+
+            for i in 0..m.lists[s.list as usize] {
+                let from = starts(m, m.lists[(s.list + 1 + i) as usize], w);
+
+                if from == 0 || from == own {
+                    continue;
+                }
+
+                let (mut to, mut part) = (s.dst, t);
+
+                if kind == Kind::Enum {
+                    part = w.item(w.t(t).fields, s.op as usize);
+                    to = m.step(to, Go::Variant, s.op as u32, part);
+                }
+
+                let of = mir::step_type(part, Step { go: Go::Field, a: i }, w);
+
+                to = m.step(to, Go::Field, i, of);
+
+                if lay::below(of, w) == lay::below(m.locals[from as usize].t, w) {
+                    ways.push(Way { block: n, stmt: k as u32, from, to });
+                }
+            }
+        }
+    }
+
+    true
+}
+
+// Returns whether something is made elsewhere now.
+pub fn build(m: &mut Mir, w: &World) -> bool {
+    let (mut ways, mut args) = (Vec::<Way>::new(), Vec::<u32>::new());
+
+    if !find_ways(m, &mut ways, &mut args, w) || ways.empty() && args.empty() {
+        return false;
+    }
+
+    let mut x = Mover {
+        number: Vec::repeat(0u32, m.locals.len()),
+        all: Vec::new(),
+        bad: Vec::new(),
+        reads: Bits::new(),
+        twice: Bits::new(),
+    };
+
+    for way in &ways {
+        x.watch(way.from);
+        x.watch(m.at(way.to).local);
+    }
+
+    for l in &args {
+        x.watch(*l);
+    }
+
+    let (mut start, mut members) = (Bits::new(), Vec::<Member>::new());
+
+    // Each local has a member for itself at first.
+    for (i, l) in x.all.iter().index() {
+        if m.locals[*l as usize].is_param {
+            start.add(i);
+        }
+
+        x.bad.push(Bits::new());
+        members.push(Member { root: *l, place: m.place(*l) });
+    }
+
+    let sets = flow::after(m, start, |b, set| {
+        for s in &b.stmts {
+            x.forward(m, s, set);
+        }
+    });
+    let lives = flow::before(m, |b, live| {
+        let mut k = b.stmts.len();
+
+        x.end(m, b, live);
+
+        while k > 0 {
+            k -= 1;
+            x.back(m, &b.stmts[k], live);
+        }
+    });
+
+    x.conflicts(m, &ways, &sets, &lives);
+
+    let (mut is_new, count) = (false, m.places.len());
+
+    for way in &ways {
+        is_new |= x.share(m, *way, &ways, &mut members);
+    }
+
+    // Give all places their new local.
+    for i in 1.. if is_new { count } else { 0 } {
+        let k = x.number[m.places[i].local as usize] as usize;
+
+        if k != 0 && members[k - 1].root != x.all[k - 1] {
+            let to = m.behind(members[k - 1].place, i as u32, 0);
+
+            m.places[i] = Place { t: m.places[i].t, ..*m.at(to) };
+        }
+    }
+
+    // What moves to itself, and the ends of those that are gone. Nothing of such a statement stays,
+    // as `ssa` would take it for one that sets.
+    for k in 0..m.order.len() {
+        let n = m.order[k] as usize;
+
+        for j in 0..m.blocks[n].stmts.len() {
+            let s = m.blocks[n].stmts[j];
+
+            if s.kind == Do::Dead && x.watched(m, s.place).some()
+                || is_new && s.kind == Do::Use && s.a != 0 && kind_of(s.a) != CONST
+                && m.is_same(s.dst, index_of(s.a))
+            {
+                m.blocks[n].stmts[j] = Stmt::default();
+            }
+        }
+    }
+
+    is_new
+}

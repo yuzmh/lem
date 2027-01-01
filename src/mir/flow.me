@@ -190,3 +190,78 @@ pub fn after<F: fn(&Block, &mut Bits)>(m: &Mir, start: Bits, mut through: F) -> 
 
     sets
 }
+
+// Adds all of the set `from` to `to`, and returns whether something was new.
+pub fn join(to: &mut [u64], from: &[u64]) -> bool {
+    let mut new = 0u64;
+
+    for i in 0..from.len().min(to.len()) {
+        new |= from[i] & !to[i];
+        to[i] |= from[i];
+    }
+
+    new != 0
+}
+
+// The same as `after`, or with `is_back` as `before`, for sets of `width` words that are all in
+// `sets`, one for each block. `through` gets the number of a block, and what it goes on with.
+pub fn solve<F: fn(u32, &mut [u64])>(
+    m: &Mir,
+    sets: &mut Vec<u64>,
+    width: usize,
+    is_back: bool,
+    mut through: F,
+) {
+    let mut is_open = Bits::below(m.blocks.len());
+    let mut now = Vec::repeat(0u64, width);
+    let mut is_new = true;
+
+    while is_new {
+        is_new = false;
+
+        for k in 0..m.order.len() {
+            let n = m.order[if is_back { m.order.len() - 1 - k } else { k }];
+            let (b, at) = (&m.blocks[n as usize], n as usize * width);
+
+            if !is_open.remove(n as usize) {
+                continue;
+            }
+
+            if !is_back {
+                now.set(&sets[at..at + width]);
+                through(n, &mut now);
+
+                for e in 0..b.ways() {
+                    let to = b.to[e] as usize;
+
+                    // Those whose turn is further on in this round need no other one.
+                    if join(&mut sets[to * width..(to + 1) * width], &now) && is_open.add(to) {
+                        is_new |= m.blocks[to].order <= b.order;
+                    }
+                }
+
+                continue;
+            }
+
+            now.fill(0);
+
+            for e in 0..b.ways() {
+                let to = b.to[e] as usize;
+
+                join(&mut now, &sets[to * width..(to + 1) * width]);
+            }
+
+            through(n, &mut now);
+
+            if !join(&mut sets[at..at + width], &now) {
+                continue;
+            }
+
+            for from in &b.from {
+                if is_open.add(*from as usize) {
+                    is_new |= m.blocks[*from as usize].order >= b.order;
+                }
+            }
+        }
+    }
+}

@@ -57,6 +57,7 @@ fn missing() {
 | `os::time`   | clocks: `now`, `unix`, `sleep`                     |
 | `os::rand`   | `random(&mut bytes)`                               |
 | `os::term`   | `tty`, `size`, `ansi`                              |
+| `os::dll`    | libraries that are loaded while the program runs   |
 
 The files of the casks for one system are chosen by [`when`](../tour/features.md), so what is not
 there for a system does not compile.
@@ -111,6 +112,31 @@ need them.
 | `os::env::marked(name)`            | whether a variable is there and not empty                |
 | `os::env::vars_all`                | all variables, on Windows                                |
 | `os::error::message(code)`         | the text of an error number                              |
+
+`os::dll::Dll::open(file)` loads a library while the program runs, and `get::<F>(name)` finds a
+function in it. Nobody can check that the function is an `F`, so this needs `#[unsafe(ffi)]`. Both
+return a `Result`, and the library stays until the program ends.
+
+```rust
+use os::dll::Dll;
+
+#[when(os == "linux")]
+const FILE: &str = "libc.so.6";
+
+#[when(os == "macos")]
+const FILE: &str = "libSystem.dylib";
+
+#[when(os == "windows")]
+const FILE: &str = "msvcrt.dll";
+
+fn main() -> Result<(), os::Error> {
+    let libc = Dll::open(FILE)?;
+    let abs = #[unsafe(ffi)] { libc.get::<fn(i32) -> i32>("abs") }?;
+
+    println!(abs(-3));
+    Ok(())
+}
+```
 
 `os::heap` has `malloc`, `realloc` and `free`, which `alloc` uses. `os::float` has `fixed`, and
 `double` and `single` to read a float from text. `os::math` has the functions of C behind

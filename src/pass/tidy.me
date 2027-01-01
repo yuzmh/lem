@@ -1,0 +1,187 @@
+// Takes out all that a function no longer needs.
+
+use alloc::Vec;
+use mir::{has_place, index_of, kind_of, opnd, Do, Go, Mir, Opnd, Stmt, CONST};
+use world::World;
+
+// The new numbers of what a function has, or 0 for what nobody needs.
+struct Kept {
+    locals: Vec<u32>,
+    places: Vec<u32>,
+    constants: Vec<u32>,
+    blocks: Vec<u32>,
+}
+
+impl Kept {
+    fn place(&mut self, m: &Mir, p: u32) {
+        if p == 0 || self.places[p as usize] != 0 {
+            return;
+        }
+
+        self.places[p as usize] = 1;
+        self.locals[m.at(p).local as usize] = 1;
+
+        for x in m.path(p) {
+            if x.go == Go::Index {
+                self.locals[x.a as usize] = 1;
+            }
+        }
+    }
+
+    fn opnd(&mut self, m: &Mir, o: Opnd) {
+        if has_place(o) {
+            self.place(m, index_of(o));
+        } else if kind_of(o) == CONST {
+            self.constants[index_of(o) as usize] = 1;
+        }
+    }
+
+    // The new number of `o`.
+    fn moved(&self, o: Opnd) -> Opnd {
+        let all = if kind_of(o) == CONST { &self.constants } else { &self.places };
+
+        if o == 0 { 0 } else { opnd(kind_of(o), all[index_of(o) as usize]) }
+    }
+}
+
+// Moves the items of `all` that are needed to its front, and lets `new` have their places there.
+// The first one stays.
+fn keep<T: Copy>(all: &mut Vec<T>, new: &mut Vec<u32>) {
+    let mut n = 0usize;
+
+    for i in 0..all.len() {
+        if i == 0 || new[i] != 0 {
+            new[i] = n as u32;
+            all[n] = all[i];
+            n += 1;
+        }
+    }
+
+    all.trunc(n);
+}
+
+pub fn tidy(m: &mut Mir, w: &World) {
+    let mut x = Kept {
+        locals: Vec::repeat(0u32, m.locals.len()),
+        places: Vec::repeat(0u32, m.places.len()),
+        constants: Vec::repeat(0u32, m.constants.len()),
+        blocks: Vec::repeat(0u32, m.blocks.len()),
+    };
+
+    for n in &m.order {
+        let b = &m.blocks[*n as usize];
+
+        x.blocks[*n as usize] = 1;
+        x.opnd(m, b.cond);
+
+        for s in &b.stmts {
+            x.place(m, s.dst);
+            x.place(m, s.place);
+
+            for i in 0..m.reads(s) {
+                x.opnd(m, m.read(s, i));
+            }
+        }
+    }
+
+    // Debuggers show variables that the program does not read any more.
+    for (i, l) in m.locals.iter().index() {
+        x.locals[i] |= (l.is_param || w.make.is_debug && l.name != 0) as u32;
+    }
+
+    keep(&mut m.locals, &mut x.locals);
+    keep(&mut m.places, &mut x.places);
+    keep(&mut m.constants, &mut x.constants);
+
+    let mut steps = Vec::<mir::Step>::with(m.steps.len());
+
+    for p in &mut m.places {
+        let first = steps.len() as u32;
+
+        for k in p.first..p.first + p.n {
+            let y = m.steps[k as usize];
+
+            steps.push(mir::Step {
+                a: if y.go == Go::Index { x.locals[y.a as usize] } else { y.a },
+                ..y
+            });
+        }
+
+        p.local = x.locals[p.local as usize];
+        p.first = first;
+    }
+
+    m.steps = steps;
+
+    let old = replace(&mut m.blocks, Vec::new());
+    let mut lists = Vec::<u32>::with(m.lists.len());
+
+    lists.push(0);
+
+    for (n, b) in old.each().index() {
+        if n > 0 && x.blocks[n] == 0 {
+            continue;
+        }
+
+        x.blocks[n] = m.blocks.len() as u32;
+        m.blocks.push(b);
+    }
+
+    for b in &mut m.blocks {
+        let ways = b.ways();
+
+        b.cond = x.moved(b.cond);
+        b.idom = x.blocks[b.idom as usize];
+
+        for i in 0..2 {
+            b.to[i] = if i < ways { x.blocks[b.to[i] as usize] } else { 0 };
+        }
+
+        for from in &mut b.from {
+            *from = x.blocks[*from as usize];
+        }
+
+        for s in &mut b.stmts {
+            let (at, list) = (s.list as usize, lists.len() as u32);
+
+            *s = Stmt {
+                dst: x.places[s.dst as usize],
+                place: x.places[s.place as usize],
+                a: x.moved(s.a),
+                b: x.moved(s.b),
+                list: if at != 0 { list } else { 0 },
+                ..*s
+            };
+
+            if at == 0 {
+                continue;
+            }
+
+            let (first, by) = mir::stride(s.kind);
+
+            lists.push(m.lists[at]);
+
+            for i in 0..m.lists[at] as usize {
+                let y = m.lists[at + 1 + i];
+                let is_read = i >= first && (i - first) % by == 0;
+
+                lists.push(if is_read {
+                    x.moved(y)
+                } else if s.kind == Do::Phi {
+                    x.blocks[y as usize]
+                } else {
+                    y
+                });
+            }
+        }
+
+        b.stmts.shrink();
+        b.from.shrink();
+    }
+
+    m.lists = lists;
+
+    for n in &mut m.order {
+        *n = x.blocks[*n as usize];
+    }
+}

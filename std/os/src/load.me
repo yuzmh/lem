@@ -1,0 +1,37 @@
+// What each system has to load a library, for `dll`. The names have a zero at their end.
+
+#[when(unix)]
+extern "C" {
+    fn dlopen(name: *const u8, how: i32) -> usize;
+    fn dlsym(library: usize, name: *const u8) -> usize;
+}
+
+#[when(os == "windows")]
+extern "C" {
+    fn LoadLibraryA(name: *const u8) -> usize;
+    fn GetProcAddress(library: usize, name: *const u8) -> usize;
+}
+
+// The library `name`, or 0.
+pub fn load(name: &str) -> usize {
+    #[when(unix)]
+    return #[unsafe(ffi)] { dlopen(name as *const u8, 2) };
+
+    #[when(os == "windows")]
+    return #[unsafe(ffi)] { LoadLibraryA(name as *const u8) };
+
+    #[when(os == "wasi")]
+    return 0;
+}
+
+// Where `name` is in `library`, or 0.
+pub fn find(library: usize, name: &str) -> usize {
+    #[when(unix)]
+    return #[unsafe(ffi)] { dlsym(library, name as *const u8) };
+
+    #[when(os == "windows")]
+    return #[unsafe(ffi)] { GetProcAddress(library, name as *const u8) };
+
+    #[when(os == "wasi")]
+    return 0;
+}

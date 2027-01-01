@@ -1,0 +1,468 @@
+// Sets each value only once.
+//
+// A function begins with locals that may change. After this, each number and pointer that has no
+// address is set in one place only, so the proofs can reason about them, and LLVM needs no pass to
+// find them again.
+
+use alloc::{Map, Vec};
+use mir::{has_place, index_of, kind_of, opnd, Do, End, Go, Mir, Opnd, Stmt, CONST, COPY};
+use types::lay;
+use world::{got, paired, World};
+
+#[derive(Copy)]
+struct Phi {
+    block: u32,
+    local: u32,
+    list: u32,
+    // The next one of this block, plus 1.
+    next: u32,
+}
+
+struct Version {
+    // The locals from before, and which of them are set in several places.
+    old: usize,
+    is_many: Vec<bool>,
+    // The value of a local at the end of a block, and plus 1, that at its start.
+    last: Map<u64, u32>,
+    first: Map<u64, u32>,
+    // The value in this block, if `since` is its number.
+    now: Vec<u32>,
+    since: Vec<u32>,
+    block: u32,
+    phis: Vec<Phi>,
+    // What each value is a copy of, or 0, and the local that it was before.
+    same: Vec<Opnd>,
+    was: Vec<u32>,
+}
+
+impl Version {
+    // Whether the local `l` gets new values. One that is only set once, or a parameter that never
+    // is, has the same value wherever it has one, as the check of moves found that nothing reads it
+    // before. Most locals are like that.
+    #[inline(always)]
+    fn is_many(&self, l: u32) -> bool {
+        (l as usize) < self.old && self.is_many[l as usize]
+    }
+
+    // A new value for the local `l`.
+    fn another(&mut self, m: &mut Mir, l: u32) -> u32 {
+        m.locals.push(mir::Local { is_param: false, ..m.locals[l as usize] });
+        self.same.push(0);
+        self.was.push(l);
+        m.locals.len() as u32 - 1
+    }
+
+    // The value of `l` at the end of the block `b`.
+    fn at_end(&mut self, m: &mut Mir, b: u32, l: u32) -> u32 {
+        let last = got(&self.last, paired(b, l));
+
+        if last != 0 { last } else { self.at_start(m, b, l) }
+    }
+
+    // The value of `l` where block `b` starts, or 0 if it has none.
+    fn at_start(&mut self, m: &mut Mir, b: u32, l: u32) -> u32 {
+        let known = got(&self.first, paired(b, l));
+
+        if known != 0 {
+            return known - 1;
+        }
+
+        let n = m.blocks[b as usize].from.len();
+
+        // Nothing leads to the first block.
+        if b == 1 || n == 1 {
+            let x = if b == 1 {
+                if m.locals[l as usize].is_param { l } else { 0 }
+            } else {
+                let from = m.blocks[b as usize].from[0];
+
+                self.at_end(m, from, l)
+            };
+
+            self.first.put(paired(b, l), x + 1);
+            return x;
+        }
+
+        let x = self.another(m, l);
+        let list = m.lists.len() as u32;
+
+        self.first.put(paired(b, l), x + 1);
+        m.lists.push(2 * n as u32);
+        m.lists.resize(list as usize + 1 + 2 * n, 0);
+        self.phis.push(Phi { block: b, local: x, list, next: 0 });
+
+        for i in 0..n {
+            let from = m.blocks[b as usize].from[i];
+            let y = self.at_end(m, from, l);
+            let o = if y != 0 { opnd(COPY, m.place(y)) } else { 0 };
+            let at = list as usize + 1 + 2 * i;
+
+            m.lists[at] = from;
+            m.lists[at + 1] = o;
+        }
+
+        x
+    }
+
+    // The value of `l` here.
+    fn now(&mut self, m: &mut Mir, l: u32) -> u32 {
+        if self.since[l as usize] != self.block {
+            self.since[l as usize] = self.block;
+            self.now[l as usize] = self.at_start(m, self.block, l);
+        }
+
+        self.now[l as usize]
+    }
+
+    // `place`, which is read here, with values for its locals.
+    fn rename(&mut self, m: &mut Mir, place: u32) -> u32 {
+        let mut p = *m.at(place);
+        let mut is_new = self.is_many(p.local);
+
+        if is_new {
+            p.local = self.now(m, p.local);
+        }
+
+        for i in 0..p.n {
+            let x = m.steps[(p.first + i) as usize];
+
+            if x.go != Go::Index || !self.is_many(x.a) {
+                continue;
+            }
+
+            let first = m.steps.len() as u32;
+
+            m.copy_steps(p.first, p.n);
+            m.steps[(first + i) as usize].a = self.now(m, x.a);
+            p.first = first;
+            is_new = true;
+        }
+
+        if !is_new {
+            return place;
+        }
+
+        m.places.push(p);
+        m.places.len() as u32 - 1
+    }
+
+    fn renamed(&mut self, m: &mut Mir, o: Opnd) -> Opnd {
+        if !has_place(o) {
+            return o;
+        }
+
+        let old = m.at(index_of(o)).local;
+        let p = self.rename(m, index_of(o));
+
+        // Without a value, nothing uses the result.
+        if old == 0 || m.at(p).local != 0 { opnd(kind_of(o), p) } else { 0 }
+    }
+
+    // What `o` is in the end.
+    fn resolved(&self, m: &Mir, o: Opnd) -> Opnd {
+        let mut o = o;
+
+        while has_place(o) {
+            let p = m.at(index_of(o));
+
+            if p.n > 0 || self.same[p.local as usize] == 0 {
+                break;
+            }
+
+            o = self.same[p.local as usize];
+        }
+
+        o
+    }
+
+    // The last local that `l` is a copy of.
+    fn last_of(&self, m: &Mir, l: u32) -> u32 {
+        let mut l = l;
+
+        while has_place(self.same[l as usize]) {
+            l = m.at(index_of(self.same[l as usize])).local;
+        }
+
+        l
+    }
+
+    // Finds phis that always give the same value.
+    fn join(&mut self, m: &Mir) {
+        let mut is_new = true;
+
+        while is_new {
+            is_new = false;
+
+            for i in 0..self.phis.len() {
+                let x = self.phis[i];
+
+                if self.same[x.local as usize] != 0 {
+                    continue;
+                }
+
+                let only = self.only(m, x);
+
+                if only != 0 {
+                    self.same[x.local as usize] = only;
+                    is_new = true;
+                }
+            }
+        }
+    }
+
+    // What `x` gives on all ways, or 0.
+    fn only(&self, m: &Mir, x: Phi) -> Opnd {
+        let mut only = 0u32;
+
+        for (_, o) in m.ways(x.list) {
+            let o = self.resolved(m, o);
+
+            if o == 0 {
+                return 0;
+            }
+
+            let l = if has_place(o) { m.at(index_of(o)).local } else { 0 };
+
+            if l != 0 && l == x.local {
+                continue;
+            }
+
+            let is_same = o == only
+                || l != 0 && has_place(only) && m.at(index_of(only)).local == l;
+
+            if only == 0 {
+                only = o;
+            } else if !is_same {
+                return 0;
+            }
+        }
+
+        only
+    }
+
+    // First each statement sets a new value, and then all find the values that they read.
+    fn number(&mut self, m: &mut Mir) {
+        for k in 0..m.order.len() {
+            let n = m.order[k];
+
+            for j in 0..m.blocks[n as usize].stmts.len() {
+                let p = *m.at(m.blocks[n as usize].stmts[j].dst);
+
+                if p.local == 0 || p.n > 0 || !self.is_many(p.local) {
+                    continue;
+                }
+
+                let x = self.another(m, p.local);
+
+                m.blocks[n as usize].stmts[j].dst = m.place(x);
+                self.last.put(paired(n, p.local), x);
+            }
+        }
+
+        for k in 0..m.order.len() {
+            let n = m.order[k] as usize;
+
+            self.block = n as u32;
+
+            for j in 0..m.blocks[n].stmts.len() {
+                let mut s = m.blocks[n].stmts[j];
+
+                for i in 0..m.reads(&s) {
+                    let o = m.read(&s, i);
+                    let o = self.renamed(m, o);
+
+                    m.set_read(&mut s, i, o);
+                }
+
+                if s.place != 0 {
+                    s.place = self.rename(m, s.place);
+                }
+
+                let p = *m.at(s.dst);
+
+                if s.dst != 0 && p.n == 0 && p.local as usize >= self.old {
+                    let was = self.was[p.local as usize] as usize;
+
+                    self.now[was] = p.local;
+                    self.since[was] = n as u32;
+                } else if s.dst != 0 {
+                    s.dst = self.rename(m, s.dst);
+                }
+
+                m.blocks[n].stmts[j] = s;
+            }
+
+            let cond = m.blocks[n].cond;
+
+            m.blocks[n].cond = self.renamed(m, cond);
+        }
+    }
+
+    // Copies need no statement.
+    fn forget(&mut self, m: &mut Mir) {
+        for n in &m.order {
+            for s in &mut m.blocks[*n as usize].stmts {
+                let to = &m.places[s.dst as usize];
+
+                if s.kind != Do::Use || to.n > 0 || !m.locals[to.local as usize].is_value {
+                    continue;
+                }
+
+                let p = &m.places[if has_place(s.a) { index_of(s.a) as usize } else { 0 }];
+
+                // An index still needs a local for a constant.
+                if kind_of(s.a) == CONST {
+                    self.same[to.local as usize] = s.a;
+                } else if p.n == 0 && m.locals[p.local as usize].is_value {
+                    self.same[to.local as usize] = s.a;
+                    s.kind = Do::None;
+                }
+            }
+        }
+    }
+
+    // Writes the phis before the statements of their blocks, and what each place is in the end.
+    fn finish(&mut self, m: &mut Mir) {
+        let mut first = Vec::repeat(0u32, m.blocks.len());
+        let mut k = self.phis.len();
+
+        while k > 0 {
+            k -= 1;
+
+            let x = self.phis[k];
+
+            if self.same[x.local as usize] == 0 {
+                self.phis[k].next = first[x.block as usize];
+                first[x.block as usize] = k as u32 + 1;
+            }
+        }
+
+        for i in 0..m.order.len() {
+            let n = m.order[i] as usize;
+            let mut k = first[n] as usize;
+
+            m.blocks[n].prune();
+
+            if k != 0 {
+                let old = replace(&mut m.blocks[n].stmts, Vec::new());
+                let mut all = Vec::<Stmt>::with(old.len() + 4);
+
+                while k != 0 {
+                    let x = self.phis[k - 1];
+                    let dst = m.place(x.local);
+
+                    all.push(Stmt { kind: Do::Phi, dst, list: x.list, ..Stmt::default() });
+                    k = x.next as usize;
+                }
+
+                all.extend(&old);
+                m.blocks[n].stmts = all;
+            }
+
+            for j in 0..m.blocks[n].stmts.len() {
+                let mut s = m.blocks[n].stmts[j];
+
+                for i in 0..m.reads(&s) {
+                    let o = self.resolved(m, m.read(&s, i));
+
+                    m.set_read(&mut s, i, o);
+                }
+
+                m.blocks[n].stmts[j] = s;
+            }
+
+            m.blocks[n].cond = self.resolved(m, m.blocks[n].cond);
+        }
+
+        for i in 0..m.places.len() {
+            let p = m.places[i];
+
+            if p.n == 0 {
+                continue;
+            }
+
+            m.places[i].local = self.last_of(m, p.local);
+
+            for k in p.first as usize..(p.first + p.n) as usize {
+                if m.steps[k].go == Go::Index {
+                    m.steps[k].a = self.last_of(m, m.steps[k].a);
+                }
+            }
+        }
+    }
+}
+
+// Lets blocks return a value that they name, if the result is one, so that it is renamed as all
+// others.
+fn name_result(m: &mut Mir, w: &World) {
+    let t = m.locals[0].t;
+
+    if t == 0 || !lay::is_scalar(t, w) || w.t(t).size == 0 {
+        return;
+    }
+
+    let at = m.locals.len() as u32;
+
+    m.locals.push(m.locals[0]);
+
+    for p in &mut m.places[1..] {
+        if p.local == 0 {
+            p.local = at;
+        }
+    }
+
+    for k in 0..m.order.len() {
+        let n = m.order[k] as usize;
+
+        // It has one if this runs again.
+        if m.blocks[n].end == End::Return && m.blocks[n].cond == 0 {
+            m.blocks[n].cond = opnd(COPY, m.place(at));
+        }
+    }
+}
+
+pub fn number(m: &mut Mir, w: &World) {
+    name_result(m, w);
+
+    let old = m.locals.len();
+    let mut times = Vec::repeat(0u32, old);
+
+    for i in 0..old {
+        let l = &mut m.locals[i];
+
+        l.is_value = i > 0 && !l.is_borrowed && lay::is_scalar(l.t, w);
+        times[i] = l.is_param as u32;
+    }
+
+    for n in &m.order {
+        for s in &m.blocks[*n as usize].stmts {
+            if s.dst != 0 && m.at(s.dst).n == 0 {
+                times[m.at(s.dst).local as usize] += 1;
+            }
+        }
+    }
+
+    let mut v = Version {
+        old,
+        is_many: Vec::with(old),
+        last: Map::new(),
+        first: Map::new(),
+        now: Vec::repeat(0u32, old),
+        since: Vec::repeat(0u32, old),
+        block: 0,
+        phis: Vec::new(),
+        same: Vec::repeat(0u32, old),
+        was: Vec::with(old),
+    };
+
+    for i in 0..old {
+        v.is_many.push(m.locals[i].is_value && times[i] != 1);
+        v.was.push(i as u32);
+    }
+
+    v.number(m);
+    v.join(m);
+    v.forget(m);
+    v.join(m);
+    v.finish(m);
+}

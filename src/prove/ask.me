@@ -1,0 +1,340 @@
+// Asks Z3, and keeps its answers.
+
+use alloc::{fmt, Map, Set, Str, Vec};
+use ids::Op;
+use key::Key;
+use os::dll::Dll;
+use prove::{expr::{Expr, Shape}, fact::about, range::{HIGH, LOW}, Prover};
+use world::{got, World};
+
+// What Z3 may do for one condition, in its own steps.
+const STEPS: &str = "200000";
+
+// The most expressions of a question.
+const EXPRS: usize = 48;
+
+// The files that the library can be.
+#[when(os == "windows")]
+const FILES: [&str; 2] = ["libz3.dll", "z3.dll"];
+
+#[when(os == "macos")]
+const FILES: [&str; 3] = ["libz3.dylib", "/opt/homebrew/lib/libz3.dylib",
+    "/usr/local/lib/libz3.dylib"];
+
+#[when(!(os == "windows" || os == "macos"))]
+const FILES: [&str; 2] = ["libz3.so", "libz3.so.4"];
+
+// Something of Z3, which only it can look into.
+type Ast = usize;
+
+struct Z3 {
+    c: usize,
+    s: usize,
+    sort: usize,
+    push: fn(usize, usize),
+    pop: fn(usize, usize, u32),
+    assume: fn(usize, usize, Ast),
+    check: fn(usize, usize) -> i32,
+    symbol: fn(usize, i32) -> usize,
+    unknown: fn(usize, usize, usize) -> Ast,
+    numeral: fn(usize, *const u8, usize) -> Ast,
+    sum: fn(usize, u32, *const Ast) -> Ast,
+    rest: fn(usize, u32, *const Ast) -> Ast,
+    product: fn(usize, u32, *const Ast) -> Ast,
+    div: fn(usize, Ast, Ast) -> Ast,
+    rem: fn(usize, Ast, Ast) -> Ast,
+    le: fn(usize, Ast, Ast) -> Ast,
+    lt: fn(usize, Ast, Ast) -> Ast,
+    eq: fn(usize, Ast, Ast) -> Ast,
+    not: fn(usize, Ast) -> Ast,
+}
+
+// What is asked from, and what it said.
+#[derive(Default)]
+pub struct Asked {
+    z3: Option<Z3>,
+    // Nobody has the library.
+    pub is_missing: bool,
+    // The answers, by the first half of the key: 1 for no and 2 for yes, and above that a part of
+    // the second half.
+    pub answers: Map<u64, u32>,
+    pub is_changed: bool,
+}
+
+// A question: the expressions that matter, each with a number, and the facts about them.
+struct Question {
+    exprs: Vec<u32>,
+    facts: Vec<u32>,
+    number: Map<u32, u32>,
+}
+
+// The function `name`, which every version has.
+#[unsafe(ffi)]
+fn find<F>(lib: Dll, name: &str) -> F {
+    #[unsafe(ffi)]
+    lib.get::<F>(name).get()
+}
+
+// Loads Z3.
+fn load() -> Option<Z3> {
+    let lib = FILES.iter().map(|name| Dll::open(name).value()).find(|x| x.some())??;
+
+    // The types are those of its manual.
+    #[unsafe(ffi)]
+    {
+        let set = find::<fn(*const u8, *const u8)>(lib, "Z3_global_param_set");
+        let config = find::<fn() -> usize>(lib, "Z3_mk_config");
+        let context = find::<fn(usize) -> usize>(lib, "Z3_mk_context");
+        let handler = find::<fn(usize, usize)>(lib, "Z3_set_error_handler");
+        let solver = find::<fn(usize) -> usize>(lib, "Z3_mk_simple_solver");
+        let keep = find::<fn(usize, usize)>(lib, "Z3_solver_inc_ref");
+        let sort = find::<fn(usize) -> usize>(lib, "Z3_mk_int_sort");
+        let steps = fmt!(STEPS, "\0");
+
+        set("rlimit\0" as *const u8, &*steps as *const u8);
+
+        let c = context(config());
+
+        handler(c, 0);
+
+        let s = solver(c);
+
+        keep(c, s);
+
+        Some(Z3 {
+            c,
+            s,
+            sort: sort(c),
+            push: find(lib, "Z3_solver_push"),
+            pop: find(lib, "Z3_solver_pop"),
+            assume: find(lib, "Z3_solver_assert"),
+            check: find(lib, "Z3_solver_check"),
+            symbol: find(lib, "Z3_mk_int_symbol"),
+            unknown: find(lib, "Z3_mk_const"),
+            numeral: find(lib, "Z3_mk_numeral"),
+            sum: find(lib, "Z3_mk_add"),
+            rest: find(lib, "Z3_mk_sub"),
+            product: find(lib, "Z3_mk_mul"),
+            div: find(lib, "Z3_mk_div"),
+            rem: find(lib, "Z3_mk_mod"),
+            le: find(lib, "Z3_mk_le"),
+            lt: find(lib, "Z3_mk_lt"),
+            eq: find(lib, "Z3_mk_eq"),
+            not: find(lib, "Z3_mk_not"),
+        })
+    }
+}
+
+impl Z3 {
+    fn number(&self, n: i128) -> Ast {
+        let text = fmt!(n, "\0");
+
+        (self.numeral)(self.c, &*text as *const u8, self.sort)
+    }
+
+    // `a op b` for a comparison.
+    fn relation(&self, op: Op, a: Ast, b: Ast) -> Ast {
+        match op {
+            Lt => (self.lt)(self.c, a, b),
+            Le => (self.le)(self.c, a, b),
+            Eq => (self.eq)(self.c, a, b),
+            _ => (self.not)(self.c, (self.eq)(self.c, a, b)),
+        }
+    }
+
+    fn told(&self, x: Ast) {
+        (self.assume)(self.c, self.s, x);
+    }
+}
+
+// Whether `x` computes with two others in a way that Z3 is told.
+fn is_sum(x: &Expr) -> bool {
+    x.shape == Shape::Both && x.op <= Op::Rem as u8
+}
+
+impl Question {
+    // Takes `e` in, and returns its number, from 1 on.
+    fn include(&mut self, e: u32) -> u32 {
+        let old = got(&self.number, e);
+
+        if old != 0 {
+            return old;
+        }
+
+        self.exprs.push(e);
+        self.number.put(e, self.exprs.len() as u32);
+        self.exprs.len() as u32
+    }
+
+    // All that can matter for `a` and `b`.
+    fn new(v: &Prover, a: u32, b: u32) -> Self {
+        let mut q = Self { exprs: Vec::new(), facts: Vec::new(), number: Map::new() };
+        let mut seen = Set::<u32>::new();
+        let mut i = 0usize;
+
+        q.include(a);
+        q.include(b);
+
+        while i < q.exprs.len() && q.exprs.len() < EXPRS {
+            let e = q.exprs[i];
+            let x = &v.all[e as usize];
+
+            i += 1;
+
+            if is_sum(x) {
+                q.include(x.a);
+                q.include(x.b);
+            }
+
+            // Everybody knows the numbers, so they connect nothing.
+            if x.shape == Shape::Number {
+                continue;
+            }
+
+            let mut all = about(v, e);
+            let mut n = all.number();
+
+            while let Some(f) = all.next(v) {
+                // Those with a number follow from others.
+                if f.more == 0 && seen.add(n) {
+                    q.facts.push(n);
+                    q.include(f.a);
+                    q.include(f.b);
+                }
+
+                n = all.number();
+            }
+        }
+
+        q
+    }
+
+    // The question only depends on numbers of its own.
+    fn key(&self, v: &Prover, op: Op) -> Key {
+        let mut key = Key::new();
+
+        key.bytes(STEPS.bytes());
+        key.add(op as u64);
+
+        for e in &self.exprs {
+            let x = &v.all[*e as usize];
+
+            for n in &[x.low, x.high] {
+                key.add(*n as u64);
+                key.add((*n >> 64) as u64);
+            }
+
+            key.add((x.shape as u64) << 8 | x.op as u64);
+
+            if is_sum(x) {
+                key.add((got(&self.number, x.a) as u64) << 32 | got(&self.number, x.b) as u64);
+            }
+        }
+
+        for n in &self.facts {
+            let f = &v.facts[*n as usize];
+
+            key.add(f.op as u64);
+            key.add((got(&self.number, f.a) as u64) << 32 | got(&self.number, f.b) as u64);
+        }
+
+        key
+    }
+
+    // Asks Z3 whether `a op b`.
+    fn ask(&self, v: &Prover, z: &Z3, op: Op, a: u32, b: u32) -> bool {
+        let mut at = Vec::<Ast>::with(self.exprs.len());
+
+        (z.push)(z.c, z.s);
+
+        for (i, e) in self.exprs.iter().index() {
+            let x = &v.all[*e as usize];
+
+            if x.shape == Shape::Number {
+                at.push(z.number(x.low));
+                continue;
+            }
+
+            let one = (z.unknown)(z.c, (z.symbol)(z.c, i as i32), z.sort);
+
+            at.push(one);
+
+            if x.low != LOW {
+                z.told((z.le)(z.c, z.number(x.low), one));
+            }
+
+            if x.high != HIGH {
+                z.told((z.le)(z.c, one, z.number(x.high)));
+            }
+        }
+
+        // That of `e`, or 0 if it was not taken in.
+        let of = |e: u32| match got(&self.number, e) {
+            0 => 0usize,
+            n => at[n as usize - 1],
+        };
+
+        for (i, e) in self.exprs.iter().index() {
+            let x = &v.all[*e as usize];
+            let sides = [of(x.a), of(x.b)];
+
+            if !is_sum(x) || sides[0] == 0 || sides[1] == 0 {
+                continue;
+            }
+
+            let value = match Op::ALL[x.op as usize] {
+                Add => (z.sum)(z.c, 2, &sides as *const Ast),
+                Sub => (z.rest)(z.c, 2, &sides as *const Ast),
+                Mul => (z.product)(z.c, 2, &sides as *const Ast),
+                Div => (z.div)(z.c, sides[0], sides[1]),
+                _ => (z.rem)(z.c, sides[0], sides[1]),
+            };
+
+            z.told((z.eq)(z.c, at[i], value));
+        }
+
+        for n in &self.facts {
+            let f = &v.facts[*n as usize];
+            let (a, b) = (of(f.a), of(f.b));
+
+            if a != 0 && b != 0 {
+                z.told(z.relation(f.op, a, b));
+            }
+        }
+
+        // It holds if the opposite cannot be.
+        z.told((z.not)(z.c, z.relation(op, of(a), of(b))));
+
+        let is_good = (z.check)(z.c, z.s) == -1;
+
+        (z.pop)(z.c, z.s, 1);
+        is_good
+    }
+}
+
+// Whether Z3 proves that `a op b`, now or in an earlier run.
+pub fn by_z3(v: &Prover, op: Op, a: u32, b: u32, w: &mut World) -> bool {
+    let q = Question::new(v, a, b);
+    let key = q.key(v, op);
+    let (first, second) = (key.a, (key.b as u32) << 2);
+    let old = got(&w.asked.answers, first);
+
+    if old != 0 && old >> 2 == second >> 2 {
+        w.proofs.cached += 1;
+        return old & 3 == 2;
+    }
+
+    if w.asked.z3.none() && !w.asked.is_missing {
+        w.asked.z3 = load();
+        w.asked.is_missing = w.asked.z3.none();
+    }
+
+    let Some(z) = &w.asked.z3 else {
+        return false;
+    };
+    let is_proven = q.ask(v, z, op, a, b);
+
+    w.asked.answers.put(first, second | 1 + is_proven as u32);
+    w.asked.is_changed = true;
+    is_proven
+}

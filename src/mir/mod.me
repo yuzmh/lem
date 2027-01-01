@@ -327,6 +327,16 @@ pub struct Block {
 }
 
 impl Block {
+    // Takes out the statements that do nothing.
+    pub fn prune(&mut self) {
+        self.stmts.keep(|s| s.kind != Do::None);
+    }
+
+    // The same end without statements, and without what leads here.
+    pub fn bare(&self) -> Self {
+        Self { stmts: Vec::new(), from: Vec::new(), ..*self }
+    }
+
     // How many blocks can follow it.
     #[inline]
     pub fn ways(&self) -> usize {
@@ -497,6 +507,15 @@ impl Mir {
         &self.lists[from..from + self.lists[list as usize] as usize]
     }
 
+    // The pairs of a phi: where each way comes from, and what it brings.
+    pub fn ways(&self, list: u32) -> impl Iter<(u32, Opnd)> {
+        let all = self.of(list);
+
+        for e in 0..all.len() / 2 {
+            yield (all[2 * e], all[2 * e + 1]);
+        }
+    }
+
     #[inline(always)]
     pub fn at(&self, place: u32) -> &Place {
         &self.places[place as usize]
@@ -565,6 +584,53 @@ impl Mir {
         let p = self.at(index_of(o));
 
         if p.n == 0 && self.locals[p.local as usize].is_value { p.local } else { 0 }
+    }
+
+    // How many operands `s` may have, of which some can be nothing. They have numbers, so that
+    // they can change while something else is added.
+    #[inline]
+    pub fn reads(&self, s: &Stmt) -> usize {
+        if s.list == 0 {
+            return 2;
+        }
+
+        let ((from, by), n) = (stride(s.kind), self.lists[s.list as usize] as usize);
+
+        2 + if n > from { (n - from).div_up(by) } else { 0 }
+    }
+
+    #[inline]
+    pub fn read(&self, s: &Stmt, k: usize) -> Opnd {
+        match k {
+            0 => s.a,
+            1 => s.b,
+            _ => {
+                let (from, by) = stride(s.kind);
+
+                self.lists[s.list as usize + 1 + from + (k - 2) * by]
+            },
+        }
+    }
+
+    #[inline]
+    pub fn set_read(&mut self, s: &mut Stmt, k: usize, o: Opnd) {
+        match k {
+            0 => s.a = o,
+            1 => s.b = o,
+            _ => {
+                let (from, by) = stride(s.kind);
+
+                self.lists[s.list as usize + 1 + from + (k - 2) * by] = o;
+            },
+        }
+    }
+
+    // A new local that is a value, and a place for it.
+    pub fn value(&mut self, t: u32, pos: u32) -> u32 {
+        let l = self.local(t, 0, pos);
+
+        self.locals[l as usize].is_value = true;
+        self.place(l)
     }
 
     // Whether block `a` dominates `b`.

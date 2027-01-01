@@ -1,0 +1,280 @@
+// Puts small functions into those that call them.
+//
+// This runs behind the checks of moves and borrows, and before `ssa`. So the proofs see what `len`
+// or `get` does, and LLVM gets less to work on. A small function keeps a copy of its MIR for this,
+// as its own goes on to later passes.
+
+use alloc::{Box, Vec};
+use err::Bad;
+use gen::make;
+use ids::Kind;
+use item::attr::{self, Inlining};
+use lex::word;
+use mir::{
+    flow, index_of, kind_of, opnd, Body, Do, End, Go, Mir, Opnd, Part, Stage, Stmt, CONST, FAR,
+    MOVE, OPEN,
+};
+use pass::tidy;
+use types::lay;
+use world::World;
+
+// What a function has at most to be small, if it has checks, whose proofs need what its callers
+// know, with #[inline], and if it has to do with a generator.
+const SMALL: u32 = 14;
+const CHECKED: u32 = 28;
+const LARGE: u32 = 80;
+const STEP: u32 = 300;
+
+// What a function gets at most from others, and from those that always go into their callers.
+const GROWTH: usize = 2000;
+const ALWAYS: usize = 20000;
+
+// How many calls deep functions are made complete for their callers.
+const DEEP: u32 = 100;
+
+// Whether the function `i` is small enough for others.
+fn is_small(i: u32, w: &mut World) -> Result<bool, Bad> {
+    let f = &w.c.insts[i as usize];
+    let (d, params, result) = (f.decl, f.params, f.result);
+    let (is_always, is_hint) = (f.inlining == Inlining::Always, f.inlining == Inlining::Hint);
+    let is_gen = |t: u32, w: &World| lay::at(t, w).kind == Kind::Gen;
+    let attrs = if d != 0 { w.d(d).attrs } else { 0 };
+
+    if f.is_extern || f.is_weak || f.form == Body::Glue || f.inlining == Inlining::Never
+        || d == 0 && !f.is_fun && f.part != Part::Next
+        || attr::find(attrs, word::COLD, w) != 0 && !is_always
+        || attr::find(attrs, word::TARGET, w) != 0
+    {
+        return Ok(false);
+    }
+
+    // Who sees all that a generator does needs none of its states.
+    let is_step = f.part == Part::Next || is_gen(result, w)
+        || (0..w.count(params)).any(|k| is_gen(w.item(params, k), w));
+    let mut most = if is_always { u32::MAX } else if is_step { STEP } else if is_hint { LARGE }
+    else { SMALL };
+
+    for k in 0.. if is_always { 0 } else { w.count(params) + 1 } {
+        let (t, size) = if k == 0 { (result, 32u64) } else { (w.item(params, k - 1), 16u64) };
+
+        if !lay::is_scalar(t, w) && !is_gen(t, w) && lay::layout(t, w)?.size > size {
+            return Ok(false);
+        }
+    }
+
+    let Some(m) = &w.c.insts[i as usize].mir else {
+        return Ok(false);
+    };
+    let (mut count, mut is_checked) = (m.order.len() as u32, false);
+
+    if count > most.max(CHECKED) / 3 + 1 {
+        return Ok(false);
+    }
+
+    for n in &m.order {
+        for s in &m.blocks[*n as usize].stmts {
+            is_checked |= s.check() == OPEN || s.kind == Do::Bound;
+            count += match s.kind {
+                Quote => return Ok(false),
+                Call => 3,
+                None | Dead | Assume => 0,
+                _ => 1,
+            };
+        }
+    }
+
+    if is_checked {
+        most = most.max(CHECKED);
+    }
+
+    Ok(count <= most)
+}
+
+// Puts `from`, the MIR of a function whose result is `has_result`, in place of statement `k` of
+// block `b`.
+fn insert(m: &mut Mir, b: u32, k: usize, from: &Mir, has_result: bool) {
+    let (locals, places, steps) =
+        (m.locals.len() as u32, m.places.len() as u32, m.steps.len() as u32);
+    let (constants, lists, blocks) =
+        (m.constants.len() as u32, m.lists.len() as u32, m.blocks.len() as u32);
+    let end = blocks + from.blocks.len() as u32;
+    let call = m.blocks[b as usize].stmts[k];
+    let moved = |o: Opnd| {
+        if o == 0 { 0 } else { o + if kind_of(o) == CONST { constants } else { places } }
+    };
+
+    m.has_links |= from.has_links;
+
+    for l in &from.locals {
+        m.locals.push(mir::Local { is_param: false, ..*l });
+    }
+
+    for p in &from.places {
+        m.places.push(mir::Place { local: p.local + locals, first: p.first + steps, ..*p });
+    }
+
+    for x in &from.steps {
+        let a = if x.go == Go::Index { x.a + locals } else { x.a };
+
+        m.steps.push(mir::Step { a, ..*x });
+    }
+
+    for c in &from.constants {
+        m.constants.push(mir::Constant { is_far: true, ..*c });
+    }
+
+    m.lists.extend(&from.lists);
+
+    for old in &from.blocks {
+        let mut new = old.bare();
+
+        new.to = [new.to[0] + blocks, new.to[1] + blocks];
+        new.cond = moved(new.cond);
+
+        if new.end == End::Return {
+            new.end = End::Goto;
+            new.to[0] = end;
+        }
+
+        for x in &old.stmts {
+            let mut s = Stmt {
+                dst: if x.dst != 0 { x.dst + places } else { 0 },
+                place: if x.place != 0 { x.place + places } else { 0 },
+                list: if x.list != 0 { x.list + lists } else { 0 },
+                ..*x
+            };
+
+            if s.check() == OPEN {
+                s.set_check(FAR);
+            }
+
+            for i in 0..m.reads(&s) {
+                let o = moved(m.read(&s, i));
+
+                m.set_read(&mut s, i, o);
+            }
+
+            new.stmts.push(s);
+        }
+
+        m.blocks.push(new);
+    }
+
+    // What follows the call is a block of its own now.
+    let mut rest = m.blocks[b as usize].bare();
+
+    if call.dst != 0 && has_result {
+        let a = opnd(MOVE, m.place(locals));
+
+        rest.stmts.push(
+            Stmt { kind: Do::Use, pos: call.pos, dst: call.dst, a, ..Stmt::default() });
+    }
+
+    rest.stmts.extend(&m.blocks[b as usize].stmts[k + 1..]);
+    m.blocks[b as usize].stmts.trunc(k);
+
+    for i in 0..m.lists[call.list as usize] {
+        let (dst, a) = (m.place(locals + 1 + i), m.lists[(call.list + 1 + i) as usize]);
+
+        m.blocks[b as usize].stmts.push(
+            Stmt { kind: Do::Use, pos: call.pos, dst, a, ..Stmt::default() });
+    }
+
+    let old = &mut m.blocks[b as usize];
+
+    old.end = End::Goto;
+    old.to[0] = blocks + 1;
+    old.cond = 0;
+    m.blocks.push(rest);
+}
+
+// How many places the MIR has that callers of `i` get, or none if it is not small.
+fn size_of(i: u32, w: &mut World) -> Option<usize> {
+    // Its turn may come later, but it has to be complete to be known. An error in it is none of its
+    // caller.
+    if w.c.insts[i as usize].stage < Stage::Work && w.c.inlines < DEEP {
+        w.c.inlines += 1;
+
+        let _ = make::ensure(i, Stage::Owned, w);
+
+        w.c.inlines -= 1;
+    }
+
+    match &w.c.insts[i as usize].small {
+        Some(m) => Some(m.places.len()),
+        None => None,
+    }
+}
+
+// The next call in block `b` of `i`, from statement `k` on.
+fn next_call(i: u32, b: u32, k: usize, w: &World) -> Option<(usize, u32)> {
+    let Some(m) = &w.c.insts[i as usize].mir else {
+        return None;
+    };
+    let all = &m.blocks[b as usize].stmts;
+
+    for j in k..all.len() {
+        if all[j].kind == Do::Call && all[j].fun != 0 && all[j].fun != i {
+            return Some((j, all[j].fun));
+        }
+    }
+
+    None
+}
+
+// Puts the small functions that `i` calls into it, and keeps a copy of it for others if it is small
+// itself.
+pub fn calls(i: u32, w: &mut World) -> Result<(), Bad> {
+    let Some(m) = &w.c.insts[i as usize].mir else {
+        return Ok(());
+    };
+    let mut work = Vec::<u32>::copy(&m.order);
+    let (mut growth, mut n) = (0usize, 0usize);
+    let first = work.len();
+
+    while n < work.len() {
+        let (b, mut k) = (work[n], 0usize);
+
+        n += 1;
+
+        while let Some((at, f)) = next_call(i, b, k, w) {
+            k = at + 1;
+
+            let Some(size) = size_of(f, w) else {
+                continue;
+            };
+            let most = if w.c.insts[f as usize].inlining == Inlining::Always { ALWAYS }
+            else { GROWTH };
+
+            if growth > most {
+                continue;
+            }
+
+            let has_result = lay::layout(w.c.insts[f as usize].result, w)?.size > 0;
+            let mut m = w.c.insts[i as usize].mir.take().get();
+
+            if let Some(small) = &w.c.insts[f as usize].small {
+                insert(&mut m, b, at, small, has_result);
+            }
+
+            // The other calls of this block are behind it now.
+            work.push(m.blocks.len() as u32 - 1);
+            w.c.insts[i as usize].mir = Some(m);
+            growth += size;
+            break;
+        }
+    }
+
+    if work.len() > first {
+        flow::arrange(i, w);
+    }
+
+    if is_small(i, w)? && let Some(m) = &w.c.insts[i as usize].mir {
+        let mut small = m.copy();
+
+        tidy::tidy(&mut small, w);
+        w.c.insts[i as usize].small = Some(Box::new(small));
+    }
+
+    Ok(())
+}

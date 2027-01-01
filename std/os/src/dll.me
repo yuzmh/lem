@@ -1,0 +1,28 @@
+// Libraries that are loaded while the program runs. They stay until it ends, and so do all
+// functions in them.
+
+use load::{find, load};
+
+#[derive(Copy)]
+pub struct Dll {
+    at: usize,
+}
+
+impl Dll {
+    // Loads the library in the file `name`, such as `libz3.so`. Without a folder, the system looks
+    // where its libraries are.
+    pub fn open(name: &str) -> Result<Dll, Error> {
+        let at = load(&c::ended(name)?);
+
+        if at != 0 { Ok(Dll { at }) } else { Err(Error::MISSING) }
+    }
+
+    // The function `name`, which the caller says is an `F`, such as `fn(i32) -> i32`.
+    #[unsafe(ffi)]
+    pub fn get<F>(&self, name: &str) -> Result<F, Error> {
+        let at = find(self.at, &c::ended(name)?);
+
+        #[unsafe(mem)]
+        if at != 0 { Ok((&at as *const usize as *const F).read()) } else { Err(Error::MISSING) }
+    }
+}
