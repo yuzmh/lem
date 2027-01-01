@@ -287,9 +287,12 @@ constant (emitter_t &e, uint32_t i)
     switch (x->kind)
     {
     case c_text:
+    {
+        StringRef text (textof (x->a), lenof (x->a));
+
         return ConstantStruct::getAnon (
-            { bytes (e, StringRef (textof (x->a), lenof (x->a)), 1),
-              wordof (e, lenof (x->a)) });
+            { bytes (e, text, 1), wordof (e, text.size ()) });
+    }
 
     case c_blob:
         if (types.at[t].kind == t_ref)

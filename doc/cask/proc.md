@@ -29,9 +29,11 @@ or a `$` has no meaning.
 | `dir(path)`        | the folder that it runs in                     |
 | `env(name, value)` | a variable for it                              |
 | `input(bytes)`     | what it reads, in place of the input           |
+| `errors()`         | `output` also has what it says of errors       |
 | `run()`            | waits for it, and returns its code             |
 | `output()`         | the same, with what it wrote: an `Output`      |
 | `start()`          | a `Child` that runs beside this program        |
+| `become()`         | it runs in place of this program               |
 
 All three that start it fail with `MISSING` if there is no such program. An `Output` has `code` and
 `bytes`; what goes to the output for errors stays on that of this program.

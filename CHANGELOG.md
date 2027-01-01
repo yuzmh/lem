@@ -94,7 +94,8 @@ the old names.
   `File::input()` is the standard input.
 - `std::file` has `copy`, `info` and `temp`. `std::dir` makes, walks and removes folders, and
   `std::path` takes paths apart. `file::folder` and `file::list` are `dir::make` and `dir::list`.
-- `std::env` has `set`, `vars` and `home`. `Cmd` has `dir`, `env`, `input` and `start`.
+- `std::env` has `set`, `vars` and `home`. `Cmd` has `dir`, `env`, `input`, `errors`, `start` and
+  `become`, and `std::thread` has `deep` for functions that call themselves very often.
 - `std::thread` works on all systems, and [`std::sync`](doc/cask/sync.md) has `Lock`, `Once` and
   `Channel`.
 - [`std::net`](doc/cask/net.md) works on all systems with sockets, and has `Udp`, time limits,

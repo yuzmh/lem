@@ -116,7 +116,16 @@ fn keys_of(units: &[Unit], texts: &text::Texts, stamp: Key, plan: &Plan, w: &Wor
     }))
 }
 
-// Compiles the units that are not in the cache, and returns where all are.
+// Writes a text to `path`, which can also stand for the output.
+fn write(path: &str, bytes: &[u8]) -> Result<(), std::Error> {
+    match file::info(path) {
+        Ok(x) if x.kind != file::Kind::File => file::write(path, bytes),
+        _ => file::replace(path, bytes),
+    }
+}
+
+// Compiles the units that are not in the cache, and returns where all are, and how many it had
+// to compile.
 fn compile(
     units: &[Unit],
     keys: &[Key],
@@ -125,7 +134,7 @@ fn compile(
     cache: &mut Cache,
     back: &Back,
     w: &World,
-) -> Result<Vec<Str>, Str> {
+) -> Result<(Vec<Str>, usize), Str> {
     let is_whole = w.make.output >= Output::Obj;
     let is_kept = w.make.output <= Output::Obj;
     let has_main = w.target.has_libc && is_program(&plan.roots, w)
@@ -136,7 +145,7 @@ fn compile(
     let left = Vec::from((0..units.len()).filter(|i| paths[*i] == ""));
 
     if left.len() == 0 {
-        return Ok(paths);
+        return Ok((paths, 0));
     }
 
     let shown = back.show(w);
@@ -165,7 +174,7 @@ fn compile(
             });
 
             all.push((i, if is_kept { cache.save(keys[i], Part::Obj, &bytes) } else {
-                file::replace(&plan.path, &bytes).map(|_| plan.path.clone())
+                write(&plan.path, &bytes).map(|_| plan.path.clone())
             }));
         }
     });
@@ -179,7 +188,7 @@ fn compile(
         }
     }
 
-    Ok(paths)
+    Ok((paths, left.len()))
 }
 
 // Nanoseconds as milliseconds, in the eight letters of a table.
@@ -187,6 +196,14 @@ pub fn took(time: u64) -> Str {
     let digits = core::form::digits(time / 10000 % 100, 10, 2);
 
     fmt!(core::form::right(fmt!(time / 1000000, ".", digits), 8))
+}
+
+// Shows how long each step took: LLVM with how many units it had to compile.
+fn tell(found: (usize, usize), ready: u64, llvm: (u64, usize), linked: u64, w: &World) {
+    eprintln!(
+        took(ready), " ms  keys of ", found.0, " functions in ", found.1, " units\n",
+        took(llvm.0), " ms  LLVM for ", llvm.1, " units\n", took(linked), " ms  linker",
+        if w.make.lto == Lto::Off { "" } else { " and LTO" });
 }
 
 // Builds what `plan` says. `w` has no errors.
@@ -223,6 +240,7 @@ pub fn build(plan: &mut Plan, tools: Key, library: &str, cache: &mut Cache, w: &
     whole.bytes(&texts.data);
 
     let ready = timer.elapsed();
+    let found = (all.len(), units.len());
 
     // A program from the same parts is the same, if nobody changed it.
     let state = cache.state(&plan.path, false);
@@ -230,11 +248,15 @@ pub fn build(plan: &mut Plan, tools: Key, library: &str, cache: &mut Cache, w: &
     if is_object && let Ok(old) = file::read(&state) && let Ok(bytes) = file::read(&plan.path)
         && Made::is_same(&old, whole, &bytes)
     {
+        if plan.is_timed {
+            tell(found, ready, (0, 0), 0, w);
+        }
+
         return Ok(());
     }
 
     let back = Back::load(library).map_err(|e| fmt!("cannot load LLVM: ", e))?;
-    let mut files = compile(&units, &keys, &texts, plan, cache, &back, w)?;
+    let (mut files, fresh) = compile(&units, &keys, &texts, plan, cache, &back, w)?;
     let made = timer.elapsed();
 
     if !is_object {
@@ -258,11 +280,7 @@ pub fn build(plan: &mut Plan, tools: Key, library: &str, cache: &mut Cache, w: &
     }
 
     if plan.is_timed {
-        let linked = timer.elapsed() - made;
-
-        eprintln!(
-            took(ready), " ms  keys of ", all.len(), " functions in ", units.len(), " units\n",
-            took(made - ready), " ms  LLVM\n", took(linked), " ms  linker");
+        tell(found, ready, (made - ready, fresh), timer.elapsed() - made, w);
     }
 
     Ok(())

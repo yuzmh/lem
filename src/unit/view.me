@@ -4,12 +4,13 @@
 // structs in the same order, and `melo_start` compares their sizes. What is no list, it asks for
 // with the functions below.
 
-use alloc::{fmt, Str, Vec};
+use alloc::{fmt, Map, Str, Vec};
 use gen::make;
 use ids::Kind;
 use item::{attr, role};
 use mir::Inst;
 use os::dll::Dll;
+use target::{Machine, Target};
 use types::lay;
 use unit::{reach::{self, Link}, sym, text::Texts};
 use world::{Decl, Level, Lto, Niche, Output, Run, Source, Type, World};
@@ -42,6 +43,13 @@ struct Aim {
     is_bare: bool,
 }
 
+// What LLVM needs to know of a processor.
+#[repr(c)]
+struct Cpu {
+    target: Aim,
+    machine: [usize; 20],
+}
+
 #[repr(c)]
 #[derive(Copy)]
 struct Options {
@@ -55,8 +63,7 @@ struct Options {
 #[repr(c)]
 struct View {
     world: *const World,
-    target: Aim,
-    machine: [usize; 20],
+    cpu: Cpu,
     options: Options,
 
     types: &[Type],
@@ -84,7 +91,6 @@ struct View {
     pos: fn(&World, u32) -> u32,
     is_variable: fn(&World, u32) -> u32,
     is_varying: fn(&World, u32) -> u32,
-    die: fn(*const u8, usize),
 }
 
 // A unit, as C++ has it.
@@ -202,13 +208,6 @@ fn is_varying(w: &World, i: u32) -> u32 {
     make::is_varying(i, w) as u32
 }
 
-fn die(at: *const u8, n: usize) {
-    let text = #[unsafe(mem)] __text(__slice(at, n));
-
-    eprintln!("melo: ", text);
-    std::proc::exit(1);
-}
-
 // The back end, once it is loaded.
 #[derive(Copy)]
 pub struct Back {
@@ -218,14 +217,57 @@ pub struct Back {
     free: fn(usize),
     link: fn(*const usize, usize) -> bool,
     pack: fn(*const u8, *const usize, usize) -> bool,
-    has: fn(*const u8) -> i32,
-    list: fn(bool),
+    features: fn(&Cpu, &mut usize, &mut usize),
+    cpus: fn(&Cpu, bool),
 }
 
 // What C++ reads for as long as it works.
 pub struct Shown {
     world: &World,
     texts: Vec<Str>,
+}
+
+// The target and the machine for C++, whose texts go to `texts`.
+fn cpu_of(x: &Target, all: &Machine, texts: &mut Vec<Str>) -> Cpu {
+    let mut text = |x: &str| {
+        if x == "" {
+            return 0usize;
+        }
+
+        texts.push(fmt!(x, "\0"));
+        texts[texts.len() - 1].bytes() as *const u8 as usize
+    };
+    let named = [&*x.name, &*x.triple, x.arch, x.part, x.cpu, x.features, &*x.calls];
+    let mut target = Aim {
+        texts: [0; 7],
+        format: x.format as u8,
+        word: x.word as u8,
+        atomic: x.atomic as u8,
+        results: x.results as u8,
+        object: x.object,
+        is_big: x.is_big,
+        is_x86: x.is_x86,
+        has_root: x.has_root,
+        has_libc: x.has_libc,
+        is_unix: x.is_unix,
+        is_windows: x.is_windows,
+        is_wasi: x.is_wasi,
+        is_bare: x.is_bare,
+    };
+    let mut machine = [0usize; 20];
+
+    // These are never NULL.
+    for i in 0..7 {
+        target.texts[i] = if named[i] != "" { text(named[i]) } else {
+            "\0" as *const u8 as usize
+        };
+    }
+
+    for i in 0..KEYS.len() {
+        machine[i] = text(all.get(KEYS[i]));
+    }
+
+    Cpu { target, machine }
 }
 
 // The function `name` of the library.
@@ -257,61 +299,22 @@ impl Back {
             free: get(lib, "melo_free"),
             link: get(lib, "melo_link"),
             pack: get(lib, "melo_pack"),
-            has: get(lib, "melo_has"),
-            list: get(lib, "melo_list"),
+            features: get(lib, "melo_features"),
+            cpus: get(lib, "melo_cpus"),
         })
     }
 
     // Shows `w` to the back end. Nothing of it may change, or go, before what this returns does.
     pub fn show(&self, w: &World) -> Shown {
         let mut texts = Vec::<Str>::new();
-        let mut text = |x: &str| {
-            if x == "" {
-                return 0usize;
-            }
-
-            texts.push(fmt!(x, "\0"));
-            texts[texts.len() - 1].bytes() as *const u8 as usize
-        };
-        let x = &w.target;
-        let named = [&*x.name, &*x.triple, x.arch, x.part, x.cpu, x.features, &*x.calls];
-        let mut target = Aim {
-            texts: [0; 7],
-            format: x.format as u8,
-            word: x.word as u8,
-            atomic: x.atomic as u8,
-            results: x.results as u8,
-            object: x.object,
-            is_big: x.is_big,
-            is_x86: x.is_x86,
-            has_root: x.has_root,
-            has_libc: x.has_libc,
-            is_unix: x.is_unix,
-            is_windows: x.is_windows,
-            is_wasi: x.is_wasi,
-            is_bare: x.is_bare,
-        };
-        let mut machine = [0usize; 20];
-
-        // These are never NULL.
-        for i in 0..7 {
-            target.texts[i] = if named[i] != "" { text(named[i]) } else {
-                "\0" as *const u8 as usize
-            };
-        }
-
-        for i in 0..KEYS.len() {
-            machine[i] = text(w.machine.get(KEYS[i]));
-        }
-
+        let cpu = cpu_of(&w.target, &w.machine, &mut texts);
         let panic = w.roles[role::PANIC];
         let ends = if panic == 0 { None } else {
             w.c.insts.pos(|f| f.decl == panic && f.is_used)
         };
         let view = View {
             world: w as *const World,
-            target,
-            machine,
+            cpu,
             options: Options {
                 level: w.make.level,
                 lto: w.make.lto,
@@ -343,11 +346,11 @@ impl Back {
             pos,
             is_variable,
             is_varying,
-            die,
         };
 
         if !(self.start)(&view as *const View, &SIZES) {
-            die_of("the library for LLVM belongs to another version");
+            eprintln!("melo: the library for LLVM belongs to another version");
+            std::proc::exit(1);
         }
 
         Shown { world: w, texts }
@@ -393,17 +396,26 @@ impl Back {
         is_good
     }
 
-    // Whether the processor has the feature `name`, or `None` if there is no such one.
-    pub fn has(&self, name: &str) -> Option<bool> {
-        let name = fmt!(name, "\0");
-        let is = (self.has)(name.bytes() as *const u8);
+    // All features that a processor of this kind can have, and whether it has them.
+    pub fn features(&self, target: &Target, machine: &Machine) -> Map<Str, bool> {
+        let mut texts = Vec::new();
+        let cpu = cpu_of(target, machine, &mut texts);
+        let all = self.bytes(|at: &mut usize, n: &mut usize| (self.features)(&cpu, at, n));
+        let mut to = Map::new();
 
-        if is < 0 { None } else { Some(is != 0) }
+        // Each line is a name behind `+` or `-`.
+        for line in Str::lossy(&all).lines() {
+            to.put(Str::from(line.sub(1, line.len())), line.starts("+"));
+        }
+
+        to
     }
 
     // Prints the processors of the target, or what they can have.
-    pub fn list(&self, is_cpus: bool) {
-        (self.list)(is_cpus);
+    pub fn list(&self, target: &Target, machine: &Machine, is_cpus: bool) {
+        let mut texts = Vec::new();
+
+        (self.cpus)(&cpu_of(target, machine, &mut texts), is_cpus);
     }
 }
 
@@ -413,8 +425,4 @@ fn words(all: &[Str]) -> (Vec<Str>, Vec<usize>) {
     let places = Vec::from(texts.iter().map(|x| x.bytes() as *const u8 as usize));
 
     (texts, places)
-}
-
-fn die_of(text: &str) {
-    die(text as *const u8, text.len());
 }

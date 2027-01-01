@@ -7,7 +7,7 @@
 //
 // All that depends on a target is in the tables of this file, or asks for the members of `Target`.
 
-use alloc::{fmt, Map, Str};
+use alloc::{fmt, Str, Vec};
 
 // The numbers of the processors in files of ELF, which also tell them apart elsewhere.
 pub const EM_SPARC: u16 = 2;
@@ -321,18 +321,41 @@ pub const SETTINGS: [(&str, &str, &str); 31] = [
     ("args", "", "arguments for the linker"),
 ];
 
-// The values of the settings that somebody has given.
-#[derive(Default)]
+// The values of the settings that somebody has given, each with its place in the list of them.
+#[derive(Clone, Default)]
 pub struct Machine {
-    all: Map<&str, Str>,
+    all: Vec<(usize, Str)>,
 }
 
 impl Machine {
+    fn at(&self, i: usize) -> &str {
+        match self.all.iter().find(|x| x.0 == i) {
+            Some(x) => &x.1,
+            None => "",
+        }
+    }
+
     // The value of the setting `key`, or "".
     pub fn get(&self, key: &str) -> &str {
-        match self.all.get(&key) {
-            Some(x) => x,
+        match SETTINGS.pos(|x| x.0 == key) {
+            Some(i) => self.at(i),
             None => "",
+        }
+    }
+
+    // Takes what `other` says, where nothing did before.
+    pub fn fill(&mut self, other: &Machine) {
+        for (i, value) in &other.all {
+            if self.at(*i) == "" {
+                self.all.push((*i, value.clone()));
+            }
+        }
+    }
+
+    // Forgets a setting.
+    pub fn unset(&mut self, key: &str) {
+        if let Some(i) = self.all.pos(|x| SETTINGS[x.0].0 == key) {
+            self.all.remove(i);
         }
     }
 
@@ -349,12 +372,14 @@ impl Machine {
             return Some(fmt!("`", key, "` is one of: ", all));
         }
 
-        self.all.put(SETTINGS[i].0, Str::from(value));
+        self.unset(key);
+        self.all.push((i, Str::from(value)));
         None
     }
 }
 
 // One target, whose name is `os/arch` or `os/arch-abi`.
+#[derive(Clone)]
 pub struct Target {
     // As Melo and as LLVM call it.
     pub name: Str,

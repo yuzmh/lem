@@ -1,7 +1,12 @@
-// So far this only writes the header for the back end.
+// The compiler of Melo.
 
-use std::file;
+use std::{env, thread};
 
-fn main() {
-    file::write("llvm/ids.h", ids::header().bytes()).get();
+// Trees can be deep, and each level of a tree is a call.
+const STACK: usize = 512 << 20;
+
+fn main() -> i32 {
+    let args = env::args();
+
+    thread::deep(STACK, || cmd::run(&args[1..]))
 }

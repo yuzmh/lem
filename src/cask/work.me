@@ -1,0 +1,424 @@
+// Workspaces, and the casks that others need.
+//
+// A workspace is a cask.melo with the key `casks`, which lists the folders of its casks. They share
+// its settings, one cask.lock, one cache, and one folder for programs. All paths are seen from the
+// folder of the workspace, so a file has the same name for each cask that uses it.
+
+use alloc::{fmt, Str, Vec};
+use cask::{about, git::{self, Lock}, joined, read, Cask, Depend};
+use err::cannot;
+use std::{dir, file, path};
+
+#[derive(Default)]
+pub struct Casks {
+    pub all: Vec<Cask>,
+    // The files that were read or looked for.
+    pub probes: Vec<Str>,
+    pub locks: Vec<Lock>,
+    // cask.lock is not as it was.
+    pub is_changed: bool,
+    pub is_quiet: bool,
+    // Where `find` was called, if it went elsewhere.
+    came: Option<Str>,
+    // Where the standard casks are, once somebody asked.
+    pub std: Option<Str>,
+}
+
+// The folder around `folder`, or `None` if there is none to look at.
+fn above(folder: &str) -> Option<&str> {
+    if folder == "." || folder == ".." || folder.ends("/..") || folder == "/"
+        || !folder.has("/") && folder.has(":")
+    {
+        return None;
+    }
+
+    Some(match folder.rcut("/") {
+        Some(("", _)) => "/",
+        Some((up, _)) => up,
+        None => ".",
+    })
+}
+
+// Whether `a` and `b` are the same folder.
+fn is_same(a: &str, b: &str) -> bool {
+    // Windows has no number for a file.
+    a == b || match (os::file::info(a, true), os::file::info(b, true)) {
+        (Ok(x), Ok(y)) if x.ino != 0 => x.ino == y.ino && x.dev == y.dev,
+        (Ok(_), Ok(_)) => path::full(a).or_default() == path::full(b).or_default(),
+        _ => false,
+    }
+}
+
+// Where the line with the key `casks` is in the text of a cask.melo. It stands before all sections.
+fn list_in(text: &str) -> Option<usize> {
+    let mut at = 0usize;
+
+    for line in text.split("\n") {
+        let inner = line.trim_start();
+
+        if inner.starts("[") {
+            return None;
+        }
+
+        if let Some(rest) = inner.strip_start("casks") && rest.trim_start().starts("=") {
+            return Some(at);
+        }
+
+        at += line.len() + 1;
+    }
+
+    None
+}
+
+// Whether `folder` has a workspace. Other casks above one are not read, as their mistakes are none
+// of this one.
+fn has_work(folder: &str) -> bool {
+    match file::text(&joined(folder, "cask.melo")) {
+        Ok(text) => list_in(&text).some(),
+        Err(_) => false,
+    }
+}
+
+// The casks that one needs, in the order of their work.
+#[derive(Default)]
+struct Needs {
+    // What others call each, its number, and whether all that it needs is there.
+    all: Vec<(Str, usize, bool)>,
+    order: Vec<usize>,
+}
+
+impl Casks {
+    pub fn new(is_quiet: bool) -> Self {
+        Self { is_quiet, ..Self::default() }
+    }
+
+    // The workspace that lists the cask in `folder`.
+    fn work_of(&mut self, folder: &str) -> Result<Option<usize>, Str> {
+        let mut at = Str::from(folder);
+
+        while let Some(up) = above(&at).map(|x| Str::from(x)) {
+            if has_work(&up) {
+                let w = self.read(&up)?;
+
+                if self.all[w].members.iter().any(|x| is_same(x, folder)) {
+                    return Ok(Some(w));
+                }
+            }
+
+            at = up;
+        }
+
+        Ok(None)
+    }
+
+    // The cask in `folder`, which is only read once.
+    pub fn read(&mut self, folder: &str) -> Result<usize, Str> {
+        if let Some(i) = self.all.pos(|x| x.folder == folder) {
+            return Ok(i);
+        }
+
+        let w = self.work_of(folder)?;
+        let cask = read(folder, w.map(|i| (i, &self.all[i])))?;
+
+        self.probes.push(joined(folder, "cask.melo"));
+        self.all.push(cask);
+        Ok(self.all.len() - 1)
+    }
+
+    // The workspace of the cask `i`, which can be itself.
+    pub fn space(&self, i: usize) -> Option<usize> {
+        if self.all[i].is_work { Some(i) } else { self.all[i].work }
+    }
+
+    // The cask `name` of the workspace `w`.
+    pub fn member(&mut self, w: usize, name: &str) -> Result<Option<usize>, Str> {
+        let mut found = if self.all[w].name == name { Some(w) } else { None };
+
+        for folder in &self.all[w].members.clone() {
+            let i = self.read(folder)?;
+
+            if self.all[i].name != name {
+                continue;
+            }
+
+            if let Some(old) = found {
+                return Err(fmt!("melo: ", self.all[old].folder, " and ", *folder,
+                    " have casks called `", name, "`\n"));
+            }
+
+            found = Some(i);
+        }
+
+        Ok(found)
+    }
+
+    // The cask that this folder is in. Goes to the folder of its workspace, or to its own.
+    pub fn find(&mut self) -> Result<Option<usize>, Str> {
+        let Ok(start) = dir::here() else {
+            return Err(Str::from("melo: cannot find this folder\n"));
+        };
+        let mut mine = start.clone();
+
+        while !file::exists(&fmt!(mine, "/cask.melo")) {
+            match above(&mine).map(|x| Str::from(x)) {
+                Some(up) => mine = up,
+                None => return Ok(None),
+            }
+        }
+
+        let w = self.work_of(&mine)?;
+        let root = match w {
+            Some(i) => self.all[i].folder.clone(),
+            None => mine.clone(),
+        };
+
+        // From here on, paths are seen from the root.
+        self.all.clear();
+        self.probes.clear();
+
+        if root != start {
+            dir::go(&root).map_err(|e| cannot("go to", &root, e))?;
+            self.came = Some(start);
+        }
+
+        let i = self.read(".")?;
+
+        if w.none() {
+            return Ok(Some(i));
+        }
+
+        // A link can lead to another place than its name says.
+        let folder = self.all[i].members.iter().find(|x| is_same(x, &mine)).map(|x| x.clone());
+
+        self.read(&folder.or_else(|| Str::from(mine.sub(root.len() + 1, mine.len())))).map(
+            |x| Some(x))
+    }
+
+    // A path that the user wrote, as seen from here. That of nothing is "".
+    pub fn from_user(&self, path: &str) -> Str {
+        match &self.came {
+            Some(came) if path != "" && !path.starts("/") && !path.has(":") => {
+                fmt!(*came, "/", path)
+            },
+            _ => Str::from(path),
+        }
+    }
+
+    // Goes back to where the user is.
+    pub fn go_back(&self) -> Result<(), Str> {
+        match &self.came {
+            Some(came) => dir::go(came).map_err(|e| cannot("go to", came, e)),
+            None => Ok(()),
+        }
+    }
+
+    // Adds the cask at the full path `folder` to the list of the workspace `w`.
+    pub fn join(&self, w: usize, folder: &str) -> Result<(), Str> {
+        if self.all[w].members.iter().any(|x| is_same(x, folder)) {
+            return Ok(());
+        }
+
+        let root = dir::here().or_default();
+        let name = folder.strip_start(&fmt!(root, "/")).or(folder);
+        let path = joined(&self.all[w].folder, "cask.melo");
+        let text = file::text(&path).or_default();
+        let Some(at) = list_in(&text) else {
+            return Err(fmt!("melo: cannot read ", path, "\n"));
+        };
+
+        // Behind the last word of the list.
+        let line = text.sub(at, text.len()).cut("\n").map(|x| x.0).or(text.sub(at, text.len()));
+        let end = at + line.cut("#").map(|x| x.0).or(line).trim_end().len();
+        let new = fmt!(text.sub(0, end), " ", name, text.sub(end, text.len()));
+
+        file::replace(&path, new.bytes()).map_err(|e| cannot("write", &path, e))
+    }
+
+    // The folder of what `d` of the cask `i` asks for. With `is_new`, this is what is there now in
+    // repositories.
+    pub fn folder_of(&mut self, d: &Depend, i: usize, is_new: bool) -> Result<Str, Str> {
+        let folder = self.all[i].folder.clone();
+
+        if d.want.none() && d.from == "work" {
+            let Some(w) = self.space(i) else {
+                return Err(about(d, &folder, "this cask belongs to no workspace"));
+            };
+
+            if let Some(x) = self.member(w, &d.name)? {
+                return Ok(self.all[x].folder.clone());
+            }
+
+            let other = self.all[w].depends.iter().find(|x| x.name == d.name && x.from != "work")
+                .map(|x| x.clone());
+
+            return match other {
+                Some(other) => self.folder_of(&other, w, is_new),
+                None => Err(about(d, &folder, &fmt!("the workspace has no cask `", d.name,
+                    "`, and none in its [dep]"))),
+            };
+        }
+
+        let to = if d.want.some() { git::fetch(self, d, &folder, is_new)? } else {
+            joined(&folder, &d.from)
+        };
+
+        // A repository or a folder can have several casks.
+        if has_work(&to) {
+            let w = self.read(&to)?;
+
+            if let Some(x) = self.member(w, &d.name)? {
+                return Ok(self.all[x].folder.clone());
+            }
+        }
+
+        Ok(to)
+    }
+
+    fn gather(&mut self, i: usize, is_new: bool, to: &mut Needs) -> Result<(), Str> {
+        for d in &self.all[i].depends.clone() {
+            // One program has one of these, and `home` takes them.
+            if d.name == "core" || d.name == "std" {
+                if is_new && d.from != "none" {
+                    self.folder_of(d, i, true)?;
+                }
+
+                continue;
+            }
+
+            let folder = self.folder_of(d, i, is_new)?;
+            let x = self.read(&folder)?;
+            let own = self.all[i].folder.clone();
+            let mut is_known = false;
+
+            for (name, y, is_done) in &to.all {
+                let is_it = *y == x || is_same(&self.all[*y].folder, &self.all[x].folder);
+
+                if is_it && !*is_done {
+                    return Err(about(d, &own, "casks need one another in a circle"));
+                }
+
+                if *name != d.name {
+                    continue;
+                }
+
+                if !is_it {
+                    return Err(about(d, &own,
+                        &fmt!("two casks called `", d.name, "` are needed")));
+                }
+
+                is_known = true;
+            }
+
+            if !is_known {
+                let at = to.all.len();
+
+                to.all.push((d.name.clone(), x, false));
+                self.gather(x, is_new, to)?;
+                to.all[at].2 = true;
+                to.order.push(at);
+            }
+        }
+
+        Ok(())
+    }
+
+    // All casks that the cask `i` needs, with what others call them, each behind those that it
+    // needs itself.
+    pub fn needs(&mut self, i: usize, is_new: bool) -> Result<Vec<(Str, usize)>, Str> {
+        let mut all = Needs::default();
+
+        all.all.push((Str::new(), i, false));
+        self.gather(i, is_new, &mut all)?;
+        Ok(Vec::from(all.order.iter().map(|k| (all.all[*k].0.clone(), all.all[*k].1))))
+    }
+
+    // The casks that the command is for, from the cask `here`: this one, or all if this is the
+    // workspace. Only one with a program can be run.
+    pub fn choose(&mut self, here: usize, only: &str, is_run: bool) -> Result<Vec<usize>, Str> {
+        let space = self.space(here);
+
+        if only != "" {
+            let found = match space {
+                Some(w) => self.member(w, only)?,
+                None if self.all[here].name == only => Some(here),
+                None => None,
+            };
+
+            return match found {
+                Some(i) => Ok(Vec::of([i])),
+                None => Err(fmt!("melo: there is no cask `", only, "` here\n")),
+            };
+        }
+
+        let mut all = Vec::<usize>::new();
+
+        if self.all[here].name != "" {
+            all.push(here);
+        }
+
+        if space == Some(here) {
+            for folder in &self.all[here].members.clone() {
+                let i = self.read(folder)?;
+                let name = self.all[i].name.clone();
+
+                // Two of one name would write the same program.
+                self.member(here, &name)?;
+                all.push(i);
+            }
+        }
+
+        if !is_run || all.len() < 2 {
+            return Ok(all);
+        }
+
+        all.keep(|i| file::exists(&joined(&self.all[*i].folder, "src/main.me")));
+
+        if all.len() > 1 {
+            let mut names = Str::new();
+
+            for i in &all {
+                names += if names == "" { "" } else { ", " };
+                names += &self.all[*i].name;
+            }
+
+            return Err(fmt!("melo: -k names the cask to run: ", names, "\n"));
+        }
+
+        Ok(all)
+    }
+
+    // Takes the newest version of all that the cask `i` or its workspace needs.
+    pub fn update(&mut self, i: usize) -> Result<(), Str> {
+        let w = self.space(i).or(i);
+
+        self.needs(w, true)?;
+
+        for folder in &self.all[w].members.clone() {
+            let x = self.read(folder)?;
+
+            self.needs(x, true)?;
+        }
+
+        Ok(())
+    }
+
+    // Prints the casks that the cask `i` needs, as a tree.
+    pub fn show(&mut self, i: usize, depth: usize) -> Result<(), Str> {
+        println!(core::form::left("", depth * 2), self.all[i].name, " ", self.all[i].version);
+
+        if depth > 32 {
+            return Err(Str::from("melo: casks need one another in a circle\n"));
+        }
+
+        for d in &self.all[i].depends.clone() {
+            if d.from != "none" {
+                let folder = self.folder_of(d, i, false)?;
+                let x = self.read(&folder)?;
+
+                self.show(x, depth + 1)?;
+            }
+        }
+
+        Ok(())
+    }
+}

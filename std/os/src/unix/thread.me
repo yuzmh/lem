@@ -10,18 +10,31 @@ extern "C" {
         with: *mut u8,
     ) -> i32;
     fn pthread_join(id: usize, result: *mut *mut u8) -> i32;
+    fn pthread_attr_init(how: *mut u8) -> i32;
+    fn pthread_attr_setstacksize(how: *mut u8, size: usize) -> i32;
     fn sysconf(what: i32) -> isize;
 }
 
-// Runs `run(with)` in a new thread, if there can be one more. `with` has to stay until `join`.
+// Runs `run(with)` in a new thread, if there can be one more. `with` has to stay until `join`. Its
+// stack has `stack` bytes, or as many as usual with 0.
 #[unsafe(mem)]
-pub fn spawn(run: fn(*mut u8) -> *mut u8, with: *mut u8) -> Option<usize> {
+pub fn spawn(run: fn(*mut u8) -> *mut u8, with: *mut u8, stack: usize) -> Option<usize> {
     let mut id = 0usize;
-    let none = 0 as usize as *const u8;
+    // No system has more in it.
+    let mut how = [0u64; 16];
+    let at = &mut how as *mut [u64; 16] as *mut u8;
 
     #[unsafe(ffi)]
-    if pthread_create(&mut id as *mut usize, none, run, with) != 0 {
-        return None;
+    {
+        if stack != 0 && (pthread_attr_init(at) != 0 || pthread_attr_setstacksize(at, stack) != 0) {
+            return None;
+        }
+
+        let how = if stack != 0 { at as *const u8 } else { 0 as usize as *const u8 };
+
+        if pthread_create(&mut id as *mut usize, how, run, with) != 0 {
+            return None;
+        }
     }
 
     Some(id)

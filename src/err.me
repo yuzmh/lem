@@ -1,7 +1,7 @@
 // What is wrong with a program. An error is kept with its place, and who finds one returns `Bad`,
 // so `?` leaves everything up to where the next part can go on.
 
-use alloc::{Set, Str, Vec};
+use alloc::{fmt, Set, Str, Vec};
 
 // Somebody has told what is wrong.
 #[derive(Copy, Debug)]
@@ -20,6 +20,38 @@ pub struct Said {
     // A position over all files, or 0.
     pub pos: u32,
     pub text: Str,
+}
+
+// What is wrong at `at` in the `text` of the file `path`, with its line.
+pub fn shown(path: &str, text: &[u8], at: usize, tone: Tone, what: &str) -> Str {
+    let mut start = at;
+
+    while start > 0 && text[start - 1] != '\n' {
+        start -= 1;
+    }
+
+    let end = text[start..].pos(|c| *c == '\n' || *c == 0).map(|i| start + i).or(text.len());
+    let line = 1 + text[..at].iter().filter(|c| **c == '\n').count();
+    let name = match tone { Error => "error", Warning => "warning", Note => "note" };
+    let mut to = fmt!(path, ":", line, ":", at - start + 1, ": ", name, ": ", what, "\n",
+        core::form::right(line, 5), " | ", Str::lossy(&text[start..end]), "\n      | ");
+
+    for c in &text[start..at] {
+        to.push(if *c == '\t' { '\t' } else { ' ' });
+    }
+
+    to += "^\n";
+    to
+}
+
+// That `what`, as `write`, failed with `path`, and why.
+pub fn cannot(what: &str, path: &str, e: std::Error) -> Str {
+    fmt!("melo: cannot ", what, " ", path, ": ", e, "\n")
+}
+
+// What is wrong, without a place.
+pub fn plain(tone: Tone, what: &str) -> Str {
+    fmt!(match tone { Error => "error", Warning => "warning", Note => "note" }, ": ", what, "\n")
 }
 
 #[derive(Default)]

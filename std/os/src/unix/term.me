@@ -17,9 +17,9 @@ const WINDOW: usize = 0x5413;
 
 #[when(apple || os == "freebsd" || os == "netbsd" || os == "openbsd" || os == "dragonfly"
     || os == "aix" || os == "linux" && (arch == "powerpc" || arch == "powerpcle"
-    || arch == "powerpc64" || arch == "powerpc64le" || arch == "mips" || arch == "mipsel"
-    || arch == "mips64" || arch == "mips64el" || arch == "sparc" || arch == "sparcel"
-    || arch == "sparc64"))]
+        || arch == "powerpc64" || arch == "powerpc64le" || arch == "mips" || arch == "mipsel"
+        || arch == "mips64" || arch == "mips64el" || arch == "sparc" || arch == "sparcel"
+        || arch == "sparc64"))]
 const WINDOW: usize = 0x40087468;
 
 #[when(os == "solaris")]

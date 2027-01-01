@@ -4,9 +4,10 @@
 // module is read when a path goes through it, so what nobody names costs nothing.
 
 use alloc::{fmt, Str, Vec};
+use cask::home;
 use err::Bad;
 use gen::{macros, make};
-use item::{attr, casks, impls, native, paths, role};
+use item::{attr, impls, native, paths, role};
 use lex::{word, PAD, Tokens};
 use os::file::Kind;
 use std::{dir, file};
@@ -300,6 +301,7 @@ pub fn load(path: &str, name: u32, feats: Feats, is_all: bool, w: &mut World) ->
     }
 
     w.waiting.walking += 1;
+    w.here = 0;
 
     let is_there = read_module(d, path, w);
 
@@ -473,7 +475,7 @@ pub fn begin(name: u32, home: u32, pos: u32, w: &mut World) -> Result<u32, Bad> 
             return Ok(d);
         }
 
-        if casks::add_std(name, w)? {
+        if home::add_std(name, w)? {
             return Ok(got(&w.roots, name));
         }
     }

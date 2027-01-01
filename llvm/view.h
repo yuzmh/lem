@@ -454,12 +454,18 @@ struct unit_t
 
 typedef void put_t (void *to, const char *at, size_t n);
 
+/* What LLVM needs to know of a processor.  */
+struct cpu_t
+{
+    target_t target;
+    machine_t machine;
+};
+
 /* All that LLVM gets to see, and functions for the rest.  */
 struct view
 {
     const void *world;
-    target_t target;
-    machine_t machine;
+    cpu_t cpu;
     options_t options;
 
     row<const typeinfo_t> types;
@@ -495,7 +501,6 @@ struct view
     uint32_t (*posof) (const void *w, decl_t d);
     uint32_t (*isvariable) (const void *w, decl_t d);
     uint32_t (*isvarying) (const void *w, inst_t i);
-    void (*die) (const char *at, size_t n);
 };
 
 extern const view *now;
@@ -633,7 +638,18 @@ told (F f, Args... args)
 #define attrof(attrs, name) (now->attrof (now->world, attrs, name))
 #define limitsof(t, low, high) now->limitsof (now->world, t, low, high)
 #define isvariable(d) (now->isvariable (now->world, d) != 0)
-#define lenof(name) strlen (textof (name))
+
+/* Return how long the text NAME is, which can have zeros in it.  */
+inline size_t
+lenof (sym_t name)
+{
+    size_t size = 0;
+
+    now->word (now->world, name, &size, [] (void *to, const char *, size_t n)
+               { *static_cast<size_t *> (to) += n; });
+
+    return size;
+}
 
 inline const char *
 mangled (char kind, llvm::StringRef name)

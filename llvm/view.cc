@@ -35,8 +35,8 @@ melo_start (const view *v, const uint32_t *sizes)
             sizeof (stmt_t),     sizeof (file_t),     sizeof (view) };
 
     shown = *v;
-    target = v->target;
-    machine = v->machine;
+    target = v->cpu.target;
+    machine = v->cpu.machine;
     options = v->options;
     types = v->types;
     niches = v->niches;
@@ -274,8 +274,8 @@ die (const char *format, ...)
     va_start (args, format);
     vsnprintf (text, sizeof text, format, args);
     va_end (args);
-    now->die (text, strlen (text));
-    abort ();
+    fprintf (stderr, "melo: %s\n", text);
+    exit (1);
 }
 
 #endif

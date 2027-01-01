@@ -129,8 +129,8 @@ const FILE: &str = "libSystem.dylib";
 #[when(os == "windows")]
 const FILE: &str = "msvcrt.dll";
 
-#[when(!(os == "linux" || os == "macos" || os == "windows"))]
-const FILE: &str = "libc.so";
+#[when(os == "freebsd")]
+const FILE: &str = "libc.so.7";
 
 fn main() -> Result<(), os::Error> {
     let libc = Dll::open(FILE)?;

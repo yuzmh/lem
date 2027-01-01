@@ -4,7 +4,7 @@
 
 // There are none, so the work runs one after another.
 #[unsafe(mem)]
-pub fn spawn(run: fn(*mut u8) -> *mut u8, with: *mut u8) -> Option<usize> {
+pub fn spawn(run: fn(*mut u8) -> *mut u8, with: *mut u8, stack: usize) -> Option<usize> {
     None
 }
 

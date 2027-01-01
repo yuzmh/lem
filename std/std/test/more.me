@@ -5,6 +5,17 @@ use std::{
 };
 
 #[test]
+fn a_deep_stack() {
+    fn sum(n: u64) -> u64 {
+        let all = core::mem::keep([n; 16]);
+
+        if n == 0 { 0 } else { sum(n - 1) + all[7] }
+    }
+
+    same!(thread::deep(256usize << 20, || sum(300000)), 45000150000);
+}
+
+#[test]
 fn lines_and_appending() {
     let here = dir::temp().get();
     let path = path::join(&here, "a.txt");

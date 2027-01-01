@@ -352,14 +352,24 @@ pub fn id() -> u32 {
     GetCurrentProcessId()
 }
 
+// Runs another program in place of this one, which waits for it. It only returns if that fails.
+pub fn become(words: &[Str]) -> Error {
+    match spawn(words, "", None, None, false, false) {
+        Ok((mut process, _)) => exit(process.wait().or(1)),
+        Err(e) => e,
+    }
+}
+
 // Starts a program. `words` are its name and its arguments, `dir` is the folder to run it in, or
-// empty. With `capture`, what it writes comes from the file that is returned.
+// empty. With `capture`, what it writes comes from the file that is returned, and with `is_all`
+// also what it says of errors.
 pub fn spawn(
     words: &[Str],
     dir: &str,
     block: Option<Block>,
     feed: Option<Feed>,
     capture: bool,
+    is_all: bool,
 ) -> Result<(Process, Option<i32>), Error> {
     if batch(&words[0]) {
         return Err(Error::INVALID);
@@ -410,7 +420,7 @@ pub fn spawn(
             None => standard(0xfffffff6),
         },
         output: if capture { to.0 } else { standard(0xfffffff5) },
-        errors: standard(0xfffffff4),
+        errors: if is_all { to.0 } else { standard(0xfffffff4) },
     };
     let mut made = Made { process: 0, thread: 0, id: 0, thread_id: 0 };
 

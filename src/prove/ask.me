@@ -61,6 +61,37 @@ pub struct Asked {
     pub is_changed: bool,
 }
 
+impl Asked {
+    // Takes the answers that `write` made a file of.
+    pub fn read(&mut self, bytes: &[u8]) {
+        for x in bytes.chunks(12) {
+            if x.len() == 12 {
+                let number = |from: usize, n: usize| {
+                    (0..n).fold(0u64, |to, i| to | (x[from + i] as u64) << (8 * i as u64))
+                };
+
+                self.answers.put(number(0, 8), number(8, 4) as u32);
+            }
+        }
+    }
+
+    pub fn write(&self) -> Vec<u8> {
+        let mut to = Vec::with(self.answers.len() * 12);
+
+        for (key, answer) in self.answers.iter() {
+            for i in 0..8 {
+                to.push((*key >> (8 * i)) as u8);
+            }
+
+            for i in 0..4 {
+                to.push((*answer >> (8 * i)) as u8);
+            }
+        }
+
+        to
+    }
+}
+
 // A question: the expressions that matter, each with a number, and the facts about them.
 struct Question {
     exprs: Vec<u32>,

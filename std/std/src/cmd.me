@@ -18,6 +18,7 @@ pub struct Cmd {
     dir: Str,
     vars: Vec<(Str, Str)>,
     input: Vec<u8>,
+    is_all: bool,
     // `env` and `input` set these, so that a program without them does not carry their code.
     join: Option<fn(&[(Str, Str)]) -> Result<native::Block, Error>>,
     feed: Option<fn(&[u8]) -> Result<native::Feed, Error>>,
@@ -33,6 +34,7 @@ impl Cmd {
             dir: Str::new(),
             vars: Vec::new(),
             input: Vec::new(),
+            is_all: false,
             join: None,
             feed: None,
         }
@@ -73,6 +75,20 @@ impl Cmd {
         all
     }
 
+    // `output` also has what it says of errors.
+    pub fn errors(self) -> Self {
+        let mut all = self;
+
+        all.is_all = true;
+        all
+    }
+
+    // Runs it with its arguments in place of this program, whose values are not dropped. It only
+    // returns if that fails.
+    pub fn become(&self) -> Error {
+        native::become(&self.words)
+    }
+
     fn own_feed(&self) -> Result<Option<native::Feed>, Error> {
         match self.feed {
             Some(feed) => Ok(Some(feed(&self.input)?)),
@@ -90,7 +106,7 @@ impl Cmd {
             None => None,
         };
 
-        native::spawn(&self.words, &self.dir, block, feed, capture)
+        native::spawn(&self.words, &self.dir, block, feed, capture, self.is_all)
     }
 
     // Starts it, and does not wait.

@@ -214,14 +214,35 @@ pub fn id() -> u32 {
     getpid() as u32
 }
 
+// Runs another program in place of this one. It only returns if that fails.
+pub fn become(words: &[Str]) -> Error {
+    let mut all = Vec::with(words.len());
+
+    for word in words {
+        match ended(word) {
+            Ok(x) => all.push(x),
+            Err(e) => return e,
+        }
+    }
+
+    let words = pointers(&all);
+
+    io::flush();
+    #[unsafe(ffi)]
+    execvp(words[0], &words[0] as *const *const u8);
+    Error::last()
+}
+
 // Starts a program. `words` are its name and its arguments, `dir` is the folder to run it in, or
-// empty. With `capture`, what it writes comes from the file that is returned.
+// empty. With `capture`, what it writes comes from the file that is returned, and with `is_all`
+// also what it says of errors.
 pub fn spawn(
     words: &[Str],
     dir: &str,
     block: Option<Block>,
     feed: Option<Feed>,
     capture: bool,
+    is_all: bool,
 ) -> Result<(Process, Option<i32>), Error> {
     let mut all = Vec::with(words.len());
 
@@ -259,6 +280,10 @@ pub fn spawn(
 
             if let Some(x) = &out {
                 dup2(x.0, 1);
+
+                if is_all {
+                    dup2(x.0, 2);
+                }
             }
 
             if dir.len() == 1 || chdir(dir.bytes() as *const u8) == 0 {

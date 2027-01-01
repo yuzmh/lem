@@ -8,8 +8,9 @@
 // looked for in the folder that `-r` names, or where the packages of Linux have it.
 
 use alloc::{fmt, Str, Vec};
+use cask::glob;
 use ids::Kind;
-use std::{dir, env, file, path};
+use std::{env, file, path};
 use target::{Format, EM_386, EM_AARCH64, EM_ARM, EM_MIPS, EM_X86_64};
 use types::lay;
 use unit::Plan;
@@ -43,44 +44,6 @@ struct Link {
     plan: &Plan,
     args: Vec<Str>,
     wrong: Str,
-}
-
-// Whether `name` is like `pattern`, where `*` is any text.
-fn is_like(name: &str, pattern: &str) -> bool {
-    let Some((first, rest)) = pattern.cut("*") else {
-        return name == pattern;
-    };
-
-    name.starts(first) && (first.len()..name.len() + 1).any(|i| {
-        is_like(name.sub(i, name.len()), rest)
-    })
-}
-
-// The last file that `pattern` fits, whose folders can have a `*` too.
-pub fn find(pattern: &str) -> Option<Str> {
-    let Some((before, rest)) = pattern.cut("*") else {
-        return if file::exists(pattern) { Some(Str::from(pattern)) } else { None };
-    };
-    let (folder, start) = before.rcut("/").or((".", before));
-    let (first, more) = rest.cut("/").or((rest, ""));
-    let like = fmt!(start, "*", first);
-    let mut names = dir::list(folder).or_default();
-
-    names.sort();
-
-    for i in 0..names.len() {
-        let name = &names[names.len() - 1 - i];
-
-        if is_like(name, &like) {
-            let next = fmt!(folder, "/", *name, if more != "" { "/" } else { "" }, more);
-
-            if let Some(x) = find(&next) {
-                return Some(x);
-            }
-        }
-    }
-
-    None
 }
 
 // Where the system of this computer has its files, before `/lib` and `/usr`.
@@ -274,7 +237,7 @@ impl Link {
             } else {
                 fmt!(here, "/lib/gcc/", x.arch, "*linux*/*/libgcc.a")
             },
-        ].iter().map(|x| find(x)).find(|path| path.some()).or(None).or_default());
+        ].iter().map(|x| glob(x).pop()).find(|path| path.some()).or(None).or_default());
 
         if found != "" {
             self.args.push(found);
@@ -632,7 +595,9 @@ pub fn args(files: &[Str], to: &str, cache: &str, plan: &Plan, w: &World) -> Res
     let mut l = Link { w, plan, args: Vec::new(), wrong: Str::new() };
     let x = &w.target;
 
-    if x.format != Format::Elf && let Some(key) = ONLY_ELF.iter().find(|k| w.machine.get(k) != "") {
+    if x.format != Format::Elf
+        && let Some(key) = ONLY_ELF.iter().find(|k| w.machine.get(k) != "")
+    {
         return Err(fmt!("the linker for ", x.name, " has no setting `", *key, "`"));
     }
 

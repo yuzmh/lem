@@ -32,12 +32,13 @@ fn run<T, F: fn() -> T>(at: *mut u8) -> *mut u8 {
     at
 }
 
-// Runs `work` in a new thread, if there can be one more. It must stay where it is until `wait`.
+// Runs `work` in a new thread with a stack as large, if there can be one more. It must stay where
+// it is until `wait`.
 #[unsafe(mem)]
-fn begin<T, F: fn() -> T>(work: &mut Work<T, F>) {
+fn begin<T, F: fn() -> T>(work: &mut Work<T, F>, stack: usize) {
     #[unsafe(mem)]
     {
-        work.id = native::spawn(run::<T, F>, work as *mut Work<T, F> as *mut u8);
+        work.id = native::spawn(run::<T, F>, work as *mut Work<T, F> as *mut u8, stack);
     }
 }
 
@@ -46,7 +47,7 @@ pub fn both<A: Send, B, F: fn() -> A + Send, G: fn() -> B>(f: F, g: G) -> (A, B)
     let mut work = Work { f, id: None, out: None };
 
     #[unsafe(mem)]
-    begin(&mut work);
+    begin(&mut work, 0);
 
     let b = g();
 
@@ -59,6 +60,21 @@ pub fn both<A: Send, B, F: fn() -> A + Send, G: fn() -> B>(f: F, g: G) -> (A, B)
     };
 
     (a, b)
+}
+
+// Runs `f` with a stack of `stack` bytes, for functions that call themselves very often.
+pub fn deep<T: Send, F: fn() -> T + Send>(stack: usize, f: F) -> T {
+    let mut work = Work { f, id: None, out: None };
+
+    #[unsafe(mem)]
+    begin(&mut work, stack);
+    work.wait();
+
+    // As in `both`.
+    match work.out {
+        Some(x) => x,
+        None => (work.f)(),
+    }
 }
 
 // Runs `f(0)`, `f(1)` and so on up to `f(n - 1)`, each in a thread of its own, and returns what
@@ -75,7 +91,7 @@ pub fn each<T: Send, F: fn(usize) -> T + Send>(n: usize, f: F) -> Vec<T> {
 
     for work in &mut all {
         #[unsafe(mem)]
-        begin(work);
+        begin(work, 0);
     }
 
     for work in &all {

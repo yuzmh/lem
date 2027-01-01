@@ -20,11 +20,13 @@ extern "C" {
     fn WakeAllConditionVariable(cond: *mut usize);
 }
 
-// Runs `run(with)` in a new thread, if there can be one more. `with` has to stay until `join`.
+// Runs `run(with)` in a new thread, if there can be one more. `with` has to stay until `join`. Its
+// stack has `stack` bytes, or as many as usual with 0.
 #[unsafe(mem)]
-pub fn spawn(run: fn(*mut u8) -> *mut u8, with: *mut u8) -> Option<usize> {
+pub fn spawn(run: fn(*mut u8) -> *mut u8, with: *mut u8, stack: usize) -> Option<usize> {
+    // `STACK_SIZE_PARAM_IS_A_RESERVATION`: memory is only taken once it is used.
     let handle = #[unsafe(ffi)]
-    _beginthreadex(0, 0, run, with, 0, 0);
+    _beginthreadex(0, stack as u32, run, with, if stack != 0 { 0x10000 } else { 0 }, 0);
 
     if handle == 0 { None } else { Some(handle) }
 }

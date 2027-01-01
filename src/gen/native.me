@@ -119,11 +119,6 @@ fn device(q: Native, t: u32, v: &[Val], pos: u32, w: &mut World) -> Result<Val, 
     Ok(EMPTY)
 }
 
-// How many bytes a vector register of the processor has.
-fn vector(w: &World) -> u64 {
-    if w.given.has_cpu("avx512f") { 64 } else if w.given.has_cpu("avx2") { 32 } else { 16 }
-}
-
 // Calls the atomic function `q` with the values `v`.
 fn atomic(q: Native, t: u32, result: u32, v: &[Val], pos: u32, w: &mut World) -> Result<Val, Bad> {
     let kind = w.kind(t);
@@ -436,7 +431,7 @@ pub fn call(d: u32, of: u32, result: u32, v: &[Val], pos: u32, w: &mut World)
                     "`__lanes` is for numbers, and not for `", text(of, w), "`"), w);
             }
 
-            Ok(number(result, (vector(w) / lay::layout(t, w)?.size) as u128, w))
+            Ok(number(result, (w.given.vector() / lay::layout(t, w)?.size) as u128, w))
         },
         _ if is_in(q, Native::Load, Native::Fence) => atomic(q, t, result, v, pos, w),
         _ if q as u32 >= Native::Add as u32 || kind == Kind::Array => lanes(q, result, v, pos, w),

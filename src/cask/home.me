@@ -1,0 +1,204 @@
+// Where the standard casks are.
+//
+// The compiler has no part of Melo in it. `core`, `alloc` and what else is standard are casks, each
+// in a folder:
+//
+// 1. the one that `cask.melo` names, with `core = ...` under `[dep]`,
+// 2. `std/core` beside the compiler, or in `share/melo` of its installation,
+// 3. `~/.melo/VERSION/core`, for which MELO_HOME can name another folder.
+//
+// What is in none of them is read from the address in MELO_STD, once for each version. Every
+// program has `core`, and the others when a path names them.
+
+use alloc::{fmt, Str, Vec};
+use cask::{git, read, work::Casks, Cask, Depend};
+use err::{cannot, Bad};
+use item::mods;
+use lex::word;
+use std::{dir, env, file, path, proc};
+use unit::cache::Gone;
+use world::{fail, World};
+
+pub const VERSION: &str = "0.1.0";
+
+fn is_cask(folder: &str) -> bool {
+    file::exists(&fmt!(folder, "/cask.melo"))
+}
+
+// The folder of the compiler.
+pub fn own_folder() -> Str {
+    Str::from(path::parent(&env::own().or_default()))
+}
+
+// The folder of the user for programs and casks.
+pub fn user_folder() -> Result<Str, Str> {
+    match env::var("MELO_HOME") {
+        Some(x) => Ok(x),
+        None => env::home().map(|x| fmt!(x, "/.melo")).ok_or(Str::from(
+            "melo: there is neither HOME nor MELO_HOME\n")),
+    }
+}
+
+// Reads the standard casks from the address `from` into the new folder `to`.
+fn get(from: &str, home: &str, to: &str, c: &Casks) -> Result<(), Str> {
+    let new = fmt!(home, "/", VERSION, ".", proc::id());
+    let want = fmt!("v", VERSION);
+    let d = Depend { name: Str::from("std"), from: Str::from(from), want: None, at: 0 };
+    let mut gone = Gone::default();
+
+    dir::make(home).map_err(|e| cannot("write", home, e))?;
+    let _ = gone.all(&new);
+
+    git::download(c, &d, "", &want, &new)?;
+
+    // The repository of the compiler has them in a folder.
+    let inner = fmt!(new, "/std");
+    let is_inner = is_cask(&fmt!(inner, "/core"));
+    let has_core = is_inner || is_cask(&fmt!(new, "/core"));
+    let is_moved = has_core && file::rename(if is_inner { &inner } else { &new }, to).ok();
+    let _ = gone.all(&new);
+
+    if !has_core {
+        return Err(fmt!("melo: there is no cask `core` in ", from, "\n"));
+    }
+
+    // Another process may have been faster, which is as good.
+    if is_moved || is_cask(&fmt!(to, "/core")) { Ok(()) } else {
+        Err(fmt!("melo: cannot write ", to, "\n"))
+    }
+}
+
+// The folder with the standard casks.
+pub fn std_folder(c: &mut Casks) -> Result<Str, Str> {
+    if let Some(x) = &c.std {
+        return Ok(x.clone());
+    }
+
+    let from = env::var("MELO_STD").or_default();
+
+    // Who names an address wants what is there.
+    if from == "" {
+        for place in &["std", "../std", "../share/melo/std"] {
+            let folder = fmt!(own_folder(), "/", *place);
+
+            if is_cask(&fmt!(folder, "/core")) {
+                c.std = Some(folder.clone());
+                return Ok(folder);
+            }
+        }
+    }
+
+    let home = user_folder()?;
+    let to = fmt!(home, "/", VERSION);
+
+    if !is_cask(&fmt!(to, "/core")) {
+        if from == "" {
+            return Err(fmt!("melo: there is no `core` in ", to,
+                "; set MELO_STD to the address of a repository that has it\n"));
+        }
+
+        get(&from, &home, &to, c)?;
+    }
+
+    c.std = Some(to.clone());
+    Ok(to)
+}
+
+// Adds the cask `x` to the program, as `name`.
+pub fn add(name: &str, x: &Cask, w: &mut World) -> Result<(), Bad> {
+    let late = Vec::from(x.late.iter().map(|name| w.name(name)));
+    let (own, folder) = (w.name(name), if x.folder == "." { Str::from("src") } else {
+        fmt!(x.folder, "/src")
+    });
+
+    mods::add_root(own, &folder, x.feats, &late, w)?;
+    Ok(())
+}
+
+// Adds the standard cask `name` when a path names it. Returns whether there is one.
+pub fn add_std(name: u32, w: &mut World) -> Result<bool, Bad> {
+    let folder = fmt!(w.std, "/", w.text(name));
+    let file = fmt!(folder, "/cask.melo");
+
+    if w.std == "" || !file::exists(&file) {
+        return Ok(false);
+    }
+
+    w.probes.push(file);
+
+    match read(&folder, None) {
+        Ok(x) => add(&x.name.clone(), &x, w)?,
+        Err(what) => return fail(0, what, w),
+    }
+
+    Ok(true)
+}
+
+// Where the cask `i` says that the standard cask `name` comes from: `Some(None)` if there is to be
+// none, and `None` if it says nothing.
+fn chosen(c: &mut Casks, i: Option<usize>, name: &str) -> Result<Option<Option<Str>>, Str> {
+    let Some(i) = i else {
+        return Ok(None);
+    };
+    let Some(d) = c.all[i].depends.iter().find(|d| d.name == name).map(|d| d.clone()) else {
+        return Ok(None);
+    };
+
+    if d.want.none() && d.from == "none" {
+        return Ok(Some(None));
+    }
+
+    Ok(Some(Some(c.folder_of(&d, i, false)?)))
+}
+
+// Whether the cask `i` is the standard cask `name` itself. Then its own files are that.
+fn is_itself(c: &Casks, i: Option<usize>, name: &str) -> bool {
+    match i {
+        Some(i) => c.all[i].name == name,
+        None => false,
+    }
+}
+
+// Adds `core`, which the cask `i` can choose.
+pub fn add_core(c: &mut Casks, i: Option<usize>, w: &mut World) -> Result<(), Str> {
+    w.std = std_folder(c)?;
+
+    if is_itself(c, i, "core") {
+        w.base = word::CORE;
+        return Ok(());
+    }
+
+    let folder = match chosen(c, i, "core")? {
+        Some(Some(folder)) => folder,
+        Some(None) => return Ok(()),
+        None => fmt!(w.std, "/core"),
+    };
+    let x = c.read(&folder)?;
+    let _ = add("core", &c.all[x], w);
+
+    Ok(())
+}
+
+// Adds `std` for a target that has one.
+pub fn add_usual(c: &mut Casks, i: Option<usize>, w: &mut World) -> Result<(), Str> {
+    if !w.target.has_libc {
+        return Ok(());
+    }
+
+    if is_itself(c, i, "std") {
+        w.base = word::STD;
+        return Ok(());
+    }
+
+    // It needs what `core` has, so another one also chooses this.
+    let folder = match chosen(c, i, "std")? {
+        Some(Some(folder)) => folder,
+        Some(None) => return Ok(()),
+        None if chosen(c, i, "core")?.some() => return Ok(()),
+        None => fmt!(w.std, "/std"),
+    };
+    let x = c.read(&folder)?;
+    let _ = add("std", &c.all[x], w);
+
+    Ok(())
+}

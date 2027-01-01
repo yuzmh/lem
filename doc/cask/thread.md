@@ -25,6 +25,7 @@ around them.
 | ------------ | ------------------------------------------------------ | ---------------- |
 | `both(f, g)` | runs `f` in a new thread and `g` in this one           | both results     |
 | `each(n, f)` | runs `f(0)` to `f(n - 1)`, each in a thread of its own | a `Vec` in order |
+| `deep(n, f)` | runs `f` with a stack of `n` bytes                     | its result       |
 | `count()`    | how many threads can work at the same time             | a number over 0  |
 
 ```rust

@@ -165,7 +165,7 @@ const OPTIONS: (i32, i32, i32, i32) = (1, 2, 18, 19);
 #[when((os == "linux" || os == "emscripten") && !(arch == "mips" || arch == "mipsel"
     || arch == "mips64" || arch == "mips64el" || arch == "sparc" || arch == "sparcel"
     || arch == "sparc64" || (arch == "powerpc" || arch == "powerpcle" || arch == "powerpc64"
-    || arch == "powerpc64le") && !((abi == "musl" || abi == "muslsf") && word == "32")
+        || arch == "powerpc64le") && !((abi == "musl" || abi == "muslsf") && word == "32")
     || (abi == "musl" || abi == "muslsf") && word == "32" || arch == "riscv32"
     || arch == "loongarch32"))]
 const OPTIONS: (i32, i32, i32, i32) = (1, 2, 20, 21);

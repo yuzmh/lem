@@ -4,19 +4,41 @@ use alloc::{fmt, Map, Str};
 use err::{Bad, Errors};
 use ids::Op;
 use lex::{names::Names, word};
-use target::Target;
+use std::sync::Once;
+use target::{Machine, Target};
 use tree::{Form, Node, Trees};
+use unit::view::Back;
 
 pub struct Given {
     texts: Map<u32, Str>,
-    // The features that the processor of the build has, and all that it could have.
-    pub has: Map<Str, bool>,
-    pub arch: Str,
+    cpu: Option<Cpu>,
+}
+
+// The processor of a build. Only LLVM knows what it has, so nobody asks before something needs it.
+struct Cpu {
+    target: Target,
+    machine: Machine,
+    library: Str,
+    // All features that there are, and whether it has them.
+    features: Once<Map<Str, bool>>,
+}
+
+impl Cpu {
+    fn has(&self, name: &str) -> Option<bool> {
+        let all = self.features.get(|| {
+            match Back::load(&self.library) {
+                Ok(back) => back.features(&self.target, &self.machine),
+                Err(_) => Map::new(),
+            }
+        });
+
+        all.get(name).map(|x| *x)
+    }
 }
 
 impl Given {
     pub fn new() -> Self {
-        Self { texts: Map::new(), has: Map::new(), arch: Str::new() }
+        Self { texts: Map::new(), cpu: None }
     }
 
     // Sets what a `when` can know of the target `x`. Those that do not hold are not there.
@@ -40,6 +62,30 @@ impl Given {
         }
     }
 
+    // Says for which processor this is, and where the library with LLVM is.
+    pub fn ask(&mut self, target: &Target, machine: &Machine, library: Str) {
+        self.cpu = Some(Cpu {
+            target: target.clone(), machine: machine.clone(), library, features: Once::new(),
+        });
+    }
+
+    // How many bytes a vector register of the processor has.
+    pub fn vector(&self) -> u64 {
+        match &self.cpu {
+            // All others have these only if somebody asks for them.
+            Some(x) if x.target.is_x86
+                && (x.machine.get("cpu") != "" || x.machine.get("with") != "") =>
+            {
+                if x.has("avx512f") == Some(true) { 64 } else if x.has("avx2") == Some(true) {
+                    32
+                } else {
+                    16
+                }
+            },
+            _ => 16,
+        }
+    }
+
     // Gives a name its text. The last one counts.
     pub fn set(&mut self, name: u32, text: &str) {
         self.texts.put(name, Str::from(text));
@@ -50,11 +96,6 @@ impl Given {
             Some(x) => x,
             None => "",
         }
-    }
-
-    // Whether the processor has the feature `name`.
-    pub fn has_cpu(&self, name: &str) -> bool {
-        self.has.get(name) == Some(&true)
     }
 
     // Whether the condition `n` of a `when` holds.
@@ -79,10 +120,15 @@ impl Given {
             if trees.count(trees.b(n)) == 1 {
                 let name = names.text(one(trees.item(trees.b(n), 0), trees, errors)?);
 
-                return match self.has.get(name) {
-                    Some(x) => Ok(*x),
+                // Without a processor, this only reads the source.
+                let Some(cpu) = &self.cpu else {
+                    return Ok(true);
+                };
+
+                return match cpu.has(name) {
+                    Some(x) => Ok(x),
                     None => Err(errors.fail(trees.pos(n), fmt!(
-                        "a processor of the kind ", self.arch, " has no feature `", name,
+                        "a processor of the kind ", cpu.target.arch, " has no feature `", name,
                         "`; `-i list` shows them"))),
                 };
             }
