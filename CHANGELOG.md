@@ -15,6 +15,9 @@ the old names.
   through `&mut g`. A trait with `op` can have functions with a body besides its own one.
 - `&` of a macro, a block, an `if` or a `match` can become a reference to a part, as in
   `f(&text!("a"))` for a `&str`.
+- A condition `self != 0` leaves a number for `None`, so an `Option` of such a type is smaller.
+- `()` has `==`, a hash and the other traits of tuples.
+- The name `simd` in `#[when(simd)]` tells whether the processor has vectors.
 - A type that keeps its values behind raw bytes borrows what its arguments in `<>` borrow. Before,
   a reference in it could outlive its value.
 - The trait `Send` tells what other threads can have. Each `static` has to have it.
@@ -54,6 +57,13 @@ the old names.
 
 ### The casks
 
+- `Map` and `Set` compare 16 slots at once. In a table of 10000 numbers, `get` takes half the time.
+- `alloc` has `Dict`, `Intern` with `Name`, `Pool` with `Id`, `Small` and `Table`.
+- `Bits` has `below`, `from`, `join`, `meet`, `cut`, `meets`, `subset` and `next`.
+- Searches in bytes, texts and numbers, and the check of UTF-8, take 32 bytes at once.
+- Hashes need one product for 16 bytes. Those of lists of numbers go through their memory.
+- `core::kind` has number types with rules, such as `Below<N>`, `Some32` and `Pow2`, and `Iter` has
+  `find`.
 - `Str`, `Vec`, `Box`, `Rc` and `Arc` compare with what is in them, as `name == "a"`, `v == [1, 2]`
   and `match &name { "a" => 1, _ => 2 }`. `same!(name, "a")` needs no `&*` any more.
 - The calls of the system are a cask of their own, [`os`](doc/cask/os.md), in place of

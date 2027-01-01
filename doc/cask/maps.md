@@ -1,7 +1,7 @@
 # Maps and sets
 
-Find values by a key: `Map` and `Set` are hash tables, `Tree` is kept in order, and `Bits` is a set
-of small numbers. They are in `alloc`.
+Find values by a key: `Map` and `Set` are hash tables, `Dict` keeps the order in which keys came,
+`Tree` sorts them, and `Bits` is a set of small numbers. They are in `alloc`.
 
 ```rust
 use alloc::{Map, Str};
@@ -19,6 +19,7 @@ fn ages() {
 | ------------ | -------------- | ------------------ | --------------- |
 | `Map<K, V>`  | none           | `Hash` and `Equal` | about 1 step    |
 | `Set<T>`     | none           | `Hash` and `Equal` | about 1 step    |
+| `Dict<K, V>` | as they came   | `Hash` and `Equal` | about 2 steps   |
 | `Tree<K, V>` | from the small | `Order`            | log of the size |
 | `Bits`       | from the small | `usize` numbers    | 1 step          |
 
@@ -67,7 +68,34 @@ Some(3)
 1
 ```
 
-The order of a map is not the order in which the keys came, and it is not stable.
+The order of a map is not the order in which the keys came, and it is not stable. A table of 16
+slots at once is compared with vectors, where the processor [has them](../ref/when.md).
+
+## Dict
+
+A `Dict` is a map that goes through its entries in the order in which their keys came. Use it if
+what the program writes depends on the order.
+
+```rust
+use alloc::Dict;
+
+fn main() {
+    let mut count = Dict::<&str, u32>::new();
+
+    for word in "to be or not to be".split(" ") {
+        *count.or_put(word, 0) += 1;
+    }
+
+    println!(count);
+}
+```
+
+```text
+{to: 2, be: 2, or: 1, not: 1}
+```
+
+It has the functions of a `Map` without `remove`, `keep` and `shrink`. `pop()` takes the last entry
+out, `find(&k)` tells the place of a key, and `at(i)` gives the entry at a place.
 
 ## Set
 
@@ -148,7 +176,14 @@ A `Bits` is a set of numbers, one bit for each number up to the largest.
 | `add(n)`, `remove(n)`         | true if it changed                     |
 | `has(n)`                      | whether it is there                    |
 | `len()`, `empty()`, `clear()` | how many; removes all                  |
+| `below(n)`, `from(g)`         | all numbers below `n`, or those of `g` |
+| `join(&b)`                    | adds all of `b`                        |
+| `meet(&b)`, `cut(&b)`         | keeps, or takes out, those in `b`      |
+| `meets(&b)`, `subset(&b)`     | whether one, or all, are in `b`        |
+| `next(n)`                     | the first number from `n` on           |
 | `iter()`                      | the numbers, from the smallest         |
+
+`join`, `meet` and `cut` return whether the set changed, and take many numbers at once.
 
 ```rust
 use alloc::Bits;
@@ -172,4 +207,4 @@ fn primes() {
 - Using `Bits` for large sparse numbers: it takes a bit for each number below the largest.
 - Changing the keys of a map through `keys()`: they cannot be changed.
 
-Next: [Queues](deque.md).
+Next: [Names, ids and short lists](names.md).

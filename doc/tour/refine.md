@@ -78,4 +78,28 @@ fn picked() {
 
 `a[i]` needs no check: the caller has to prove that `i` is below 16.
 
+## Those of core
+
+`core::kind` has the ones that many programs need:
+
+| Name                                              | What it is                              |
+| ------------------------------------------------- | --------------------------------------- |
+| `Below<N>`                                        | an index into `N` places                |
+| `Some8`, `Some16`, `Some32`, `Some64`, `SomeSize` | a number that is not 0                  |
+| `Index32`                                         | a `u32` below the largest one           |
+| `Ascii`, `Char`                                   | a byte of ASCII, a character of Unicode |
+| `Percent`                                         | at most 100                             |
+| `Pow2`                                            | a power of two                          |
+
+A number that a type never has can stand for `None`, so this needs no more memory:
+
+```rust
+use core::kind::Some32;
+
+#[test]
+fn small() {
+    same!(__size::<Option<Some32>>(), 4);
+}
+```
+
 Next: [Contracts](contracts.md).

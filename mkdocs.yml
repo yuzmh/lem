@@ -158,6 +158,7 @@ nav:
       - Vec: cask/vec.md
       - Str: cask/str.md
       - Maps and sets: cask/maps.md
+      - Names, ids and short lists: cask/names.md
       - Queues: cask/deque.md
       - Box, Rc and Arc: cask/heap.md
       - Arenas and allocators: cask/arena.md

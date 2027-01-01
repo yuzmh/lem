@@ -35,8 +35,9 @@ These go through the values and give a result:
 | `fold(first, f)`   | `f(f(first, x0), x1)` and so on         |
 | `sum()`, `count()` | the sum, and how many there are         |
 | `any(f)`, `all(f)` | whether `f` is true for one, or for all |
+| `find(f)`          | the first value that `f` is true for    |
 
-`any` and `all` stop as soon as the result is known.
+`any`, `all` and `find` stop as soon as the result is known.
 
 A generator is not a list: to keep all values, make a [`Vec`](vec.md) with `Vec::from`.
 

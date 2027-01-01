@@ -457,7 +457,7 @@ needtuple (type_t t)
     if (T (t)->kind != t_tuple || !d)
         return;
 
-    uint32_t n = countof (T (t)->args), names[n];
+    uint32_t n = countof (T (t)->args), names[n + 1];
     uint32_t *at = mapat (maps + m_tuples, n);
 
     if (*at)

@@ -56,7 +56,8 @@ The casks are small; [What Melo does not do yet](../limits.md) lists what is mis
 | `sin`, `ln`, `pow`                          | [Math](math.md)                                                                                                               |
 | floats as texts                             | [Floats](floats.md)                                                                                                           |
 | `Vec`, `Str`                                | [Vec](vec.md), [Str](str.md)                                                                                                  |
-| `Map`, `Set`, `Tree`, `Bits`                | [Maps and sets](maps.md)                                                                                                      |
+| `Map`, `Set`, `Dict`, `Tree`, `Bits`        | [Maps and sets](maps.md)                                                                                                      |
+| `Intern`, `Pool`, `Small`, `Table`          | [Names, ids and short lists](names.md)                                                                                        |
 | `Deque`, `Priority`                         | [Queues](deque.md)                                                                                                            |
 | `Box`, `Rc`, `Arc`                          | [Box, Rc and Arc](heap.md)                                                                                                    |
 | `Arena`, `Heap`, your own allocator         | [Arenas and allocators](arena.md)                                                                                             |
