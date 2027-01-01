@@ -1019,7 +1019,11 @@ fn is_comparison(op: Op) -> bool {
 
 // Makes the codes of the function `i`, all whose passes are done.
 pub fn prepare(i: u32, w: &mut World) -> Result<(), Bad> {
-    let m = w.c.insts[i].mir.take().get();
+    let Some(m) = w.c.insts[i].mir.take() else {
+        // Only what the last check found out is known of it.
+        w.kept.is_failed = true;
+        return wrong(w.c.insts[i].pos, "the body of this function is not here", w);
+    };
     let made = program(i, &m, w);
 
     w.c.insts[i].mir = Some(m);

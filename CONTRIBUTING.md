@@ -16,6 +16,7 @@ Bugs, ideas and changes are welcome. For a large change, open an issue first.
 | `melo fmt cask/sem/src`                            | formats sources; `-c` only looks         |
 | `python3 cask/melo/test/fuzz.py MELO compare 2000` | compares results of random programs      |
 | `python3 cask/melo/test/fuzz.py MELO break 60`     | breaks programs at random for a minute   |
+| `python3 cask/melo/test/edits.py MELO . 60`        | compares checks with and without a cache |
 | `python3 cask/melo/bench/speed/run.py MELO`        | measures against clang and rustc         |
 | `mkdocs serve`                                     | shows the docs; needs `doc/req.txt`      |
 

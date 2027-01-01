@@ -161,12 +161,14 @@ the old names.
 - A folder `out` belongs to no workspace around it.
 - A call through `&dyn Trait` of a function with `&self` no longer borrows its arguments for longer
   than the call. In turn, a type that keeps a reference behind `&self` cannot be a `dyn Trait`.
-- With `todo!()` in a function, its result borrows all parameters that it could, so that callers stay
-  right when the rest is written. `todo!("text")` says what is missing.
-- `melo check` looks at all casks of a workspace at once, and only says the same again if nothing has
-  changed. A build also says its warnings again.
-- `melo test` and `melo bench` do not run again what was good if nothing has changed, and show `kept`.
-  `-y` runs it anyway.
+- With `todo!()` in a function, its result borrows all parameters that it could, so that callers
+  stay right when the rest is written. `todo!("text")` says what is missing.
+- `melo check` looks at all casks of a workspace at once, and only says the same again if nothing
+  has changed. A build also says its warnings again.
+- After a change in the body of a function, `melo check` only checks that one, if it means nothing
+  for others.
+- `melo test` and `melo bench` do not run again what was good if nothing has changed, and show
+  `kept`. `-y` runs it anyway.
 - `melo build` no longer checks and builds a library by itself that another cask of the workspace
   needs. `-k` still does.
 - `melo build` shows in a terminal how far it is, and which cask it compiles.

@@ -5,6 +5,7 @@
 // can so look into it first.
 
 use alloc::{fmt, Map, Set, Str, Vec};
+use check::kept::Kept;
 use err::{Bad, Errors};
 use gen::{Code, Gen};
 use ids::{Kind, Names};
@@ -402,6 +403,8 @@ pub struct World {
     // The certificates of all functions.
     pub proof: Str,
     pub editor: Editor,
+    // What the last check found out.
+    pub kept: Kept,
 }
 
 // A name in a source, and what it means.
@@ -564,6 +567,7 @@ impl World {
             standard: Map::new(),
             proven: Proven::default(),
             editor: Editor::default(),
+            kept: Kept::default(),
             proof: Str::new(),
         };
 

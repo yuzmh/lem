@@ -36,6 +36,11 @@ that the program uses.
 `melo check` keeps what it said, too, and says it again if nothing has changed. In a workspace, it
 looks at all casks at once, so that each function is checked only once.
 
+After a change in the body of a function, it only checks that one again. It checks all if the change
+can matter to others: outside of bodies, in what the result borrows or the function may do, in a
+small function that goes into its callers, or in one that runs in the compiler. It also does so
+before it tells an error or a warning, so what it says never depends on the cache.
+
 `melo test` and `melo bench` do the same with [results that were good](test.md#run-them).
 
 To build, it then divides the functions into units. The key of a unit is a hash of all that its

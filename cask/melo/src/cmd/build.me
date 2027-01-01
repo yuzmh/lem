@@ -1,8 +1,8 @@
 // Builds one cask or one file, as the command line asks for it.
 
-use alloc::{fmt, Map, Str, Vec};
+use alloc::{fmt, Map, Set, Str, Vec};
 use cask::{git, home, joined, script::Said, work::Casks, Cask, Part, Profile};
-use check::all;
+use check::{all, kept::Kept};
 use cmd::{args::{Args, Command}, state, test};
 use err::{cannot, plain, shown, Tone};
 use item::mods::{self, Beside};
@@ -659,6 +659,40 @@ pub fn look(args: &Args, part: Option<(usize, Part)>, open: Map<Str, Str>, casks
     Ok(w)
 }
 
+// What the last check called `name` found out about each function, if nothing has changed but
+// sources of ours. Without it, all is checked.
+fn load_kept(name: &str, key: Key, cache: &Cache) -> Kept {
+    let Some((_, sum)) = state::last(name, key, cache) else {
+        return Kept::new();
+    };
+
+    match file::read(&cache.state(name, false)) {
+        Ok(bytes) if fmt!("{:x}", core::hash::bytes(&bytes, 1)) == sum =>
+            Kept::read(&bytes).or_else(|| Kept::new()),
+        _ => Kept::new(),
+    }
+}
+
+// Keeps that for the next one.
+fn save_kept(name: &str, key: Key, cache: &Cache, job: &Job, casks: &Casks, w: &World) {
+    let bytes = w.kept.write();
+    let ours = Set::from(w.sources.iter().filter(|x| !x.is_extern).map(|x| x.path.clone()));
+    let mut folders = Vec::from(job.group.iter().map(|x| casks.all[x.0].folder.clone()));
+
+    folders.push(casks.all[job.cask.get()].folder.clone());
+
+    // The next check reads our sources again, and looks for new ones itself.
+    let is_read = |x: &Str| ours.has(x) || !file::info(x).map(|x| x.kind == file::Kind::File)
+        .or(false) && folders.iter().any(|f| *f == "." || x.starts(&fmt!("{f}/")));
+    let mut probes = Vec::from(w.probes.iter().chain(casks.probes.iter()).filter(|x| !is_read(x))
+        .map(|x| x.clone()));
+
+    if file::replace(&cache.state(name, false), &bytes).is_ok() {
+        state::save(name, key, &mut probes, cache, &[],
+            (true, &fmt!("{:x}", core::hash::bytes(&bytes, 1))));
+    }
+}
+
 // Does what the command asks for with one cask or file. Returns whether all is good.
 pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<bool, Str> {
     let (timer, c) = (Timer::new(), args.command);
@@ -727,6 +761,13 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
     let answers = cache.load(tools, cache::Part::Proof).map(|x| x.0).or_default();
 
     let mut w = world_of(job, args, &needs, &said, casks)?;
+    let parts = fmt!("parts {path}");
+
+    // Only a cask reads all files in its folder, so that no new one is missed.
+    if is_check && is_kept && job.cask.is_some() {
+        w.kept = load_kept(&parts, key, &cache);
+    }
+
     let start_time = timer.elapsed();
 
     w.proven.asked.read(&answers);
@@ -735,7 +776,15 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
     let (back, found) = thread::both(
         || if is_check || job.make.output == Output::C { None } else { Some(Back::load(&library())) },
         || check(job, args, casks, &timer, &mut w));
-    let (roots, read) = found?;
+    let (mut roots, mut read) = found?;
+
+    // What was kept is not enough to be sure.
+    if w.kept.is_failed {
+        w = world_of(job, args, &needs, &said, casks)?;
+        w.proven.asked.read(&answers);
+        w.kept = Kept::new();
+        (roots, read) = check(job, args, casks, &timer, &mut w)?;
+    }
 
     if args.proof != "" {
         file::write(&args.proof, w.proof.bytes()).map_err(|e| cannot("write", &args.proof, e))?;
@@ -774,6 +823,10 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
 
         state::save(&path, key, &mut probes, cache, &w.sources, (is_good, &text));
     };
+
+    if w.kept.is_on && text == "" {
+        save_kept(&parts, key, &cache, job, casks, &w);
+    }
 
     if is_check && is_kept {
         keep(&mut w, casks, &cache, is_good);

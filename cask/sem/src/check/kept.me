@@ -1,0 +1,484 @@
+// What a check leaves for the next one.
+//
+// Most changes are in the body of a function. Then all that is outside of bodies means the same as
+// before, and a function whose body has not changed is right if it was right, as long as the
+// functions that it calls do the same with their loans, and have the same effects. So only the new
+// bodies are checked, and for calls of others, what was found out about them stands here.
+//
+// Functions are _plain_ if nobody needs their bodies to know their types. The bodies of all others
+// count as what is outside. Those of some plain ones matter to others: a small one can go into its
+// callers, and show a mistake there, and what runs in the compiler makes constants and code. If one
+// of these has changed, all is checked.
+//
+// So it is with each doubt, such as a mistake, a warning, or a name that maybe nobody uses any more:
+// this only ever saves work, and never decides.
+
+use alloc::{Map, Set, Str, Vec};
+use item::{attr, mods};
+use key;
+use lex::{self, token::Token, word, PAD};
+use mir::{Stage, Summary};
+use tree::{Form, Node, ISMACRO};
+use world::{got, Feat, World};
+
+// One plain function.
+#[derive(Clone, Default)]
+struct Fun {
+    // A hash of its body, and those of the names in it that only its cask can use.
+    body: u64,
+    names: Vec<u32>,
+    // As in `Inst`.
+    lends: [u64; 2],
+    stores: Vec<u32>,
+    effects: u8,
+    // Its body matters to others.
+    is_open: bool,
+}
+
+// One source, with a hash of all in it but the bodies of plain functions.
+#[derive(Clone)]
+struct File {
+    path: Str,
+    outside: u64,
+    // How many plain functions it has.
+    count: u32,
+}
+
+#[derive(Default)]
+pub struct Kept {
+    // Something is kept of this check.
+    pub is_on: bool,
+    // Only what has changed is checked.
+    pub is_part: bool,
+    // That was not enough, so all has to be checked.
+    pub is_failed: bool,
+    files: Vec<File>,
+    funs: Vec<Fun>,
+    // The declarations of the functions, and the number of each, plus 1.
+    decls: Vec<u32>,
+    of: Map<u32, u32>,
+    // Which are checked now.
+    is_new: Vec<bool>,
+}
+
+const SEED: u64 = 0x6d656c6f;
+
+fn hash(bytes: &[u8]) -> u64 {
+    core::hash::bytes(bytes, SEED)
+}
+
+fn short(bytes: &[u8]) -> u32 {
+    hash(bytes) as u32
+}
+
+fn has_some(n: Node, w: &World) -> bool {
+    n != 0 && (w.form(n) == Form::Some || w.trees.parts(n).any(|x| has_some(x, w)))
+}
+
+// The body of `d` if that can be a plain function, or 0.
+fn body_of(d: u32, w: &World) -> Node {
+    let x = w.d(d);
+
+    if x.form != Form::Fn || x.from != 0 || x.node == 0 || x.native != 0 || x.is_extern
+        || w.count(x.generics) > 0 || w.trees.is(x.node, ISMACRO) || !mods::is_ours(d, w)
+        || attr::find(x.attrs, word::PURE, w) != 0
+    {
+        return 0;
+    }
+
+    // What an impl has from its trait is there once for all impls.
+    if x.impl_ != 0 && (x.is_many || x.is_choice || x.nhead > 0 || x.home != x.impl_home) {
+        return 0;
+    }
+
+    let rest = w.trees.d(x.node);
+    let (params, result, body) = (w.trees.c(x.node), w.item(rest, 0), w.item(rest, 1));
+    let is_bare = x.impl_ == 0 && w.count(params) > 0
+        && w.trees.a(w.item(params, 0)) == word::SELF;
+    let is_open = is_bare || has_some(result, w)
+        || (0..w.count(params)).any(|i| has_some(w.item(params, i), w));
+
+    if is_open || body == 0 || w.form(body) == Form::Late { 0 } else { body }
+}
+
+// Whether the token `i` makes something in a body that others could see, or that no source shows.
+fn is_item(i: usize, kinds: &[Token], word: &[u8]) -> bool {
+    match kinds[i] {
+        Enum | Extern | Impl | Macro | Mod | Static | Struct | Trait | Type | Use => true,
+        Const => kinds[i - 1] != Token::Mul,
+        Fn => kinds[i + 1] == Token::Name,
+        Name => *word == *b"embed" || *word == *b"embed_bytes",
+        _ => false,
+    }
+}
+
+// Adds the hashes of all words in a text, as its holes can have names.
+fn add_words(text: &[u8], to: &mut Vec<u32>) {
+    let mut from = 0usize;
+
+    for i in 0..text.len() + 1 {
+        if i < text.len() && (text[i].alnum() || text[i] == '_') {
+            continue;
+        }
+
+        if i > from {
+            to.push(short(&text[from..i]));
+        }
+
+        from = i + 1;
+    }
+}
+
+// What is in source number `s`, whose functions, if they are plain, have their `{` and their
+// declarations in `bodies`. Adds them to `to`, and their declarations to `decls`. Of the names in
+// them, only those in `own` count.
+fn read(
+    s: usize,
+    bodies: &[(u32, u32)],
+    own: &Set<u32>,
+    to: &mut Vec<Fun>,
+    decls: &mut Vec<u32>,
+    w: &mut World,
+) -> File {
+    let x = &w.sources[s];
+    let text = &x.text[..];
+    let ends = lex::ends(text, &x.tokens, &mut w.names);
+    let (kinds, rest) = (&x.tokens.kinds, &x.tokens.rest);
+    let token = |i: usize| &text[rest[i].0 as usize..ends[i] as usize];
+    let (mut outside, mut i, mut k, mut count) = (SEED, 0usize, 0usize, 0u32);
+
+    while i < kinds.len() {
+        while k < bodies.len() && bodies[k].0 < rest[i].0 {
+            k += 1;
+        }
+
+        if k < bodies.len() && bodies[k].0 == rest[i].0 && kinds[i] == Token::Begin {
+            let (mut body, mut names, end) = (SEED, Vec::<u32>::new(), rest[i].1 as usize);
+            let mut is_plain = end > i && end < kinds.len();
+
+            for j in i.. if is_plain { end + 1 } else { i } {
+                let word = token(j);
+
+                body = key::mix(body, hash(word));
+
+                if kinds[j] == Token::Name {
+                    names.push(short(word));
+                } else if kinds[j] == Token::Text {
+                    add_words(word, &mut names);
+                }
+
+                is_plain &= !is_item(j, kinds, word);
+            }
+
+            if is_plain {
+                names.keep(|x| own.has(x));
+                names.sort();
+                names.dedup();
+                to.push(Fun { body, names, ..Fun::default() });
+                decls.push(bodies[k].1);
+                outside = key::mix(outside, 1);
+                count += 1;
+                i = end + 1;
+                continue;
+            }
+        }
+
+        outside = key::mix(outside, hash(token(i)));
+        i += 1;
+    }
+
+    File { path: x.path.clone(), outside, count }
+}
+
+// Compares the sources with what was kept of them, and decides what to check.
+pub fn begin(w: &mut World) {
+    if !w.kept.is_on {
+        return;
+    }
+
+    let (mut bodies, mut own) = (Vec::<(u32, u32)>::new(), Set::<u32>::new());
+
+    for d in 1..w.decls.len() as u32 {
+        let (x, n) = (*w.d(d), body_of(d, w));
+
+        // Calls that go round are only seen with all functions.
+        if !x.rules.has(Feat::Recursion) && mods::is_ours(d, w) {
+            w.kept.is_on = false;
+            return;
+        }
+
+        if n != 0 {
+            bodies.push((w.trees.pos(n), d));
+        }
+
+        if !x.is_pub && x.from == 0 && x.name != 0 && mods::is_ours(d, w) {
+            own.add(short(w.text(x.name).bytes()));
+        }
+    }
+
+    bodies.sort();
+
+    let (mut files, mut funs, mut decls) = (Vec::<File>::new(), Vec::<Fun>::new(), Vec::new());
+    let mut at = 0usize;
+
+    for s in 1..w.sources.len() {
+        let x = &w.sources[s];
+        let (base, end) = (x.base, x.base + x.text.len() as u32);
+
+        if x.is_extern {
+            continue;
+        }
+
+        while at < bodies.len() && bodies[at].0 < base {
+            at += 1;
+        }
+
+        let from = at;
+
+        while at < bodies.len() && bodies[at].0 < end {
+            at += 1;
+        }
+
+        let some = Vec::from(bodies[from..at].iter().map(|x| (x.0 - base, x.1)));
+
+        files.push(read(s, &some, &own, &mut funs, &mut decls, w));
+    }
+
+    let k = &mut w.kept;
+    let old = replace(&mut k.funs, Vec::new());
+    let mut is_part = files.len() == k.files.len() && funs.len() == old.len()
+        && (0..files.len()).all(|i| files[i].path == k.files[i].path
+            && files[i].outside == k.files[i].outside && files[i].count == k.files[i].count);
+
+    k.is_new = Vec::repeat(true, funs.len());
+
+    for i in 0.. if is_part { funs.len() } else { 0 } {
+        k.is_new[i] = funs[i].body != old[i].body;
+        is_part &= !k.is_new[i] || !old[i].is_open
+            && old[i].names.iter().all(|x| funs[i].names.has(x));
+    }
+
+    for (i, d) in decls.iter().index() {
+        k.of.put(*d, i as u32 + 1);
+    }
+
+    if is_part {
+        // What the old ones did stays there for `end`.
+        for i in 0..funs.len() {
+            let new = replace(&mut funs[i], old[i].clone());
+
+            funs[i].body = new.body;
+            funs[i].names = new.names;
+        }
+    }
+
+    k.is_part = is_part;
+    k.files = files;
+    k.funs = funs;
+    k.decls = decls;
+}
+
+// The declarations to check, if these are not all.
+pub fn changed(w: &World) -> Vec<u32> {
+    let k = &w.kept;
+
+    Vec::from((0..k.decls.len()).filter(|i| k.is_new[*i]).map(|i| k.decls[i]))
+}
+
+// Gives the function `i`, which is `d`, what is known of it, if its body has not changed.
+pub fn give(i: u32, d: u32, w: &mut World) {
+    let n = got(&w.kept.of, d) as usize;
+
+    if !w.kept.is_part || n == 0 || w.kept.is_new[n - 1] || w.kept.funs[n - 1].is_open {
+        return;
+    }
+
+    let stores = w.kept.funs[n - 1].stores.clone();
+    let stores = if stores.empty() { 0 } else { w.list(&stores) };
+    let (x, f) = (&w.kept.funs[n - 1], &mut w.c.insts[i]);
+
+    f.lends = x.lends;
+    f.stores = stores;
+    f.effects = x.effects;
+    f.summary = Summary::Known;
+    f.stage = Stage::Done;
+}
+
+// Takes what was found out about the functions that were checked.
+pub fn end(w: &mut World) {
+    if !w.kept.is_on {
+        return;
+    }
+
+    let mut done = Vec::repeat(false, w.kept.funs.len());
+
+    for i in 1..w.c.insts.len() {
+        let f = &w.c.insts[i];
+        let n = if f.is_fun { 0 } else { got(&w.kept.of, f.decl) as usize };
+
+        if n == 0 || w.kept.is_part && !w.kept.is_new[n - 1] {
+            continue;
+        }
+
+        let new = Fun {
+            lends: f.lends,
+            stores: Vec::from((0..w.count(f.stores)).map(|k| w.item(f.stores, k))),
+            effects: f.effects,
+            is_open: f.small.is_some() || f.program.is_some() || f.stage != Stage::Done || done[n - 1],
+            ..Fun::default()
+        };
+        let old = &mut w.kept.funs[n - 1];
+
+        if w.kept.is_part && (new.is_open || new.lends != old.lends || new.stores != old.stores
+            || new.effects != old.effects)
+        {
+            w.kept.is_failed = true;
+        }
+
+        done[n - 1] = true;
+        old.lends = new.lends;
+        old.stores = new.stores;
+        old.effects = new.effects;
+        old.is_open = new.is_open;
+    }
+
+    for i in 0..done.len() {
+        if !done[i] && (!w.kept.is_part || w.kept.is_new[i]) {
+            w.kept.funs[i].is_open = true;
+            w.kept.is_failed |= w.kept.is_part;
+        }
+    }
+
+    w.kept.is_failed |= w.kept.is_part && w.errors.errors + w.errors.warnings > 0;
+}
+
+fn put(x: u64, to: &mut Vec<u8>) {
+    for k in 0..8 {
+        to.push((x >> 8 * k) as u8);
+    }
+}
+
+fn put_all(all: &[u32], to: &mut Vec<u8>) {
+    put(all.len() as u64, to);
+
+    for x in all {
+        put(*x as u64, to);
+    }
+}
+
+// Reads what `put` wrote.
+struct Reader {
+    all: &[u8],
+    at: usize,
+}
+
+impl Reader {
+    fn next(&mut self) -> Option<u64> {
+        let mut x = 0u64;
+
+        if self.all.len() - self.at < 8 {
+            return None;
+        }
+
+        for k in 0..8 {
+            x |= (self.all[self.at + k] as u64) << 8 * k as u32;
+        }
+
+        self.at += 8;
+        Some(x)
+    }
+
+    // How many follow, which cannot be more than there are bytes.
+    fn count(&mut self) -> Option<usize> {
+        let n = self.next()?;
+
+        if n <= self.all.len() as u64 { Some(n as usize) } else { None }
+    }
+
+    fn list(&mut self) -> Option<Vec<u32>> {
+        let n = self.count()?;
+        let mut all = Vec::with(n);
+
+        for _ in 0..n {
+            all.push(self.next()? as u32);
+        }
+
+        Some(all)
+    }
+
+    fn file(&mut self) -> Option<File> {
+        let (outside, count, n) = (self.next()?, self.next()? as u32, self.count()?);
+
+        if n > self.all.len() - self.at {
+            return None;
+        }
+
+        let path = Str::check(Vec::copy(&self.all[self.at..self.at + n]))?;
+
+        self.at += n;
+        Some(File { path, outside, count })
+    }
+
+    fn fun(&mut self) -> Option<Fun> {
+        let (body, a, b, more) = (self.next()?, self.next()?, self.next()?, self.next()?);
+
+        Some(Fun {
+            body,
+            lends: [a, b],
+            effects: more as u8,
+            is_open: more >> 8 != 0,
+            names: self.list()?,
+            stores: self.list()?,
+        })
+    }
+}
+
+impl Kept {
+    // Of a check that nothing is known of yet, and that the next one wants to know of.
+    pub fn new() -> Self {
+        Self { is_on: true, ..Self::default() }
+    }
+
+    // All as bytes.
+    pub fn write(&self) -> Vec<u8> {
+        let mut to = Vec::<u8>::new();
+
+        put(self.files.len() as u64, &mut to);
+        put(self.funs.len() as u64, &mut to);
+
+        for x in &self.files {
+            put(x.outside, &mut to);
+            put(x.count as u64, &mut to);
+            put(x.path.len() as u64, &mut to);
+            to.extend(x.path.bytes());
+        }
+
+        for x in &self.funs {
+            put(x.body, &mut to);
+            put(x.lends[0], &mut to);
+            put(x.lends[1], &mut to);
+            put(x.effects as u64 | (x.is_open as u64) << 8, &mut to);
+            put_all(&x.names, &mut to);
+            put_all(&x.stores, &mut to);
+        }
+
+        to
+    }
+
+    // What `write` made, or nothing if it is damaged.
+    pub fn read(bytes: &[u8]) -> Option<Kept> {
+        let mut r = Reader { all: bytes, at: 0 };
+        let (files, funs) = (r.count()?, r.count()?);
+        let mut k = Kept::new();
+
+        for _ in 0..files {
+            k.files.push(r.file()?);
+        }
+
+        for _ in 0..funs {
+            k.funs.push(r.fun()?);
+        }
+
+        Some(k)
+    }
+}

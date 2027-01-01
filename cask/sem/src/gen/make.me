@@ -307,6 +307,8 @@ pub fn inst_of(d: u32, self_: u32, args: List, w: &mut World) -> Result<u32, Bad
         return Err(bad);
     }
 
+    check::kept::give(i, d, w);
+
     Ok(i)
 }
 
