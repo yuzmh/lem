@@ -5,9 +5,9 @@ use err::Bad;
 use lex::{word, LARGE};
 use tree::{Form, List, Node};
 use types::path;
-use world::{bit, fail, wrong, FEATS, Feat, Feats, UNSAFE, World};
+use world::{bit, fail, wrong, FEATS, Feat, Feats, World};
 
-// The set of features or capabilities that the arguments of the attribute `a` name.
+// The set of features that the arguments of the attribute `a` name.
 pub fn featset(a: Node, w: &mut World) -> Result<u32, Bad> {
     let all = w.trees.b(a);
     let mut set = 0u32;
@@ -15,7 +15,7 @@ pub fn featset(a: Node, w: &mut World) -> Result<u32, Bad> {
     for i in 0..w.count(all) {
         let x = w.item(all, i);
         let name = w.trees.ident(x);
-        let mut one = if name == word::UNSAFE { UNSAFE } else { 0 };
+        let mut one = 0u32;
 
         for k in 0..FEATS.len() {
             if FEATS[k].0 == name {
@@ -181,7 +181,6 @@ fn known(name: u32) -> (u32, usize, usize) {
         word::POST | word::PRE | word::TARGET => (FN, 1, 99),
         word::REPR => (TYPE, 1, 1),
         word::UNROLL => (LOOP, 1, 1),
-        word::UNSAFE => (FN | CODE | IMPL, 1, 3),
         word::VECTORIZE => (LOOP, 0, 1),
         _ => (0, 0, 0),
     }
@@ -282,9 +281,6 @@ fn check_one(a: Node, here: u32, w: &mut World) -> Result<(), Bad> {
             let all = w.list(&[a]);
 
             inlining(all, w)?;
-        },
-        word::UNSAFE if featset(a, w)? & !UNSAFE != 0 => {
-            return wrong(pos, "this is no unsafe capability", w);
         },
         // An enum also has numbers, which `tag_of` checks.
         word::REPR if here == STRUCT && w.trees.ident(first) != word::C => {

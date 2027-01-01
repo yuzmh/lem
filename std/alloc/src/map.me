@@ -118,19 +118,13 @@ impl Map<K, V> {
     // The value in a slot that is in use. It borrows the map alone, and not the key that led here.
     #[inline]
     fn peek(&self, i: usize) -> &V {
-        #[unsafe(mem)]
-        {
-            &(*self.all.at(i)).1
-        }
+        unsafe &(*self.all.at(i)).1
     }
 
     // The same, to change it.
     #[inline]
     fn value(&mut self, i: usize) -> &mut V {
-        #[unsafe(mem)]
-        {
-            &mut (*self.all.at(i)).1
-        }
+        unsafe &mut (*self.all.at(i)).1
     }
 
     // Puts a key that is not there into a slot, and returns which one.
@@ -143,8 +137,7 @@ impl Map<K, V> {
     pub fn remove<Q: Hash + Equal>(&mut self, key: &Q) -> Option<V> {
         let i = self.slot(key, key.hash(0))?;
 
-        #[unsafe(mem)]
-        let (_, value) = self.all.take(i);
+        let (_, value) = unsafe self.all.take(i);
 
         Some(value)
     }
@@ -167,8 +160,7 @@ impl Map<K, V> {
     // Each key with its value, in no order.
     pub fn iter(&self) -> impl Iter<(&K, &V)> {
         for i in self.all.taken() {
-            #[unsafe(mem)]
-            {
+            unsafe {
                 let pair = &*self.all.at(i);
 
                 yield (&pair.0, &pair.1);
@@ -179,8 +171,7 @@ impl Map<K, V> {
     // The same, to change the values.
     pub fn iter_mut(&mut self) -> impl Iter<(&K, &mut V)> {
         for i in self.all.taken() {
-            #[unsafe(mem)]
-            {
+            unsafe {
                 let pair = &mut *self.all.at(i);
 
                 yield (&pair.0, &mut pair.1);

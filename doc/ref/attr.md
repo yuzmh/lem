@@ -20,17 +20,15 @@ fn squares() {
 
 ## Conditions and promises
 
-| Attribute               | On               | Meaning                                                          |
-| ----------------------- | ---------------- | ---------------------------------------------------------------- |
-| `pre(c)`                | functions        | has to hold at each call; see [Conditions](../tour/contracts.md) |
-| `post(c)`               | functions        | holds for `result` when the function returns                     |
-| `inv(c)`                | structs          | always holds for `self`                                          |
-| `pure`                  | functions        | changes no memory of others; see [Effects](../tour/effects.md)   |
-| `no_alloc`              | functions        | takes no memory from the heap                                    |
-| `no_panic`              | functions        | cannot end the program                                           |
-| `unsafe(mem, ffi, asm)` | expressions      | allows these capabilities                                        |
-| `unsafe(mem, ffi, asm)` | functions        | callers need them                                                |
-| `must_use`              | functions, types | a result that nobody uses is a warning                           |
+| Attribute  | On               | Meaning                                                          |
+| ---------- | ---------------- | ---------------------------------------------------------------- |
+| `pre(c)`   | functions        | has to hold at each call; see [Conditions](../tour/contracts.md) |
+| `post(c)`  | functions        | holds for `result` when the function returns                     |
+| `inv(c)`   | structs          | always holds for `self`                                          |
+| `pure`     | functions        | changes no memory of others; see [Effects](../tour/effects.md)   |
+| `no_alloc` | functions        | takes no memory from the heap                                    |
+| `no_panic` | functions        | cannot end the program                                           |
+| `must_use` | functions, types | a result that nobody uses is a warning                           |
 
 ## Features
 

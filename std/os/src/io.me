@@ -17,13 +17,11 @@ extern "C" {
 
 // Sends what the library for C still keeps of what was printed.
 pub fn flush() {
-    #[unsafe(ffi)]
-    fflush(core::ptr::null_mut::<u8>());
+    unsafe fflush(core::ptr::null_mut::<u8>());
 }
 
 // The next byte of the input, or a number below 0 at its end. The library keeps what comes behind.
 #[inline]
 pub fn getchar() -> i32 {
-    #[unsafe(ffi)]
-    next()
+    unsafe next()
 }

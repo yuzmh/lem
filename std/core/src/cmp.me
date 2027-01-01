@@ -64,8 +64,7 @@ const fn plain<T>(all: &[T]) -> u32 {
 // How the bytes of the first `n` elements differ.
 #[inline]
 const fn differ<T>(a: &[T], b: &[T], n: usize) -> i32 {
-    #[unsafe(mem)]
-    __compare(
+    unsafe __compare(
         a as *const T as *const u8,
         b as *const T as *const u8,
         n *% __size::<T>(),

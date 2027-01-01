@@ -68,10 +68,9 @@ pub fn info(path: &str, follow: bool) -> Result<Info, Error> {
     let to = &mut room as *mut u64 as *mut Stat;
     let from = c.bytes() as *const u8;
 
-    checked(#[unsafe(ffi)] if follow { follows(from, to) } else { keeps(from, to) })?;
+    checked(unsafe if follow { follows(from, to) } else { keeps(from, to) })?;
 
-    #[unsafe(mem)]
-    let x = &*(to as *const Stat);
+    let x = unsafe &*(to as *const Stat);
     let kind = match x.mode & 0xf000 {
         0x4000 => Kind::Folder,
         0x8000 => Kind::File,

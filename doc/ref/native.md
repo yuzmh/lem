@@ -18,7 +18,7 @@ fn natives() {
 }
 ```
 
-"`mem`" in a table means that the call needs `#[unsafe(mem)]`.
+"`unsafe`" in a table means that a call needs it.
 
 ## Types and memory
 
@@ -31,21 +31,21 @@ fn natives() {
 | `__type_name<T>()`, `__type_id<T>()` | the name of a type, and a number that no other one has           |
 | `__tag(&x)`                          | the number of the variant of an enum                             |
 | `__bits<U>(x)`                       | the bytes of `x` as a `U` of the same size                       |
-| `__unset<T>()`                       | an array of integers that nobody has set; `mem`                  |
-| `__slice(p, n)`, `__slice_mut(p, n)` | a slice of `n` elements from a pointer; `mem`                    |
-| `__text(bytes)`                      | a `&str` of bytes that are UTF-8; `mem`                          |
-| `__drop(p)`                          | ends the value there; `mem`                                      |
-| `__copy(from, to, n)`                | moves `n` values; the areas may overlap; `mem`                   |
-| `__fill(to, byte, n)`                | sets `n` bytes; `mem`                                            |
-| `__compare(a, b, n)`                 | the order of `n` bytes, as an `i32`; `mem`                       |
-| `__peek(p)`, `__poke(p, x)`          | reads or writes a device; none left out or moved; `mem`          |
+| `__unset<T>()`                       | an array of integers that nobody has set; `unsafe`               |
+| `__slice(p, n)`, `__slice_mut(p, n)` | a slice of `n` elements from a pointer; `unsafe`                 |
+| `__text(bytes)`                      | a `&str` of bytes that are UTF-8; `unsafe`                       |
+| `__drop(p)`                          | ends the value there; `unsafe`                                   |
+| `__copy(from, to, n)`                | moves `n` values; the areas may overlap; `unsafe`                |
+| `__fill(to, byte, n)`                | sets `n` bytes; `unsafe`                                         |
+| `__compare(a, b, n)`                 | the order of `n` bytes, as an `i32`; `unsafe`                    |
+| `__peek(p)`, `__poke(p, x)`          | reads or writes a device; none left out or moved; `unsafe`       |
 
 ## The program and the processor
 
 | Function                       | Result or effect                                   |
 | ------------------------------ | -------------------------------------------------- |
-| `__assume(c)`                  | promises that `c` holds; `mem`                     |
-| `__unreachable()`              | promises that this is never reached; `mem`         |
+| `__assume(c)`                  | promises that `c` holds; `unsafe`                  |
+| `__unreachable()`              | promises that this is never reached; `unsafe`      |
 | `__trap()`                     | ends the program with an instruction that is none  |
 | `__prefetch(p)`                | loads memory into the cache                        |
 | `__pause()`                    | waits a moment in a loop that spins                |

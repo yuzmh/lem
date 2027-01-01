@@ -73,7 +73,7 @@ impl Debug for int {
             text[at] = '-';
         }
 
-        to.write(#[unsafe(mem)] __text(&text[at..]));
+        to.write(unsafe __text(&text[at..]));
     }
 }
 
@@ -110,7 +110,7 @@ impl Debug for scalar {
             n = n >> 4;
         }
 
-        to.write(#[unsafe(mem)] __text(&text[..count]));
+        to.write(unsafe __text(&text[..count]));
     }
 }
 
@@ -194,7 +194,7 @@ fn wide<W: Write>(to: &mut W, n: u128) {
         let mut text = [0u8; 21];
         let at = digits(&mut text, n as u64);
 
-        to.write(#[unsafe(mem)] __text(&text[at..]));
+        to.write(unsafe __text(&text[at..]));
         return;
     }
 
@@ -206,7 +206,7 @@ fn wide<W: Write>(to: &mut W, n: u128) {
     let mut text = [48u8; 21];
 
     digits(&mut text, (n % group) as u64);
-    to.write(#[unsafe(mem)] __text(&text[2..]));
+    to.write(unsafe __text(&text[2..]));
 }
 
 // Returns the code that writes `name { a: 1, b: 2 }`, `name(1, 2)` or `name`.

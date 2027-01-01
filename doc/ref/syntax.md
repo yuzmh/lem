@@ -17,12 +17,13 @@
 | `trait T<U>: A { type V; const N: u32; }`       | with a parameter, a type, a constant           |
 | `type T<N: usize> = U where self < N;`          | a name for a type, with a condition or without |
 | `const N: T = x;`, `static N: T = x;`           | [constants](../tour/consts.md)                 |
-| `static mut N: T = x;`                          | memory that can change; `unsafe(mem)` to use   |
+| `static mut N: T = x;`                          | memory that can change; each use is `unsafe`   |
 | `macro m(x: Expr) -> Expr { }`                  | a [macro](../tour/macros.md)                   |
 | `mod m { }`                                     | a module                                       |
 | `use a::b;`, `use a::{b, c as d};`              | names of other modules                         |
 | `extern "C" { fn f(x: i32); static s: i32; }`   | functions and variables of C                   |
 | `pub` before an item                            | visible outside its module                     |
+| `unsafe` before `fn` or `impl`                  | the caller, or the author, promises something  |
 | `m!(...);`                                      | the items that a macro makes                   |
 
 Items may also stand inside a block.
@@ -48,6 +49,7 @@ Items may also stand inside a block.
 | `S { a: x, b, ..old }`, `S(x)`, `E::C(x)`           | makes a value                                          |
 | `\|x\| y`, `\|x: T\| -> U { }`                      | a [closure](../tour/closures.md)                       |
 | `m!(x)`                                             | a macro                                                |
+| `unsafe { }`, `unsafe f(x)`                         | [allows](../tour/unsafe.md) what nobody checks         |
 | `x?`                                                | the value, or [leaves](../tour/errors.md)              |
 | `x as T`                                            | [converts](types.md#conversions)                       |
 | `&x`, `&mut x`, `*x`                                | borrows, and what is behind                            |

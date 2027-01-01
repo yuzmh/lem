@@ -35,12 +35,10 @@ const FILES: [&str; 5] =
     ["libgit2.so", "libgit2.so.1.9", "libgit2.so.1.8", "libgit2.so.1.7", "libgit2.so.1.6"];
 
 // The text of C at `at`.
-#[unsafe(mem)]
-fn copied(at: *const u8) -> Str {
+unsafe fn copied(at: *const u8) -> Str {
     let mut n = 0usize;
 
-    #[unsafe(mem)]
-    {
+    unsafe {
         while at.at(n).read() != 0 {
             n += 1;
         }
@@ -66,8 +64,7 @@ fn clone(from: &str, want: &str, to: &str) -> Result<Str, Str> {
         };
 
     // Its manual has the types. What is only an address here belongs to it.
-    #[unsafe(ffi)]
-    {
+    unsafe {
         let start = lib.get::<fn() -> i32>("git_libgit2_init").get();
         let clone =
             lib.get::<fn(&mut usize, *const u8, *const u8, usize) -> i32>("git_clone").get();
@@ -86,8 +83,7 @@ fn clone(from: &str, want: &str, to: &str) -> Result<Str, Str> {
             let at = last();
 
             if at == 0 { Str::from("Git does not say why") } else {
-                #[unsafe(mem)]
-                copied((at as *const *const u8).read())
+                unsafe copied((at as *const *const u8).read())
             }
         };
         let (mut repo, mut object, mut commit) = (0usize, 0usize, 0usize);

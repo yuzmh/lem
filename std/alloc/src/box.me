@@ -9,15 +9,13 @@ pub struct Box<T> {
 }
 
 // Its memory belongs to nobody else, and changes only through `&mut`.
-#[unsafe(mem)]
-impl Send for Box<T> {}
+unsafe impl Send for Box<T> {}
 
 impl Box<T> {
     pub fn new(x: T) -> Self {
         let at = heap::get::<T>(1);
 
-        #[unsafe(mem)]
-        at.write(x);
+        unsafe at.write(x);
 
         Self { at }
     }
@@ -32,8 +30,7 @@ impl Box<T> {
     }
 
     // A box again of what `leak` returned, which only happens once.
-    #[unsafe(mem)]
-    pub fn own(at: *mut T) -> Self {
+    pub unsafe fn own(at: *mut T) -> Self {
         Self { at }
     }
 
@@ -41,8 +38,7 @@ impl Box<T> {
     pub fn into(self) -> T {
         let at = self.leak();
 
-        #[unsafe(mem)]
-        {
+        unsafe {
             let x = at.read();
 
             heap::give(at, 1);
@@ -53,15 +49,13 @@ impl Box<T> {
 
 impl Deref for Box<T> {
     fn deref(&self) -> &T {
-        #[unsafe(mem)]
-        &*self.at
+        unsafe &*self.at
     }
 }
 
 impl DerefMut for Box<T> {
     fn deref_mut(&mut self) -> &mut T {
-        #[unsafe(mem)]
-        &mut *self.at
+        unsafe &mut *self.at
     }
 }
 
@@ -74,8 +68,7 @@ impl Drop for Box<T> {
             return;
         }
 
-        #[unsafe(mem)]
-        {
+        unsafe {
             let size = __size_val(&*self.at);
             let align = __align_val(&*self.at);
 

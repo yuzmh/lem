@@ -17,7 +17,7 @@ and not later with wrong data.
 | expected `u8`, but the `;` behind this drops it | remove the `;`: the last expression without one is the result                           |
 | nothing proves that ... never happens here      | test it with `if`, or move it into [`pre`](../tour/contracts.md#before-a-call)          |
 | this call breaks a condition of the function    | the arguments are never right for its `pre`                                             |
-| ... needs `#[unsafe(mem)]`                      | say so at the smallest place, and make sure that it is right                            |
+| ... needs `unsafe`                              | say so at the smallest place, and make sure that it is right                            |
 | this does not cover all values                  | add an arm, or `_`                                                                      |
 | nothing tells the type                          | write it, as in `let x: u8` or `f::<u8>()`                                              |
 | ... is forbidden here                           | a [scope](../tour/features.md) around it forbids the feature                            |

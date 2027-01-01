@@ -87,8 +87,7 @@ struct Mark {
 
 impl Drop for Mark {
     fn drop(&mut self) {
-        #[unsafe(mem)]
-        {
+        unsafe {
             *self.to = *self.to + self.by;
         }
     }
@@ -196,8 +195,7 @@ fn waits(n: u32, to: *mut u32) -> impl Iter<()> {
         yield;
     }
 
-    #[unsafe(mem)]
-    {
+    unsafe {
         *to = *to + n;
     }
 }

@@ -8,8 +8,7 @@ struct Loud {
 
 impl Loud {
     fn note(&self) {
-        #[unsafe(mem)]
-        {
+        unsafe {
             *self.log = *self.log * 10 + self.n as u64;
         }
     }

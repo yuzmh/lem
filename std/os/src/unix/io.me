@@ -25,8 +25,7 @@ extern "C" {
 #[when(!(os == "netbsd" || os == "openbsd" || os == "solaris" || os == "aix"))]
 #[inline]
 pub fn send(file: u32, text: &[u8]) {
-    #[unsafe(ffi)]
-    fwrite(text as *const u8, 1, text.len(), if file == 1 { stdout } else { stderr });
+    unsafe fwrite(text as *const u8, 1, text.len(), if file == 1 { stdout } else { stderr });
 }
 
 // These only have macros of C for them.

@@ -56,12 +56,10 @@ pub fn from_wide(all: &[u16]) -> Str {
 }
 
 // The UTF-16 up to the first zero.
-#[unsafe(mem)]
-pub fn until_zero(at: *const u16) -> &[u16] {
+pub unsafe fn until_zero(at: *const u16) -> &[u16] {
     let mut n = 0usize;
 
-    #[unsafe(mem)]
-    {
+    unsafe {
         while *at.at(n) != 0 {
             n += 1;
         }

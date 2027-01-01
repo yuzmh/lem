@@ -18,7 +18,7 @@ pub fn fixed<T>(x: T, digits: u32) -> Fixed {
 impl Debug for Fixed {
     fn debug<W: Write>(&self, to: &mut W) {
         // The largest number has 309 digits before the point.
-        let mut all = #[unsafe(mem)] __unset::<[u8; 384]>();
+        let mut all = unsafe __unset::<[u8; 384]>();
         let n = c::fixed(&mut all, self.value, self.digits);
 
         // C writes the point of its locale.
@@ -26,7 +26,7 @@ impl Debug for Fixed {
             all[n - 1 - self.digits as usize] = '.';
         }
 
-        to.write(#[unsafe(mem)] __text(&all[..n]));
+        to.write(unsafe __text(&all[..n]));
     }
 }
 
@@ -196,11 +196,11 @@ fn for_c(text: &str, to: &mut [u8; LONG]) -> Option<()> {
 impl Parse for f32 {
     fn parse(text: &str) -> Option<f32> {
         // `for_c` sets all that C reads, up to the zero.
-        let mut all = #[unsafe(mem)] __unset::<[u8; LONG]>();
+        let mut all = unsafe __unset::<[u8; LONG]>();
 
         for_c(text, &mut all)?;
 
-        Some(#[unsafe(mem)] c::single(&all))
+        Some(unsafe c::single(&all))
     }
 }
 
@@ -211,10 +211,10 @@ impl Parse for f64 {
         }
 
         // `for_c` sets all that C reads, up to the zero.
-        let mut all = #[unsafe(mem)] __unset::<[u8; LONG]>();
+        let mut all = unsafe __unset::<[u8; LONG]>();
 
         for_c(text, &mut all)?;
 
-        Some(#[unsafe(mem)] c::double(&all))
+        Some(unsafe c::double(&all))
     }
 }

@@ -19,8 +19,7 @@ pub struct Table<T> {
 }
 
 // Its memory belongs to nobody else, and changes only through `&mut`.
-#[unsafe(mem)]
-impl Send for Table<T> {}
+unsafe impl Send for Table<T> {}
 
 // The tags of a table without slots: one that is never taken.
 static NOTHING: [u8; 2 * WIDE] = [EMPTY; 2 * WIDE];
@@ -47,13 +46,11 @@ const fn tagof(hash: u64) -> u8 {
 
 // The first free slot for `hash`. There has to be one.
 #[inline]
-#[unsafe(mem)]
-fn freein(tags: *const u8, mask: usize, hash: u64) -> usize {
+unsafe fn freein(tags: *const u8, mask: usize, hash: u64) -> usize {
     let mut at = hash as usize & mask;
     let mut step = 0usize;
 
-    #[unsafe(mem)]
-    loop {
+    unsafe loop {
         let free = Group::at(tags.at(at)).free();
 
         if !free.none() {
@@ -71,10 +68,8 @@ fn freein(tags: *const u8, mask: usize, hash: u64) -> usize {
 
 // Sets the tag of a slot, and the one behind the last that repeats it.
 #[inline(always)]
-#[unsafe(mem)]
-fn mark(tags: *mut u8, mask: usize, i: usize, tag: u8) {
-    #[unsafe(mem)]
-    {
+unsafe fn mark(tags: *mut u8, mask: usize, i: usize, tag: u8) {
+    unsafe {
         *tags.at(i) = tag;
         *tags.at((i -% WIDE & mask) +% WIDE) = tag;
     }
@@ -102,8 +97,7 @@ impl Table<T> {
     // Where the value of slot `i` is. It has one if `find`, `add` or `taken` gave the slot.
     #[inline(always)]
     pub fn at(&self, i: usize) -> *mut T {
-        #[unsafe(mem)]
-        (self.tags as *mut T).at(!i)
+        unsafe (self.tags as *mut T).at(!i)
     }
 
     // The slot of the value with this hash that `same` says yes to.
@@ -112,8 +106,7 @@ impl Table<T> {
         let mut at = hash as usize & self.mask;
         let mut step = 0usize;
 
-        #[unsafe(mem)]
-        loop {
+        unsafe loop {
             let group = Group::at(self.tags.at(at));
             let mut all = group.same(tagof(hash));
 
@@ -140,8 +133,7 @@ impl Table<T> {
     // a value, in case all have to move.
     #[inline]
     pub fn add<F: fn(&T) -> u64>(&mut self, hash: u64, x: T, hashof: F) -> usize {
-        #[unsafe(mem)]
-        {
+        unsafe {
             let mut i = freein(self.tags, self.mask, hash);
 
             // One that had a value before can be taken again.
@@ -159,18 +151,15 @@ impl Table<T> {
     }
 
     // Takes the value out of a slot that has one.
-    #[unsafe(mem)]
-    pub fn take(&mut self, i: usize) -> T {
+    pub unsafe fn take(&mut self, i: usize) -> T {
         self.forget(i);
 
-        #[unsafe(mem)]
-        self.at(i).read()
+        unsafe self.at(i).read()
     }
 
     // Lets a slot be free. Who owned the value in it now owns it alone.
     fn forget(&mut self, i: usize) {
-        #[unsafe(mem)]
-        {
+        unsafe {
             let before = Group::at(self.tags.at(i -% WIDE & self.mask)).empty();
             let behind = Group::at(self.tags.at(i)).empty();
 
@@ -192,8 +181,7 @@ impl Table<T> {
         let mut at = 0usize;
 
         while at <= self.mask {
-            #[unsafe(mem)]
-            let mut full = Group::at(self.tags.at(at)).full();
+            let mut full = unsafe Group::at(self.tags.at(at)).full();
 
             while !full.none() {
                 yield at +% full.first();
@@ -207,8 +195,7 @@ impl Table<T> {
     // Keeps the values that `fits` says yes to, which can change them.
     pub fn keep<F: fn(&mut T) -> bool>(&mut self, fits: F) {
         for i in 0..self.mask + 1 {
-            #[unsafe(mem)]
-            if *self.tags.at(i) < GONE && !fits(&mut *self.at(i)) {
+            unsafe if *self.tags.at(i) < GONE && !fits(&mut *self.at(i)) {
                 self.forget(i);
                 __drop(self.at(i));
             }
@@ -246,8 +233,7 @@ impl Table<T> {
         self.end();
 
         if self.mask != 0 {
-            #[unsafe(mem)]
-            __fill(self.tags, EMPTY, self.mask + 1 + WIDE);
+            unsafe __fill(self.tags, EMPTY, self.mask + 1 + WIDE);
         }
 
         self.left = most(self.mask);
@@ -258,8 +244,7 @@ impl Table<T> {
     fn end(&mut self) {
         if __needs_drop::<T>() {
             for i in self.taken() {
-                #[unsafe(mem)]
-                __drop(self.at(i));
+                unsafe __drop(self.at(i));
             }
         }
     }
@@ -269,8 +254,7 @@ impl Table<T> {
         let slots = mask + 1;
         let values = heap::bytes(slots, __size::<T>());
 
-        #[unsafe(mem)]
-        {
+        unsafe {
             let tags = heap::take(values + slots + WIDE, __align::<T>()).at(values);
 
             __fill(tags, EMPTY, slots + WIDE);
@@ -282,8 +266,7 @@ impl Table<T> {
     fn rehash<F: fn(&T) -> u64>(&mut self, mask: usize, hashof: F) {
         let mut to = Self::sized(mask);
 
-        #[unsafe(mem)]
-        for i in self.taken() {
+        unsafe for i in self.taken() {
             let hash = hashof(&*self.at(i));
             let k = freein(to.tags, mask, hash);
 
@@ -302,8 +285,7 @@ impl Table<T> {
         if self.mask != 0 {
             let values = (self.mask + 1) * __size::<T>();
 
-            #[unsafe(mem)]
-            heap::give_bytes(
+            unsafe heap::give_bytes(
                 (self.tags as usize - values) as *mut u8,
                 values + self.mask + 1 + WIDE,
                 __align::<T>(),
@@ -330,8 +312,7 @@ impl Clone for Table<T> {
         // Each value gets the same slot, so nobody has to make a hash.
         let mut to = Self::sized(self.mask);
 
-        #[unsafe(mem)]
-        {
+        unsafe {
             for i in self.taken() {
                 to.at(i).write(T::clone(&*self.at(i)));
             }

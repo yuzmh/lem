@@ -50,13 +50,13 @@ fn trees() {
 }
 ```
 
-| Function       | What it does                                      |
-| -------------- | ------------------------------------------------- |
-| `Box::new(x)`  | moves `x` to the heap                             |
-| `*b`, `b.f`    | the value; a box stands for it                    |
-| `b.into()`     | takes the value out                               |
-| `b.leak()`     | the address, which no longer ends the value       |
-| `Box::own(at)` | a box of an address again; needs `#[unsafe(mem)]` |
+| Function       | What it does                                |
+| -------------- | ------------------------------------------- |
+| `Box::new(x)`  | moves `x` to the heap                       |
+| `*b`, `b.f`    | the value; a box stands for it              |
+| `b.into()`     | takes the value out                         |
+| `b.leak()`     | the address, which no longer ends the value |
+| `Box::own(at)` | a box of an address again; needs `unsafe`   |
 
 `Box<dyn Trait>` is on the page of [objects](../tour/objects.md).
 

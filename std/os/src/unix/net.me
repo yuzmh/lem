@@ -210,8 +210,7 @@ const NUMBERS: i32 = 10;
 
 // Calls `f` with the family, the protocol and the bytes of each address of `name` and `port`,
 // until it returns `true`. Either may be null. `serves` is for one to listen at.
-#[unsafe(mem)]
-pub fn resolve<F: fn(i32, i32, &[u8]) -> bool>(
+pub unsafe fn resolve<F: fn(i32, i32, &[u8]) -> bool>(
     name: *const u8,
     port: *const u8,
     udp: bool,
@@ -231,8 +230,7 @@ pub fn resolve<F: fn(i32, i32, &[u8]) -> bool>(
     let mut all = 0 as usize as *const Info;
     let mut f = f;
 
-    #[unsafe(mem, ffi)]
-    {
+    unsafe {
         if getaddrinfo(name, port, &want as *const Info, &mut all as *mut *const Info) != 0 {
             return Err(Error::MISSING);
         }
@@ -258,7 +256,7 @@ pub fn resolve<F: fn(i32, i32, &[u8]) -> bool>(
 
 pub fn socket(family: i32, udp: bool, protocol: i32) -> Result<Socket, Error> {
     let kind = if udp { KINDS.1 } else { KINDS.0 };
-    let s = checked(#[unsafe(ffi)] made(family, kind | OWN, protocol))?;
+    let s = checked(unsafe made(family, kind | OWN, protocol))?;
 
     prepare(s);
     Ok(s)
@@ -267,8 +265,7 @@ pub fn socket(family: i32, udp: bool, protocol: i32) -> Result<Socket, Error> {
 // What the flags of `socket` cannot say on this system.
 fn prepare(s: Socket) {
     // F_SETFD with FD_CLOEXEC.
-    #[unsafe(ffi)]
-    if OWN == 0 {
+    unsafe if OWN == 0 {
         fcntl(s, 2, 1i32);
     }
 
@@ -287,17 +284,16 @@ fn quiet(s: Socket) {}
 fn option<T>(s: Socket, level: i32, what: i32, value: &T) -> Result<(), Error> {
     let at = value as *const T as *const u8;
 
-    checked(#[unsafe(ffi)] setsockopt(s, level, what, at, __size::<T>() as u32))?;
+    checked(unsafe setsockopt(s, level, what, at, __size::<T>() as u32))?;
     Ok(())
 }
 
 pub fn close(s: Socket) {
-    #[unsafe(ffi)]
-    closed(s);
+    unsafe closed(s);
 }
 
 pub fn connect(s: Socket, at: &[u8]) -> Result<(), Error> {
-    checked(#[unsafe(ffi)] connected(s, at as *const u8, at.len() as u32))?;
+    checked(unsafe connected(s, at as *const u8, at.len() as u32))?;
     Ok(())
 }
 
@@ -305,12 +301,12 @@ pub fn connect(s: Socket, at: &[u8]) -> Result<(), Error> {
 pub fn serve(s: Socket, at: &[u8]) -> Result<(), Error> {
     option(s, OPTIONS.0, OPTIONS.1, &1i32)?;
     bind(s, at)?;
-    checked(#[unsafe(ffi)] listening(s, 128))?;
+    checked(unsafe listening(s, 128))?;
     Ok(())
 }
 
 pub fn bind(s: Socket, at: &[u8]) -> Result<(), Error> {
-    checked(#[unsafe(ffi)] bound(s, at as *const u8, at.len() as u32))?;
+    checked(unsafe bound(s, at as *const u8, at.len() as u32))?;
     Ok(())
 }
 
@@ -325,7 +321,7 @@ extern "C" {
 pub fn accept(s: Socket) -> Result<Socket, Error> {
     let (none, size) = (0 as usize as *mut u8, 0 as usize as *mut u32);
 
-    again(|| #[unsafe(ffi)] accept4(s, none, size, OWN))
+    again(|| unsafe accept4(s, none, size, OWN))
 }
 
 #[when(!(os == "linux" || os == "freebsd" || os == "netbsd" || os == "openbsd"
@@ -339,7 +335,7 @@ extern "C" {
     || os == "dragonfly" || os == "windows" || os == "wasi"))]
 pub fn accept(s: Socket) -> Result<Socket, Error> {
     let (none, size) = (0 as usize as *mut u8, 0 as usize as *mut u32);
-    let new = again(|| #[unsafe(ffi)] taken(s, none, size))?;
+    let new = again(|| unsafe taken(s, none, size))?;
 
     prepare(new);
     Ok(new)
@@ -350,8 +346,7 @@ pub fn give(s: Socket, from: &[u8], to: &[u8]) -> Result<usize, Error> {
     let (bytes, size) = (from as *const u8, from.len());
 
     let n = again(
-        || #[unsafe(ffi)]
-        if to.len() == 0 {
+        || unsafe if to.len() == 0 {
             send(s, bytes, size, QUIET)
         } else {
             sendto(s, bytes, size, QUIET, to as *const u8, to.len() as u32)
@@ -369,17 +364,16 @@ pub fn take(s: Socket, to: &mut [u8], from: &mut [u8]) -> Result<(usize, usize),
     let mut size = most;
     let got = &mut size as *mut u32;
 
-    let n = again(
-        || #[unsafe(ffi)]
-        if most == 0 { recv(s, bytes, room, 0) } else { recvfrom(s, bytes, room, 0, at, got) },
-    )?;
+    let n = again(|| unsafe if most == 0 { recv(s, bytes, room, 0) } else {
+        recvfrom(s, bytes, room, 0, at, got)
+    })?;
 
     Ok((n as usize, size as usize))
 }
 
 pub fn done_writing(s: Socket) -> Result<(), Error> {
     // SHUT_WR.
-    checked(#[unsafe(ffi)] ended_writing(s, 1))?;
+    checked(unsafe ended_writing(s, 1))?;
     Ok(())
 }
 
@@ -389,7 +383,7 @@ pub fn name(s: Socket, other: bool, to: &mut [u8]) -> Result<usize, Error> {
     let mut size = to.len() as u32;
     let got = &mut size as *mut u32;
 
-    checked(#[unsafe(ffi)] if other { getpeername(s, at, got) } else { getsockname(s, at, got) })?;
+    checked(unsafe if other { getpeername(s, at, got) } else { getsockname(s, at, got) })?;
     Ok(size as usize)
 }
 
@@ -408,8 +402,7 @@ pub fn limit(s: Socket, nanos: u64) -> Result<(), Error> {
 
 // Writes the host and the port of an address as numbers, each with a zero behind it.
 pub fn numbers(at: &[u8], host: &mut [u8], port: &mut [u8]) -> Result<(), Error> {
-    let found = #[unsafe(ffi)]
-    getnameinfo(
+    let found = unsafe getnameinfo(
         at as *const u8,
         at.len() as u32,
         host as *mut u8,

@@ -127,8 +127,7 @@ fn recursive() {
 fn pointer(at: *mut &u32, l: &mut List) {
     let x = 2u32;
 
-    #[unsafe(mem)]
-    {
+    unsafe {
         *at = &x;
     }
 } //! `x` cannot end here

@@ -34,8 +34,7 @@ pub const INVALID: i32 = 22;
 // Why the last function of Win32 failed. The usual reasons have the number of C, and others the
 // number of Windows below zero.
 pub fn last() -> Error {
-    let code = #[unsafe(ffi)]
-    GetLastError();
+    let code = unsafe GetLastError();
 
     match code {
         2 | 3 | 267 => Error::MISSING,
@@ -53,22 +52,20 @@ pub fn done(result: i32) -> Result<(), Error> {
 
 pub fn message(code: i32) -> Str {
     if code >= 0 {
-        return #[unsafe(mem, ffi)]
-        c::copied(strerror(code));
+        return unsafe c::copied(strerror(code));
     }
 
     let mut to = [0u16; 512];
-    let n = #[unsafe(ffi)]
-    // `FORMAT_MESSAGE_FROM_SYSTEM` and `FORMAT_MESSAGE_IGNORE_INSERTS`.
-    FormatMessageW(
-        0x1200,
-        ptr::null::<u8>(),
-        0 -% code as u32,
-        0,
-        &mut to as *mut u16,
-        512,
-        ptr::null::<u8>(),
-    );
+    let n = // `FORMAT_MESSAGE_FROM_SYSTEM` and `FORMAT_MESSAGE_IGNORE_INSERTS`.
+        unsafe FormatMessageW(
+            0x1200,
+            ptr::null::<u8>(),
+            0 -% code as u32,
+            0,
+            &mut to as *mut u16,
+            512,
+            ptr::null::<u8>(),
+        );
     let text = from_wide(&to[..n as usize]);
 
     Str::from(text.trim_end())

@@ -29,8 +29,7 @@ const WINDOW: usize = 0x5468;
 const WINDOW: usize = 0x800c;
 
 pub fn tty(file: u32) -> bool {
-    #[unsafe(ffi)]
-    isatty(file as i32) != 0
+    unsafe isatty(file as i32) != 0
 }
 
 // The columns and rows of the terminal behind `file`.
@@ -39,8 +38,7 @@ pub fn size(file: u32) -> Option<(usize, usize)> {
     // Rows, columns, and two sizes in dots.
     let mut all = [0u16; 4];
 
-    #[unsafe(ffi)]
-    if ioctl(file as i32, WINDOW, &mut all as *mut u16) != 0 || all[1] == 0 {
+    unsafe if ioctl(file as i32, WINDOW, &mut all as *mut u16) != 0 || all[1] == 0 {
         return None;
     }
 

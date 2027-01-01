@@ -552,11 +552,11 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
         ..Inst::default()
     };
 
-    let granted = w.g.now.granted;
+    let is_unsafe = w.g.now.is_unsafe;
 
     gen::begin(inst, e, result, w);
     w.g.fun = i as u32;
-    w.g.now.granted = granted;
+    w.g.now.is_unsafe = is_unsafe;
 
     for t in &all {
         let l = w.g.m.local(*t, 0, pos);

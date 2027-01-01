@@ -96,7 +96,7 @@ pub fn static_place(d: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
     if w.d(d).is_extern {
         place::needs_unsafe(d, "using", pos, w)?;
     } else if is_variable {
-        place::needs_cap(bit(Feat::Mem), "using a static with `mut`", pos, w)?;
+        place::must_allow("using a static with `mut`", pos, w)?;
     }
 
     make::value_of(d, w)?;

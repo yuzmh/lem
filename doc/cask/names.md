@@ -101,14 +101,14 @@ It has `push`, `pop`, `extend`, `trunc`, `clear`, and all that [slices](slices.m
 `Map`, `Dict` and `Intern` are made of a `Table<T>`: places that a hash leads to. Use it for a table
 whose keys are not in it, such as numbers of entries in a list.
 
-| Function               | What it does                                                       |
-| ---------------------- | ------------------------------------------------------------------ |
-| `find(hash, same)`     | the slot of the value that `same` says yes to                      |
-| `add(hash, x, hashof)` | puts a value that is not there, gives its slot                     |
-| `at(slot)`             | a pointer to the value                                             |
-| `take(slot)`           | takes it out; needs `#[unsafe(mem)]`, as the slot has to be in use |
-| `taken()`              | the slots that are in use                                          |
-| `reserve(n, hashof)`   | room for `n` more                                                  |
+| Function               | What it does                                               |
+| ---------------------- | ---------------------------------------------------------- |
+| `find(hash, same)`     | the slot of the value that `same` says yes to              |
+| `add(hash, x, hashof)` | puts a value that is not there, gives its slot             |
+| `at(slot)`             | a pointer to the value                                     |
+| `take(slot)`           | takes it out; needs `unsafe`, as the slot has to be in use |
+| `taken()`              | the slots that are in use                                  |
+| `reserve(n, hashof)`   | room for `n` more                                          |
 
 `hashof` gives the hash of a value, for when all have to move.
 

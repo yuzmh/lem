@@ -124,7 +124,11 @@ fn call_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
             if is_deref { "a change of `*x`" } else { "a change of `a[i]`" }), w);
     }
 
-    for name in &[word::PRE, word::POST, word::UNSAFE, word::TARGET] {
+    if w.trees.is(w.d(d).node, tree::ISUNSAFE) {
+        return fail(pos, fmt!("`", path(d, w), "` cannot be `unsafe`"), w);
+    }
+
+    for name in &[word::PRE, word::POST, word::TARGET] {
         if attr::has(d, *name, w) {
             return fail(pos, fmt!("`", path(d, w), "` cannot have `", w.text(*name), "`"), w);
         }
@@ -447,17 +451,11 @@ pub fn needs_public(d: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
     Ok(())
 }
 
-// Allows the unsafe capabilities that the function `d` needs here, if the attributes grant them.
-// With `is_call` the program calls it, and otherwise it takes its address or uses the static.
+// Fails if the function or static `d` is unsafe, and this is no unsafe code. `doing` is what the
+// program does with it: `calling`, `taking` or `using`.
 pub fn needs_unsafe(d: u32, doing: &str, pos: u32, w: &mut World) -> Result<(), Bad> {
-    let (attrs, is_extern) = (w.d(d).attrs, w.d(d).is_extern);
-    let cap = attr::find(attrs, word::UNSAFE, w);
-    let uses = attr::find(attrs, word::TARGET, w);
-    let mut caps = if is_extern { bit(Feat::Ffi) } else { 0 };
-
-    if cap != 0 {
-        caps |= attr::featset(cap, w)?;
-    }
+    let uses = attr::find(w.d(d).attrs, word::TARGET, w);
+    let mut is_unsafe = w.d(d).is_extern || w.trees.is(w.d(d).node, tree::ISUNSAFE);
 
     // The processor that runs this may not know its instructions, unless this function has them as
     // well. Who has its address can be any other.
@@ -466,31 +464,24 @@ pub fn needs_unsafe(d: u32, doing: &str, pos: u32, w: &mut World) -> Result<(), 
         let has = attr::find(w.d(own).attrs, word::TARGET, w);
         let has = if has != 0 && doing == "calling" { w.trees.b(has) } else { 0 };
 
-        for x in w.trees.of(w.trees.b(uses)) {
-            let name = w.trees.a(*x);
-
-            if !w.trees.of(has).iter().any(|y| w.trees.a(*y) == name) {
-                caps |= bit(Feat::Asm);
-            }
-        }
+        is_unsafe |= w.trees.of(w.trees.b(uses)).iter().any(|x|
+            !w.trees.of(has).iter().any(|y| w.trees.a(*y) == w.trees.a(*x)));
     }
 
-    if caps & !w.g.now.granted == 0 {
+    if !is_unsafe || w.g.now.is_unsafe {
         return Ok(());
     }
 
-    needs_cap(caps, &fmt!(doing, " `", w.text(w.d(d).name), "`"), pos, w)
+    must_allow(&fmt!(doing, " `", w.text(w.d(d).name), "`"), pos, w)
 }
 
-// Fails unless the unsafe capabilities `set` are allowed here.
-pub fn needs_cap(set: u32, what: &str, pos: u32, w: &mut World) -> Result<(), Bad> {
-    let left = set & !w.g.now.granted;
-
-    if left == 0 {
+// Fails unless this is unsafe code, which `what` needs.
+pub fn must_allow(what: &str, pos: u32, w: &mut World) -> Result<(), Bad> {
+    if w.g.now.is_unsafe {
         return Ok(());
     }
 
-    fail(pos, fmt!(what, " needs `#[unsafe(", attr::named(left), ")]`"), w)
+    fail(pos, fmt!(what, " needs `unsafe`"), w)
 }
 
 // The place that `n` names, or a new one with its value.
@@ -528,7 +519,7 @@ pub fn of(n: Node, w: &mut World) -> Result<u32, Bad> {
             let kind = w.kind(lay::base(t, w)?);
 
             if kind == Kind::Ptr {
-                needs_cap(bit(Feat::Mem), "reading through a pointer", pos, w)?;
+                must_allow("reading through a pointer", pos, w)?;
             } else if kind != Kind::Ref {
                 let inner = through(p, pos, w)?;
 

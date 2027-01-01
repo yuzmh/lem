@@ -25,8 +25,7 @@ pub fn random(to: &mut [u8]) -> Result<(), Error> {
         let end = (from + 256).min(to.len());
         let part = &mut to[from..end];
 
-        #[unsafe(ffi)]
-        if getentropy(part as *mut u8, part.len()) != 0 {
+        unsafe if getentropy(part as *mut u8, part.len()) != 0 {
             return Err(Error::last());
         }
 
@@ -40,7 +39,6 @@ pub fn random(to: &mut [u8]) -> Result<(), Error> {
 #[when(apple || os == "freebsd" || os == "netbsd" || os == "openbsd" || os == "dragonfly"
     || abi == "android")]
 pub fn random(to: &mut [u8]) -> Result<(), Error> {
-    #[unsafe(ffi)]
-    arc4random_buf(to as *mut u8, to.len());
+    unsafe arc4random_buf(to as *mut u8, to.len());
     Ok(())
 }

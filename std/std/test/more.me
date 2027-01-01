@@ -63,7 +63,7 @@ extern "C" {
 // Whether this runs as the root of a Unix, who can write to all files.
 fn root() -> bool {
     #[when(unix)]
-    return #[unsafe(ffi)] geteuid() == 0;
+    return unsafe geteuid() == 0;
 
     #[when(!unix)]
     false

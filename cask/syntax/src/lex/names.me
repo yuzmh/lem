@@ -99,8 +99,7 @@ impl Names {
     #[inline(always)]
     #[pre(n <= from.len() && from.len() >= 16)]
     pub fn take(&mut self, from: &[u8], n: usize) -> u32 {
-        #[unsafe(mem)]
-        let text = __text(&from[..n]);
+        let text = unsafe __text(&from[..n]);
 
         if n > SHORT {
             self.long(text)
@@ -116,7 +115,7 @@ impl Names {
         let keys = &self.keys;
 
         match self.places.find(hash, |i| keys[*i as usize].same(key).all()) {
-            Some(i) => #[unsafe(mem)] *self.places.at(i),
+            Some(i) => unsafe *self.places.at(i),
             None => self.add(key, hash, text),
         }
     }
@@ -133,7 +132,7 @@ impl Names {
         });
 
         match found {
-            Some(i) => #[unsafe(mem)] *self.places.at(i),
+            Some(i) => unsafe *self.places.at(i),
             None => self.add(key, hash, text),
         }
     }
@@ -163,8 +162,7 @@ impl Names {
         let from = if i == 0 { 0 } else { self.ends[i - 1] as usize };
 
         // Between two ends is a whole text.
-        #[unsafe(mem)]
-        __text(&self.all.bytes()[from..self.ends[i] as usize])
+        unsafe __text(&self.all.bytes()[from..self.ends[i] as usize])
     }
 
     pub fn len(&self) -> usize {

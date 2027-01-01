@@ -95,7 +95,7 @@ fn value() {
 }
 
 fn fills() {
-    __fill(0usize as *mut u8, 0, 1); //! calling `__fill` needs `#[unsafe(mem)]`
+    __fill(0usize as *mut u8, 0, 1); //! calling `__fill` needs `unsafe`
 }
 
 fn __clz() {} //! `__clz` is a function of the compiler

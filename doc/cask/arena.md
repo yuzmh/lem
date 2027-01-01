@@ -59,7 +59,7 @@ fn chain() {
 
 What comes out borrows the arena, so it lives as long as any of them, and `reset` is an error while
 something from it is still used. The values are **not dropped**: do not put a `Str` or a `Vec`
-into an arena. `Arena::with` needs `#[unsafe(mem)]`, since the compiler does not check that `a`
+into an arena. `Arena::with` needs `unsafe`, since the compiler does not check that `a`
 lives as long.
 
 ## Your own allocator

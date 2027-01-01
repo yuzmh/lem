@@ -16,20 +16,15 @@ struct Held<T> {
     at: *const T,
 }
 
-#[unsafe(mem)]
-impl Send for Held<T> {}
+unsafe impl Send for Held<T> {}
 
 struct Plain {
     at: *const u8,
 }
 
-impl Send for Plain {} //! needs `#[unsafe(mem)]`
+impl Send for Plain {} //! needs `unsafe`
 
-#[unsafe(ffi)]
-impl Send for Deep {} //! needs `#[unsafe(mem)]`
-
-#[unsafe(mem)] //! `unsafe` has no meaning here
-impl Plain {}
+unsafe impl Plain {} //! `unsafe` has no meaning here
 
 #[forbid(unsafe)]
 mod safe {
@@ -37,8 +32,7 @@ mod safe {
         at: *const u8,
     }
 
-    #[unsafe(mem)]
-    impl Send for Inner {} //! `mem` is forbidden here
+    unsafe impl Send for Inner {} //! `unsafe` is forbidden here
 }
 
 trait Job: Send {}

@@ -66,7 +66,7 @@ fn glue(i: u32, t: u32, w: &mut World) -> Result<(), Bad> {
     let x = *lay::layout(t, w)?;
 
     begin(i, e, UNIT, w);
-    w.g.now.granted = world::UNSAFE;
+    w.g.now.is_unsafe = true;
     add_param(types::pointer(t, true, w), w);
 
     let own = place_of(1, w);
@@ -183,7 +183,7 @@ fn forward(i: u32, to: u32, w: &mut World) -> Result<(), Bad> {
     let mut v = Vec::<Val>::with(w.count(params));
 
     begin(i, e, result, w);
-    w.g.now.granted = world::UNSAFE;
+    w.g.now.is_unsafe = true;
 
     for k in 0..w.count(params) {
         add_param(w.item(params, k), w);

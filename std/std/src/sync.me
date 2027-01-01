@@ -29,8 +29,7 @@ pub struct Lock<T> {
 
 // Threads that share it only get the value one after another, so it is enough that they can
 // have it.
-#[unsafe(mem)]
-impl Send for Lock<T> {}
+unsafe impl Send for Lock<T> {}
 
 impl Lock<T> {
     pub fn new(value: T) -> Self {
@@ -56,8 +55,7 @@ impl Lock<T> {
 
 impl Drop for Lock<T> {
     fn drop(&mut self) {
-        #[unsafe(mem)]
-        Box::own(self.at);
+        unsafe Box::own(self.at);
     }
 }
 
@@ -70,15 +68,13 @@ pub struct Guard<T> {
 
 impl Deref for Guard<T> {
     fn deref(&self) -> &T {
-        #[unsafe(mem)]
-        &*self.at
+        unsafe &*self.at
     }
 }
 
 impl DerefMut for Guard<T> {
     fn deref_mut(&mut self) -> &mut T {
-        #[unsafe(mem)]
-        &mut *self.at
+        unsafe &mut *self.at
     }
 }
 
@@ -97,8 +93,7 @@ pub struct Once<T> {
     at: *const T,
 }
 
-#[unsafe(mem)]
-impl Send for Once<T> {}
+unsafe impl Send for Once<T> {}
 
 impl Once<T> {
     pub const fn new() -> Self {
@@ -115,8 +110,7 @@ impl Once<T> {
 
                 // Nobody else reads `at` before `ready`. Writing it through a pointer tells the
                 // compiler that `self` now keeps what `make` gave.
-                #[unsafe(mem)]
-                {
+                unsafe {
                     *(&self.at as *const *const T as *mut *const T) = new;
                 }
 
@@ -126,8 +120,7 @@ impl Once<T> {
             release(&self.state);
         }
 
-        #[unsafe(mem)]
-        &*self.at
+        unsafe &*self.at
     }
 }
 
@@ -152,8 +145,7 @@ pub struct Channel<T> {
     most: usize,
 }
 
-#[unsafe(mem)]
-impl Send for Channel<T> {}
+unsafe impl Send for Channel<T> {}
 
 impl Channel<T> {
     // A channel that takes as many values as there is memory for, so that sending never waits.
@@ -281,8 +273,7 @@ pub struct RwLock<T> {
 }
 
 // Threads get the value to read at once and to change one after another.
-#[unsafe(mem)]
-impl Send for RwLock<T> {}
+unsafe impl Send for RwLock<T> {}
 
 impl RwLock<T> {
     pub fn new(value: T) -> Self {
@@ -315,8 +306,7 @@ impl RwLock<T> {
 
 impl Drop for RwLock<T> {
     fn drop(&mut self) {
-        #[unsafe(mem)]
-        Box::own(self.at);
+        unsafe Box::own(self.at);
     }
 }
 
@@ -328,8 +318,7 @@ pub struct Reading<T> {
 
 impl Deref for Reading<T> {
     fn deref(&self) -> &T {
-        #[unsafe(mem)]
-        &*self.at
+        unsafe &*self.at
     }
 }
 
@@ -349,15 +338,13 @@ pub struct Writing<T> {
 
 impl Deref for Writing<T> {
     fn deref(&self) -> &T {
-        #[unsafe(mem)]
-        &*self.at
+        unsafe &*self.at
     }
 }
 
 impl DerefMut for Writing<T> {
     fn deref_mut(&mut self) -> &mut T {
-        #[unsafe(mem)]
-        &mut *self.at
+        unsafe &mut *self.at
     }
 }
 
@@ -368,8 +355,7 @@ pub struct Barrier {
     n: usize,
 }
 
-#[unsafe(mem)]
-impl Send for Barrier {}
+unsafe impl Send for Barrier {}
 
 impl Barrier {
     #[pre(n > 0)]

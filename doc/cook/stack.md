@@ -26,7 +26,7 @@ struct Stack<T> {
 
 `push` writes into the next free place with `write`, which does not end what was there before,
 since nothing was. `pop` takes the last value out with `read`, which moves it. Both need
-`#[unsafe(mem)]`, since the pointer is not checked.
+`unsafe`, since the pointer is not checked.
 
 ## 4. Clean up
 
@@ -59,8 +59,7 @@ impl Stack<T> {
             return false;
         }
 
-        #[unsafe(mem)]
-        self.at.at(self.len).write(x);
+        unsafe self.at.at(self.len).write(x);
         self.len += 1;
 
         true
@@ -72,15 +71,11 @@ impl Stack<T> {
         }
 
         self.len -= 1;
-        Some(
-            #[unsafe(mem)]
-            self.at.at(self.len).read(),
-        )
+        Some(unsafe self.at.at(self.len).read())
     }
 
     fn all(&self) -> &[T] {
-        #[unsafe(mem)]
-        __slice(self.at, self.len)
+        unsafe __slice(self.at, self.len)
     }
 }
 
@@ -88,8 +83,7 @@ impl Drop for Stack<T> {
     fn drop(&mut self) {
         while let Some(x) = self.pop() {}
 
-        #[unsafe(mem)]
-        heap::give(self.at, self.cap);
+        unsafe heap::give(self.at, self.cap);
     }
 }
 

@@ -81,8 +81,8 @@ pub const KNOWS: u8 = 2;
 pub struct Now {
     // The block that grows.
     pub cur: u32,
-    // The unsafe capabilities here.
-    pub granted: u32,
+    // Whether what is here stands behind `unsafe`.
+    pub is_unsafe: bool,
     // Names before this belong to others.
     pub hidden: u32,
     // The call of a macro that made this code, or 0.

@@ -15,7 +15,7 @@ pub fn check(bytes: &[u8]) -> Option<&str> {
         }
     }
 
-    Some(#[unsafe(mem)] __text(bytes))
+    Some(unsafe __text(bytes))
 }
 
 // The eight bytes from `at` on as a number, the first one the lowest, on all processors. LLVM
@@ -94,6 +94,5 @@ pub fn encode(c: u32, to: &mut [u8; 4]) -> &str {
         4
     };
 
-    #[unsafe(mem)]
-    __text(&to[..size])
+    unsafe __text(&to[..size])
 }

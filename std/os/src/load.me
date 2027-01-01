@@ -15,10 +15,10 @@ extern "C" {
 // The library `name`, or 0.
 pub fn load(name: &str) -> usize {
     #[when(unix)]
-    return #[unsafe(ffi)] { dlopen(name as *const u8, 2) };
+    return unsafe { dlopen(name as *const u8, 2) };
 
     #[when(os == "windows")]
-    return #[unsafe(ffi)] { LoadLibraryA(name as *const u8) };
+    return unsafe { LoadLibraryA(name as *const u8) };
 
     #[when(os == "wasi")]
     return 0;
@@ -27,10 +27,10 @@ pub fn load(name: &str) -> usize {
 // Where `name` is in `library`, or 0.
 pub fn find(library: usize, name: &str) -> usize {
     #[when(unix)]
-    return #[unsafe(ffi)] { dlsym(library, name as *const u8) };
+    return unsafe { dlsym(library, name as *const u8) };
 
     #[when(os == "windows")]
-    return #[unsafe(ffi)] { GetProcAddress(library, name as *const u8) };
+    return unsafe { GetProcAddress(library, name as *const u8) };
 
     #[when(os == "wasi")]
     return 0;

@@ -271,8 +271,7 @@ fn pointers_that_may_be_null() {
     let all = [2u32, 3, 5, 7];
     let at = &all as *const u32;
 
-    #[unsafe(ffi)]
-    {
+    unsafe {
         assert!(strlen(Some(&"abc\0".bytes()[0])) == 3);
         assert!(bsearch(&5, at, 4, 4, Some(compare)) == Some(&all[2]));
         assert!(bsearch(&4, at, 4, 4, Some(compare)) == None);

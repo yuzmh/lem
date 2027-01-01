@@ -152,7 +152,7 @@ fn shown<W: Write>(to: &mut W, bits: u64, mant: u32, exp: u32) {
         end -= 1;
     }
 
-    let all: &str = #[unsafe(mem)] __text(&text[from..end]);
+    let all: &str = unsafe __text(&text[from..end]);
     // The power of ten of the first digit.
     let first = k + 20 - from as i32;
 

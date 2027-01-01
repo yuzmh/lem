@@ -2,8 +2,7 @@ use os::{dll::Dll, env, heap, rand, time};
 
 #[test]
 fn memory() {
-    #[unsafe(mem, ffi)]
-    {
+    unsafe {
         let at = heap::malloc(8);
         let at = heap::realloc(at, 800);
 
@@ -20,10 +19,10 @@ fn libraries() {
     #[when(os == "linux" && abi == "gnu")]
     {
         let math = Dll::open("libm.so.6").get();
-        let root = #[unsafe(ffi)] { math.get::<fn(f64) -> f64>("sqrt") }.get();
+        let root = unsafe { math.get::<fn(f64) -> f64>("sqrt") }.get();
 
         same!(root(9.0), 3.0);
-        assert!(#[unsafe(ffi)] { math.get::<fn()>("no_such_function") }.err());
+        assert!(unsafe { math.get::<fn()>("no_such_function") }.err());
     }
 }
 

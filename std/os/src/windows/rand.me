@@ -15,8 +15,7 @@ pub fn random(to: &mut [u8]) -> Result<(), Error> {
         let end = from + (to.len() - from).min(1 << 30);
         let part = &mut to[from..end];
 
-        #[unsafe(ffi)]
-        if generate(part as *mut u8, part.len() as u32) == 0 {
+        unsafe if generate(part as *mut u8, part.len() as u32) == 0 {
             return Err(Error::last());
         }
 

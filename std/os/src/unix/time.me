@@ -82,8 +82,7 @@ const CLOCKS: (i32, i32) = (4, 0);
 fn clock(which: i32) -> u64 {
     let mut t = Spec { secs: 0, nanos: 0 };
 
-    #[unsafe(ffi)]
-    clock_gettime(which, &mut t as *mut Spec);
+    unsafe clock_gettime(which, &mut t as *mut Spec);
     t.secs as u64 *% SEC +% t.nanos as u64
 }
 
@@ -102,6 +101,5 @@ pub fn sleep(nanos: u64) {
     let at = &mut left as *mut Spec;
 
     // After a signal, `left` has what is left.
-    #[unsafe(ffi)]
-    while nanosleep(at as *const Spec, at) != 0 && Error::last() == Error::AGAIN {}
+    unsafe while nanosleep(at as *const Spec, at) != 0 && Error::last() == Error::AGAIN {}
 }

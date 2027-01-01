@@ -29,8 +29,7 @@ impl Error {
 
     // Why the last function of C failed.
     pub fn last() -> Self {
-        #[unsafe(mem, ffi)]
-        Self(native::place().read())
+        unsafe Self(native::place().read())
     }
 
     pub const fn code(&self) -> i32 {

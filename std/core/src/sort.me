@@ -72,8 +72,7 @@ fn quick<T, F: fn(&T, &T) -> bool>(
 
         // A pivot that is equal to the one before is the smallest value here: what is equal to
         // it is then done, and many equal elements cost one pass.
-        #[unsafe(mem)]
-        if bounded && !before(&*at.at(0 -% 1), &*at) {
+        unsafe if bounded && !before(&*at.at(0 -% 1), &*at) {
             let p = partition(at, n, |x: &T, pivot: &T| !before(pivot, x));
 
             at = at.at(p + 1);
@@ -84,8 +83,7 @@ fn quick<T, F: fn(&T, &T) -> bool>(
         let p = partition(at, n, |x: &T, pivot: &T| before(x, pivot));
 
         // The smaller part in a call, so that the stack stays small.
-        #[unsafe(mem)]
-        if p < n - 1 - p {
+        unsafe if p < n - 1 - p {
             quick(at, p, before, left, bounded);
             at = at.at(p + 1);
             n -= p + 1;
@@ -115,8 +113,7 @@ fn choose<T, F: fn(&T, &T) -> bool>(at: *mut T, n: usize, before: &F) {
         median(at, 0, middle, n - 1, before);
     }
 
-    #[unsafe(mem)]
-    exchange(at.at(0), at.at(middle));
+    unsafe exchange(at.at(0), at.at(middle));
 }
 
 // Moves the elements that `low` takes to the front, behind them the pivot from the start, and
@@ -124,8 +121,7 @@ fn choose<T, F: fn(&T, &T) -> bool>(at: *mut T, n: usize, before: &F) {
 // it, so the processor has no branch to guess.
 #[pre(n > 1)]
 fn partition<T, F: fn(&T, &T) -> bool>(at: *mut T, n: usize, low: F) -> usize {
-    #[unsafe(mem)]
-    {
+    unsafe {
         let rest = at.at(1);
         let count = n - 1;
         let gap = rest.read();
@@ -141,16 +137,14 @@ fn partition<T, F: fn(&T, &T) -> bool>(at: *mut T, n: usize, low: F) -> usize {
         rest.at(lows).write(gap);
         lows += low(&*rest.at(lows), &*at) as usize;
 
-        #[unsafe(mem)]
-        exchange(at.at(0), at.at(lows));
+        unsafe exchange(at.at(0), at.at(lows));
         lows
     }
 }
 
 fn insert<T, F: fn(&T, &T) -> bool>(at: *mut T, n: usize, before: &F) {
     for i in 1..n {
-        #[unsafe(mem)]
-        {
+        unsafe {
             if !before(&*at.at(i), &*at.at(i - 1)) {
                 continue;
             }
@@ -174,20 +168,16 @@ fn insert<T, F: fn(&T, &T) -> bool>(at: *mut T, n: usize, before: &F) {
 
 // Puts the second of three elements into the middle one.
 fn median<T, F: fn(&T, &T) -> bool>(at: *mut T, a: usize, b: usize, c: usize, before: &F) {
-    #[unsafe(mem)]
-    {
+    unsafe {
         if before(&*at.at(b), &*at.at(a)) {
-            #[unsafe(mem)]
-            exchange(at.at(a), at.at(b));
+            unsafe exchange(at.at(a), at.at(b));
         }
 
         if before(&*at.at(c), &*at.at(b)) {
-            #[unsafe(mem)]
-            exchange(at.at(b), at.at(c));
+            unsafe exchange(at.at(b), at.at(c));
 
             if before(&*at.at(b), &*at.at(a)) {
-                #[unsafe(mem)]
-                exchange(at.at(a), at.at(b));
+                unsafe exchange(at.at(a), at.at(b));
             }
         }
     }
@@ -205,8 +195,7 @@ fn heap<T, F: fn(&T, &T) -> bool>(at: *mut T, n: usize, before: &F) {
 
     while end > 1 {
         end -= 1;
-        #[unsafe(mem)]
-        exchange(at.at(0), at.at(end));
+        unsafe exchange(at.at(0), at.at(end));
         sink(at, 0, end, before);
     }
 }
@@ -222,8 +211,7 @@ fn sink<T, F: fn(&T, &T) -> bool>(at: *mut T, top: usize, n: usize, before: &F) 
             return;
         }
 
-        #[unsafe(mem)]
-        {
+        unsafe {
             if child + 1 < n && before(&*at.at(child), &*at.at(child + 1)) {
                 child += 1;
             }
@@ -233,8 +221,7 @@ fn sink<T, F: fn(&T, &T) -> bool>(at: *mut T, top: usize, n: usize, before: &F) 
             }
         }
 
-        #[unsafe(mem)]
-        exchange(at.at(i), at.at(child));
+        unsafe exchange(at.at(i), at.at(child));
         i = child;
     }
 }

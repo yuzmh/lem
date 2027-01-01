@@ -76,10 +76,9 @@ pub fn byte(all: &[u8], x: u8, from: usize) -> Option<usize> {
 // The elements as numbers `U`, which are as large and can be anywhere that they are.
 #[when(simd)]
 #[inline]
-#[unsafe(mem)]
-fn numbers<T, U, N: usize>(all: &[T], x: &T) -> Option<usize> {
-    #[unsafe(mem)]
-    row::<U, N>(__slice(all as *const T as *const U, all.len()), *(x as *const T as *const U), 0)
+unsafe fn numbers<T, U, N: usize>(all: &[T], x: &T) -> Option<usize> {
+    unsafe row::<U, N>(
+        __slice(all as *const T as *const U, all.len()), *(x as *const T as *const U), 0)
 }
 
 // The first index of an element that is equal to `x`.
@@ -88,8 +87,7 @@ pub fn first<T: Equal>(all: &[T], x: &T) -> Option<usize> {
     // The same bytes are the same values.
     #[when(simd)]
     if __plain::<T>() != 0 && __size::<T>() == __align::<T>() {
-        #[unsafe(mem)]
-        match __size::<T>() {
+        unsafe match __size::<T>() {
             1 => return numbers::<T, u8, 32>(all, x),
             2 => return numbers::<T, u16, 16>(all, x),
             4 => return numbers::<T, u32, 8>(all, x),

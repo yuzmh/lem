@@ -604,6 +604,14 @@ fn primary(p: &mut Parser) -> Result<Node, Bad> {
 
             Ok(p.add(Form::With, 0, pos, [attrs, n]))
         },
+        Unsafe => {
+            p.next();
+
+            // What ends with a brace is complete, and anything else goes as far as a value does.
+            let n = if is_brace(p.now) { primary(p)? } else { value(p)? };
+
+            Ok(p.add(Form::With, 1, pos, [0, n]))
+        },
         If => choice(p),
         Label => {
             let s = label(p);
@@ -992,6 +1000,14 @@ pub fn value(p: &mut Parser) -> Result<Node, Bad> {
     Ok(n)
 }
 
+// Whether a value that begins with this token ends with a brace.
+fn is_brace(first: Token) -> bool {
+    match first {
+        Begin | If | While | Loop | For | Match | Label => true,
+        _ => false,
+    }
+}
+
 // Whether `n` needs no `;` as a statement.
 fn is_closed(p: &Parser, n: Node) -> bool {
     match p.trees.form(n) {
@@ -1047,10 +1063,7 @@ fn statement(p: &mut Parser) -> Result<(Node, bool), Bad> {
     }
 
     // A statement that ends with a brace is complete: `if a {} *b = 1`.
-    let is_brace = match p.now {
-        Begin | If | While | Loop | For | Match | Label => true,
-        _ => false,
-    };
+    let is_brace = is_brace(p.now) || p.now == Token::Unsafe && is_brace(p.then());
     let mut n = if is_brace { primary(p)? } else { value(p)? };
 
     if is_brace && p.now == Token::Dot {

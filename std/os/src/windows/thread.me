@@ -22,18 +22,16 @@ extern "C" {
 
 // Runs `run(with)` in a new thread, if there can be one more. `with` has to stay until `join`. Its
 // stack has `stack` bytes, or as many as usual with 0.
-#[unsafe(mem)]
-pub fn spawn(run: fn(*mut u8) -> *mut u8, with: *mut u8, stack: usize) -> Option<usize> {
+pub unsafe fn spawn(run: fn(*mut u8) -> *mut u8, with: *mut u8, stack: usize) -> Option<usize> {
     // `STACK_SIZE_PARAM_IS_A_RESERVATION`: memory is only taken once it is used.
-    let handle = #[unsafe(ffi)]
-    _beginthreadex(0, stack as u32, run, with, if stack != 0 { 0x10000 } else { 0 }, 0);
+    let handle = unsafe _beginthreadex(
+        0, stack as u32, run, with, if stack != 0 { 0x10000 } else { 0 }, 0);
 
     if handle == 0 { None } else { Some(handle) }
 }
 
 pub fn join(handle: usize) {
-    #[unsafe(ffi)]
-    {
+    unsafe {
         WaitForSingleObject(handle, u32::MAX);
         CloseHandle(handle);
     }
@@ -41,8 +39,7 @@ pub fn join(handle: usize) {
 
 pub fn processors() -> usize {
     // 0xffff is all groups of processors.
-    #[unsafe(ffi)]
-    GetActiveProcessorCount(0xffff).max(1) as usize
+    unsafe GetActiveProcessorCount(0xffff).max(1) as usize
 }
 
 // The locks and conditions of Windows are a pointer that is 0 at first. An address shares one of
@@ -52,8 +49,7 @@ static mut PARKS: [[usize; 2]; 16] = [[0; 2]; 16];
 fn park(at: &Atomic<u32>) -> (*mut usize, *mut usize) {
     let i = (at as *const Atomic<u32> as usize >> 2) % 16;
 
-    #[unsafe(mem)]
-    {
+    unsafe {
         let both = &mut PARKS[i] as *mut [usize; 2] as *mut usize;
 
         (both, both.at(1))
@@ -64,8 +60,7 @@ fn park(at: &Atomic<u32>) -> (*mut usize, *mut usize) {
 pub fn wait(at: &Atomic<u32>, old: u32) {
     let (lock, cond) = park(at);
 
-    #[unsafe(ffi)]
-    {
+    unsafe {
         AcquireSRWLockExclusive(lock);
 
         if at.load(SeqCst) == old {
@@ -79,8 +74,7 @@ pub fn wait(at: &Atomic<u32>, old: u32) {
 pub fn wake(at: &Atomic<u32>, all: bool) {
     let (lock, cond) = park(at);
 
-    #[unsafe(ffi)]
-    {
+    unsafe {
         // Who has looked at `at` before it changed is asleep once the lock is free.
         AcquireSRWLockExclusive(lock);
         ReleaseSRWLockExclusive(lock);

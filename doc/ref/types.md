@@ -4,7 +4,7 @@
 
 ```melo
 as break const continue else enum extern false fn for if impl in let loop macro match mod mut pub
-return static struct trait true type use where while yield
+return static struct trait true type unsafe use where while yield
 ```
 
 `dyn`, `each`, `quote`, `self`, `Self` and the native types have a meaning at certain places only.

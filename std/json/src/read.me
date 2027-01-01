@@ -197,7 +197,7 @@ impl Reader {
         }
 
         // Only signs, digits, a point and an `e` are there.
-        let text = #[unsafe(mem)] __text(&self.from[from..self.at]);
+        let text = unsafe __text(&self.from[from..self.at]);
 
         match text.parse::<f64>() {
             Some(x) => Ok(Number(x)),
@@ -280,7 +280,7 @@ impl Reader {
             }
 
             // What stands between two of these bytes in a text is whole characters.
-            all += #[unsafe(mem)] __text(&self.from[from..self.at]);
+            all += unsafe __text(&self.from[from..self.at]);
             self.at += 1;
 
             if c == '"' {

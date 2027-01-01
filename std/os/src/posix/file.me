@@ -51,27 +51,26 @@ pub fn open(path: &str, how: How) -> Result<i32, Error> {
     let path = ended(path)?;
     let mode: i32 = if how == How::New { 0x180 } else { 0x1b6 };
 
-    again(|| #[unsafe(ffi)] at::open_at(path.bytes() as *const u8, at::flags(how), mode))
+    again(|| unsafe at::open_at(path.bytes() as *const u8, at::flags(how), mode))
 }
 
 // Reads what there is, up to `to.len()` bytes. 0 means the end.
 pub fn read(file: i32, to: &mut [u8]) -> Result<usize, Error> {
-    Ok(again(|| #[unsafe(ffi)] get(file, to as *mut u8, to.len()))? as usize)
+    Ok(again(|| unsafe get(file, to as *mut u8, to.len()))? as usize)
 }
 
 // Writes some of `from`, and returns how many bytes.
 pub fn write(file: i32, from: &[u8]) -> Result<usize, Error> {
-    Ok(again(|| #[unsafe(ffi)] give(file, from as *const u8, from.len()))? as usize)
+    Ok(again(|| unsafe give(file, from as *const u8, from.len()))? as usize)
 }
 
 pub fn close(file: i32) {
-    #[unsafe(ffi)]
-    closed(file);
+    unsafe closed(file);
 }
 
 // Goes to `at` from the start (0), from where it is (1), or from the end (2).
 pub fn seek(file: i32, at: i64, from: i32) -> Result<u64, Error> {
-    Ok(checked(#[unsafe(ffi)] at::lseek(file, at, from))? as u64)
+    Ok(checked(unsafe at::lseek(file, at, from))? as u64)
 }
 
 pub fn input() -> i32 {
@@ -82,7 +81,7 @@ pub fn input() -> i32 {
 pub fn remove(path: &str) -> Result<(), Error> {
     let path = ended(path)?;
 
-    checked(#[unsafe(ffi)] gone(path.bytes() as *const u8))?;
+    checked(unsafe gone(path.bytes() as *const u8))?;
     Ok(())
 }
 
@@ -90,7 +89,7 @@ pub fn rename(from: &str, to: &str) -> Result<(), Error> {
     let from = ended(from)?;
     let to = ended(to)?;
 
-    checked(#[unsafe(ffi)] moved(from.bytes() as *const u8, to.bytes() as *const u8))?;
+    checked(unsafe moved(from.bytes() as *const u8, to.bytes() as *const u8))?;
     Ok(())
 }
 
@@ -99,7 +98,7 @@ pub fn link(from: &str, to: &str) -> Result<(), Error> {
     let from = ended(from)?;
     let to = ended(to)?;
 
-    checked(#[unsafe(ffi)] linked(from.bytes() as *const u8, to.bytes() as *const u8))?;
+    checked(unsafe linked(from.bytes() as *const u8, to.bytes() as *const u8))?;
     Ok(())
 }
 
@@ -108,7 +107,7 @@ pub fn symlink(target: &str, path: &str) -> Result<(), Error> {
     let target = ended(target)?;
     let path = ended(path)?;
 
-    checked(#[unsafe(ffi)] pointed(target.bytes() as *const u8, path.bytes() as *const u8))?;
+    checked(unsafe pointed(target.bytes() as *const u8, path.bytes() as *const u8))?;
     Ok(())
 }
 
@@ -118,7 +117,7 @@ pub fn set_readonly(path: &str, readonly: bool) -> Result<(), Error> {
     let mode = if readonly { mode & !0x92 } else { mode | 0x80 };
     let path = ended(path)?;
 
-    checked(#[unsafe(ffi)] chmod(path.bytes() as *const u8, mode))?;
+    checked(unsafe chmod(path.bytes() as *const u8, mode))?;
     Ok(())
 }
 
@@ -126,20 +125,20 @@ pub fn set_readonly(path: &str, readonly: bool) -> Result<(), Error> {
 pub fn touch(path: &str) -> Result<(), Error> {
     let path = ended(path)?;
 
-    checked(#[unsafe(ffi)] utimes(path.bytes() as *const u8, ptr::null()))?;
+    checked(unsafe utimes(path.bytes() as *const u8, ptr::null()))?;
     Ok(())
 }
 
 pub fn exists(path: &str) -> bool {
     match ended(path) {
-        Ok(path) => #[unsafe(ffi)] access(path.bytes() as *const u8, 0) == 0,
+        Ok(path) => unsafe access(path.bytes() as *const u8, 0) == 0,
         Err(_) => false,
     }
 }
 
 pub fn writable(path: &str) -> bool {
     match ended(path) {
-        Ok(path) => #[unsafe(ffi)] access(path.bytes() as *const u8, 2) == 0,
+        Ok(path) => unsafe access(path.bytes() as *const u8, 2) == 0,
         Err(_) => false,
     }
 }
@@ -201,7 +200,7 @@ pub fn make_dir(path: &str, private: bool) -> Result<(), Error> {
     let path = ended(path)?;
     let mode: u32 = if private { 0x1c0 } else { 0x1ff };
 
-    checked(#[unsafe(ffi)] mkdir(path.bytes() as *const u8, mode))?;
+    checked(unsafe mkdir(path.bytes() as *const u8, mode))?;
     Ok(())
 }
 
@@ -213,7 +212,7 @@ pub struct Folder {
 
 pub fn read_dir(path: &str) -> Result<Folder, Error> {
     let c = ended(path)?;
-    let dir = #[unsafe(ffi)] at::opendir(c.bytes() as *const u8);
+    let dir = unsafe at::opendir(c.bytes() as *const u8);
 
     if dir as usize == 0 {
         return Err(Error::last());
@@ -226,8 +225,7 @@ impl Folder {
     // The next name in it with what it is, but never `.` or `..`.
     pub fn next(&mut self) -> Result<Option<(Str, Kind)>, Error> {
         loop {
-            #[unsafe(mem, ffi)]
-            {
+            unsafe {
                 // Only the number tells an error from the end.
                 *(native::place() as *mut i32) = 0;
 
@@ -272,8 +270,7 @@ impl Folder {
 
 impl Drop for Folder {
     fn drop(&mut self) {
-        #[unsafe(ffi)]
-        closedir(self.dir);
+        unsafe closedir(self.dir);
     }
 }
 
@@ -281,10 +278,10 @@ pub fn here() -> Result<Str, Error> {
     let mut to = Vec::repeat(0u8, 256);
 
     loop {
-        let at = #[unsafe(ffi)] getcwd(&mut to[0] as *mut u8, to.len());
+        let at = unsafe getcwd(&mut to[0] as *mut u8, to.len());
 
         if at as usize != 0 {
-            return Ok(#[unsafe(mem)] copied(at));
+            return Ok(unsafe copied(at));
         }
 
         // `ERANGE`: the name is longer.
@@ -299,7 +296,7 @@ pub fn here() -> Result<Str, Error> {
 pub fn go(path: &str) -> Result<(), Error> {
     let path = ended(path)?;
 
-    checked(#[unsafe(ffi)] chdir(path.bytes() as *const u8))?;
+    checked(unsafe chdir(path.bytes() as *const u8))?;
     Ok(())
 }
 

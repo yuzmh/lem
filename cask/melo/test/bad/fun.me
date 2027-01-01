@@ -128,11 +128,10 @@ fn keeps(k: &mut dyn Keep) {
     k.keep(&n);
 } //! `n` cannot end here
 
-#[unsafe(mem)]
-fn raw() {}
+unsafe fn raw() {}
 
 fn taking() {
-    let f = raw; //! needs `#[unsafe(mem)]`
+    let f = raw; //! needs `unsafe`
 }
 
 mod other_results {

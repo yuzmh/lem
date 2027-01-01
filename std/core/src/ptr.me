@@ -9,20 +9,16 @@ pub const fn null_mut<T>() -> *mut T {
 }
 
 // Ends the `n` values that are there.
-#[unsafe(mem)]
-pub fn drop_all<T>(at: *mut T, n: usize) {
-    #[unsafe(mem)]
-    for i in 0..n {
+pub unsafe fn drop_all<T>(at: *mut T, n: usize) {
+    unsafe for i in 0..n {
         let gone = at.at(i).read();
     }
 }
 
 // Exchanges two values, which may be the same one.
 #[inline]
-#[unsafe(mem)]
-pub const fn exchange<T>(a: *mut T, b: *mut T) {
-    #[unsafe(mem)]
-    {
+pub const unsafe fn exchange<T>(a: *mut T, b: *mut T) {
+    unsafe {
         let held = a.read();
 
         a.write(b.read());

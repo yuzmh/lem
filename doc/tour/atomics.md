@@ -139,8 +139,7 @@ struct List<T> {
     first: *mut T,
 }
 
-#[unsafe(mem)]
-impl Send for List<T> {}
+unsafe impl Send for List<T> {}
 
 fn give<T: Send>(x: T) -> T {
     x
@@ -171,8 +170,7 @@ struct Flag {
 impl Flag {
     // Whether this call was the first one.
     fn first(&self) -> bool {
-        !#[unsafe(mem)]
-        __swap(&self.set, true, 3)
+        !unsafe __swap(&self.set, true, 3)
     }
 }
 

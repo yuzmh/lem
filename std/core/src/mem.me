@@ -8,8 +8,7 @@ pub trait Drop {
 
 // Puts `new` into a place, and returns what was there.
 pub const fn replace<T>(at: &mut T, new: T) -> T {
-    #[unsafe(mem)]
-    {
+    unsafe {
         let to = at as *mut T;
         let old = to.read();
 
@@ -20,8 +19,7 @@ pub const fn replace<T>(at: &mut T, new: T) -> T {
 
 // Exchanges the values of two places.
 pub const fn swap<T>(a: &mut T, b: &mut T) {
-    #[unsafe(mem)]
-    ptr::exchange(a as *mut T, b as *mut T);
+    unsafe ptr::exchange(a as *mut T, b as *mut T);
 }
 
 // Takes the value out of a place, and leaves the one to begin with.
@@ -35,8 +33,7 @@ pub fn take<T>(at: &mut T) -> T {
 pub fn keep<T>(x: T) -> T {
     let at = &x as *const T;
 
-    #[unsafe(asm)]
-    asm!("", in("any") at, clobber("memory"));
+    unsafe asm!("", in("any") at, clobber("memory"));
 
     x
 }

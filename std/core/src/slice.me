@@ -39,8 +39,7 @@ impl [T] {
         let n = self.len();
         let all = self as *mut T;
 
-        #[unsafe(mem)]
-        (__slice_mut(all, at), __slice_mut(all.at(at), n - at))
+        unsafe (__slice_mut(all, at), __slice_mut(all.at(at), n - at))
     }
 
     // Parts of `size` elements. The last one may be shorter.
@@ -69,8 +68,7 @@ impl [T] {
         let all = self as *mut T;
 
         for i in 0..n {
-            #[unsafe(mem)]
-            yield &mut *all.at(i);
+            unsafe yield &mut *all.at(i);
         }
     }
 
@@ -184,8 +182,7 @@ impl [T] {
     pub fn swap(&mut self, i: usize, j: usize) {
         let all = self as *mut T;
 
-        #[unsafe(mem)]
-        ptr::exchange(all.at(i), all.at(j));
+        unsafe ptr::exchange(all.at(i), all.at(j));
     }
 
     pub fn rev(&mut self) {
@@ -193,8 +190,7 @@ impl [T] {
         let all = self as *mut T;
 
         for i in 0..n / 2 {
-            #[unsafe(mem)]
-            ptr::exchange(all.at(i), all.at(n - 1 - i));
+            unsafe ptr::exchange(all.at(i), all.at(n - 1 - i));
         }
     }
 

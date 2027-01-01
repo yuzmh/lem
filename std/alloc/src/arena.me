@@ -29,15 +29,13 @@ pub struct Arena {
 
 // `alloc` and `free` of the allocator at `by`, for memory with the alignment of a chunk.
 fn get_from<A: Alloc>(by: *const u8, size: usize) -> *mut u8 {
-    #[unsafe(mem)]
-    let by = &*(by as *const A);
+    let by = unsafe &*(by as *const A);
 
     by.alloc(size, __align::<Chunk>())
 }
 
 fn give_to<A: Alloc>(by: *const u8, at: *mut u8, size: usize) {
-    #[unsafe(mem)]
-    let by = &*(by as *const A);
+    let by = unsafe &*(by as *const A);
 
     by.free(at, size, __align::<Chunk>());
 }
@@ -45,13 +43,11 @@ fn give_to<A: Alloc>(by: *const u8, at: *mut u8, size: usize) {
 impl Arena {
     // An arena with the memory of the global allocator.
     pub fn new() -> Self {
-        #[unsafe(mem)]
-        Self::with(&GLOBAL)
+        unsafe Self::with(&GLOBAL)
     }
 
     // An arena with the memory of `by`, which the caller keeps alive for as long as the arena.
-    #[unsafe(mem)]
-    pub fn with<A: Alloc>(by: &A) -> Self {
+    pub unsafe fn with<A: Alloc>(by: &A) -> Self {
         let state = by.alloc(__size::<State>(), __align::<State>()) as *mut State;
 
         if state as usize == 0 {
@@ -59,8 +55,7 @@ impl Arena {
         }
 
         // Past the end, so that the first value asks for a chunk.
-        #[unsafe(mem)]
-        state.write(State {
+        unsafe state.write(State {
             next: 1,
             end: 0,
             last: ptr::null_mut::<Chunk>(),
@@ -75,8 +70,7 @@ impl Arena {
     // Puts a value into the arena. Its `drop` never runs.
     #[inline]
     pub fn put<T>(&self, x: T) -> &mut T {
-        #[unsafe(mem)]
-        {
+        unsafe {
             let at = self.room::<T>(1);
 
             at.write(x);
@@ -86,8 +80,7 @@ impl Arena {
 
     // Copies a slice into the arena.
     pub fn copy<T: Copy>(&self, all: &[T]) -> &mut [T] {
-        #[unsafe(mem)]
-        {
+        unsafe {
             let at = self.room::<T>(all.len());
 
             __copy(all as *const T, at, all.len());
@@ -97,14 +90,12 @@ impl Arena {
     }
 
     pub fn text(&self, text: &str) -> &str {
-        #[unsafe(mem)]
-        __text(self.copy(text.bytes()))
+        unsafe __text(self.copy(text.bytes()))
     }
 
     // Ends all values. The newest chunk, which is the largest, stays for the next ones.
     pub fn reset(&mut self) {
-        #[unsafe(mem)]
-        {
+        unsafe {
             let s = &mut *self.state;
 
             if s.last as usize == 0 {
@@ -128,8 +119,7 @@ impl Arena {
             return nowhere::<T>();
         }
 
-        #[unsafe(mem)]
-        {
+        unsafe {
             let s = &mut *self.state;
             let at = align_up(s.next, __align::<T>());
 
@@ -151,8 +141,7 @@ fn more(s: &mut State, size: usize, align: usize, over: bool) -> *mut u8 {
         panic!();
     }
 
-    #[unsafe(mem)]
-    {
+    unsafe {
         let before = if s.last as usize == 0 {
             FIRST / 2
         } else {
@@ -181,13 +170,11 @@ fn more(s: &mut State, size: usize, align: usize, over: bool) -> *mut u8 {
 }
 
 // Gives back the chunk at `last`, and all before it.
-#[unsafe(mem)]
-fn release(s: &State, last: *mut Chunk) {
+unsafe fn release(s: &State, last: *mut Chunk) {
     let give = s.give;
     let mut at = last;
 
-    #[unsafe(mem)]
-    while at as usize != 0 {
+    unsafe while at as usize != 0 {
         let Chunk { before, size } = at.read();
 
         give(s.by, at as *mut u8, size);
@@ -203,8 +190,7 @@ impl Default for Arena {
 
 impl Drop for Arena {
     fn drop(&mut self) {
-        #[unsafe(mem)]
-        {
+        unsafe {
             let s = &*self.state;
             let give = s.give;
             let by = s.by;

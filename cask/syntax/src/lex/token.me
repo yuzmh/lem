@@ -38,6 +38,7 @@ pub enum Token {
     Trait,
     True,
     Type,
+    Unsafe,
     Use,
     Where,
     While,
@@ -110,7 +111,7 @@ pub enum Token {
 
 // The words that are no names. They are the first texts of each `Intern` for names, so the number
 // of a name tells whether it is one of them.
-pub const WORDS: [(&str, Token); 30] = [
+pub const WORDS: [(&str, Token); 31] = [
     ("as", Token::As),
     ("break", Token::Break),
     ("const", Token::Const),
@@ -137,6 +138,7 @@ pub const WORDS: [(&str, Token); 30] = [
     ("trait", Token::Trait),
     ("true", Token::True),
     ("type", Token::Type),
+    ("unsafe", Token::Unsafe),
     ("use", Token::Use),
     ("where", Token::Where),
     ("while", Token::While),

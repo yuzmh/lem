@@ -22,6 +22,5 @@ extern "C" {
 }
 
 pub fn message(code: i32) -> Str {
-    #[unsafe(mem, ffi)]
-    c::copied(strerror(code))
+    unsafe c::copied(strerror(code))
 }

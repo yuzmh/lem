@@ -40,8 +40,7 @@ static GROWING: Heap<4096> = Heap::new();
 fn resizing_keeps_what_is_there() {
     let a = GROWING.alloc(10, 1);
 
-    #[unsafe(mem)]
-    for i in 0usize..10 {
+    unsafe for i in 0usize..10 {
         *a.at(i) = i as u8;
     }
 
@@ -52,8 +51,7 @@ fn resizing_keeps_what_is_there() {
 
     assert!(b as usize != 0 && b != a);
 
-    #[unsafe(mem)]
-    for i in 0usize..10 {
+    unsafe for i in 0usize..10 {
         same!(*b.at(i), i as u8);
     }
 
@@ -74,8 +72,7 @@ fn many_blocks_do_not_overlap() {
         let i = (mix(turn, 0) % 64) as usize;
 
         if at[i] as usize != 0 {
-            #[unsafe(mem)]
-            for k in 0..size[i] {
+            unsafe for k in 0..size[i] {
                 same!(*at[i].at(k), i as u8);
             }
 
@@ -88,8 +85,7 @@ fn many_blocks_do_not_overlap() {
         assert!(at[i] as usize != 0);
         same!(at[i] as usize % align[i], 0);
 
-        #[unsafe(mem)]
-        for k in 0..size[i] {
+        unsafe for k in 0..size[i] {
             *at[i].at(k) = i as u8;
         }
     }

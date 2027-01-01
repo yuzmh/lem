@@ -9,6 +9,5 @@ extern "C" {
 
 // Ends the program that runs this.
 pub fn exit(code: i32) -> never {
-    #[unsafe(ffi)]
-    leave(code)
+    unsafe leave(code)
 }

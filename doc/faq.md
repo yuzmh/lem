@@ -13,7 +13,7 @@ as it is. The main differences:
 | any function may panic               | [`#[no_panic]`](tour/proofs.md) is an error without proof |
 | `macro_rules!` and procedural macros | [one kind](tour/macros.md): functions on trees            |
 | `async` and `await`                  | [generators](tour/tasks.md)                               |
-| `unsafe` allows everything at once   | [`mem`, `ffi` and `asm`](tour/unsafe.md) one at a time    |
+| `unsafe` needs a block               | [`unsafe f(x)`](tour/unsafe.md) needs none                |
 | `core` belongs to the compiler       | [a cask](cask/owncore.md) that can be replaced            |
 
 ## Do the checks go away in fast builds?

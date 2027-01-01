@@ -11,9 +11,6 @@ fn returns() -> u32 { //! this function returns nothing
 #[expose]
 fn generic<T>(x: T) {} //! what is exposed has nothing in <>
 
-#[unsafe(f16)] //! this is no unsafe capability
-fn capable() {}
-
 #[inv(nothing)] //! there is no `nothing` here
 struct Kept {
     a: u32,

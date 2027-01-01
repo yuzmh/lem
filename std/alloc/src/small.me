@@ -13,8 +13,7 @@ pub struct Small<T: Copy, N: usize> {
 }
 
 // Its memory belongs to nobody else, and changes only through `&mut`.
-#[unsafe(mem)]
-impl Send for Small<T, N> {}
+unsafe impl Send for Small<T, N> {}
 
 impl Small<T, N> {
     #[inline]
@@ -23,7 +22,7 @@ impl Small<T, N> {
             len: 0,
             cap: N as u32,
             far: ptr::null_mut::<T>(),
-            near: #[unsafe(mem)] __unset::<[T; N]>(),
+            near: unsafe __unset::<[T; N]>(),
         }
     }
 
@@ -54,8 +53,7 @@ impl Small<T, N> {
             self.grow(1);
         }
 
-        #[unsafe(mem)]
-        self.start().at(self.len as usize).write(x);
+        unsafe self.start().at(self.len as usize).write(x);
         self.len +%= 1;
     }
 
@@ -66,8 +64,7 @@ impl Small<T, N> {
 
         self.len -= 1;
 
-        #[unsafe(mem)]
-        Some(self.start().at(self.len as usize).read())
+        unsafe Some(self.start().at(self.len as usize).read())
     }
 
     pub fn extend(&mut self, more: &[T]) {
@@ -75,8 +72,7 @@ impl Small<T, N> {
             self.grow(more.len());
         }
 
-        #[unsafe(mem)]
-        __copy(more as *const T, self.start().at(self.len as usize), more.len());
+        unsafe __copy(more as *const T, self.start().at(self.len as usize), more.len());
         self.len += more.len() as u32;
     }
 
@@ -102,8 +98,7 @@ impl Small<T, N> {
 
         let to = heap::get::<T>(cap);
 
-        #[unsafe(mem)]
-        __copy(self.start() as *const T, to, self.len as usize);
+        unsafe __copy(self.start() as *const T, to, self.len as usize);
         self.give();
         self.far = to;
         self.cap = cap as u32;
@@ -111,8 +106,7 @@ impl Small<T, N> {
 
     fn give(&mut self) {
         if self.grown() {
-            #[unsafe(mem)]
-            heap::give(self.far, self.cap as usize);
+            unsafe heap::give(self.far, self.cap as usize);
         }
     }
 }
@@ -122,16 +116,14 @@ impl Deref for Small<T, N> {
     fn deref(&self) -> &[T] {
         let start = if self.grown() { self.far as *const T } else { &self.near as *const T };
 
-        #[unsafe(mem)]
-        __slice(start, self.len as usize)
+        unsafe __slice(start, self.len as usize)
     }
 }
 
 impl DerefMut for Small<T, N> {
     #[inline]
     fn deref_mut(&mut self) -> &mut [T] {
-        #[unsafe(mem)]
-        __slice_mut(self.start(), self.len as usize)
+        unsafe __slice_mut(self.start(), self.len as usize)
     }
 }
 

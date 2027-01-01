@@ -17,8 +17,7 @@ fn console(file: u32) -> Option<(usize, u32)> {
 
     let mut mode = 0u32;
 
-    #[unsafe(ffi)]
-    {
+    unsafe {
         // The three are -10, -11 and -12.
         let handle = GetStdHandle(0xfffffff6 - file);
 
@@ -41,8 +40,7 @@ pub fn size(file: u32) -> Option<(usize, usize)> {
     // the top, the right and the bottom, and the largest size.
     let mut all = [0i16; 11];
 
-    #[unsafe(ffi)]
-    if GetConsoleScreenBufferInfo(handle, &mut all as *mut i16) == 0 {
+    unsafe if GetConsoleScreenBufferInfo(handle, &mut all as *mut i16) == 0 {
         return None;
     }
 
@@ -53,7 +51,7 @@ pub fn size(file: u32) -> Option<(usize, usize)> {
 pub fn ansi(file: u32) -> bool {
     match console(file) {
         // 1 is processed output, and 4 the codes of a virtual terminal.
-        Some((handle, mode)) => #[unsafe(ffi)] SetConsoleMode(handle, mode | 5) != 0,
+        Some((handle, mode)) => unsafe SetConsoleMode(handle, mode | 5) != 0,
         None => false,
     }
 }

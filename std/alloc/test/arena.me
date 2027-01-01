@@ -70,7 +70,7 @@ static MEMORY: Heap<16384> = Heap::new();
 #[test]
 fn memory_from_another_allocator() {
     {
-        let all = #[unsafe(mem)] Arena::with(&MEMORY);
+        let all = unsafe Arena::with(&MEMORY);
 
         for i in 0..100 {
             same!(*all.put(i), i);
@@ -84,7 +84,7 @@ static TINY: Heap<64> = Heap::new();
 
 #[test(panic)]
 fn no_memory_left() {
-    let all = #[unsafe(mem)] Arena::with(&TINY);
+    let all = unsafe Arena::with(&TINY);
 
     all.put(1u8);
 }

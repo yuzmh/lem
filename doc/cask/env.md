@@ -31,14 +31,13 @@ use std::env;
 
 #[test]
 fn variables() {
-    #[unsafe(mem)]
-    env::set("MELO_COLOR", "green").get();
+    unsafe env::set("MELO_COLOR", "green").get();
     same!(env::var("MELO_COLOR").map(|x| &*x == "green"), Some(true));
     assert!(env::var("MELO_NOT_THERE").none());
 }
 ```
 
-`set` needs `#[unsafe(mem)]`: systems like Unix let no thread set a variable while another one reads
+`set` needs `unsafe`: systems like Unix let no thread set a variable while another one reads
 any, which many functions of C do. Call it before there are threads. For another program, use
 [`Cmd::env`](proc.md).
 

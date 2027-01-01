@@ -53,8 +53,7 @@ pub fn moved<A: Alloc>(by: &A, at: *mut u8, old: usize, new: usize, align: usize
     let to = by.alloc(new, align);
 
     if to as usize != 0 {
-        #[unsafe(mem)]
-        __copy(at, to, old.min(new));
+        unsafe __copy(at, to, old.min(new));
         by.free(at, old, align);
     }
 
@@ -117,15 +116,13 @@ pub fn get<T>(n: usize) -> *mut T {
 }
 
 // Gives the area of `old` bytes at `at` the size `new`, and keeps what is there.
-#[unsafe(mem)]
-pub fn resize(at: *mut u8, old: usize, new: usize, align: usize) -> *mut u8 {
+pub unsafe fn resize(at: *mut u8, old: usize, new: usize, align: usize) -> *mut u8 {
     if old == 0 {
         return take(new, align);
     }
 
     if new == 0 {
-        #[unsafe(mem)]
-        give_bytes(at, old, align);
+        unsafe give_bytes(at, old, align);
 
         return align as *mut u8;
     }
@@ -143,8 +140,7 @@ pub fn resize(at: *mut u8, old: usize, new: usize, align: usize) -> *mut u8 {
 // was, or more, so that adding one costs the same on average. It is one function for all types.
 #[cold]
 #[inline(never)]
-#[unsafe(mem)]
-pub fn grown(
+pub unsafe fn grown(
     at: *mut u8,
     cap: usize,
     len: usize,
@@ -154,20 +150,16 @@ pub fn grown(
 ) -> (*mut u8, usize) {
     let to = (len + more).max(__add_sat(cap, cap)).max(4);
 
-    #[unsafe(mem)]
-    (resize(at, cap *% size, bytes(to, size), align), to)
+    unsafe (resize(at, cap *% size, bytes(to, size), align), to)
 }
 
 // Gives back what `get` or `resize` returned for `n` values. So their bytes fit into a number.
-#[unsafe(mem)]
-pub fn give<T>(at: *mut T, n: usize) {
-    #[unsafe(mem)]
-    give_bytes(at as *mut u8, n *% __size::<T>(), __align::<T>());
+pub unsafe fn give<T>(at: *mut T, n: usize) {
+    unsafe give_bytes(at as *mut u8, n *% __size::<T>(), __align::<T>());
 }
 
 // The same for `size` bytes.
-#[unsafe(mem)]
-pub fn give_bytes(at: *mut u8, size: usize, align: usize) {
+pub unsafe fn give_bytes(at: *mut u8, size: usize, align: usize) {
     if size != 0 {
         GLOBAL.free(at, size, align);
     }

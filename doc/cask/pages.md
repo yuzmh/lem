@@ -6,11 +6,11 @@ or taken, when the program looks at it.
 ```melo
 use std::pages::View;
 
-let all = #[unsafe(mem)] View::of("words.txt")?;
+let all = unsafe View::of("words.txt")?;
 let lines = all.iter().filter(|c| **c == '\n').count();
 ```
 
-`View::of` and `Pages::of` need `#[unsafe(mem)]`: you promise that nobody else changes the file
+`View::of` and `Pages::of` need `unsafe`: you promise that nobody else changes the file
 while it is memory. If a program makes it shorter, the system may end yours.
 
 | Function          | What it gives                                                     |

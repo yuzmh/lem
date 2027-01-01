@@ -4,7 +4,7 @@ On this page: writing single instructions of a processor.
 
 ## asm!
 
-`asm!` puts instructions into a function. It needs `#[unsafe(asm)]`, and code for one processor
+`asm!` puts instructions into a function. It needs `unsafe`, and code for one processor
 needs [`when`](../ref/when.md).
 
 ```rust
@@ -12,8 +12,7 @@ needs [`when`](../ref/when.md).
 fn add(a: u64, b: u64) -> u64 {
     let mut c = a;
 
-    #[unsafe(asm)]
-    asm!("add {0}, {1}", inout("any") c, in("any") b);
+    unsafe asm!("add {0}, {1}", inout("any") c, in("any") b);
 
     c
 }
@@ -46,8 +45,7 @@ fn ticks() -> u64 {
     let low: u32;
     let high: u32;
 
-    #[unsafe(asm)]
-    asm!("rdtsc", out("eax") low, out("edx") high);
+    unsafe asm!("rdtsc", out("eax") low, out("edx") high);
 
     (high as u64) << 32 | low as u64
 }

@@ -9,15 +9,6 @@ A scope turns parts of the language on or off with `#[enable(...)]` and `#[forbi
 | `float`              | all floats          | on       |
 | `generic`            | functions with `<>` | on       |
 | `macro`              | calls of macros     | on       |
-
-| Capability | What needs it            | At first |
-| ---------- | ------------------------ | -------- |
-| `mem`      | reading through pointers | on       |
-| `ffi`      | calls of functions of C  | on       |
-| `asm`      | assembly                 | on       |
-| `unsafe`   | a name for these three   | on       |
-
-A capability being on means that `#[unsafe(...)]` may allow it, not that code needs no
-`#[unsafe(...)]`.
+| `unsafe`             | `unsafe` code       | on       |
 
 For a whole cask, `cask.melo` has the keys [`enable` and `forbid`](cask.md#keys).

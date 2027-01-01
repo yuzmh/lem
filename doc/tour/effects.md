@@ -64,8 +64,7 @@ extern "C" {
 
 #[pure]
 fn distance(a: i32, b: i32) -> i32 {
-    #[unsafe(ffi)]
-    abs(a - b)
+    unsafe abs(a - b)
 }
 
 #[test]
@@ -74,7 +73,7 @@ fn trusted() {
 }
 ```
 
-`#[unsafe(ffi)]` is on the [next page](unsafe.md).
+`unsafe` is on the [next page](unsafe.md).
 
 ## must_use
 

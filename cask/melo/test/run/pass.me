@@ -213,14 +213,12 @@ struct Port {
 
 #[inline(never)]
 fn peek(p: Port) -> u32 {
-    #[unsafe(mem)]
-    (p.at as *const u32).read()
+    unsafe (p.at as *const u32).read()
 }
 
 #[inline(never)]
 fn poke(p: Port, x: u32) {
-    #[unsafe(mem)]
-    (p.at as *mut u32).write(x);
+    unsafe (p.at as *mut u32).write(x);
 }
 
 // Nothing in the types tells that `peek` reads memory.

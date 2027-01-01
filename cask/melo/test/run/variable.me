@@ -10,8 +10,7 @@ static mut STATE: State = State { count: 0, all: [1, 2, 3, 4] };
 static mut LARGE: [u16; 5000] = [7; 5000];
 
 fn add(by: u32) {
-    #[unsafe(mem)]
-    N += by;
+    unsafe N += by;
 }
 
 fn change(s: &mut State) {
@@ -20,14 +19,12 @@ fn change(s: &mut State) {
 }
 
 fn read() -> u32 {
-    #[unsafe(mem)]
-    N
+    unsafe N
 }
 
 #[test]
 fn numbers() {
-    #[unsafe(mem)]
-    {
+    unsafe {
         let before = N;
 
         add(2);
@@ -47,8 +44,7 @@ fn numbers() {
 
 #[test]
 fn parts() {
-    #[unsafe(mem)]
-    {
+    unsafe {
         STATE.all[0] = 5;
         change(&mut STATE);
         change(&mut STATE);

@@ -14,7 +14,7 @@ from pygments.token import (Comment, Keyword, Name, Number, Operator,
 __all__ = ["MeloLexer"]
 
 KEYWORDS = """as break const continue dyn else enum extern fn for if impl in let
-    loop macro match mod mut pub quote return static struct trait type use where
+    loop macro match mod mut pub quote return static struct trait type unsafe use where
     while yield""".split()
 
 NATIVE = """bool u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize f16 f32 f64 f80

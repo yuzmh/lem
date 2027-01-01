@@ -20,8 +20,7 @@ impl Mark {
 
 impl Drop for Mark {
     fn drop(&mut self) {
-        #[unsafe(mem)]
-        (*self.0).push(self.1);
+        unsafe (*self.0).push(self.1);
     }
 }
 
@@ -29,7 +28,7 @@ impl Drop for Mark {
 fn a_copy_lets_it_end() {
     let mut ended = Vec::<u32>::new();
     let to = &mut ended as *mut Vec<u32>;
-    let seen = || #[unsafe(mem)] (*to).len();
+    let seen = || unsafe (*to).len();
 
     let a = *Mark(to, 1).get();
     assert!(a == 1 && seen() == 1);
@@ -51,7 +50,7 @@ fn a_copy_lets_it_end() {
 fn a_reference_keeps_it() {
     let mut ended = Vec::<u32>::new();
     let to = &mut ended as *mut Vec<u32>;
-    let seen = || #[unsafe(mem)] (*to).len();
+    let seen = || unsafe (*to).len();
 
     {
         let a = Mark(to, 1).get();
@@ -62,15 +61,14 @@ fn a_reference_keeps_it() {
     }
 
     // The last one first.
-    #[unsafe(mem)]
-    assert!((*to)[..] == [3u32, 2, 1][..]);
+    unsafe assert!((*to)[..] == [3u32, 2, 1][..]);
 }
 
 #[test]
 fn the_value_itself_stays() {
     let mut ended = Vec::<u32>::new();
     let to = &mut ended as *mut Vec<u32>;
-    let seen = || #[unsafe(mem)] (*to).len();
+    let seen = || unsafe (*to).len();
 
     for i in 0..3 {
         let a = Mark(to, i);
@@ -85,7 +83,7 @@ fn the_value_itself_stays() {
 fn a_condition_ends_before_its_blocks() {
     let mut ended = Vec::<u32>::new();
     let to = &mut ended as *mut Vec<u32>;
-    let seen = || #[unsafe(mem)] (*to).len();
+    let seen = || unsafe (*to).len();
 
     if *Mark(to, 1).get() == 1 && *Mark(to, 2).get() == 2 {
         assert!(seen() == 2);

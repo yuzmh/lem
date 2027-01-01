@@ -65,7 +65,7 @@ pub fn assembly(args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let (mut values, mut clobbers) = (Vec::<Val>::new(), Vec::<u32>::new());
     let (mut places, mut types_) = (Vec::<u32>::new(), Vec::<u32>::new());
 
-    place::needs_cap(bit(Feat::Asm), "assembly", pos, w)?;
+    place::must_allow("assembly", pos, w)?;
 
     if w.count(args) == 0 || w.form(w.item(args, 0)) != Form::Text {
         return wrong(pos, "the text of the instructions comes first", w);

@@ -34,15 +34,13 @@ fn primes() {
 Neither can change. For memory that changes, make a `static` with an [`Atomic`](atomics.md).
 
 If only one thread is there, as on a bare processor, `static mut` is memory that can be assigned.
-Nobody checks who else uses it, so each use needs `#[unsafe(mem)]`:
+Nobody checks who else uses it, so each use needs `unsafe`:
 
 ```rust
 static mut TICKS: u32 = 0;
 
-#[unsafe(mem)]
-fn tick() -> u32 {
-    #[unsafe(mem)]
-    {
+unsafe fn tick() -> u32 {
+    unsafe {
         TICKS += 1;
         TICKS
     }
@@ -50,8 +48,7 @@ fn tick() -> u32 {
 
 #[test]
 fn ticks() {
-    #[unsafe(mem)]
-    assert!(tick() == 1 && tick() == 2);
+    unsafe assert!(tick() == 1 && tick() == 2);
 }
 ```
 

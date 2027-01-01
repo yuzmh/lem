@@ -35,8 +35,7 @@ macro changes(all: [Expr]) -> Items {
                 impl Atomic<T> {
                     #[inline]
                     pub const fn $name(&self, x: T, how: Sync) -> T {
-                        #[unsafe(mem)]
-                        $does(&self.value, x, how as u32)
+                        unsafe $does(&self.value, x, how as u32)
                     }
                 }
             };
@@ -64,22 +63,19 @@ impl Atomic<T> {
     #[inline]
     #[pre(how as u32 != 2 && how as u32 != 3)]
     pub const fn load(&self, how: Sync) -> T {
-        #[unsafe(mem)]
-        __load(&self.value, how as u32)
+        unsafe __load(&self.value, how as u32)
     }
 
     #[inline]
     #[pre(how as u32 != 1 && how as u32 != 3)]
     pub const fn store(&self, x: T, how: Sync) {
-        #[unsafe(mem)]
-        __store(&self.value, x, how as u32);
+        unsafe __store(&self.value, x, how as u32);
     }
 
     /// Set it to `new`, but only if it is `old`. Return what it was.
     #[inline]
     pub const fn cas(&self, old: T, new: T, how: Sync) -> T {
-        #[unsafe(mem)]
-        __cas(&self.value, old, new, how as u32)
+        unsafe __cas(&self.value, old, new, how as u32)
     }
 }
 

@@ -39,7 +39,7 @@ fn g(f: &F) -> &u32 {
 fn h() {}
 
 fn i() {
-    h(); //! calling `h` needs `#[unsafe(asm)]`
+    h(); //! calling `h` needs `unsafe`
 }
 
 #[repr(u8)]
@@ -81,8 +81,7 @@ mod promised {
 
     impl Sum for A {
         fn sum(&self) -> u32 { //! may change memory of others
-            #[unsafe(mem)]
-            {
+            unsafe {
                 *self.x = 1;
             }
 
@@ -97,11 +96,11 @@ mod instructions {
 
     #[target(avx2)]
     fn other() {
-        wide(); //! calling `wide` needs `#[unsafe(asm)]`
+        wide(); //! calling `wide` needs `unsafe`
     }
 
     fn address() -> fn() {
-        wide //! taking `wide` needs `#[unsafe(asm)]`
+        wide //! taking `wide` needs `unsafe`
     }
 
     trait Go {
@@ -110,6 +109,6 @@ mod instructions {
 
     impl Go for u32 {
         #[target(avx2)]
-        fn go(&self) {} //! `go` is not unsafe like this in the trait
+        fn go(&self) {} //! `go` is not unsafe in the trait
     }
 }

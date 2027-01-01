@@ -138,8 +138,7 @@ fn write(path: &str, bytes: &[u8]) -> Result<(), std::Error> {
 
 // The program at `path`, which is large. Only a build changes it, and there is one at a time.
 fn program(path: &str) -> Result<View, std::Error> {
-    #[unsafe(mem)]
-    View::of(path)
+    unsafe View::of(path)
 }
 
 // Compiles the units that are not in the cache, and returns where all are, and how many it had

@@ -21,10 +21,8 @@ mod rows {
 
     impl Group {
         #[inline(always)]
-        #[unsafe(mem)]
-        pub fn at(tags: *const u8) -> Self {
-            #[unsafe(mem)]
-            Self { all: Simd::of(*(tags as *const [u8; 16])) }
+        pub unsafe fn at(tags: *const u8) -> Self {
+            unsafe Self { all: Simd::of(*(tags as *const [u8; 16])) }
         }
 
         #[inline(always)]
@@ -68,10 +66,8 @@ mod rows {
 
     impl Group {
         #[inline(always)]
-        #[unsafe(mem)]
-        pub fn at(tags: *const u8) -> Self {
-            #[unsafe(mem)]
-            Self { all: utf8::word(&*(tags as *const [u8; 8]), 0) }
+        pub unsafe fn at(tags: *const u8) -> Self {
+            unsafe Self { all: utf8::word(&*(tags as *const [u8; 8]), 0) }
         }
 
         // It can also name the place behind a right one. The key tells in the end.

@@ -21,8 +21,7 @@ struct Handle {
     at: *mut u8,
 }
 
-#[unsafe(mem)]
-impl Send for Handle {}
+unsafe impl Send for Handle {}
 
 struct Held<T> {
     at: *const T,
@@ -30,8 +29,7 @@ struct Held<T> {
 }
 
 // Only for one choice.
-#[unsafe(mem)]
-impl Send for Held<u8> {}
+unsafe impl Send for Held<u8> {}
 
 trait Job: Send {
     fn run(&self) -> u32;

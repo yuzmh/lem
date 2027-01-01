@@ -24,7 +24,7 @@ fn count(all: &mut Map<Str, u32>, text: &str) {
 ## 2. Read the input
 
 `read` is a function of C that fills a buffer and returns how many bytes it put there, or 0 at the
-end. Calling it needs `#[unsafe(ffi)]`; see [Calling C](../tour/ffi.md).
+end. Calling it needs `unsafe`; see [Calling C](../tour/ffi.md).
 
 ```melo
 extern "C" {
@@ -68,8 +68,7 @@ fn input() -> Vec<u8> {
     let mut part = [0u8; 4096];
 
     loop {
-        let n = #[unsafe(ffi)]
-        read(0, &mut part as *mut u8, part.len());
+        let n = unsafe read(0, &mut part as *mut u8, part.len());
 
         if n <= 0 {
             return all;

@@ -16,8 +16,7 @@ macro of_one(all: [Expr]) -> Items {
             + quote {
                 #[inline]
                 pub fn $name<T>(x: T) -> T {
-                    #[unsafe(ffi)]
-                    if __size::<T>() == 4 {
+                    unsafe if __size::<T>() == 4 {
                         os::math::$single(x as f32) as T
                     } else {
                         os::math::$double(x as f64) as T
@@ -42,8 +41,7 @@ macro of_two(all: [Expr]) -> Items {
             + quote {
                 #[inline]
                 pub fn $name<T>(x: T, y: T) -> T {
-                    #[unsafe(ffi)]
-                    if __size::<T>() == 4 {
+                    unsafe if __size::<T>() == 4 {
                         os::math::$single(x as f32, y as f32) as T
                     } else {
                         os::math::$double(x as f64, y as f64) as T

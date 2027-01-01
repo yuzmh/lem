@@ -76,8 +76,7 @@ impl Heap<N> {
 
     // Puts the free block at `at` into the list of its size.
     fn push(&self, at: usize, k: usize) {
-        #[unsafe(mem)]
-        {
+        unsafe {
             *(at as *mut usize) = *self.list(k);
             *self.list(k) = at;
         }
@@ -86,8 +85,7 @@ impl Heap<N> {
     // A block of the size `2^k` from the lists, halving a larger one if needed, or 0.
     fn reuse(&self, k: usize) -> usize {
         for found in k..SIZES {
-            #[unsafe(mem)]
-            {
+            unsafe {
                 let at = *self.list(found);
 
                 if at == 0 {
@@ -130,8 +128,7 @@ impl Heap<N> {
             from += 1 << part;
         }
 
-        #[unsafe(mem)]
-        {
+        unsafe {
             *(&self.used as *const usize as *mut usize) = at + size - base;
         }
 

@@ -884,7 +884,7 @@ fn pointer(p: u32, t: u32, n: Node, w: &mut World) -> Result<Option<Val>, Bad> {
         return Ok(None);
     }
 
-    place::needs_cap(bit(Feat::Mem),
+    place::must_allow(
         if is_get { "reading through a pointer" } else { "writing through a pointer" }, pos, w)?;
 
     let at = deref(p, w);

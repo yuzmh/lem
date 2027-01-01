@@ -135,8 +135,7 @@ pub struct Program {
 }
 
 // Its pointers lead to MIR that is done, which nobody changes any more.
-#[unsafe(mem)]
-impl Send for Program {}
+unsafe impl Send for Program {}
 
 // What is at the start of a frame: its own address, its program, the code behind which the one
 // before goes on, and that frame, or 0.

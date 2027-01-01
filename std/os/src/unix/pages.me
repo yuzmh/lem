@@ -56,21 +56,18 @@ const WAIT: i32 = 4;
 pub fn map(file: Option<i32>, size: usize, is_mut: bool) -> Result<*mut u8, Error> {
     let can = if is_mut { READ | WRITE } else { READ };
     let how = if file.none() { PRIVATE | ZEROS } else { SHARED };
-    let at = #[unsafe(ffi)] mmap(ptr::null_mut::<u8>(), size, can, how, file.or(-1), 0);
+    let at = unsafe mmap(ptr::null_mut::<u8>(), size, can, how, file.or(-1), 0);
 
     if at as usize == usize::MAX { Err(Error::last()) } else { Ok(at) }
 }
 
 // Gives back what `map` returned for `size` bytes.
-#[unsafe(mem)]
-pub fn unmap(at: *mut u8, size: usize) {
-    #[unsafe(ffi)]
-    munmap(at, size);
+pub unsafe fn unmap(at: *mut u8, size: usize) {
+    unsafe munmap(at, size);
 }
 
 // Writes what has changed to the file.
-#[unsafe(mem)]
-pub fn sync(at: *mut u8, size: usize) -> Result<(), Error> {
-    checked(#[unsafe(ffi)] msync(at, size, WAIT))?;
+pub unsafe fn sync(at: *mut u8, size: usize) -> Result<(), Error> {
+    checked(unsafe msync(at, size, WAIT))?;
     Ok(())
 }

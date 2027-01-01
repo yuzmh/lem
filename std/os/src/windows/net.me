@@ -52,15 +52,12 @@ extern "C" {
 }
 
 // The function `name`, which every Windows has.
-#[unsafe(ffi)]
-fn find<F>(dll: Dll, name: &str) -> F {
-    #[unsafe(ffi)]
-    dll.get::<F>(name).get()
+unsafe fn find<F>(dll: Dll, name: &str) -> F {
+    unsafe dll.get::<F>(name).get()
 }
 
 fn load() -> Winsock {
-    #[unsafe(mem, ffi)]
-    {
+    unsafe {
         let dll = Dll::open("ws2_32.dll").get();
 
         let all = Winsock {
@@ -103,16 +100,14 @@ fn winsock() -> &Winsock {
 
         at = ALL.cas(0, new, AcqRel);
 
-        #[unsafe(mem)]
-        if at == 0 {
+        unsafe if at == 0 {
             at = new;
         } else {
             let _ = Box::own(new as *mut Winsock);
         }
     }
 
-    #[unsafe(mem)]
-    &*(at as *const Winsock)
+    unsafe &*(at as *const Winsock)
 }
 
 // What a function of the sockets returned, or why it failed if that is -1.
@@ -128,15 +123,13 @@ fn taken(s: usize) -> Result<Socket, Error> {
     }
 
     // `HANDLE_FLAG_INHERIT`.
-    #[unsafe(ffi)]
-    SetHandleInformation(s, 1, 0);
+    unsafe SetHandleInformation(s, 1, 0);
     Ok(s)
 }
 
 // Calls `f` with the family, the protocol and the bytes of each address of `name` and `port`,
 // until it returns `true`. Either may be null. `serves` is for one to listen at.
-#[unsafe(mem)]
-pub fn resolve<F: fn(i32, i32, &[u8]) -> bool>(
+pub unsafe fn resolve<F: fn(i32, i32, &[u8]) -> bool>(
     name: *const u8,
     port: *const u8,
     udp: bool,
@@ -157,8 +150,7 @@ pub fn resolve<F: fn(i32, i32, &[u8]) -> bool>(
     let mut all = 0 as usize as *const Info;
     let mut f = f;
 
-    #[unsafe(mem)]
-    {
+    unsafe {
         if (ws.getaddrinfo)(name, port, &want as *const Info, &mut all as *mut *const Info) != 0 {
             return Err(Error::MISSING);
         }

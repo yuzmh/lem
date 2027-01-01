@@ -84,15 +84,13 @@ fn ended(text: &str) -> [u8; 1200] {
 fn read64(text: &str) -> u64 {
     let all = ended(text);
 
-    #[unsafe(ffi)]
-    __bits::<u64>(strtod(&all as *const u8, 0 as usize as *mut *mut u8))
+    unsafe __bits::<u64>(strtod(&all as *const u8, 0 as usize as *mut *mut u8))
 }
 
 fn read32(text: &str) -> u32 {
     let all = ended(text);
 
-    #[unsafe(ffi)]
-    __bits::<u32>(strtof(&all as *const u8, 0 as usize as *mut *mut u8))
+    unsafe __bits::<u32>(strtof(&all as *const u8, 0 as usize as *mut *mut u8))
 }
 
 // The number of digits that C needs at least, for a number that reads back.
@@ -101,8 +99,7 @@ fn needed(x: f64, single: bool) -> usize {
     let at = &mut text as *mut u8;
 
     for size in 1..18i32 {
-        #[unsafe(mem, ffi)]
-        {
+        unsafe {
             snprintf(at, 64, "%.*e\0".bytes() as *const u8, size - 1, x);
 
             let end = 0 as usize as *mut *mut u8;

@@ -133,8 +133,7 @@ fn texts() {
 
     assert!(s.len() == 4);
     assert!(
-        #[unsafe(mem)]
-        *(s as *const u8)
+        unsafe *(s as *const u8)
             == 'h' as u8
     );
 }

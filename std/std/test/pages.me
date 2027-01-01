@@ -18,11 +18,11 @@ fn files() {
     let path = path::join(&folder, "text");
 
     file::write(&path, "some text".bytes()).get();
-    same!(#[unsafe(mem)] View::of(&path).get()[..], *"some text".bytes());
+    same!(unsafe View::of(&path).get()[..], *"some text".bytes());
 
     #[when(!(os == "wasi"))]
     {
-        let mut all = #[unsafe(mem)] Pages::of(&path).get();
+        let mut all = unsafe Pages::of(&path).get();
 
         all[5..].set("TEXT".bytes());
         all.sync().get();
@@ -31,9 +31,9 @@ fn files() {
     }
 
     file::write(&path, &[]).get();
-    same!(#[unsafe(mem)] View::of(&path).get().len(), 0);
+    same!(unsafe View::of(&path).get().len(), 0);
     file::remove(&path).get();
-    assert!(#[unsafe(mem)] View::of(&path).err());
+    assert!(unsafe View::of(&path).err());
 }
 
 fn drop_it(all: Pages) {}

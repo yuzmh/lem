@@ -11,7 +11,7 @@ pub struct Buf<N: usize> {
 impl Buf<N> {
     pub const fn new() -> Self {
         Self {
-            all: #[unsafe(mem)] __unset::<[u8; N]>(),
+            all: unsafe __unset::<[u8; N]>(),
             n: 0,
             cut: false,
         }
@@ -22,8 +22,7 @@ impl Buf<N> {
     }
 
     pub const fn text(&self) -> &str {
-        #[unsafe(mem)]
-        __text(self.bytes())
+        unsafe __text(self.bytes())
     }
 
     pub const fn cut(&self) -> bool {
@@ -53,8 +52,7 @@ impl Write for Buf<N> {
             }
         }
 
-        #[unsafe(mem)]
-        __copy(text.bytes() as *const u8, (&mut self.all as *mut u8).at(self.n), n);
+        unsafe __copy(text.bytes() as *const u8, (&mut self.all as *mut u8).at(self.n), n);
         self.n += n;
     }
 }

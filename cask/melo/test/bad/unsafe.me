@@ -1,4 +1,4 @@
-// What needs `#[unsafe]`, or no cast can do.
+// What needs `unsafe`, or no cast can do.
 
 struct Box {
     at: *mut u32,
@@ -16,13 +16,13 @@ fn new() -> Box {
 
 mod transmute_ptr {
     fn f(p: *const u32) -> &u32 {
-        &*p //! reading through a pointer needs `#[unsafe(mem)]`
+        &*p //! reading through a pointer needs `unsafe`
     }
 }
 
 mod safe_ptr_method {
     fn f(p: *mut u32) {
-        p.write(1); //! writing through a pointer needs `#[unsafe(mem)]`
+        p.write(1); //! writing through a pointer needs `unsafe`
     }
 }
 
@@ -52,7 +52,7 @@ mod enum_from_int {
 
 mod slice_len_wrong {
     fn f(p: *const u8) -> &[u8] {
-        __slice(p, 10) //! calling `__slice` needs `#[unsafe(mem)]`
+        __slice(p, 10) //! calling `__slice` needs `unsafe`
     }
 }
 
@@ -70,15 +70,13 @@ mod trait_unsafe_call {
 
     struct Z {}
     impl B for Z {
-        #[unsafe(mem)]
-        fn b(&self, x: *const u32) -> u32 { //! `b` is not unsafe like this in the trait
-            #[unsafe(mem)]
-            *x
+        unsafe fn b(&self, x: *const u32) -> u32 { //! `b` is not unsafe in the trait
+            unsafe *x
         }
     }
 
     fn m<T: B>(t: &T) -> u32 {
-        t.b(0usize as *const u32) //! calling `b` needs `#[unsafe(mem)]`
+        t.b(0usize as *const u32) //! calling `b` needs `unsafe`
     }
 
     fn n() {
@@ -93,11 +91,10 @@ mod variables {
     }
 
     fn use_it() -> *const u8 {
-        environ //! using `environ` needs `#[unsafe(ffi)]`
+        environ //! using `environ` needs `unsafe`
     }
 
-    const AT: i32 = #[unsafe(ffi)]
-    opterr; //! has no value while compiling
+    const AT: i32 = unsafe opterr; //! has no value while compiling
 
     extern "C" {
         static opterr: i32;

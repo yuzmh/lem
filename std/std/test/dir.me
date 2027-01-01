@@ -118,8 +118,7 @@ fn link(to: &str, path: &str) {
     let path = fmt!(path, "\0");
 
     assert!(
-        #[unsafe(ffi)]
-        symlink(to.bytes() as *const u8, path.bytes() as *const u8)
+        unsafe symlink(to.bytes() as *const u8, path.bytes() as *const u8)
             == 0
     );
 }

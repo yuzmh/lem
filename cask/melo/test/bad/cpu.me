@@ -4,8 +4,7 @@ static COUNT: Atomic<u32> = Atomic::new(0);
 static PLAIN: u32 = 0;
 
 const FIRST: u32 = {
-    #[unsafe(mem)]
-    __add_at(&PLAIN, 1, 0) //! a static cannot be used while
+    unsafe __add_at(&PLAIN, 1, 0) //! a static cannot be used while
 };
 
 fn order(a: &Atomic<u32>) {
@@ -24,7 +23,7 @@ fn quiet(a: &Atomic<u32>) -> u32 {
 }
 
 fn nop() {
-    asm!("nop"); //! assembly needs `#[unsafe(asm)]`
+    asm!("nop"); //! assembly needs `unsafe`
 }
 
 fn copied(a: &Atomic<u32>) {
@@ -32,6 +31,5 @@ fn copied(a: &Atomic<u32>) {
 }
 
 fn chosen(x: u32) {
-    #[unsafe(asm)]
-    asm!("inc {1}", in("any") x); //! `{1}` is no argument
+    unsafe asm!("inc {1}", in("any") x); //! `{1}` is no argument
 }

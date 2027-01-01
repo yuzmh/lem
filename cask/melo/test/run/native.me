@@ -67,8 +67,7 @@ fn floats() {
 #[test]
 fn machine() {
     let mut all = [1u8; 40];
-    #[unsafe(mem)]
-    __fill(&mut all as *mut u8, 7, 39);
+    unsafe __fill(&mut all as *mut u8, 7, 39);
     assert!(all[38] == 7 && all[39] == 1);
     __prefetch(&all as *const u8);
     __pause();
@@ -78,7 +77,6 @@ fn machine() {
         __trap();
     }
     if far(1) == 2 {
-        #[unsafe(mem)]
-        __unreachable();
+        unsafe __unreachable();
     }
 }

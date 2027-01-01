@@ -56,25 +56,25 @@ impl Running {
 
 #[inline(always)]
 fn read<T: Copy>(at: u64) -> T {
-    #[unsafe(mem)] (at as usize as *const T).read()
+    unsafe (at as usize as *const T).read()
 }
 
 #[inline(always)]
 fn write<T: Copy>(at: u64, x: T) {
-    #[unsafe(mem)] (at as usize as *mut T).write(x);
+    unsafe (at as usize as *mut T).write(x);
 }
 
 // The bytes at `at`, as long as nothing frees them.
 #[inline(always)]
 pub fn bytes_at(at: u64, n: u64) -> &mut [u8] {
-    #[unsafe(mem)] __slice_mut(at as usize as *mut u8, n as usize)
+    unsafe __slice_mut(at as usize as *mut u8, n as usize)
 }
 
 // Copies bytes that may overlap.
 #[inline(always)]
 fn copy(to: u64, from: u64, n: u64) {
     if n != 0 {
-        #[unsafe(mem)] __copy(from as usize as *const u8, to as usize as *mut u8, n as usize);
+        unsafe __copy(from as usize as *const u8, to as usize as *mut u8, n as usize);
     }
 }
 
@@ -183,7 +183,7 @@ pub fn text_at(at: u64, w: &World) -> Str {
     let (from, n) = (word_at(at, w), word_at(at + w.target.word as u64, w));
     let all = bytes_at(from, n);
 
-    Str::from(#[unsafe(mem)] __text(all))
+    Str::from(unsafe __text(all))
 }
 
 // The text that the blob `b`, a `&str`, leads to.
@@ -659,10 +659,8 @@ fn plain(v: u64, by: u8) -> u64 {
 }
 
 // Runs the function whose frame is at `f`, and writes its result to `result`.
-#[unsafe(mem)]
-fn go(f: u64, result: u64, w: &mut World) -> Result<(), Bad> {
-    #[unsafe(mem)]
-    {
+unsafe fn go(f: u64, result: u64, w: &mut World) -> Result<(), Bad> {
+    unsafe {
         let mut f = f;
         let mut p = read::<*const Program>(f + 8);
         let mut c = &(*p).codes[..] as *const Code;
@@ -912,9 +910,8 @@ fn go(f: u64, result: u64, w: &mut World) -> Result<(), Bad> {
 }
 
 // The number of the code at `c` in `p`.
-#[unsafe(mem)]
-fn index(c: *const Code, p: *const Program) -> usize {
-    let first = #[unsafe(mem)] &(*p).codes[..] as *const Code;
+unsafe fn index(c: *const Code, p: *const Program) -> usize {
+    let first = unsafe &(*p).codes[..] as *const Code;
 
     (c as usize - first as usize) / __size::<Code>()
 }
@@ -977,6 +974,6 @@ fn evaluate_in(i: u32, args: &[u64], size: u64, w: &mut World) -> Result<Vec<u64
         copy(to, args[k], size);
     }
 
-    #[unsafe(mem)] go(f, &mut result[..] as *mut u64 as usize as u64, w)?;
+    unsafe go(f, &mut result[..] as *mut u64 as usize as u64, w)?;
     Ok(result)
 }

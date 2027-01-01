@@ -7,8 +7,7 @@ extern "C" {
 }
 
 pub fn tty(file: u32) -> bool {
-    #[unsafe(ffi)]
-    isatty(file as i32) != 0
+    unsafe isatty(file as i32) != 0
 }
 
 // The system does not tell.

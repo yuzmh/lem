@@ -24,7 +24,7 @@ fn two() -> impl Values<i32> { yield 1; yield 2; }
 extern "C" { fn exit(code: i32) -> never; }
 
 #[panic]
-fn halt(text: &str) -> never { #[unsafe(ffi)] exit(text.len() as i32 % 100 + 100) }
+fn halt(text: &str) -> never { unsafe exit(text.len() as i32 % 100 + 100) }
 
 fn half(n: i32) -> Maybe<i32> { if n % 2 == 0 { Yes(n / 2) } else { No } }
 fn both(n: i32) -> Maybe<i32> { let x = half(n)?; Yes(x + 1) }

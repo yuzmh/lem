@@ -13,8 +13,7 @@ impl List {
     #[no_panic]
     fn push(&mut self, x: u32) -> bool {
         if self.len < self.cap {
-            #[unsafe(mem)]
-            self.at.at(self.len).write(x);
+            unsafe self.at.at(self.len).write(x);
             self.len += 1;
             true
         } else {
@@ -30,8 +29,7 @@ impl List {
 
         self.len -= 1;
 
-        #[unsafe(mem)]
-        self.at.at(self.len).read()
+        unsafe self.at.at(self.len).read()
     }
 }
 
@@ -91,8 +89,7 @@ fn by_pointer(p: &mut Pair, all: &[u8; 4]) -> u8 {
     let at = &mut p.a as *mut usize;
 
     if p.a < 4 {
-        #[unsafe(mem)]
-        at.write(keep(7));
+        unsafe at.write(keep(7));
         all[p.a]
     } else {
         0
@@ -184,8 +181,7 @@ fn a_pointer_to_its_own_struct() {
     x.at = &mut x.n as *mut usize;
 
     if x.n < 4 {
-        #[unsafe(mem)]
-        x.at.write(keep(9));
+        unsafe x.at.write(keep(9));
         all[x.n];
     }
 }
@@ -197,8 +193,7 @@ struct Node {
 
 #[inline(never)]
 fn around(p: *mut Node, all: &[u8; 4]) -> u8 {
-    #[unsafe(mem)]
-    {
+    unsafe {
         if (*p).n < 4 {
             (*(*p).next).n = 9;
             all[(*p).n]
@@ -213,8 +208,7 @@ fn a_list_that_is_a_circle() {
     let mut x = Node { next: 0usize as *mut Node, n: 1 };
     let at = &mut x as *mut Node;
 
-    #[unsafe(mem)]
-    {
+    unsafe {
         (*at).next = at;
         around(at, &[1, 2, 3, 4]);
     }

@@ -28,8 +28,7 @@ pub fn each<F: fn(i32, i32, &[u8]) -> Result<(), Error>>(
     let mut f = f;
     let mut result: Result<(), Error> = Err(Error::MISSING);
 
-    #[unsafe(mem)]
-    {
+    unsafe {
         let name = if name.len() == 1 { 0 as usize as *const u8 } else { name.bytes() as *const u8 };
 
         net::resolve(name, port.bytes() as *const u8, udp, serves, |family, protocol, at| {
@@ -48,7 +47,7 @@ pub fn text(at: &[u8], whole: bool) -> Result<Str, Error> {
 
     net::numbers(at, &mut name, &mut port)?;
 
-    let name = #[unsafe(mem)] c::copied(&name as *const u8);
+    let name = unsafe c::copied(&name as *const u8);
 
     if !whole {
         return Ok(name);
@@ -59,7 +58,7 @@ pub fn text(at: &[u8], whole: bool) -> Result<Str, Error> {
 
     all += &name;
     all += if six { "]:" } else { ":" };
-    all += &*#[unsafe(mem)] c::copied(&port as *const u8);
+    all += &*unsafe c::copied(&port as *const u8);
     Ok(all)
 }
 
@@ -68,8 +67,9 @@ pub fn lookup(name: &str) -> Result<Vec<Str>, Error> {
     let name = c::ended(name)?;
     let mut all = Vec::new();
 
-    #[unsafe(mem)]
-    net::resolve(name.bytes() as *const u8, 0 as usize as *const u8, false, false, |_, _, at| {
+    let none = 0 as usize as *const u8;
+
+    unsafe net::resolve(name.bytes() as *const u8, none, false, false, |_, _, at| {
         if let Ok(x) = text(at, false) {
             all.push(x);
         }

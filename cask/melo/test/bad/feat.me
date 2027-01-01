@@ -1,26 +1,51 @@
 // What a scope does not allow.
-#![forbid(ffi)]
+#![forbid(f80)]
 
 extern "C" {
     fn getpid() -> i32;
 }
 
-fn pid() {
-    #[unsafe(ffi)] //! `ffi` is forbidden here
-    getpid();
+#[forbid(unsafe)]
+mod safe {
+    fn pid() {
+        unsafe getpid(); //! `unsafe` is forbidden here
+    }
+
+    #[enable(unsafe)] //! `unsafe` is forbidden by a scope around this
+    fn sneaky() {}
+
+    macro peek(p: Expr) -> Expr {
+        quote { unsafe getpid() } //! `unsafe` is forbidden here
+    }
+
+    fn by_macro() {
+        peek!(1);
+    }
+}
+
+// A `{` ends what is unsafe, and anything else goes as far as a value does.
+fn all_of_it(p: *const u8) -> bool {
+    unsafe *p == *p
+}
+
+fn in_brackets(p: *const u8) -> bool {
+    (unsafe *p) == *p //! needs `unsafe`
+}
+
+fn in_braces(p: *const u8) -> bool {
+    unsafe { *p == 0 } && *p == 0 //! needs `unsafe`
 }
 
 fn bare() {
-    getpid(); //! needs `#[unsafe(ffi)]`
+    getpid(); //! needs `unsafe`
 }
 
 fn read(p: *const u8) {
-    *p; //! needs `#[unsafe(mem)]`
+    *p; //! needs `unsafe`
 }
 
 fn read_good(p: *const u8) {
-    #[unsafe(mem)]
-    *p;
+    unsafe *p;
 }
 
 #[forbid(float)]
@@ -33,37 +58,22 @@ fn wide(x: f128) {} //! `f128` is not enabled here
 #[enable(f128)]
 fn wide_good(x: f128) {}
 
-#[enable(ffi)] //! `ffi` is forbidden by a scope around this
-fn sneaky() {}
-
-#[unsafe(mem)]
-fn trusted(p: *const u8) -> u8 {
-    #[unsafe(mem)]
-    *p
+unsafe fn trusted(p: *const u8) -> u8 {
+    unsafe *p
 }
 
 fn calls(p: *const u8) {
-    trusted(p); //! needs `#[unsafe(mem)]`
+    trusted(p); //! needs `unsafe`
 }
 
-#[unsafe(mem)]
-fn own_body(p: *const u8) -> u8 {
-    *p //! needs `#[unsafe(mem)]`
-}
-
-macro peek(p: Expr) -> Expr {
-    quote { #[unsafe(ffi)] getpid() } //! `ffi` is forbidden here
-}
-
-fn by_macro() {
-    peek!(1);
+unsafe fn own_body(p: *const u8) -> u8 {
+    *p //! needs `unsafe`
 }
 
 fn nested() {
-    #![forbid(mem)]
+    #![forbid(unsafe)]
 
-    #[unsafe(mem)] //! `mem` is forbidden here
-    {}
+    unsafe {} //! `unsafe` is forbidden here
 }
 
 fn same<T>(x: T) -> T {
@@ -87,8 +97,7 @@ impl Holder {
     fn by_impl(&self) -> u32 {
         let p = &self.x as *const u32;
 
-        #[unsafe(mem)] //! `mem` is forbidden here
-        p.read()
+        unsafe p.read() //! `unsafe` is forbidden here
     }
 }
 
@@ -104,9 +113,8 @@ trait Scale {
 impl Scale for Holder {}
 
 // What a block cannot have.
-fn in_a_block(p: *const u32) {
-    #![unsafe(mem)] //! `unsafe` has no meaning here
-    p.read();
+fn in_a_block() {
+    #![cold] //! `cold` has no meaning here
 }
 
 fn unknown_in_a_block() {

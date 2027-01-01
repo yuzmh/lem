@@ -124,8 +124,7 @@ impl Str {
         let all = &mut self.all[..] as *mut u8;
 
         // What comes behind moves down, and no memory is taken, as `drain` would.
-        #[unsafe(mem)]
-        __copy(all.at(at + size), all.at(at), n - at - size);
+        unsafe __copy(all.at(at + size), all.at(at), n - at - size);
         self.all.trunc(n - size);
         c
     }
@@ -199,8 +198,7 @@ impl Deref for Str {
     #[inline]
     fn deref(&self) -> &str {
         // Only whole characters are added.
-        #[unsafe(mem)]
-        __text(&self.all)
+        unsafe __text(&self.all)
     }
 }
 

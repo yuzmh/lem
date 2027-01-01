@@ -208,8 +208,8 @@ fn config() {
         ("name = app\n[max]\nname = app\n", "no key `name`"),
         ("name = app\n[linux/aarch64]\nlto = thin\n", "no key `lto`"),
         ("name = app\nenable = f17\n", "no feature"),
-        ("name = app\nforbid = mem\n", "forbidden"),
-        ("name = app\nforbid = mem\nenable = mem\n", "enabled and forbidden"),
+        ("name = app\nforbid = unsafe\n", "forbidden"),
+        ("name = app\nforbid = unsafe\nenable = unsafe\n", "enabled and forbidden"),
         ("name = app\n[dep]\njson = work\n", "no workspace"),
     ] {
         w.write("cask.melo", text);
@@ -678,7 +678,7 @@ fn workspace() {
     w.change("app/src/main.me", "far::", "words::");
 
     for (old, new, folder, args, why) in &[
-        ("0.3.0", "0.3.0\nenable = asm", "lib/words", "check", "enabled and forbidden"),
+        ("0.3.0", "0.3.0\nenable = unsafe", "lib/words", "check", "enabled and forbidden"),
         ("0.3.0", "0.3.0\n[dep]\nmaths = work", ".", "check -k words", "in a circle"),
         ("name = words", "name = maths", ".", "check", "casks called `maths`"),
     ] {

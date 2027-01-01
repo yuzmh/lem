@@ -20,10 +20,8 @@ pub fn ended(text: &str) -> Result<Str, Error> {
 }
 
 // A copy of the text of C at `from`.
-#[unsafe(mem)]
-pub fn copied(from: *const u8) -> Str {
-    #[unsafe(mem, ffi)]
-    Str::lossy(__slice(from, strlen(from)))
+pub unsafe fn copied(from: *const u8) -> Str {
+    unsafe Str::lossy(__slice(from, strlen(from)))
 }
 
 // What a function of C returned, or why it failed if that is below zero.

@@ -238,15 +238,15 @@
     x (out_nothing, 7)
 
 #define wordids(x) \
-    x (name_cold, 62) \
-    x (name_expose, 70) \
-    x (name_name, 44) \
-    x (name_section, 89) \
-    x (name_target, 90) \
-    x (name_thread, 92) \
+    x (name_cold, 63) \
+    x (name_expose, 71) \
+    x (name_name, 45) \
+    x (name_section, 90) \
+    x (name_target, 91) \
+    x (name_thread, 93) \
     x (name_weak, 99) \
-    x (name_any, 136) \
-    x (name_memory, 151)
+    x (name_any, 134) \
+    x (name_memory, 149)
 
 #define roleids(x) \
     x (r_panic, 45) \

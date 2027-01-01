@@ -114,7 +114,7 @@ need them.
 | `os::error::message(code)`         | the text of an error number                              |
 
 `os::dll::Dll::open(file)` loads a library while the program runs, and `get::<F>(name)` finds a
-function in it. Nobody can check that the function is an `F`, so this needs `#[unsafe(ffi)]`. Both
+function in it. Nobody can check that the function is an `F`, so this needs `unsafe`. Both
 return a `Result`, and the library stays until the program ends.
 
 ```rust
@@ -134,7 +134,7 @@ const FILE: &str = "libc.so.7";
 
 fn main() -> Result<(), os::Error> {
     let libc = Dll::open(FILE)?;
-    let abs = #[unsafe(ffi)] { libc.get::<fn(i32) -> i32>("abs") }?;
+    let abs = unsafe { libc.get::<fn(i32) -> i32>("abs") }?;
 
     println!(abs(-3));
     Ok(())

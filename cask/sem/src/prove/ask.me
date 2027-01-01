@@ -100,10 +100,8 @@ struct Question {
 }
 
 // The function `name`, which every version has.
-#[unsafe(ffi)]
-fn find<F>(lib: Dll, name: &str) -> F {
-    #[unsafe(ffi)]
-    lib.get::<F>(name).get()
+unsafe fn find<F>(lib: Dll, name: &str) -> F {
+    unsafe lib.get::<F>(name).get()
 }
 
 // Loads Z3.
@@ -111,8 +109,7 @@ fn load() -> Option<Z3> {
     let lib = FILES.iter().map(|name| Dll::open(name).value()).find(|x| x.some())??;
 
     // The types are those of its manual.
-    #[unsafe(ffi)]
-    {
+    unsafe {
         let set = find::<fn(*const u8, *const u8)>(lib, "Z3_global_param_set");
         let config = find::<fn() -> usize>(lib, "Z3_mk_config");
         let context = find::<fn(usize) -> usize>(lib, "Z3_mk_context");

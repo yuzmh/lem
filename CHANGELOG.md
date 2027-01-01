@@ -8,9 +8,12 @@ the old names.
 
 ### The language
 
+- `unsafe` is a word, as in `unsafe { }`, `unsafe f(x)`, `unsafe fn` and `unsafe impl`. It was the
+  attribute `#[unsafe(mem, ffi, asm)]` before. There is one kind of unsafe code, and so the feature
+  `unsafe` in place of `mem`, `ffi` and `asm`.
 - An `impl` can be for one choice of a generic type, as `impl Pair<u8>` or `impl Show for Pair<u8>`.
 - `dyn mut fn(u32)` is an object whose calls can change what it took, as in `Box<dyn mut fn()>`.
-- `static mut` is a static that can be assigned. Each use needs `#[unsafe(mem)]`.
+- `static mut` is a static that can be assigned. Each use needs `unsafe`.
 - `#[thread]` before a `static mut` gives each thread one of its own.
 - Generators have all functions of the trait `Iter`, as in `(0..9).map(f).sum()`, and `for` goes
   through `&mut g`. A trait with `op` can have functions with a body besides its own one.
@@ -204,7 +207,7 @@ The first version. [What Melo does not do yet](doc/limits.md) lists what is miss
   `#[post]`, `#[inv]` and `assert!`. What nobody can prove is checked while the program runs.
 - Overflows and indices are checked in all builds; `+%`, `-%` and `*%` wrap.
 - [Effects](doc/tour/effects.md): `#[pure]`, `#[no_alloc]` and `#[no_panic]` are proofs.
-- [Unsafe code](doc/tour/unsafe.md) is allowed one kind at a time: `mem`, `ffi` or `asm`.
+- [Unsafe code](doc/tour/unsafe.md) is allowed where it stands, and nowhere around it.
 - [Features](doc/tour/features.md) turn parts of the language on or off for a scope.
 
 ### Close to the machine

@@ -4,7 +4,7 @@ On this page: calling functions of C, giving C functions of Melo, and libraries.
 
 ## Melo calls C
 
-`extern "C"` declares functions of C. A call needs `#[unsafe(ffi)]`.
+`extern "C"` declares functions of C. A call needs `unsafe`.
 
 ```rust
 extern "C" {
@@ -13,8 +13,7 @@ extern "C" {
 
 #[test]
 fn length() {
-    let n = #[unsafe(ffi)]
-    strlen("hello\0" as *const u8);
+    let n = unsafe strlen("hello\0" as *const u8);
 
     assert!(n == 5);
 }
@@ -50,8 +49,7 @@ extern "C" {
 }
 
 fn print(text: &str) {
-    #[unsafe(ffi)]
-    write(1, text as *const u8, text.len());
+    unsafe write(1, text as *const u8, text.len());
 }
 
 fn main() {
@@ -81,8 +79,7 @@ fn now() {
     let mut t = Time { seconds: 0, nanos: 0 };
 
     assert!(
-        #[unsafe(ffi)]
-        clock_gettime(0, &mut t as *mut Time)
+        unsafe clock_gettime(0, &mut t as *mut Time)
             == 0
     );
     assert!(t.seconds > 0);
@@ -92,7 +89,7 @@ fn now() {
 ## Variables of C
 
 A `static` in `extern` has no value. C can change it at any time, so each read needs
-`#[unsafe(ffi)]`. Systems like Unix have this one:
+`unsafe`. Systems like Unix have this one:
 
 ```rust
 #[when(unix)]
@@ -103,8 +100,7 @@ extern "C" {
 #[when(unix)]
 #[test]
 fn has_environment() {
-    let all = #[unsafe(ffi)]
-    environ;
+    let all = unsafe environ;
 
     assert!(all as usize != 0);
 }
@@ -126,17 +122,13 @@ struct Block(*mut u8);
 
 impl Block {
     fn new(len: usize) -> Self {
-        Block(
-            #[unsafe(ffi)]
-            malloc(len),
-        )
+        Block(unsafe malloc(len))
     }
 }
 
 impl Drop for Block {
     fn drop(&mut self) {
-        #[unsafe(ffi)]
-        free(self.0);
+        unsafe free(self.0);
     }
 }
 

@@ -18,11 +18,13 @@ impl Dll {
     }
 
     // The function `name`, which the caller says is an `F`, such as `fn(i32) -> i32`.
-    #[unsafe(ffi)]
-    pub fn get<F>(&self, name: &str) -> Result<F, Error> {
+    pub unsafe fn get<F>(&self, name: &str) -> Result<F, Error> {
         let at = find(self.at, &c::ended(name)?);
 
-        #[unsafe(mem)]
-        if at != 0 { Ok((&at as *const usize as *const F).read()) } else { Err(Error::MISSING) }
+        if at == 0 {
+            return Err(Error::MISSING);
+        }
+
+        Ok(unsafe (&at as *const usize as *const F).read())
     }
 }

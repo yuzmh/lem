@@ -7,7 +7,10 @@
 use alloc::{fmt, Str, Vec};
 use err::{Bad, Errors};
 use lex::{names::Names, token::Token, word, LARGE, Tokens};
-use tree::{expr, given::Given, pat, Form, ISCONST, ISMACRO, ISPUB, List, Node, SPLICED, Trees};
+use tree::{
+    expr, given::Given, pat, Form, ISCONST, ISMACRO, ISPUB, ISUNSAFE, List, Node, SPLICED,
+    Trees,
+};
 
 // Deeper trees could take the whole stack of the compiler.
 const MOST: u32 = 256;
@@ -386,7 +389,9 @@ impl Parser {
                 // Some names are words, such as `extern`.
                 let s = if self.now == Token::Name {
                     self.value()
-                } else if kind >= Token::As as u32 && kind <= Token::Yield as u32 {
+                } else if kind >= Token::As as u32 && kind <= Token::Yield as u32
+                    && self.now != Token::Unsafe
+                {
                     1 + kind - Token::As as u32
                 } else {
                     return Err(self.missing("the name of an attribute"));
@@ -394,10 +399,12 @@ impl Parser {
 
                 self.next();
 
-                let args = if self.accept(Token::Open) {
-                    expr::values(self, Token::Close, "`)`")?
+                let args = if !self.accept(Token::Open) { 0 } else if s == word::ENABLE
+                    || s == word::FORBID
+                {
+                    self.features()?
                 } else {
-                    0
+                    expr::values(self, Token::Close, "`)`")?
                 };
 
                 if s == word::WHEN {
@@ -423,6 +430,28 @@ impl Parser {
         }
 
         self.is_off = is_off;
+        Ok(self.since(start))
+    }
+
+    // The names of features up to the `)`. `unsafe` is a word, and only a name here.
+    fn features(&mut self) -> Result<List, Bad> {
+        let start = self.stack.len();
+
+        while self.now != Token::Close {
+            let pos = self.pos;
+            let s = if self.accept(Token::Unsafe) { word::UNSAFE } else {
+                self.name("the name of a feature")?
+            };
+            let n = self.add(Form::Name, 0, pos, [s]);
+
+            self.stack.push(n);
+
+            if !self.accept(Token::Comma) {
+                break;
+            }
+        }
+
+        self.expect(Token::Close, "`)`")?;
         Ok(self.since(start))
     }
 
@@ -838,6 +867,7 @@ impl Parser {
             Fn | Struct | Enum | Impl | Trait | Const | Static | Type | Use | Macro | Extern => {
                 true
             },
+            Unsafe => self.then() == Token::Fn || self.then() == Token::Impl,
             _ => false,
         }
     }
@@ -959,10 +989,20 @@ impl Parser {
             return Ok(if is_off { 0 } else { n });
         }
 
-        if kind == Token::Const && self.then() == Token::Fn {
+        if kind == Token::Const && (self.then() == Token::Fn || self.then() == Token::Unsafe) {
             self.next();
             is_const = true;
             kind = Token::Fn;
+        }
+
+        let is_unsafe = self.accept(Token::Unsafe);
+
+        if is_unsafe && !is_const {
+            kind = self.now;
+
+            if kind != Token::Fn && kind != Token::Impl {
+                return Err(self.missing("`fn` or `impl`"));
+            }
         }
 
         let is_inner = only == Token::Impl && (kind == Token::Type || kind == Token::Const);
@@ -1078,6 +1118,10 @@ impl Parser {
 
         if is_pub {
             self.trees.mark(n, ISPUB);
+        }
+
+        if is_unsafe {
+            self.trees.mark(n, ISUNSAFE);
         }
 
         self.trees.set(n, 4, attrs);

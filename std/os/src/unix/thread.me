@@ -17,15 +17,13 @@ extern "C" {
 
 // Runs `run(with)` in a new thread, if there can be one more. `with` has to stay until `join`. Its
 // stack has `stack` bytes, or as many as usual with 0.
-#[unsafe(mem)]
-pub fn spawn(run: fn(*mut u8) -> *mut u8, with: *mut u8, stack: usize) -> Option<usize> {
+pub unsafe fn spawn(run: fn(*mut u8) -> *mut u8, with: *mut u8, stack: usize) -> Option<usize> {
     let mut id = 0usize;
     // No system has more in it.
     let mut how = [0u64; 16];
     let at = &mut how as *mut [u64; 16] as *mut u8;
 
-    #[unsafe(ffi)]
-    {
+    unsafe {
         if stack != 0 && (pthread_attr_init(at) != 0 || pthread_attr_setstacksize(at, stack) != 0) {
             return None;
         }
@@ -41,8 +39,7 @@ pub fn spawn(run: fn(*mut u8) -> *mut u8, with: *mut u8, stack: usize) -> Option
 }
 
 pub fn join(id: usize) {
-    #[unsafe(ffi)]
-    pthread_join(id, 0 as usize as *mut *mut u8);
+    unsafe pthread_join(id, 0 as usize as *mut *mut u8);
 }
 
 // The number by which each system knows how many processors are on.
@@ -66,8 +63,7 @@ const PROCESSORS: i32 = 72;
 // Files of other systems are checked too, where there is no such number.
 #[when(!(os == "windows" || os == "wasi"))]
 pub fn processors() -> usize {
-    #[unsafe(ffi)]
-    sysconf(PROCESSORS).max(1) as usize
+    unsafe sysconf(PROCESSORS).max(1) as usize
 }
 
 // `wait` sleeps while `at` is `old`, until `wake`, and may also return without one. Linux, the
@@ -115,8 +111,7 @@ const FUTEX: isize = 142;
 #[when(os == "linux")]
 pub fn wait(at: &Atomic<u32>, old: u32) {
     // 128 is FUTEX_WAIT of this program only, without a time limit.
-    #[unsafe(ffi)]
-    syscall(FUTEX, at as *const Atomic<u32>, 128i32, old, 0usize);
+    unsafe syscall(FUTEX, at as *const Atomic<u32>, 128i32, old, 0usize);
 }
 
 #[when(os == "linux")]
@@ -124,8 +119,7 @@ pub fn wake(at: &Atomic<u32>, all: bool) {
     let n = if all { i32::MAX } else { 1 };
 
     // 129 is FUTEX_WAKE.
-    #[unsafe(ffi)]
-    syscall(FUTEX, at as *const Atomic<u32>, 129i32, n);
+    unsafe syscall(FUTEX, at as *const Atomic<u32>, 129i32, n);
 }
 
 #[when(os == "freebsd")]
@@ -136,14 +130,12 @@ extern "C" {
 // UMTX_OP_WAIT_UINT_PRIVATE is 15, and UMTX_OP_WAKE_PRIVATE is 16.
 #[when(os == "freebsd")]
 pub fn wait(at: &Atomic<u32>, old: u32) {
-    #[unsafe(ffi)]
-    _umtx_op(at as *const Atomic<u32>, 15, old as usize, 0, 0);
+    unsafe _umtx_op(at as *const Atomic<u32>, 15, old as usize, 0, 0);
 }
 
 #[when(os == "freebsd")]
 pub fn wake(at: &Atomic<u32>, all: bool) {
-    #[unsafe(ffi)]
-    _umtx_op(at as *const Atomic<u32>, 16, if all { 0x7fffffff } else { 1 }, 0, 0);
+    unsafe _umtx_op(at as *const Atomic<u32>, 16, if all { 0x7fffffff } else { 1 }, 0, 0);
 }
 
 #[when(os == "dragonfly")]
@@ -154,15 +146,13 @@ extern "C" {
 
 #[when(os == "dragonfly")]
 pub fn wait(at: &Atomic<u32>, old: u32) {
-    #[unsafe(ffi)]
-    umtx_sleep(at as *const Atomic<u32>, old as i32, 0);
+    unsafe umtx_sleep(at as *const Atomic<u32>, old as i32, 0);
 }
 
 // 0 wakes all.
 #[when(os == "dragonfly")]
 pub fn wake(at: &Atomic<u32>, all: bool) {
-    #[unsafe(ffi)]
-    umtx_wakeup(at as *const Atomic<u32>, if all { 0 } else { 1 });
+    unsafe umtx_wakeup(at as *const Atomic<u32>, if all { 0 } else { 1 });
 }
 
 #[when(os == "openbsd")]
@@ -173,14 +163,12 @@ extern "C" {
 // FUTEX_WAIT is 1 and FUTEX_WAKE 2, and 128 is for this program only.
 #[when(os == "openbsd")]
 pub fn wait(at: &Atomic<u32>, old: u32) {
-    #[unsafe(ffi)]
-    futex(at as *const Atomic<u32>, 129, old as i32, 0, 0);
+    unsafe futex(at as *const Atomic<u32>, 129, old as i32, 0, 0);
 }
 
 #[when(os == "openbsd")]
 pub fn wake(at: &Atomic<u32>, all: bool) {
-    #[unsafe(ffi)]
-    futex(at as *const Atomic<u32>, 130, if all { i32::MAX } else { 1 }, 0, 0);
+    unsafe futex(at as *const Atomic<u32>, 130, if all { i32::MAX } else { 1 }, 0, 0);
 }
 
 // Apple has had these since macOS 10.12: its documented ones only since 14.4.
@@ -193,14 +181,12 @@ extern "C" {
 // 1 compares a number of 32 bits, and 0x100 wakes all.
 #[when(apple)]
 pub fn wait(at: &Atomic<u32>, old: u32) {
-    #[unsafe(ffi)]
-    __ulock_wait(1, at as *const Atomic<u32>, old as u64, 0);
+    unsafe __ulock_wait(1, at as *const Atomic<u32>, old as u64, 0);
 }
 
 #[when(apple)]
 pub fn wake(at: &Atomic<u32>, all: bool) {
-    #[unsafe(ffi)]
-    __ulock_wake(if all { 0x101 } else { 1 }, at as *const Atomic<u32>, 0);
+    unsafe __ulock_wake(if all { 0x101 } else { 1 }, at as *const Atomic<u32>, 0);
 }
 
 #[when(!(os == "linux" || apple || os == "freebsd" || os == "dragonfly" || os == "openbsd"))]
@@ -224,8 +210,7 @@ fn park() -> (*mut u8, *mut u8) {
     let mut at = PARK.load(Acquire);
 
     if at == 0 {
-        #[unsafe(ffi)]
-        {
+        unsafe {
             let new = calloc(1, 256);
 
             assert!(new as usize != 0);
@@ -250,8 +235,7 @@ fn park() -> (*mut u8, *mut u8) {
 pub fn wait(at: &Atomic<u32>, old: u32) {
     let (mutex, cond) = park();
 
-    #[unsafe(ffi)]
-    {
+    unsafe {
         pthread_mutex_lock(mutex);
 
         if at.load(SeqCst) == old {
@@ -267,8 +251,7 @@ pub fn wait(at: &Atomic<u32>, old: u32) {
 pub fn wake(at: &Atomic<u32>, all: bool) {
     let (mutex, cond) = park();
 
-    #[unsafe(ffi)]
-    {
+    unsafe {
         pthread_mutex_lock(mutex);
         pthread_cond_broadcast(cond);
         pthread_mutex_unlock(mutex);

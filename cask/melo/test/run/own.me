@@ -35,8 +35,7 @@ struct Tick {
 
 impl Drop for Tick {
     fn drop(&mut self) {
-        #[unsafe(mem)]
-        {
+        unsafe {
             *self.to = *self.to *% 10 +% self.by;
         }
     }
@@ -80,22 +79,18 @@ impl Vec<T> {
     fn push(&mut self, x: T) {
         if self.len == self.cap {
             let cap = if self.cap == 0 { 4 } else { self.cap * 2 };
-            let at = #[unsafe(ffi)]
-            malloc(cap * __size::<T>()) as *mut T;
+            let at = unsafe malloc(cap * __size::<T>()) as *mut T;
 
             for i in 0..self.len {
-                #[unsafe(mem)]
-                at.at(i).write(self.at.at(i).read());
+                unsafe at.at(i).write(self.at.at(i).read());
             }
 
-            #[unsafe(ffi)]
-            free(self.at as *mut u8);
+            unsafe free(self.at as *mut u8);
             self.cap = cap;
             self.at = at;
         }
 
-        #[unsafe(mem)]
-        self.at.at(self.len).write(x);
+        unsafe self.at.at(self.len).write(x);
         self.len += 1;
     }
 
@@ -106,20 +101,17 @@ impl Vec<T> {
 
         self.len -= 1;
         Some(
-            #[unsafe(mem)]
-            self.at.at(self.len).read(),
+            unsafe self.at.at(self.len).read(),
         )
     }
 
     fn all(&self) -> &[T] {
-        #[unsafe(mem)]
-        __slice(self.at as *const T, self.len)
+        unsafe __slice(self.at as *const T, self.len)
     }
 
     fn get(&mut self, i: usize) -> &mut T {
         assert!(i < self.len);
-        #[unsafe(mem)]
-        &mut *self.at.at(i)
+        unsafe &mut *self.at.at(i)
     }
 }
 
@@ -127,8 +119,7 @@ impl Drop for Vec<T> {
     fn drop(&mut self) {
         while let Some(x) = self.pop() {}
 
-        #[unsafe(ffi)]
-        free(self.at as *mut u8);
+        unsafe free(self.at as *mut u8);
     }
 }
 

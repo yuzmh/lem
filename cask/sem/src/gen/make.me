@@ -679,14 +679,11 @@ fn check_impl(d: u32, w: &mut World) -> Result<(), Bad> {
             path(trait_, w), "`"), w);
     }
 
-    let cap = attr::find(x.attrs, word::UNSAFE, w);
-    let given = attr::find(w.trees.attrs(want), word::UNSAFE, w);
-    let cap = if cap != 0 { attr::featset(cap, w)? } else { 0 };
-    let given = if given != 0 { attr::featset(given, w)? } else { 0 };
-
     // Who only knows the trait has to know what is unsafe.
-    if cap & !given != 0 || attr::find(x.attrs, word::TARGET, w) != 0 {
-        return fail(pos, fmt!("`", name, "` is not unsafe like this in the trait `",
+    if w.trees.is(node, tree::ISUNSAFE) && !w.trees.is(want, tree::ISUNSAFE)
+        || attr::find(x.attrs, word::TARGET, w) != 0
+    {
+        return fail(pos, fmt!("`", name, "` is not unsafe in the trait `",
             path(trait_, w), "`"), w);
     }
 

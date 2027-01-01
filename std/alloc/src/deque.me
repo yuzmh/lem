@@ -11,8 +11,7 @@ pub struct Deque<T> {
 }
 
 // Its memory belongs to nobody else, and changes only through `&mut`.
-#[unsafe(mem)]
-impl Send for Deque<T> {}
+unsafe impl Send for Deque<T> {}
 
 impl Deque<T> {
     // An empty queue, which needs no memory yet.
@@ -73,8 +72,7 @@ impl Deque<T> {
         let to = heap::get::<T>(cap);
         let first = self.len.min(self.cap - self.head);
 
-        #[unsafe(mem)]
-        {
+        unsafe {
             __copy(self.at.at(self.head), to, first);
             __copy(self.at, to.at(first), self.len - first);
             heap::give(self.at, self.cap);
@@ -93,8 +91,7 @@ impl Deque<T> {
             self.moved(cap);
         }
 
-        #[unsafe(mem)]
-        __slice_mut(self.at.at(self.head), self.len)
+        unsafe __slice_mut(self.at.at(self.head), self.len)
     }
 
     // Puts a value before the one `at` places behind the front.
@@ -142,8 +139,7 @@ impl Deque<T> {
 
     // Both places hold a value.
     fn exchange(&mut self, i: usize, j: usize) {
-        #[unsafe(mem)]
-        ptr::exchange(self.place(i), self.place(j));
+        unsafe ptr::exchange(self.place(i), self.place(j));
     }
 
     // Where the value `i` lies. There has to be room for some.
@@ -157,8 +153,7 @@ impl Deque<T> {
     pub fn push(&mut self, x: T) {
         self.reserve(1);
 
-        #[unsafe(mem)]
-        self.place(self.len).write(x);
+        unsafe self.place(self.len).write(x);
         self.len +%= 1;
     }
 
@@ -168,8 +163,7 @@ impl Deque<T> {
         self.head = self.head -% 1 & self.cap -% 1;
         self.len +%= 1;
 
-        #[unsafe(mem)]
-        self.place(0).write(x);
+        unsafe self.place(0).write(x);
     }
 
     // Takes the value at the back.
@@ -181,7 +175,7 @@ impl Deque<T> {
 
         self.len -%= 1;
 
-        Some(#[unsafe(mem)] self.place(self.len).read())
+        Some(unsafe self.place(self.len).read())
     }
 
     #[inline]
@@ -190,7 +184,7 @@ impl Deque<T> {
             return None;
         }
 
-        let x = #[unsafe(mem)] self.place(0).read();
+        let x = unsafe self.place(0).read();
 
         self.head = self.head +% 1 & self.cap -% 1;
         self.len -%= 1;
@@ -204,8 +198,7 @@ impl Deque<T> {
             return None;
         }
 
-        #[unsafe(mem)]
-        Some(&*self.place(i))
+        unsafe Some(&*self.place(i))
     }
 
     pub fn get_mut(&mut self, i: usize) -> Option<&mut T> {
@@ -213,8 +206,7 @@ impl Deque<T> {
             return None;
         }
 
-        #[unsafe(mem)]
-        Some(&mut *self.place(i))
+        unsafe Some(&mut *self.place(i))
     }
 
     pub fn first(&self) -> Option<&T> {
@@ -235,8 +227,7 @@ impl Deque<T> {
     // The same, to change them.
     pub fn iter_mut(&mut self) -> impl Iter<&mut T> {
         for i in 0..self.len {
-            #[unsafe(mem)]
-            yield &mut *self.at.at(self.head +% i & self.cap -% 1);
+            unsafe yield &mut *self.at.at(self.head +% i & self.cap -% 1);
         }
     }
 
@@ -251,8 +242,7 @@ impl Index for Deque<T> {
     fn index(&self, at: usize) -> &T {
         assert!(at < self.len);
 
-        #[unsafe(mem)]
-        &*self.place(at)
+        unsafe &*self.place(at)
     }
 }
 
@@ -261,8 +251,7 @@ impl IndexMut for Deque<T> {
     fn index_mut(&mut self, at: usize) -> &mut T {
         assert!(at < self.len);
 
-        #[unsafe(mem)]
-        &mut *self.place(at)
+        unsafe &mut *self.place(at)
     }
 }
 
@@ -270,8 +259,7 @@ impl Drop for Deque<T> {
     fn drop(&mut self) {
         self.clear();
 
-        #[unsafe(mem)]
-        heap::give(self.at, self.cap);
+        unsafe heap::give(self.at, self.cap);
     }
 }
 

@@ -15,8 +15,7 @@ impl str {
     pub fn sub(&self, from: usize, to: usize) -> &str {
         assert!(self.boundary(from) && self.boundary(to));
 
-        #[unsafe(mem)]
-        __text(&self.bytes()[from..to])
+        unsafe __text(&self.bytes()[from..to])
     }
 
     pub fn chars(&self) -> impl Iter<u32> {

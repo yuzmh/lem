@@ -50,7 +50,7 @@ does not fit its type. Both are errors.
 
 - **It compiles fast.** `melo check` needs no machine code, and builds keep what did not change.
 - **Its programs are fast and small.** LLVM makes them, about as fast as those of clang and rustc.
-- **It is safe.** Outside `#[unsafe]` code there is no freed memory, no index out of bounds, no
+- **It is safe.** Outside `unsafe` code there is no freed memory, no index out of bounds, no
   overflow without notice and no value that changes while others read it. There is no collector.
 - **Its rules for borrows are proven**, in [Lean 4](#proven-rules-for-borrows).
 - **It is one program.** `melo` builds, tests, measures and links, also for
@@ -71,7 +71,6 @@ prove it.
 | "This cannot panic"   | a comment, or other tools        | [`#[no_panic]`][eff], or an error    |
 | Macros                | `macro_rules!` and proc macros   | [one kind: functions][macros]        |
 | Functions that pause  | `async`, `await` and an executor | [`yield`][tasks]                     |
-| Unsafe code           | `unsafe` allows all of it        | [`mem`, `ffi` or `asm`][unsafe]      |
 | `core`                | belongs to its compiler          | [a cask that you can replace][core]  |
 | Rules for borrows     | proven by others, for models     | [proven here][proof], with a checker |
 
@@ -81,7 +80,6 @@ caller. A lifetime in its head would have told.
 [returns]: doc/tour/returns.md
 [cond]: doc/tour/contracts.md
 [eff]: doc/tour/effects.md
-[unsafe]: doc/tour/unsafe.md
 [macros]: doc/tour/macros.md
 [clos]: doc/tour/closures.md
 [tasks]: doc/tour/tasks.md

@@ -53,16 +53,14 @@ impl Simd<T, N> {
     #[inline]
     #[pre(from.len() >= N)]
     pub const fn from(from: &[T]) -> Self {
-        #[unsafe(mem)]
-        Simd { all: *(from as *const T as *const [T; N]) }
+        unsafe Simd { all: *(from as *const T as *const [T; N]) }
     }
 
     // Writes all to the beginning of a slice.
     #[inline]
     #[pre(to.len() >= N)]
     pub const fn put(self, to: &mut [T]) {
-        #[unsafe(mem)]
-        *(to as *mut T as *mut [T; N]) = self.all;
+        unsafe *(to as *mut T as *mut [T; N]) = self.all;
     }
 
     #[inline]
@@ -93,8 +91,7 @@ impl Simd<T, N> {
         assert!(__size::<[U; M]>() == __size::<Self>() && __plain::<T>() != 0);
         assert!(__plain::<U>() != 0);
 
-        #[unsafe(mem)]
-        {
+        unsafe {
             let mut all = __unset::<[U; M]>();
 
             __copy(

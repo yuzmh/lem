@@ -27,7 +27,7 @@ pub struct Source {
     pub is_extern: bool,
 }
 
-// Features and capabilities, which are bits of one set.
+// Features, which are bits of one set.
 #[bare]
 #[derive(Copy, Equal)]
 pub enum Feat {
@@ -37,30 +37,25 @@ pub enum Feat {
     Macro,
     Float,
     Generic,
-    Mem,
-    Ffi,
-    Asm,
+    Unsafe,
 }
 
-pub const FEATS: [(u32, &str); 9] = [
+pub const FEATS: [(u32, &str); 7] = [
     (word::F16, "f16"),
     (word::F80, "f80"),
     (word::F128, "f128"),
     (word::MACRO, "macro"),
     (word::FLOAT, "float"),
     (word::GENERIC, "generic"),
-    (word::MEM, "mem"),
-    (word::FFI, "ffi"),
-    (word::ASM, "asm"),
+    (word::UNSAFE, "unsafe"),
 ];
 
 pub const fn bit(f: Feat) -> u32 {
     1 << f as u32
 }
 
-pub const UNSAFE: u32 = bit(Feat::Mem) | bit(Feat::Ffi) | bit(Feat::Asm);
 pub const ALL: u32 = 0xffff;
-pub const USUAL: u32 = 0x1ff & !(bit(Feat::F16) | bit(Feat::F80) | bit(Feat::F128));
+pub const USUAL: u32 = 0x7f & !(bit(Feat::F16) | bit(Feat::F80) | bit(Feat::F128));
 
 // What a scope may use, and what no scope inside it can turn on again.
 #[repr(c)]

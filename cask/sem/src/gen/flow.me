@@ -161,11 +161,11 @@ fn let_(n: Node, w: &mut World) -> Result<(), Bad> {
     Ok(())
 }
 
-// Runs what the attributes of `n` are for. With `is_place`, this also returns the place that it
-// names, or 0.
+// Runs what the attributes of `n`, or `unsafe`, are for. With `is_place`, this also returns the
+// place that it names, or 0.
 fn with_any(n: Node, want: u32, is_place: bool, w: &mut World) -> Result<(Val, u32), Bad> {
     let (attrs, inner) = (w.trees.a(n), w.trees.b(n));
-    let (granted, feats) = (w.g.now.granted, w.g.env.feats);
+    let (is_unsafe, feats) = (w.g.now.is_unsafe, w.g.env.feats);
 
     attr::check(attrs, inner, w)?;
 
@@ -173,12 +173,6 @@ fn with_any(n: Node, want: u32, is_place: bool, w: &mut World) -> Result<(Val, u
         let a = w.item(attrs, i);
 
         match w.trees.a(a) {
-            word::UNSAFE => {
-                let set = attr::featset(a, w)?;
-
-                attr::needs(feats, set, w.trees.pos(a), w)?;
-                w.g.now.granted |= set;
-            },
             word::LIKELY => w.g.now.odds = 1,
             word::UNLIKELY => w.g.now.odds = 2,
             word::UNROLL => w.g.now.unroll = attr::number(a, 128, w)? as u8,
@@ -193,8 +187,13 @@ fn with_any(n: Node, want: u32, is_place: bool, w: &mut World) -> Result<(Val, u
 
     w.g.env.feats = attr::scoped(feats, attrs, w)?;
 
-    // What is forbidden now is not granted by something around this.
-    w.g.now.granted &= w.g.env.feats.on as u32 | !world::UNSAFE;
+    if w.trees.op(n) == 1 {
+        attr::needs(feats, bit(Feat::Unsafe), w.trees.pos(n), w)?;
+        w.g.now.is_unsafe = true;
+    }
+
+    // What is forbidden now is not allowed by something around this.
+    w.g.now.is_unsafe &= w.g.env.feats.on as u32 & bit(Feat::Unsafe) != 0;
 
     let (mut v, mut at) = (EMPTY, 0u32);
 
@@ -204,7 +203,7 @@ fn with_any(n: Node, want: u32, is_place: bool, w: &mut World) -> Result<(Val, u
         _ => v = expr::value(inner, want, w)?,
     }
 
-    w.g.now.granted = granted;
+    w.g.now.is_unsafe = is_unsafe;
     w.g.env.feats = feats;
     Ok((v, at))
 }

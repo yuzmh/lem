@@ -346,7 +346,6 @@ pub fn call(p: u32, name: u32, args: List, pos: u32, w: &mut World) -> Result<Va
 
     let e = paths::trait_env(from.trait_, t, from.args, w);
     let (params, attrs, result) = (w.trees.c(f), w.trees.attrs(f), w.item(w.trees.d(f), 0));
-    let cap = attr::find(attrs, word::UNSAFE, w);
 
     if !is_for_dyn(f, w) {
         return fail(pos, fmt!("an object cannot call `", w.text(name),
@@ -358,10 +357,8 @@ pub fn call(p: u32, name: u32, args: List, pos: u32, w: &mut World) -> Result<Va
             " parameters, and not ", n - 1), w);
     }
 
-    if cap != 0 {
-        let (set, what) = (attr::featset(cap, w)?, fmt!("calling `", w.text(name), "`"));
-
-        place::needs_cap(set, &what, pos, w)?;
+    if w.trees.is(f, tree::ISUNSAFE) {
+        place::must_allow(&fmt!("calling `", w.text(name), "`"), pos, w)?;
     }
 
     let mut sign = Vec::<u32>::with(n + 1);

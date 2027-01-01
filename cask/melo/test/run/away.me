@@ -92,8 +92,8 @@ extern "C" {
 fn many_values() {
     let mut text = [0u8; 16];
     let form = "%d %.1f %c\0";
-    let n = #[unsafe(ffi)]
-    snprintf(&mut text[0] as *mut u8, 16, &form.bytes()[0] as *const u8, 5u8, 1.5f32, 'x' as u8);
+    let n = unsafe snprintf(
+        &mut text[0] as *mut u8, 16, &form.bytes()[0] as *const u8, 5u8, 1.5f32, 'x' as u8);
 
     assert!(n == 7 && text[0] == '5' as u8 && text[4] == '5' as u8);
     assert!(text[6] == 'x' as u8);

@@ -5555,6 +5555,17 @@ readpath (bool istype)
 
 /* Items.  */
 
+/* Return the attribute that stands for this word.  */
+static node_t
+readunsafe (void)
+{
+    node_t a = addnode (n_attr, 0, p.now.pos, name_unsafe, 0, 0, 0);
+
+    nexttoken ();
+
+    return a;
+}
+
 list_t
 readattrs (bool isinner)
 {
@@ -5981,6 +5992,9 @@ isitem (void)
         [k_use] = true,   [k_macro] = true,  [k_extern] = true,
     };
 
+    if (isword (name_unsafe))
+        return p.next.kind == k_fn || p.next.kind == k_impl;
+
     return p.now.kind < countin (all) && all[p.now.kind];
 }
 
@@ -5997,6 +6011,28 @@ itemwith (list_t attrs, uint8_t only)
     uint32_t pos = p.now.pos, parse_start = p.stack.n;
     uint8_t kind = p.now.kind;
     node_t n = 0;
+
+    if (kind == k_const
+        && (p.next.kind == k_fn
+            || (p.next.kind == k_name && p.next.value == name_unsafe)))
+    {
+        nexttoken ();
+        isconst = true;
+        kind = k_fn;
+    }
+
+    /* `unsafe` is an attribute from here on.  */
+    if (isword (name_unsafe))
+    {
+        each (a, attrs)
+            push (&p.stack, a);
+
+        node_t a = readunsafe ();
+
+        push (&p.stack, a);
+        attrs = since (parse_start);
+        kind = p.now.kind;
+    }
 
     if (kind == k_dollar || (kind == k_name && !only))
     {
@@ -6023,13 +6059,6 @@ itemwith (list_t attrs, uint8_t only)
             accept (k_semi);
 
         return isoff ? 0 : n;
-    }
-
-    if (kind == k_const && p.next.kind == k_fn)
-    {
-        nexttoken ();
-        isconst = true;
-        kind = k_fn;
     }
 
     bool istype = only == k_impl && kind == k_type;
@@ -7222,12 +7251,31 @@ readlabel (void)
     return accept (k_label) ? s : 0;
 }
 
+/* Return whether an expression that begins with T ends with a brace.  */
+static bool
+isbrace (const tok_t *t)
+{
+    return t->kind == k_begin || t->kind == k_if || t->kind == k_while
+           || t->kind == k_loop || t->kind == k_for || t->kind == k_match
+           || t->kind == k_label;
+}
+
 /* Return an expression that is not made of others by operators.  */
 static node_t
 primary (void)
 {
     uint32_t pos = p.now.pos, start = p.stack.n;
     bool nonew = p.nonew;
+
+    /* What ends with a brace is complete.  */
+    if (isword (name_unsafe))
+    {
+        node_t a = readunsafe ();
+        list_t attrs = listof (&a, 1);
+
+        return addnode (n_with, 0, pos, attrs,
+                        isbrace (&p.now) ? primary () : readexpr (), 0, 0);
+    }
 
     switch (p.now.kind)
     {
@@ -7803,15 +7851,11 @@ expr_statement (node_t *last)
     }
 
     /* A statement that ends with a brace is complete: `if a {} *b = 1`.  */
-    bool isbrace = p.now.kind == k_begin || p.now.kind == k_if
-                   || p.now.kind == k_while || p.now.kind == k_loop
-                   || p.now.kind == k_for || p.now.kind == k_match
-                   || p.now.kind == k_label;
-    node_t n = isbrace && p.now.kind != k_begin ? primary ()
-               : isbrace                        ? readblock ()
-                                                : readexpr ();
+    bool iswhole
+        = isbrace (&p.now) || (isword (name_unsafe) && isbrace (&p.next));
+    node_t n = iswhole ? primary () : readexpr ();
 
-    if (isbrace && p.now.kind == k_dot)
+    if (iswhole && p.now.kind == k_dot)
         n = postfix (n);
 
     if (p.now.kind == k_finish)
@@ -9370,7 +9414,7 @@ static const uint16_t features[] = { featurelist (x) };
 uint32_t
 featset (node_t a)
 {
-    uint32_t set = 0;
+    uint32_t set = N (a)->a == name_unsafe ? f_unsafe : 0;
 
     each (x, N (a)->b)
     {
@@ -9543,7 +9587,7 @@ static const struct
     [name_unlikely] = { w_if, 0, 0 },
     [name_unroll] = { w_loop, 1, 1 },
     [name_send] = { w_other, 0, 0 },
-    [name_unsafe] = { w_fn | w_code | w_impl, 1, 3 },
+    [name_unsafe] = { w_fn | w_code | w_impl, 0, 0 },
     [name_vectorize] = { w_loop, 0, 1 },
     [name_weak] = { w_fn | w_static, 0, 0 },
 };
@@ -9625,9 +9669,6 @@ checkattrs (list_t attrs, node_t n)
 
         if (name == name_inline)
             inliningof (attrs);
-
-        if (name == name_unsafe && featset (a) & ~f_unsafe)
-            fail (x->pos, "this is no unsafe capability");
 
         /* An enum also has numbers, which `tagof` checks.  */
         node_t first = itemof (x->b, 0);
@@ -10220,7 +10261,7 @@ nativeof (sym_t name)
 void
 nativeadd (feats_t feats)
 {
-#define onenative(name, attrs, text) attrs "pub const fn " text ";\n"
+#define onenative(name, word, text) "pub const " word "fn " text ";\n"
     static const char all[] = natives (onenative);
 #undef onenative
 
@@ -12102,7 +12143,7 @@ promise (decl_t d, node_t cap, feats_t feats, uint32_t pos)
 
     if (!(set & bit (i_mem)))
         fail (pos, "nothing checks this promise, so it needs "
-                   "`#[unsafe(mem)]`");
+                   "`unsafe`");
 
     needs (feats, set, pos);
 }
@@ -23158,7 +23199,7 @@ needscap (uint32_t set, const char *what, uint32_t pos)
     uint32_t left = set & ~g->granted;
 
     if (left)
-        fail (pos, "%s needs `#[unsafe(%s)]`", what,
+        fail (pos, "%s needs `unsafe`, for `%s`", what,
               featnames[__builtin_ctz (left)]);
 }
 

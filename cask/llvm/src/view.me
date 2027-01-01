@@ -120,7 +120,7 @@ fn type_text(w: &World, t: u32, to: usize, put: Put) {
 }
 
 fn mangled(kind: u32, name: *const u8, n: usize, to: usize, put: Put) {
-    let name = #[unsafe(mem)] __text(__slice(name, n));
+    let name = unsafe __text(__slice(name, n));
 
     tell(&sym::mangled(kind as u8, name), to, put);
 }
@@ -271,10 +271,8 @@ fn cpu_of(x: &Target, all: &Machine, texts: &mut Vec<Str>) -> Cpu {
 }
 
 // The function `name` of the library.
-#[unsafe(ffi)]
-fn get<F>(lib: Dll, name: &str) -> F {
-    #[unsafe(ffi)]
-    lib.get::<F>(name).get()
+unsafe fn get<F>(lib: Dll, name: &str) -> F {
+    unsafe lib.get::<F>(name).get()
 }
 
 const SIZES: [u32; 15] = [
@@ -291,8 +289,7 @@ impl Back {
         let lib = Dll::open(path)?;
 
         // The types are those of view.cc.
-        #[unsafe(ffi)]
-        Ok(Self {
+        unsafe Ok(Self {
             start: get(lib, "melo_start"),
             emit: get(lib, "melo_emit"),
             texts: get(lib, "melo_texts"),
@@ -362,7 +359,7 @@ impl Back {
 
         f(&mut at, &mut n);
 
-        let all = Vec::copy(#[unsafe(mem)] __slice(at as *const u8, n));
+        let all = Vec::copy(unsafe __slice(at as *const u8, n));
 
         (self.free)(at);
         all

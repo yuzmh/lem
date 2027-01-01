@@ -1550,7 +1550,7 @@ uwide_t wrap (type_t t, uwide_t v);
 #define MELO_NATIVE_H
 
 /* What stands before those that only unsafe code can call.  */
-#define q_mem "#[unsafe(mem)] "
+#define q_mem "unsafe "
 
 /* clang-format off */
 #define natives(x)                                                             \

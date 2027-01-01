@@ -268,19 +268,17 @@ fn head_names(n: Node, d: u32, many: u32, home: u32, w: &mut World) -> Result<(L
 }
 
 // Fails unless an impl that promises that other threads can have what the type `d` has may stand at
-// `pos`, with the attribute `cap`.
-fn promise(d: u32, cap: Node, feats: Feats, pos: u32, w: &mut World) -> Result<(), Bad> {
-    let set = if cap != 0 { attr::featset(cap, w)? } else { 0 };
-
+// `pos`.
+fn promise(d: u32, is_unsafe: bool, feats: Feats, pos: u32, w: &mut World) -> Result<(), Bad> {
     if d == 0 {
         return wrong(pos, "only a struct or an enum needs a promise for threads", w);
     }
 
-    if set & bit(Feat::Mem) == 0 {
-        return wrong(pos, "nothing checks this promise, so it needs `#[unsafe(mem)]`", w);
+    if !is_unsafe {
+        return wrong(pos, "nothing checks this promise, so it needs `unsafe`", w);
     }
 
-    attr::needs(feats, set, pos, w)
+    attr::needs(feats, bit(Feat::Unsafe), pos, w)
 }
 
 // Adds the functions of the impl `n` in the module `home`.
@@ -343,7 +341,7 @@ pub fn add(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
     let own = mods::add_decl(home, n, 0, w);
     let feats = attr::scoped(w.d(home).feats, w.trees.attrs(n), w)?;
     let key = if many != 0 { many } else if d != 0 { d } else { native | NATIVE };
-    let cap = attr::find(w.trees.attrs(n), word::UNSAFE, w);
+    let is_unsafe = w.trees.is(n, tree::ISUNSAFE);
     let mut is_choice = false;
     let mut trait_ = 0u32;
 
@@ -363,7 +361,7 @@ pub fn add(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
         }
 
         if trait_ == w.roles[role::SEND] {
-            promise(d, cap, feats, pos, w)?;
+            promise(d, is_unsafe, feats, pos, w)?;
         }
 
         if trait_ == w.roles[role::DROP] && is_choice {
@@ -383,8 +381,8 @@ pub fn add(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
         check_place(trait_, d, many, home, trait_path, is_base, pos, w)?;
     }
 
-    if cap != 0 && (trait_ == 0 || trait_ != w.roles[role::SEND]) {
-        return wrong(w.trees.pos(cap), "`unsafe` has no meaning here", w);
+    if is_unsafe && (trait_ == 0 || trait_ != w.roles[role::SEND]) {
+        return wrong(pos, "`unsafe` has no meaning here", w);
     }
 
     let is_away = if d != 0 {

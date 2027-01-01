@@ -53,7 +53,7 @@ pub enum Form {
     Quote,
     Splice,   // the expression behind $
     Items,    // what is not one tree, in a macro
-    With,     // attributes, tree
+    With,     // attributes, tree; op is 1 behind `unsafe`
     Let,      // pattern, type, value, block for all others
     Any,      // the pattern _; op is 1 for .. in a list
     Bind,     // a pattern: name @ another one, or only the name; op is 1 for mut
@@ -113,6 +113,7 @@ const fn sizes() -> [u8; 71] {
 pub const ISPUB: u32 = 1 << 16;
 pub const ISMACRO: u32 = 1 << 17;
 pub const ISCONST: u32 = 1 << 18;
+pub const ISUNSAFE: u32 = 1 << 19;
 
 // Set in a name that is `$x` in a quotation: the tree of the expression x.
 pub const SPLICED: u32 = 0x80000000;

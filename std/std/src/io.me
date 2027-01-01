@@ -153,8 +153,7 @@ impl Buffered<S> {
     fn keep(&mut self, bytes: &[u8]) {
         let all = &mut self.to[..] as *mut u8;
 
-        #[unsafe(mem)]
-        __copy(bytes as *const u8, all.at(self.n), bytes.len());
+        unsafe __copy(bytes as *const u8, all.at(self.n), bytes.len());
         self.n += bytes.len();
     }
 
@@ -204,8 +203,7 @@ impl Buffered<S> {
             let n = self.end - self.at;
             let all = &mut self.from[..] as *mut u8;
 
-            #[unsafe(mem)]
-            __copy(all.at(self.at), all, n);
+            unsafe __copy(all.at(self.at), all, n);
             self.at = 0;
             self.end = n;
         }

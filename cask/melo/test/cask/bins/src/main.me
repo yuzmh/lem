@@ -15,8 +15,7 @@ fn sizes(seed: u8) {
             let at = MEMORY.alloc(*size, *align);
 
             assert!(at as usize != 0 && at as usize % *align == 0);
-            #[unsafe(mem)]
-            __fill(at, seed +% *size as u8, *size);
+            unsafe __fill(at, seed +% *size as u8, *size);
             all.push((at, *size, *align));
         }
     }
@@ -26,7 +25,7 @@ fn sizes(seed: u8) {
 
         *at = MEMORY.resize(*at, *size, more, *align);
 
-        let text = #[unsafe(mem)] __slice(*at as *const u8, *size);
+        let text = unsafe __slice(*at as *const u8, *size);
 
         assert!(text.iter().all(|c| *c == seed +% *size as u8));
         *size = more;

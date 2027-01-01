@@ -27,17 +27,14 @@ impl Work<T, F> {
 fn run<T, F: fn() -> T>(at: *mut u8) -> *mut u8 {
     let work = at as *mut Work<T, F>;
 
-    #[unsafe(mem)]
-    (*work).out = Some(((*work).f)());
+    unsafe (*work).out = Some(((*work).f)());
     at
 }
 
 // Runs `work` in a new thread with a stack as large, if there can be one more. It must stay where
 // it is until `wait`.
-#[unsafe(mem)]
-fn begin<T, F: fn() -> T>(work: &mut Work<T, F>, stack: usize) {
-    #[unsafe(mem)]
-    {
+unsafe fn begin<T, F: fn() -> T>(work: &mut Work<T, F>, stack: usize) {
+    unsafe {
         work.id = native::spawn(run::<T, F>, work as *mut Work<T, F> as *mut u8, stack);
     }
 }
@@ -46,8 +43,7 @@ fn begin<T, F: fn() -> T>(work: &mut Work<T, F>, stack: usize) {
 pub fn both<A: Send, B, F: fn() -> A + Send, G: fn() -> B>(f: F, g: G) -> (A, B) {
     let mut work = Work { f, id: None, out: None };
 
-    #[unsafe(mem)]
-    begin(&mut work, 0);
+    unsafe begin(&mut work, 0);
 
     let b = g();
 
@@ -66,8 +62,7 @@ pub fn both<A: Send, B, F: fn() -> A + Send, G: fn() -> B>(f: F, g: G) -> (A, B)
 pub fn deep<T: Send, F: fn() -> T + Send>(stack: usize, f: F) -> T {
     let mut work = Work { f, id: None, out: None };
 
-    #[unsafe(mem)]
-    begin(&mut work, stack);
+    unsafe begin(&mut work, stack);
     work.wait();
 
     // As in `both`.
@@ -83,15 +78,14 @@ pub fn each<T: Send, F: fn(usize) -> T + Send>(n: usize, f: F) -> Vec<T> {
     // All threads end before `f` does.
     let at = &f as *const F as usize;
     let mut all = Vec::from((0..n).map(|i| Work {
-        f: || #[unsafe(mem)] (*(at as *const F))(i),
+        f: || unsafe (*(at as *const F))(i),
         id: None,
         out: None::<T>,
     }));
     let mut out = Vec::with(n);
 
     for work in &mut all {
-        #[unsafe(mem)]
-        begin(work, 0);
+        unsafe begin(work, 0);
     }
 
     for work in &all {

@@ -67,24 +67,19 @@ struct Raw<T> {
 }
 
 impl Raw<T> {
-    #[unsafe(mem)]
-    fn set(&self, x: T) {
-        #[unsafe(mem)]
-        (self.at as *mut T).write(x);
+    unsafe fn set(&self, x: T) {
+        unsafe (self.at as *mut T).write(x);
     }
 }
 
-#[unsafe(mem)]
-fn what_raw_bytes_hold(all: &Raw<&u32>) {
+unsafe fn what_raw_bytes_hold(all: &Raw<&u32>) {
     {
         let x = 1u32;
 
-        #[unsafe(mem)]
-        all.set(&x);
+        unsafe all.set(&x);
     } //! cannot end here, because it is borrowed
 
-    #[unsafe(mem)]
-    all.set(&2);
+    unsafe all.set(&2);
 }
 
 fn what_a_queue_gave() {

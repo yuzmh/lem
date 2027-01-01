@@ -122,15 +122,13 @@ fn fast(a: u32) -> u32 {
 fn names() {
     assert!(
         named() == 7
-            && #[unsafe(ffi)]
-            process()
-                > 0
+            && unsafe process()
+            > 0
     );
 
     #[when(arch == "x86_64" && has(avx2))]
     assert!(
-        #[unsafe(asm)]
-        fast(1)
+        unsafe fast(1)
             == 2
     );
 }

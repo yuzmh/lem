@@ -123,6 +123,6 @@ impl Debug for Digits {
             to.write("0");
         }
 
-        to.write(#[unsafe(mem)] __text(&text[at..]));
+        to.write(unsafe __text(&text[at..]));
     }
 }

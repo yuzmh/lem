@@ -6,22 +6,22 @@ pub static FIXED: u32 = 5;
 #[thread] //! `thread` is for a `static mut`
 static OWN: u32 = 5;
 
-const EARLY: u32 = #[unsafe(mem)] N; //! `N` has no value while compiling
+const EARLY: u32 = unsafe N; //! `N` has no value while compiling
 
 extern "C" {
     static mut environ: usize; //! needs no `mut`
 }
 
 fn reads() -> u32 {
-    N //! needs `#[unsafe(mem)]`
+    N //! needs `unsafe`
 }
 
 fn writes() {
-    N = 1; //! needs `#[unsafe(mem)]`
+    N = 1; //! needs `unsafe`
 }
 
 fn borrows() -> &u32 {
-    &N //! needs `#[unsafe(mem)]`
+    &N //! needs `unsafe`
 }
 
 fn fixed() {
@@ -30,12 +30,10 @@ fn fixed() {
 
 #[pure] //! `pure` may change memory of others
 fn pure() {
-    #[unsafe(mem)]
-    N = 1;
+    unsafe N = 1;
 }
 
-#[forbid(mem)]
+#[forbid(unsafe)]
 fn forbidden() {
-    #[unsafe(mem)] //! `mem` is forbidden here
-    N = 1;
+    unsafe N = 1; //! `unsafe` is forbidden here
 }

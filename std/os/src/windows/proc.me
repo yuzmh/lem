@@ -113,8 +113,7 @@ struct Handle(isize);
 
 impl Drop for Handle {
     fn drop(&mut self) {
-        #[unsafe(ffi)]
-        if self.0 != -1 {
+        unsafe if self.0 != -1 {
             CloseHandle(self.0);
         }
     }
@@ -245,8 +244,7 @@ impl Process {
     pub fn wait(&mut self) -> Result<i32, Error> {
         let mut code = 0u32;
 
-        #[unsafe(ffi)]
-        {
+        unsafe {
             if WaitForSingleObject(self.handle.0, 0xffffffff) == 0xffffffff {
                 return Err(last());
             }
@@ -259,8 +257,10 @@ impl Process {
 
     // One that has ended by itself cannot be ended again, which is no error.
     pub fn kill(&mut self) -> Result<(), Error> {
-        #[unsafe(ffi)]
-        if TerminateProcess(self.handle.0, 1) == 0 && WaitForSingleObject(self.handle.0, 0) != 0 {
+        let has_failed = unsafe TerminateProcess(self.handle.0, 1) == 0
+            && WaitForSingleObject(self.handle.0, 0) != 0;
+
+        if has_failed {
             return Err(last());
         }
 
@@ -270,12 +270,10 @@ impl Process {
 
 // The handle that the other program gets for `which` of this one.
 fn standard(which: u32) -> isize {
-    #[unsafe(ffi)]
-    let handle = GetStdHandle(which);
+    let handle = unsafe GetStdHandle(which);
 
     // `HANDLE_FLAG_INHERIT`.
-    #[unsafe(ffi)]
-    SetHandleInformation(handle, 1, 1);
+    unsafe SetHandleInformation(handle, 1, 1);
     handle
 }
 
@@ -308,8 +306,7 @@ fn filled(path: &str) -> Result<Feed, Error> {
     let inherit = Security { size: __size::<Security>() as u32, descriptor: 0, inherit: 1 };
 
     // To read, shared with all, and `OPEN_EXISTING`.
-    let handle = #[unsafe(ffi)]
-    CreateFileW(
+    let handle = unsafe CreateFileW(
         &path[0] as *const u16,
         0x80000000,
         7,
@@ -329,27 +326,24 @@ fn filled(path: &str) -> Result<Feed, Error> {
 // What the other end of a pipe gives as input: the output of a program that runs, which `spawn`
 // returned.
 pub fn piped_from(from: i32) -> Feed {
-    #[unsafe(ffi)]
-    let handle = _get_osfhandle(from);
+    let handle = unsafe _get_osfhandle(from);
     let mut copy = -1isize;
 
     // A copy that another program can get, as the number is closed then. `DUPLICATE_SAME_ACCESS`.
-    #[unsafe(ffi)]
-    DuplicateHandle(GetCurrentProcess(), handle, GetCurrentProcess(), &mut copy as *mut isize, 0, 1, 2);
+    unsafe DuplicateHandle(
+        GetCurrentProcess(), handle, GetCurrentProcess(), &mut copy as *mut isize, 0, 1, 2);
     file::close(from);
     Feed { handle: Handle(copy) }
 }
 
 // Ends the program that runs this.
 pub fn exit(code: i32) -> never {
-    #[unsafe(ffi)]
-    leave(code)
+    unsafe leave(code)
 }
 
 // The number of the program that runs this.
 pub fn id() -> u32 {
-    #[unsafe(ffi)]
-    GetCurrentProcessId()
+    unsafe GetCurrentProcessId()
 }
 
 // Runs another program in place of this one, which waits for it. It only returns if that fails.
@@ -392,8 +386,7 @@ pub fn spawn(
     let (mut from, mut to) = (Handle(-1), Handle(-1));
 
     if capture {
-        #[unsafe(ffi)]
-        {
+        unsafe {
             done(CreatePipe(
                 &mut from.0 as *mut isize,
                 &mut to.0 as *mut isize,
@@ -434,8 +427,7 @@ pub fn spawn(
 
     // `CREATE_UNICODE_ENVIRONMENT`.
     done(
-        #[unsafe(ffi)]
-        CreateProcessW(
+        unsafe CreateProcessW(
             ptr::null::<u16>(),
             &mut line[0] as *mut u16,
             ptr::null::<Security>(),
@@ -449,14 +441,12 @@ pub fn spawn(
         ),
     )?;
 
-    #[unsafe(ffi)]
-    CloseHandle(made.thread);
+    unsafe CloseHandle(made.thread);
 
     let from = if capture {
         let handle = replace(&mut from.0, -1);
 
-        #[unsafe(ffi)]
-        let file = _open_osfhandle(handle, 0x8000);
+        let file = unsafe _open_osfhandle(handle, 0x8000);
 
         Some(checked(file)?)
     } else {

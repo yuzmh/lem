@@ -11,7 +11,7 @@ use alloc::{fmt, Str, Vec};
 use err::{shown, Tone};
 use std::{dir, file, path};
 use target::Machine;
-use world::{bit, Feats, Level, Lto, FEATS, UNSAFE, USUAL};
+use world::{bit, Feats, Level, Lto, FEATS, USUAL};
 
 pub const LEVELS: [&str; 4] = ["raw", "dev", "min", "max"];
 pub const LTOS: [&str; 3] = ["none", "thin", "full"];
@@ -165,12 +165,10 @@ impl Reader {
     // Enables or forbids the features in `value`, as `key` says.
     fn features(&mut self, key: &str, value: &str) -> Result<(), Str> {
         for x in value.words() {
-            let one = if x == "unsafe" { UNSAFE } else {
-                match FEATS.pos(|f| f.1 == x) {
-                    Some(i) => 1u32 << i as u32,
-                    None => return Err(self.fail(&fmt!("there is no feature `", x, "`"))),
-                }
-            } as u16;
+            let Some(i) = FEATS.pos(|f| f.1 == x) else {
+                return Err(self.fail(&fmt!("there is no feature `", x, "`")));
+            };
+            let one = 1u16 << i as u32;
             let feats = &mut self.cask.feats;
 
             if key == "enable" {

@@ -307,8 +307,7 @@ impl Debug for Date {
 
         text[end] = 'Z';
 
-        #[unsafe(mem)]
-        to.write(__text(&text[..end + 1]));
+        unsafe to.write(__text(&text[..end + 1]));
     }
 }
 

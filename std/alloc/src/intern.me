@@ -67,8 +67,7 @@ impl Intern {
         let (all, ends) = (&self.all, &self.ends);
         let i = self.names.find(hash, |n| at(all, ends, *n as usize) == text)?;
 
-        #[unsafe(mem)]
-        Some(Name::of(*self.names.at(i)))
+        unsafe Some(Name::of(*self.names.at(i)))
     }
 
     #[inline(never)]
@@ -122,8 +121,7 @@ fn at(all: &str, ends: &[u32], i: usize) -> &str {
     let from = if i == 0 { 0 } else { ends[i - 1] as usize };
 
     // Between two ends is a whole text.
-    #[unsafe(mem)]
-    __text(&all.bytes()[from..to])
+    unsafe __text(&all.bytes()[from..to])
 }
 
 impl Default for Intern {

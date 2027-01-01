@@ -53,7 +53,7 @@ fn require(n: Node, w: &mut World) -> Result<(), Bad> {
 #[derive(Copy)]
 pub struct Outside {
     env: Env,
-    granted: u32,
+    is_unsafe: bool,
     hidden: u32,
     vars: u32,
     at: u32,
@@ -68,7 +68,7 @@ pub fn inside(e: Env, mode: u8, why: Why, pos: u32, w: &mut World) -> Outside {
     let vars = g.vars.len() as u32;
     let old = Outside {
         env: g.env,
-        granted: g.now.granted,
+        is_unsafe: g.now.is_unsafe,
         hidden: g.now.hidden,
         vars,
         at: g.now.at,
@@ -81,7 +81,7 @@ pub fn inside(e: Env, mode: u8, why: Why, pos: u32, w: &mut World) -> Outside {
     }
 
     g.env = e;
-    g.now.granted = 0;
+    g.now.is_unsafe = false;
     g.now.hidden = vars;
     g.now.mode = mode;
     g.now.why = why;
@@ -92,7 +92,7 @@ pub fn back(old: Outside, w: &mut World) {
     let g = &mut w.g;
 
     g.env = old.env;
-    g.now.granted = old.granted;
+    g.now.is_unsafe = old.is_unsafe;
     g.now.hidden = old.hidden;
     g.vars.trunc(old.vars as usize);
     g.now.at = old.at;

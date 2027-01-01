@@ -18,16 +18,14 @@ impl Rc<T> {
     pub fn new(value: T) -> Self {
         let at = heap::get::<Shared<T>>(1);
 
-        #[unsafe(mem)]
-        at.write(Shared { owners: 1, weaks: 1, value });
+        unsafe at.write(Shared { owners: 1, weaks: 1, value });
 
         Self { at }
     }
 
     // The value to change, if it has no other owner and no `Weak`.
     pub fn get_mut(&mut self) -> Option<&mut T> {
-        #[unsafe(mem)]
-        {
+        unsafe {
             if (*self.at).owners != 1 || (*self.at).weaks != 1 {
                 return None;
             }
@@ -37,8 +35,7 @@ impl Rc<T> {
     }
 
     pub fn owners(&self) -> usize {
-        #[unsafe(mem)]
-        (*self.at).owners
+        unsafe (*self.at).owners
     }
 
     // Whether both own the same value, and not only equal ones.
@@ -48,8 +45,7 @@ impl Rc<T> {
 
     // A reference that does not keep the value, such as from a child to its parent.
     pub fn weak(&self) -> Weak<T> {
-        #[unsafe(mem)]
-        {
+        unsafe {
             (*self.at).weaks += 1;
         }
 
@@ -59,16 +55,14 @@ impl Rc<T> {
 
 impl Deref for Rc<T> {
     fn deref(&self) -> &T {
-        #[unsafe(mem)]
-        &(*self.at).value
+        unsafe &(*self.at).value
     }
 }
 
 // One more owner of the same value.
 impl Clone for Rc<T> {
     fn clone(&self) -> Self {
-        #[unsafe(mem)]
-        {
+        unsafe {
             (*self.at).owners += 1;
         }
 
@@ -78,8 +72,7 @@ impl Clone for Rc<T> {
 
 impl Drop for Rc<T> {
     fn drop(&mut self) {
-        #[unsafe(mem)]
-        {
+        unsafe {
             (*self.at).owners -= 1;
 
             if (*self.at).owners == 0 {
@@ -91,10 +84,8 @@ impl Drop for Rc<T> {
 }
 
 // One `Weak` less, and the memory with the last one.
-#[unsafe(mem)]
-fn release<T>(at: *mut Shared<T>) {
-    #[unsafe(mem)]
-    {
+unsafe fn release<T>(at: *mut Shared<T>) {
+    unsafe {
         (*at).weaks -= 1;
 
         if (*at).weaks == 0 {
@@ -118,8 +109,7 @@ impl Weak<T> {
 
     // An owner of the value, if it still has one.
     pub fn get(&self) -> Option<Rc<T>> {
-        #[unsafe(mem)]
-        {
+        unsafe {
             if self.at as usize == 0 || (*self.at).owners == 0 {
                 return None;
             }
@@ -133,8 +123,7 @@ impl Weak<T> {
 
 impl Clone for Weak<T> {
     fn clone(&self) -> Self {
-        #[unsafe(mem)]
-        if self.at as usize != 0 {
+        unsafe if self.at as usize != 0 {
             (*self.at).weaks += 1;
         }
 
@@ -144,8 +133,7 @@ impl Clone for Weak<T> {
 
 impl Drop for Weak<T> {
     fn drop(&mut self) {
-        #[unsafe(mem)]
-        if self.at as usize != 0 {
+        unsafe if self.at as usize != 0 {
             release(self.at);
         }
     }

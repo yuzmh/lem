@@ -13,8 +13,7 @@ extern "C" {
 
 #[test]
 fn reads() {
-    let all = #[unsafe(ffi)]
-    environ;
+    let all = unsafe environ;
 
     assert!(all as usize != 0);
 }
@@ -22,26 +21,22 @@ fn reads() {
 // What C changes is read again.
 #[test]
 fn changes() {
-    let at = #[unsafe(ffi)]
-    environ;
+    let at = unsafe environ;
 
     for i in 0..64u8 {
         let name = ['A' + i % 26, 'a' + i % 26, 'x', 0];
 
-        #[unsafe(ffi)]
-        setenv(&name as *const u8, "1\0" as *const u8, 1);
+        unsafe setenv(&name as *const u8, "1\0" as *const u8, 1);
     }
 
-    let now = #[unsafe(ffi)]
-    environ;
+    let now = unsafe environ;
 
     assert!(at as usize != now as usize);
 }
 
 #[test]
 fn writes() {
-    #[unsafe(ffi)]
-    {
+    unsafe {
         mut_index = 5;
         assert!(mut_index == 5);
         mut_index = 1;
