@@ -10,7 +10,7 @@ On this page: what `melo` keeps between builds, and how to remove it.
 | `proof/` | answers of proofs               | Z3 is only asked once about a condition      |
 | `cask/`  | sources of dependencies         | those from Git, at the commit of `cask.lock` |
 | `lib/`   | the standard casks, checked     | for another target or `-d`, `-g` and `-s`    |
-| `last/`  | what each program was made from | nothing is read again if nothing changed     |
+| `last/`  | what each command used and said | nothing is read again if nothing changed     |
 | `lto/`   | what the linker keeps           | [LTO](prof.md#lto) takes long                |
 
 The folder can be deleted at any time, and `melo clean` removes all of `out/`. The next build is
@@ -33,7 +33,10 @@ If no file has changed since the last build, `melo` is done in half a millisecon
 checks the program again. Of other casks, such as the standard ones, it only reads the functions
 that the program uses.
 
-Then it divides the functions into units. The key of a unit is a hash of all that its machine code
+`melo check` keeps what it said, too, and says it again if nothing has changed. In a workspace, it
+looks at all casks at once, so that each function is checked only once.
+
+To build, it then divides the functions into units. The key of a unit is a hash of all that its machine code
 depends on:
 
 - the functions in it, and those that it copies from other units;

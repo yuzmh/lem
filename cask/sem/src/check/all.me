@@ -84,9 +84,9 @@ pub fn check_lib(w: &mut World) {
 }
 
 // The function of a program or a test that runs first, or 0.
-fn first_of(d: u32, run: Run, filter: &str, root: u32, w: &mut World) -> Result<u32, Bad> {
+fn first_of(d: u32, run: Run, filter: &str, first: &[u32], w: &mut World) -> Result<u32, Bad> {
     let x = *w.d(d);
-    let is_main = run == Run::Main && x.home == root && x.name == word::MAIN && x.impl_ == 0;
+    let is_main = run == Run::Main && first.has(&x.home) && x.name == word::MAIN && x.impl_ == 0;
     let is_marked = mods::is_ours(d, w) && (attr::find(x.attrs, word::TEST, w) != 0
         || attr::find(x.attrs, word::BENCH, w) != 0);
 
@@ -125,8 +125,8 @@ fn check_one(
     d: u32,
     run: Run,
     filter: &str,
-    root: u32,
-    exposed: &mut Map<Str, u32>,
+    first: &[u32],
+    exposed: &mut Map<(u32, Str), u32>,
     roots: &mut Vec<u32>,
     w: &mut World,
 ) -> Result<(), Bad> {
@@ -141,15 +141,17 @@ fn check_one(
         return Ok(());
     }
 
-    let first = first_of(d, run, filter, root, w)?;
+    let whole = first_of(d, run, filter, first, w)?;
 
-    if first != 0 {
-        roots.push(first);
+    if whole != 0 {
+        roots.push(whole);
     }
 
     // What ends the program, in place of a text and SIGABRT. Tests keep those, as they look at
     // them.
-    if run == Run::Main && d == w.roles[role::PANIC] {
+    if run == Run::Main
+        && (d == w.roles[role::PANIC] || w.others.has(&(role::PANIC, d)))
+    {
         let i = make::inst_of(d, 0, 0, w)?;
         let text = reference(STR, false, w);
         let f = &w.c.insts[i];
@@ -173,14 +175,16 @@ fn check_one(
         let i = make::inst_of(d, 0, 0, w)?;
         let (name, is_weak) = (w.c.insts[i].name.clone(), w.c.insts[i].is_weak);
 
-        if let Some(old) = exposed.get(&name) && !is_weak && !w.c.insts[*old as usize].is_weak {
+        let key = (mods::root(d, w), name.clone());
+
+        if let Some(old) = exposed.get(&key) && !is_weak && !w.c.insts[*old as usize].is_weak {
             let old = path(w.c.insts[*old as usize].decl, w);
 
             return fail(w.trees.pos(x.node),
                 fmt!("`{name}` is exposed already, as `{old}`"), w);
         }
 
-        exposed.put(name, i);
+        exposed.put(key, i);
 
         if run == Run::Main {
             roots.push(i);
@@ -190,15 +194,25 @@ fn check_one(
     Ok(())
 }
 
-// Checks all in the program whose first module is `root`, and returns the functions in it that
-// somebody outside calls. `main` comes first.
-pub fn check(root: u32, run: Run, filter: &str, w: &mut World) -> Vec<u32> {
-    let (mut roots, mut exposed, mut d) = (Vec::<u32>::new(), Map::<Str, u32>::new(), 1u32);
+// Checks all in the programs and libraries whose first modules are in `first`, and returns the
+// functions in them that somebody outside calls. `main` comes first.
+pub fn check(first: &[u32], run: Run, filter: &str, w: &mut World) -> Vec<u32> {
+    let (mut roots, mut exposed, mut d) = (Vec::<u32>::new(), Map::<(u32, Str), u32>::new(), 1u32);
 
     while d < w.decls.len() as u32 {
-        let _ = check_one(d, run, filter, root, &mut exposed, &mut roots, w);
+        let _ = check_one(d, run, filter, first, &mut exposed, &mut roots, w);
 
         d += 1;
+    }
+
+    // Each program has its own of these, which has to fit as well.
+    for i in 0..w.others.len() {
+        let (r, other) = w.others[i];
+        let old = replace(&mut w.roles[r], other);
+        let _ = role::current(other, w);
+
+        w.roles[r] = old;
+        w.good_global = 0;
     }
 
     ensure_all(Stage::Owned, w);

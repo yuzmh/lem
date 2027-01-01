@@ -1,7 +1,8 @@
-// Whether something has changed since the last build.
+// Whether something has changed since a command did the same work.
 //
-// For each file that was read or looked for, a line has its size, its time, its number, a hash of
-// it, and its path. A file is only read again if size or time are not the same, or if it changed
+// The first line has the key of the work, and the second one when it was done. For each file that was
+// read or looked for, a line has its size, its time, its number, a hash of it, and its path. Behind
+// an empty line is what the work said, after `+` if it was good, and `-` if not. A file is only read again if size or time are not the same, or if it changed
 // so shortly before the last build that its time could lie. Of one that is not there, it keeps the
 // folder, which has another time when something new is in it.
 
@@ -51,12 +52,13 @@ fn hash_of(path: &str) -> u64 {
     file::read(path).map(|x| hash(&x)).or(0)
 }
 
-// Whether all files are as `text` says. `None` means that the text is damaged.
-fn are_same(text: &str) -> Option<bool> {
+// What the work said if all files are as `text` says. `None` if they are not, or if it is damaged.
+fn same(text: &str) -> Option<(bool, Str)> {
     let (first, rest) = text.cut("\n")?;
+    let (files, said) = rest.cut("\n\n")?;
     let when = u64::parse_base(first, 16)?;
 
-    for line in rest.lines() {
+    for line in files.lines() {
         let mut part = line.split(" ");
         let mut number = || part.next().and_then(|x| u64::parse_base(x, 16));
         let old = Seen { size: number()?, time: number()?, number: number()? };
@@ -72,37 +74,39 @@ fn are_same(text: &str) -> Option<bool> {
         let new = look(name);
 
         if new.size != old.size || new.size == FOLDER && new.time != old.time {
-            return Some(false);
+            return None;
         }
 
         if (new != old || old.time + UNSURE >= when) && new.size < FOLDER
             && hash_of(name) != old_hash
         {
-            return Some(false);
+            return None;
         }
     }
 
-    Some(true)
+    Some((said.starts("+"), Str::from(&said[1..])))
 }
 
-// Whether the program at `path`, which was built with `key`, is still what a build would make.
-pub fn is_fresh(path: &str, key: Key, cache: &Cache) -> bool {
-    let Ok(text) = file::text(&cache.state(path, true)) else {
-        return false;
-    };
-    let Some((first, rest)) = text.cut("\n") else {
-        return false;
-    };
+// What the work called `name` said, and whether it was good, if it was done with `key` and nothing
+// has changed since then.
+pub fn last(name: &str, key: Key, cache: &Cache) -> Option<(bool, Str)> {
+    let text = file::text(&cache.state(name, true)).value()?;
+    let (first, rest) = text.cut("\n")?;
 
-    *first == *fmt!("{key.a:x}{key.b:x}") && file::exists(path) && are_same(rest).or(false)
+    if *first == *fmt!("{key.a:x}{key.b:x}") { same(rest) } else { None }
 }
 
-// Keeps what the program at `path` was made from: the files in `probes`.
-pub fn save(path: &str, key: Key, probes: &mut Vec<Str>, cache: &Cache, sources: &[Source]) {
+// Keeps what the work called `name` said, and what it was done with: the files in `probes`.
+pub fn save(
+    name: &str,
+    key: Key,
+    probes: &mut Vec<Str>,
+    cache: &Cache,
+    sources: &[Source],
+    said: (bool, &str),
+) {
     let mut text = fmt!("{key.a:x}{key.b:x}\n{:x}\n", time::unix());
 
-    // Somebody else may write the program as well.
-    probes.push(Str::from(path));
     probes.sort();
     probes.dedup();
 
@@ -119,5 +123,8 @@ pub fn save(path: &str, key: Key, probes: &mut Vec<Str>, cache: &Cache, sources:
         text += &fmt!("{seen.size:x} {seen.time:x} {seen.number:x} {now:x} {name}\n");
     }
 
-    let _ = file::replace(&cache.state(path, true), text.bytes());
+    text += if said.0 { "\n+" } else { "\n-" };
+    text += said.1;
+
+    let _ = file::replace(&cache.state(name, true), text.bytes());
 }

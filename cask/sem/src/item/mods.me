@@ -386,6 +386,9 @@ fn load_all(d: u32, late: &[u32], w: &mut World) {
         return;
     }
 
+    // Another file there would belong to it.
+    w.probes.push(Str::from(w.text(folder)));
+
     let Ok(all) = dir::list(w.text(folder)) else {
         return;
     };
@@ -500,13 +503,14 @@ fn macro_name(name: u32, w: &mut World) -> u32 {
 // around it.
 pub fn begin(name: u32, home: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
     let first = root(home, w);
-    let to = got(&w.roots, name);
+    let own = w.d(first).name;
+    let need = got(&w.needs, paired(own, name));
+    let to = if need != 0 { need } else { got(&w.roots, name) };
+    let is_test = got(&w.needs, paired(own, 0)) != 0;
 
     // Another cask can have the name of a module of this one. A file of tests has the name of what
     // it tests, and only the folder gives them one.
-    if to != 0 && to != w.core_mod && to != w.std_mod
-        && (w.d(first).is_extern || w.d(first).name == 0)
-    {
+    if to != 0 && to != w.core_mod && to != w.std_mod && !is_test {
         let own = near(first, name, w)?;
 
         return Ok(if own != 0 && w.d(own).form == Form::Mod { own } else { to });

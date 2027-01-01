@@ -1,7 +1,7 @@
 // The commands.
 
 use alloc::{fmt, Str, Vec};
-use cask::{git, work::{Casks, Want}};
+use cask::{git, work::{Casks, Want}, Part};
 use cmd::args::{Args, Command, Listed, Other};
 use err::cannot;
 use std::file;
@@ -97,6 +97,55 @@ fn update(args: &Args, here: usize, casks: &mut Casks) -> Result<(), Str> {
     git::close_lock(casks, is_all)
 }
 
+// Checks several casks. Those with the same target and profile are looked at together, as each
+// function has to be checked only once then.
+fn check_all(args: &Args, all: Vec<(usize, Part)>, casks: &mut Casks) -> Result<bool, Str> {
+    let mut groups = Vec::<build::Job>::new();
+    let mut order = Vec::<usize>::new();
+
+    // Each comes behind those that it needs.
+    for (i, _) in &all {
+        for x in casks.needs(*i, false)?.iter().map(|x| x.1).chain([*i].iter().map(|x| *x)) {
+            if !order.has(&x) {
+                order.push(x);
+            }
+        }
+    }
+
+    for i in &order {
+        let Some(x) = all.iter().find(|x| x.0 == *i) else {
+            continue;
+        };
+        let mut job = build::Job::new(args, Some(x.clone()), casks)?;
+        let mut at = groups.len();
+
+        for k in 0..groups.len() {
+            if at == groups.len() && groups[k].is_like(&job, casks)? {
+                at = k;
+            }
+        }
+
+        if at == groups.len() {
+            job.group.push(x.clone());
+            groups.push(job);
+        } else {
+            groups[at].group.push(x.clone());
+        }
+    }
+
+    let mut is_good = true;
+
+    for job in &mut groups {
+        if job.group.len() == 1 {
+            job.group.clear();
+        }
+
+        is_good &= build::work(job, args, casks, false)?;
+    }
+
+    Ok(is_good)
+}
+
 // Builds, runs or checks each cask that the command is for.
 fn work(args: &mut Args, here: usize, casks: &mut Casks) -> Result<bool, Str> {
     let want = match args.command {
@@ -133,6 +182,10 @@ fn work(args: &mut Args, here: usize, casks: &mut Casks) -> Result<bool, Str> {
         (matches!(args.command, Command::Test | Command::Bench), true);
 
     let is_one = all.len() == 1;
+
+    if args.command == Command::Check && !is_one {
+        return check_all(args, all, casks);
+    }
 
     for (n, x) in all.iter().index() {
         if is_tests && !args.is_quiet && !is_one {

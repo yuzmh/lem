@@ -23,7 +23,7 @@ fn checked(text: &str) -> World {
     std::file::write(&to, text.bytes()).get();
 
     let root = mods::load(&to, 0, rules, Beside::Named, &mut w).get();
-    let _ = check(root, Run::Main, "", &mut w);
+    let _ = check(&[root], Run::Main, "", &mut w);
 
     w
 }

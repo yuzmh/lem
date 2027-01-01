@@ -765,3 +765,45 @@ fn forbidden() {
     w.melo(".", 1, "check");
     w.has(&["may end the program, which is forbidden here"]);
 }
+
+// A check looks at all casks of a workspace at once, and does nothing if nothing has changed.
+#[test]
+fn checks() {
+    let mut w = Work::new("checks");
+
+    w.write("cask.melo", "casks = one two three\n");
+    w.write("one/cask.melo", "name = one\n");
+    w.write("two/cask.melo", "name = two\n\n[dep]\none = work\n");
+    w.write("three/cask.melo", "name = three\n");
+    w.write("one/src/lib.me", "pub fn one() -> u32 {\n    1\n}\n\nfn lost() {}\n");
+    w.write("two/src/lib.me", "pub fn two() -> u32 {\n    one::one() + 1\n}\n");
+    w.write("two/test/one.me", "#[test]\nfn adds() {\n    assert!(two::two() == 2);\n}\n");
+
+    // Each has its own allocator, as two programs can.
+    for name in &["one", "three"] {
+        w.write(&fmt!("{name}/src/main.me"), "#[global]\nstatic MEMORY: alloc::Bins = \
+            alloc::Bins {};\n\nfn main() {}\n");
+    }
+
+    w.melo(".", 0, "check -t");
+    w.has(&["`lost` is never used", "0 errors, 1 warning", "checking"]);
+
+    // It says the same again.
+    w.melo(".", 0, "check -t");
+    w.has(&["`lost` is never used", "nothing has changed"]);
+    w.melo(".", 1, "check -w");
+
+    // A new file is a part of its cask.
+    w.write("two/src/more.me", "pub fn bad() -> u32 {\n    true\n}\n");
+    w.melo(".", 1, "check");
+    w.has(&["two/src/more.me:2:5: error: expected `u32`"]);
+    w.melo(".", 1, "check");
+    w.has(&["two/src/more.me:2:5: error: expected `u32`"]);
+    file::remove(&w.at("two/src/more.me")).get();
+    w.melo(".", 0, "check");
+
+    // That a cask of the workspace is there does not mean that all others see it.
+    w.write("three/src/main.me", "fn main() {\n    assert!(one::one() == 1);\n}\n");
+    w.melo(".", 1, "check");
+    w.has(&["three/src/main.me:2:13: error: there is no `one`"]);
+}

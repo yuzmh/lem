@@ -357,6 +357,21 @@ impl Casks {
         Ok(Vec::from(all.order.iter().map(|k| (all.all[*k].0.clone(), all.all[*k].1))))
     }
 
+    // The casks that the cask `i` names itself, with what it calls them.
+    pub fn direct(&mut self, i: usize) -> Result<Vec<(Str, usize)>, Str> {
+        let mut all = Vec::<(Str, usize)>::new();
+
+        for d in &self.all[i].depends.clone() {
+            if d.name != "core" && d.name != "std" {
+                let folder = self.folder_of(d, i, false)?;
+
+                all.push((d.name.clone(), self.read(&folder)?));
+            }
+        }
+
+        Ok(all)
+    }
+
     // What a command is about: what `want` asks for of each cask here, or only of the cask or the
     // program `only`.
     pub fn choose(&mut self, here: usize, only: &str, want: Want)

@@ -347,6 +347,9 @@ pub struct World {
     pub members: Map<u64, u32>,
     // The first modules of casks, and the module for each block with items.
     pub roots: Map<u32, u32>,
+    // What a cask that is checked beside others calls the casks that it needs, by its own name and
+    // that, and with 0 whether it is a file of tests.
+    pub needs: Map<u64, u32>,
     // The folders with the sources that build.me of a cask made, by the name of the cask.
     pub made: Map<u32, u32>,
     pub blocks: Map<u32, u32>,
@@ -357,6 +360,8 @@ pub struct World {
     pub tuples: Map<u32, bool>,
     // What the compiler uses for something, and the enums whose variants need no path.
     pub roles: [u32; 64],
+    // Those of other programs that are checked at once, with their roles.
+    pub others: Vec<(usize, u32)>,
     pub bares: Vec<u32>,
     pub good_global: u32,
     pub native_mod: u32,
@@ -523,12 +528,14 @@ impl World {
             absent: Set::new(),
             members: Map::new(),
             roots: Map::new(),
+            needs: Map::new(),
             made: Map::new(),
             blocks: Map::new(),
             methods: Map::new(),
             impls: Map::new(),
             tuples: Map::new(),
             roles: [0; 64],
+            others: Vec::new(),
             bares: Vec::new(),
             good_global: 0,
             native_mod: 0,

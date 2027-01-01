@@ -120,7 +120,7 @@ impl Said {
         key.add(job.make.level as u64);
 
         let cache = Cache::open(build::CACHE).map_err(|e| cannot("write", build::CACHE, e))?;
-        let is_new = !state::is_fresh(&out, key, &cache);
+        let is_new = state::last(&out, key, &cache).is_none();
 
         if is_new {
             let text = run(&program, folder, &made, job)?;
@@ -133,7 +133,8 @@ impl Said {
 
         if is_new {
             watched.push(program);
-            state::save(&out, key, &mut watched, &cache, &[]);
+            watched.push(out.clone());
+            state::save(&out, key, &mut watched, &cache, &[], (true, ""));
         }
 
         self.made.push((name.clone(), made));
