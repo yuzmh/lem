@@ -131,6 +131,11 @@ keeps one loop inside the other. Since Melo takes them apart itself, `filter` an
 slice need a quarter of the time, and a chain of `filter`, `map` and `sum` 40 % less. It costs no
 time to build, as LLVM has less to do.
 
+**Sums ask before their loop.** LLVM makes no vectors of a loop with a check in it. The sum of a
+slice of `u32` in a `u64` takes 40 % of the time since the question stands before the loop, and that
+of small numbers in a `u32` a fifth. This is as fast as `+%`, and builds take as long as before. It
+is only done if 65536 turns are safe, as most loops have fewer.
+
 **No order for the units, and no own settings for `malloc`.** To begin with the largest units, or to
 ask the system for memory less often, made no build faster.
 

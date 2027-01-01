@@ -37,8 +37,8 @@ the old names.
 - `#[default]` marks the variant that `#[derive(Default)]` begins with, and an enum needs it for
   this. Macros ask with `x.has("default")` for attributes.
 - Attributes of fields and variants are checked as all others.
-- Private constants of an `impl`, and private fields in a pattern `Pair(a, b)`, are private.
 - A number before `<<` has the type that is wanted, as in `let n: usize = 1 << BITS;` with a `u32`.
+- Private constants of an `impl`, and private fields in a pattern `Pair(a, b)`, are private.
 - `i32::MIN % -1` in a constant is an error, as it ends a program that runs.
 
 ### The casks

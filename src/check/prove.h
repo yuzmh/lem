@@ -127,6 +127,24 @@ bool istrue (uint32_t e, bool truth, decider_t *decide);
 /* Return whether the sum S is one of a loop that stays from LOW to HIGH.  */
 bool istotal (const stmt_t *s, wide_t low, wide_t high);
 
+/* What to ask before a loop, so that a sum in it needs no check: whether END is
+   at most TURNS, and FIRST at most MOST.  Both can be 0.  */
+struct doubt
+{
+    uint32_t block, number; /* Where the sum is.  */
+    uint32_t gate;          /* The block before the loop.  */
+    opnd_t end, first;
+    wide_t turns, most;
+    stmt_t read; /* What reads END, if this is a length read in the loop.  */
+};
+
+/* Return whether there is such a question for the sum S in block B, and set Q
+   to it.  */
+bool doubtful (const stmt_t *s, uint32_t b, struct doubt *q);
+
+/* Add Q to the program.  If its answer is true, S always fits.  */
+void askbefore (const struct doubt *q, stmt_t *s);
+
 /* Learn how the numbers that change in the loop of block B, if it begins one,
    stay to their first values, to the end of the loop, and to one another.  */
 void relate (uint32_t b);

@@ -202,7 +202,8 @@ struct stmt
     uint32_t place; /* A second place, or 0.  */
     inst_t fn;      /* The function of a call or a drop.  */
     opnd_t a, b;
-    uint32_t list; /* In `lists` of the function: the count comes first.  */
+    uint32_t list; /* In `lists` of the function: the count comes first.  A sum
+                      has what says that it fits, if that is known before.  */
 };
 
 typedef struct stmt stmt_t;

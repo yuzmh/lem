@@ -169,14 +169,16 @@ fn stops() {
 
 | ms for 1000 functions | melo    | clang | rustc |
 | --------------------- | ------- | ----- | ----- |
-| only look for errors  | **13**  | 51    | 325   |
-| debug build           | **50**  | 189   | 483   |
-| optimized build       | **635** | 1600  | 2700  |
+| only look for errors  | **18**  | 49    | 301   |
+| debug build           | **90**  | 181   | 470   |
+| optimized build       | **602** | 1598  | 2738  |
+
+Builds begin with an empty cache, and 40 ms of them prepare the standard casks, once for each cask.
 
 In [eight benchmarks](doc/tool/perf.md#measurements), optimized programs of Melo take 3 to 7 KB
-without symbols. Seven run within 5 % of the same program in C built by clang, and `body` takes 14 %
-longer. All numbers are from a Ryzen 5 5500 with 12 threads, with clang 23.1.7 and rustc 1.101. The
-C program of the first table is one file, so clang uses one thread there.
+without symbols, and run within 7 % of the same program in C built by clang. All numbers are from a
+Ryzen 5 5500 with 12 threads, with clang 23.1.7 and rustc 1.101. The C program of the first table is
+one file, so clang uses one thread there.
 
 ## Where it stands
 

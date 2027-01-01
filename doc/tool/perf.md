@@ -19,7 +19,9 @@ vectors. `melo check -c` lists all that stay. To get rid of one:
 - Compare lengths once, before the loop. All later indices follow from that.
 - Write loops so that the end is in the condition, as in `while i + 4 <= a.len()`. What the compiler
   finds out about loops is in [Proofs](../tour/proofs.md#how-the-compiler-proves).
-- Use `+%` where wrapping around is right, as in a hash or a sum of `u32` in a `u64`.
+- Use `+%` where wrapping around is right, as in a hash. Simple sums do not need it: in `max`, Melo
+  asks once before the loop whether its turns are few enough for the sum to fit, and then checks
+  none of them.
 - Give an index a type such as [`Below<N>`](../tour/refine.md#a-type-with-a-parameter).
 
 `#[no_panic]` on the function makes sure that no check comes back.
@@ -98,11 +100,14 @@ ten call one another in a row:
 
 | ms                              | melo | clang | rustc |
 | ------------------------------- | ---- | ----- | ----- |
-| only look for errors            | 13   | 51    | 325   |
-| debug build                     | 50   | 189   | 483   |
-| optimized build                 | 635  | 1600  | 2700  |
-| optimized, one function changed | 113  |       |       |
+| only look for errors            | 18   | 49    | 301   |
+| debug build                     | 90   | 181   | 470   |
+| optimized build                 | 602  | 1598  | 2738  |
+| optimized, one function changed | 125  |       |       |
 | nothing changed                 | 2    |       |       |
+
+The builds begin with an empty cache. 40 ms of each prepare [the standard
+casks](cache.md#when-it-is-used), which later builds of the same cask do not do again.
 
 The C program is one file, so clang only uses one thread. `melo` uses all twelve, and so does
 `rustc` where it can: an optimized build is one unit for it here, for the fastest program.
@@ -112,15 +117,14 @@ The size is without symbols:
 
 | ms, and KB                 | melo    | clang    | rustc     |
 | -------------------------- | ------- | -------- | --------- |
-| `body`: planets            | 190 / 7 | 167 / 18 | 165 / 283 |
-| `hash`: a table            | 150 / 3 | 145 / 14 | 149 / 279 |
-| `mat`: products            | 205 / 5 | 207 / 14 | 206 / 282 |
-| `parse`: a text of numbers | 327 / 4 | 317 / 14 | 329 / 280 |
-| `sha`: SHA-256             | 241 / 4 | 240 / 14 | 248 / 280 |
-| `sieve`: primes            | 134 / 3 | 131 / 14 | 129 / 279 |
-| `sort`                     | 221 / 4 | 220 / 14 | 221 / 280 |
-| `tree`: many small values  | 142 / 3 | 147 / 14 | 203 / 279 |
+| `body`: planets            | 163 / 7 | 166 / 18 | 165 / 283 |
+| `hash`: a table            | 151 / 3 | 143 / 14 | 148 / 279 |
+| `mat`: products            | 206 / 6 | 207 / 14 | 210 / 282 |
+| `parse`: a text of numbers | 328 / 4 | 319 / 14 | 331 / 280 |
+| `sha`: SHA-256             | 254 / 5 | 241 / 14 | 248 / 280 |
+| `sieve`: primes            | 141 / 3 | 140 / 14 | 140 / 279 |
+| `sort`                     | 224 / 4 | 219 / 14 | 223 / 280 |
+| `tree`: many small values  | 150 / 3 | 147 / 14 | 203 / 279 |
 
-All three use LLVM, so the differences are small. Melo is slowest at `body`, where LLVM finds fewer
-vectors. clang with `-ffp-contract=off`, which has the rules of Melo for floats, needs as many
-instructions there.
+All three use LLVM, so the differences are small. Melo is slowest at `hash` and `sha`, which take 5
+to 7 % longer than in C. They check indices, and the C programs do not.

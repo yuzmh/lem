@@ -128,3 +128,11 @@ fn with_conditions() {
 
     assert!(x.min(1) == 1 && x.max(200) == 200 && x.pow(2) == 64);
 }
+
+#[test]
+fn shifted() {
+    const BITS: u32 = 40;
+    let n: u64 = 1 << BITS;
+
+    assert!(n == 0x100_0000_0000);
+}

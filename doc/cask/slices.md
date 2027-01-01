@@ -19,6 +19,21 @@ fn elements() {
 }
 ```
 
+`iter_mut()` goes through the elements to change them:
+
+```rust
+#[test]
+fn changing() {
+    let mut a = [1, 2, 3];
+
+    for x in a.iter_mut() {
+        *x *= 2;
+    }
+
+    assert!(a == [2, 4, 6]);
+}
+```
+
 ## Searching
 
 | Function                    | Result                                             |

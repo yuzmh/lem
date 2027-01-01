@@ -208,6 +208,9 @@ trycheck (stmt_t *s)
     s->check = good ? x_never : x_checked;
 }
 
+/* What is asked before loops, when all is proven.  */
+static _Thread_local vec (struct doubt) doubts;
+
 /* Walk the block B, and then all that it dominates.  */
 static void
 walk (uint32_t b, const uint32_t *child, const uint32_t *next)
@@ -230,6 +233,17 @@ walk (uint32_t b, const uint32_t *child, const uint32_t *next)
     {
         if (s->check == x_open || s->check == x_far)
             trycheck (s);
+
+        /* LLVM makes two loops then, and only one of them has the check.  */
+        struct doubt q;
+
+        if (options.level >= l_max && s->check == x_checked
+            && doubtful (s, b, &q))
+        {
+            q.block = b;
+            q.number = s - x->stmts.at;
+            push (&doubts, q);
+        }
 
         if (options.level > l_dev)
             besure (s);
@@ -307,7 +321,15 @@ prove (inst_t i)
         }
     }
 
+    doubts.n = 0;
     walk (1, child, next);
+
+    for (uint32_t k = 0; k < doubts.n; k++)
+    {
+        const struct doubt *q = doubts.at + k;
+
+        askbefore (q, m->blocks.at[q->block].stmts.at + q->number);
+    }
 
     done (child);
     done (next);

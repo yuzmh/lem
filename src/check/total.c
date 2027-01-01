@@ -102,10 +102,11 @@ circle (uint32_t l, uint32_t from, struct growth *first, struct growth *step,
     return isloop && !isfirst && issmall (*first) && issmall (*step);
 }
 
-/* Set TURNS to the most turns of the loop that begins with block B: it has a
-   number that grows, and only goes on while this is below something.  */
+/* Set END and FROM so that the loop that begins with block B has at most END -
+   FROM turns: it has a number that grows, and only goes on while this is below
+   something.  */
 static bool
-turnsof (uint32_t b, wide_t *turns, int depth)
+limitof (uint32_t b, opnd_t *end, wide_t *from, int depth)
 {
     const block_t *x = v.m->blocks.at + b;
     uint32_t c = x->end == e_if ? valuein (v.m, x->cond) : 0;
@@ -117,7 +118,7 @@ turnsof (uint32_t b, wide_t *turns, int depth)
 
     uint32_t i = valuein (v.m, s->a);
     const stmt_t *phi = i ? setof (i) : NULL;
-    struct growth first, step, end = spanof (s->b);
+    struct growth first, step;
 
     if (!phi || phi->kind != s_phi || blockwith (phi) != b
         || !circle (i, 0, &first, &step, depth) || step.low < 1)
@@ -129,7 +130,25 @@ turnsof (uint32_t b, wide_t *turns, int depth)
             && !dominates (v.m, x->to[0], x->from.at[k]))
             return false;
 
-    *turns = most (end.high - first.low, 0);
+    *end = s->b;
+    *from = first.low;
+
+    return true;
+}
+
+/* Set TURNS to the most turns of the loop that begins with block B.  */
+static bool
+turnsof (uint32_t b, wide_t *turns, int depth)
+{
+    opnd_t o;
+    wide_t from;
+
+    if (!limitof (b, &o, &from, depth))
+        return false;
+
+    struct growth end = spanof (o);
+
+    *turns = most (end.high - from, 0);
 
     return issmall (end) && *turns < (wide_t)1 << 58;
 }
@@ -547,4 +566,164 @@ relate (uint32_t b)
         for (uint32_t j = 0; j < count; j++)
             if (i != j)
                 induce (all[i], all[j], b);
+}
+
+/* Sums that only fit if their loop has not too many turns.  */
+
+/* With fewer turns than this, a loop is not worth a question.  */
+#define leastturns 65536
+
+/* Return the block that leads to the loop of block B, if it is the only one and
+   goes nowhere else, or 0.  */
+static uint32_t
+gateof (uint32_t b)
+{
+    const block_t *x = v.m->blocks.at + b;
+    uint32_t gate = 0;
+
+    for (uint32_t k = 0; k < x->from.n; k++)
+        if (!dominates (v.m, b, x->from.at[k]))
+        {
+            if (gate || v.m->blocks.at[x->from.at[k]].end != e_goto)
+                return 0;
+
+            gate = x->from.at[k];
+        }
+
+    return gate;
+}
+
+/* Fill Q if A, a part of the sum S, comes from a total of the loop of block B
+   and the other part is BY.  */
+static bool
+limited (const stmt_t *s, opnd_t a, struct growth by, uint32_t b,
+         struct doubt *q)
+{
+    type_t t = baseof (v.m->places.at[s->dst].type);
+    const block_t *x = v.m->blocks.at + b;
+    wide_t max = typemax (t), from;
+    uint32_t l = valuein (v.m, a);
+
+    *q = (struct doubt){ .gate = gateof (b) };
+
+    if (!l || !q->gate || !issmall (by) || !limitof (b, &q->end, &from, 8)
+        || !isfixed (q->end, b))
+        return false;
+
+    for (uint32_t k = 0; k < x->stmts.n && x->stmts.at[k].kind == s_phi; k++)
+    {
+        const stmt_t *phi = x->stmts.at + k;
+        uint32_t p = v.m->places.at[phi->dst].local;
+        struct growth first, step, here;
+
+        if (baseof (v.m->places.at[phi->dst].type) != t
+            || !gain (l, p, &here, mostdepth)
+            || !circle (p, 0, &first, &step, mostdepth) || step.high <= 0
+            || step.low < 0 || here.low + by.low < 0)
+            continue;
+
+        /* What the total begins with may be anything, and is asked for too.  */
+        bool isopen = first.high > max / 2;
+
+        if (isopen && T (t)->issigned)
+            continue;
+
+        q->most = isopen ? max / 2 : 0;
+        q->first = isopen ? firstof (phi, b) : 0;
+
+        wide_t room = max - (isopen ? q->most : first.high)
+                      - most (here.high + by.high, 0);
+        wide_t turns = room / step.high;
+
+        if (turns < leastturns || first.low < typemin (t)
+            || (isopen && !q->first))
+            continue;
+
+        /* No end of this type is too far.  */
+        q->turns = turns + from;
+
+        if (spanof (q->end).high <= q->turns)
+            q->turns = 0;
+
+        uint32_t e = valuein (v.m, q->end);
+        const stmt_t *of = e ? setof (e) : NULL;
+
+        if (q->turns && of && dominates (v.m, b, blockwith (of)))
+            q->read = *of;
+
+        return q->turns || q->first;
+    }
+
+    return false;
+}
+
+bool
+doubtful (const stmt_t *s, uint32_t b, struct doubt *q)
+{
+    if (s->kind != s_bin || s->op != o_add)
+        return false;
+
+    v.steps = mosttries;
+
+    for (uint32_t n = b; n; n = n == 1 ? 0 : v.m->blocks.at[n].idom)
+        if (isloop (n))
+            return limited (s, s->a, spanof (s->b), n, q)
+                   || limited (s, s->b, spanof (s->a), n, q);
+
+    return false;
+}
+
+/* Add S, whose result has the type T, to the end of the block N, and return
+   this result.  */
+static opnd_t
+pushed (uint32_t n, stmt_t s, type_t t)
+{
+    uint32_t to = addlocal (v.m, t, 0, 0);
+
+    v.m->locals.at[to].isvalue = true;
+    s.dst = addplace (v.m, to);
+    push (&v.m->blocks.at[n].stmts, s);
+
+    return opnd (v_copy, s.dst);
+}
+
+/* Add to the block N the comparison O <= MOST, and return its result.  */
+static opnd_t
+compared (uint32_t n, opnd_t o, wide_t most, uint32_t pos)
+{
+    return pushed (
+        n,
+        (stmt_t){ .kind = s_bin,
+                  .op = o_le,
+                  .pos = pos,
+                  .a = o,
+                  .b = addbits (v.m, baseof (opndtype (v.m, o)), most) },
+        ty_bool);
+}
+
+void
+askbefore (const struct doubt *q, stmt_t *s)
+{
+    nums_t *lists = &v.m->lists;
+    opnd_t end = q->end, is = 0, more = 0;
+
+    if (q->read.kind)
+        end = pushed (q->gate, q->read, opndtype (v.m, end));
+
+    if (q->turns)
+        is = compared (q->gate, end, q->turns, s->pos);
+
+    if (q->first)
+        more = compared (q->gate, q->first, q->most, s->pos);
+
+    if (is && more)
+        is = pushed (
+            q->gate,
+            (stmt_t){
+                .kind = s_bin, .op = o_and, .pos = s->pos, .a = is, .b = more },
+            ty_bool);
+
+    s->list = lists->n;
+    push (lists, 1);
+    push (lists, is ? is : more);
 }

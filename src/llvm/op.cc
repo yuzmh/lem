@@ -162,7 +162,14 @@ integers (emitter_t &e, const stmt_t *s, type_t t, Value *a, Value *b)
     Value *both
         = e.b.CreateBinaryIntrinsic (checked[s->op - o_add][issigned], a, b);
 
-    check (e, e.b.CreateExtractValue (both, 1), s, false);
+    Value *isover = e.b.CreateExtractValue (both, 1);
+
+    /* It was asked before the loop whether this can be.  */
+    if (s->list)
+        isover = e.b.CreateAnd (
+            isover, e.b.CreateNot (operand (e, e.mir->lists.at[s->list + 1])));
+
+    check (e, isover, s, false);
 
     return e.b.CreateExtractValue (both, 0);
 }

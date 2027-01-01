@@ -84,3 +84,15 @@ fn searching() {
     same!(none.search(&1), Err(0));
     same!(a.search_by(|x| *x / 2 <=> 2), Ok(2));
 }
+
+#[test]
+fn changing_each() {
+    let mut a = [1u32, 2, 3];
+
+    for (x, by) in a.iter_mut().zip(&[10u32, 20, 30]) {
+        *x += *by;
+    }
+
+    assert!(a == [11, 22, 33]);
+    same!(a[..0].iter_mut().count(), 0);
+}

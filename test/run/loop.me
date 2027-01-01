@@ -241,3 +241,39 @@ fn fasts() {
 fn lasts() {
     last(&[1, 2, 3], 9);
 }
+
+fn sum(a: &[u32], first: u32) -> u32 {
+    let mut s = first;
+
+    for x in a {
+        s += *x >> 17;
+    }
+
+    s
+}
+
+// 131076 times 32767 is 3 less than the largest u32. In `max`, a question before the loop tells
+// whether it needs its checks.
+#[test]
+fn fitting() {
+    let a = [u32::MAX; 131077];
+
+    assert!(sum(&a[..9], 5) == 9 * 32767 + 5);
+    assert!(sum(&a[..9], u32::MAX - 9 * 32767) == u32::MAX);
+    assert!(sum(&a[..65538], 0) == 65538 * 32767);
+    assert!(sum(&a[..131076], 3) == u32::MAX);
+}
+
+#[test(panic)]
+fn late() {
+    let a = [u32::MAX; 131077];
+
+    assert!(sum(&a, 0) > 0);
+}
+
+#[test(panic)]
+fn begun() {
+    let a = [u32::MAX; 131077];
+
+    assert!(sum(&a[..131076], 4) > 0);
+}
