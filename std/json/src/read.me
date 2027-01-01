@@ -1,6 +1,37 @@
 // Reads JSON.
 
 use alloc::{Str, Vec};
+use core::utf8;
+
+// A byte of 1 in each of the eight bytes of a number.
+const ONES: u64 = 0x0101010101010101;
+
+// How many bytes from the start stand in a text of JSON as they are: up to the first quote, `\`
+// or control character. It looks at 8 bytes at a time.
+pub fn plain(all: &[u8]) -> usize {
+    let mut at = 0usize;
+
+    while at + 8 <= all.len() {
+        // From the lowest byte that fits on, and only from there, the top bits can be set.
+        let x = utf8::word(all, at);
+        let quote = x ^ ONES *% '"' as u64;
+        let slash = x ^ ONES *% '\\' as u64;
+        let found = (x -% ONES *% 32 & !x | quote -% ONES & !quote | slash -% ONES & !slash)
+            & ONES << 7;
+
+        if found != 0 {
+            return at + found.ctz() as usize / 8;
+        }
+
+        at += 8;
+    }
+
+    while at < all.len() && all[at] >= 32 && all[at] != '"' && all[at] != '\\' {
+        at += 1;
+    }
+
+    at
+}
 
 // Where a text is wrong, as a number of bytes from its start.
 #[derive(Clone, Copy, Debug, Equal)]
@@ -235,29 +266,27 @@ impl Reader {
 
         self.at += 1;
 
-        let mut from = self.at;
-
         loop {
+            let from = self.at;
+
+            self.at += plain(&self.from[from..]);
+
             let c = self.next();
 
+            // A control character, or the end of the text.
             if c < 32 {
                 return self.wrong();
             }
 
-            if c == '"' || c == '\\' {
-                // What stands between two of these bytes in a text is whole characters.
-                all += #[unsafe(mem)] __text(&self.from[from..self.at]);
-                self.at += 1;
+            // What stands between two of these bytes in a text is whole characters.
+            all += #[unsafe(mem)] __text(&self.from[from..self.at]);
+            self.at += 1;
 
-                if c == '"' {
-                    return Ok(all);
-                }
-
-                all.push(self.escaped()?);
-                from = self.at;
-            } else {
-                self.at += 1;
+            if c == '"' {
+                return Ok(all);
             }
+
+            all.push(self.escaped()?);
         }
     }
 }
