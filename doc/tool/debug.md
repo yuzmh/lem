@@ -106,8 +106,9 @@ The stages of the compiler can be printed as text:
 | `melo build -b mir`  | MIR after its passes                               |
 | `melo build -b llvm` | the code for LLVM                                  |
 | `melo build -b asm`  | the machine code                                   |
+| `melo build -b c`    | the program [as C](c.md)                           |
 | `melo build -t`      | the time of each step                              |
 
 [How it works](../how/stages.md) explains the stages.
 
-Next: [Performance](perf.md).
+Next: [Programs as C](c.md).

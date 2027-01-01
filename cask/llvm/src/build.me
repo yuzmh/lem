@@ -224,7 +224,7 @@ fn tell(found: (usize, usize), ready: u64, llvm: (u64, usize), linked: u64, w: &
 }
 
 // Builds what `plan` says. `w` has no errors.
-pub fn build(plan: &mut Plan, tools: Key, back: Result<Back, std::Error>, cache: &mut Cache, w: &mut World)
+pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>, cache: &mut Cache, w: &mut World)
     -> Result<(), Str>
 {
     let (timer, mut all) = (Timer::new(), plan.roots.clone());
@@ -233,6 +233,19 @@ pub fn build(plan: &mut Plan, tools: Key, back: Result<Back, std::Error>, cache:
     lay_out(w);
 
     let units = divide(&mut all, &plan.roots, w);
+
+    if w.make.output == Output::C {
+        // The bytes of constants are those of this computer.
+        if w.target.is_big {
+            return Err(fmt!("there is no C for ", w.target.name, ", which has the high byte first"));
+        }
+
+        let text = c::program(&all, &plan.roots, w.target.has_libc && is_program(&plan.roots, w), w);
+
+        return write(&plan.path, text.bytes()).map_err(|e| {
+            fmt!("cannot write ", plan.path, ": ", e)
+        });
+    }
 
     // The linker has nothing to add to a unit that knows all.
     if units.len() == 1 {
@@ -272,7 +285,7 @@ pub fn build(plan: &mut Plan, tools: Key, back: Result<Back, std::Error>, cache:
         return Ok(());
     }
 
-    let back = back.map_err(|e| fmt!("cannot load LLVM: ", e))?;
+    let back = back.get().map_err(|e| fmt!("cannot load LLVM: ", e))?;
     let (mut files, fresh) = compile(&units, &keys, &texts, plan, cache, &back, w)?;
     let made = timer.elapsed();
 

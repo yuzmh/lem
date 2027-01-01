@@ -30,7 +30,7 @@ pub struct Texts {
 }
 
 // What is known of a check at `pos`, with its place.
-fn line(text: Str, pos: u32, w: &World) -> Str {
+pub fn line(text: Str, pos: u32, w: &World) -> Str {
     if pos == 0 {
         return fmt!(text, "\n");
     }

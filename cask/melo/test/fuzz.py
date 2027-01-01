@@ -16,6 +16,7 @@ import glob
 import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -312,6 +313,25 @@ def compare(melo, count, seed):
                 bad = True
                 failed = [x for x in out.split("\n") if "FAILED" in x or "error" in x]
                 print(keep(text, "compare"), "\n".join(failed[:12]))
+
+        # The same through C, where each part is a test with a number.
+        if shutil.which("cc"):
+            run(folder, "test", "-b", "c", path)
+            made = ["cc", "-O2", "-w", "-ffp-contract=off", "out/dev/compare.test.c", "-o", "made"]
+            subprocess.run([*made, "-lm"], cwd=folder, check=True)
+            wrong = []
+
+            for i, part in enumerate(parts):
+                done = subprocess.run([f"{folder}/made", str(i), "1"], capture_output=True)
+
+                if (done.returncode != 0) != ("#[test(panic)]" in part[-1]):
+                    wrong.append(i)
+
+            print(f"{len(parts)} expressions through C: {len(wrong)} failed")
+
+            if wrong:
+                bad = True
+                print(keep(text, "compare"), wrong[:12])
 
     return bad
 

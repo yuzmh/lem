@@ -33,6 +33,14 @@ jobs:
       - run: sh boot.sh
       - run: out/max/melo check -w
       - run: out/max/melo test
+      # The compiler that went through C writes the same C.
+      - name: Build the compiler with a compiler for C
+        run: |
+          mkdir out/c
+          out/max/melo build -b c -k melo -p out/c/melo.c
+          cc -O1 -w -ffp-contract=off out/c/melo.c -o out/c/melo -lm
+          out/c/melo build -b c -k melo -p out/c/again.c
+          cmp out/c/melo.c out/c/again.c
       - name: Check the layout
         run: |
           for cask in cask/*/; do out/max/melo fmt -c "${cask}src"; done

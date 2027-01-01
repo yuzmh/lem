@@ -184,6 +184,7 @@ nav:
       - Measurements: tool/bench.md
       - Cache: tool/cache.md
       - Debugging: tool/debug.md
+      - Programs as C: tool/c.md
       - Performance: tool/perf.md
   - Reference:
       - ref/index.md

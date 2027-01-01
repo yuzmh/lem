@@ -27,6 +27,12 @@ operators, drops or loops is hidden in the compiler.
 **`core` takes no memory, and `alloc` has an allocator that only the program replaces.** A path that
 names `alloc` is enough to have it, and a missing allocator is one clear error.
 
+**C is one more output, and no second way to build.** `-b c` is for computers without Melo, and for
+the first step of Melo itself: the compiler as C has 10 MB, and GCC needs 20 seconds for it with
+`-O1`. The compiler that comes out writes the same file again, and with `-O2` it needs 18 % more time
+than the one of LLVM. The writer in `cask/llvm/src/c.me` knows no passes and no cache. It relies on
+GCC and Clang for what C does not say, such as sums that wrap.
+
 **Products and sums of floats are rounded apart.** C may compute `a * b + c` with one rounding,
 which gives other results on other processors. In Melo a program gives the same ones everywhere. It
 is no loss: on a Zen 3, the one instruction for both makes a sum of products 30 % slower, a

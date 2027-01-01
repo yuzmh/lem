@@ -53,6 +53,7 @@ over `cask.melo`, and `cask.melo` over what a profile says.
 | `-b obj`  | an object file                                        |
 | `-b asm`  | the machine code as text                              |
 | `-b llvm` | the code for LLVM as text                             |
+| `-b c`    | the whole program as [one file in C](../tool/c.md)    |
 | `-b mir`  | the code of Melo between the source and LLVM, as text |
 
 Libraries have the functions with [`#[expose]`](../tour/ffi.md#c-calls-melo).

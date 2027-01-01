@@ -1,0 +1,1728 @@
+// Writes a program as one file in C, for GCC and Clang, without LLVM.
+//
+// A scalar is a number or a pointer in C. All else is a struct of bytes, and its parts are read
+// through their addresses, as in the MIR. Types may alias, and what wraps is computed without a
+// sign, so the file needs no flag for these. What is left is a call in C for each call, a label
+// for each block, and a variable for each local.
+
+use alloc::{fmt, Map, Set, Str, Vec};
+use ids::{Kind, Op};
+use item::{attr::{self, Inlining}, native::Native, role};
+use lex::word;
+use mir::{self, index_of, kind_of, Block, Do, End, Go, Is, Mir, Opnd, Stmt, CONST, MOVE, TABLEHEAD};
+use prove::reason;
+use types::lay;
+use world::{Output, Run, World, BOOL, NEVER, U8};
+
+// What each file begins with. A name in capitals is a macro.
+const HEAD: &str = r#"
+#define ALIAS __attribute__ ((may_alias))
+typedef __UINT8_TYPE__ ALIAS u8;
+typedef __INT8_TYPE__ ALIAS i8;
+typedef __UINT16_TYPE__ ALIAS u16;
+typedef __INT16_TYPE__ ALIAS i16;
+typedef __UINT32_TYPE__ ALIAS u32;
+typedef __INT32_TYPE__ ALIAS i32;
+typedef __UINT64_TYPE__ ALIAS u64;
+typedef __INT64_TYPE__ ALIAS i64;
+typedef __UINTPTR_TYPE__ ALIAS usize;
+typedef float ALIAS f32;
+typedef double ALIAS f64;
+typedef u8 *ALIAS p;
+typedef struct ALIAS { p a; usize n; } fat;
+
+#pragma GCC diagnostic ignored "-Wtautological-compare"
+
+#define TEXT_(x) #x
+#define TEXT(x) TEXT_ (x)
+#define NAMED(x) __asm__ (TEXT (__USER_LABEL_PREFIX__) x)
+#define BAD(x) __builtin_expect (!!(x), 0)
+#define GOOD(x) __builtin_expect (!!(x), 1)
+
+#if defined __x86_64__ || defined __i386__
+#define PAUSE __builtin_ia32_pause ()
+#define BREAK __asm__ volatile ("int3")
+#define CYCLES __builtin_ia32_rdtsc ()
+#elif defined __aarch64__
+#define PAUSE __asm__ volatile ("yield")
+#define BREAK __asm__ volatile ("brk #0")
+#define CYCLES ({ u64 v; __asm__ volatile ("mrs %0, cntvct_el0" : "=r" (v)); v; })
+#else
+#define PAUSE ((void) 0)
+#define BREAK __builtin_trap ()
+#define CYCLES ((u64) 0)
+#endif
+"#;
+
+// What only some programs need: a name, and what it stands for.
+const PARTS: [(&str, &str); 11] = [
+    ("u128", "typedef unsigned __int128 ALIAS u128;\ntypedef __int128 ALIAS i128;\n"),
+    ("f16", "typedef _Float16 ALIAS f16;\n"),
+    ("f80", "typedef long double ALIAS f80;\n"),
+    ("f128", "typedef __float128 ALIAS f128;\n"),
+    ("clz", r#"
+static inline u32 clz (u128 x, u32 n)
+{
+  u64 high = x >> 64, low = x;
+  return n - 128 + (high ? __builtin_clzll (high) : low ? 64 + __builtin_clzll (low) : 128);
+}
+"#),
+    ("ctz", r#"
+static inline u32 ctz (u128 x, u32 n)
+{
+  u64 high = x >> 64, low = x;
+  return low ? __builtin_ctzll (low) : high ? 64 + __builtin_ctzll (high) : n;
+}
+"#),
+    ("bitrev", r#"
+static inline u128 bitrev (u128 x, u32 n)
+{
+  u128 v = 0;
+  for (u32 i = 0; i < n; i++)
+    v |= (x >> i & 1) << (n - 1 - i);
+  return v;
+}
+"#),
+    ("pext", r#"
+static inline u128 pext (u128 x, u128 mask)
+{
+  u128 v = 0;
+  for (u32 k = 0; mask; mask &= mask - 1, k++)
+    v |= (u128) ((x & mask & -mask) != 0) << k;
+  return v;
+}
+"#),
+    ("pdep", r#"
+static inline u128 pdep (u128 x, u128 mask)
+{
+  u128 v = 0;
+  for (; mask; mask &= mask - 1, x >>= 1)
+    v |= x & 1 ? mask & -mask : 0;
+  return v;
+}
+"#),
+    ("clmul", r#"
+static inline u128 clmul (u128 a, u128 b)
+{
+  u128 v = 0;
+  for (; b; b >>= 1, a <<= 1)
+    v ^= b & 1 ? a : 0;
+  return v;
+}
+"#),
+    ("mulhigh", r#"
+static inline u128 mulhigh (u128 a, u128 b)
+{
+  u64 a0 = a, a1 = a >> 64, b0 = b, b1 = b >> 64;
+  u128 x = (u128) a1 * b0 + ((u128) a0 * b0 >> 64), y = (u128) a0 * b1 + (u64) x;
+  return (u128) a1 * b1 + (x >> 64) + (y >> 64);
+}
+"#),
+];
+
+const ORDERS: [&str; 5] = [
+    "__ATOMIC_RELAXED", "__ATOMIC_ACQUIRE", "__ATOMIC_RELEASE", "__ATOMIC_ACQ_REL",
+    "__ATOMIC_SEQ_CST",
+];
+
+// The file while it is written.
+struct File {
+    w: &World,
+    // Types, declarations of functions, constants, and functions.
+    types: Str,
+    heads: Str,
+    data: Str,
+    code: Str,
+    // What is there already: types by name, functions, statics, tables and constants by text.
+    parts: Set<Str>,
+    funs: Set<u32>,
+    statics: Set<u32>,
+    tables: Set<u32>,
+    texts: Map<Str, u32>,
+    // The function: its number, its locals that need a variable, and its statements.
+    i: u32,
+    used: Vec<bool>,
+    // There are instructions in the syntax of Intel.
+    has_asm: bool,
+    body: Str,
+}
+
+// `bytes` as a literal.
+fn literal(bytes: &[u8]) -> Str {
+    let mut all = Vec::<u8>::with(bytes.len() + 2);
+
+    all.push('"');
+
+    for c in bytes {
+        if *c >= ' ' && *c < 127 && *c != '"' && *c != '\\' && *c != '?' {
+            all.push(*c);
+        } else {
+            all.push('\\');
+
+            for by in &[6u8, 3, 0] {
+                all.push('0' as u8 + (*c >> *by & 7));
+            }
+        }
+    }
+
+    all.push('"');
+    Str::check(all).get()
+}
+
+fn is_checked(s: &Stmt) -> bool {
+    s.check() == mir::CHECKED
+}
+
+impl File {
+    fn m(&self) -> &Mir {
+        self.w.c.insts[self.i as usize].mir.as_ref().get()
+    }
+
+    // Adds the part `name` of the head once.
+    fn part(&mut self, name: &str) {
+        if self.parts.has(name) {
+            return;
+        }
+
+        if name != "u128" && name != "f16" {
+            self.part("u128");
+        }
+
+        self.parts.add(Str::from(name));
+
+        for (own, text) in &PARTS {
+            if *own == name {
+                self.types += text;
+            }
+        }
+    }
+
+    fn size(&self, t: u32) -> u64 {
+        lay::at(t, self.w).size
+    }
+
+    fn kind(&self, t: u32) -> Kind {
+        lay::at(t, self.w).kind
+    }
+
+    // An integer with `bits`.
+    fn int(&mut self, is_signed: bool, bits: u32) -> Str {
+        if bits == 128 {
+            self.part("u128");
+        }
+
+        fmt!(if is_signed { "i" } else { "u" }, bits)
+    }
+
+    // The type of a `t`.
+    fn name(&mut self, t: u32) -> Str {
+        let x = lay::at(t, self.w);
+
+        match x.kind {
+            Bool => Str::from("u8"),
+            Int => self.int(x.is_signed, x.bits as u32),
+            Float => {
+                let name = fmt!("f", x.bits);
+
+                self.part(&name);
+                name
+            },
+            _ if lay::is_scalar(t, self.w) => {
+                Str::from(if lay::is_fat(t, self.w) { "fat" } else { "p" })
+            },
+            _ => {
+                let name = fmt!("s", x.size, "_", x.align);
+
+                if !self.parts.has(&name) {
+                    self.types += &fmt!("typedef struct __attribute__ ((may_alias, aligned (",
+                        x.align, "))) { u8 b[", x.size, "]; } ", name, ";\n");
+                    self.parts.add(name.clone());
+                }
+
+                name
+            },
+        }
+    }
+
+    // The same without a sign, and of 32 bits at least, in which a `t` can wrap.
+    fn wide(&mut self, t: u32) -> Str {
+        let bits = lay::at(t, self.w).bits as u32;
+
+        self.int(false, bits.max(32))
+    }
+
+    // The least or the largest number of a `t`.
+    fn limit(&mut self, t: u32, is_least: bool) -> Str {
+        let x = lay::at(t, self.w);
+        let ones = !0u128 >> (128 - x.bits as u32);
+
+        self.number(t, if x.is_signed { ones / 2 + is_least as u128 } else if is_least { 0 } else {
+            ones
+        })
+    }
+
+    fn number(&mut self, t: u32, bits: u128) -> Str {
+        let (x, name) = (lay::at(t, self.w), self.name(t));
+        let size = if x.bits == 0 { self.w.target.word * 8 } else { x.bits as u32 };
+        let v = bits & !0u128 >> (128 - size);
+
+        if x.kind == Kind::Float {
+            // Its bits are read as what they are.
+            let int = self.int(false, if size == 80 { 128 } else { size });
+            let v = self.raw(v);
+
+            return fmt!("((union { ", int, " a; ", name, " b; }) { ", v, " }).b");
+        }
+
+        let v = self.raw(v);
+
+        fmt!("((", name, ") ", v, ")")
+    }
+
+    fn raw(&mut self, v: u128) -> Str {
+        if v >> 64 == 0 {
+            return if v >> 31 == 0 { fmt!(v) } else { fmt!(v, "ull") };
+        }
+
+        self.part("u128");
+        fmt!("((u128) ", v >> 64, "ull << 64 | ", v as u64, "ull)")
+    }
+
+    // Constants.
+
+    // The `t` at `at`, as a type and what it is set to.
+    fn bytes(&mut self, t: u32, at: u64, align: u32) -> (Str, Str) {
+        let (w, size) = (self.w, self.size(t));
+        let all = unsafe __slice(at as usize as *const u8, size as usize);
+        let (mut shape, mut value, mut done) = (Str::new(), Str::new(), 0usize);
+        let plain = |done: usize, to: usize, shape: &mut Str, value: &mut Str| {
+            if to > done {
+                *shape += &fmt!("char a", done, "[", to - done, "]; ");
+                // The rest is 0 without a word.
+                let end = all[done..to].rpos(|c| *c != 0).map(|i| i + 1).or(0);
+
+                *value += &fmt!(literal(&all[done..done + end]), ", ");
+            }
+        };
+
+        for x in &reach::links(t, at, w) {
+            plain(done, x.at as usize, &mut shape, &mut value);
+
+            let to = if x.fun != 0 { self.fun(x.fun) } else {
+                self.constant(x.t, x.to, lay::at(x.t, w).align as u32)
+            };
+
+            shape += &fmt!("p a", x.at, "; ");
+            value += &fmt!("(p) ", to, ", ");
+            done = x.at as usize + w.target.word as usize;
+
+            if x.table != 0 {
+                shape += &fmt!("p a", done, "; ");
+                value += &fmt!("(p) ", self.table(x.table), ", ");
+                done += w.target.word as usize;
+            }
+        }
+
+        plain(done, size as usize, &mut shape, &mut value);
+        (fmt!("struct __attribute__ ((packed, aligned (", align.max(1), "))) { ", shape, "}"),
+            fmt!("{ ", value, "}"))
+    }
+
+    // The address of a constant with the `t` at `at`.
+    fn constant(&mut self, t: u32, at: u64, align: u32) -> Str {
+        // Nobody reads it, but no reference is 0.
+        if self.size(t) == 0 {
+            return fmt!(align.max(1));
+        }
+
+        let (shape, value) = self.bytes(t, at, align);
+        let text = fmt!(shape, " k = ", value, ";\n");
+
+        if let Some(i) = self.texts.get(&text) {
+            return fmt!("&k", *i);
+        }
+
+        let i = self.texts.len() as u32;
+
+        self.data += &fmt!("static const ", shape, " k", i, " = ", value, ";\n");
+        self.texts.put(text, i);
+        fmt!("&k", i)
+    }
+
+    fn table(&mut self, i: u32) -> Str {
+        if self.tables.add(i) {
+            let (w, x) = (self.w, self.w.c.tables[i as usize]);
+            let of = w.t(x.t);
+            let mut all = fmt!("static const p t", i, "[] = { ");
+
+            all += &if x.end != 0 { fmt!("(p) ", self.fun(x.end)) } else { Str::from("0") };
+            all += &fmt!(", (p) ", of.size, ", (p) ", of.align);
+
+            for k in 0..w.count(x.all) {
+                let f = w.item(x.all, k);
+
+                all += &if f != 0 { fmt!(", (p) ", self.fun(f)) } else { Str::from(", 0") };
+            }
+
+            self.data += &all;
+            self.data += " };\n";
+        }
+
+        fmt!("t", i)
+    }
+
+    // The address of the static `d`.
+    fn static_(&mut self, d: u32) -> Str {
+        if !self.statics.add(d) {
+            return fmt!("&g", d);
+        }
+
+        let (w, x) = (self.w, self.w.d(d));
+        let (own, name) = (attr::text(x.attrs, word::NAME, w), fmt!("g", d));
+        let symbol = literal(w.text(if own != 0 { own } else { x.name }).bytes());
+        let has = |name: u32| attr::find(x.attrs, name, w) != 0;
+
+        if x.is_extern {
+            self.data += &fmt!("extern u8 ", name, "[] NAMED (", symbol, ");\n");
+            return fmt!("&g", d);
+        }
+
+        let blob = &w.c.blobs[x.blob as usize];
+        let (shape, value) = self.bytes(x.target, reach::blob_at(x.blob, w), blob.align);
+        let is_named = own != 0 || has(word::EXPOSE);
+        let section = attr::text(x.attrs, word::SECTION, w);
+
+        if !is_named {
+            self.data += "static ";
+        }
+
+        if has(word::THREAD) && w.target.has_libc {
+            self.data += "__thread ";
+        }
+
+        if !lay::at(x.target, w).has_atomic && !role::is_variable(d, w) {
+            self.data += "const ";
+        }
+
+        self.data += &fmt!(shape, " ", name);
+
+        if is_named {
+            self.data += &fmt!(" NAMED (", symbol, ") __attribute__ ((weak))");
+        }
+
+        if section != 0 {
+            let section = literal(w.text(section).bytes());
+
+            self.data += &fmt!(" __attribute__ ((section (", section, ")))");
+        }
+
+        self.data += &fmt!(" = ", value, ";\n");
+        fmt!("&g", d)
+    }
+
+    // Functions.
+
+    // Whether a function gets the address of a `t`: one that needs more than two registers.
+    fn is_far(&self, t: u32) -> bool {
+        !lay::is_scalar(t, self.w) && self.size(t) > 2 * self.w.target.word as u64
+    }
+
+    // What a function returns.
+    fn result(&mut self, t: u32) -> Str {
+        if t == NEVER || self.size(t) == 0 { Str::from("void") } else { self.name(t) }
+    }
+
+    // The first `n` types of `list` as parameters, with names if `is_named`. The function of an
+    // object knows its type, and only gets the address.
+    fn params(&mut self, list: u32, n: usize, is_object: bool, is_named: bool) -> Str {
+        let mut all = Str::new();
+
+        for i in 0..n {
+            let t = self.w.item(list, i);
+
+            if self.size(t) == 0 {
+                continue;
+            }
+
+            if all != "" {
+                all += ", ";
+            }
+
+            all += &if self.is_far(t) || i == 0 && is_object { Str::from("p") } else {
+                self.name(t)
+            };
+
+            if is_named {
+                all += &fmt!(" l", i + 1);
+            }
+        }
+
+        if all == "" { Str::from("void") } else { all }
+    }
+
+    // The name of the function `i`, which is declared if it is new.
+    fn fun(&mut self, i: u32) -> Str {
+        let (w, f) = (self.w, &self.w.c.insts[i as usize]);
+        let is_own = !f.is_extern && !f.is_named;
+        let name = if is_own { f.symbol.clone() } else { fmt!("x", i) };
+
+        if !self.funs.add(i) {
+            return name;
+        }
+
+        let attrs = if f.decl != 0 { w.d(f.decl).attrs } else { 0 };
+        let (result, params) =
+            (self.result(f.result), self.params(f.params, w.count(f.params), false, false));
+        let mut all = fmt!(if f.is_extern { "extern " } else if is_own { "static " } else { "" },
+            match f.inlining { Always | Hint => "inline ", _ => "" }, result, " ", name, " (",
+            params, if gen::make::is_varying(i, w) { ", ..." } else { "" }, ")");
+
+        if !is_own {
+            all += &fmt!(" NAMED (", literal(f.name.bytes()), ")");
+        }
+
+        all += match f.inlining {
+            // C refuses what calls itself.
+            Always if !self.is_loop(i) => " __attribute__ ((always_inline))",
+            Never => " __attribute__ ((noinline))",
+            _ => "",
+        };
+
+        if f.result == NEVER {
+            all += " __attribute__ ((noreturn))";
+        }
+
+        if attr::find(attrs, word::COLD, w) != 0 {
+            all += " __attribute__ ((cold))";
+        }
+
+        if f.is_weak {
+            all += " __attribute__ ((weak))";
+        }
+
+        let section = attr::text(attrs, word::SECTION, w);
+
+        if section != 0 {
+            all += &fmt!(" __attribute__ ((section (", literal(w.text(section).bytes()), ")))");
+        }
+
+        let own = attr::find(attrs, word::TARGET, w);
+
+        for k in 0.. if own == 0 { 0 } else { w.count(w.trees.b(own)) } {
+            // A name in Melo has no dots.
+            let feature = w.text(attr::arg(own, k, w));
+            let feature = match feature.cut("sse4_") {
+                Some(("", x)) => fmt!("sse4.", x),
+                _ => Str::from(feature),
+            };
+
+            all += &fmt!(" __attribute__ ((target (", literal(feature.bytes()), ")))");
+        }
+
+        self.heads += &all;
+        self.heads += ";\n";
+        name
+    }
+
+    fn is_loop(&self, i: u32) -> bool {
+        match &self.w.c.insts[i as usize].mir {
+            Some(m) => m.blocks.iter().any(|b| b.stmts.iter().any(|s| s.fun == i)),
+            None => false,
+        }
+    }
+
+    // Places and operands.
+
+    // The value of the local `l`.
+    fn local(&mut self, l: u32) -> Str {
+        let t = self.m().locals[l as usize].t;
+
+        if self.is_arg(l) && self.is_far(t) {
+            return fmt!("(*(", self.name(t), " *) l", l, ")");
+        }
+
+        self.used[l as usize] = true;
+        fmt!("l", l)
+    }
+
+    fn is_arg(&self, l: u32) -> bool {
+        self.m().locals[l as usize].is_param
+    }
+
+    // The `t` at an address.
+    fn load(&mut self, t: u32, at: &str) -> Str {
+        fmt!("(*(", self.name(t), " *) (", at, "))")
+    }
+
+    // The same if the address may be any.
+    fn load_any(&mut self, t: u32, at: (Str, bool)) -> Str {
+        if !at.1 {
+            return self.load(t, &at.0);
+        }
+
+        fmt!("({ ", self.name(t), " v; __builtin_memcpy (&v, ", at.0, ", sizeof v); v; })")
+    }
+
+    // The address of `place` without its last `less` steps, and whether it can be any address.
+    fn address(&mut self, place: u32, less: usize) -> (Str, bool) {
+        let (w, m) = (self.w, self.m());
+        let (l, path) = (m.at(place).local, m.path(place));
+        let (mut t, mut more, mut is_loose) = (m.locals[l as usize].t, 0u64, false);
+        let mut at = if self.is_arg(l) && self.is_far(t) { fmt!("l", l) } else {
+            fmt!("(p) &", self.local(l))
+        };
+        let to = |at: &str, more: u64| if more == 0 { Str::from(at) } else {
+            fmt!(at, " + ", more)
+        };
+
+        for (i, s) in path[..path.len() - less].iter().index() {
+            let x = lay::at(t, w);
+
+            match s.go {
+                Deref => {
+                    let v = if i == 0 { self.local(l) } else { self.load(t, &to(&at, more)) };
+
+                    at = if lay::is_fat(t, w) { fmt!(v, ".a") } else { v };
+                    more = 0;
+                    is_loose = false;
+                    t = x.of;
+                },
+                Index => {
+                    at = fmt!(at, " + (usize) ", self.local(s.a), " * ", self.size(x.of));
+                    t = x.of;
+                },
+                _ => {
+                    is_loose |= x.is_packed;
+                    more += w.item(x.places, s.a as usize) as u64;
+                    t = w.item(x.fields, s.a as usize);
+                },
+            }
+        }
+
+        (to(&at, more), is_loose)
+    }
+
+    // The `t` in `place` without its last `less` steps.
+    fn read(&mut self, place: u32, t: u32, less: usize) -> Str {
+        let p = *self.m().at(place);
+
+        if p.n as usize == less {
+            return self.local(p.local);
+        }
+
+        let at = self.address(place, less);
+
+        self.load_any(t, at)
+    }
+
+    fn operand(&mut self, o: Opnd) -> Str {
+        let (w, i) = (self.w, index_of(o));
+
+        if kind_of(o) != CONST {
+            return self.read(i, self.m().at(i).t, 0);
+        }
+
+        let c = self.m().constants[i as usize];
+        let t = lay::below(c.t, w);
+
+        match c.is {
+            Bits => self.number(t, if w.kind(t) == Kind::Bool { c.bits & 1 } else { c.bits }),
+            Text => {
+                let text = w.text(c.a);
+
+                fmt!("((fat) { (p) ", literal(text.bytes()), ", ", text.len(), " })")
+            },
+            Function => fmt!("((p) ", self.fun(c.a), ")"),
+            Table => fmt!("((p) ", self.table(c.a), ")"),
+            Static => fmt!("((p) ", self.static_(c.a), ")"),
+            At => {
+                let (of, align) = (w.t(t).of, w.c.blobs[c.a as usize].align);
+
+                fmt!("((p) ", self.constant(of, reach::blob_at(c.a, w), align), ")")
+            },
+            Blob if w.kind(t) == Kind::Ref => {
+                let at = reach::blob_at(c.a, w);
+                let link = reach::links(t, at, w)[0];
+                let to = self.constant(link.t, link.to, lay::at(link.t, w).align as u32);
+
+                if !lay::is_fat(t, w) {
+                    return fmt!("((p) ", to, ")");
+                }
+
+                let n = if link.table != 0 { fmt!("(usize) ", self.table(link.table)) } else {
+                    fmt!(w.t(link.t).value)
+                };
+
+                fmt!("((fat) { (p) ", to, ", ", n, " })")
+            },
+            _ => {
+                let align = w.c.blobs[c.a as usize].align;
+                let at = self.constant(t, reach::blob_at(c.a, w), align);
+
+                self.load(t, &at)
+            },
+        }
+    }
+
+    // Sets the `t` at an address to `v`.
+    fn store(&mut self, t: u32, at: (Str, bool), v: &str) {
+        let name = self.name(t);
+
+        self.body += &if at.1 {
+            fmt!("  { ", name, " v = ", v, "; __builtin_memcpy (", at.0, ", &v, sizeof v); }\n")
+        } else {
+            fmt!("  *(", name, " *) (", at.0, ") = ", v, ";\n")
+        };
+    }
+
+    fn write(&mut self, place: u32, v: &str) {
+        let p = *self.m().at(place);
+
+        if self.size(p.t) == 0 {
+            return;
+        }
+
+        if p.n > 0 {
+            let at = self.address(place, 0);
+
+            self.store(p.t, at, v);
+        } else {
+            let to = self.local(p.local);
+
+            self.body += &fmt!("  ", to, " = ", v, ";\n");
+        }
+    }
+
+    // Ends the program if `bad` holds.
+    fn check(&mut self, s: &Stmt, bad: &str) -> Str {
+        let text = text::line(reason(self.m(), s, self.w), s.pos, self.w);
+
+        fmt!("if (BAD (", bad, ")) stop (", literal(text.bytes()), ", ", text.len(), "); ")
+    }
+
+    // Operators. What these return is an expression.
+
+    // `a op b` of two `t`. What does not fit wraps if `is_wrap`, and else is none of its cases.
+    fn binary(&mut self, op: Op, t: u32, a: &str, b: &str, is_wrap: bool) -> Str {
+        let (x, n) = (lay::at(t, self.w), op as u32);
+        let op = match op { Addw => Op::Add, Subw => Op::Sub, Mulw => Op::Mul, _ => op };
+        let sign = ids::SIGNS[op as usize];
+
+        if n >= Op::Eq as u32 && n <= Op::Ge as u32 {
+            return fmt!("(", a, " ", sign, " ", b, ")");
+        }
+
+        let name = self.name(t);
+
+        if x.kind == Kind::Float {
+            return if op == Op::Rem { self.float("fmod", t, &fmt!(a, ", ", b)) } else {
+                fmt!("((", name, ") (", a, " ", sign, " ", b, "))")
+            };
+        }
+
+        if is_wrap && op as u32 <= Op::Mul as u32 || op == Op::Shl {
+            let wide = self.wide(t);
+
+            return fmt!("((", name, ") ((", wide, ") ", a, " ", sign, " (", wide, ") ", b, "))");
+        }
+
+        fmt!("((", name, ") (", a, " ", sign, " ", b, "))")
+    }
+
+    // The function `name` of C for the `t` in `args`.
+    fn float(&mut self, name: &str, t: u32, args: &str) -> Str {
+        match lay::at(t, self.w).bits {
+            16 => fmt!("((f16) __builtin_", name, "f (", args, "))"),
+            32 => fmt!("__builtin_", name, "f (", args, ")"),
+            64 => fmt!("__builtin_", name, " (", args, ")"),
+            80 => fmt!("__builtin_", name, "l (", args, ")"),
+            _ => fmt!("__builtin_", name, "f128 (", args, ")"),
+        }
+    }
+
+    // `v`, a `from`, as a `to`.
+    fn cast(&mut self, from: u32, to: u32, v: &str) -> Str {
+        let (w, name) = (self.w, self.name(to));
+        let (a, b) = (lay::at(from, w), lay::at(to, w));
+
+        if b.kind == Kind::Bool && a.kind != Kind::Bool {
+            return fmt!("((u8) (", v, " & 1))");
+        }
+
+        if a.kind == Kind::Float && b.kind == Kind::Int {
+            // What is no number is 0, and what does not fit the closest one.
+            let (least, most) = (self.limit(to, true), self.limit(to, false));
+            let high = fmt!("0x1p", b.bits as u32 - b.is_signed as u32);
+            let low = if b.is_signed { fmt!("-", high) } else { Str::from("0") };
+
+            return fmt!("({ ", self.name(from), " f = ", v, "; f != f ? 0 : f <= ", low, " ? ",
+                least, " : f >= ", high, " ? ", most, " : (", name, ") f; })");
+        }
+
+        if lay::is_fat(to, w) {
+            // An array becomes a slice.
+            return if lay::is_fat(from, w) { Str::from(v) } else {
+                fmt!("((fat) { ", v, ", ", w.t(a.of).value, " })")
+            };
+        }
+
+        if lay::is_fat(from, w) {
+            return fmt!("(", v, ").a");
+        }
+
+        let is_number = |k: Kind| k == Kind::Int || k == Kind::Bool || k == Kind::Float;
+        let through = if is_number(a.kind) == is_number(b.kind) { "" } else { "(usize) " };
+
+        fmt!("((", name, ") ", through, v, ")")
+    }
+
+    // What `q` makes of `a` and `b`, which are variables with a `t`.
+    fn math(&mut self, q: Native, t: u32) -> Str {
+        let (x, name, wide) = (lay::at(t, self.w), self.name(t), self.wide(t));
+        let (n, bare) = (x.bits as u32, fmt!("u", x.bits));
+
+        if x.kind == Kind::Float {
+            return match q {
+                Min => Str::from("(a < b || b != b ? a : b)"),
+                Max => Str::from("(a > b || b != b ? a : b)"),
+                Neg => fmt!("((", name, ") -a)"),
+                Sign => self.float("copysign", t, "a, b"),
+                Abs => self.float("fabs", t, "a"),
+                Sqrt => self.float("sqrt", t, "a"),
+                Floor => self.float("floor", t, "a"),
+                Ceil => self.float("ceil", t, "a"),
+                Trunc => self.float("trunc", t, "a"),
+                Round => self.float("round", t, "a"),
+                // No program of Melo changes how C rounds.
+                Even => self.float("rint", t, "a"),
+                _ => self.binary(op_of(q), t, "a", "b", false),
+            };
+        }
+
+        // The helpers compute with 128 bits.
+        let mut help = |part: &str, more: &str| {
+            self.part(part);
+            fmt!("((", name, ") ", part, " ((", bare, ") a, ", more, "))")
+        };
+
+        match q {
+            Clz if n <= 64 => fmt!("(a ? (u32) __builtin_clzll ((", bare, ") a) - ", 64 - n,
+                " : ", n, ")"),
+            Ctz if n <= 64 => fmt!("(a ? (u32) __builtin_ctzll (a) : ", n, ")"),
+            Clz => help("clz", "128"),
+            Ctz => help("ctz", "128"),
+            Popcnt if n <= 64 => fmt!("(u32) __builtin_popcountll ((", bare, ") a)"),
+            Popcnt => Str::from("(u32) (__builtin_popcountll ((u64) a) \
+                + __builtin_popcountll ((u64) (a >> 64)))"),
+            Bswap if n == 8 => Str::from("a"),
+            Bswap if n == 128 => fmt!("((", name, ") ((u128) __builtin_bswap64 ((u64) a) << 64 \
+                | __builtin_bswap64 ((u64) (a >> 64))))"),
+            Bswap => fmt!("((", name, ") __builtin_bswap", n, " (a))"),
+            Bitrev => help("bitrev", &fmt!(n)),
+            Rotl | Rotr => {
+                let (left, right) = if q == Native::Rotl { ("b", "-b") } else { ("-b", "b") };
+
+                fmt!("((", name, ") ((", wide, ") (", bare, ") a << (", left, " & ", n - 1,
+                    ") | (", wide, ") (", bare, ") a >> (", right, " & ", n - 1, ")))")
+            },
+            Pext => help("pext", &fmt!("(", bare, ") b")),
+            Pdep => help("pdep", &fmt!("(", bare, ") b")),
+            Clmul => help("clmul", &fmt!("(", bare, ") b")),
+            MulHigh if n <= 64 => {
+                let double = self.int(x.is_signed, 2 * n);
+
+                fmt!("((", name, ") ((", double, ") a * b >> ", n, "))")
+            },
+            MulHigh => {
+                self.part("mulhigh");
+                fmt!("((", name, ") (mulhigh (a, b)", if x.is_signed {
+                    " - (a < 0 ? (u128) b : 0) - (b < 0 ? (u128) a : 0)"
+                } else {
+                    ""
+                }, "))")
+            },
+            AddOver | SubOver | MulOver => {
+                let how = match q { AddOver => "add", SubOver => "sub", _ => "mul" };
+
+                fmt!("({ ", name, " v; __builtin_", how, "_overflow (a, b, &v); })")
+            },
+            AddSat | SubSat | MulSat | ShlSat => {
+                let (least, most) = (self.limit(t, true), self.limit(t, false));
+                let sign = if q == Native::MulSat { "(a ^ b)" } else { "a" };
+                let is_less = x.is_signed || q == Native::SubSat;
+                let closest = if !x.is_signed { if is_less { least } else { most } } else {
+                    fmt!("(", sign, " < 0 ? ", least, " : ", most, ")")
+                };
+
+                if q == Native::ShlSat {
+                    // A zero stays one, however far it goes.
+                    return fmt!("({ ", name, " v = b < ", n, " && b >= 0 ? (", name, ") ((", wide,
+                        ") a << b) : 0; a == 0 || (b < ", n, " && b >= 0 && v >> b == a) ? v : ",
+                        closest, "; })");
+                }
+
+                let how = match q { AddSat => "add", SubSat => "sub", _ => "mul" };
+
+                fmt!("({ ", name, " v; __builtin_", how, "_overflow (a, b, &v) ? ", closest,
+                    " : v; })")
+            },
+            Min => Str::from("(a < b ? a : b)"),
+            Max => Str::from("(a > b ? a : b)"),
+            Abs => fmt!("((", name, ") (a < 0 ? -(", wide, ") a : (", wide, ") a))"),
+            Neg => fmt!("((", name, ") -(", wide, ") a)"),
+            Not if x.kind == Kind::Bool => Str::from("!a"),
+            Not => fmt!("((", name, ") ~a)"),
+            Likely => Str::from("GOOD (a)"),
+            Unlikely => Str::from("BAD (a)"),
+            _ => self.binary(op_of(q), t, "a", "b", true),
+        }
+    }
+}
+
+// The operator that `q` is for all numbers of an array.
+fn op_of(q: Native) -> Op {
+    match q {
+        AddWrap => Op::Add,
+        SubWrap => Op::Sub,
+        MulWrap => Op::Mul,
+        _ => Op::ALL[(q as u32 - Native::Add as u32) as usize],
+    }
+}
+
+// The name of the function of C that says whether `op` does not fit.
+fn overflow(op: Op) -> Option<&str> {
+    match op {
+        Add => Some("__builtin_add_overflow"),
+        Sub => Some("__builtin_sub_overflow"),
+        Mul => Some("__builtin_mul_overflow"),
+        _ => None,
+    }
+}
+
+// Statements.
+impl File {
+    // dst = a op b, where the smallest number has no positive one.
+    fn compute(&mut self, s: &Stmt, op: Op, t: u32, a: &str, b: &str) {
+        let x = lay::at(t, self.w);
+
+        if op == Op::Cmp {
+            let v = if x.kind == Kind::Float {
+                fmt!("(", a, " < ", b, " ? 0 : ", a, " == ", b, " ? 1 : 2)")
+            } else {
+                fmt!("(", a, " > ", b, ") - (", a, " < ", b, ") + 1")
+            };
+            let at = self.address(s.dst, 0);
+
+            self.store(U8, at, &v);
+            return;
+        }
+
+        if !is_checked(s) || x.kind != Kind::Int {
+            let v = self.binary(op, t, a, b, op as u32 >= Op::Addw as u32);
+
+            self.write(s.dst, &v);
+            return;
+        }
+
+        if let Some(how) = overflow(op) {
+            // It may be known from before the loop that it fits.
+            let fits = if s.list == 0 { Str::new() } else {
+                fmt!(" && !", self.operand(self.m().of(s.list)[0]))
+            };
+            let check = self.check(s, &fmt!(how, " (", a, ", ", b, ", &v)", fits));
+
+            self.body += &fmt!("  { ", self.name(t), " v; ", check, "\n");
+            self.write(s.dst, "v");
+            self.body += "  }\n";
+            return;
+        }
+
+        let bad = fmt!(b, " == -1 && ", a, " == ", self.limit(t, true));
+        let check = self.check(s, &bad);
+        let v = self.binary(op, t, a, b, false);
+
+        self.body += &fmt!("  ", check, "\n");
+        self.write(s.dst, &v);
+    }
+
+    fn call(&mut self, s: &Stmt) {
+        let (w, m) = (self.w, self.m());
+        let (all, is_object) = (m.of(s.list), s.fun == 0 && s.op != 0);
+        let f = &w.c.insts[s.fun as usize];
+        let (mut list, mut n, mut of) = (f.params, w.count(f.params), f.result);
+        let mut what = Str::new();
+
+        if s.fun != 0 {
+            what = self.fun(s.fun);
+        } else {
+            list = lay::at(m.type_of(s.a), w).args;
+            n = w.count(list) - 1;
+            of = w.item(list, n);
+            what = if is_object {
+                // The functions are behind what all tables have.
+                let i = m.constants[index_of(s.a) as usize].bits as u32 + TABLEHEAD;
+
+                fmt!("((p *) ", self.operand(all[0]), ".n)[", i, "]")
+            } else {
+                self.operand(s.a)
+            };
+            what = fmt!("((", self.result(of), " (*) (", self.params(list, n, is_object, false),
+                ")) ", what, ")");
+        }
+
+        let mut args = Str::new();
+
+        for (i, o) in all.iter().index() {
+            let t = if i < n { w.item(list, i) } else { m.type_of(*o) };
+
+            if self.size(t) == 0 {
+                continue;
+            }
+
+            if args != "" {
+                args += ", ";
+            }
+
+            args += &if !self.is_far(t) {
+                let v = self.operand(*o);
+
+                if i == 0 && is_object && lay::is_fat(t, w) { fmt!(v, ".a") } else { v }
+            } else if kind_of(*o) == MOVE && m.at(index_of(*o)).n == 0 {
+                self.address(index_of(*o), 0).0
+            } else {
+                // The function owns what it gets.
+                fmt!("(p) (", self.name(t), " [1]) { ", self.operand(*o), " }")
+            };
+        }
+
+        let v = fmt!(what, " (", args, ")");
+
+        if s.dst != 0 && of != NEVER && self.size(of) > 0 {
+            self.write(s.dst, &v);
+        } else {
+            self.body += &fmt!("  ", v, ";\n");
+        }
+    }
+
+    // What tells the variant of the `t` at `at`: its type, without a sign, and its address.
+    fn tag_at(&mut self, t: u32, at: (Str, bool)) -> (u32, (Str, bool)) {
+        let (w, x) = (self.w, lay::at(t, self.w));
+        let of = lay::at(if x.niche != 0 { w.niches[x.niche as usize].as_ } else {
+            x.tag as u32
+        }, w);
+        let bits = if of.kind == Kind::Int { of.bits as u32 } else { w.target.word * 8 };
+        let as_ = (world::U8..world::USIZE).find(|t| w.t(*t).bits as u32 == bits).get();
+
+        (as_, (fmt!(at.0, " + ", x.tag_at), at.1))
+    }
+
+    // Writes the parts of `s`.
+    fn make(&mut self, s: &Stmt) {
+        let (w, m) = (self.w, self.m());
+        let (all, t) = (m.of(s.list), lay::below(m.at(s.dst).t, w));
+
+        if lay::is_fat(t, w) {
+            let (a, n) = (self.operand(all[0]), self.operand(all[1]));
+
+            self.write(s.dst, &fmt!("(fat) { ", a, ", (usize) ", n, " }"));
+            return;
+        }
+
+        let (mut x, to) = (w.t(t), self.address(s.dst, 0));
+        let (is_enum, mut base) = (x.kind == Kind::Enum, 0u64);
+
+        if is_enum {
+            base = w.item(x.places, s.op as usize) as u64;
+            x = lay::at(w.item(x.fields, s.op as usize), w);
+        }
+
+        for (i, o) in all.iter().index() {
+            let is_array = x.kind == Kind::Array;
+            let of = if is_array { x.of } else { w.item(x.fields, i) };
+            let size = self.size(of);
+
+            if size > 0 && *o != 0 {
+                let at = base + if is_array { i as u64 * size } else {
+                    w.item(x.places, i) as u64
+                };
+                let v = self.operand(*o);
+
+                self.store(of, (fmt!(to.0, " + ", at), to.1 || x.is_packed), &v);
+            }
+        }
+
+        if is_enum && let Some(tag) = lay::tag_for(t, s.op as u32, w) {
+            let (as_, at) = self.tag_at(t, to);
+            let tag = self.number(as_, tag as u128);
+
+            self.store(as_, at, &tag);
+        }
+    }
+
+    // dst = the number of the variant in the place of `s`.
+    fn tag(&mut self, s: &Stmt) {
+        let (w, t) = (self.w, lay::below(self.m().at(s.place).t, self.w));
+        let (x, at) = (w.t(t), self.address(s.place, 0));
+        let (as_, at) = self.tag_at(t, at);
+        let name = self.name(as_);
+        let load = self.load_any(as_, at);
+
+        if x.niche == 0 {
+            self.write(s.dst, &load);
+            return;
+        }
+
+        // The others have numbers without a gap, but for the large one.
+        let (k, n) = (&w.niches[x.niche as usize], w.count(x.fields) as u32);
+        let big = w.item(x.numbers, k.big as usize);
+        let first = self.number(as_, k.first as u128);
+
+        self.write(s.dst, &if n == 2 {
+            fmt!("(", load, " == ", first, " ? ", w.item(x.numbers, 1 - k.big as usize), " : ",
+                big, ")")
+        } else {
+            let more = if k.big < n - 1 { fmt!(" + (k >= ", k.big, ")") } else { Str::new() };
+
+            fmt!("({ ", name, " k = ", load, " - ", first, "; k < ", n - 1, " ? k", more, " : ",
+                big, "; })")
+        });
+    }
+
+    fn order(&self, s: &Stmt) -> usize {
+        let o = self.m().of(s.list)[0];
+
+        if kind_of(o) != CONST {
+            return 4;
+        }
+
+        let is = self.m().constants[index_of(o) as usize].bits as usize;
+        let is_bad = match Native::ALL[s.op as usize] {
+            Load => is == 2 || is == 3,
+            Store => is == 1 || is == 3,
+            Fence => is == 0,
+            _ => false,
+        };
+
+        if is > 4 || is_bad { 4 } else { is }
+    }
+
+    fn atomic(&mut self, s: &Stmt) {
+        let q = Native::ALL[s.op as usize];
+
+        if q == Native::Fence {
+            self.body += &fmt!("  __atomic_thread_fence (", ORDERS[self.order(s)], ");\n");
+            return;
+        }
+
+        let t = self.m().at(s.place).t;
+        let (name, at) = (self.name(t), self.address(s.place, 0).0);
+        let a = if s.a != 0 { self.operand(s.a) } else { Str::new() };
+
+        if q == Native::Peek || q == Native::Poke {
+            let to = fmt!("*(volatile ", name, " *) (", at, ")");
+
+            if q == Native::Peek {
+                self.write(s.dst, &to);
+            } else {
+                self.body += &fmt!("  ", to, " = ", a, ";\n");
+            }
+
+            return;
+        }
+
+        let (at, how) = (fmt!("(", name, " *) (", at, ")"), self.order(s));
+        let order = ORDERS[how];
+        // What is read if it fails writes nothing.
+        let other = ORDERS[match how { 2 => 0, 3 => 1, _ => how }];
+        let what = match q {
+            Swap => "exchange_n",
+            AddAt => "fetch_add",
+            SubAt => "fetch_sub",
+            AndAt => "fetch_and",
+            OrAt => "fetch_or",
+            _ => "fetch_xor",
+        };
+        let v = match q {
+            Load => fmt!("__atomic_load_n (", at, ", ", order, ")"),
+            Store => fmt!("__atomic_store_n (", at, ", ", a, ", ", order, ")"),
+            Cas => fmt!("({ ", name, " v = ", a, "; __atomic_compare_exchange_n (", at, ", &v, ",
+                self.operand(s.b), ", 0, ", order, ", ", other, "); v; })"),
+            MinAt | MaxAt => fmt!("({ ", name, " a = ", a, ", *at = ", at,
+                ", v = __atomic_load_n (at, __ATOMIC_RELAXED); \
+                while (!__atomic_compare_exchange_n (at, &v, v ",
+                if q == Native::MinAt { "<" } else { ">" }, " a ? v : a, 1, ", order, ", ", other,
+                ")); v; })"),
+            _ => fmt!("__atomic_", what, " (", at, ", ", a, ", ", order, ")"),
+        };
+
+        if s.dst != 0 {
+            self.write(s.dst, &v);
+        } else {
+            self.body += &fmt!("  ", v, ";\n");
+        }
+    }
+
+    // Instructions, in the syntax that `asm!` has.
+    fn assembly(&mut self, s: &Stmt) {
+        let (w, m) = (self.w, self.m());
+        let x = &w.c.asms[m.constants[index_of(s.a) as usize].a as usize];
+        let (text, outs) = (w.text(x.text).bytes(), if s.dst == 0 { 0 } else {
+            w.t(m.at(s.dst).t).args
+        });
+        let (mut all, mut i) = (Vec::<u8>::new(), 0usize);
+        let (mut vars, mut to, mut from, mut ends) =
+            (Str::new(), Str::new(), Str::new(), Str::new());
+
+        // C writes `%w0` for `{0:w}`, and counts what comes out first.
+        while i < text.len() {
+            if text[i] != '{' || i + 1 >= text.len() || !text[i + 1].digit() {
+                if text[i] == '%' || text[i] == '{' || text[i] == '|' || text[i] == '}' {
+                    all.push('%');
+                }
+
+                all.push(text[i]);
+                i += 1;
+                continue;
+            }
+
+            let (mut n, mut k) = (0usize, i + 1);
+
+            while text[k].digit() {
+                n = n * 10 + (text[k] - '0') as usize;
+                k += 1;
+            }
+
+            all.push('%');
+
+            if text[k] == ':' {
+                all.push(text[k + 1]);
+                k += 2;
+            }
+
+            let is = x.order[n] as usize;
+
+            all.extend(fmt!(is / 2 + if is % 2 == 1 { 0 } else { x.out.len() }).bytes());
+            i = k + 1;
+        }
+
+        self.has_asm |= w.target.is_x86 && all.len() > 0;
+
+        for i in 0..x.out.len() + x.in_.len() {
+            let is_out = i < x.out.len();
+            let k = if is_out { i } else { i - x.out.len() };
+            let t = if is_out { w.item(outs, k) } else { m.type_of(m.of(s.list)[k]) };
+            let reg = if is_out { x.out[k] } else { x.in_[k] };
+            let tie = if is_out { 0 } else { x.ties[k] };
+            let is_any = reg == word::ANY;
+            let letter = match w.target.arch {
+                _ if self.kind(t) != Kind::Float => "r",
+                _ if w.target.is_x86 => "x",
+                "aarch64" | "arm" => "w",
+                _ => "f",
+            };
+            let is_own = !is_any && tie == 0;
+            let (name, list) = (self.name(t), if is_out { &mut to } else { &mut from });
+
+            vars += &fmt!(if is_own { "register " } else { "" }, name, " a", i);
+
+            if is_own {
+                vars += &fmt!(" __asm__ (", literal(w.text(reg).bytes()), ")");
+            }
+
+            if !is_out {
+                vars += &fmt!(" = ", self.operand(m.of(s.list)[k]));
+            }
+
+            vars += "; ";
+
+            if *list != "" {
+                *list += ", ";
+            }
+
+            *list += &if tie != 0 { fmt!("\"", tie - 1, "\" (a", i, ")") } else {
+                fmt!("\"", if is_out { if is_any { "=&" } else { "=" } } else { "" }, letter,
+                    "\" (a", i, ")")
+            };
+        }
+
+        for i in 0..w.count(x.clobbers) {
+            ends += &fmt!(if i > 0 { ", " } else { "" },
+                literal(w.text(w.item(x.clobbers, i)).bytes()));
+        }
+
+        self.body += &fmt!("  { ", vars, "__asm__ volatile (", literal(&all), " : ", to, " : ",
+            from, " : ", ends, ");\n");
+
+        if s.dst != 0 {
+            let (at, places) = (self.address(s.dst, 0), w.t(m.at(s.dst).t).places);
+
+            for i in 0..x.out.len() {
+                self.store(w.item(outs, i), (fmt!(at.0, " + ", w.item(places, i)), at.1),
+                    &fmt!("a", i));
+            }
+        }
+
+        self.body += "  }\n";
+    }
+
+    // Computes with arrays of numbers, in loops that C makes vectors of.
+    fn lanes(&mut self, s: &Stmt) {
+        let (w, m, q) = (self.w, self.m(), Native::ALL[s.op as usize]);
+        let t = m.at(s.dst).t;
+        let (n, of) = lay::lanes(lay::below(m.type_of(s.a), w), w);
+        let (count, as_) = lay::lanes(lay::below(t, w), w);
+        let (e, to, kind) = (self.name(of), self.name(as_), self.kind(of));
+        let (is_int, is_signed) = (kind == Kind::Int, lay::at(of, w).is_signed);
+        let mut all = Str::from("  { u8 bad = 0;");
+        let mut names = Vec::<Str>::new();
+        let last = if q == Native::Pick { m.of(s.list)[0] } else { 0 };
+
+        // One number stands for an array of them.
+        for (i, o) in [s.a, s.b, last].iter().index() {
+            if *o != 0 {
+                let t = m.type_of(*o);
+                let (_, own) = lay::lanes(lay::below(t, w), w);
+
+                all += &fmt!(" ", self.name(t), " x", i, " = ", self.operand(*o), ";");
+                names.push(if lay::is_scalar(t, w) { fmt!("x", i) } else {
+                    fmt!("((", self.name(own), " *) &x", i, ")[i]")
+                });
+            }
+        }
+
+        let op = match q {
+            Add | Sum | Neg => if q == Native::Neg { Op::Sub } else { Op::Add },
+            Sub => Op::Sub,
+            Mul | Product => Op::Mul,
+            _ => Op::Not,
+        };
+        // What makes one number of `a` and `b`, and says whether it fits.
+        let one = match overflow(op) {
+            Some(how) if is_int => {
+                let (a, b) = if q == Native::Neg { ("0", "a") } else { ("a", "b") };
+
+                fmt!("({ ", e, " v; bad |= ", how, " (", a, ", ", b, ", &v); v; })")
+            },
+            _ => match q {
+                Sum => self.math(Native::Add, of),
+                Product => self.math(Native::Mul, of),
+                Least => self.math(Native::Min, of),
+                Most => self.math(Native::Max, of),
+                Cast => self.cast(of, as_, "a"),
+                Pick => fmt!("a ? ", names[1], " : ", names[2]),
+                Mask | Shuffle => Str::new(),
+                Abs if is_int => fmt!("({ bad |= a == ", self.limit(of, true), "; ",
+                    self.math(q, of), "; })"),
+                Div | Rem if is_int => {
+                    let bad = fmt!("b == -1 && a == ", self.limit(of, true));
+                    let check = if is_checked(s) && is_signed { self.check(s, &bad) } else {
+                        Str::new()
+                    };
+
+                    fmt!("({ ", check, self.math(q, of), "; })")
+                },
+                _ => self.math(q, of),
+            },
+        };
+        let loop_ = fmt!(" for (usize i = 0; i < ", n, "; i++)");
+
+        all += &fmt!(" ", self.name(t), " r;");
+
+        if q == Native::Sum && is_int {
+            // All of them always fit into a number of twice the size.
+            let wide = self.int(is_signed, if lay::at(of, w).bits == 64 { 128 } else { 64 });
+
+            all += &fmt!(" ", wide, " sum = 0;", loop_, " sum += ", names[0], "; r = (", e,
+                ") sum; bad = r != sum;");
+        } else if q == Native::Mask {
+            all += &fmt!(" r = 0;", loop_, " r |= (", self.name(t), ") ", names[0], " << i;");
+        } else if q as u32 >= Native::Sum as u32 && q as u32 <= Native::Most as u32 {
+            // Each of the first half with one of the second.
+            all += &fmt!(" ", e, " v[", n, "];", loop_, " v[i] = ", names[0], "; for (usize k = ",
+                n, ", h; k > 1; k = h) { h = k / 2; for (usize i = 0; i < h; i++) { ", e,
+                " a = v[i], b = v[i + h]; v[i] = ", one, "; } if (k % 2) { ", e,
+                " a = v[0], b = v[k - 1]; v[0] = ", one, "; } } r = v[0];");
+        } else if q == Native::Shuffle {
+            all += &fmt!(" for (usize i = 0; i < ", count, "; i++) { usize at = ", names[1],
+                "; bad |= at >= ", n, "; ((", to, " *) &r)[i] = ((", e, " *) &x0)[at % ", n,
+                "]; }");
+        } else {
+            let b = if names.len() == 2 { fmt!(", b = ", names[1]) } else { Str::new() };
+            let into = if lay::is_scalar(t, w) { Str::from("r") } else {
+                fmt!("((", to, " *) &r)[i]")
+            };
+
+            all += &fmt!(loop_, " { ", e, " a = ", names[0], b, "; ", into, " = ", one, "; }");
+        }
+
+        self.body += &all;
+        self.body += "\n";
+
+        if is_checked(s) {
+            let check = self.check(s, "bad");
+
+            self.body += &fmt!("  ", check, "\n");
+        }
+
+        self.write(s.dst, "r");
+        self.body += "  }\n";
+    }
+
+    fn does(&mut self, s: &Stmt) {
+        let q = Native::ALL[s.op as usize];
+        let v = Str::from(match q {
+            Trap => "__builtin_trap ()",
+            Pause => "PAUSE",
+            Break => "BREAK",
+            Caller => "(usize) __builtin_return_address (0)",
+            Frame => "(usize) __builtin_frame_address (0)",
+            Cycles => "CYCLES",
+            _ => "",
+        });
+
+        if q == Native::Prefetch {
+            self.body += &fmt!("  __builtin_prefetch (", self.operand(s.a), ");\n");
+        } else if s.dst != 0 {
+            self.write(s.dst, &v);
+        } else {
+            self.body += &fmt!("  ", v, ";\n");
+        }
+    }
+
+    fn statement(&mut self, s: &Stmt) {
+        let (w, m) = (self.w, self.m());
+        let t = if s.dst != 0 { m.at(s.dst).t } else { 0 };
+        let is_empty = s.dst != 0 && self.size(t) == 0;
+
+        match s.kind {
+            Use if s.a != 0 && !is_empty => {
+                let v = self.operand(s.a);
+
+                self.write(s.dst, &v);
+            },
+            Bin => {
+                let (a, b) = (self.operand(s.a), self.operand(s.b));
+                let of = m.type_of(s.a);
+
+                self.compute(s, Op::ALL[s.op as usize], of, &a, &b);
+            },
+            Un => {
+                let a = self.operand(s.a);
+
+                if s.op == Op::Not as u8 {
+                    let sign = if self.kind(t) == Kind::Bool { "!" } else { "~" };
+
+                    self.write(s.dst, &fmt!("(", self.name(t), ") ", sign, a));
+                } else if self.kind(t) == Kind::Float {
+                    self.write(s.dst, &fmt!("-", a));
+                } else {
+                    let zero = self.number(t, 0);
+
+                    self.compute(s, Op::Sub, t, &zero, &a);
+                }
+            },
+            Cast => {
+                let (from, v) = (m.type_of(s.a), self.operand(s.a));
+                let v = if s.op == 0 { self.cast(from, t, &v) } else {
+                    // The same bytes as another number.
+                    fmt!("((union { ", self.name(from), " a; ", self.name(t), " b; }) { ", v,
+                        " }).b")
+                };
+
+                self.write(s.dst, &v);
+            },
+            Ref | Addr => {
+                // What has no size is known by its own reference.
+                let v = if lay::is_fat(t, w) { self.read(s.place, t, 1) } else {
+                    self.address(s.place, 0).0
+                };
+
+                self.write(s.dst, &v);
+            },
+            Len => {
+                let v = self.operand(s.a);
+
+                self.write(s.dst, &fmt!(v, ".n"));
+            },
+            Make => if !is_empty { self.make(s); },
+            Fill if s.op == 0 && !is_empty => {
+                let (of, at) = (lay::at(t, w).of, self.address(s.dst, 0).0);
+                let (name, v) = (self.name(of), self.operand(s.a));
+
+                self.body += &fmt!("  { ", name, " v = ", v, "; for (usize i = 0; i < ",
+                    lay::at(t, w).value, "; i++) ((", name, " *) (", at, "))[i] = v; }\n");
+            },
+            Tag => self.tag(s),
+            Call => self.call(s),
+            Offset => {
+                let (a, n, mut of) = (self.operand(s.a), self.operand(s.b), lay::at(t, w).of);
+
+                if s.list == 0 {
+                    // This may leave the object, so C must not think otherwise.
+                    self.write(s.dst, &fmt!("(p) ((usize) ", a, " + (usize) ", n, " * ",
+                        self.size(of), ")"));
+                    return;
+                }
+
+                if w.kind(of) == Kind::Slice {
+                    of = w.t(of).of;
+                }
+
+                let high = self.operand(m.of(s.list)[0]);
+                let size = if w.kind(of) == Kind::Str { 1 } else { self.size(of) };
+
+                self.write(s.dst, &fmt!("(fat) { ", a, ".a + ", n, " * ", size, ", ", high, " - ",
+                    n, " }"));
+            },
+            Check | Bound => {
+                let a = self.operand(s.a);
+                let bad = if s.kind == Do::Check { fmt!("!", a) } else {
+                    fmt!(a, " >= ", self.operand(s.b))
+                };
+                let check = self.check(s, &bad);
+
+                self.body += &fmt!("  ", check, "\n");
+            },
+            Assume => {
+                let a = self.operand(s.a);
+
+                self.body += &fmt!("  if (!", a, ") __builtin_unreachable ();\n");
+            },
+            Drop => {
+                let flag = if s.a != 0 { fmt!("if (", self.operand(s.a), ") ") } else {
+                    Str::new()
+                };
+
+                self.body += &fmt!("  ", flag, self.fun(s.fun), " (", self.address(s.place, 0).0,
+                    ");\n");
+            },
+            Atomic => self.atomic(s),
+            Asm => self.assembly(s),
+            Compare | Copy => {
+                let (a, b) = (self.operand(s.a), self.operand(s.b));
+                let n = self.operand(m.of(s.list)[0]);
+
+                // In C, no address may be 0, also if there is nothing behind it.
+                if s.kind == Do::Compare {
+                    self.write(s.dst, &fmt!(n, " ? __builtin_memcmp (", a, ", ", b, ", ", n,
+                        ") : 0"));
+                } else if s.op != 0 {
+                    self.body += &fmt!("  if (", n, ") __builtin_memset (", b, ", ", a, ", ", n,
+                        ");\n");
+                } else {
+                    let size = self.size(lay::at(m.type_of(s.a), w).of);
+
+                    self.body += &fmt!("  if (", n, ") __builtin_memmove (", b, ", ", a, ", ", n,
+                        " * ", size, ");\n");
+                }
+            },
+            Math => {
+                let (q, of) = (Native::ALL[s.op as usize], m.type_of(s.a));
+                let (name, a, v) = (self.name(of), self.operand(s.a), self.math(q, of));
+                let b = if s.b == 0 { Str::new() } else { fmt!(", b = ", self.operand(s.b)) };
+
+                self.write(s.dst, &fmt!("({ ", name, " a = ", a, b, "; ", v, "; })"));
+            },
+            Does => self.does(s),
+            Lanes => self.lanes(s),
+            _ => {},
+        }
+    }
+
+    // Goes from a block to another one, whose phis get their values.
+    fn go(&mut self, from: u32, to: u32) -> Str {
+        let m = self.m();
+        let (mut first, mut then, mut n) = (Str::new(), Str::new(), 0u32);
+
+        for s in &m.blocks[to as usize].stmts {
+            if s.kind != Do::Phi {
+                break;
+            }
+
+            for (b, o) in m.ways(s.list) {
+                if b == from && o != 0 {
+                    let (p, v) = (m.at(s.dst), self.operand(o));
+
+                    // All of them change at once.
+                    first += &fmt!(self.name(p.t), " v", n, " = ", v, "; ");
+                    then += &fmt!(self.local(p.local), " = v", n, "; ");
+                    n += 1;
+                    break;
+                }
+            }
+        }
+
+        fmt!("{ ", first, then, "goto b", to, "; }\n")
+    }
+
+    fn end(&mut self, i: u32, b: &Block, result: u32) {
+        let text = match b.end {
+            Goto => self.go(i, b.to[0]),
+            If if b.to[0] == b.to[1] => self.go(i, b.to[0]),
+            If => {
+                let c = self.operand(b.cond);
+                let c = match b.odds {
+                    1 => fmt!("GOOD (", c, ")"),
+                    2 => fmt!("BAD (", c, ")"),
+                    _ => c,
+                };
+
+                fmt!("if (", c, ") ", self.go(i, b.to[0]), "  ", self.go(i, b.to[1]))
+            },
+            Return if result == NEVER => Str::from("__builtin_unreachable ();\n"),
+            Return if self.size(result) == 0 => Str::from("return;\n"),
+            Return if b.cond != 0 => fmt!("return ", self.operand(b.cond), ";\n"),
+            // Nothing has set it, so nobody comes here.
+            Return if lay::is_scalar(result, self.w) => Str::from("__builtin_unreachable ();\n"),
+            Return => fmt!("return ", self.local(0), ";\n"),
+            _ => Str::from("__builtin_unreachable ();\n"),
+        };
+
+        self.body += "  ";
+        self.body += &text;
+    }
+
+    // Writes the function `i`.
+    fn function(&mut self, i: u32) {
+        let w = self.w;
+        let f = &w.c.insts[i as usize];
+
+        self.i = i;
+
+        let m = self.m();
+
+        self.used = Vec::from((0..m.locals.len()).map(|_| false));
+        self.body = Str::new();
+
+        for n in &m.order {
+            let b = &m.blocks[*n as usize];
+
+            self.body += &fmt!("b", *n, ":;\n");
+
+            for s in &b.stmts {
+                self.statement(s);
+            }
+
+            self.end(*n, b, f.result);
+        }
+
+        let (name, result) = (self.fun(i), self.result(f.result));
+        let params = self.params(f.params, w.count(f.params), false, true);
+
+        self.code += &fmt!("\n", if f.is_named { "" } else { "static " }, result, " ", name, " (",
+            params, ")\n{\n");
+
+        for l in 0..m.locals.len() {
+            let t = m.locals[l].t;
+
+            if self.used[l] && !(m.locals[l].is_param && self.size(t) > 0) {
+                self.code += &fmt!("  ", self.name(t), " l", l, ";\n");
+            }
+        }
+
+        self.code += "  goto b1;\n";
+        self.code += &self.body;
+        self.code += "}\n";
+    }
+
+    // Ends the program after a failed check, as the program says or with a text.
+    fn stop(&mut self) -> Str {
+        let (w, panic) = (self.w, self.w.roles[role::PANIC]);
+        let own = if panic == 0 || w.make.run != Run::Main { None } else {
+            (1..w.c.insts.len()).find(|i| w.c.insts[*i].decl == panic && w.c.insts[*i].is_used)
+        };
+        let end = if w.target.has_libc { "fflush (0);\n  abort ();" } else {
+            "__builtin_trap ();"
+        };
+        let first = match own {
+            Some(i) => fmt!("  static u8 is;\n  if (!__atomic_exchange_n (&is, 1, 0))\n    ",
+                self.fun(i as u32), " ((fat) { (p) text, n });\n"),
+            None if w.target.has_libc => fmt!("  ", if w.target.is_windows { "_write" } else {
+                "write"
+            }, " (2, text, n);\n"),
+            None => Str::new(),
+        };
+        let heads = if !w.target.has_libc { Str::new() } else {
+            fmt!("int fflush (void *);\nvoid abort (void);\n", if w.target.is_windows {
+                "int _write (int, const void *, unsigned);\n"
+            } else {
+                "__INTPTR_TYPE__ write (int, const void *, __SIZE_TYPE__);\n"
+            })
+        };
+
+        fmt!(heads, "\nstatic __attribute__ ((noreturn, cold, noinline)) void\n\
+            stop (const char *text, usize n)\n{\n", first, "  ", end, "\n}\n")
+    }
+
+    // `main`, which keeps its arguments for `std`. That of tests has the number of one and how
+    // often it runs as its arguments.
+    fn main(&mut self, roots: &[u32]) {
+        let (w, args) = (self.w, self.w.roles[role::ARGS]);
+        let is_one = w.make.run == Run::Main;
+
+        if !is_one {
+            self.heads += "long long atoll (const char *);\n";
+        }
+
+        self.code += "\nint\nmain (int n, char **args)\n{\n  (void) n;\n";
+
+        if args != 0 && self.statics.has(&args) {
+            self.code += &fmt!("  *(p *) ", self.static_(args), " = (p) args;\n");
+        }
+
+        for (i, f) in roots.iter().index() {
+            let (name, result) = (self.fun(*f), w.c.insts[*f as usize].result);
+
+            self.code += &if !is_one {
+                fmt!("  if (atoll (args[1]) == ", i, ")\n    {\n      for (long long k = \
+                    atoll (args[2]); k > 0; k--)\n        ", name,
+                    " ();\n      return 0;\n    }\n")
+            } else if self.size(result) > 0 && result != NEVER {
+                fmt!("  return ", name, " ();\n}\n")
+            } else {
+                fmt!("  ", name, " ();\n  return 0;\n}\n")
+            };
+
+            if is_one {
+                return;
+            }
+        }
+
+        self.code += "  return 2;\n}\n";
+    }
+}
+
+// The program with the functions `all`, of which somebody outside calls `roots`.
+pub fn program(all: &[u32], roots: &[u32], has_main: bool, w: &World) -> Str {
+    let mut to = File {
+        w,
+        types: Str::new(),
+        heads: Str::new(),
+        data: Str::new(),
+        code: Str::new(),
+        parts: Set::new(),
+        funs: Set::new(),
+        statics: Set::new(),
+        tables: Set::new(),
+        texts: Map::new(),
+        i: 0,
+        used: Vec::new(),
+        has_asm: false,
+        body: Str::new(),
+    };
+
+    for i in all {
+        to.function(*i);
+    }
+
+    if has_main {
+        to.main(roots);
+    }
+
+    let stop = to.stop();
+
+    fmt!("// Made by Melo for ", w.target.name, ". Build it with: cc -O2 -ffp-contract=off",
+        if to.has_asm { " -masm=intel" } else { "" }, " FILE.c -lm\n",
+        HEAD, "\n_Static_assert (sizeof (p) == ", w.target.word, ", \"this is for ", w.target.name,
+        "\");\n\n", to.types, "\n", to.heads, stop, "\n", to.data, to.code)
+}

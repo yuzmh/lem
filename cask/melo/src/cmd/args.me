@@ -103,7 +103,7 @@ enum What {
     Look,
 }
 
-const KINDS: [&str; 7] = ["exe", "dyn", "lib", "obj", "asm", "llvm", "mir"];
+const KINDS: [&str; 8] = ["exe", "dyn", "lib", "obj", "asm", "llvm", "c", "mir"];
 
 type Flag = (&str, u8, What, u32, &str, &str);
 
@@ -121,8 +121,8 @@ const FLAGS: [Flag; 34] = [
     ("Flags", 'k', What::Only, ANY | INSTALL, "NAME", "only this cask of the workspace"),
     ("Flags", 'o', What::Level, MAKE, "PROFILE", "how much to optimize: raw, dev, min, max"),
     ("Flags", 'l', What::Lto, MAKE, "LTO", "what the linker optimizes: none, thin, full"),
-    ("Flags", 'b', What::Output, BUILD, "KIND",
-        "what to make: exe, dyn, lib, obj, asm, llvm, mir"),
+    ("Flags", 'b', What::Output, BUILD | TESTS, "KIND",
+        "what to make: exe, dyn, lib, obj, asm, llvm, c, mir"),
     ("Flags", 'p', What::Path, BUILD, "PATH", "where the result goes"),
     ("Flags", 'g', What::Debug, MAKE, "", "with information for debuggers"),
     ("Flags", 'd', What::Define, ANY, "NAME=VALUE", "a value for #[when(...)]"),

@@ -10,6 +10,7 @@ use ids::Kind;
 use item::{attr, role};
 use mir::Inst;
 use os::dll::Dll;
+use std::sync::Once;
 use target::{Machine, Target};
 use types::lay;
 use { reach::Link, text::Texts };
@@ -283,10 +284,17 @@ const SIZES: [u32; 15] = [
     __size::<mir::Stmt>() as u32, __size::<Source>() as u32, __size::<View>() as u32,
 ];
 
+// Some systems give the library to a second thread while the first one still starts it.
+// So both wait here until it is ready.
+static LIBRARY: Once<Result<Dll, std::Error>> = Once::new();
+
 impl Back {
     // Loads the library in the file `path`.
     pub fn load(path: &str) -> Result<Self, std::Error> {
-        let lib = Dll::open(path)?;
+        let lib = match LIBRARY.get(|| Dll::open(path)) {
+            Ok(lib) => *lib,
+            Err(e) => return Err(*e),
+        };
 
         // The types are those of view.cc.
         unsafe Ok(Self {

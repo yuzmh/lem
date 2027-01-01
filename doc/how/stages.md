@@ -191,7 +191,7 @@ each function, and none follows from another.
 | `cask/base/`   | what all parts share: errors, keys of work, targets                    |
 | `cask/syntax/` | `lex`: tokens and names; `tree`: trees, and the usual form of a source |
 | `cask/sem/`    | what a program means, from names to MIR that is checked and proven     |
-| `cask/llvm/`   | units, the cache, the linker, and in `cpp/` what calls LLVM and LLD    |
+| `cask/llvm/`   | units, the cache, the linker, in `cpp/` what calls LLVM, and `c.me`    |
 | `cask/melo/`   | the commands, and the casks that they build                            |
 | `melo.c`       | an older compiler in C, which only builds the first one of these       |
 | `std/`         | the [standard casks](../cask/index.md)                                 |

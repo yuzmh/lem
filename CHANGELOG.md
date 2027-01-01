@@ -127,6 +127,8 @@ the old names.
 
 ### The tools
 
+- `melo build -b c` writes a program as [one file in C](doc/tool/c.md), which GCC and Clang build
+  without Melo and LLVM. `melo test -b KIND` makes the program of the tests and does not run it.
 - `melo build` uses the passes of `O2` in place of `O3`, and gives fewer copies of functions to
   LLVM. It takes a third less time for the compiler itself, whose program is 13 % smaller and 1 to 2
   % slower. Small functions that other modules call often are worth an `#[inline]`.

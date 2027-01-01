@@ -234,8 +234,9 @@
     x (out_obj, 3) \
     x (out_asm, 4) \
     x (out_llvm, 5) \
-    x (out_mir, 6) \
-    x (out_nothing, 7)
+    x (out_c, 6) \
+    x (out_mir, 7) \
+    x (out_nothing, 8)
 
 #define wordids(x) \
     x (name_cold, 63) \

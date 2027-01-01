@@ -37,6 +37,58 @@ fn programs_optimized() {
     each(&sources("run"), |x: &str| tries("max", x, &["test", "-o", "max"]));
 }
 
+// Each test ends in the same way if the program goes through C.
+#[test]
+#[when(os == "linux")]
+fn programs_in_c() {
+    if !tool::has("cc") {
+        return;
+    }
+
+    each(&sources("run"), |x: &str| {
+        let (mut w, name) = (Work::new(&fmt!("c/", path::stem(x))), path::stem(x));
+
+        w.melo(".", 0, &fmt!("test ", x));
+
+        // There is nothing to run in it.
+        if w.out.has("there are no functions") {
+            return Ok(());
+        }
+
+        w.melo(".", 0, &fmt!("test -b c ", x));
+
+        let source = fmt!("out/dev/", name, ".test.c");
+        let mut words = Vec::<&str>::of(["cc", "-O1", "-w", "-ffp-contract=off"]);
+
+        if file::text(&w.at(&source)).get().lines().next().or("").has("-masm=intel") {
+            words.push("-masm=intel");
+        }
+
+        words.extend(&[&source, "-o", "made", "-lm"]);
+
+        if w.start(".", &words) != 0 {
+            return Err(w.out.clone());
+        }
+
+        let (own, made) = (w.at(&fmt!("out/dev/", name, ".test")), w.at("made"));
+
+        for i in 0..1000 {
+            let want = w.start(".", &[&own, &fmt!(i), "1"]);
+
+            // There are no more tests.
+            if want == 2 {
+                break;
+            }
+
+            if w.start(".", &[&made, &fmt!(i), "1"]) != want {
+                return Err(fmt!("test ", i, ": ", w.out));
+            }
+        }
+
+        Ok(())
+    });
+}
+
 // A comment `//! text` stands behind each line with an error, and the error has this text. There
 // must be no other errors. Of several on a line, the last one counts.
 #[test]

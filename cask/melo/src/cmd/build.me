@@ -269,6 +269,7 @@ impl Job {
             Obj => ".o",
             Asm => ".s",
             Llvm => ".ll",
+            C => ".c",
             _ => ".mir",
         };
         let more = match self.make.run { Main => "", Test => ".test", Bench => ".bench" };
@@ -515,7 +516,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
 
     // The library takes a while to load, and nobody needs it before the program is checked.
     let (back, found) = thread::both(
-        || if is_check { None } else { Some(Back::load(&library())) },
+        || if is_check || job.make.output == Output::C { None } else { Some(Back::load(&library())) },
         || check(job, args, casks, &timer, &mut w));
     let (roots, read) = found?;
 
@@ -586,7 +587,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
             is_timed: args.is_timed,
         };
 
-        build::build(&mut plan, tools, back.get(), &mut cache, &mut w)
+        build::build(&mut plan, tools, back, &mut cache, &mut w)
             .map_err(|e| fmt!("melo: ", e, "\n"))?;
 
         if is_kept {
@@ -600,6 +601,11 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
 
         if args.is_timed {
             eprintln!(took(timer.elapsed()), " ms  in all");
+        }
+
+        // What is no program is only made.
+        if job.make.output != Output::Exe {
+            return Ok(true);
         }
 
         match job.make.run {
