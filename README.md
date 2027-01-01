@@ -43,9 +43,10 @@ fn main() {
 }
 ```
 
-This prints `Full costs 1999` and `Less(25) costs 1499`. `#[no_panic]` is a proof: nothing in
-`price` can overflow or stop the program, because a `Percent` is never more than 100. Write
-`Offer::Less(200)`, and the program does not compile: `this value does not fit its type`.
+This prints `Full costs 1999` and `Less(25) costs 1499`. `#[no_panic]` is a demand: this only
+compiles because the compiler can prove that nothing in `price` overflows or ends the program. It
+can, as a `Percent` is never more than 100. With `Less(u8)` the proof fails, and `Offer::Less(200)`
+does not fit its type. Both are errors.
 
 - **It compiles fast.** `melo check` needs no machine code, and builds keep what did not change.
 - **Its programs are fast and small.** LLVM makes them, about as fast as those of clang and rustc.
@@ -57,24 +58,27 @@ This prints `Full costs 1999` and `Less(25) costs 1499`. `#[no_panic]` is a proo
 
 ## Is this not Rust?
 
-It looks like Rust, and has its owners, borrows, traits and patterns. A Rust program does not
-compile as it is. These are the main differences:
+It looks like Rust, and has its owners, borrows, traits and patterns. The idea is another one: **few
+parts, and the compiler finds out the rest.** What it can read in the code, nobody writes down. What
+it cannot know, such as what a function needs, is written as a condition, and the compiler tries to
+prove it.
 
-|            | Rust                        | Melo                                        |
-| ---------- | --------------------------- | ------------------------------------------- |
-| Lifetimes  | written where needed        | [none][returns]: read from the body         |
-| Overflow   | wraps in release builds     | [checked in all builds][num]; `+%` wraps    |
-| Conditions | `assert!` and comments      | [`where`, `#[pre]`, `#[post]`][cond]        |
-| Panics     | any function may            | [`#[no_panic]`][eff] is a proof             |
-| `unsafe`   | allows all of it            | [`mem`, `ffi` or `asm`][unsafe], one by one |
-| Macros     | `macro_rules!`, proc macros | [functions][macros] from trees to trees     |
-| Closures   | `move` where needed         | [no `move`][clos]: the body decides         |
-| Tasks      | `async` and `await`         | [`yield`][tasks]; no executor comes with it |
-| `core`     | tied to its compiler        | [a cask like others][core]                  |
-| Linking    | another program             | in `melo`, with LLD                         |
+|                       | Rust                             | Melo                                 |
+| --------------------- | -------------------------------- | ------------------------------------ |
+| What a result borrows | lifetimes, where rules need help | [read from the body][returns]        |
+| What a closure takes  | read from the body, or `move`    | [read from the body][clos]           |
+| What a function needs | `assert!` and comments           | [`where`, `#[pre]`, `#[post]`][cond] |
+| "This cannot panic"   | a comment, or other tools        | [`#[no_panic]`][eff], or an error    |
+| Macros                | `macro_rules!` and proc macros   | [one kind: functions][macros]        |
+| Functions that pause  | `async`, `await` and an executor | [`yield`][tasks]                     |
+| Unsafe code           | `unsafe` allows all of it        | [`mem`, `ffi` or `asm`][unsafe]      |
+| `core`                | belongs to its compiler          | [a cask that you can replace][core]  |
+| Rules for borrows     | proven by others, for models     | [proven here][proof], with a checker |
+
+This has a price, too: a change in the body of a function can change what it borrows, and so break a
+caller. A lifetime in its head would have told.
 
 [returns]: doc/tour/returns.md
-[num]: doc/tour/numbers.md
 [cond]: doc/tour/contracts.md
 [eff]: doc/tour/effects.md
 [unsafe]: doc/tour/unsafe.md
@@ -82,6 +86,7 @@ compile as it is. These are the main differences:
 [clos]: doc/tour/closures.md
 [tasks]: doc/tour/tasks.md
 [core]: doc/cask/owncore.md
+[proof]: doc/how/proof.md
 
 ## No lifetimes
 

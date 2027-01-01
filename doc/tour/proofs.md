@@ -4,8 +4,9 @@ On this page: `#[no_panic]`, how a proof works, and what to do when the compiler
 
 ## no_panic
 
-`#[no_panic]` says that a function cannot end the program. The compiler has to prove every check in
-it, and in the functions that it calls.
+`#[no_panic]` demands that a function cannot end the program. It makes nothing true by itself: the
+compiler has to prove every check in the function, and in those that it calls. If it finds no proof
+for one of them, the program does not compile.
 
 ```rust
 #[no_panic]

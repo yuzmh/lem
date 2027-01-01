@@ -5,17 +5,16 @@
 It looks like it, and has its owners, borrows, traits and patterns. A Rust program does not compile
 as it is. The main differences:
 
-| Rust                                 | Melo                                                    |
-| ------------------------------------ | ------------------------------------------------------- |
-| lifetimes are written                | [none](tour/returns.md): the compiler reads the body    |
-| overflow wraps in release builds     | [checked in all builds](tour/numbers.md); `+%` wraps    |
-| `assert!` and comments for rules     | [conditions](tour/contracts.md), proven or checked      |
-| any function may panic               | [`#[no_panic]`](tour/proofs.md) is a proof              |
-| `unsafe` allows everything at once   | [`mem`, `ffi` and `asm`](tour/unsafe.md) one at a time  |
-| `macro_rules!` and procedural macros | [macros](tour/macros.md) are functions                  |
-| `move` closures                      | [no `move`](tour/closures.md): it follows from the body |
-| `async` and `await`                  | [generators](tour/tasks.md)                             |
-| `println!("{}", x)`                  | `println!(x)`                                           |
+| Rust                                 | Melo                                                      |
+| ------------------------------------ | --------------------------------------------------------- |
+| lifetimes, where the rules need help | [none](tour/returns.md): the compiler reads the body      |
+| `move` closures                      | [no `move`](tour/closures.md): it follows from the body   |
+| `assert!` and comments for rules     | [conditions](tour/contracts.md), proven or checked        |
+| any function may panic               | [`#[no_panic]`](tour/proofs.md) is an error without proof |
+| `macro_rules!` and procedural macros | [one kind](tour/macros.md): functions on trees            |
+| `async` and `await`                  | [generators](tour/tasks.md)                               |
+| `unsafe` allows everything at once   | [`mem`, `ffi` and `asm`](tour/unsafe.md) one at a time    |
+| `core` belongs to the compiler       | [a cask](cask/owncore.md) that can be replaced            |
 
 ## Do the checks go away in fast builds?
 
