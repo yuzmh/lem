@@ -112,6 +112,7 @@ fn hints() {
 | `expose`       | functions, `static` | others can call it, by its own name; see [C](../tour/ffi.md#c-calls-melo) |
 | `name("x")`    | functions, `static` | its name for the linker                                                   |
 | `section("x")` | functions, `static` | the section it is in, on macOS with its segment: `"__TEXT,__x"`           |
+| `thread`       | `static mut`        | each thread has one of its own, and begins with the same value            |
 | `weak`         | functions, `static` | another one with the same name replaces it                                |
 
 ## Messages

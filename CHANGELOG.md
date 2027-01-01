@@ -11,6 +11,7 @@ the old names.
 - An `impl` can be for one choice of a generic type, as `impl Pair<u8>` or `impl Show for Pair<u8>`.
 - `dyn mut fn(u32)` is an object whose calls can change what it took, as in `Box<dyn mut fn()>`.
 - `static mut` is a static that can be assigned. Each use needs `#[unsafe(mem)]`.
+- `#[thread]` before a `static mut` gives each thread one of its own.
 - Generators have all functions of the trait `Iter`, as in `(0..9).map(f).sum()`, and `for` goes
   through `&mut g`. A trait with `op` can have functions with a body besides its own one.
 - `&` of a macro, a block, an `if` or a `match` can become a reference to a part, as in

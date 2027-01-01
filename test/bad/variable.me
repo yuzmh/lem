@@ -3,6 +3,9 @@
 static mut N: u32 = 5;
 pub static FIXED: u32 = 5;
 
+#[thread] //! `thread` is for a `static mut`
+static OWN: u32 = 5;
+
 const EARLY: u32 = #[unsafe(mem)] N; //! `N` has no value while compiling
 
 extern "C" {

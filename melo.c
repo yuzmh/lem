@@ -9534,6 +9534,7 @@ static const struct
     [name_section] = { w_fn | w_static, 1, 1 },
     [name_target] = { w_fn, 1, 99 },
     [name_test] = { w_fn, 0, 1 },
+    [name_thread] = { w_static, 0, 0 },
     [name_try] = { w_enum, 0, 0 },
     [name_tuple] = { w_fn, 0, 0 },
     [name_unlikely] = { w_if, 0, 0 },
@@ -9599,6 +9600,11 @@ checkattrs (list_t attrs, node_t n)
             each (y, attrs)
                 if (y != a && i_y < i_a && N (y)->a == x->a)
                     fail (x->pos, "there already is a `%s`", textof (name));
+
+        /* A reference to one could outlive its thread, so each use is
+           unsafe.  */
+        if (name == name_thread && !N (n)->op)
+            fail (x->pos, "`thread` is for a `static mut`");
 
         /* These are texts.  */
         if (name == name_name || name == name_section

@@ -243,9 +243,10 @@
     x (name_name, 44) \
     x (name_section, 89) \
     x (name_target, 90) \
-    x (name_weak, 98) \
-    x (name_any, 135) \
-    x (name_memory, 150)
+    x (name_thread, 92) \
+    x (name_weak, 99) \
+    x (name_any, 136) \
+    x (name_memory, 151)
 
 #define roleids(x) \
     x (r_panic, 45) \

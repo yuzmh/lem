@@ -1,0 +1,30 @@
+// Statics that each thread has for itself.
+
+use std::thread;
+
+#[thread]
+static mut N: u32 = 5;
+
+#[thread]
+static mut MANY: [u16; 5000] = [7; 5000];
+
+fn count(by: u32) -> u32 {
+    #[unsafe(mem)]
+    {
+        for _ in 0..1000 {
+            N += by;
+            MANY[N as usize % 5000] = 1;
+        }
+
+        N + MANY[0] as u32
+    }
+}
+
+#[test]
+fn each_has_its_own() {
+    let (a, b) = thread::both(|| count(1), || count(2));
+
+    same!((a, b), (1012, 2012));
+    same!(thread::each(4, |_: usize| count(1)).iter().all(|n| *n == 1012), true);
+    same!(#[unsafe(mem)] N, 2005);
+}

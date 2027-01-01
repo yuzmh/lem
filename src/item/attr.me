@@ -163,7 +163,7 @@ fn known(name: u32) -> (u32, usize, usize) {
         word::ATOMIC | word::DYN | word::PACKED | word::RANGE => (STRUCT, 0, 0),
         word::ALLOC | word::COPY | word::DROP | word::OPEN | word::SEND => (OTHER, 0, 0),
         word::ALLOW => (SCOPE, 1, 9),
-        word::ARGS | word::GLOBAL => (STATIC, 0, 0),
+        word::ARGS | word::GLOBAL | word::THREAD => (STATIC, 0, 0),
         word::BARE | word::TRY => (ENUM, 0, 0),
         word::BENCH | word::COLD | word::NO_ALLOC | word::NO_PANIC | word::PANIC | word::PURE
         | word::REM | word::TUPLE => (FN, 0, 0),
@@ -219,6 +219,12 @@ fn place(n: Node, w: &World) -> u32 {
 // this is 0.
 pub fn check(attrs: List, n: Node, w: &mut World) -> Result<(), Bad> {
     let here = place(n, w);
+    let own = find(attrs, word::THREAD, w);
+
+    // A reference to one could outlive its thread, so each use is unsafe.
+    if own != 0 && here == STATIC && w.trees.op(n) == 0 {
+        return wrong(w.trees.pos(own), "`thread` is for a `static mut`", w);
+    }
 
     for i in 0..w.count(attrs) {
         let a = w.item(attrs, i);

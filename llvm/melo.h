@@ -310,7 +310,7 @@ const char *runinstead (char *const *args);
     x (expose) x (forbid) x (global) x (inline) x (late)                       \
     x (inv) x (likely) x (must_use) x (no_alloc) x (no_panic) x (op)           \
     x (open) x (packed) x (panic) x (post) x (pre) x (pure) x (rem) x (repr)   \
-    x (section) x (target) x (test) x (try) x (tuple) x (unlikely)             \
+    x (section) x (target) x (test) x (thread) x (try) x (tuple) x (unlikely)  \
     x (unroll) x (unsafe) x (vectorize) x (weak)                               \
     /* The operators that a trait can be for.  */                              \
     x (mul) x (div) x (shl) x (shr) x (eq) x (cmp) x (not) x (neg) x (deref)   \

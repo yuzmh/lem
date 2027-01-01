@@ -215,7 +215,8 @@ staticof (emitter_t &e, decl_t d)
 
     /* A large one that repeats a few bytes would be most of the program, so it
        gets them when this starts.  */
-    uint64_t period = x->size >= longest && !target.isbig
+    bool isown = attrof (attrs, name_thread) && target.haslibc;
+    uint64_t period = !isown && x->size >= longest && !target.isbig
                               && !layout (decls.at[d].type)->haslink
                           ? periodof (x)
                           : 0;
@@ -229,6 +230,7 @@ staticof (emitter_t &e, decl_t d)
                                   GlobalValue::LinkOnceODRLinkage, data, name);
 
     g->setVisibility (GlobalValue::HiddenVisibility);
+    g->setThreadLocal (isown);
 
     if (!isfree)
         g->setUnnamedAddr (GlobalValue::UnnamedAddr::Global);
