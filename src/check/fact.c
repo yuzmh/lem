@@ -4,6 +4,7 @@
    SPDX-License-Identifier: MIT.  */
 
 #include "check/prove.h"
+#include <string.h>
 
 /* Facts.  */
 
@@ -16,6 +17,7 @@ pushmore (uint8_t op, uint32_t a, uint32_t b, int64_t more)
 
     push (&v.facts, f);
     v.all.at[a].facts = v.all.at[b].facts = v.facts.n - 1;
+    v.when++;
 }
 
 void
@@ -42,6 +44,8 @@ pushfact (uint8_t op, uint32_t a, uint32_t b)
 void
 popfacts (uint32_t n)
 {
+    v.when += v.facts.n > n;
+
     while (v.facts.n > n)
     {
         const struct fact *f = v.facts.at + --v.facts.n;
@@ -100,29 +104,37 @@ learn (uint32_t e, bool truth)
         pushfact (o_eq, e, constof (truth));
 }
 
-/* Set RANGE to what is known about E here.  */
+/* Set RANGE to what is known about E here.  The same is asked many times, so
+   the answer stays until the facts change.  */
 void
 rangeof (uint32_t e, wide_t range[2], int depth)
 {
-    struct shown x = v.all.at[e];
+    const struct shown *x = v.all.at + e;
 
-    range[0] = x.low;
-    range[1] = x.high;
+    range[0] = x->low;
+    range[1] = x->high;
 
-    if (x.shape == h_const || !depth || !v.steps)
+    if (x->shape == h_const || !depth || !v.steps)
         return;
+
+    if (x->when == v.when && x->depth == depth)
+    {
+        memcpy (range, x->range, sizeof x->range);
+
+        return;
+    }
 
     v.steps--;
 
-    if (x.shape == h_bin && x.op <= o_and)
+    if (x->shape == h_bin && x->op <= o_and)
     {
         wide_t a[2], b[2], low, high;
 
-        rangeof (x.a, a, depth - 1);
-        rangeof (x.b, b, depth - 1);
+        rangeof (x->a, a, depth - 1);
+        rangeof (x->b, b, depth - 1);
 
         if (a[0] <= a[1] && b[0] <= b[1]
-            && combine ((op_t)x.op, a, b, &low, &high))
+            && combine ((op_t)x->op, a, b, &low, &high))
         {
             range[0] = most (range[0], low);
             range[1] = least (range[1], high);
@@ -175,6 +187,16 @@ rangeof (uint32_t e, wide_t range[2], int depth)
 
             range[1] = least (range[1], high);
         }
+    }
+
+    /* With no steps left, more could have been found.  */
+    if (v.steps)
+    {
+        struct shown *to = v.all.at + e;
+
+        memcpy (to->range, range, sizeof to->range);
+        to->when = v.when;
+        to->depth = depth;
     }
 }
 

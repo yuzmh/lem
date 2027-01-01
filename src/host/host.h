@@ -236,6 +236,8 @@ enum mutex
 {
     l_layout,
     l_llvm,
+    l_memory,
+    l_effects,
     l_proof,
     numlocks
 };

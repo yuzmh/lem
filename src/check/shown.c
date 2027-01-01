@@ -10,7 +10,9 @@ static uint32_t
 addexpr (uint8_t shape, uint8_t op, uint32_t a, uint32_t b, wide_t low,
          wide_t high)
 {
-    struct shown new = { shape, op, a, b, low, high, 0 };
+    struct shown new = {
+        .low = low, .high = high, .a = a, .b = b, .shape = shape, .op = op
+    };
 
     if (shape == h_value)
     {
@@ -324,6 +326,8 @@ phiof (const stmt_t *s, uint32_t l)
 
     if (low <= high && isdown)
         v.all.at[e].high = least (v.all.at[e].high, high);
+
+    v.when++;
 
     return e;
 }

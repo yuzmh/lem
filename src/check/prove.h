@@ -21,10 +21,12 @@ enum shape
 
 struct shown
 {
-    uint8_t shape, op;
-    uint32_t a, b;
     wide_t low, high; /* What holds everywhere.  */
+    wide_t range[2];  /* What `rangeof` has found with DEPTH, */
+    uint32_t when;    /* when the facts were those of this number.  */
     uint32_t facts;   /* The last fact about it.  */
+    uint32_t a, b;
+    uint8_t shape, op, depth;
 };
 
 struct fact
@@ -45,6 +47,7 @@ struct prover
     vec (stmt_t *) sets; /* The statement that sets each value.  */
     uint32_t pos;        /* Of the check that is tried.  */
     uint32_t dead;       /* The facts here contradict one another.  */
+    uint32_t when;       /* Another number each time that the facts change.  */
     uint32_t steps;      /* What is left of the time for one condition.  */
     bool isstrict;       /* No check may stay.  */
     bool istold;         /* Its checks are shown.  */

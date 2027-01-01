@@ -8,12 +8,18 @@
 
 /* Memory.  */
 
-/* AddressSanitizer does not know who uses a block of an arena.  */
+/* AddressSanitizer does not know who uses a block of an arena.  With it, no
+   block is used twice, so that it sees each one that is read too late, and
+   nobody has the bytes behind a block.  */
 #ifdef __SANITIZE_ADDRESS__
 #include <sanitizer/asan_interface.h>
+#define istwice false
+#define fence 64
 #define poison ASAN_POISON_MEMORY_REGION
 #define unpoison ASAN_UNPOISON_MEMORY_REGION
 #else
+#define istwice true
+#define fence 0
 #define poison(at, size) ((void)0)
 #define unpoison(at, size) ((void)0)
 #endif
@@ -22,8 +28,11 @@
    each four bytes of the source.  */
 #define mostitems (UINT64_C (1) << 28)
 
-/* The bytes that an arena grows by: a large page of most processors.  */
+/* The bytes that come from the system at once: a large page of most
+   processors.  A thread takes a part of them, as most of a chunk of its own
+   would stay empty.  */
 #define chunk ((size_t)2 << 20)
+#define piece (chunk / 16)
 
 void *
 pages (size_t size)
@@ -66,30 +75,49 @@ static _Thread_local struct
     void *spare[48];
 } arena;
 
+/* Return SIZE bytes of the chunk that all threads share.  */
+static void *
+share (size_t size)
+{
+    static char *next;
+    static size_t left;
+
+    takelock (l_memory);
+
+    if (size > left)
+    {
+        bool isfirst = !next;
+
+        next = fresh (chunk, false);
+        left = chunk;
+
+        /* All of a chunk is used soon, so it comes as one large page, or else
+           all at once.  Small programs only need a little of the first one.  */
+        advise (next, chunk, !isfirst);
+    }
+
+    char *at = next;
+
+    next += size;
+    left -= size;
+    droplock (l_memory);
+
+    return at;
+}
+
 void *
 take (size_t size)
 {
     size = (size + 15) & ~(size_t)15;
 
+    /* A large block gets its own memory, and the rest stays in use.  */
+    if (size > piece / 4 && size > arena.left)
+        return size > chunk / 4 ? fresh (size, false) : share (size);
+
     if (size > arena.left)
     {
-        /* A large block gets its own memory, and the rest stays in use.  */
-        bool isalone = size > chunk / 4;
-
-        if (isalone)
-            return fresh (size, false);
-
-        char *at = fresh (chunk, false);
-
-        /* All of a chunk is used soon, so it comes as one large page, or else
-           all at once.  Small programs only need a part of the first one. */
-        if (arena.next)
-        {
-            advise (at, chunk, true);
-        }
-
-        arena.next = at;
-        arena.left = chunk;
+        arena.next = share (piece);
+        arena.left = piece;
     }
 
     char *at = arena.next;
@@ -114,7 +142,12 @@ block (int c)
     void *at = arena.spare[c];
 
     if (!at)
-        return take ((size_t)1 << c);
+    {
+        at = take (((size_t)1 << c) + fence);
+        poison ((char *)at + ((size_t)1 << c), fence);
+
+        return at;
+    }
 
     unpoison (at, (size_t)1 << c);
     memcpy (&arena.spare[c], at, sizeof at);
@@ -136,8 +169,12 @@ giveback (void *at, size_t size)
     if (!at)
         return;
 
-    memcpy (at, &arena.spare[c], sizeof at);
-    arena.spare[c] = at;
+    if (istwice)
+    {
+        memcpy (at, &arena.spare[c], sizeof at);
+        arena.spare[c] = at;
+    }
+
     poison (at, (size_t)1 << c);
 }
 
@@ -162,7 +199,7 @@ done (void *at)
 void *
 grow (void *list, uint32_t *cap, size_t size, uint32_t want)
 {
-    size_t old = *cap * size, most = old ? old * 2 : size * 8;
+    size_t old = *cap * size, most = old ? old * 2 : size * 2;
     int c = classof (most > want * size ? most : want * size);
     void *new = block (c);
 

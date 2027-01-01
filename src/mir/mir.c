@@ -373,6 +373,204 @@ walkbody (struct store *w, mir_t *m)
     }
 }
 
+/* The new numbers of what M has, or 0 for what nobody needs.  */
+struct tidying
+{
+    uint32_t *locals, *places, *constants;
+};
+
+/* Note that the place P is needed, with its locals.  */
+static void
+needplace (const mir_t *m, const struct tidying *x, uint32_t p)
+{
+    if (!p || x->places[p])
+        return;
+
+    const place_t *q = m->places.at + p;
+
+    x->places[p] = x->locals[q->local] = 1;
+
+    for (uint32_t i = 0; i < q->n; i++)
+        if (m->projs.at[q->first + i].kind == p_index)
+            x->locals[m->projs.at[q->first + i].a] = 1;
+}
+
+/* Note that O is needed.  */
+static void
+needopnd (mir_t *m, opnd_t *o, void *data)
+{
+    const struct tidying *x = data;
+
+    if (hasplace (*o))
+        needplace (m, x, indexof (*o));
+    else if (kindof (*o) == v_const)
+        x->constants[indexof (*o)] = 1;
+}
+
+/* Give O its new number.  */
+static void
+changeopnd (mir_t *m, opnd_t *o, void *data)
+{
+    const struct tidying *x = data;
+
+    (void)m;
+
+    if (kindof (*o) != v_none)
+        *o = opnd (kindof (*o), (kindof (*o) == v_const
+                                     ? x->constants
+                                     : x->places)[indexof (*o)]);
+}
+
+/* Move the items of LIST that have a number in NEW to its front, and let those
+   numbers be their places there.  The first KEPT stay.  */
+#define keepneeded(list, new, kept)                                            \
+    do                                                                         \
+    {                                                                          \
+        uint32_t n_ = 0;                                                       \
+                                                                               \
+        for (uint32_t i_ = 0; i_ < (list)->n; i_++)                            \
+            if (i_ < (kept) || (new)[i_])                                      \
+            {                                                                  \
+                (new)[i_] = n_;                                                \
+                (list)->at[n_++] = (list)->at[i_];                             \
+            }                                                                  \
+                                                                               \
+        (list)->n = n_;                                                        \
+    } while (0)
+
+/* Move the items of the list V to a block that is as large as they need.  */
+#define fit(v)                                                                 \
+    do                                                                         \
+    {                                                                          \
+        __typeof__ (*(v)) old_ = *(v);                                         \
+                                                                               \
+        (v)->at = NULL;                                                        \
+        (v)->n = (v)->cap = 0;                                                 \
+                                                                               \
+        if (old_.n)                                                            \
+            pushall (v, old_.at, old_.n);                                      \
+                                                                               \
+        vecdrop (&old_);                                                       \
+    } while (0)
+
+void
+tidy (mir_t *m)
+{
+    struct tidying x = { zeros (m->locals.n, sizeof *x.locals),
+                         zeros (m->places.n, sizeof *x.places),
+                         zeros (m->constants.n, sizeof *x.constants) };
+    uint32_t *blocks = zeros (m->blocks.n, sizeof *blocks);
+
+    eachblock (b, m)
+    {
+        block_t *y = m->blocks.at + b;
+
+        blocks[b] = 1;
+        needopnd (m, &y->cond, &x);
+
+        eachstmt (s, y)
+        {
+            needplace (m, &x, s->dst);
+            needplace (m, &x, s->place);
+            eachopnd (m, s, needopnd, &x);
+        }
+    }
+
+    /* Debuggers show variables that the program does not read any more.  */
+    for (uint32_t i = 1; i < m->locals.n; i++)
+        x.locals[i] |= m->locals.at[i].isparam
+                       || (options.isdebug && m->locals.at[i].name);
+
+    for (uint32_t b = 1; b < m->blocks.n; b++)
+        if (!blocks[b])
+        {
+            vecdrop (&m->blocks.at[b].stmts);
+            vecdrop (&m->blocks.at[b].from);
+        }
+
+    keepneeded (&m->locals, x.locals, 1);
+    keepneeded (&m->places, x.places, 1);
+    keepneeded (&m->constants, x.constants, 1);
+    keepneeded (&m->blocks, blocks, 1);
+
+    nums_t lists = { 0 };
+    vec (proj_t) projs = { 0 };
+
+    push (&lists, 0);
+
+    for (uint32_t i = 1; i < m->places.n; i++)
+    {
+        place_t *p = m->places.at + i;
+        uint32_t first = projs.n;
+
+        for (uint32_t k = 0; k < p->n; k++)
+        {
+            proj_t y = m->projs.at[p->first + k];
+
+            y.a = y.kind == p_index ? x.locals[y.a] : y.a;
+            push (&projs, y);
+        }
+
+        p->local = x.locals[p->local];
+        p->first = first;
+    }
+
+    for (uint32_t b = 1; b < m->blocks.n; b++)
+    {
+        block_t *y = m->blocks.at + b;
+
+        changeopnd (m, &y->cond, &x);
+        y->idom = blocks[y->idom];
+
+        for (uint32_t i = 0; i < 2; i++)
+            y->to[i] = i < waysof (y) ? blocks[y->to[i]] : 0;
+
+        for (uint32_t i = 0; i < y->from.n; i++)
+            y->from.at[i] = blocks[y->from.at[i]];
+
+        eachstmt (s, y)
+        {
+            s->dst = x.places[s->dst];
+            s->place = x.places[s->place];
+
+            if (s->list)
+            {
+                uint32_t old = s->list, n = m->lists.at[old];
+
+                s->list = lists.n;
+                pushall (&lists, m->lists.at + old, n + 1);
+
+                for (uint32_t i = 1; s->kind == s_phi && i <= n; i += 2)
+                    lists.at[s->list + i] = blocks[lists.at[s->list + i]];
+            }
+        }
+
+        fit (&y->stmts);
+        fit (&y->from);
+    }
+
+    vecdrop (&m->lists);
+    vecdrop (&m->projs);
+    m->lists = lists;
+    memcpy (&m->projs, &projs, sizeof projs);
+
+    for (uint32_t b = 1; b < m->blocks.n; b++)
+        eachstmt (s, m->blocks.at + b)
+            eachopnd (m, s, changeopnd, &x);
+
+    for (uint32_t i = 0; i < m->order.n; i++)
+        m->order.at[i] = blocks[m->order.at[i]];
+
+    fit (&m->locals);
+    fit (&m->places);
+    fit (&m->constants);
+    fit (&m->blocks);
+    done (x.locals);
+    done (x.places);
+    done (x.constants);
+    done (blocks);
+}
+
 /* What stands before a body: its size, and a hash of it.  */
 struct bodyhead
 {

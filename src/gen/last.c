@@ -60,6 +60,10 @@ complete (inst_t i)
         f->isbetter = true;
     }
 
+    /* The type of a generator tells its parts by the numbers of its locals.  */
+    if (!f->maker)
+        tidy (f->mir);
+
     f->state = st_done;
 }
 
@@ -77,14 +81,23 @@ runs (void *data)
 
             holder = work.errors + k;
 
+            /* What it does is asked while its MIR is in the cache of this
+               processor.  */
             if (trapped (&t))
+            {
                 complete (work.all.at[k]);
+                owneffects (work.all.at[k]);
+            }
 
             untrap (&t);
         }
 
         if (from >= work.all.n)
+        {
+            tellcalls ();
+
             return data;
+        }
     }
 }
 
@@ -118,10 +131,7 @@ completeall (void)
         const struct wrong *e = work.errors + k;
 
         if (F (i)->state == st_done)
-        {
-            owneffects (i);
             continue;
-        }
 
         F (i)->state = st_bad;
         report (e->pos, "%s", e->text);

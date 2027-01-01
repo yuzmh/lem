@@ -491,6 +491,9 @@ uint32_t early (const node_t *at, uint32_t count);
 
 /* Return a new local that ends with the scope, or the place of a local.  */
 uint32_t temp (type_t t, uint32_t pos);
+
+/* Add a parameter without a name.  */
+void addparam (type_t t);
 uint32_t placeof (uint32_t local);
 
 /* Return PLACE with one more step.  */

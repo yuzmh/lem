@@ -309,6 +309,10 @@ isoutside (const mir_t *m, uint32_t place, uint32_t from)
     return false;
 }
 
+/* Leave out what nobody needs of M, and give all else new numbers in the same
+   order.  `flow` has to know M.  */
+void tidy (mir_t *m);
+
 /* Return PLACE with the steps of MORE, from number FROM on, behind its own.  */
 uint32_t behindplace (mir_t *m, uint32_t place, uint32_t more, uint32_t from);
 

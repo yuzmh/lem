@@ -45,6 +45,9 @@ extern struct proofs proofs;
 /* Note what function I does itself, and which others it calls.  */
 void owneffects (inst_t i);
 
+/* Give the calls that this found on this thread to `effects`.  */
+void tellcalls (void);
+
 /* Find the effects of all functions, and check what attributes promise.  */
 void effects (void);
 

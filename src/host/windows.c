@@ -724,7 +724,7 @@ inback (void *(*run) (void *))
         CloseHandle (thread);
 }
 
-static SRWLOCK locks[numlocks] = { SRWLOCK_INIT, SRWLOCK_INIT, SRWLOCK_INIT };
+static SRWLOCK locks[numlocks] = { [0 ... numlocks - 1] = SRWLOCK_INIT };
 
 void
 takelock (enum mutex which)

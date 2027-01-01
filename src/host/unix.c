@@ -418,8 +418,7 @@ inback (void *(*run) (void *))
 }
 
 static pthread_mutex_t locks[numlocks]
-    = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
-        PTHREAD_MUTEX_INITIALIZER };
+    = { [0 ... numlocks - 1] = PTHREAD_MUTEX_INITIALIZER };
 
 void
 takelock (enum mutex which)

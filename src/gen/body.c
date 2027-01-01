@@ -235,7 +235,7 @@ forward (inst_t i)
     g->granted = f_unsafe;
 
     each (p, f->params)
-        M->locals.at[addlocal (M, p, 0, 0)].isparam = true;
+        addparam (p);
 
     for (uint32_t k = 0; k < n; k++)
     {

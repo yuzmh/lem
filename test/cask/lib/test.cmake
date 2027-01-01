@@ -82,7 +82,7 @@ function(kept many)
 endfunction()
 
 file(COPY "${folder}/mlib" DESTINATION "${WORK}/bin")
-file(WRITE "${WORK}/bin/std/std/src/lib.me" "${library}")
+file(COPY "${std}/std/src/lib.me" DESTINATION "${WORK}/bin/std/std/src")
 file(WRITE "${WORK}/app/src/main.me" "fn main() { println!(\"this is \", 5); }\n")
 file(REMOVE_RECURSE "${WORK}/app/${OUT}")
 melo(app 0 check)

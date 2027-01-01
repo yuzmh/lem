@@ -38,6 +38,14 @@ temp (type_t t, uint32_t pos)
     return l;
 }
 
+void
+addparam (type_t t)
+{
+    uint32_t l = addlocal (M, t, 0, 0);
+
+    M->locals.at[l].isparam = true;
+}
+
 uint32_t
 placeof (uint32_t local)
 {

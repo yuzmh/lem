@@ -291,6 +291,7 @@ prove (inst_t i)
     v.m = m;
     v.dead = 0;
     v.isahead = false;
+    v.when = 1;
     v.isstrict = d && attrof (D (d)->attrs, name_no_panic);
     v.istold = options.ischecks && (!d || isours (d));
     v.all.n = v.facts.n = v.of.n = v.sets.n = 0;

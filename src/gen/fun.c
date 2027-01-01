@@ -917,7 +917,7 @@ callthrough (inst_t i)
     begin (i, f->env, f->result);
 
     each (p, f->params)
-        M->locals.at[addlocal (M, p, 0, 0)].isparam = true;
+        addparam (p);
 
     for (uint32_t k = 1; k < n; k++)
         v[count++] = loadfrom (placeof (k + 1), 0);

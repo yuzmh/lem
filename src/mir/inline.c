@@ -328,5 +328,6 @@ inlines (inst_t i)
     {
         F (i)->small = take (sizeof (mir_t));
         copymir (F (i)->small, m);
+        tidy (F (i)->small);
     }
 }

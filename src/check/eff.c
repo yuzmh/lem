@@ -15,7 +15,11 @@ struct edge
     uint32_t next;
 };
 
-static vec (struct edge) calls;
+typedef vec (struct edge) edges_t;
+
+/* All calls, and those that this thread has mine.  */
+static edges_t calls;
+static _Thread_local edges_t mine;
 
 /* Note in DATA if O is behind a reference or a pointer.  */
 static void
@@ -57,7 +61,7 @@ owneffects (inst_t i)
                 all |= ef_write;
 
             if (s->fn && s->fn != last)
-                push (&calls, (struct edge){ i, last = s->fn, 0 });
+                push (&mine, (struct edge){ i, last = s->fn, 0 });
             else if (s->fn)
                 continue;
             else if (s->kind == s_call || s->kind == s_asm)
@@ -73,6 +77,18 @@ owneffects (inst_t i)
 
     /* One that replaces it may do anything.  */
     F (i)->effects |= F (i)->isweak ? ef_all : isreading ? all | ef_read : all;
+}
+
+void
+tellcalls (void)
+{
+    takelock (l_effects);
+
+    if (mine.n)
+        pushall (&calls, mine.at, mine.n);
+
+    droplock (l_effects);
+    vecdrop (&mine);
 }
 
 /* Fail if an attribute of I promises something else.  */
@@ -136,6 +152,8 @@ effects (void)
 {
     uint32_t *last = zeros (insts.n, sizeof *last);
     nums_t work = { 0 };
+
+    tellcalls ();
 
     for (uint32_t k = 0; k < calls.n; k++)
     {
