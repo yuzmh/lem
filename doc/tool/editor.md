@@ -2,7 +2,7 @@
 
 On this page: what an editor can know of a Melo program.
 
-`melo-lsp` is a language server: a program that an editor starts and asks. It is the compiler
+`melsp` is a language server: a program that an editor starts and asks. It is the compiler
 itself, so it shows the same mistakes as `melo check`, while you type and before the file is saved.
 
 | In the editor    | What it shows                                                  |
@@ -21,7 +21,7 @@ It does not complete names yet.
 melo build -k lsp
 ```
 
-This makes `out/max/melo-lsp`. It has to stay beside `melo`, as both use the same casks.
+This makes `out/max/melsp`. It has to stay beside `melo`, as both use the same casks.
 
 ## Tell the editor
 
@@ -30,7 +30,7 @@ It speaks LSP over its input and output, and needs no flags. In Helix, this goes
 
 ```toml
 [language-server.melo]
-command = "melo-lsp"
+command = "melsp"
 
 [[language]]
 name = "melo"
@@ -45,7 +45,7 @@ In Neovim 0.11 and later:
 
 ```lua
 vim.filetype.add({ extension = { me = "melo" } })
-vim.lsp.config("melo", { cmd = { "melo-lsp" }, filetypes = { "melo" } })
+vim.lsp.config("melo", { cmd = { "melsp" }, filetypes = { "melo" } })
 vim.lsp.enable("melo")
 ```
 

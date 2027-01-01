@@ -471,6 +471,19 @@ fn open_loop(label: u32, head: u32, next: u32, end: u32, w: &mut World) {
     w.g.now.cur = head;
 }
 
+// Ends the body of a loop, which goes back to `head`, and goes on at `end` after the last time,
+// which comes to `no`.
+fn close_loop(head: u32, no: u32, end: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
+    leave_scopes(w.g.scopes.len() - 1, pos, w)?;
+    jump(head, w);
+    w.g.now.cur = no;
+    quit(pos, w)?;
+    jump(end, w);
+    w.g.now.cur = end;
+    w.g.loops.pop();
+    Ok(())
+}
+
 pub fn while_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
     let (head, body, no, end) = (w.g.m.block(), w.g.m.block(), w.g.m.block(), w.g.m.block());
     let pos = w.trees.pos(n);
@@ -481,13 +494,7 @@ pub fn while_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
     op::cond(w.trees.a(n), body, no, w)?;
     w.g.now.cur = body;
     op::expr_to(w.trees.b(n), UNIT, w)?;
-    leave_scopes(w.g.scopes.len() - 1, pos, w)?;
-    jump(head, w);
-    w.g.now.cur = no;
-    quit(pos, w)?;
-    jump(end, w);
-    w.g.now.cur = end;
-    w.g.loops.pop();
+    close_loop(head, no, end, pos, w)?;
     Ok(EMPTY)
 }
 
@@ -765,14 +772,7 @@ fn iterate(n: Node, object: u32, d: u32, w: &mut World) -> Result<(), Bad> {
     pat::bind_all(pattern, p, is_moved, w)?;
     op::expr_to(w.trees.c(n), UNIT, w)?;
     quit(pos, w)?;
-    leave_scopes(w.g.scopes.len() - 1, pos, w)?;
-    jump(head, w);
-    w.g.now.cur = no;
-    quit(pos, w)?;
-    jump(end, w);
-    w.g.now.cur = end;
-    w.g.loops.pop();
-    Ok(())
+    close_loop(head, no, end, pos, w)
 }
 
 // Both ends of the range `n`, which are numbers of the type `of`, or of the same one.

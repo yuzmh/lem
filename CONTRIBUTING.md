@@ -4,7 +4,7 @@ Bugs, ideas and changes are welcome. For a large change, open an issue first.
 
 ## Build and test
 
-[Install](doc/install.md) lists what is needed. `sh boot.sh` builds the compiler once, as
+[Install](doc/install.md) lists what is needed. `make -j` builds the compiler once, as
 `out/max/melo`. After that, it builds and tests itself:
 
 | Command, with `melo` for `out/max/melo`            | What it does                             |
@@ -26,7 +26,7 @@ Bugs, ideas and changes are welcome. For a large change, open an issue first.
 | Folder                          | What it has                                                      |
 | ------------------------------- | ---------------------------------------------------------------- |
 | `cask/`                         | the compiler in Melo; see [its casks](doc/how/stages.md#source)  |
-| `boot.sh`, `boot.sum`           | build the first compiler, from a file in C that Melo wrote       |
+| `Makefile`, `boot.sum`          | build the first compiler, from a file in C that Melo wrote       |
 | `cask/llvm/cpp/`                | what calls LLVM and LLD, in C++                                  |
 | `std/`                          | the casks `core`, `std` and `alloc`, in Melo, with their tests   |
 | `cask/*/test/`                  | the tests of each cask; those of `melo` start the compiler       |

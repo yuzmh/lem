@@ -7,27 +7,27 @@ OpenBSD and Windows with MinGW; see [what was tried](limits.md#the-tools).
 
 | Needed for        | What                                                                  |
 | ----------------- | --------------------------------------------------------------------- |
-| building          | a shell, `curl`, and a compiler for C and C++20                       |
+| building          | a shell, GNU make, `curl`, and a compiler for C and C++20             |
 | building          | LLVM 23 and LLD 23 with headers, and Z3 and libgit2                   |
 | programs          | the library for C of the system, with `Scrt1.o`; not its headers      |
 | proofs            | the library of Z3, which is loaded when a condition needs it          |
 | casks from Git    | the library `libgit2`, which is loaded when a cask needs it; optional |
 | the documentation | MkDocs, as `doc/req.txt` says; optional                               |
 
-| System               | Packages                    |
-| -------------------- | --------------------------- |
-| Arch Linux           | `gcc llvm lld z3 libgit2`   |
-| Debian, Ubuntu       | `g++ libz3-dev libgit2-dev` |
-| macOS, with Homebrew | `llvm lld z3 libgit2`       |
-| FreeBSD              | `llvm23 z3 libgit2`         |
-| Windows, MSYS2       | see below                   |
+| System               | Packages                         |
+| -------------------- | -------------------------------- |
+| Arch Linux           | `gcc make llvm lld z3 libgit2`   |
+| Debian, Ubuntu       | `g++ make libz3-dev libgit2-dev` |
+| macOS, with Homebrew | `llvm lld z3 libgit2`            |
+| FreeBSD              | `gmake llvm23 z3 libgit2`        |
+| Windows, MSYS2       | see below                        |
 
 On Debian and Ubuntu, `llvm-23-dev` and `liblld-23-dev` come from apt.llvm.org.
 
 On Windows, install [MSYS2](https://www.msys2.org), open its UCRT64 shell and install:
 
 ```sh
-pacman -S --needed mingw-w64-ucrt-x86_64-{toolchain,llvm,lld,z3,libgit2}
+pacman -S --needed mingw-w64-ucrt-x86_64-{toolchain,llvm,lld,z3,libgit2} make
 ```
 
 Programs are linked with the libraries of this toolchain. `melo` looks for them where the variable
@@ -39,10 +39,10 @@ those of LLVM and Z3, have to be in `PATH` or beside `melo.exe`.
 This makes the compiler, `out/max/melo`, in about half a minute:
 
 ```sh
-sh boot.sh
+make -j
 ```
 
-The compiler is written in Melo. So the script first gets one that Melo wrote as a file in C, for
+The compiler is written in Melo. So `make` first gets one that Melo wrote as a file in C, for
 your system, and compares it with the sum in `boot.sum`. This one builds the compiler, which then
 builds itself. Later changes only need `out/max/melo build -k melo`.
 
@@ -58,17 +58,18 @@ Variables say what is not at its usual place:
 | `LLD`         |               | the folder with `lib` and `include` of LLD    |
 | `MELO`        |               | a compiler that builds this one               |
 
-On FreeBSD, `LLVM_CONFIG` is `/usr/local/llvm23/bin/llvm-config`. On macOS, the command line tools
-of Xcode have the SDK that programs are linked with, and Homebrew keeps its packages apart:
+On FreeBSD, GNU make is the package `gmake`, and `LLVM_CONFIG` is
+`/usr/local/llvm23/bin/llvm-config`. On macOS, the command line tools of Xcode have the SDK that
+programs are linked with, and Homebrew keeps its packages apart:
 
 ```sh
-LLVM_CONFIG="$(brew --prefix llvm)/bin/llvm-config" LLD="$(brew --prefix lld)" sh boot.sh
+LLVM_CONFIG="$(brew --prefix llvm)/bin/llvm-config" LLD="$(brew --prefix lld)" make -j
 ```
 
-To have it in the system, in `/usr/local` or the folder that you name last:
+To have it in the system, in `/usr/local` or the folder that `PREFIX=` names:
 
 ```sh
-sudo sh boot.sh install
+sudo make install
 ```
 
 `melo` loads the library `libmelogen.so`, or `libmelogen.dll` on Windows, when it has to make

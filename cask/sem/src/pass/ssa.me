@@ -460,8 +460,12 @@ pub fn number(m: &mut Mir, w: &World) {
         v.was.push(i as u32);
     }
 
-    v.number(m);
-    v.join(m);
+    // Many functions set each local once already.
+    if v.is_many.iter().any(|x| *x) {
+        v.number(m);
+        v.join(m);
+    }
+
     v.forget(m);
     v.join(m);
     v.finish(m);

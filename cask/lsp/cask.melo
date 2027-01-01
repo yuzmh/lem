@@ -10,4 +10,4 @@ llvm = work
 melo = work
 
 [bin]
-melo-lsp = src/main.me
+melsp = src/main.me

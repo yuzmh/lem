@@ -97,7 +97,7 @@ each computer. LLD, LLVM and libgit2 are libraries.
 two names could share one. In the tests of `core`, a symbol has 26 characters in the mean, and at
 most 104. The names in full had 31 and 181. It takes no time that could be measured.
 
-**No CMake.** `boot.sh` has the few steps to the first compiler, and after that, `melo build` builds
+**No CMake.** A `Makefile` has the few steps to the first compiler, and after that, `melo build` builds
 the compiler and, through `build.me`, its part in C++. The tests are functions in Melo that start
 the compiler. They take 15 s in place of 45, as no test starts programs to copy files or to compare
 texts.

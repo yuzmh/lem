@@ -61,7 +61,7 @@ fruit.me:11:27: error: nothing proves that an overflow never happens here, which
 - **For small systems too.** `core` needs no library and no heap, and a cask can [forbid
   floats, the heap or recursion](doc/tour/features.md).
 - **One tool.** `melo` builds, tests, formats and measures, also for [other
-  systems](doc/tool/target.md), and `melo-lsp` helps [editors](doc/tool/editor.md).
+  systems](doc/tool/target.md), and `melsp` helps [editors](doc/tool/editor.md).
 
 ## Fast to build, fast to run
 
@@ -90,7 +90,7 @@ change, and [some things are missing](doc/limits.md), such as a registry of cask
 It is built from its source, and [needs LLVM 23](doc/install.md):
 
 ```sh
-sh boot.sh
+make -j
 out/max/melo new hello
 cd hello && ../out/max/melo run
 ```

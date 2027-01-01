@@ -18,7 +18,7 @@ the old names.
   in place of `sub`.
 - `for` goes through an array itself, as in `for x in [a, b]`, and through all containers, as in
   `for (k, v) in &map`. `#[each]` says which function of a type it calls. `for i in 0..` has no end.
-- `melo-lsp` is a language server: mistakes while typing, types and comments, definitions, uses and
+- `melsp` is a language server: mistakes while typing, types and comments, definitions, uses and
   formatting in any editor that speaks LSP.
 - A cask can have a library and several programs, which `[bin]` names in `cask.melo`. `-k` also
   takes the name of a program.
@@ -156,8 +156,8 @@ the old names.
 - `melo build` gives fewer copies of functions to LLVM, and so takes less time. Small functions that
   other modules call often are worth an `#[inline]`.
 - The compiler is written in Melo, as a workspace of five casks in `cask/`, and builds itself.
-- `sh boot.sh` builds it where there is none yet, and `sh boot.sh install` installs it. CMake, Ninja
-  and Python are not needed any more.
+- `make` builds it where there is none yet, and `make install` installs it. CMake, Ninja and Python
+  are not needed any more.
 - A folder `out` belongs to no workspace around it.
 - Tests find the path of the compiler in the variable `MELO`.
 - Borrows aside, functions are checked on all threads.

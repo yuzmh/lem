@@ -193,8 +193,8 @@ each function, and none follows from another.
 | `cask/sem/`    | what a program means, from names to MIR that is checked and proven     |
 | `cask/llvm/`   | units, the cache, the linker, in `cpp/` what calls LLVM, and `c.me`    |
 | `cask/melo/`   | the commands, and the casks that they build                            |
-| `cask/lsp/`    | `melo-lsp`, which answers [editors](../tool/editor.md)                 |
-| `boot.sh`      | builds the first compiler, from a file in C that an older Melo wrote   |
+| `cask/lsp/`    | `melsp`, which answers [editors](../tool/editor.md)                 |
+| `Makefile`     | builds the first compiler, from a file in C that an older Melo wrote   |
 | `std/`         | the [standard casks](../cask/index.md)                                 |
 
 Each cask only knows those above it in this table, and has its own tests. The parts of `sem` call

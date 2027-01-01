@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PACKAGES: gcc clang llvm lld z3 libgit2 python git diffutils
+  PACKAGES: gcc clang llvm lld z3 libgit2 python git diffutils make
 
 jobs:
   test:
@@ -30,7 +30,7 @@ jobs:
       - run: pacman -Syu --noconfirm --needed $PACKAGES nodejs
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - run: sh boot.sh
+      - run: make -j4
       - run: out/max/melo check -w
       - run: out/max/melo test
       # The compiler that went through C writes the same C.
@@ -46,7 +46,8 @@ jobs:
           for cask in cask/*/; do out/max/melo fmt -c "${cask}src"; done
           clang-format --dry-run -Werror cask/llvm/cpp/*
       - name: Compare random programs
-        run: python3 cask/melo/test/fuzz.py out/max/melo compare 400 "$GITHUB_RUN_NUMBER"
+        timeout-minutes: 5
+        run: python3 -u cask/melo/test/fuzz.py out/max/melo compare 400 "$GITHUB_RUN_NUMBER"
       # This one has all checks.
       - name: Break programs at random
         run: python3 cask/melo/test/fuzz.py out/first/melo break 120 "$GITHUB_RUN_NUMBER"
@@ -63,7 +64,7 @@ jobs:
       - run: pacman -Syu --noconfirm --needed $PACKAGES aarch64-linux-gnu-gcc qemu-user
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - run: sh boot.sh
+      - run: make -j4
       - name: Run the tests of the language
         shell: bash
         run: |
@@ -86,7 +87,7 @@ jobs:
         run: |
           export LLVM_CONFIG="$(brew --prefix llvm)/bin/llvm-config"
           export LLD="$(brew --prefix lld)"
-          sh boot.sh
+          make -j3
           out/max/melo test
 
   windows:
@@ -105,8 +106,9 @@ jobs:
           update: true
           pacboy: >-
             toolchain:p llvm:p lld:p z3:p libgit2:p
-          install: git
-      - run: sh boot.sh
+          install: git make
+      - run: make -j4
+        timeout-minutes: 12
       - run: out/max/melo test
 
   freebsd:
@@ -119,10 +121,10 @@ jobs:
       # pkg says so if it has no llvm23.
       - uses: vmactions/freebsd-vm@v1
         with:
-          prepare: pkg install -y llvm23 z3 libgit2 git
+          prepare: pkg install -y gmake llvm23 z3 libgit2 git
           run: |
             export LLVM_CONFIG=/usr/local/llvm23/bin/llvm-config
-            sh boot.sh
+            gmake -j4
             out/max/melo test
 
   proof:
@@ -147,7 +149,7 @@ jobs:
           tar xzf "$FILE"
           ./elan-init -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: sh boot.sh
+      - run: make -j4
       - run: cd proof && lake build
       - run: out/max/melo test -k melo -f certificates
 
