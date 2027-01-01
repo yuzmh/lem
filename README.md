@@ -150,9 +150,9 @@ fn stops() {
 
 | ms for 1000 functions | melo    | clang | rustc |
 | --------------------- | ------- | ----- | ----- |
-| only look for errors  | **16**  | 49    | 315   |
-| debug build           | **51**  | 183   | 500   |
-| optimized build       | **670** | 1660  | 2850  |
+| only look for errors  | **13**  | 51    | 325   |
+| debug build           | **50**  | 189   | 483   |
+| optimized build       | **635** | 1600  | 2700  |
 
 In [eight benchmarks](doc/tool/perf.md#measurements), optimized programs of Melo take 3 to 7 KB
 without symbols. Seven run within 5 % of the same program in C built by clang, and one is 14 %

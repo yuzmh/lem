@@ -100,8 +100,8 @@ This needs 13 to 28 % fewer instructions for the benchmarks, and the programs ar
 
 **No LTO in `max`.** With thin LTO, LLVM did most of its work twice, and the second time inside the
 linker, which needs 3 ms itself. Now units only get copies of functions with up to 30 statements.
-The tests of `std` are built in 400 ms in place of 610, small programs up to 17 % sooner, and all are
-as fast to 2 %. In `min`, LTO stays, as programs are up to 10 % smaller with it.
+The tests of `std` are built in 400 ms in place of 610, small programs up to 17 % sooner, and all
+are as fast to 2 %. In `min`, LTO stays, as programs are up to 10 % smaller with it.
 
 **A unit copies about 700 statements.** All others waited for the unit of a `main` that calls 100
 functions, and the build took 770 ms in place of 610.

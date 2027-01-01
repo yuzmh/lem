@@ -105,8 +105,8 @@ ten call one another in a row:
 The C program is one file, so clang only uses one thread. `melo` uses all twelve, and so does
 `rustc` where it can: an optimized build is one unit for it here, for the fastest program.
 
-These programs do the same work in each language, optimized with `-O3`, and with LTO for `rustc`. The
-size is without symbols:
+These programs do the same work in each language, optimized with `-O3`, and with LTO for `rustc`.
+The size is without symbols:
 
 | ms, and KB                 | melo    | clang    | rustc     |
 | -------------------------- | ------- | -------- | --------- |

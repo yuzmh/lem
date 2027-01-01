@@ -139,8 +139,8 @@ the functions, whichever thread was first.
 
 The functions of a module are divided into units of about 32, by a hash of their names. So a
 function stays in its unit when others come and go. A unit gets copies of small functions of other
-units, at most three calls deep and about 700 statements. A program of up to 32 functions is one unit
-in `min` and `max`.
+units, at most three calls deep and about 700 statements. A program of up to 32 functions is one
+unit in `min` and `max`.
 
 The key of a unit is a hash of its MIR, of the flags, and of `melo` and LLVM themselves. If [the
 cache](../tool/cache.md) has a file with this name, the unit is done.
