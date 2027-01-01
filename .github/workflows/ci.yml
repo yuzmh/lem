@@ -107,9 +107,17 @@ jobs:
           pacboy: >-
             toolchain:p llvm:p lld:p z3:p libgit2:p
           install: git make
-      - run: make -j4
-        timeout-minutes: 12
+      # Shows where each thread is if this does not end.
+      - timeout-minutes: 12
+        run: |
+          (sleep 300; for p in $(ps -W | awk '/melo.exe/ { print $4 }'); do
+            timeout 60 gdb -p $p -batch -ex 'thread apply all bt 30' 2>&1 | grep -v '^\[New'
+            taskkill //F //PID $p
+          done) & WATCH=$!
+          make -j4; CODE=$?
+          kill $WATCH; exit $CODE
       - run: out/max/melo test
+        timeout-minutes: 15
 
   freebsd:
     name: Test (FreeBSD)
