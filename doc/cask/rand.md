@@ -40,7 +40,7 @@ fn drawing() {
     let mut cards = [1, 2, 3, 4, 5];
 
     rand.shuffle(&mut cards);
-    assert!(rand.pick(&cards).some());
+    assert!(rand.pick(&cards).is_some());
     assert!(!rand.chance(0.0) && rand.chance(1.0));
     same!(rand.weighted(&[0.0, 1.0]), Some(1));
 }
@@ -58,7 +58,7 @@ use std::rand;
 fn a_key() {
     let mut key = [0u8; 32];
 
-    assert!(rand::secret(&mut key).ok());
+    assert!(rand::secret(&mut key).is_ok());
 }
 ```
 

@@ -16,7 +16,7 @@ pub fn make(path: &str) -> Result<(), Error> {
     for i in 1..path.len() {
         if path::issep(path.bytes()[i]) && !path::issep(path.bytes()[i - 1]) {
             // Those that are there fail, and what is wrong shows at the end.
-            let _ = native::make_dir(path.sub(0, i), false);
+            let _ = native::make_dir(&path[..i], false);
         }
     }
 

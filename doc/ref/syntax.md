@@ -60,6 +60,8 @@ Items may also stand inside a block.
 | Name                              | Meaning                                         |
 | --------------------------------- | ----------------------------------------------- |
 | `assert!(c)`, `assert!(c, "why")` | ends the program if `c` is false                |
+| `embed!("file")`                  | the text of a file beside this source           |
+| `embed_bytes!("file")`            | its bytes, of any file, as `&[u8]`              |
 | `panic!()`, `panic!("why")`       | ends the program                                |
 | `asm!("...", ...)`                | [instructions](../tour/asm.md); needs `unsafe`  |
 | `a.len()`                         | the length of an array, slice or text           |

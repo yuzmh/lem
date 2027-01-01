@@ -160,7 +160,7 @@ fn values_without_size() {
     }
 
     same!(m.len(), 256);
-    assert!(m.remove(&7u8).some() && !m.has(&7u8));
+    assert!(m.remove(&7u8).is_some() && !m.has(&7u8));
 }
 
 #[test]

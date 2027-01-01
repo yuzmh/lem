@@ -268,7 +268,7 @@ fn help(c: Option<Command>) -> Other {
             fmt!("Melo {VERSION}, a systems language\n\n{}\nCommands:\n", usage(None));
 
         for (command, name, _, what) in &COMMANDS {
-            let letter = name.sub(0, 1);
+            let letter = &name[..1];
             let first = COMMANDS.iter().find(|x| x.1.starts(letter)).get().0;
 
             to += &if first == *command { line(&fmt!("{name}, {letter}"), *what) } else {

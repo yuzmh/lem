@@ -41,14 +41,14 @@ fn run(m: &mut Mir, i: u32, own: &mut Proven, w: &World) -> Result<(), Bad> {
     unpack::straighten(m, w);
     ssa::number(m, w);
     gvn::find(m, w);
-    prove::prove(m, w.c.insts[i as usize].decl, own, w)?;
+    prove::prove(m, w.c.insts[i].decl, own, w)?;
 
     if w.make.is_full {
         improve(m, w);
     }
 
     // The type of a generator tells its parts by the numbers of its locals.
-    if w.c.insts[i as usize].maker == 0 {
+    if w.c.insts[i].maker == 0 {
         tidy::tidy(m, w);
     }
 
@@ -74,12 +74,12 @@ pub fn complete(i: u32, w: &mut World) -> Result<(), Bad> {
         return Err(Bad {});
     }
 
-    let Some(mut m) = w.c.insts[i as usize].mir.take() else {
+    let Some(mut m) = w.c.insts[i].mir.take() else {
         return Ok(());
     };
     let mut done = prepare(&m, w);
 
-    if done.ok() {
+    if done.is_ok() {
         let mut own = replace(&mut w.proven, Proven::default());
 
         done = run(&mut m, i, &mut own, w);
@@ -87,7 +87,7 @@ pub fn complete(i: u32, w: &mut World) -> Result<(), Bad> {
         w.proven = own;
     }
 
-    w.c.insts[i as usize].mir = Some(m);
+    w.c.insts[i].mir = Some(m);
     done
 }
 
@@ -109,7 +109,7 @@ pub fn complete_all(jobs: usize, w: &mut World) {
             continue;
         };
 
-        if m.blocks.len() > MANY || prepare(&m, w).err() {
+        if m.blocks.len() > MANY || prepare(&m, w).is_err() {
             w.c.insts[i].mir = Some(m);
         } else {
             all.push((i as u32, Lock::new(Some(m))));
@@ -130,7 +130,7 @@ pub fn complete_all(jobs: usize, w: &mut World) {
 
             for (i, m) in &all[from..all.len().min(from + SOME)] {
                 let mut m = m.lock().take().get();
-                let is_good = run(&mut m, *i, &mut own, w).ok();
+                let is_good = run(&mut m, *i, &mut own, w).is_ok();
                 let errors = replace(&mut own.errors, Errors::default());
 
                 done.push((*i, m, if is_good { None } else { Some(errors) }));
@@ -142,7 +142,7 @@ pub fn complete_all(jobs: usize, w: &mut World) {
         w.proven.join(&own);
 
         for (i, m, errors) in done.each() {
-            let f = &mut w.c.insts[i as usize];
+            let f = &mut w.c.insts[i];
 
             f.mir = Some(m);
 

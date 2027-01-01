@@ -79,6 +79,7 @@ impl Pool<T> {
     }
 
     // Each value behind its id.
+    #[each]
     pub fn iter(&self) -> impl Iter<(Id<T>, &T)> {
         for i in 0..self.all.len() {
             yield (Id::of(i as u32), &self.all[i]);

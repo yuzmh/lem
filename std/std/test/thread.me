@@ -73,10 +73,10 @@ fn a_turn_ends_with_the_guard() {
         let mut turn = all.lock();
 
         turn.push(1);
-        assert!(all.try_lock().none());
+        assert!(all.try_lock().is_none());
     }
 
-    assert!(all.try_lock().some());
+    assert!(all.try_lock().is_some());
     same!(all.lock().len(), 1);
 }
 
@@ -169,5 +169,5 @@ fn a_closed_channel() {
     c.close();
     assert!(!c.send(Str::from("b")));
     same!(c.recv().get(), "a");
-    assert!(c.recv().none() && c.recv().none());
+    assert!(c.recv().is_none() && c.recv().is_none());
 }

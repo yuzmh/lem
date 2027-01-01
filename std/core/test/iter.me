@@ -84,12 +84,12 @@ fn borrowed() {
     }
 
     same!(total(&mut all), 12);
-    assert!(all.next().none());
+    assert!(all.next().is_none());
 
     let mut some = below(3);
     let object: &mut dyn Iter<u32> = &mut some;
 
-    assert!(object.next().some());
+    assert!(object.next().is_some());
 }
 
 #[test]

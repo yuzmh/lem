@@ -181,7 +181,7 @@ pub fn add(d: u32, w: &mut World) -> Result<(), Bad> {
         }
 
         w.roles[r] = d;
-        w.decls[d as usize].is_named = true;
+        w.decls[d].is_named = true;
     }
 
     Ok(())
@@ -269,7 +269,7 @@ pub fn ordering(pos: u32, w: &mut World) -> Result<u32, Bad> {
 // The enum with a variant `name` that the module `home` can use without a path, or 0.
 pub fn bare(name: u32, home: u32, w: &World) -> u32 {
     for d in &w.bares {
-        if paths::member(*d, name, w).some()
+        if paths::member(*d, name, w).is_some()
             && (mods::is_core(*d, w) || mods::root(*d, w) == mods::root(home, w))
         {
             return *d;

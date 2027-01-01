@@ -1,6 +1,6 @@
 // Places: fields, elements, and what is behind a reference or a function `index`.
 
-use alloc::{fmt, Str};
+use alloc::{fmt, vec, Str, Vec};
 use err::Bad;
 use gen::{
     add, again, behind, call, claim, copy_of, deref, deref_all, ensure_that, expr, find_name, give,
@@ -13,7 +13,7 @@ use lex::word;
 use mir::{index_of, kind_of, opnd, Do, Go, Is, Stmt, Why, CONST, COPY, NEVER, OPEN};
 use tree::{Form, List, Node};
 use types::{lay, path, text};
-use world::{fail, paired, wrong, World, BOOL, USIZE};
+use world::{fail, paired, wrong, World, BOOL, STR, USIZE};
 
 // The length of the array or the slice in `place`.
 pub fn length(place: u32, pos: u32, w: &mut World) -> Val {
@@ -28,15 +28,15 @@ pub fn length(place: u32, pos: u32, w: &mut World) -> Val {
     let of = types::reference(p.t, false, w);
     let at = again(place, w);
 
-    w.g.m.places[at as usize].n = p.n - 1;
-    w.g.m.places[at as usize].t = of;
+    w.g.m.places[at].n = p.n - 1;
+    w.g.m.places[at].t = of;
     give(Stmt { kind: Do::Len, a: opnd(COPY, at), ..Stmt::default() }, USIZE, pos, w)
 }
 
 // Whether `place` can change.
 fn is_mutable(place: u32, w: &World) -> bool {
     let p = w.g.m.at(place);
-    let l = &w.g.m.locals[p.local as usize];
+    let l = &w.g.m.locals[p.local];
     let mut is_mut = l.is_mut || p.local != 0 && l.name == 0 && !l.is_param;
     let mut is_only = true;
     let mut t = l.t;
@@ -61,7 +61,7 @@ fn retype(w: &mut World) {
 
     for p in &mut m.places {
         if p.n == 0 {
-            p.t = m.locals[p.local as usize].t;
+            p.t = m.locals[p.local].t;
         }
     }
 }
@@ -72,7 +72,7 @@ fn slice_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
     claim::guard(x.object, true, pos, w)?;
 
     for i in x.first as usize..x.last as usize {
-        let s = &mut w.g.m.blocks[x.block as usize].stmts[i];
+        let s = &mut w.g.m.blocks[x.block].stmts[i];
         let dst = s.dst;
 
         if s.kind == Do::Ref {
@@ -114,7 +114,7 @@ fn changeable(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
 
 // Makes the call of `index` or `deref` in `x` one of the function that gives a `&mut`.
 fn call_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
-    let old = &w.c.insts[x.fun as usize];
+    let old = &w.c.insts[x.fun];
     let (t, from, args, params, result) = (old.self_, old.decl, old.args, old.params, old.result);
     let is_deref = w.d(from).trait_ == w.roles[role::DEREF];
     let d = role::method(t, if is_deref { role::DEREF_MUT } else { role::CHANGE }, w)?;
@@ -137,13 +137,13 @@ fn call_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
     needs_public(d, pos, w)?;
 
     let fun = make::inst_of(d, t, args, w)?;
-    let own = w.c.insts[fun as usize].params;
+    let own = w.c.insts[fun].params;
     let first = types::reference(t, true, w);
     let of = types::reference(w.t(result).of, true, w);
 
     if w.count(own) != w.count(params) || w.item(own, 0) != first
         || w.count(own) > 1 && w.item(own, 1) != w.item(params, 1)
-        || w.c.insts[fun as usize].result != of
+        || w.c.insts[fun].result != of
     {
         return fail(pos, fmt!("`{}` has other types than `{}`", path(d, w), path(from, w)), w);
     }
@@ -153,7 +153,7 @@ fn call_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
     claim::guard(x.object, true, pos, w)?;
 
     let m = &mut w.g.m;
-    let block = &mut m.blocks[x.block as usize];
+    let block = &mut m.blocks[x.block];
 
     for i in x.first as usize..block.stmts.len() {
         let s = block.stmts[i];
@@ -162,22 +162,22 @@ fn call_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
             continue;
         }
 
-        let object = m.places[index_of(m.lists[s.list as usize + 1]) as usize].local;
+        let object = m.places[index_of(m.lists[s.list as usize + 1])].local;
 
         block.stmts[i].fun = fun;
-        m.locals[m.places[s.dst as usize].local as usize].t = of;
-        m.locals[object as usize].t = first;
+        m.locals[m.places[s.dst].local].t = of;
+        m.locals[object].t = first;
 
         for j in x.first as usize..i {
             let r = &mut block.stmts[j];
 
-            if r.kind == Do::Ref && m.places[r.dst as usize].local == object {
+            if r.kind == Do::Ref && m.places[r.dst].local == object {
                 r.op = 1;
             }
         }
     }
 
-    m.locals[x.local as usize].t = of;
+    m.locals[x.local].t = of;
     retype(w);
     Ok(())
 }
@@ -186,7 +186,7 @@ fn call_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
 // gives.
 fn leads(d: u32, t: u32, place: u32, args: List, pos: u32, w: &mut World) -> Result<u32, Bad> {
     let block = w.g.now.cur;
-    let first = w.g.m.blocks[block as usize].stmts.len();
+    let first = w.g.m.blocks[block].stmts.len();
     let v = call::named(d, t, 0, place, args, 0, pos, w)?;
     let mut fun = 0u32;
 
@@ -194,7 +194,7 @@ fn leads(d: u32, t: u32, place: u32, args: List, pos: u32, w: &mut World) -> Res
         return fail(pos, fmt!("`{}` returns a reference", path(d, w)), w);
     }
 
-    for s in &w.g.m.blocks[block as usize].stmts[first..] {
+    for s in &w.g.m.blocks[block].stmts[first..] {
         if s.kind == Do::Call {
             fun = s.fun;
         }
@@ -237,13 +237,14 @@ fn indexed(place: u32, t: u32, n: Node, pos: u32, w: &mut World) -> Result<u32, 
     let mut n = n;
 
     // Its index may need other blocks, so it comes first.
-    if w.form(n) != Form::Int && w.form(n) != Form::Name {
+    if w.form(n) != Form::Int {
         let v = if w.count(w.d(d).generics) > w.d(d).nimpl as usize {
             expr::value(n, 0, w)?
         } else {
             let i = make::inst_of(d, t, w.t(t).args, w)?;
+            let want = w.item(w.c.insts[i].params, 1);
 
-            op::expr_to(n, w.item(w.c.insts[i as usize].params, 1), w)?
+            if want == USIZE { index(n, w)? } else { op::expr_to(n, want, w)? }
         };
         let l = keep(v, pos, w);
         let name = w.name("index of");
@@ -276,14 +277,14 @@ pub fn needs_mut(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
         return Ok(());
     }
 
-    let mut name = w.g.m.locals[p.local as usize].name;
+    let mut name = w.g.m.locals[p.local].name;
 
     // The address of a static is a constant that was just stored.
-    for s in &w.g.m.blocks[w.g.now.cur as usize].stmts {
+    for s in &w.g.m.blocks[w.g.now.cur].stmts {
         if name == 0 && s.kind == Do::Use && s.dst != 0 && w.g.m.at(s.dst).local == p.local
             && kind_of(s.a) == CONST
         {
-            let c = w.g.m.constants[index_of(s.a) as usize];
+            let c = w.g.m.constants[index_of(s.a)];
 
             name = if c.is == Is::Static { w.d(c.a).name } else { 0 };
         }
@@ -295,11 +296,29 @@ pub fn needs_mut(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
     fail(pos, fmt!("this cannot change, because `{what}` is not {how}"), w)
 }
 
+// The value of the index `n`. Any number without a sign that always fits is one.
+fn index(n: Node, w: &mut World) -> Result<Val, Bad> {
+    let (v, pos) = (expr::value(n, USIZE, w)?, w.trees.pos(n));
+    let x = *w.t(lay::base(v.t, w)?);
+
+    if x.kind == Kind::Int && !x.is_signed && !x.is_open && x.bits <= 32 {
+        let v = op::plain(v, pos, w)?;
+
+        return Ok(gen::cast_to(v, USIZE, pos, w));
+    }
+
+    op::coerce(v, USIZE, pos, w)
+}
+
 // The element of `place` at the index `n`.
 fn element(place: u32, n: Node, pos: u32, w: &mut World) -> Result<u32, Bad> {
     let place = deref_all(place, w);
     let t = lay::base(place_type(place, w), w)?;
     let x = *w.t(t);
+
+    if x.kind == Kind::Str && w.form(n) == Form::Range {
+        return text_part(place, n, pos, w);
+    }
 
     if x.kind != Kind::Array && x.kind != Kind::Slice {
         if role::method(t, role::INDEX, w)? == 0 {
@@ -317,7 +336,7 @@ fn element(place: u32, n: Node, pos: u32, w: &mut World) -> Result<u32, Bad> {
         return part(place, n, x.of, pos, w);
     }
 
-    let i = op::expr_to(n, USIZE, w)?;
+    let i = index(n, w)?;
     let l = keep(i, pos, w);
 
     if x.kind != Kind::Array || !is_below(i, x.value, w) {
@@ -339,23 +358,48 @@ fn bound(op: Op, a: Val, b: Val, pos: u32, w: &mut World) {
     ensure_that(is_good, Why::Bound, 0, pos, w);
 }
 
-// The part of `place` in the range `n`, which is another slice of `of`.
-fn part(place: u32, n: Node, of: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
-    let (from, to, is_last) = (w.trees.a(n), w.trees.b(n), w.trees.op(n) != 0);
-    let (mut low, mut high) = (NOVAL, NOVAL);
+// Both ends of the range `n` of indices. The second one is 0 without one.
+fn ends(n: Node, w: &mut World) -> Result<(Val, Val), Bad> {
+    let (from, to, pos) = (w.trees.a(n), w.trees.b(n), w.trees.pos(n));
+    let (mut low, mut high) = (number(USIZE, 0, w), NOVAL);
 
     if from != 0 {
-        low = op::expr_to(from, USIZE, w)?;
+        low = index(from, w)?;
         low = hold(low, pos, w)?;
-    } else {
-        low = number(USIZE, 0, w);
     }
 
     if to != 0 {
-        high = op::expr_to(to, USIZE, w)?;
+        high = index(to, w)?;
         high = hold(high, pos, w)?;
     }
 
+    Ok((low, high))
+}
+
+// The part of the text in `place` in the range `n`. A function of `core` looks whether it begins
+// and ends between two characters.
+fn text_part(place: u32, n: Node, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    let (low, high) = ends(n, w)?;
+    let high = if w.trees.b(n) == 0 { length(place, pos, w) } else if w.trees.op(n) != 0 {
+        let one = number(USIZE, 1, w);
+
+        operate(Op::Add, high, one, USIZE, pos, w)
+    } else {
+        high
+    };
+    let d = impls::method(STR, impls::PART, w)?;
+    let i = make::inst_of(d, STR, 0, w)?;
+    let all = ref_to(place, false, pos, w)?;
+    let v = call::inst(i, &mut vec!(all, low, high), pos, w)?;
+    let p = inplace(v, pos, w);
+
+    Ok(deref(p, w))
+}
+
+// The part of `place` in the range `n`, which is another slice of `of`.
+fn part(place: u32, n: Node, of: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    let (from, to, is_last) = (w.trees.a(n), w.trees.b(n), w.trees.op(n) != 0);
+    let (low, mut high) = ends(n, w)?;
     let len = length(place, pos, w);
 
     // Behind the last index, which has to be one.
@@ -381,7 +425,7 @@ fn part(place: u32, n: Node, of: u32, pos: u32, w: &mut World) -> Result<u32, Ba
 
     // It is one to read, until something needs it to change.
     let block = w.g.now.cur;
-    let first = w.g.m.blocks[block as usize].stmts.len() as u32;
+    let first = w.g.m.blocks[block].stmts.len() as u32;
     let slice = types::slice(of, w);
     let slice = types::reference(slice, false, w);
     let r = ref_to(place, false, pos, w)?;
@@ -390,7 +434,7 @@ fn part(place: u32, n: Node, of: u32, pos: u32, w: &mut World) -> Result<u32, Ba
     let s = Stmt { kind: Do::Offset, a: all.o, b: low.o, list, ..Stmt::default() };
     let v = give(s, slice, pos, w);
     let local = w.g.m.at(index_of(v.o)).local;
-    let last = w.g.m.blocks[block as usize].stmts.len() as u32;
+    let last = w.g.m.blocks[block].stmts.len() as u32;
 
     w.g.indexed.push(Indexed { local, block, first, object: place, fun: 0, last });
 
@@ -459,7 +503,7 @@ pub fn needs_unsafe(d: u32, doing: &str, pos: u32, w: &mut World) -> Result<(), 
     // The processor that runs this may not know its instructions, unless this function has them as
     // well. Who has its address can be any other.
     if uses != 0 {
-        let own = w.c.insts[w.g.inst as usize].decl;
+        let own = w.c.insts[w.g.inst].decl;
         let has = attr::find(w.d(own).attrs, word::TARGET, w);
         let has = if has != 0 && doing == "calling" { w.trees.b(has) } else { 0 };
 

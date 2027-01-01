@@ -90,7 +90,7 @@ fn quoted<W: Write>(text: &str, to: &mut W) {
     loop {
         let at = from + read::plain(&all[from..]);
 
-        to.write(text.sub(from, at));
+        to.write(&text[from..at]);
 
         if at == all.len() {
             break;

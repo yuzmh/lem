@@ -136,7 +136,7 @@ fn part_name(w: &World, t: u32, v: u32, i: u32, to: usize, put: Put) {
     // The variables of the body of a generator.
     if x.kind == Kind::Gen {
         let m = &w.c.gens[x.value as usize];
-        let body = w.c.insts[m.body as usize].mir.as_ref().get();
+        let body = w.c.insts[m.body].mir.as_ref().get();
         let l = m.fields.pos(|n| i > 0 && *n == i).map(|l| body.locals[l].name).or(0);
 
         if i > 0 && l > 0 {
@@ -337,7 +337,7 @@ impl Back {
             sources: &w.sources,
             lists: &w.trees.lists[..] as *const u32,
             panic: ends.or(0) as u32,
-            args: w.roles[role::ARGS],
+            args: w.roles[role::ARGS as usize],
             word,
             type_text,
             mangled,
@@ -410,7 +410,7 @@ impl Back {
 
         // Each line is a name behind `+` or `-`.
         for line in Str::lossy(&all).lines() {
-            to.put(Str::from(line.sub(1, line.len())), line.starts("+"));
+            to.put(Str::from(&line[1..]), line.starts("+"));
         }
 
         to

@@ -52,13 +52,13 @@ fn no_place(e: std::Error) -> Str {
 }
 
 fn sum_of(name: &str, commit: &str) -> Str {
-    fmt!("{name}-{}", commit.sub(0, 16))
+    fmt!("{name}-{}", &commit[..16])
 }
 
 // Gets the commit that `want` means from the repository at `from` into the new folder `to`, without
 // its history. Returns the commit, or what is wrong.
 fn clone(from: &str, want: &str, to: &str) -> Result<Str, Str> {
-    let Some(lib) = FILES.iter().map(|name| Dll::open(name).value()).find(|x| x.some()).or(None)
+    let Some(lib) = FILES.iter().map(|name| Dll::open(name).value()).find(|x| x.is_some()).or(None)
         else {
             return Err(Str::from("casks from Git need libgit2, which is not there"));
         };
@@ -247,11 +247,11 @@ pub fn fetch(c: &mut Casks, d: &Depend, folder: &str, is_new: bool) -> Result<St
     let place = fmt!("{PLACE}/{}", sum_of(&d.name, &commit));
 
     // Another process may have been faster, which is as good.
-    if file::rename(&new, &place).err() {
+    if file::rename(&new, &place).is_err() {
         let _ = Gone::default().all(&new);
     }
 
-    c.is_changed |= known.none();
+    c.is_changed |= known.is_none();
 
     match old {
         Some(i) => {

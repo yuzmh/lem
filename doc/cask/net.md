@@ -9,7 +9,7 @@ use std::net;
 
 #[test]
 fn this_computer() {
-    assert!(net::lookup("localhost").ok());
+    assert!(net::lookup("localhost").is_ok());
 }
 ```
 
@@ -35,7 +35,7 @@ fn first(place: &str) -> Result<Str, Error> {
 
 #[test]
 fn needs_a_port() {
-    assert!(first("example.org").err());
+    assert!(first("example.org").is_err());
 }
 ```
 
@@ -70,7 +70,7 @@ fn serve(place: &str) -> Result<(), Error> {
 
 #[test]
 fn needs_a_port() {
-    assert!(serve("127.0.0.1").err());
+    assert!(serve("127.0.0.1").is_err());
 }
 ```
 

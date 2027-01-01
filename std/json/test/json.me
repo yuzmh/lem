@@ -25,7 +25,7 @@ fn parts() {
     same!(x.get("size").get().at(1).get().number(), Some(2.0));
     same!(x.get("size").get().list().get().len(), 2);
     same!(x.get("ok").get().bool(), Some(true));
-    assert!(x.get("none").none() && x.at(0).none() && x.number().none());
+    assert!(x.get("none").is_none() && x.at(0).is_none() && x.number().is_none());
 }
 
 #[test]
@@ -54,7 +54,7 @@ fn deep() {
         text += "[";
     }
 
-    assert!(Json::read(&text).err());
+    assert!(Json::read(&text).is_err());
 }
 
 // Texts are read and written eight bytes at a time, so each place in them has to count.

@@ -32,6 +32,21 @@ impl Clone for copy {
     }
 }
 
+// An array is copied as it is if its elements can be.
+impl Clone for [T; N] {
+    fn clone(&self) -> Self {
+        let from = self as *const T;
+        let mut all = unsafe __unset::<[T; N]>();
+        let to = &mut all as *mut [T; N] as *mut T;
+
+        for i in 0..N {
+            unsafe to.at(i).write((*from.at(i)).clone());
+        }
+
+        all
+    }
+}
+
 impl Default for [T; N] {
     const fn default() -> Self {
         [T::default(); N]

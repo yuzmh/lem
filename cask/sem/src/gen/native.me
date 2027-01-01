@@ -5,7 +5,7 @@
 use alloc::{fmt, Vec};
 use err::Bad;
 use gen::{
-    add, add_place, add_call, behind, cast_to, constant_of, ensure_that, give, hold, inplace, moved,
+    add, add_place, add_call, behind, cast_to, constant_of, ensure_that, give, hold, inplace, keep, moved,
     number, obj, op, operands, operate, place, place_type, read_tag, call as calls, Val, EMPTY,
     KNOWS,
 };
@@ -330,7 +330,7 @@ fn lanes(q: Native, result: u32, v: &[Val], pos: u32, w: &mut World) -> Result<V
 pub fn call(d: u32, of: u32, result: u32, v: &[Val], pos: u32, w: &mut World)
     -> Result<Val, Bad>
 {
-    let q = Native::ALL[w.d(d).native as usize];
+    let q = Native::ALL[w.d(d).native];
     let t = lay::base(of, w)?;
     let kind = w.kind(t);
 
@@ -369,15 +369,11 @@ pub fn call(d: u32, of: u32, result: u32, v: &[Val], pos: u32, w: &mut World)
             bits_of(own, result, pos, w)
         },
         Unset => {
-            let own = w.t(t).of;
-
-            if kind != Kind::Array || w.kind(own) != Kind::Int {
-                return wrong(pos, "`__unset` is for an array of integers", w);
+            if kind != Kind::Array {
+                return wrong(pos, "`__unset` is for an array", w);
             }
 
-            let a = number(own, 0, w).o;
-
-            Ok(moved(give(Stmt { kind: Do::Fill, op: 1, a, ..Stmt::default() }, of, pos, w)))
+            Ok(moved(give(Stmt { kind: Do::Fill, op: 1, ..Stmt::default() }, of, pos, w)))
         },
         Slice | SliceMut => calls::new_value(result, 0, &v[..2], pos, w),
         // A text is a slice of bytes, and only its type changes.
@@ -417,6 +413,16 @@ pub fn call(d: u32, of: u32, result: u32, v: &[Val], pos: u32, w: &mut World)
         },
         Cycles | Caller | Frame => {
             Ok(give(Stmt { kind: Do::Does, op: q as u8, ..Stmt::default() }, result, pos, w))
+        },
+        Forget => {
+            // It goes to a local that nobody owns, so nothing drops it.
+            let l = keep(v[0], pos, w);
+
+            if let Some(i) = w.g.owned.find(&l) {
+                w.g.owned.remove(i);
+            }
+
+            Ok(EMPTY)
         },
         Unreachable | Trap | Panic | Prefetch | Pause | Break => {
             let kind = if q == Native::Unreachable { Do::None } else { Do::Does };

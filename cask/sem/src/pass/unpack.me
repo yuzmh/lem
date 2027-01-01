@@ -115,7 +115,7 @@ fn part_at(m: &Mir, place: u32, w: &World) -> (u32, u32, u32) {
 
 // Adds a local for each value in a `t`, which is a part of `l`.
 fn add_parts(m: &mut Mir, t: u32, l: u32, w: &World) {
-    let new = Local { t, is_borrowed: false, ..m.locals[l as usize] };
+    let new = Local { t, is_borrowed: false, ..m.locals[l] };
 
     if !has_parts(t, w) {
         m.locals.push(new);
@@ -190,9 +190,9 @@ impl Unpacker {
     // Whether `l` is a scalar that is set once. It has the same value wherever it is read, as the
     // check of moves found that nothing reads it before.
     fn is_once(&self, m: &Mir, l: u32, w: &World) -> bool {
-        let x = &m.locals[l as usize];
+        let x = &m.locals[l];
 
-        l != 0 && (l as usize) < self.old && self.times[l as usize] == 1 && !x.is_borrowed
+        l != 0 && (l as usize) < self.old && self.times[l] == 1 && !x.is_borrowed
             && lay::is_scalar(x.t, w)
     }
 
@@ -211,19 +211,19 @@ impl Unpacker {
         for _ in 0..16 {
             let p = *m.at(place);
 
-            if p.n == 0 || m.steps[p.first as usize].go != Go::Deref
+            if p.n == 0 || m.steps[p.first].go != Go::Deref
                 || !self.is_once(m, p.local, w)
             {
                 return;
             }
 
-            let (b, k) = self.set[p.local as usize];
+            let (b, k) = self.set[p.local];
 
             if b == 0 {
                 return;
             }
 
-            let s = m.blocks[b as usize].stmts[k as usize];
+            let s = m.blocks[b].stmts[k];
 
             if s.kind == Do::Ref && self.is_fixed(m, s.place, w) {
                 let to = *m.at(s.place);
@@ -231,7 +231,7 @@ impl Unpacker {
 
                 m.copy_steps(to.first, to.n);
                 m.copy_steps(p.first + 1, p.n - 1);
-                m.places[place as usize] =
+                m.places[place] =
                     Place { local: to.local, t: p.t, first, n: to.n + p.n - 1 };
                 continue;
             }
@@ -240,7 +240,7 @@ impl Unpacker {
 
             // The elements of a slice that was an array.
             if s.kind == Do::Cast && p.n > 1 && s.op == 0 {
-                let (to, of) = (lay::at(m.locals[p.local as usize].t, w),
+                let (to, of) = (lay::at(m.locals[p.local].t, w),
                     lay::at(m.type_of(s.a), w));
 
                 is_moved = to.kind == Kind::Ref && of.kind == Kind::Ref
@@ -253,7 +253,7 @@ impl Unpacker {
                 return;
             }
 
-            m.places[place as usize].local = m.at(index_of(s.a)).local;
+            m.places[place].local = m.at(index_of(s.a)).local;
         }
     }
 
@@ -261,7 +261,7 @@ impl Unpacker {
     fn whole(&self, m: &Mir, place: u32, w: &World) -> u32 {
         let l = m.at(place).local;
 
-        if place == 0 || self.first[l as usize] == 0 {
+        if place == 0 || self.first[l] == 0 {
             return 0;
         }
 
@@ -281,9 +281,9 @@ impl Unpacker {
         if to != 0 && from != 0 {
             self.pairs.push(Pair { a: to, b: from, is_tied });
         } else if to != 0 && (is_tied || !has_place(o)) {
-            self.first[to as usize] = 0;
+            self.first[to] = 0;
         } else if is_tied {
-            self.first[from as usize] = 0;
+            self.first[from] = 0;
         }
     }
 
@@ -309,7 +309,7 @@ impl Unpacker {
                 if !is_parted {
                     let l = self.whole_in(m, *o, w);
 
-                    self.first[l as usize] = 0;
+                    self.first[l] = 0;
                 } else if has_parts(of, w) {
                     self.pass(m, to, *o, of, w);
                 }
@@ -318,20 +318,20 @@ impl Unpacker {
                 each_opnd(m, s, |o| {
                     let l = self.whole_in(m, o, w);
 
-                    self.first[l as usize] = 0;
+                    self.first[l] = 0;
                 });
-                self.first[to as usize] = 0;
+                self.first[to] = 0;
 
                 let l = self.whole(m, s.place, w);
 
-                self.first[l as usize] = 0;
+                self.first[l] = 0;
             },
         }
     }
 
     // Where `place` is now.
     fn side(&self, m: &Mir, place: u32, kind: u32, w: &World) -> Side {
-        let first = self.first[m.at(place).local as usize];
+        let first = self.first[m.at(place).local];
 
         // A reference in a part leads to memory.
         if first == 0 || m.is_outside(place, 0) {
@@ -385,7 +385,7 @@ impl Unpacker {
 
         let mut n = 0u32;
 
-        for i in 0..m.lists[s.list as usize] as usize {
+        for i in 0..m.lists[s.list] as usize {
             let (o, f) = (m.lists[s.list as usize + 1 + i], w.item(fields, i));
             let part = field_of(m, to, n, i, f);
 
@@ -425,7 +425,7 @@ impl Unpacker {
             let is_parted = s.dst != 0 && has_parts(t, w);
 
             if s.kind == Do::None
-                || s.kind == Do::Dead && self.first[m.at(s.place).local as usize] != 0
+                || s.kind == Do::Dead && self.first[m.at(s.place).local] != 0
             {
                 continue;
             }
@@ -515,14 +515,14 @@ impl Unpacker {
         for i in 1..m.places.len() {
             let p = m.places[i];
 
-            if p.local as usize >= self.old || self.first[p.local as usize] == 0 {
+            if p.local as usize >= self.old || self.first[p.local] == 0 {
                 continue;
             }
 
             let (k, after, _) = part_at(m, i as u32, w);
 
             m.places[i] = Place {
-                local: self.first[p.local as usize] - 1 + k,
+                local: self.first[p.local] - 1 + k,
                 t: p.t,
                 first: p.first + after,
                 n: p.n - after,
@@ -540,7 +540,7 @@ impl Unpacker {
             let b = &m.blocks[*n as usize];
 
             if has_place(b.cond) {
-                self.reads[index_of(b.cond) as usize] += 1;
+                self.reads[index_of(b.cond)] += 1;
             }
 
             for (k, s) in b.stmts.iter().index() {
@@ -549,10 +549,10 @@ impl Unpacker {
                 }
 
                 each_opnd(m, s, |o| if has_place(o) {
-                    self.reads[index_of(o) as usize] += 1;
+                    self.reads[index_of(o)] += 1;
                 });
-                self.reads[s.place as usize] += 1;
-                self.writes[s.dst as usize] += 1;
+                self.reads[s.place] += 1;
+                self.writes[s.dst] += 1;
 
                 if s.dst != 0 && m.at(s.dst).n == 0 {
                     let l = m.at(s.dst).local as usize;
@@ -581,20 +581,20 @@ impl Unpacker {
         }
 
         while let Some(l) = work.pop() {
-            let (l, (n, k)) = (l as usize, self.set[l as usize]);
+            let (l, (n, k)) = (l as usize, self.set[l]);
 
             if c.of[l] != 0 || n == 0 || self.times[l] > 1 {
                 continue;
             }
 
-            let s = m.blocks[n as usize].stmts[k as usize];
+            let s = m.blocks[n].stmts[k];
 
             if !dce::is_useless(m, &s, &c, w) {
                 continue;
             }
 
             c.stmt(m, &s, false);
-            m.blocks[n as usize].stmts[k as usize].kind = Do::None;
+            m.blocks[n].stmts[k].kind = Do::None;
 
             // What it reads may be useless then, too.
             work.push(m.at(s.place).local);
@@ -647,7 +647,7 @@ pub fn unpack(m: &mut Mir, w: &World) -> bool {
 
     for p in &x.borrowed {
         if !m.is_outside(*p, 0) {
-            m.locals[m.places[*p as usize].local as usize].is_borrowed = true;
+            m.locals[m.places[*p as usize].local].is_borrowed = true;
         }
     }
 

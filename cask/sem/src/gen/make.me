@@ -55,7 +55,7 @@ fn add(f: Inst, w: &mut World) -> u32 {
 
 // Makes the functions of the generator that `i` returns, which gives an `of`.
 fn generator(i: u32, of: u32, w: &mut World) -> Result<(), Bad> {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (d, name) = (f.decl, f.name.clone());
     let trait_ = role::need(role::NEXT, paths::pos(d, w), w)?;
     let number = w.c.gens.len() as u32;
@@ -67,7 +67,7 @@ fn generator(i: u32, of: u32, w: &mut World) -> Result<(), Bad> {
     let e = paths::trait_env(trait_, 0, args, w);
     let own = w.item(w.trees.c(w.d(trait_).node), 0);
     let result = paths::resolve(w.item(w.trees.d(own), 0), &e, w)?;
-    let f = &mut w.c.insts[i as usize];
+    let f = &mut w.c.insts[i];
 
     f.result = t;
     f.maker = number;
@@ -246,7 +246,7 @@ fn declare(i: u32, d: u32, self_: u32, args: List, w: &mut World) -> Result<(), 
     let params = w.list(&params);
     let inlining = attr::inlining(x.attrs, w)?;
     let is_weak = attr::find(x.attrs, word::WEAK, w) != 0;
-    let f = &mut w.c.insts[i as usize];
+    let f = &mut w.c.insts[i];
 
     f.name = name;
     f.decl = d;
@@ -282,7 +282,7 @@ pub fn inst_of(d: u32, self_: u32, args: List, w: &mut World) -> Result<u32, Bad
     let i = world::got(&w.c.known, key);
 
     if i != 0 {
-        let f = &mut w.c.insts[i as usize];
+        let f = &mut w.c.insts[i];
 
         f.is_tried &= w.c.learn.is_probing;
 
@@ -302,7 +302,7 @@ pub fn inst_of(d: u32, self_: u32, args: List, w: &mut World) -> Result<u32, Bad
 
     if let Err(bad) = declare(i, d, self_, args, w) {
         // This may be a trial, which tells nobody, so the next one tries it again.
-        w.c.insts[i as usize].stage = Stage::Bad;
+        w.c.insts[i].stage = Stage::Bad;
         w.c.known.remove(&key);
         return Err(bad);
     }
@@ -313,7 +313,7 @@ pub fn inst_of(d: u32, self_: u32, args: List, w: &mut World) -> Result<u32, Bad
 // Whether the result of `i` has no reference, whatever is in <>, but for what these types bring
 // along.
 pub fn only_given(i: u32, w: &mut World) -> Result<bool, Bad> {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (d, self_, old) = (f.decl, f.self_, f.args);
     let result = if d != 0 { w.item(w.trees.d(w.d(d).node), 0) } else { 0 };
 
@@ -362,14 +362,14 @@ pub fn glue_of(t: u32, w: &mut World) -> u32 {
 
 // Whether `i` takes more than it names, as in C.
 pub fn is_varying(i: u32, w: &World) -> bool {
-    let d = w.d(w.c.insts[i as usize].decl);
+    let d = w.d(w.c.insts[i].decl);
 
     d.is_extern && w.trees.op(d.node) != 0
 }
 
 // Brings `i` to `stage`, or fails if something is wrong with it.
 pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (from, d, pos) = (f.stage, f.decl, f.pos);
     let mut stage = stage;
 
@@ -389,7 +389,7 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
 
     if w.c.depth > 2000 {
         return fail(0, fmt!("functions need one another too deeply, up to `{}`",
-            w.c.insts[i as usize].name), w);
+            w.c.insts[i].name), w);
     }
 
     // What is wrong with a function of another cask for these types is an error where somebody asks
@@ -397,7 +397,7 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
     let is_first = from < Stage::Work && (d != 0 || f.is_fun);
     let home = if f.is_fun { f.env.home } else { d };
     let is_ours = home == 0 || mods::is_ours(home, w);
-    let is_held = is_first && !is_ours && w.c.held.none();
+    let is_held = is_first && !is_ours && w.c.held.is_none();
     let works = w.c.works.len();
     let was_trial = replace(&mut w.is_trial, false);
     let mut told = if is_ours { w.c.held.take() } else { None };
@@ -412,7 +412,7 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
     }
 
     w.c.depth += 1;
-    w.c.insts[i as usize].stage = Stage::Work;
+    w.c.insts[i].stage = Stage::Work;
 
     let done = bring(i, from, stage, w);
 
@@ -426,7 +426,7 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
         // This one can be right, and what it asked for not.
         if own.errors > 0 && let Some(said) = own.all.iter().find(|x| x.tone == Tone::Error) {
             w.errors.report(pos, said.text.clone());
-            w.errors.note(said.pos, fmt!("in `{}`", w.c.insts[i as usize].name));
+            w.errors.note(said.pos, fmt!("in `{}`", w.c.insts[i].name));
         }
     }
 
@@ -435,16 +435,16 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
         w.c.held = Some(outer);
     }
 
-    if done.err() {
+    if done.is_err() {
         while w.c.works.len() > works {
             gen::finish(w);
         }
 
-        if is_first && d != 0 && w.c.held.none() {
+        if is_first && d != 0 && w.c.held.is_none() {
             mods::tell_macro(d, w);
         }
 
-        w.c.insts[i as usize].stage = Stage::Bad;
+        w.c.insts[i].stage = Stage::Bad;
     }
 
     done
@@ -452,7 +452,7 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
 
 // The steps from one stage to another.
 fn bring(i: u32, from: Stage, stage: Stage, w: &mut World) -> Result<(), Bad> {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
 
     // What a generator does was checked in its body.
     let is_step = f.maker != 0 && f.part == Part::Next
@@ -460,20 +460,20 @@ fn bring(i: u32, from: Stage, stage: Stage, w: &mut World) -> Result<(), Bad> {
 
     if from == Stage::New {
         // That of a closure came with it.
-        if f.mir.none() {
+        if f.mir.is_none() {
             learn::generate(i, w)?;
         }
 
         mir::flow::arrange(i, w);
 
-        let f = &mut w.c.insts[i as usize];
+        let f = &mut w.c.insts[i];
 
         f.summary = if is_step { Summary::Known } else { Summary::Open };
         f.stage = Stage::Made;
     }
 
     if from < Stage::Work && stage > Stage::Made {
-        w.c.insts[i as usize].stage = Stage::Work;
+        w.c.insts[i].stage = Stage::Work;
 
         if !is_step {
             check::moves(i, w)?;
@@ -481,13 +481,13 @@ fn bring(i: u32, from: Stage, stage: Stage, w: &mut World) -> Result<(), Bad> {
 
         pass::inline::calls(i, w)?;
 
-        w.c.insts[i as usize].stage = Stage::Owned;
+        w.c.insts[i].stage = Stage::Owned;
     }
 
     if stage == Stage::Done {
-        w.c.insts[i as usize].stage = Stage::Work;
+        w.c.insts[i].stage = Stage::Work;
         pass::complete(i, w)?;
-        w.c.insts[i as usize].stage = Stage::Done;
+        w.c.insts[i].stage = Stage::Done;
     }
 
     Ok(())
@@ -531,7 +531,7 @@ pub fn number(n: Node, t: u32, e: &Env, w: &mut World) -> Result<u64, Bad> {
 
     let b = blob_of(n, t, e, w)?;
 
-    Ok(wrap(base, mir::run::bits_of(&w.c.blobs[b as usize]), w) as u64)
+    Ok(wrap(base, mir::run::bits_of(&w.c.blobs[b]), w) as u64)
 }
 
 // The blob with the value of `d`, a constant or a static.
@@ -546,14 +546,14 @@ pub fn value_of(d: u32, w: &mut World) -> Result<u32, Bad> {
         return fail(paths::pos(d, w), fmt!("the value of `{}` needs itself", path(d, w)), w);
     }
 
-    w.decls[d as usize].state = State::Working;
+    w.decls[d].state = State::Working;
 
     let b = find_value(d, w);
 
-    w.decls[d as usize].state = State::Known;
+    w.decls[d].state = State::Known;
 
     // Its error is told once.
-    w.decls[d as usize].blob = b.as_ref().value().map(|x| *x).or(BAD);
+    w.decls[d].blob = b.as_ref().value().map(|x| *x).or(BAD);
     b
 }
 
@@ -566,7 +566,7 @@ fn find_value(d: u32, w: &mut World) -> Result<u32, Bad> {
     let e = Env { rules: x.rules, ..paths::home_env(x.home, w) };
     let t = paths::resolve(w.trees.b(node), &e, w)?;
 
-    w.decls[d as usize].target = t;
+    w.decls[d].target = t;
 
     let is_drop = lay::layout(t, w)?.is_drop;
 
@@ -590,7 +590,7 @@ fn find_value(d: u32, w: &mut World) -> Result<u32, Bad> {
 
     if align != 0 {
         let least = attr::number(align, 4096, w)?;
-        let own = &mut w.c.blobs[b as usize].align;
+        let own = &mut w.c.blobs[b].align;
 
         *own = (*own).max(least);
     }
@@ -601,11 +601,11 @@ fn find_value(d: u32, w: &mut World) -> Result<u32, Bad> {
 // What others ask of functions.
 
 pub fn gen_name(i: u32, w: &World) -> &str {
-    &w.c.insts[w.c.gens[i as usize].make as usize].name
+    &w.c.insts[w.c.gens[i].make].name
 }
 
 pub fn gen_pos(i: u32, w: &World) -> u32 {
-    paths::pos(w.c.insts[w.c.gens[i as usize].make as usize].decl, w)
+    paths::pos(w.c.insts[w.c.gens[i].make].decl, w)
 }
 
 // The types of what generator `i` keeps from one step to the next, and whether some of it has to be
@@ -623,7 +623,7 @@ pub fn static_type(d: u32, w: &mut World) -> Result<u32, Bad> {
 pub fn result_of(d: u32, t: u32, args: List, w: &mut World) -> Result<u32, Bad> {
     let i = inst_of(d, t, args, w)?;
 
-    Ok(w.c.insts[i as usize].result)
+    Ok(w.c.insts[i].result)
 }
 
 // What the traits say.

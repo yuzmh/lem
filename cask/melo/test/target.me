@@ -81,7 +81,7 @@ fn objects() {
 
     w.melo(".", 0, "build -x list");
 
-    let all = Vec::from(w.out.words().filter(|x| x.find("/").some()).map(|x| Str::from(x)));
+    let all = Vec::from(w.out.words().filter(|x| x.find("/").is_some()).map(|x| Str::from(x)));
 
     assert!(all.len() >= 200);
 
@@ -95,7 +95,7 @@ fn objects() {
             &[&compiler, "build", "-b", "obj", "-o", "max", "-q", "-x", x, "-p", &to, "sum.me"]);
 
         // LLVM can be built without some processors, and has one only as text.
-        if code == 0 || w.out.find("LLVM makes no").some() || w.out.find("LLVM cannot make").some()
+        if code == 0 || w.out.find("LLVM makes no").is_some() || w.out.find("LLVM cannot make").is_some()
         {
             Ok(())
         } else {

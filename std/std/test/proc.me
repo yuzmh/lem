@@ -28,7 +28,7 @@ fn helper() {
         proc::exit(File::input().rest().get().len() as i32 % 100);
     } else if role == "env" {
         println!("{},{}", env::var("MELO_A").or_default(), env::var("MELO_B").or_default());
-        println!("{}", env::var("PATH").some());
+        println!("{}", env::var("PATH").is_some());
     } else if role == "dir" {
         println!("{}", path::name(&dir::here().get()));
     } else if role == "sleep" {
@@ -136,7 +136,7 @@ fn folder() {
     let name = fmt!("{}\n", path::name(&here));
 
     same!(said(&me("dir").dir(&here)), name);
-    assert!(me("dir").dir(&path::join(&here, "none")).run().err());
+    assert!(me("dir").dir(&path::join(&here, "none")).run().is_err());
 }
 
 #[test]

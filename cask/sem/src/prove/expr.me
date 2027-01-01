@@ -95,7 +95,7 @@ fn any_of(v: &mut Prover, t: u32, w: &World) -> u32 {
 
 // The expression `a op b` of the type `t`.
 pub fn both(v: &mut Prover, op: Op, a: u32, b: u32, t: u32, is_exact: bool, w: &World) -> u32 {
-    let (x, y) = (v.all[a as usize], v.all[b as usize]);
+    let (x, y) = (v.all[a], v.all[b]);
     let (mut left, mut right) = ((x.low, x.high), (y.low, y.high));
     let (mut op, mut a, mut b, mut is_exact) = (op, a, b, is_exact);
 
@@ -154,8 +154,8 @@ pub fn both(v: &mut Prover, op: Op, a: u32, b: u32, t: u32, is_exact: bool, w: &
 
         let rest = undone(v, op, a, b);
 
-        if rest != 0 && v.all[rest as usize].low >= min
-            && v.all[rest as usize].high <= max
+        if rest != 0 && v.all[rest].low >= min
+            && v.all[rest].high <= max
         {
             return rest;
         }
@@ -194,7 +194,7 @@ pub fn both(v: &mut Prover, op: Op, a: u32, b: u32, t: u32, is_exact: bool, w: &
 // What is added and taken away again leaves the other side, such as the length of
 // `a[at..at + 8]`. Returns that, or 0.
 fn undone(v: &Prover, op: Op, a: u32, b: u32) -> u32 {
-    let (p, q) = (&v.all[a as usize], &v.all[b as usize]);
+    let (p, q) = (&v.all[a], &v.all[b]);
 
     if p.is(if op == Op::Add { Op::Sub } else { Op::Add }) && (p.b == b || p.a == b) {
         return if p.b == b { p.a } else if op == Op::Sub { p.b } else { 0 };
@@ -205,13 +205,13 @@ fn undone(v: &Prover, op: Op, a: u32, b: u32) -> u32 {
 
 // The statement that sets the local `l`.
 pub fn set_of(v: &Prover, m: &Mir, l: u32) -> Option<Stmt> {
-    if l == 0 || l as usize >= v.sets.len() || v.sets[l as usize].0 == 0 {
+    if l == 0 || l as usize >= v.sets.len() || v.sets[l].0 == 0 {
         return None;
     }
 
-    let (b, k) = v.sets[l as usize];
+    let (b, k) = v.sets[l];
 
-    Some(m.blocks[b as usize].stmts[k as usize])
+    Some(m.blocks[b].stmts[k])
 }
 
 // The length that `s` reads from a reference.
@@ -237,11 +237,11 @@ fn length(v: &mut Prover, m: &Mir, s: &Stmt, w: &World) -> u32 {
 // The range that the values of the phi `s` have wherever they are, if they only grow or only
 // shrink from the first one.
 fn phi(v: &mut Prover, m: &Mir, s: &Stmt, l: u32, w: &World) -> u32 {
-    let t = lay::below(m.locals[l as usize].t, w);
+    let t = lay::below(m.locals[l].t, w);
     let e = any_of(v, t, w);
     let (mut is_up, mut is_down, mut low, mut high) = (true, true, HIGH, LOW);
 
-    v.of[l as usize] = e;
+    v.of[l] = e;
 
     if w.kind(t) != Kind::Int || w.t(t).bits > 64 {
         return e;
@@ -253,7 +253,7 @@ fn phi(v: &mut Prover, m: &Mir, s: &Stmt, l: u32, w: &World) -> u32 {
         }
 
         let x = anywhere(v, m, o, w);
-        let y = v.all[x as usize];
+        let y = v.all[x];
 
         if x == e {
             continue;
@@ -277,7 +277,7 @@ fn phi(v: &mut Prover, m: &Mir, s: &Stmt, l: u32, w: &World) -> u32 {
         high = high.max(y.high);
     }
 
-    let x = &mut v.all[e as usize];
+    let x = &mut v.all[e];
 
     if low <= high && is_up {
         x.low = x.low.max(low);
@@ -303,7 +303,7 @@ pub fn anywhere(v: &mut Prover, m: &Mir, o: Opnd, w: &World) -> u32 {
 
 // The expression that `s` computes for the local `l`.
 fn computed(v: &mut Prover, m: &Mir, s: &Stmt, l: u32, w: &World) -> u32 {
-    let t = m.locals[l as usize].t;
+    let t = m.locals[l].t;
     let (from, to) = (lay::below(m.type_of(s.a), w), lay::below(t, w));
     let kind = w.kind(from);
 
@@ -314,7 +314,7 @@ fn computed(v: &mut Prover, m: &Mir, s: &Stmt, l: u32, w: &World) -> u32 {
         Bin if kind == Kind::Int || kind == Kind::Bool || kind == Kind::Ptr => {
             let (a, b) = (read(v, m, s.a, w), read(v, m, s.b, w));
 
-            both(v, Op::ALL[s.op as usize], a, b, t, true, w)
+            both(v, Op::ALL[s.op], a, b, t, true, w)
         },
         Un if s.op == Op::Not as u8 && to == BOOL => {
             let a = read(v, m, s.a, w);
@@ -329,9 +329,9 @@ fn computed(v: &mut Prover, m: &Mir, s: &Stmt, l: u32, w: &World) -> u32 {
         Math => {
             let a = read(v, m, s.a, w);
             let b = if s.b != 0 { read(v, m, s.b, w) } else { 0 };
-            let (x, y) = (v.all[a as usize], v.all[b as usize]);
+            let (x, y) = (v.all[a], v.all[b]);
 
-            match Native::ALL[s.op as usize] {
+            match Native::ALL[s.op] {
                 Likely | Unlikely => a,
                 Clz | Ctz | Popcnt => within(v, (0, w.t(from).bits as i128)),
                 Min => within(v, (x.low.min(y.low), x.high.min(y.high))),
@@ -343,7 +343,7 @@ fn computed(v: &mut Prover, m: &Mir, s: &Stmt, l: u32, w: &World) -> u32 {
             && (kind == Kind::Int || kind == Kind::Bool) =>
         {
             let e = read(v, m, s.a, w);
-            let x = &v.all[e as usize];
+            let x = &v.all[e];
             let is_big = w.t(from).bits > 64 && !w.t(from).is_signed;
 
             // The number stays the same if it fits.
@@ -359,16 +359,16 @@ fn computed(v: &mut Prover, m: &Mir, s: &Stmt, l: u32, w: &World) -> u32 {
 
 // The expression of the value `l`.
 pub fn local(v: &mut Prover, m: &Mir, l: u32, w: &World) -> u32 {
-    if v.of[l as usize] == 0 {
+    if v.of[l] == 0 {
         let e = match set_of(v, m, l) {
             Some(s) => computed(v, m, &s, l, w),
-            None => any_of(v, m.locals[l as usize].t, w),
+            None => any_of(v, m.locals[l].t, w),
         };
 
-        v.of[l as usize] = e;
+        v.of[l] = e;
     }
 
-    v.of[l as usize]
+    v.of[l]
 }
 
 pub fn read(v: &mut Prover, m: &Mir, o: Opnd, w: &World) -> u32 {
@@ -377,7 +377,7 @@ pub fn read(v: &mut Prover, m: &Mir, o: Opnd, w: &World) -> u32 {
     }
 
     if kind_of(o) == CONST {
-        let c = &m.constants[index_of(o) as usize];
+        let c = &m.constants[index_of(o)];
         let t = lay::at(c.t, w);
         let is_big = !t.is_signed && c.bits >> 127 != 0;
 

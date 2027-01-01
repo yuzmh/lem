@@ -145,7 +145,7 @@ fn mixed() {
 
     same!(f.fill(&mut to).get(), 2);
     write!(&mut f, "x");
-    assert!(f.flush().err());
+    assert!(f.flush().is_err());
 
     let mut f = File::create(&path).get();
 
@@ -171,7 +171,7 @@ fn copies() {
     assert!(file::read(&b).get()[..] == all[..]);
 
     // A copy of a file to itself would empty it.
-    assert!(file::copy(&a, &a).err());
+    assert!(file::copy(&a, &a).is_err());
     same!(file::read(&a).get().len(), 300000);
     same!(file::copy(&path::join(&here, "none"), &b).error(), Some(Error::MISSING));
 }

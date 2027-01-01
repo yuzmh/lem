@@ -35,7 +35,7 @@ fn check_used(d: u32, w: &mut World) {
         return;
     }
 
-    for use_ in &[word::TEST, word::BENCH, word::EXPOSE, word::NAME, word::WEAK] {
+    for use_ in &[word::TEST, word::BENCH, word::EXPOSE, word::NAME, word::PART, word::WEAK] {
         if attr::find(x.attrs, *use_, w) != 0 {
             return;
         }
@@ -101,7 +101,7 @@ fn first_of(d: u32, run: Run, filter: &str, root: u32, w: &mut World) -> Result<
     }
 
     let f = make::inst_of(d, 0, 0, w)?;
-    let t = w.c.insts[f as usize].result;
+    let t = w.c.insts[f].result;
     let whole = if is_main { gen::body::tried_main(f, w)? } else { 0 };
 
     if whole != 0 {
@@ -115,7 +115,7 @@ fn first_of(d: u32, run: Run, filter: &str, root: u32, w: &mut World) -> Result<
 
     let name = if run == Run::Test { word::TEST } else { word::BENCH };
     let is_wanted = run != Run::Main && attr::find(x.attrs, name, w) != 0
-        && w.c.insts[f as usize].name.has(filter);
+        && w.c.insts[f].name.has(filter);
 
     Ok(if is_main || is_wanted { f } else { 0 })
 }
@@ -152,15 +152,15 @@ fn check_one(
     if run == Run::Main && d == w.roles[role::PANIC] {
         let i = make::inst_of(d, 0, 0, w)?;
         let text = reference(STR, false, w);
-        let f = &w.c.insts[i as usize];
+        let f = &w.c.insts[i];
         let is_good = f.result == NEVER || f.result == UNIT;
 
         if !is_good || w.count(f.params) != 1 || w.item(f.params, 0) != text {
             return wrong(w.trees.pos(x.node), "`#[panic]` is for a `fn(&str)`", w);
         }
 
-        w.c.insts[i as usize].is_named = true;
-        w.c.insts[i as usize].name = Str::from("_M_x4halt");
+        w.c.insts[i].is_named = true;
+        w.c.insts[i].name = Str::from("_M_x4halt");
         roots.push(i);
     }
 
@@ -171,7 +171,7 @@ fn check_one(
         }
 
         let i = make::inst_of(d, 0, 0, w)?;
-        let (name, is_weak) = (w.c.insts[i as usize].name.clone(), w.c.insts[i as usize].is_weak);
+        let (name, is_weak) = (w.c.insts[i].name.clone(), w.c.insts[i].is_weak);
 
         if let Some(old) = exposed.get(&name) && !is_weak && !w.c.insts[*old as usize].is_weak {
             let old = path(w.c.insts[*old as usize].decl, w);

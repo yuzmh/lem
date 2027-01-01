@@ -27,7 +27,7 @@ fn chains_drop() {
     {
         let mut two = some().zip(some());
 
-        assert!(two.next().some());
+        assert!(two.next().is_some());
     }
 
     assert!(ENDS.load(SeqCst) == 6);

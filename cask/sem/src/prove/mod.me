@@ -98,7 +98,7 @@ pub struct Prover {
 // What the error about `s` says.
 pub fn reason(m: &Mir, s: &Stmt, w: &World) -> Str {
     Str::from(if s.kind == Do::Check && s.b != 0 {
-        w.text(m.constants[index_of(s.b) as usize].a)
+        w.text(m.constants[index_of(s.b)].a)
     } else {
         mir::REASONS[s.why as usize]
     })
@@ -126,7 +126,7 @@ fn is_own(v: &Prover, m: &Mir, s: &Stmt, depth: u32) -> bool {
 
     for o in &[s.a, s.b] {
         if kind_of(*o) == CONST {
-            if m.constants[index_of(*o) as usize].is_far {
+            if m.constants[index_of(*o)].is_far {
                 return false;
             }
         } else if depth < 20 && has_place(*o)
@@ -149,7 +149,7 @@ fn fits(v: &mut Prover, m: &Mir, s: &Stmt, is_asking: bool, w: &World) -> Result
     }
 
     let (is_neg, min, max) = (s.kind == Do::Un, least(t, w), most(t, w));
-    let op = if is_neg { Op::Sub } else { Op::ALL[s.op as usize] };
+    let op = if is_neg { Op::Sub } else { Op::ALL[s.op] };
     let x = if is_neg { number(v, 0) } else { read(v, m, s.a, w) };
     let y = read(v, m, if is_neg { s.a } else { s.b }, w);
 
@@ -269,7 +269,7 @@ fn walk(v: &mut Prover, m: &mut Mir, b: u32, w: &World) -> Result<(), Bad> {
     let (facts, dead) = (v.facts.len(), v.dead);
 
     if m.blocks[n].from.len() == 1 {
-        let from = &m.blocks[m.blocks[n].from[0] as usize];
+        let from = &m.blocks[m.blocks[n].from[0]];
         let (cond, is_first) = (from.cond, from.to[0] == b);
 
         if from.end == End::If && from.to[0] != from.to[1] && cond != 0 {
@@ -326,7 +326,7 @@ fn walk(v: &mut Prover, m: &mut Mir, b: u32, w: &World) -> Result<(), Bad> {
 
     while c != 0 {
         walk(v, m, c, w)?;
-        c = v.next[c as usize];
+        c = v.next[c];
     }
 
     pop(v, facts);
@@ -365,16 +365,16 @@ pub fn prove(m: &mut Mir, d: u32, own: &mut Proven, w: &World) -> Result<(), Bad
 
     for k in 0..m.order.len() {
         let b = m.order[m.order.len() - 1 - k];
-        let x = &m.blocks[b as usize];
+        let x = &m.blocks[b];
 
         if b != 1 {
-            v.next[b as usize] = v.child[x.idom as usize];
-            v.child[x.idom as usize] = b;
+            v.next[b] = v.child[x.idom];
+            v.child[x.idom] = b;
         }
 
         for (j, s) in x.stmts.iter().index() {
             if s.dst != 0 && m.at(s.dst).n == 0 {
-                v.sets[m.at(s.dst).local as usize] = (b, j as u32);
+                v.sets[m.at(s.dst).local] = (b, j as u32);
             }
         }
     }

@@ -36,7 +36,7 @@ fn floats() {
     same!(to.text(), "0.30000000000000004");
     same!("2.5e3".parse::<f64>(), Some(2500.0));
     same!("-inf".parse::<f32>(), Some(-f32::INF));
-    assert!("1,5".parse::<f64>().none());
+    assert!("1,5".parse::<f64>().is_none());
 }
 ```
 

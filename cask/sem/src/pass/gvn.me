@@ -154,16 +154,16 @@ fn folded(m: &mut Mir, s: &Stmt, w: &World) -> Opnd {
     if let Some(a) = number(m, s.a) && (is_int || w.kind(of) == Kind::Bool) {
         let (x, is_far) = (a.bits, a.is_far || b.1);
         let is = match s.kind {
-            Math => Some(calc::math(Native::ALL[s.op as usize], of, x, b.0, w)),
+            Math => Some(calc::math(Native::ALL[s.op], of, x, b.0, w)),
             Cast if s.op == 0 && w.kind(to) == Kind::Int => Some(wrap(to, wrap(of, x, w), w)),
-            Bin => calc::binary(Op::ALL[s.op as usize], of, x, b.0, s.check() != NEVER, w),
+            Bin => calc::binary(Op::ALL[s.op], of, x, b.0, s.check() != NEVER, w),
             _ => None,
         };
 
         if let Some(v) = is {
             let o = m.bits(t, v);
 
-            m.constants[index_of(o) as usize].is_far = is_far;
+            m.constants[index_of(o)].is_far = is_far;
             return o;
         }
     }
@@ -173,7 +173,7 @@ fn folded(m: &mut Mir, s: &Stmt, w: &World) -> Opnd {
     }
 
     // X and a number that changes nothing.
-    let is_same = match Op::ALL[s.op as usize] {
+    let is_same = match Op::ALL[s.op] {
         Add | Addw | Sub | Subw | Shl | Shr | Or | Xor => b.0 == 0,
         Mul | Mulw | Div => b.0 == 1,
         _ => false,
@@ -188,8 +188,8 @@ impl Finder {
         let mut o = o;
         let mut l = m.value_in(o);
 
-        while l != 0 && self.values[l as usize].same != 0 {
-            o = self.values[l as usize].same;
+        while l != 0 && self.values[l].same != 0 {
+            o = self.values[l].same;
             l = m.value_in(o);
         }
 
@@ -246,11 +246,11 @@ impl Finder {
 
     // What the way to `p` begins with.
     fn origin(&self, m: &Mir, p: &Place) -> Root {
-        if p.n == 0 || m.steps[p.first as usize].go != Go::Deref {
+        if p.n == 0 || m.steps[p.first].go != Go::Deref {
             return Root::Own;
         }
 
-        self.values[p.local as usize].root
+        self.values[p.local].root
     }
 
     // Whether a write to `a` can change what is in `b`.
@@ -265,7 +265,7 @@ impl Finder {
         let is_far = from != Root::Own && from != Root::Param;
 
         match self.origin(m, y) {
-            Own => is_far && m.locals[y.local as usize].is_borrowed,
+            Own => is_far && m.locals[y.local].is_borrowed,
             Param => is_far && (from != Root::Raw || self.has_raw),
             _ => true,
         }
@@ -321,7 +321,7 @@ impl Finder {
     // Begins with what all blocks that lead to the one in work knew. If one of them comes later,
     // this is a loop, which may write to anything.
     fn begin(&mut self, m: &Mir, w: &World) {
-        let b = &m.blocks[self.b as usize];
+        let b = &m.blocks[self.b];
 
         self.at = self.memory.len();
 
@@ -331,14 +331,14 @@ impl Finder {
             return;
         }
 
-        let (at, n) = self.ends[b.from[0] as usize];
+        let (at, n) = self.ends[b.from[0]];
 
         for i in at as usize..(at + n) as usize {
             let y = self.memory[i];
             let is_held = b.from[1..].iter().all(|from| {
                 let (at, n) = self.ends[*from as usize];
 
-                self.memory[at as usize..(at + n) as usize].iter().any(|z| {
+                self.memory[at..(at + n) as usize].iter().any(|z| {
                     z.is_tag == y.is_tag && is_equal(m, z.is, y.is, w)
                         && m.is_same(z.place, y.place)
                 })
@@ -390,7 +390,7 @@ impl Finder {
 
             // A pointer from memory behind another one.
             if lay::at(t, w).kind == Kind::Ptr && m.is_outside(place, 0) {
-                self.values[m.at(s.dst).local as usize].root = Root::Raw;
+                self.values[m.at(s.dst).local].root = Root::Raw;
             }
 
             self.hold(place, is_tag, is);
@@ -415,7 +415,7 @@ impl Finder {
         let l = m.at(dst).local;
 
         self.list.push(Stmt { kind: Do::Use, pos: self.pos, dst, a: o, ..Stmt::default() });
-        self.values[l as usize].same = o;
+        self.values[l].same = o;
         l
     }
 
@@ -423,11 +423,11 @@ impl Finder {
     fn first_of(&mut self, m: &mut Mir, l: u32, w: &World) -> u32 {
         let mut l = l;
 
-        while m.value_in(self.values[l as usize].same) != 0 {
-            l = m.value_in(self.values[l as usize].same);
+        while m.value_in(self.values[l].same) != 0 {
+            l = m.value_in(self.values[l].same);
         }
 
-        let a = self.values[l as usize].same;
+        let a = self.values[l].same;
 
         if a == 0 {
             return l;
@@ -456,7 +456,7 @@ impl Finder {
         let mut p = *m.at(place);
         let (mut is_new, mut i) = (false, 0u32);
 
-        if p.n > 0 && m.locals[p.local as usize].is_value {
+        if p.n > 0 && m.locals[p.local].is_value {
             let l = self.first_of(m, p.local, w);
 
             is_new = l != p.local;
@@ -464,14 +464,14 @@ impl Finder {
         }
 
         while i < p.n {
-            let step = m.steps[(p.first + i) as usize];
+            let step = m.steps[p.first + i];
 
-            if step.go == Go::Deref && (i > 0 || !m.locals[p.local as usize].is_value) {
+            if step.go == Go::Deref && (i > 0 || !m.locals[p.local].is_value) {
                 // The pointer is in memory.
-                let mut t = m.locals[p.local as usize].t;
+                let mut t = m.locals[p.local].t;
 
                 for k in 0..i {
-                    t = mir::step_type(t, m.steps[(p.first + k) as usize], w);
+                    t = mir::step_type(t, m.steps[p.first + k], w);
                 }
 
                 m.places.push(Place { local: p.local, t, first: p.first, n: i });
@@ -496,10 +496,10 @@ impl Finder {
 
             let mut l = step.a;
 
-            if m.locals[l as usize].is_value {
+            if m.locals[l].is_value {
                 l = self.first_of(m, l, w);
             } else {
-                let (at, t) = (m.place(l), m.locals[l as usize].t);
+                let (at, t) = (m.place(l), m.locals[l].t);
                 let o = self.fetch(m, (at, at), false, t, 0, w);
 
                 l = self.local(m, o, t);
@@ -521,8 +521,8 @@ impl Finder {
         }
 
         // What a new reference leads to has a name of its own.
-        if p.n > 0 && m.steps[p.first as usize].go == Go::Deref {
-            let to = self.values[p.local as usize].place;
+        if p.n > 0 && m.steps[p.first].go == Go::Deref {
+            let to = self.values[p.local].place;
 
             if to != 0 {
                 return (m.behind(to, place, 1), place);
@@ -567,15 +567,15 @@ impl Finder {
         let l = m.value_in(o);
 
         if l != 0 {
-            let from = self.values[l as usize];
-            let x = &mut self.values[to as usize];
+            let from = self.values[l];
+            let x = &mut self.values[to];
 
             x.length = from.length;
             x.like = if from.like != 0 { from.like } else { l };
-        } else if kind_of(o) == CONST && m.constants[index_of(o) as usize].is == Is::Text {
-            let n = w.text(m.constants[index_of(o) as usize].a).len();
+        } else if kind_of(o) == CONST && m.constants[index_of(o)].is == Is::Text {
+            let n = w.text(m.constants[index_of(o)].a).len();
 
-            self.values[to as usize].length = m.bits(USIZE, n as u128);
+            self.values[to].length = m.bits(USIZE, n as u128);
         }
     }
 
@@ -583,14 +583,14 @@ impl Finder {
     // of another one.
     fn cast_length(&mut self, m: &mut Mir, s: &Stmt, to: u32, w: &World) {
         let from = lay::at(m.type_of(s.a), w);
-        let of = lay::at(m.locals[to as usize].t, w);
+        let of = lay::at(m.locals[to].t, w);
 
         if from.kind != Kind::Ref || of.kind != Kind::Ref || w.kind(of.of) == Kind::Dyn {
             return;
         }
 
         if w.kind(from.of) == Kind::Array {
-            self.values[to as usize].length = m.bits(USIZE, w.t(from.of).value as u128);
+            self.values[to].length = m.bits(USIZE, w.t(from.of).value as u128);
         } else {
             self.share_length(m, to, s.a, w);
         }
@@ -601,25 +601,25 @@ impl Finder {
     fn result(&mut self, m: &mut Mir, s: &mut Stmt, to: u32, w: &World) -> Opnd {
         match s.kind {
             Use => return s.a,
-            Make => self.values[to as usize].length = m.lists[s.list as usize + 2],
+            Make => self.values[to].length = m.lists[s.list as usize + 2],
             Offset if s.list == 0 => {
-                self.values[to as usize].root = self.root_in(m, s.a, w);
+                self.values[to].root = self.root_in(m, s.a, w);
             },
             Ref => {
                 let p = *m.at(s.place);
 
                 // The same reference again.
-                if p.n == 1 && m.steps[p.first as usize].go == Go::Deref {
+                if p.n == 1 && m.steps[p.first].go == Go::Deref {
                     let o = opnd(COPY, m.place(p.local));
 
-                    if m.locals[p.local as usize].t == m.locals[to as usize].t {
+                    if m.locals[p.local].t == m.locals[to].t {
                         return o;
                     }
 
                     self.share_length(m, to, o, w);
                 }
 
-                self.values[to as usize].place = s.place;
+                self.values[to].place = s.place;
             },
             Len | Bin | Un | Math | Cast => {
                 let from = if s.kind == Do::Len { m.value_in(s.a) as usize } else { 0 };
@@ -647,7 +647,7 @@ impl Finder {
                 }
 
                 if s.kind == Do::Cast {
-                    self.values[to as usize].root = self.root_in(m, s.a, w);
+                    self.values[to].root = self.root_in(m, s.a, w);
                     self.cast_length(m, s, to, w);
                 }
             },
@@ -679,7 +679,7 @@ impl Finder {
     fn hold_parts(&mut self, m: &mut Mir, s: &Stmt, w: &World) {
         let t = lay::below(m.at(s.dst).t, w);
         let of = w.t(t);
-        let n = m.lists[s.list as usize] as usize;
+        let n = m.lists[s.list] as usize;
 
         if of.kind == Kind::Enum {
             let as_ = of.tag as u32;
@@ -714,7 +714,7 @@ impl Finder {
             let part = *m.at(x.place);
 
             if part.local == b.local && part.n >= b.n
-                && m.path(x.place)[..b.n as usize] == *m.path(from)
+                && m.path(x.place)[..b.n] == *m.path(from)
             {
                 let place = m.behind(to, x.place, b.n);
 
@@ -725,7 +725,7 @@ impl Finder {
 
     // The value `to` is `o`, and nothing else has to be computed for it.
     fn is_known(&mut self, m: &mut Mir, to: u32, o: Opnd) {
-        self.values[to as usize].same = o;
+        self.values[to].same = o;
 
         // An index still needs a local for a constant.
         if m.value_in(o) == 0 {
@@ -747,7 +747,7 @@ impl Finder {
         }
 
         if s.kind == Do::Use && to != 0 && has_place(s.a) && m.value_in(s.a) == 0 {
-            let t = m.locals[to as usize].t;
+            let t = m.locals[to].t;
             let at = self.settle(m, index_of(s.a), w);
             let o = self.fetch(m, at, false, t, to, w);
 

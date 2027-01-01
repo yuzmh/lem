@@ -40,7 +40,7 @@ fn picking() {
     }
 
     assert!(seen == [true; 3]);
-    assert!(r.pick::<u8>(&[]).none());
+    assert!(r.pick::<u8>(&[]).is_none());
 }
 
 #[test]
@@ -48,9 +48,9 @@ fn secrets_differ() {
     let mut a = [0u8; 600];
     let mut b = [0u8; 600];
 
-    assert!(rand::secret(&mut a).ok() && rand::secret(&mut b).ok());
+    assert!(rand::secret(&mut a).is_ok() && rand::secret(&mut b).is_ok());
     assert!(a != b && a[..300] != a[300..]);
-    assert!(rand::secret(&mut []).ok());
+    assert!(rand::secret(&mut []).is_ok());
     assert!(Rand::new().next() != Rand::new().next());
 }
 

@@ -545,7 +545,7 @@ fn proofs() {
             w.remove("out");
             w.melo(".", 0, &fmt!("{how} -t {file}"));
 
-            let line = w.out.lines().find(|x| x.find(" checks: ").some()).get();
+            let line = w.out.lines().find(|x| x.find(" checks: ").is_some()).get();
             let checks = Str::from(line.cut(";").map(|x| x.0).or(line).trim());
 
             if known != "" && known != checks {

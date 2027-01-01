@@ -97,7 +97,7 @@ pub fn unslashed(path: &str) -> &str {
         n -= 1;
     }
 
-    path.sub(0, n)
+    &path[..n]
 }
 
 fn is_absolute(path: &str) -> bool {
@@ -214,7 +214,7 @@ impl Reader {
             "late" => self.cask.late.append(&mut words(value)),
             "link" => self.cask.libraries.append(&mut words(value)),
             "casks" => {
-                if self.cask.work.some() {
+                if self.cask.work.is_some() {
                     return Err(self.fail("a cask of a workspace has no casks of its own"));
                 }
 

@@ -30,7 +30,7 @@ fn folders() {
     let mut n = 0;
     let mut folder = file::read_dir(&path).get();
 
-    while folder.next().get().some() {
+    while folder.next().get().is_some() {
         n += 1;
     }
 

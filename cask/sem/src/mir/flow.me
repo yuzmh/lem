@@ -6,23 +6,23 @@ use world::World;
 
 // Sets the order of the blocks of `i`, which ones are before each, and what dominates it.
 pub fn arrange(i: u32, w: &mut World) {
-    if let Some(m) = &mut w.c.insts[i as usize].mir {
+    if let Some(m) = &mut w.c.insts[i].mir {
         order(m);
     }
 }
 
 // Adds the blocks that `b` leads to, the last ones first, and then itself.
 fn visit(m: &mut Mir, b: u32) {
-    m.blocks[b as usize].order = 1;
+    m.blocks[b].order = 1;
 
-    let mut i = m.blocks[b as usize].ways();
+    let mut i = m.blocks[b].ways();
 
     while i > 0 {
         i -= 1;
 
-        let to = m.blocks[b as usize].to[i];
+        let to = m.blocks[b].to[i];
 
-        if m.blocks[to as usize].order == 0 {
+        if m.blocks[to].order == 0 {
             visit(m, to);
         }
     }
@@ -35,7 +35,7 @@ fn common(m: &Mir, a: u32, b: u32) -> u32 {
     let (mut a, mut b) = (a, b);
 
     while a != b {
-        let (x, y) = (&m.blocks[a as usize], &m.blocks[b as usize]);
+        let (x, y) = (&m.blocks[a], &m.blocks[b]);
 
         if x.order > y.order {
             a = x.idom;
@@ -62,10 +62,10 @@ pub fn order(m: &mut Mir) {
     for i in 0..m.order.len() {
         let b = m.order[i];
 
-        m.blocks[b as usize].order = i as u32 + 1;
+        m.blocks[b].order = i as u32 + 1;
 
-        for k in 0..m.blocks[b as usize].ways() {
-            let to = m.blocks[b as usize].to[k] as usize;
+        for k in 0..m.blocks[b].ways() {
+            let to = m.blocks[b].to[k] as usize;
 
             // Both ways may lead to the same block, which counts once.
             if m.blocks[to].from.last() != Some(&b) {
@@ -129,7 +129,7 @@ pub fn before<F: fn(&Block, &mut Bits)>(m: &Mir, mut through: F) -> Vec<Bits> {
             now.clear();
 
             for k in 0..b.ways() {
-                now.join(&sets[b.to[k] as usize]);
+                now.join(&sets[b.to[k]]);
             }
 
             through(b, &mut now);
@@ -221,7 +221,7 @@ pub fn solve<F: fn(u32, &mut [u64])>(
 
         for k in 0..m.order.len() {
             let n = m.order[if is_back { m.order.len() - 1 - k } else { k }];
-            let (b, at) = (&m.blocks[n as usize], n as usize * width);
+            let (b, at) = (&m.blocks[n], n as usize * width);
 
             if !is_open.remove(n as usize) {
                 continue;

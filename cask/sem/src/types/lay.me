@@ -35,7 +35,7 @@ pub fn know(t: u32, w: &mut World) -> Result<(), Bad> {
     let _ = layout(t, w);
 
     w.is_trial = was_trial;
-    w.types[t as usize].is_ready = true;
+    w.types[t].is_ready = true;
 
     if w.kind(t) == Kind::Enum {
         tag_of(t, w)?;
@@ -177,14 +177,14 @@ fn sparein(t: u32, need: u64, w: &mut World) -> Result<Option<Spare>, Bad> {
             let (first, last) = (least(base, w), most(base, w));
             let above = spare(base, (high + 1) as u64, (last - high) as u64, 0, need);
 
-            if above.some() {
+            if above.is_some() {
                 above
             } else {
                 spare(base, first as u64, (low - first) as u64, 0, need)
             }
         },
         Enum if x.niche != 0 => {
-            let y = w.niches[x.niche as usize];
+            let y = w.niches[x.niche];
             let used = w.count(x.fields) as u64 - 1;
 
             spare(y.as_, y.first + used, y.count - used, x.tag_at as u64, need)
@@ -306,7 +306,7 @@ pub fn tag_of(t: u32, w: &mut World) -> Result<u32, Bad> {
     if w.t(t).tag == 0 {
         let tag = find_tag(t, w)?;
 
-        w.types[t as usize].tag = tag as u8;
+        w.types[t].tag = tag as u8;
     }
 
     Ok(w.t(t).tag as u32)
@@ -342,7 +342,7 @@ fn find_tag(t: u32, w: &mut World) -> Result<u32, Bad> {
 // The size of what tells the variant of a `t`, whose layout is known.
 pub fn tag_size(t: u32, w: &mut World) -> Result<u32, Bad> {
     let x = *w.t(t);
-    let of = if x.niche != 0 { w.niches[x.niche as usize].as_ } else { tag_of(t, w)? };
+    let of = if x.niche != 0 { w.niches[x.niche].as_ } else { tag_of(t, w)? };
 
     Ok(if w.kind(of) == Kind::Int { w.t(of).bits as u32 / 8 } else { w.target.word })
 }
@@ -350,14 +350,14 @@ pub fn tag_size(t: u32, w: &mut World) -> Result<u32, Bad> {
 // Which variant the `t` at `at` is, as the compiler has it in memory.
 pub fn variant_at(t: u32, at: u64, w: &World) -> usize {
     let x = w.t(t);
-    let of = if x.niche != 0 { w.niches[x.niche as usize].as_ } else { x.tag as u32 };
+    let of = if x.niche != 0 { w.niches[x.niche].as_ } else { x.tag as u32 };
     let size = w.t(of).size;
     let most = if size < 8 { (1u64 << 8 * size as u32) - 1 } else { !0 };
     let is = bits_at(at + x.tag_at as u64, size) as u64;
     let same = |v: usize| tag_for(t, v as u32, w).map(|tag| tag & most) == Some(is);
 
     // What no tag stands for is the variant that has a field there.
-    (0..w.count(x.numbers)).find(|v| same(*v)).or(w.niches[x.niche as usize].big as usize)
+    (0..w.count(x.numbers)).find(|v| same(*v)).or(w.niches[x.niche].big as usize)
 }
 
 // The number of the variant whose tag is `is`.
@@ -368,7 +368,7 @@ pub fn untag(t: u32, is: u64, w: &mut World) -> Result<u32, Bad> {
         return Ok(is as u32);
     }
 
-    let s = w.niches[x.niche as usize];
+    let s = w.niches[x.niche];
     let size = tag_size(t, w)?;
     let mut k = is -% s.first;
 
@@ -393,7 +393,7 @@ pub fn tag_for(t: u32, v: u32, w: &World) -> Option<u64> {
         return Some(w.item(x.numbers, v as usize) as u64);
     }
 
-    let s = &w.niches[x.niche as usize];
+    let s = &w.niches[x.niche];
 
     if v == s.big { None } else { Some(s.first +% (v - (v > s.big) as u32) as u64) }
 }
@@ -464,7 +464,7 @@ fn place_enum(t: &mut Type, number: u32, parts: List, is_repr: bool, w: &mut Wor
     let numbers = numbers_of(number, w)?;
 
     t.numbers = numbers;
-    w.types[number as usize].numbers = numbers;
+    w.types[number].numbers = numbers;
 
     let tag_kind = tag_of(number, w)?;
     let tag = w.t(tag_kind).bits as u64 / 8;
@@ -608,7 +608,7 @@ pub fn borrowing(t: u32, w: &mut World) -> Result<bool, Bad> {
         let all = inside(t, false, w)?;
         let is = all.iter().any(|x| w.t(*x).has_ref || w.kind(*x) == Kind::Dyn);
 
-        w.types[t as usize].borrows = 1 + is as u8;
+        w.types[t].borrows = 1 + is as u8;
     }
 
     Ok(w.t(t).borrows == 2)
@@ -643,7 +643,7 @@ pub fn can_store(t: u32, w: &mut World) -> Result<bool, Bad> {
     if w.t(t).stores == 0 {
         let is = find_store(t, w)?;
 
-        w.types[t as usize].stores = 1 + is as u8;
+        w.types[t].stores = 1 + is as u8;
     }
 
     Ok(w.t(t).stores == 2)
@@ -706,7 +706,7 @@ pub fn keeps_own(t: u32, w: &mut World) -> Result<bool, Bad> {
             is |= x.kind == Kind::Dyn || to != 0 && own.has(&to);
         }
 
-        w.types[t as usize].keeps = 1 + is as u8;
+        w.types[t].keeps = 1 + is as u8;
     }
 
     Ok(w.t(t).keeps == 2)
@@ -813,7 +813,7 @@ fn arrange(number: u32, w: &mut World) -> Result<(), Bad> {
     let mut t = *w.t(number);
 
     w.begun.push((number, w.errors.errors));
-    w.types[number as usize].state = State::Working;
+    w.types[number].state = State::Working;
     t.align = 1;
     t.is_copy = true;
     t.size = 0;
@@ -825,7 +825,7 @@ fn arrange(number: u32, w: &mut World) -> Result<(), Bad> {
     if let Err(x) = done {
         // The body of a generator may have an error, which nothing here is about.
         if t.kind == Kind::Gen {
-            w.types[number as usize].state = State::Unknown;
+            w.types[number].state = State::Unknown;
         }
 
         return Err(x);
@@ -838,7 +838,7 @@ fn arrange(number: u32, w: &mut World) -> Result<(), Bad> {
     t.stores = w.t(number).stores;
     t.tag = w.t(number).tag;
     t.keeps = w.t(number).keeps;
-    w.types[number as usize] = t;
+    w.types[number] = t;
     Ok(())
 }
 
@@ -915,7 +915,7 @@ fn refined(t: &Type, number: u32, w: &mut World) -> Result<u64, Bad> {
     // The numbers of its condition may need the type.
     let now = Type { align: t.align, size: t.size, state: State::Known, is_copy: true, ..*t };
 
-    w.types[number as usize] = now;
+    w.types[number] = now;
 
     let e = paths::env(t.decl, 0, t.args, w)?;
     let mut x = limits(t.of, w);

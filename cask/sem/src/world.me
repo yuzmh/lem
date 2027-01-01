@@ -463,17 +463,17 @@ impl World {
 
     #[inline(always)]
     pub fn t(&self, t: u32) -> &Type {
-        &self.types[t as usize]
+        &self.types[t]
     }
 
     #[inline(always)]
     pub fn kind(&self, t: u32) -> Kind {
-        self.types[t as usize].kind
+        self.types[t].kind
     }
 
     #[inline(always)]
     pub fn d(&self, d: u32) -> &Decl {
-        &self.decls[d as usize]
+        &self.decls[d]
     }
 
     #[inline(always)]
@@ -520,7 +520,7 @@ impl World {
         }
 
         let source = &self.sources[low];
-        let before = &source.text[..(pos - source.base) as usize];
+        let before = &source.text[..(pos - source.base)];
         let (mut line, mut start) = (1u32, 0usize);
 
         for i in 0..before.len() {

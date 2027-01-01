@@ -74,12 +74,12 @@ fn several_owners() {
     {
         let mut a = Rc::new(counted(count, 7));
 
-        assert!(a.get_mut().some());
+        assert!(a.get_mut().is_some());
 
         let b = a.clone();
 
         assert!(a.owners() == 2 && b.id == 7 && a.same(&b));
-        assert!(a.get_mut().none());
+        assert!(a.get_mut().is_none());
     }
 
     same!(n, 1);

@@ -19,12 +19,12 @@ fn shown(text: &str) -> Str {
             },
             Token::Int if value < lex::LARGE => fmt!("({value})"),
             Token::Int => {
-                let n = &all.numbers[(value ^ lex::LARGE) as usize];
+                let n = &all.numbers[value ^ lex::LARGE];
 
                 fmt!("({n.value} {})", names.text(n.kind))
             },
             Token::Float => {
-                let n = &all.floats[value as usize];
+                let n = &all.floats[value];
 
                 fmt!("({} {})", names.text(n.digits), names.text(n.kind))
             },
@@ -88,7 +88,7 @@ fn signs() {
 #[test]
 fn comments() {
     same!(shown("a // b\nc /* d /* e */ f */ g // h"), "Name(a) Name(c) Name(g) End");
-    same!(shown("/* a /* b */").sub(0, 3), "Bad");
+    same!(&shown("/* a /* b */")[..3], "Bad");
 }
 
 #[test]

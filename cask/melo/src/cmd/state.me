@@ -58,7 +58,7 @@ fn are_same(text: &str) -> Option<bool> {
 
     for line in rest.lines() {
         let mut part = line.split(" ");
-        let mut number = || part.next().then(|x| u64::parse_base(x, 16));
+        let mut number = || part.next().and_then(|x| u64::parse_base(x, 16));
         let old = Seen { size: number()?, time: number()?, number: number()? };
         let old_hash = number()?;
 

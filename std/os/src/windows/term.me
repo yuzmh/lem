@@ -30,7 +30,7 @@ fn console(file: u32) -> Option<(usize, u32)> {
 }
 
 pub fn tty(file: u32) -> bool {
-    console(file).some()
+    console(file).is_some()
 }
 
 // The columns and rows of the window of the console behind `file`.

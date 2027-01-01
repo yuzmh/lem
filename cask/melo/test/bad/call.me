@@ -39,8 +39,8 @@ fn text() {
     let x = "a" + "b"; //! has no operator `+`
 }
 
-fn index(a: [u8; 3], i: u32) {
-    a[i]; //! expected `usize`, but this is `u32`
+fn index(a: [u8; 3], i: i32) {
+    a[i]; //! expected `usize`, but this is `i32`
 }
 
 fn slice_value(a: &[u8]) {

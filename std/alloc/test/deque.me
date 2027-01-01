@@ -100,7 +100,7 @@ fn values_without_size() {
     }
 
     same!(q.len(), 200);
-    assert!(q.pop().some() && q.pop_front().some());
+    assert!(q.pop().is_some() && q.pop_front().is_some());
 }
 
 #[test(panic)]

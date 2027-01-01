@@ -90,7 +90,7 @@ impl [T] {
     }
 
     pub fn has(&self, x: &T) -> bool {
-        self.find(x).some()
+        self.find(x).is_some()
     }
 
     // The first index of an element that fits.
@@ -216,5 +216,46 @@ impl [T] {
         }
 
         Err(low)
+    }
+}
+
+impl [T; N] {
+    // The elements themselves, one after another.
+    #[each]
+    pub fn each(self) -> Each<T, N> {
+        Each { all: self.map(|x| Some(x)), next: 0 }
+    }
+
+    // What `f` makes of each element.
+    pub fn map<U, F: fn(T) -> U>(self, mut f: F) -> [U; N] {
+        // What the results borrow is not `self`, so the address must not tell where it is from.
+        let from = &self as *const [T; N] as usize as *const T;
+        let mut all = unsafe __unset::<[U; N]>();
+        let to = &mut all as *mut [U; N] as *mut U;
+
+        // If `f` ends the program, nothing is dropped, so no element is in two places.
+        for i in 0..N {
+            unsafe to.at(i).write(f(from.at(i).read()));
+        }
+
+        __forget(self);
+        all
+    }
+}
+
+// The elements of an array that is gone.
+pub struct Each<T, N: usize> {
+    all: [Option<T>; N],
+    next: usize,
+}
+
+impl Iter<T> for Each<T, N> {
+    fn next(&mut self) -> Option<T> {
+        if self.next == N {
+            return None;
+        }
+
+        self.next += 1;
+        self.all[self.next - 1].take()
     }
 }

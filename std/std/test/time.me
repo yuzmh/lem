@@ -69,7 +69,7 @@ fn reading_dates() {
     same!(date.unix(), Some(1798751054 * SEC + 12500000));
     same!("1969-12-31T23:59:59Z".parse::<Date>().get().unix(), None);
     same!("9999-12-31T23:59:59Z".parse::<Date>().get().unix(), None);
-    assert!("2024-02-29T00:00:00Z".parse::<Date>().some());
+    assert!("2024-02-29T00:00:00Z".parse::<Date>().is_some());
 
     for wrong in &[
         "",
@@ -91,6 +91,6 @@ fn reading_dates() {
         "+026-01-01T00:00:00Z",
         "2026-0a-01T00:00:00Z",
     ] {
-        assert!(wrong.parse::<Date>().none());
+        assert!(wrong.parse::<Date>().is_none());
     }
 }

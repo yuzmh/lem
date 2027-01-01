@@ -159,7 +159,7 @@ fn walk(n: Node, e: &Env, w: &mut World) -> Result<Way, Bad> {
         if d != 0 {
             attr::mention(d, pos, w);
         } else if native(s, w) == 0 && s != word::SELF_TYPE
-            && impls::name_at(e.names, s, w).none()
+            && impls::name_at(e.names, s, w).is_none()
         {
             // Names in <>, Self and native types are for the caller.
             d = mods::begin(s, home, pos, w)?;
@@ -549,11 +549,11 @@ fn behind(d: u32, e: &Env, w: &mut World) -> Result<u32, Bad> {
         return wrong(w.trees.pos(node), "this type is made of itself", w);
     }
 
-    w.decls[d as usize].state = State::Working;
+    w.decls[d].state = State::Working;
 
     let t = resolve(w.trees.c(node), e, w);
 
-    w.decls[d as usize].state = State::Unknown;
+    w.decls[d].state = State::Unknown;
     t
 }
 
@@ -658,7 +658,7 @@ fn named(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
 
     let t = types::named(Kind::Refine, d, list, w);
 
-    w.types[t as usize].of = of;
+    w.types[t].of = of;
     Ok(t)
 }
 

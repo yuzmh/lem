@@ -53,7 +53,7 @@ pub const OWN: u32 = 8; // how many these are
 // Whether the set `all` has `i`.
 #[inline(always)]
 pub fn is_in(all: &[u64], i: u32) -> bool {
-    all[(i / 64) as usize] >> i % 64 & 1 != 0
+    all[i / 64] >> i % 64 & 1 != 0
 }
 
 impl Rows {
@@ -218,9 +218,9 @@ fn touches(m: &Mir, place: u32, lent: u32, is_deep: bool, w: &World) -> bool {
 
         // Two parts of the same list in a pattern.
         if x.go == Go::Index && y.go == Go::Index && x.a != y.a {
-            let list = m.locals[x.a as usize].list;
+            let list = m.locals[x.a].list;
 
-            if list != 0 && list == m.locals[y.a as usize].list {
+            if list != 0 && list == m.locals[y.a].list {
                 return false;
             }
         }
@@ -251,7 +251,7 @@ fn has_ref(m: &Mir, place: u32, w: &World) -> bool {
 // value, which may do all that its types allow.
 #[inline(always)]
 fn is_known(f: u32, w: &World) -> bool {
-    let x = &w.c.insts[f as usize];
+    let x = &w.c.insts[f];
 
     f != 0 && (x.stage >= Stage::Owned || x.summary == Summary::Known)
 }
@@ -296,7 +296,7 @@ impl Borrower {
 
     #[inline(always)]
     fn row_of(&self, m: &Mir, place: u32) -> u32 {
-        self.holder[m.at(place).local as usize]
+        self.holder[m.at(place).local]
     }
 
     // Adds what is behind the references that have the loans `row` to `to`.
@@ -310,8 +310,8 @@ impl Borrower {
                 self.rows.add(to, self.inner(i));
 
                 // And what this function has stored there.
-                if self.memory[i as usize] != 0 {
-                    self.rows.join(to, self.memory[i as usize]);
+                if self.memory[i] != 0 {
+                    self.rows.join(to, self.memory[i]);
                 }
             }
         }
@@ -319,7 +319,7 @@ impl Borrower {
         let mut i = self.rows.next(row, self.first_loan());
 
         while i != !0 {
-            let place = self.loans[i as usize].place;
+            let place = self.loans[i].place;
             let from = self.row_of(m, place);
 
             // A reference that goes through another one also has the loans of that.
@@ -396,9 +396,9 @@ impl Borrower {
 
         while i != !0 {
             let h = if i >= self.first_loan() {
-                self.row_of(m, self.loans[i as usize].place)
+                self.row_of(m, self.loans[i].place)
             } else {
-                self.memory[(if i > self.params { i - self.params } else { i }) as usize]
+                self.memory[if i > self.params { i - self.params } else { i } as usize]
             };
 
             if h != 0 {
@@ -424,7 +424,7 @@ impl Borrower {
         let mut j = self.rows.next(row, self.first_loan());
 
         while j != !0 {
-            let from = self.row_of(m, self.loans[j as usize].place);
+            let from = self.row_of(m, self.loans[j].place);
 
             if from != 0 && self.rows.has(from, i) {
                 self.rows.remove(row, j);
@@ -444,7 +444,7 @@ impl Borrower {
             // What the loan is of, if this is known.
             let mut of = 0u32;
             let h = if i >= self.first_loan() {
-                let l = self.loans[i as usize];
+                let l = self.loans[i];
 
                 of = m.at(l.place).t;
 
@@ -452,10 +452,10 @@ impl Borrower {
             } else {
                 i = if i > self.params { i - self.params } else { i };
 
-                let t = w.t(m.locals[i as usize].t);
+                let t = w.t(m.locals[i].t);
 
                 of = if t.kind == Kind::Ref { t.of } else { 0 };
-                self.memory[i as usize]
+                self.memory[i]
             };
 
             next = self.rows.next(all, next + 1);
@@ -507,7 +507,7 @@ impl Borrower {
     fn follow_call(&mut self, m: &Mir, s: &Stmt, w: &mut World) -> Result<(), Bad> {
         let list = m.of(s.list);
         let is_known = is_known(s.fun, w);
-        let f = &w.c.insts[s.fun as usize];
+        let f = &w.c.insts[s.fun];
         let (stores, lends) = (f.stores, if is_known { f.lends } else { [!0, 0] });
 
         for i in 0.. if is_known { w.count(stores) / 5 } else { list.len() } {
@@ -599,7 +599,7 @@ impl Borrower {
             self.rows.add(NEW, 0);
         }
 
-        let row = self.holder[p.local as usize];
+        let row = self.holder[p.local];
 
         if p.n == 0 {
             if row != 0 {
@@ -628,16 +628,16 @@ impl Borrower {
     // The local `l` has a new value, so what was behind the old reference in it has no name here
     // any more. Whoever borrows it also has the loans that this reference had.
     fn forget(&mut self, m: &Mir, l: u32, w: &World) {
-        let mut i = self.lent[l as usize];
+        let mut i = self.lent[l];
 
         while i != 0 {
-            if is_behind(m, self.loans[i as usize].place, 0, true, w) {
+            if is_behind(m, self.loans[i].place, 0, true, w) {
                 for h in OWN..self.count {
                     self.rows.remove(h, i);
                 }
             }
 
-            i = self.loans[i as usize].next;
+            i = self.loans[i].next;
         }
     }
 
@@ -647,7 +647,7 @@ impl Borrower {
         let h = self.row_of(m, place);
 
         if h != 0 {
-            live[(h / 64) as usize] |= 1u64 << h % 64;
+            live[h / 64] |= 1u64 << h % 64;
         }
     }
 
@@ -659,7 +659,7 @@ impl Borrower {
             if m.at(s.dst).n > 0 {
                 self.reads(m, s.dst, live);
             } else if h != 0 {
-                live[(h / 64) as usize] &= !(1u64 << h % 64);
+                live[h / 64] &= !(1u64 << h % 64);
             }
         }
 
@@ -676,11 +676,11 @@ impl Borrower {
             return;
         }
 
-        let mut add = |h: u32| live[(h / 64) as usize] |= 1u64 << h % 64;
+        let mut add = |h: u32| live[h / 64] |= 1u64 << h % 64;
 
         // Whoever got something of a generator may still have it.
         if m.given != 0 {
-            add(self.holder[m.given as usize]);
+            add(self.holder[m.given]);
         }
 
         // Row 0 is no holder, and nobody asks for it.
@@ -694,7 +694,7 @@ impl Borrower {
 
     // Sets `now` to who is read after the block `n`.
     fn live_after(&mut self, m: &Mir, n: u32) {
-        let (b, hw) = (&m.blocks[n as usize], self.hw);
+        let (b, hw) = (&m.blocks[n], self.hw);
         let mut now = replace(&mut self.now, Vec::new());
 
         now.clear();
@@ -721,10 +721,10 @@ impl Borrower {
         (pos, skip): (u32, u32),
         w: &mut World,
     ) -> Result<(), Bad> {
-        let mut i = self.lent[m.at(place).local as usize];
+        let mut i = self.lent[m.at(place).local];
 
         while i != 0 {
-            let l = self.loans[i as usize];
+            let l = self.loans[i];
             let n = i;
 
             i = l.next;
@@ -747,7 +747,7 @@ impl Borrower {
                 let text = fmt!("{} cannot {words}, because it is borrowed{}",
                     place_name(m, place, w), if l.is_mut { " with &mut" } else { "" });
 
-                self.loans[n as usize].is_told = true;
+                self.loans[n].is_told = true;
                 w.errors.report(pos, text);
                 w.errors.note(l.pos,
                     fmt!("it is borrowed here, and the reference is still used later"));
@@ -761,7 +761,7 @@ impl Borrower {
     // Whether something is borrowed of the local of `place`.
     #[inline(always)]
     fn is_lent(&self, m: &Mir, place: u32) -> bool {
-        place != 0 && self.lent[m.at(place).local as usize] != 0
+        place != 0 && self.lent[m.at(place).local] != 0
     }
 
     // Checks all that `s`, which is statement `j` of its block, does.
@@ -793,7 +793,7 @@ impl Borrower {
         let mut done = Ok(());
 
         each_opnd(m, s, |o: Opnd| {
-            if done.err() || !has_place(o) {
+            if done.is_err() || !has_place(o) {
                 return;
             }
 
@@ -836,8 +836,8 @@ impl Borrower {
 
         for i in 1..self.params + 1 {
             // Memory behind a pointer may belong to any parameter.
-            let is_any = self.holder[i as usize] != 0 && self.rows.has(row, 0);
-            let is_inner = is_given && w.kind(m.locals[i as usize].t) == Kind::Ref;
+            let is_any = self.holder[i] != 0 && self.rows.has(row, 0);
+            let is_inner = is_given && w.kind(m.locals[i].t) == Kind::Ref;
             let bit = 1u64 << i - 1;
 
             if self.rows.has(row, i) || is_any && !is_inner {
@@ -858,7 +858,7 @@ impl Borrower {
         self.live_after(m, n);
 
         for i in self.first_loan()..self.loans.len() as u32 {
-            let l = self.loans[i as usize];
+            let l = self.loans[i];
 
             if is_behind(m, l.place, 0, true, w) {
                 continue;
@@ -911,7 +911,7 @@ impl Borrower {
         let mut held = Vec::repeat(0u64, size * m.blocks.len());
 
         for i in 1..self.params + 1 {
-            let h = self.holder[i as usize];
+            let h = self.holder[i];
 
             if h != 0 {
                 held[size + (h - OWN) as usize * lw + (i / 64) as usize] |= 1u64 << i % 64;
@@ -921,12 +921,12 @@ impl Borrower {
         let mut done = Ok(());
 
         flow::solve(m, &mut held, size, false, |n, now| {
-            let mut loan = self.first[n as usize];
+            let mut loan = self.first[n];
 
             self.rows.all[OWN as usize * lw..].set(now);
 
-            for s in &m.blocks[n as usize].stmts {
-                if done.ok() {
+            for s in &m.blocks[n].stmts {
+                if done.is_ok() {
                     done = self.follow(m, s, &mut loan, w);
                 }
             }
@@ -948,7 +948,7 @@ impl Borrower {
             let row = self.holder[0];
             let is_given = self.rows.has(row, 0) && make::only_given(i, w)?;
             let from = self.sources(m, row, is_given, w);
-            let f = &mut w.c.insts[i as usize];
+            let f = &mut w.c.insts[i];
 
             f.lends[0] |= from[0];
             f.lends[1] |= from[1];
@@ -958,7 +958,7 @@ impl Borrower {
             return Ok(());
         }
 
-        let old = w.c.insts[i as usize].stores;
+        let old = w.c.insts[i].stores;
         let mut stores = Vec::<u32>::new();
         let mut is_new = false;
 
@@ -967,11 +967,11 @@ impl Borrower {
         }
 
         for k in 1..self.params + 1 {
-            if self.memory[k as usize] == 0 {
+            if self.memory[k] == 0 {
                 continue;
             }
 
-            let from = self.sources(m, self.memory[k as usize], false, w);
+            let from = self.sources(m, self.memory[k], false, w);
 
             if from != [0, 0] {
                 is_new |= merge(&mut stores, k - 1, from);
@@ -979,7 +979,7 @@ impl Borrower {
         }
 
         if is_new {
-            w.c.insts[i as usize].stores = w.list(&stores);
+            w.c.insts[i].stores = w.list(&stores);
         }
 
         Ok(())
@@ -988,7 +988,7 @@ impl Borrower {
     // Finds who holds and reads what, checks all accesses, and finds what the result of the
     // function `i` borrows.
     fn check(&mut self, m: &Mir, i: u32, w: &mut World) -> Result<(), Bad> {
-        let d = w.c.insts[i as usize].decl;
+        let d = w.c.insts[i].decl;
 
         self.solve(m, if d != 0 { w.trees.pos(w.d(d).node) } else { 0 }, w)?;
 
@@ -1004,7 +1004,7 @@ impl Borrower {
             let mut live = Vec::repeat(0u64, hw * m.blocks.len());
 
             flow::solve(m, &mut live, hw, true, |n, now| {
-                let b = &m.blocks[n as usize];
+                let b = &m.blocks[n];
                 let mut j = b.stmts.len();
 
                 self.outlive(m, b, now);
@@ -1046,7 +1046,7 @@ impl Borrower {
                 let s = &b.stmts[j];
 
                 if has_loans {
-                    is_wrong |= self.see(m, s, j, w).error().some();
+                    is_wrong |= self.see(m, s, j, w).error().is_some();
                 }
 
                 let before = self.kept_in_itself();
@@ -1166,10 +1166,10 @@ fn with_mir<T, F: fn(&Mir, &mut World) -> Result<T, Bad>>(
     mut f: F,
     w: &mut World,
 ) -> Result<T, Bad> {
-    let m = w.c.insts[i as usize].mir.take().get();
+    let m = w.c.insts[i].mir.take().get();
     let done = f(&m, w);
 
-    w.c.insts[i as usize].mir = Some(m);
+    w.c.insts[i].mir = Some(m);
     done
 }
 
@@ -1177,7 +1177,7 @@ fn with_mir<T, F: fn(&Mir, &mut World) -> Result<T, Bad>>(
 fn called(i: u32, w: &World) -> Vec<u32> {
     let mut all = Vec::<u32>::new();
 
-    if let Some(m) = &w.c.insts[i as usize].mir {
+    if let Some(m) = &w.c.insts[i].mir {
         for n in &m.order {
             for s in &m.blocks[*n as usize].stmts {
                 if s.kind == Do::Call && s.fun != 0 && !all.has(&s.fun) {
@@ -1208,12 +1208,12 @@ struct Circle {
 
 // Follows the loans through `i` once, and returns whether its summary grew.
 fn grows(i: u32, w: &mut World) -> Result<bool, Bad> {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (lends, stores, params) = (f.lends, f.stores, w.count(f.params));
 
     with_mir(i, |m, w| Borrower::default().go_through(m, i, params, w), w)?;
 
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
 
     Ok(f.lends != lends || f.stores != stores)
 }
@@ -1247,7 +1247,7 @@ impl Circle {
         }
 
         for k in at..self.open.len() {
-            w.c.insts[self.open[k] as usize].summary = Summary::Known;
+            w.c.insts[self.open[k]].summary = Summary::Known;
         }
 
         let mut is_new = true;
@@ -1272,7 +1272,7 @@ fn learn(f: u32, w: &mut World) -> Result<(), Bad> {
     }
 
     // It waits for the one that asks.
-    if !is_known(f, w) && w.c.insts[f as usize].summary == Summary::Open {
+    if !is_known(f, w) && w.c.insts[f].summary == Summary::Open {
         Circle::default().visit(f, w)?;
     }
 
@@ -1281,7 +1281,7 @@ fn learn(f: u32, w: &mut World) -> Result<(), Bad> {
 
 // Checks all loans of the function `i`, and finds what its result borrows.
 pub fn check(i: u32, w: &mut World) -> Result<Borrower, Bad> {
-    let params = w.count(w.c.insts[i as usize].params);
+    let params = w.count(w.c.insts[i].params);
     let mut o = Borrower::default();
 
     if with_mir(i, |m, w| o.begin(m, params, w), w)? {
@@ -1292,6 +1292,6 @@ pub fn check(i: u32, w: &mut World) -> Result<Borrower, Bad> {
         with_mir(i, |m, w| o.check(m, i, w), w)?;
     }
 
-    w.c.insts[i as usize].summary = Summary::Known;
+    w.c.insts[i].summary = Summary::Known;
     Ok(o)
 }

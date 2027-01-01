@@ -63,7 +63,7 @@ fn wider(a: Range, b: Range) -> Range {
 
 // Whether block `b` begins a loop.
 fn is_loop(m: &Mir, b: u32) -> bool {
-    m.blocks[b as usize].from.iter().any(|from| m.dominates(b, *from))
+    m.blocks[b].from.iter().any(|from| m.dominates(b, *from))
 }
 
 // What the phi `s` is when the loop of block `b` begins, or 0 if there are several such values.
@@ -88,7 +88,7 @@ fn first_of(m: &Mir, s: &Stmt, b: u32) -> Opnd {
 // The condition of each turn of the loop of block `b`, and whether it has to hold or not to get to
 // the next one, or 0.
 fn condition(m: &Mir, b: u32) -> (Opnd, bool) {
-    let x = &m.blocks[b as usize];
+    let x = &m.blocks[b];
 
     if x.end != End::If || x.to[0] == x.to[1] {
         return (0, false);
@@ -97,7 +97,7 @@ fn condition(m: &Mir, b: u32) -> (Opnd, bool) {
     for i in 0..2 {
         let to = x.to[i];
 
-        if m.blocks[to as usize].from.len() == 1
+        if m.blocks[to].from.len() == 1
             && x.from.iter().all(|from| !m.dominates(b, *from) || m.dominates(to, *from))
         {
             return (x.cond, i == 0);
@@ -111,7 +111,7 @@ fn condition(m: &Mir, b: u32) -> (Opnd, bool) {
 fn gate_of(m: &Mir, b: u32) -> u32 {
     let mut gate = 0u32;
 
-    for from in &m.blocks[b as usize].from {
+    for from in &m.blocks[b].from {
         if m.dominates(b, *from) {
             continue;
         }
@@ -130,7 +130,7 @@ fn gate_of(m: &Mir, b: u32) -> u32 {
 fn span(v: &mut Prover, m: &Mir, o: Opnd, w: &World) -> Range {
     let n = anywhere(v, m, o, w);
 
-    (v.all[n as usize].low, v.all[n as usize].high)
+    (v.all[n].low, v.all[n].high)
 }
 
 // The statement that sets the value `o`, if there is one.
@@ -143,7 +143,7 @@ fn source(v: &Prover, m: &Mir, o: Opnd) -> Option<Stmt> {
 fn circle(v: &mut Prover, m: &Mir, l: u32, from: u32, depth: u32, w: &World)
     -> Option<(Range, Range)>
 {
-    let (s, b) = (set_of(v, m, l)?, v.sets[l as usize].0);
+    let (s, b) = (set_of(v, m, l)?, v.sets[l].0);
     let (mut first, mut step) = (None::<Range>, None::<Range>);
 
     for (at, o) in m.ways(s.list) {
@@ -176,18 +176,18 @@ fn circle(v: &mut Prover, m: &Mir, l: u32, from: u32, depth: u32, w: &World)
 // The loop that begins with block `b` has at most as many turns as the first is above the
 // second: it has a number that grows, and only goes on while this is below something.
 fn limit(v: &mut Prover, m: &Mir, b: u32, depth: u32, w: &World) -> Option<(Opnd, i128)> {
-    let x = &m.blocks[b as usize];
+    let x = &m.blocks[b];
     let s = if x.end == End::If { source(v, m, x.cond)? } else { return None };
 
     if s.kind != Do::Bin || s.op != Op::Lt as u8 || x.to[0] == x.to[1]
-        || m.blocks[x.to[0] as usize].from.len() != 1
+        || m.blocks[x.to[0]].from.len() != 1
     {
         return None;
     }
 
     let i = m.value_in(s.a);
 
-    if set_of(v, m, i)?.kind != Do::Phi || v.sets[i as usize].0 != b {
+    if set_of(v, m, i)?.kind != Do::Phi || v.sets[i].0 != b {
         return None;
     }
 
@@ -220,7 +220,7 @@ fn turns(v: &mut Prover, m: &Mir, b: u32, depth: u32, w: &World) -> Option<i128>
 // What a value has at most after a loop with the phi `l`.
 fn total(v: &mut Prover, m: &Mir, l: u32, from: u32, depth: u32, w: &World) -> Option<Range> {
     let (first, step) = circle(v, m, l, from, depth, w)?;
-    let b = v.sets[l as usize].0;
+    let b = v.sets[l].0;
     let turns = turns(v, m, b, depth, w)?;
 
     Some((first.0 + step.0.min(0) * turns, first.1 + step.1.max(0) * turns))
@@ -253,7 +253,7 @@ fn gain(v: &mut Prover, m: &Mir, l: u32, from: u32, depth: u32, w: &World) -> Op
         let mut g = if a != 0 { gain(v, m, a, from, depth - 1, w) } else { None };
         let mut by = s.b;
 
-        if g.none() && is_add && b != 0 {
+        if g.is_none() && is_add && b != 0 {
             g = gain(v, m, b, from, depth - 1, w);
             by = s.a;
         }
@@ -272,7 +272,7 @@ fn gain(v: &mut Prover, m: &Mir, l: u32, from: u32, depth: u32, w: &World) -> Op
         return None;
     }
 
-    let b = v.sets[l as usize].0;
+    let b = v.sets[l].0;
 
     if m.ways(s.list).any(|(at, _)| m.dominates(b, at)) {
         let g = total(v, m, l, from, depth, w)?;
@@ -371,7 +371,7 @@ fn is_same(v: &Prover, m: &Mir, o: Opnd, b: u32) -> bool {
 
     // A length may be read in the loop itself.
     l != 0 && match set_of(v, m, l) {
-        Some(s) => !m.dominates(b, v.sets[l as usize].0)
+        Some(s) => !m.dominates(b, v.sets[l].0)
             || s.kind == Do::Len && is_same(v, m, s.a, b),
         None => true,
     }
@@ -379,7 +379,7 @@ fn is_same(v: &Prover, m: &Mir, o: Opnd, b: u32) -> bool {
 
 // The statement that joins two ways without a loop to the value `o`, and its block.
 fn join_of(v: &Prover, m: &Mir, o: Opnd) -> Option<(Stmt, u32)> {
-    let (s, b) = (source(v, m, o)?, v.sets[m.value_in(o) as usize].0);
+    let (s, b) = (source(v, m, o)?, v.sets[m.value_in(o)].0);
 
     if s.kind == Do::Phi && !is_loop(m, b) { Some((s, b)) } else { None }
 }
@@ -451,7 +451,7 @@ fn induce(v: &mut Prover, m: &Mir, x: Side, y: Side, b: u32, w: &World) {
         Some(s) => m.ways(s.list).find(|x| x.0 == at).or((0, 0)).1,
         None => s.first,
     };
-    let is_good = m.blocks[b as usize].from.iter().all(|at| {
+    let is_good = m.blocks[b].from.iter().all(|at| {
         again(v);
         !m.dominates(b, *at) || is_under(v, m, next(x, *at), next(y, *at), 3, w)
     });
@@ -494,7 +494,7 @@ pub fn relate(v: &mut Prover, m: &Mir, b: u32, w: &World) {
 
     let mut all = Vec::<Side>::new();
 
-    for s in &m.blocks[b as usize].stmts {
+    for s in &m.blocks[b].stmts {
         if s.kind != Do::Phi || all.len() == PHIS {
             break;
         }
@@ -565,7 +565,7 @@ fn limited(v: &mut Prover, m: &Mir, s: &Stmt, a: Opnd, by: Range, b: u32, w: &Wo
         return None;
     }
 
-    for phi in &m.blocks[b as usize].stmts {
+    for phi in &m.blocks[b].stmts {
         if phi.kind != Do::Phi {
             break;
         }
@@ -612,7 +612,7 @@ fn limited(v: &mut Prover, m: &Mir, s: &Stmt, a: Opnd, by: Range, b: u32, w: &Wo
         let e = m.value_in(end);
 
         if q.turns != 0 && let Some(of) = set_of(v, m, e)
-            && m.dominates(b, v.sets[e as usize].0)
+            && m.dominates(b, v.sets[e].0)
         {
             q.read = of;
         }
@@ -638,7 +638,7 @@ pub fn doubt(v: &mut Prover, m: &Mir, s: &Stmt, at: (u32, u32), w: &World)
             return None;
         }
 
-        n = m.blocks[n as usize].idom;
+        n = m.blocks[n].idom;
     }
 
     again(v);
@@ -646,7 +646,7 @@ pub fn doubt(v: &mut Prover, m: &Mir, s: &Stmt, at: (u32, u32), w: &World)
     let by = span(v, m, s.b, w);
     let mut q = limited(v, m, s, s.a, by, n, w);
 
-    if q.none() {
+    if q.is_none() {
         let by = span(v, m, s.a, w);
 
         q = limited(v, m, s, s.b, by, n, w);
@@ -659,13 +659,13 @@ pub fn doubt(v: &mut Prover, m: &Mir, s: &Stmt, at: (u32, u32), w: &World)
 fn pushed(m: &mut Mir, n: u32, s: Stmt, t: u32) -> Opnd {
     let dst = m.value(t, 0);
 
-    m.blocks[n as usize].stmts.push(Stmt { dst, ..s });
+    m.blocks[n].stmts.push(Stmt { dst, ..s });
     opnd(COPY, dst)
 }
 
 // Adds `q` to the program. If its answer is true, its sum always fits.
 pub fn ask_before(m: &mut Mir, q: &Doubt, w: &World) {
-    let pos = m.blocks[q.block as usize].stmts[q.number as usize].pos;
+    let pos = m.blocks[q.block].stmts[q.number].pos;
     let mut end = q.end;
     let mut all = Vec::<Opnd>::new();
 
@@ -699,5 +699,5 @@ pub fn ask_before(m: &mut Mir, q: &Doubt, w: &World) {
         pushed(m, q.gate, s, BOOL)
     };
 
-    m.blocks[q.block as usize].stmts[q.number as usize].list = m.list(&[is]);
+    m.blocks[q.block].stmts[q.number].list = m.list(&[is]);
 }

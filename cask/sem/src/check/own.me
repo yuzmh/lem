@@ -39,7 +39,7 @@ pub struct Owner {
 
 // A text that names the local `l`.
 pub fn name_of(m: &Mir, l: u32, w: &World) -> Str {
-    let name = m.locals[l as usize].name;
+    let name = m.locals[l].name;
 
     if name != 0 { fmt!("`{}`", w.text(name)) } else { Str::from("this value") }
 }
@@ -47,7 +47,7 @@ pub fn name_of(m: &Mir, l: u32, w: &World) -> Str {
 // The same for a place, with the fields that lead to it.
 pub fn place_name(m: &Mir, place: u32, w: &World) -> Str {
     let p = m.at(place);
-    let l = &m.locals[p.local as usize];
+    let l = &m.locals[p.local];
 
     if l.name == 0 || p.n == 0 {
         return name_of(m, p.local, w);
@@ -95,7 +95,7 @@ impl Owner {
     // Makes parts of all that `place`, which is moved, is in.
     fn split(&mut self, place: u32, m: &mut Mir, w: &mut World) -> Result<(), Bad> {
         let p = *m.at(place);
-        let mut k = self.number[p.local as usize] as usize;
+        let mut k = self.number[p.local] as usize;
 
         for i in p.first..p.first + p.n {
             if k == 0 {
@@ -116,7 +116,7 @@ impl Owner {
                 }
             }
 
-            k = (self.parts[k].inner + m.steps[i as usize].a) as usize;
+            k = (self.parts[k].inner + m.steps[i].a) as usize;
         }
 
         Ok(())
@@ -200,7 +200,7 @@ impl Owner {
                 match p {
                     Some((p, _)) if p.inner != 0 => {
                         for i in p.first..p.first + p.n {
-                            let place = self.places[i as usize];
+                            let place = self.places[i];
 
                             if lay::layout(m.at(place).t, w)?.is_drop {
                                 all.push(Stmt { place, ..*s });
@@ -331,7 +331,7 @@ impl Owner {
 
         for l in 0..self.number.len() {
             if self.number[l] != 0 {
-                let p = self.parts[self.number[l] as usize];
+                let p = self.parts[self.number[l]];
 
                 self.set(p, m.locals[l].is_param, &mut start);
             }
@@ -364,7 +364,7 @@ impl Owner {
                     continue;
                 }
 
-                is_wrong |= self.see(m, &s, &mut set, w).error().some();
+                is_wrong |= self.see(m, &s, &mut set, w).error().is_some();
 
                 if is_open {
                     if self.flags[first] == 0 {
@@ -410,7 +410,7 @@ impl Owner {
 
             for l in 0.. if k == 0 { self.number.len() } else { 0 } {
                 if self.number[l] != 0 {
-                    let p = self.parts[self.number[l] as usize];
+                    let p = self.parts[self.number[l]];
 
                     self.flag(p, m.locals[l].is_param, 0, m, &mut all);
                 }
@@ -466,7 +466,7 @@ pub fn find_drops(m: &mut Mir, w: &mut World) {
 
             let p = *m.at(s.place);
 
-            m.locals[p.local as usize].is_borrowed = true;
+            m.locals[p.local].is_borrowed = true;
             m.blocks[n].stmts[j].fun = make::glue_of(p.t, w);
         }
     }

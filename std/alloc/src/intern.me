@@ -107,6 +107,7 @@ impl Intern {
     }
 
     // Each name with its text, from the first one on.
+    #[each]
     pub fn iter(&self) -> impl Iter<(Name, &str)> {
         for i in 0..self.ends.len() {
             yield (Name::of(i as u32), at(&self.all, &self.ends, i));

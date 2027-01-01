@@ -152,7 +152,7 @@ fn is_unknown(n: Node, f: &Fit, w: &World) -> bool {
         }
 
         if name == word::SELF_TYPE && w.d(f.d).impl_ != 0
-            && f.args[..w.d(f.d).nhead as usize].has(&0)
+            && f.args[..w.d(f.d).nhead].has(&0)
         {
             return true;
         }

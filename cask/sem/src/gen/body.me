@@ -33,7 +33,7 @@ pub fn close_types(w: &mut World) -> Result<(), Bad> {
         let p = w.g.m.places[i];
 
         w.g.m.places[i].t = if p.n > 0 { fixed(p.t, w) } else {
-            w.g.m.locals[p.local as usize].t
+            w.g.m.locals[p.local].t
         };
     }
 
@@ -131,20 +131,20 @@ fn drop_parts(p: u32, fields: u32, w: &mut World) -> Result<(), Bad> {
 
 // Adds the parameters of the declared function in work to it.
 fn add_params(w: &mut World) {
-    let f = &w.c.insts[w.g.inst as usize];
+    let f = &w.c.insts[w.g.inst];
     let (types_, params) = (f.params, w.trees.c(w.d(f.decl).node));
 
     for i in 0..w.count(params) {
         let p = w.item(params, i);
         let l = w.g.m.local(w.item(types_, i), w.trees.a(p), w.trees.pos(p));
 
-        w.g.m.locals[l as usize].is_param = true;
+        w.g.m.locals[l].is_param = true;
     }
 }
 
 // Makes the function `i`, which puts its parameters into a new generator.
 fn start(i: u32, w: &mut World) -> Result<(), Bad> {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (d, t, maker) = (f.decl, f.result, f.maker as usize);
     let e = paths::env(d, f.self_, f.args, w)?;
     let (pos, types_) = (paths::pos(d, w), lay::layout(t, w)?.fields);
@@ -178,7 +178,7 @@ fn start(i: u32, w: &mut World) -> Result<(), Bad> {
 
 // Makes the function `i`, which only checks what the function `to` asks for.
 fn forward(i: u32, to: u32, w: &mut World) -> Result<(), Bad> {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (params, result, e) = (f.params, f.result, f.env);
     let mut v = Vec::<Val>::with(w.count(params));
 
@@ -202,7 +202,7 @@ fn forward(i: u32, to: u32, w: &mut World) -> Result<(), Bad> {
 // The function that calls `i`, a `main` which can fail, and returns what the system wants to know,
 // or 0 if it cannot.
 pub fn tried_main(i: u32, w: &mut World) -> Result<u32, Bad> {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (d, t) = (f.decl, lay::base(f.result, w)?);
     let pos = paths::pos(d, w);
 
@@ -246,7 +246,7 @@ pub fn tried_main(i: u32, w: &mut World) -> Result<u32, Bad> {
 
 // Sets the result of `i`, which only has bounds, to what its body returns.
 fn check_some(i: u32, e: &Env, w: &mut World) -> Result<(), Bad> {
-    let d = w.c.insts[i as usize].decl;
+    let d = w.c.insts[i].decl;
     let n = w.item(w.trees.d(w.d(d).node), 0);
     let (pos, t) = (w.trees.pos(n), w.g.m.locals[0].t);
     let t = if t != 0 { fixed(t, w) } else { NEVER };
@@ -261,7 +261,7 @@ fn check_some(i: u32, e: &Env, w: &mut World) -> Result<(), Bad> {
     }
 
     w.g.m.locals[0].t = t;
-    w.c.insts[i as usize].result = t;
+    w.c.insts[i].result = t;
     Ok(())
 }
 
@@ -278,7 +278,7 @@ pub fn fits_all(t: u32, n: Node, e: &Env, pos: u32, w: &mut World) -> Result<(),
 
 // Makes the function `i` from the body in its declaration.
 fn declared(i: u32, w: &mut World) -> Result<(), Bad> {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (d, result, types_, maker) = (f.decl, f.result, f.params, f.maker);
     let e = paths::env(d, f.self_, f.args, w)?;
     let (node, attrs, pos) = (w.d(d).node, w.d(d).attrs, paths::pos(d, w));
@@ -338,7 +338,7 @@ fn declared(i: u32, w: &mut World) -> Result<(), Bad> {
 
 // Makes the MIR of `i`.
 pub fn make(i: u32, w: &mut World) -> Result<(), Bad> {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (what, maker) = (f.what, f.maker);
 
     match f.form {

@@ -19,7 +19,7 @@ impl Rand {
         let mut bytes = [0u8; 8];
 
         // Without random bytes, the time has to do.
-        if secret(&mut bytes).err() {
+        if secret(&mut bytes).is_err() {
             return Self::from(time::unix());
         }
 

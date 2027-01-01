@@ -12,7 +12,8 @@ impl str {
 
     // The part from `from` to before `to`, which have to be boundaries of characters.
     #[pre(from <= to && to <= self.len())]
-    pub const fn sub(&self, from: usize, to: usize) -> &str {
+    #[part]
+    const fn sub(&self, from: usize, to: usize) -> &str {
         assert!(self.boundary(from) && self.boundary(to));
 
         unsafe __text(&self.bytes()[from..to])
@@ -52,7 +53,7 @@ impl str {
     }
 
     pub fn has(&self, what: &str) -> bool {
-        self.find(what).some()
+        self.find(what).is_some()
     }
 
     pub fn starts(&self, with: &str) -> bool {
@@ -65,25 +66,25 @@ impl str {
 
     // The rest behind `with`, if the text begins with it.
     pub fn strip_start(&self, with: &str) -> Option<&str> {
-        if self.starts(with) { Some(self.sub(with.len(), self.len())) } else { None }
+        if self.starts(with) { Some(&self[with.len()..]) } else { None }
     }
 
     pub fn strip_end(&self, with: &str) -> Option<&str> {
-        if self.ends(with) { Some(self.sub(0, self.len() - with.len())) } else { None }
+        if self.ends(with) { Some(&self[..self.len() - with.len()]) } else { None }
     }
 
     // What is before and behind the first `at`.
     pub fn cut(&self, at: &str) -> Option<(&str, &str)> {
         let i = self.find(at)?;
 
-        Some((self.sub(0, i), self.sub(i + at.len(), self.len())))
+        Some((&self[..i], &self[i + at.len()..]))
     }
 
     // What is before and behind the last `at`.
     pub fn rcut(&self, at: &str) -> Option<(&str, &str)> {
         let i = self.rfind(at)?;
 
-        Some((self.sub(0, i), self.sub(i + at.len(), self.len())))
+        Some((&self[..i], &self[i + at.len()..]))
     }
 
     // The parts between the separators. There is one more part than separators.
@@ -127,7 +128,7 @@ impl str {
             }
 
             if at > from {
-                yield self.sub(from, at);
+                yield &self[from..at];
             }
         }
     }
@@ -140,7 +141,7 @@ impl str {
             from += 1;
         }
 
-        self.sub(from, self.len())
+        &self[from..]
     }
 
     pub fn trim_end(&self) -> &str {
@@ -150,7 +151,7 @@ impl str {
             to -= 1;
         }
 
-        self.sub(0, to)
+        &self[..to]
     }
 
     pub fn trim(&self) -> &str {

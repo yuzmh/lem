@@ -15,7 +15,8 @@ It prints `ab 3` on the output.
 
 ## Printing
 
-`println!` writes a [text with holes](form.md) and ends the line. A value of your own type needs [`Debug`](../tour/derives.md).
+`println!` writes a [text with holes](form.md) and ends the line. A value of your own type needs
+[`Debug`](../tour/derives.md).
 
 ```rust
 #[derive(Debug)]

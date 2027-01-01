@@ -1202,7 +1202,7 @@ impl Parser {
             return (value, 0);
         }
 
-        let from = &self.tokens.numbers[(value ^ LARGE) as usize];
+        let from = &self.tokens.numbers[value ^ LARGE];
         let n = self.trees.numbers.len() as u32;
 
         self.trees.numbers.push(lex::Number { value: from.value, kind: from.kind });

@@ -46,7 +46,7 @@ pub fn copy(from: &str, to: &str) {
 
 // Whether the computer has the program `name`.
 pub fn has(name: &str) -> bool {
-    Cmd::new(name).arg("--version").errors().output().ok()
+    Cmd::new(name).arg("--version").errors().output().is_ok()
 }
 
 // Ends the test, and says why.
@@ -154,7 +154,7 @@ impl Work {
     // All of this was written.
     pub fn has(&self, all: &[&str]) {
         for text in all {
-            if self.out.find(text).none() {
+            if self.out.find(text).is_none() {
                 fail(&fmt!("missing `{text}` in:\n{self.out}"));
             }
         }
@@ -162,7 +162,7 @@ impl Work {
 
     // This was not.
     pub fn lacks(&self, text: &str) {
-        if self.out.find(text).some() {
+        if self.out.find(text).is_some() {
             fail(&fmt!("there is `{text}` in:\n{self.out}"));
         }
     }

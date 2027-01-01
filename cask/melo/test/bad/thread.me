@@ -106,7 +106,7 @@ fn kept_in_channel() {
         c.send(&x);
     } //! `x` cannot end here
 
-    assert!(c.recv().some());
+    assert!(c.recv().is_some());
 }
 
 fn kept_in_once() {

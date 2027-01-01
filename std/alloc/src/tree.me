@@ -223,14 +223,14 @@ impl Tree<K, V> {
     }
 
     pub fn has<Q: Order>(&self, key: &Q) -> bool {
-        self.get::<Q>(key).some()
+        self.get::<Q>(key).is_some()
     }
 
     // Puts `value` under `key`, and returns what was there.
     pub fn put(&mut self, key: K, value: V) -> Option<V> {
         let old = self.root.put(key, value);
 
-        if old.none() {
+        if old.is_none() {
             self.len += 1;
         }
 
@@ -287,6 +287,7 @@ impl Tree<K, V> {
     }
 
     // Each key with its value, in the order of the keys.
+    #[each]
     pub fn iter(&self) -> impl Iter<(&K, &V)> {
         let mut way: Vec<(&Node<K, V>, usize)> = Vec::new();
         let mut node: &Node<K, V> = &self.root;

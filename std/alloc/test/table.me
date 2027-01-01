@@ -13,11 +13,11 @@ fn steps(seed: u64, keys: u64, n: u64) {
 
         match r % 16 {
             0..=6 => {
-                same!(map.put(k, fmt!("{r}")).some(), all[at].some());
+                same!(map.put(k, fmt!("{r}")).is_some(), all[at].is_some());
                 all[at] = Some(r);
             },
             7..=12 => {
-                same!(map.remove(&k).some(), all[at].some());
+                same!(map.remove(&k).is_some(), all[at].is_some());
                 all[at] = None;
             },
             13 => same!(map.get(&k).map(|x| x.clone()), all[at].map(|x| fmt!("{x}"))),
@@ -39,7 +39,7 @@ fn steps(seed: u64, keys: u64, n: u64) {
             _ => {},
         }
 
-        same!(map.len(), all.iter().filter(|x| x.some()).count());
+        same!(map.len(), all.iter().filter(|x| x.is_some()).count());
     }
 
     for (k, v) in map.iter() {
@@ -84,7 +84,7 @@ fn values_without_a_size() {
 fn names() {
     let mut all = Intern::new();
 
-    assert!(all.empty() && all.get("a").none());
+    assert!(all.empty() && all.get("a").is_none());
 
     let a = all.put("a");
     let none = all.put("");

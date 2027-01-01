@@ -41,7 +41,7 @@ fn methods() {
     let none: Option<u32> = None;
 
     assert!(some.get() == 3 && none.or(7) == 7);
-    assert!(some.some() && none.none());
+    assert!(some.is_some() && none.is_none());
 }
 ```
 

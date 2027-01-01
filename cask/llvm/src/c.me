@@ -87,7 +87,7 @@ fn is_checked(s: &Stmt) -> bool {
 
 impl File {
     fn m(&self) -> &Mir {
-        self.w.c.insts[self.i as usize].mir.as_ref().get()
+        self.w.c.insts[self.i].mir.as_ref().get()
     }
 
     // Adds the part `name` of the head once.
@@ -263,7 +263,7 @@ impl File {
 
     fn table(&mut self, i: u32) -> Str {
         if self.tables.add(i) {
-            let (w, x) = (self.w, self.w.c.tables[i as usize]);
+            let (w, x) = (self.w, self.w.c.tables[i]);
             let of = w.t(x.t);
             let mut all = fmt!("static const p t{i}[] = {{ ");
 
@@ -299,7 +299,7 @@ impl File {
             return fmt!("&g{d}");
         }
 
-        let blob = &w.c.blobs[x.blob as usize];
+        let blob = &w.c.blobs[x.blob];
         let (shape, value) = self.bytes(x.target, reach::blob_at(x.blob, w), blob.align);
         let is_named = own != 0 || has(word::EXPOSE);
         let section = attr::text(x.attrs, word::SECTION, w);
@@ -374,7 +374,7 @@ impl File {
 
     // The name of the function `i`, which is declared if it is new.
     fn fun(&mut self, i: u32) -> Str {
-        let (w, f) = (self.w, &self.w.c.insts[i as usize]);
+        let (w, f) = (self.w, &self.w.c.insts[i]);
         let is_own = !f.is_extern && !f.is_named;
         let name = if is_own { f.symbol.clone() } else { fmt!("x{i}") };
 
@@ -438,7 +438,7 @@ impl File {
     }
 
     fn is_loop(&self, i: u32) -> bool {
-        match &self.w.c.insts[i as usize].mir {
+        match &self.w.c.insts[i].mir {
             Some(m) => m.blocks.iter().any(|b| b.stmts.iter().any(|s| s.fun == i)),
             None => false,
         }
@@ -448,18 +448,18 @@ impl File {
 
     // The value of the local `l`.
     fn local(&mut self, l: u32) -> Str {
-        let t = self.m().locals[l as usize].t;
+        let t = self.m().locals[l].t;
 
         if self.is_arg(l) && self.is_far(t) {
             return fmt!("(*({} *) l{l})", self.name(t));
         }
 
-        self.used[l as usize] = true;
+        self.used[l] = true;
         fmt!("l{l}")
     }
 
     fn is_arg(&self, l: u32) -> bool {
-        self.m().locals[l as usize].is_param
+        self.m().locals[l].is_param
     }
 
     // The `t` at an address.
@@ -480,7 +480,7 @@ impl File {
     fn address(&mut self, place: u32, less: usize) -> (Str, bool) {
         let (w, m) = (self.w, self.m());
         let (l, path) = (m.at(place).local, m.path(place));
-        let (mut t, mut more, mut is_loose) = (m.locals[l as usize].t, 0u64, false);
+        let (mut t, mut more, mut is_loose) = (m.locals[l].t, 0u64, false);
         let mut at = if self.is_arg(l) && self.is_far(t) { fmt!("l{l}") } else {
             fmt!("(p) &{}", self.local(l))
         };
@@ -535,7 +535,7 @@ impl File {
             return self.read(i, self.m().at(i).t, 0);
         }
 
-        let c = self.m().constants[i as usize];
+        let c = self.m().constants[i];
         let t = lay::below(c.t, w);
 
         match c.is {
@@ -549,7 +549,7 @@ impl File {
             Table => fmt!("((p) {})", self.table(c.a)),
             Static => fmt!("((p) {})", self.static_(c.a)),
             At => {
-                let (of, align) = (w.t(t).of, w.c.blobs[c.a as usize].align);
+                let (of, align) = (w.t(t).of, w.c.blobs[c.a].align);
 
                 fmt!("((p) {})", self.constant(of, reach::blob_at(c.a, w), align))
             },
@@ -569,7 +569,7 @@ impl File {
                 fmt!("((fat) {{ (p) {to}, {n} }})")
             },
             _ => {
-                let align = w.c.blobs[c.a as usize].align;
+                let align = w.c.blobs[c.a].align;
                 let at = self.constant(t, reach::blob_at(c.a, w), align);
 
                 self.load(t, &at)
@@ -861,7 +861,7 @@ impl File {
     fn call(&mut self, s: &Stmt) {
         let (w, m) = (self.w, self.m());
         let (all, is_object) = (m.of(s.list), s.fun == 0 && s.op != 0);
-        let f = &w.c.insts[s.fun as usize];
+        let f = &w.c.insts[s.fun];
         let (mut list, mut n, mut of) = (f.params, w.count(f.params), f.result);
         let mut what = Str::new();
 
@@ -873,7 +873,7 @@ impl File {
             of = w.item(list, n);
             what = if is_object {
                 // The functions are behind what all tables have.
-                let i = m.constants[index_of(s.a) as usize].bits as u32 + TABLEHEAD;
+                let i = m.constants[index_of(s.a)].bits as u32 + TABLEHEAD;
 
                 fmt!("((p *) {}.n)[{i}]", self.operand(all[0]))
             } else {
@@ -920,7 +920,7 @@ impl File {
     // What tells the variant of the `t` at `at`: its type, without a sign, and its address.
     fn tag_at(&mut self, t: u32, at: (Str, bool)) -> (u32, (Str, bool)) {
         let (w, x) = (self.w, lay::at(t, self.w));
-        let of = lay::at(if x.niche != 0 { w.niches[x.niche as usize].as_ } else {
+        let of = lay::at(if x.niche != 0 { w.niches[x.niche].as_ } else {
             x.tag as u32
         }, w);
         let bits = if of.kind == Kind::Int { of.bits as u32 } else { w.target.word * 8 };
@@ -986,7 +986,7 @@ impl File {
         }
 
         // The others have numbers without a gap, but for the large one.
-        let (k, n) = (&w.niches[x.niche as usize], w.count(x.fields) as u32);
+        let (k, n) = (&w.niches[x.niche], w.count(x.fields) as u32);
         let big = w.item(x.numbers, k.big as usize);
         let first = self.number(as_, k.first as u128);
 
@@ -1006,8 +1006,8 @@ impl File {
             return 4;
         }
 
-        let is = self.m().constants[index_of(o) as usize].bits as usize;
-        let is_bad = match Native::ALL[s.op as usize] {
+        let is = self.m().constants[index_of(o)].bits as usize;
+        let is_bad = match Native::ALL[s.op] {
             Load => is == 2 || is == 3,
             Store => is == 1 || is == 3,
             Fence => is == 0,
@@ -1018,7 +1018,7 @@ impl File {
     }
 
     fn atomic(&mut self, s: &Stmt) {
-        let q = Native::ALL[s.op as usize];
+        let q = Native::ALL[s.op];
 
         if q == Native::Fence {
             self.body += &fmt!("  __atomic_thread_fence ({});\n", ORDERS[self.order(s)]);
@@ -1077,7 +1077,7 @@ impl File {
     // Instructions, in the syntax that `asm!` has.
     fn assembly(&mut self, s: &Stmt) {
         let (w, m) = (self.w, self.m());
-        let x = &w.c.asms[m.constants[index_of(s.a) as usize].a as usize];
+        let x = &w.c.asms[m.constants[index_of(s.a)].a];
         let (text, outs) = (w.text(x.text).bytes(), if s.dst == 0 { 0 } else {
             w.t(m.at(s.dst).t).args
         });
@@ -1179,7 +1179,7 @@ impl File {
 
     // Computes with arrays of numbers, in loops that C makes vectors of.
     fn lanes(&mut self, s: &Stmt) {
-        let (w, m, q) = (self.w, self.m(), Native::ALL[s.op as usize]);
+        let (w, m, q) = (self.w, self.m(), Native::ALL[s.op]);
         let t = m.at(s.dst).t;
         let (n, of) = lay::lanes(lay::below(m.type_of(s.a), w), w);
         let (count, as_) = lay::lanes(lay::below(t, w), w);
@@ -1281,7 +1281,7 @@ impl File {
     }
 
     fn does(&mut self, s: &Stmt) {
-        let q = Native::ALL[s.op as usize];
+        let q = Native::ALL[s.op];
         let v = Str::from(match q {
             Trap => "__builtin_trap ()",
             Pause => "PAUSE",
@@ -1320,7 +1320,7 @@ impl File {
                 let (a, b) = (self.operand(s.a), self.operand(s.b));
                 let of = m.type_of(s.a);
 
-                self.compute(s, Op::ALL[s.op as usize], of, &a, &b);
+                self.compute(s, Op::ALL[s.op], of, &a, &b);
             },
             Un => {
                 let a = self.operand(s.a);
@@ -1429,7 +1429,7 @@ impl File {
                 }
             },
             Math => {
-                let (q, of) = (Native::ALL[s.op as usize], m.type_of(s.a));
+                let (q, of) = (Native::ALL[s.op], m.type_of(s.a));
                 let (name, a, v) = (self.name(of), self.operand(s.a), self.math(q, of));
                 let b = if s.b == 0 { Str::new() } else { fmt!(", b = {}", self.operand(s.b)) };
 
@@ -1446,7 +1446,7 @@ impl File {
         let m = self.m();
         let (mut first, mut then, mut n) = (Str::new(), Str::new(), 0u32);
 
-        for s in &m.blocks[to as usize].stmts {
+        for s in &m.blocks[to].stmts {
             if s.kind != Do::Phi {
                 break;
             }
@@ -1497,7 +1497,7 @@ impl File {
     // Writes the function `i`.
     fn function(&mut self, i: u32) {
         let w = self.w;
-        let f = &w.c.insts[i as usize];
+        let f = &w.c.insts[i];
 
         self.i = i;
 

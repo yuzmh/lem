@@ -169,7 +169,7 @@ impl Date {
             let c = if code.empty() { 0u8 } else { code.bytes()[0] };
 
             rest = match c {
-                'Y' | 'm' | 'd' | 'H' | 'M' | 'S' | 'j' | 'a' | '%' => code.sub(1, code.len()),
+                'Y' | 'm' | 'd' | 'H' | 'M' | 'S' | 'j' | 'a' | '%' => &code[1..],
                 _ => code,
             };
 

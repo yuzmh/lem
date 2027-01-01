@@ -199,9 +199,9 @@ pub fn math(q: Native, t: u32, a: u128, b: u128, w: &World) -> u128 {
         // Only for up to 64 bits.
         MulHigh => wrap(
             t, if is_signed { (a as i128 * b as i128 >> size) as u128 } else { a * b >> size }, w),
-        AddOver => over(Op::Add).none() as u128,
-        SubOver => over(Op::Sub).none() as u128,
-        MulOver => over(Op::Mul).none() as u128,
+        AddOver => over(Op::Add).is_none() as u128,
+        SubOver => over(Op::Sub).is_none() as u128,
+        MulOver => over(Op::Mul).is_none() as u128,
         // A sum is too large, or too small if `b` leads there.
         AddSat => over(Op::Add).or(if is_right { low } else { high }),
         SubSat => over(Op::Sub).or(if is_right { high } else { low }),

@@ -33,7 +33,7 @@ fn files() {
     file::write(&path, &[]).get();
     same!(unsafe View::of(&path).get().len(), 0);
     file::remove(&path).get();
-    assert!(unsafe View::of(&path).err());
+    assert!(unsafe View::of(&path).is_err());
 }
 
 fn drop_it(all: Pages) {}

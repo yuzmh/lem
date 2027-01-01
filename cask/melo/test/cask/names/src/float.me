@@ -5,7 +5,7 @@ pub trait Twice {
 }
 
 pub trait None {
-    fn none(&self) -> bool;
+    fn is_none(&self) -> bool;
 }
 
 impl Twice for float {
@@ -15,7 +15,7 @@ impl Twice for float {
 }
 
 impl None for int {
-    fn none(&self) -> bool {
+    fn is_none(&self) -> bool {
         *self == 0
     }
 }

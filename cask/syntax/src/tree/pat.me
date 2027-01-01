@@ -220,7 +220,7 @@ pub fn literal(p: &mut Parser) -> Result<Node, Bad> {
             p.add(Form::Int, 0, pos, [value, kind])
         },
         Float => {
-            let x = &p.tokens.floats[value as usize];
+            let x = &p.tokens.floats[value];
 
             p.add(Form::Float, 0, pos, [x.digits, x.kind])
         },

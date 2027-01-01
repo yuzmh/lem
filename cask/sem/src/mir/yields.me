@@ -75,8 +75,8 @@ fn saved(m: &Mir) -> Bits {
         let b = &m.blocks[*n as usize];
 
         if b.end == End::Yield && !b.is_first {
-            all.join(&sets[b.to[0] as usize]);
-            all.join(&sets[b.to[1] as usize]);
+            all.join(&sets[b.to[0]]);
+            all.join(&sets[b.to[1]]);
         }
     }
 
@@ -93,20 +93,20 @@ fn saved(m: &Mir) -> Bits {
 
 // The types of what generator `i` keeps, and whether some of it has to be dropped.
 pub fn fields(i: u32, w: &mut World) -> Result<(List, bool), Bad> {
-    let body = w.c.gens[i as usize].body;
+    let body = w.c.gens[i].body;
 
     make::ensure(body, Stage::Owned, w)?;
 
-    if w.c.insts[body as usize].stage != Stage::Owned {
+    if w.c.insts[body].stage != Stage::Owned {
         let pos = make::gen_pos(i, w);
 
         return wrong(pos, "a generator cannot contain itself", w);
     }
 
-    let m = w.c.insts[body as usize].mir.take().get();
+    let m = w.c.insts[body].mir.take().get();
     let found = fields_in(i, &m, w);
 
-    w.c.insts[body as usize].mir = Some(m);
+    w.c.insts[body].mir = Some(m);
     found
 }
 
@@ -131,7 +131,7 @@ fn fields_in(i: u32, m: &Mir, w: &mut World) -> Result<(List, bool), Bad> {
         }
     }
 
-    let g = &mut w.c.gens[i as usize];
+    let g = &mut w.c.gens[i];
 
     g.fields = places;
     g.count = count;
@@ -156,7 +156,7 @@ impl Making {
         let p = self.m.place(1);
         let p = self.m.step(p, Go::Deref, 0, self.t);
 
-        self.m.step(p, Go::Field, i, self.types[i as usize])
+        self.m.step(p, Go::Field, i, self.types[i])
     }
 
     // Adds the copies of all indices that `place` needs to `list`.
@@ -164,7 +164,7 @@ impl Making {
         let p = *self.m.at(place);
 
         for k in p.first..p.first + p.n {
-            let x = self.m.steps[k as usize];
+            let x = self.m.steps[k];
 
             if x.go != Go::Index {
                 continue;
@@ -193,7 +193,7 @@ impl Making {
 
         for i in 1..old {
             let p = self.m.places[i];
-            let (f, first) = (self.fields[p.local as usize], self.m.steps.len() as u32);
+            let (f, first) = (self.fields[p.local], self.m.steps.len() as u32);
 
             if f != 0 {
                 self.m.steps.push(Step { go: Go::Deref, a: 0 });
@@ -201,7 +201,7 @@ impl Making {
             }
 
             for k in p.first..p.first + p.n {
-                let mut x = self.m.steps[k as usize];
+                let mut x = self.m.steps[k];
 
                 if x.go == Go::Index {
                     let l = x.a as usize;
@@ -282,20 +282,20 @@ impl Making {
 
 // Makes the function `i` of the generator `maker`: what gives the next value, or what drops all.
 pub fn step(i: u32, maker: u32, is_drop: bool, w: &mut World) -> Result<(), Bad> {
-    let (body, t) = (w.c.gens[maker as usize].body, w.c.gens[maker as usize].t);
+    let (body, t) = (w.c.gens[maker].body, w.c.gens[maker].t);
 
     lay::layout(t, w)?;
 
     let mut x = Making {
-        m: w.c.insts[body as usize].mir.as_ref().get().copy(),
+        m: w.c.insts[body].mir.as_ref().get().copy(),
         t,
         types: Vec::copy(w.trees.of(w.t(t).fields)),
-        fields: w.c.gens[maker as usize].fields.clone(),
+        fields: w.c.gens[maker].fields.clone(),
         twins: Vec::new(),
     };
-    let count = w.c.gens[maker as usize].count;
+    let count = w.c.gens[maker].count;
 
-    x.renumber(w.item(w.c.insts[i as usize].params, 0));
+    x.renumber(w.item(w.c.insts[i].params, 0));
 
     if is_drop {
         x.m.locals[0].t = UNIT;
@@ -305,7 +305,7 @@ pub fn step(i: u32, maker: u32, is_drop: bool, w: &mut World) -> Result<(), Bad>
     let (old, last) = (x.m.block(), x.m.block());
     let first = replace(&mut x.m.blocks[1], Block::default());
 
-    x.m.blocks[old as usize] = first;
+    x.m.blocks[old] = first;
 
     let mut states = Vec::<u32>::repeat(0, count as usize + 1);
     let mut state = 0u32;
@@ -339,7 +339,7 @@ pub fn step(i: u32, maker: u32, is_drop: bool, w: &mut World) -> Result<(), Bad>
         }
 
         state += 1;
-        states[state as usize] = to;
+        states[state] = to;
 
         if !is_drop {
             x.set_state(n, state);
@@ -350,7 +350,7 @@ pub fn step(i: u32, maker: u32, is_drop: bool, w: &mut World) -> Result<(), Bad>
 
     begin(&mut x, &states, is_drop);
 
-    let f = &mut w.c.insts[i as usize];
+    let f = &mut w.c.insts[i];
 
     f.mir = Some(Box::new(x.m));
     Ok(())

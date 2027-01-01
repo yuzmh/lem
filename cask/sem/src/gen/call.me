@@ -249,7 +249,7 @@ pub fn ask_pre(e: Env, attrs: List, params: List, v: &mut [Val], pos: u32, w: &m
 
 // Calls the function `i`.
 pub fn inst(i: u32, v: &mut [Val], pos: u32, w: &mut World) -> Result<Val, Bad> {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (d, self_, args, result) = (f.decl, f.self_, f.args, f.result);
     let (attrs, params) = (w.d(d).attrs, w.trees.c(w.d(d).node));
     let has_post = attr::find(attrs, word::POST, w) != 0;
@@ -305,7 +305,7 @@ pub fn inst(i: u32, v: &mut [Val], pos: u32, w: &mut World) -> Result<Val, Bad> 
 fn call_open(d: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let named = w.count(w.trees.c(w.d(d).node));
     let i = make::inst_of(d, 0, 0, w)?;
-    let params = w.c.insts[i as usize].params;
+    let params = w.c.insts[i].params;
     let mut v = Vec::<Val>::with(w.count(args));
 
     for k in 0..w.count(args) {
@@ -381,7 +381,7 @@ fn narrow(all: &mut Vec<Fit>, i: Option<usize>, t: u32, is_hint: bool, w: &mut W
         };
         let to = if n != 0 { fit::type_of(n, f, w)? } else { UNIT };
 
-        good.push(to == 0 || (if i.none() { to == t } else { may_fit(t, to, w)? }));
+        good.push(to == 0 || (if i.is_none() { to == t } else { may_fit(t, to, w)? }));
     }
 
     if is_hint && !good.has(&true) {
@@ -477,7 +477,7 @@ fn choose(d: u32, self_: u32, first: usize, args: &mut List, want: u32, pos: u32
         let at = w.trees.pos(a);
         let v = expr::value(a, 0, w)?;
         let l = keep(v, at, w);
-        let t = w.g.m.locals[l as usize].t;
+        let t = w.g.m.locals[l].t;
         let is_open = w.t(t).is_open;
         let name = w.name(&fmt!("argument {k}"));
 
@@ -668,7 +668,7 @@ pub fn variant_of(n: Node, t: u32, w: &mut World) -> Result<Option<usize>, Bad> 
 
     let i = paths::member(d, rest, w);
 
-    if i.none() && has_path {
+    if i.is_none() && has_path {
         return fail(pos, fmt!("`{}` has no variant `{}`", text(t, w), w.text(rest)), w);
     }
 
@@ -855,7 +855,7 @@ pub fn next(object: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let t = lay::base(place_type(object, w), w)?;
     let fun = w.c.gens[w.t(t).value as usize].next;
     let list = operands(&[v], w);
-    let result = w.c.insts[fun as usize].result;
+    let result = w.c.insts[fun].result;
     let v = give(Stmt { kind: Do::Call, fun, list, ..Stmt::default() }, result, pos, w);
 
     load(index_of(v.o), pos, w)

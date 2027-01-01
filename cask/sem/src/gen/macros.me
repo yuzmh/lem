@@ -16,7 +16,7 @@ const GONE: Val = Val { o: 0, t: NEVER };
 // Whether the code in work is that of a macro, or of a function that helps one: it takes or returns
 // trees, which nothing else has.
 fn is_macro(w: &World) -> bool {
-    let f = &w.c.insts[w.g.inst as usize];
+    let f = &w.c.insts[w.g.inst];
 
     w.g.inst != 0 && f.decl != 0
         && (f.result == TREE || w.trees.of(f.params).has(&TREE)
@@ -313,7 +313,7 @@ pub fn call(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 
     w.c.macros -= 1;
 
-    if v.error().some() && !w.is_trial && !w.errors.is_at(pos) {
+    if v.error().is_some() && !w.is_trial && !w.errors.is_at(pos) {
         w.errors.note(pos, fmt!("in this call of the macro `{}`", w.text(w.d(d).name)));
     }
 

@@ -167,7 +167,7 @@ fn values_without_size() {
     }
 
     same!(v.len(), 100);
-    assert!(v.pop().some());
+    assert!(v.pop().is_some());
     v.clear();
     assert!(v.empty());
 }

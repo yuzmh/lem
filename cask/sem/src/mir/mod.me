@@ -426,7 +426,7 @@ impl Mir {
     // A new place that is all of a local.
     #[inline]
     pub fn place(&mut self, local: u32) -> u32 {
-        let t = self.locals[local as usize].t;
+        let t = self.locals[local].t;
 
         self.places.push(Place { local, t, first: 0, n: 0 });
         self.places.len() as u32 - 1
@@ -435,7 +435,7 @@ impl Mir {
     // Adds copies of the `n` steps from number `first` on behind all others.
     pub fn copy_steps(&mut self, first: u32, n: u32) {
         for i in first..first + n {
-            let x = self.steps[i as usize];
+            let x = self.steps[i];
 
             self.steps.push(x);
         }
@@ -443,7 +443,7 @@ impl Mir {
 
     // `place` with one more step, to a `t`.
     pub fn step(&mut self, place: u32, go: Go, a: u32, t: u32) -> u32 {
-        let mut p = self.places[place as usize];
+        let mut p = self.places[place];
 
         // Steps that are not the last ones are shared, and must be copied.
         if p.n > 0 && (p.first + p.n) as usize != self.steps.len() {
@@ -460,7 +460,7 @@ impl Mir {
 
     // A new place like `place`.
     pub fn again(&mut self, place: u32) -> u32 {
-        let p = self.places[place as usize];
+        let p = self.places[place];
 
         self.places.push(p);
         self.places.len() as u32 - 1
@@ -468,7 +468,7 @@ impl Mir {
 
     // `place` with the steps of `more`, from number `from` on, behind its own.
     pub fn behind(&mut self, place: u32, more: u32, from: u32) -> u32 {
-        let (a, b) = (self.places[place as usize], self.places[more as usize]);
+        let (a, b) = (self.places[place], self.places[more]);
 
         if b.n == from && a.t == b.t {
             return place;
@@ -510,7 +510,7 @@ impl Mir {
     pub fn of(&self, list: u32) -> &[u32] {
         let from = list as usize + 1;
 
-        &self.lists[from..from + self.lists[list as usize] as usize]
+        &self.lists[from..from + self.lists[list] as usize]
     }
 
     // The pairs of a phi: where each way comes from, and what it brings.
@@ -524,13 +524,13 @@ impl Mir {
 
     #[inline(always)]
     pub fn at(&self, place: u32) -> &Place {
-        &self.places[place as usize]
+        &self.places[place]
     }
 
     // The local of a place.
     #[inline(always)]
     pub fn in_(&self, place: u32) -> &Local {
-        &self.locals[self.places[place as usize].local as usize]
+        &self.locals[self.places[place].local]
     }
 
     // The steps of a place.
@@ -538,7 +538,7 @@ impl Mir {
     pub fn path(&self, place: u32) -> &[Step] {
         let p = self.at(place);
 
-        &self.steps[p.first as usize..(p.first + p.n) as usize]
+        &self.steps[p.first..(p.first + p.n) as usize]
     }
 
     // The type of an operand.
@@ -546,8 +546,8 @@ impl Mir {
     pub fn type_of(&self, o: Opnd) -> u32 {
         match kind_of(o) {
             0 => world::UNIT,
-            CONST => self.constants[index_of(o) as usize].t,
-            _ => self.places[index_of(o) as usize].t,
+            CONST => self.constants[index_of(o)].t,
+            _ => self.places[index_of(o)].t,
         }
     }
 
@@ -591,7 +591,7 @@ impl Mir {
 
         let p = self.at(index_of(o));
 
-        if p.n == 0 && self.locals[p.local as usize].is_value { p.local } else { 0 }
+        if p.n == 0 && self.locals[p.local].is_value { p.local } else { 0 }
     }
 
     // How many operands `s` may have, of which some can be nothing. They have numbers, so that
@@ -602,7 +602,7 @@ impl Mir {
             return 2;
         }
 
-        let ((from, by), n) = (stride(s.kind), self.lists[s.list as usize] as usize);
+        let ((from, by), n) = (stride(s.kind), self.lists[s.list] as usize);
 
         2 + if n > from { (n - from).div_up(by) } else { 0 }
     }
@@ -637,7 +637,7 @@ impl Mir {
     pub fn value(&mut self, t: u32, pos: u32) -> u32 {
         let l = self.local(t, 0, pos);
 
-        self.locals[l as usize].is_value = true;
+        self.locals[l].is_value = true;
         self.place(l)
     }
 
@@ -646,8 +646,8 @@ impl Mir {
     pub fn dominates(&self, a: u32, b: u32) -> bool {
         let mut b = b;
 
-        while self.blocks[b as usize].order > self.blocks[a as usize].order {
-            b = self.blocks[b as usize].idom;
+        while self.blocks[b].order > self.blocks[a].order {
+            b = self.blocks[b].idom;
         }
 
         a == b

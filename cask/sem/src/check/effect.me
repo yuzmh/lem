@@ -46,8 +46,8 @@ fn own(m: &Mir, i: u32, all: &mut Vec<Call>, last: &mut Vec<u32>) -> u8 {
             if s.fun != 0 {
                 if s.fun != seen {
                     seen = s.fun;
-                    all.push(Call { from: i, before: last[seen as usize] });
-                    last[seen as usize] = all.len() as u32;
+                    all.push(Call { from: i, before: last[seen] });
+                    last[seen] = all.len() as u32;
                 }
 
                 continue;
@@ -68,11 +68,11 @@ fn own(m: &Mir, i: u32, all: &mut Vec<Call>, last: &mut Vec<u32>) -> u8 {
 
 // Says where the function `i` does one of `set`, if this is a call.
 fn show(i: u32, set: u8, w: &mut World) {
-    let found = match &w.c.insts[i as usize].mir {
+    let found = match &w.c.insts[i].mir {
         Some(m) => m.order.iter().map(|n| m.blocks[*n as usize].stmts.iter().find(|s| {
             s.fun == 0 && s.kind == Do::Call
-                || s.fun != 0 && w.c.insts[s.fun as usize].effects & set != 0
-        })).find(|x| x.some()),
+                || s.fun != 0 && w.c.insts[s.fun].effects & set != 0
+        })).find(|x| x.is_some()),
         None => None,
     };
     let Some(Some(s)) = found else {
@@ -90,7 +90,7 @@ fn show(i: u32, set: u8, w: &mut World) {
 
 // Fails if an attribute of the function `i` promises something else.
 fn check_promises(i: u32, w: &mut World) {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (d, effects) = (f.decl, f.effects);
 
     if d == 0 {
@@ -114,7 +114,7 @@ fn check_promises(i: u32, w: &mut World) {
         }
 
         let pos = w.trees.pos(if a != 0 { a } else { w.d(d).node });
-        let text = fmt!("`{}` may {text}", w.c.insts[i as usize].name);
+        let text = fmt!("`{}` may {text}", w.c.insts[i].name);
 
         w.errors.report(pos, text);
         show(i, *set, w);
@@ -149,11 +149,11 @@ pub fn check(w: &mut World) {
 
     // What a function does, all that call it do.
     while let Some(to) = work.pop() {
-        let (does, mut k) = (w.c.insts[to as usize].effects, last[to as usize]);
+        let (does, mut k) = (w.c.insts[to].effects, last[to]);
 
         while k != 0 {
             let call = &calls[k as usize - 1];
-            let from = &mut w.c.insts[call.from as usize];
+            let from = &mut w.c.insts[call.from];
 
             if from.effects | does != from.effects {
                 from.effects |= does;
@@ -165,7 +165,7 @@ pub fn check(w: &mut World) {
     }
 
     for i in 1..n {
-        if w.c.insts[i].stage == Stage::Done && w.c.insts[i].mir.some() {
+        if w.c.insts[i].stage == Stage::Done && w.c.insts[i].mir.is_some() {
             check_promises(i as u32, w);
         }
     }

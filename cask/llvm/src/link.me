@@ -159,7 +159,7 @@ impl Link {
         };
 
         // A system for two sizes of addresses has a second folder.
-        if self.plan.root.none() && !is_host && x.object == EM_386 && target::ARCH == "x86_64"
+        if self.plan.root.is_none() && !is_host && x.object == EM_386 && target::ARCH == "x86_64"
             && x.is_linux
         {
             for folder in &["/usr/lib32/", "/usr/lib/i386-linux-gnu/"] {
@@ -225,7 +225,7 @@ impl Link {
 
         // The BSDs have it with their other libraries.
         let found = ["libclang_rt.builtins.a", "libcompiler_rt.a", "libgcc.a"].iter()
-            .map(|name| self.system_file(name)).find(|path| path.some()).or(None);
+            .map(|name| self.system_file(name)).find(|path| path.is_some()).or(None);
         let found = found.or_else(|| [
             fmt!("{here}/lib/clang/*/lib/{arch}*{x.os}*/libclang_rt.builtins.a"),
             fmt!("{here}/lib/clang/*/lib/{x.os}/libclang_rt.builtins-{arch}.a"),
@@ -236,7 +236,7 @@ impl Link {
             } else {
                 fmt!("{here}/lib/gcc/{x.arch}*linux*/*/libgcc.a")
             },
-        ].iter().map(|x| glob(x).pop()).find(|path| path.some()).or(None).or_default());
+        ].iter().map(|x| glob(x).pop()).find(|path| path.is_some()).or(None).or_default());
 
         if found != "" {
             self.args.push(found);

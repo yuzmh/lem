@@ -20,6 +20,7 @@ Comments are `// ...` and `/* ... */`, which may nest.
 | `42u8`, `0xffu32`                      | an integer with a type     |
 | `1.5`, `2e10`, `1.5f32`, `1f32`        | a float                    |
 | `'a'`, `'\n'`, `'\u{e9}'`              | the number of a character  |
+| `b'a'`                                 | a byte, a `u8`             |
 | `"text"`                               | a `&str`                   |
 | `r"a\b"`, `r#"a "b""#`                 | a text without escapes     |
 | `true`, `false`                        | a `bool`                   |

@@ -18,7 +18,7 @@ impl Uses {
     }
 
     fn change(&mut self, l: u32, by: u32, is_more: bool) {
-        let n = &mut self.of[l as usize];
+        let n = &mut self.of[l];
 
         *n = if is_more { *n + by } else { *n - by };
     }
@@ -69,10 +69,10 @@ pub fn is_useless(m: &Mir, s: &Stmt, c: &Uses, w: &World) -> bool {
     }
 
     let l = m.at(s.dst).local;
-    let x = &m.locals[l as usize];
+    let x = &m.locals[l];
 
     // A reference to it would be a use. A debugger wants to see it.
-    l != 0 && c.of[l as usize] == 0 && !m.is_outside(s.dst, 0)
+    l != 0 && c.of[l] == 0 && !m.is_outside(s.dst, 0)
         && (x.is_value || x.name == 0 || !w.make.is_debug)
 }
 
@@ -104,7 +104,7 @@ fn is_needed(m: &Mir, b: &Block, k: usize, o: Opnd, c: &Uses) -> bool {
         return false;
     }
 
-    if c.of[l as usize] > 1 {
+    if c.of[l] > 1 {
         return true;
     }
 
@@ -133,7 +133,7 @@ fn assumptions(m: &mut Mir, c: &Uses, w: &World) {
 
             if s.kind == Do::Assume {
                 is_good = made != 0 && has_place(s.a) && m.at(index_of(s.a)).local == made;
-            } else if s.dst != 0 && m.at(s.dst).n == 0 && c.of[m.at(s.dst).local as usize] == 0
+            } else if s.dst != 0 && m.at(s.dst).n == 0 && c.of[m.at(s.dst).local] == 0
                 && is_assumed(m, b, k, w)
             {
                 is_good = is_needed(m, b, k, s.a, c) && is_needed(m, b, k, s.b, c);

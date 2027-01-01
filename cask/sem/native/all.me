@@ -12,6 +12,7 @@ pub const unsafe fn __unset<T>() -> T;
 pub const unsafe fn __slice<T>(at: *const T, n: usize) -> &[T];
 pub const unsafe fn __slice_mut<T>(at: *mut T, n: usize) -> &mut [T];
 pub const unsafe fn __text(bytes: &[u8]) -> &str;
+pub const fn __forget<T>(x: T);
 pub const unsafe fn __drop<T>(at: *mut T);
 pub const unsafe fn __copy<T>(from: *const T, to: *mut T, n: usize);
 pub const unsafe fn __fill(at: *mut u8, byte: u8, n: usize);

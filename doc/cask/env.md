@@ -33,7 +33,7 @@ use std::env;
 fn variables() {
     unsafe env::set("MELO_COLOR", "green").get();
     same!(env::var("MELO_COLOR").map(|x| &*x == "green"), Some(true));
-    assert!(env::var("MELO_NOT_THERE").none());
+    assert!(env::var("MELO_NOT_THERE").is_none());
 }
 ```
 

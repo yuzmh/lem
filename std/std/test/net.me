@@ -35,7 +35,7 @@ fn a_server_and_its_client() {
         || {
             let mut client = server.accept().expect("a client");
 
-            assert!(client.peer().get().strip_start("127.0.0.1:").some());
+            assert!(client.peer().get().strip_start("127.0.0.1:").is_some());
 
             let got = all(&mut client);
 
@@ -54,10 +54,10 @@ fn a_server_and_its_client() {
 
 #[test]
 fn places_that_cannot_be() {
-    assert!(Tcp::new("127.0.0.1").err());
-    assert!(Tcp::new("127.0.0.1:x").err());
-    assert!(Listener::new("127.0.0.1").err());
-    assert!(Udp::new("1.2.3.4:0").err());
+    assert!(Tcp::new("127.0.0.1").is_err());
+    assert!(Tcp::new("127.0.0.1:x").is_err());
+    assert!(Listener::new("127.0.0.1").is_err());
+    assert!(Udp::new("1.2.3.4:0").is_err());
 
     // Nobody listens at a port that was just given back.
     let port = {
@@ -66,7 +66,7 @@ fn places_that_cannot_be() {
         server.port().get()
     };
 
-    assert!(Tcp::new(&place(port)).err());
+    assert!(Tcp::new(&place(port)).is_err());
 }
 
 #[test]
@@ -82,7 +82,7 @@ fn a_cut_connection_is_an_error() {
     let mut failed = false;
 
     for _ in 0..1000 {
-        if to.put(&part).err() {
+        if to.put(&part).is_err() {
             failed = true;
             break;
         }
@@ -157,8 +157,8 @@ fn names_have_addresses() {
 
     assert!(all.iter().any(|x| **x == *"127.0.0.1" || **x == *"::1"));
     same!(net::lookup("127.0.0.1").get()[0], "127.0.0.1");
-    assert!(net::lookup("no.such.name.invalid").err());
-    assert!(net::lookup("a\0b").err());
+    assert!(net::lookup("no.such.name.invalid").is_err());
+    assert!(net::lookup("a\0b").is_err());
 }
 
 #[test]

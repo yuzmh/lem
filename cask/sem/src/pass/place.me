@@ -50,16 +50,16 @@ struct Mover {
 
 impl Mover {
     fn watch(&mut self, l: u32) {
-        if self.number[l as usize] == 0 && self.all.len() < WATCHED {
+        if self.number[l] == 0 && self.all.len() < WATCHED {
             self.all.push(l);
-            self.number[l as usize] = self.all.len() as u32;
+            self.number[l] = self.all.len() as u32;
         }
     }
 
     // The number of the local that `place` is a part of, if it is watched.
     #[inline]
     fn watched(&self, m: &Mir, place: u32) -> Option<usize> {
-        let n = if place != 0 { self.number[m.at(place).local as usize] as usize } else { 0 };
+        let n = if place != 0 { self.number[m.at(place).local] as usize } else { 0 };
 
         if n != 0 { Some(n - 1) } else { None }
     }
@@ -167,7 +167,7 @@ impl Mover {
             let (mut live, mut set) = (Bits::new(), sets[n].clone());
 
             for e in 0..m.blocks[n].ways() {
-                live.join(&lives[m.blocks[n].to[e] as usize]);
+                live.join(&lives[m.blocks[n].to[e]]);
             }
 
             self.end(m, &m.blocks[n], &mut live);
@@ -189,7 +189,7 @@ impl Mover {
                 while next < ways.len() && ways[next].block as usize == n
                     && ways[next].stmt as usize == j
                 {
-                    let from = self.number[ways[next].from as usize];
+                    let from = self.number[ways[next].from];
 
                     if from != 0 {
                         moved.add(from as usize - 1);
@@ -206,7 +206,7 @@ impl Mover {
                 left.join(&borrowed);
                 left.meet(&set);
 
-                if to.none() && s.kind != Do::Call {
+                if to.is_none() && s.kind != Do::Call {
                     continue;
                 }
 
@@ -251,8 +251,8 @@ impl Mover {
     // Lets the value of a way begin where it ends, if this is good for all that are there. Returns
     // whether it is so now.
     fn share(&self, m: &mut Mir, way: Way, ways: &[Way], members: &mut Vec<Member>) -> bool {
-        let (from, l) = (self.number[way.from as usize] as usize, way.from);
-        let to = self.number[m.at(way.to).local as usize] as usize;
+        let (from, l) = (self.number[way.from] as usize, way.from);
+        let to = self.number[m.at(way.to).local] as usize;
 
         if from == 0 || to == 0 || members[from - 1].root != l || members[to - 1].root == l {
             return false;
@@ -287,8 +287,8 @@ impl Mover {
 
         // Each way between two of them has to lead to where the value is.
         for y in ways {
-            let (a, b) = (self.number[y.from as usize] as usize,
-                self.number[m.at(y.to).local as usize] as usize);
+            let (a, b) = (self.number[y.from] as usize,
+                self.number[m.at(y.to).local] as usize);
 
             if a == 0 || b == 0 || members[a - 1].root != root || members[b - 1].root != root {
                 continue;
@@ -302,7 +302,7 @@ impl Mover {
             }
         }
 
-        m.locals[root as usize].is_borrowed |= m.locals[l as usize].is_borrowed;
+        m.locals[root].is_borrowed |= m.locals[l].is_borrowed;
         true
     }
 }
@@ -330,7 +330,7 @@ fn starts(m: &Mir, o: Opnd, w: &World) -> u32 {
     }
 
     let p = m.at(index_of(o));
-    let l = &m.locals[p.local as usize];
+    let l = &m.locals[p.local];
 
     // A debugger wants to see each variable.
     let is = p.n == 0 && !l.is_param && !(w.make.is_debug && l.name != 0)
@@ -345,12 +345,12 @@ fn find_ways(m: &mut Mir, ways: &mut Vec<Way>, args: &mut Vec<u32>, w: &World) -
     for i in 0..m.order.len() {
         let n = m.order[i];
 
-        if m.blocks[n as usize].end == End::Yield {
+        if m.blocks[n].end == End::Yield {
             return false;
         }
 
-        for k in 0..m.blocks[n as usize].stmts.len() {
-            let s = m.blocks[n as usize].stmts[k];
+        for k in 0..m.blocks[n].stmts.len() {
+            let s = m.blocks[n].stmts[k];
 
             if s.kind == Do::Call {
                 for o in m.of(s.list) {
@@ -376,7 +376,7 @@ fn find_ways(m: &mut Mir, ways: &mut Vec<Way>, args: &mut Vec<u32>, w: &World) -
             if s.kind == Do::Use {
                 let from = starts(m, s.a, w);
 
-                if from != 0 && from != own && lay::below(m.locals[from as usize].t, w) == t {
+                if from != 0 && from != own && lay::below(m.locals[from].t, w) == t {
                     ways.push(Way { block: n, stmt: k as u32, from, to: s.dst });
                 }
 
@@ -389,8 +389,8 @@ fn find_ways(m: &mut Mir, ways: &mut Vec<Way>, args: &mut Vec<u32>, w: &World) -
                 continue;
             }
 
-            for i in 0..m.lists[s.list as usize] {
-                let from = starts(m, m.lists[(s.list + 1 + i) as usize], w);
+            for i in 0..m.lists[s.list] {
+                let from = starts(m, m.lists[s.list + 1 + i], w);
 
                 if from == 0 || from == own {
                     continue;
@@ -407,7 +407,7 @@ fn find_ways(m: &mut Mir, ways: &mut Vec<Way>, args: &mut Vec<u32>, w: &World) -
 
                 to = m.step(to, Go::Field, i, of);
 
-                if lay::below(of, w) == lay::below(m.locals[from as usize].t, w) {
+                if lay::below(of, w) == lay::below(m.locals[from].t, w) {
                     ways.push(Way { block: n, stmt: k as u32, from, to });
                 }
             }
@@ -480,7 +480,7 @@ pub fn build(m: &mut Mir, w: &World) -> bool {
 
     // Give all places their new local.
     for i in 1.. if is_new { count } else { 0 } {
-        let k = x.number[m.places[i].local as usize] as usize;
+        let k = x.number[m.places[i].local] as usize;
 
         if k != 0 && members[k - 1].root != x.all[k - 1] {
             let to = m.behind(members[k - 1].place, i as u32, 0);
@@ -497,7 +497,7 @@ pub fn build(m: &mut Mir, w: &World) -> bool {
         for j in 0..m.blocks[n].stmts.len() {
             let s = m.blocks[n].stmts[j];
 
-            if s.kind == Do::Dead && x.watched(m, s.place).some()
+            if s.kind == Do::Dead && x.watched(m, s.place).is_some()
                 || is_new && s.kind == Do::Use && s.a != 0 && kind_of(s.a) != CONST
                 && m.is_same(s.dst, index_of(s.a))
             {

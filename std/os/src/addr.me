@@ -22,9 +22,9 @@ pub fn each<F: fn(i32, i32, &[u8]) -> Result<(), Error>>(
         return Err(Error::INVALID);
     }
 
-    let name = place.sub(0, colon - 1);
+    let name = &place[..colon - 1];
     let name = c::ended(name.strip_start("[").or(name).strip_end("]").or(name))?;
-    let port = c::ended(place.sub(colon, place.len()))?;
+    let port = c::ended(&place[colon..])?;
     let mut f = f;
     let mut result: Result<(), Error> = Err(Error::MISSING);
 
@@ -33,7 +33,7 @@ pub fn each<F: fn(i32, i32, &[u8]) -> Result<(), Error>>(
 
         net::resolve(name, port.bytes() as *const u8, udp, serves, |family, protocol, at| {
             result = f(family, protocol, at);
-            result.ok()
+            result.is_ok()
         })?;
     }
 

@@ -9,7 +9,7 @@ use world::World;
 
 // The text of the local `l`.
 fn local(m: &Mir, l: u32, w: &World) -> Str {
-    let name = m.locals[l as usize].name;
+    let name = m.locals[l].name;
 
     if name != 0 { fmt!("{}.{l}", w.text(name)) } else { fmt!("_{l}") }
 }
@@ -41,7 +41,7 @@ fn operand(m: &Mir, o: Opnd, w: &World) -> Str {
             " } else { "" }, place(m, index_of(o), w));
     }
 
-    let c = &m.constants[index_of(o) as usize];
+    let c = &m.constants[index_of(o)];
 
     if c.is == Is::Bits { fmt!("{}{}", c.bits as i64, text(c.t, w)) } else { fmt!("constant \
         {c.a}") }
@@ -49,7 +49,7 @@ fn operand(m: &Mir, o: Opnd, w: &World) -> Str {
 
 // The text of the function `i`.
 pub fn function(i: u32, w: &World) -> Str {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let mut to = fmt!("fn {f.name} -> {}\n", text(f.result, w));
     let Some(m) = &f.mir else {
         return to;
@@ -70,18 +70,18 @@ pub fn function(i: u32, w: &World) -> Str {
             to += &Str::from(Do::NAMES[s.kind as usize]).lower();
 
             if s.kind == Do::Bin || s.kind == Do::Un {
-                to += &fmt!(" `{}`", SIGNS[s.op as usize]);
+                to += &fmt!(" `{}`", SIGNS[s.op]);
             }
 
             if s.kind == Do::Math || s.kind == Do::Does || s.kind == Do::Lanes {
-                to += &fmt!(" {}", Native::NAMES[s.op as usize]);
+                to += &fmt!(" {}", Native::NAMES[s.op]);
             }
 
             if s.kind == Do::Call {
                 let what = if s.op != 0 { "object" } else { "value" };
 
                 to += " ";
-                to += if s.fun != 0 { &w.c.insts[s.fun as usize].name } else { what };
+                to += if s.fun != 0 { &w.c.insts[s.fun].name } else { what };
             } else if s.place != 0 {
                 to += &fmt!(" {}{}", if s.op != 0 { "mut " } else { "" }, place(m, s.place, w));
             }

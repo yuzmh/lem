@@ -75,7 +75,7 @@ fn lay_out(w: &mut World) {
 // Whether the first of `roots` starts a program.
 pub fn is_program(roots: &[u32], w: &World) -> bool {
     w.make.run != Run::Main
-        || roots.len() > 0 && w.d(w.c.insts[roots[0] as usize].decl).name == word::MAIN
+        || roots.len() > 0 && w.d(w.c.insts[roots[0]].decl).name == word::MAIN
 }
 
 // The keys of all units. Each also depends on what it does for the whole program.

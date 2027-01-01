@@ -29,7 +29,7 @@ impl Str {
 
     // The text that these bytes are, if they are UTF-8.
     pub fn check(all: Vec<u8>) -> Option<Self> {
-        if utf8::check(&all).none() {
+        if utf8::check(&all).is_none() {
             return None;
         }
 

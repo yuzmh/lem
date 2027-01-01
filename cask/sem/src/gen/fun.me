@@ -117,7 +117,7 @@ fn is_owner(t: u32, w: &World) -> bool {
 
 // Whether the closure `n` is a part of what the function in work returns.
 fn leaves(n: Node, w: &World) -> bool {
-    let f = &w.c.insts[w.g.inst as usize];
+    let f = &w.c.insts[w.g.inst];
     let d = f.decl;
 
     // Without a type, it is `impl Trait` until the first value is there.
@@ -133,11 +133,11 @@ fn leaves(n: Node, w: &World) -> bool {
 // Makes a new closure for the tree `n`, or for the function `i`.
 fn new_fun(n: Node, i: u32, w: &mut World) -> usize {
     let name = if i != 0 {
-        fmt!("{{{}}}", w.c.insts[i as usize].name)
+        fmt!("{{{}}}", w.c.insts[i].name)
     } else {
         w.c.learn.nfuns += 1;
 
-        let outer = &w.c.insts[w.g.inst as usize].name;
+        let outer = &w.c.insts[w.g.inst].name;
 
         fmt!("{}{{{}}}", if outer.empty() { "constant" } else { outer }, w.c.learn.nfuns - 1)
     };
@@ -152,7 +152,7 @@ fn new_fun(n: Node, i: u32, w: &mut World) -> usize {
 
 // The types of the first `n` parameters of `i` and that of its result.
 fn sign_with(i: u32, n: usize, w: &mut World) -> List {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let mut sign = Vec::copy(&w.trees.of(f.params)[..n]);
 
     sign.push(f.result);
@@ -170,7 +170,7 @@ pub fn sign_of(t: u32, w: &mut World) -> List {
         Closure => {
             let f = &w.c.funs[x.value as usize];
             let (i, has_self) = (f.inst, !f.all.empty());
-            let n = w.count(w.c.insts[i as usize].params) - has_self as usize;
+            let n = w.count(w.c.insts[i].params) - has_self as usize;
 
             sign_with(i, n, w)
         },
@@ -200,11 +200,11 @@ pub fn is_callable(t: u32, as_: u32, w: &mut World) -> Result<bool, Bad> {
 
 // The address of the function `i`.
 fn pointer(i: u32, w: &mut World) -> Result<Val, Bad> {
-    let sign = sign_with(i, w.count(w.c.insts[i as usize].params), w);
+    let sign = sign_with(i, w.count(w.c.insts[i].params), w);
     let t = types::function(sign, w);
 
     // It is called as in C, so C can call it as well.
-    w.c.insts[i as usize].is_taken = true;
+    w.c.insts[i].is_taken = true;
     w.g.m.has_links = true;
     lay::layout(t, w)?;
     Ok(constant_of(Is::Function, i, t, w))
@@ -212,7 +212,7 @@ fn pointer(i: u32, w: &mut World) -> Result<Val, Bad> {
 
 // The function `i`, or one that first checks what this asks for.
 pub fn guarded(i: u32, w: &mut World) -> u32 {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
 
     if !attr::has(f.decl, word::PRE, w) {
         return i;
@@ -308,7 +308,7 @@ pub fn outer_name(n: Node, w: &mut World) -> Result<u32, Bad> {
     let maker = w.c.works.pop().get();
     let own = replace(&mut w.g, maker);
     let found = find_name(n, w);
-    let l = w.g.m.locals[found.or(0) as usize];
+    let l = w.g.m.locals[found.or(0)];
     let maker = replace(&mut w.g, own);
 
     w.c.works.push(maker);
@@ -330,7 +330,7 @@ pub fn outer_name(n: Node, w: &mut World) -> Result<u32, Bad> {
     }
 
     let to = w.g.m.local(l.t, l.name, l.pos);
-    let x = &mut w.g.m.locals[to as usize];
+    let x = &mut w.g.m.locals[to];
 
     x.is_mut = l.is_mut || l.is_late;
     x.is_alias = l.is_alias;
@@ -345,7 +345,7 @@ fn uses(all: &mut [Taken], m: &Mir, place: u32, how: How, w: &World) {
     let Some(i) = all.pos(|x| x.local == p.local) else {
         return;
     };
-    let t = m.locals[p.local as usize].t;
+    let t = m.locals[p.local].t;
     let mut at = t;
 
     // Behind a shared reference or a pointer, the variable itself is only read.
@@ -373,7 +373,7 @@ fn find_taken(i: usize, m: &Mir, w: &mut World) -> Result<(), Bad> {
     let mut all = replace(&mut w.c.funs[i].all, Vec::new());
 
     for x in &all {
-        lay::layout(m.locals[x.local as usize].t, w)?;
+        lay::layout(m.locals[x.local].t, w)?;
     }
 
     for b in &m.blocks {
@@ -457,7 +457,7 @@ fn rebase(i: usize, m: &mut Mir, self_: u32, w: &mut World) -> Result<(), Bad> {
     // It is taken apart at the beginning, and what is left ends with it.
     let mut begin = Vec::<Stmt>::new();
 
-    m.locals[self_ as usize].is_apart = true;
+    m.locals[self_].is_apart = true;
 
     for j in 0..all.len() {
         if all[j].is_ref() {
@@ -465,7 +465,7 @@ fn rebase(i: usize, m: &mut Mir, self_: u32, w: &mut World) -> Result<(), Bad> {
         }
 
         let l = all[j].local;
-        let own = m.locals[l as usize];
+        let own = m.locals[l];
         let x = *lay::layout(own.t, w)?;
         let from = m.place(self_);
         let from = m.step(from, Go::Field, j as u32, own.t);
@@ -541,7 +541,7 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
         w.c.insts.len() as u32 - 1
     };
 
-    w.c.insts[inst as usize] = Inst {
+    w.c.insts[inst] = Inst {
         name: w.c.funs[i].name.clone(),
         env: e,
         form: Body::Value,
@@ -561,7 +561,7 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
     for t in &all {
         let l = w.g.m.local(*t, 0, pos);
 
-        w.g.m.locals[l as usize].is_param = true;
+        w.g.m.locals[l].is_param = true;
     }
 
     let self_ = w.g.m.local(UNIT, 0, pos);
@@ -571,11 +571,11 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
         let here = w.trees.pos(p);
 
         w.g.owned.push(l);
-        w.g.m.locals[l as usize].pos = here;
+        w.g.m.locals[l].pos = here;
 
         if w.form(p) == Form::Bind && w.trees.b(p) == 0 {
-            w.g.m.locals[l as usize].name = w.trees.a(p);
-            w.g.m.locals[l as usize].is_mut = w.trees.op(p) != 0;
+            w.g.m.locals[l].name = w.trees.a(p);
+            w.g.m.locals[l].is_mut = w.trees.op(p) != 0;
             bind_name(w.trees.a(p), w.trees.d(p), l, w);
             continue;
         }
@@ -587,7 +587,7 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
         let is_moved = pat::is_moving(p, all[k], w)?;
         let at = place_of(l, w);
 
-        w.g.m.locals[l as usize].is_apart = is_moved;
+        w.g.m.locals[l].is_apart = is_moved;
         pat::bind_all(p, at, is_moved, w)?;
     }
 
@@ -623,7 +623,7 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
     let mut parts = Vec::<u32>::with(taken.len());
 
     for x in &taken {
-        let t = m.locals[x.local as usize].t;
+        let t = m.locals[x.local].t;
 
         parts.push(if x.is_ref() { types::reference(t, x.how == How::LentMut, w) } else { t });
     }
@@ -636,14 +636,14 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
             types::reference(own, how == How::LentMut, w)
         };
 
-        m.locals[self_ as usize].t = t;
-        m.locals[self_ as usize].is_param = true;
+        m.locals[self_].t = t;
+        m.locals[self_].is_param = true;
         rebase(i, &mut m, self_, w)?;
         all.push(t);
     }
 
     let params = w.list(&all);
-    let f = &mut w.c.insts[inst as usize];
+    let f = &mut w.c.insts[inst];
 
     f.mir = Some(Box::new(m));
     f.params = params;
@@ -674,7 +674,7 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
 
 // The types that `-> impl fn(A) -> B` of the function in work tells, or 0.
 fn announced(w: &mut World) -> Result<List, Bad> {
-    let f = &w.c.insts[w.g.inst as usize];
+    let f = &w.c.insts[w.g.inst];
 
     if f.result != 0 || f.decl == 0 {
         return Ok(0);
@@ -797,7 +797,7 @@ pub fn to_fn(v: Val, want: u32, w: &mut World) -> Result<Option<Val>, Bad> {
     let p = pointer(i, w)?;
 
     // A function that never returns can stand for any.
-    w.g.m.constants[index_of(p.o) as usize].t = want;
+    w.g.m.constants[index_of(p.o)].t = want;
     Ok(Some(Val { o: p.o, t: want }))
 }
 
@@ -906,7 +906,7 @@ pub fn call_value(p: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Ba
 
 // Makes the function `i`, which calls the value that its first parameter points to.
 pub fn through(i: u32, w: &mut World) -> Result<(), Bad> {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (t, params, result, e) = (f.what, f.params, f.result, f.env);
     let mut v = Vec::<Val>::new();
 

@@ -35,7 +35,7 @@ fn layout_hash(t: u32, w: &World) -> u64 {
     }
 
     if x.niche != 0 {
-        let s = w.niches[x.niche as usize];
+        let s = w.niches[x.niche];
 
         h = mix(mix(h, w.t(s.as_).hash), mix(s.big as u64, s.first));
     }
@@ -45,7 +45,7 @@ fn layout_hash(t: u32, w: &World) -> u64 {
 
 // What a caller of the function `i` sees.
 fn head_of(i: u32, layouts: &[u64], w: &World) -> Key {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (mut key, mut flags) = (Key::new(), f.effects as u64 | (f.inlining as u64) << 8);
 
     key.bytes(f.name.bytes());
@@ -67,14 +67,14 @@ fn head_of(i: u32, layouts: &[u64], w: &World) -> Key {
     }
 
     key.add(flags);
-    key.add(layouts[f.result as usize]);
+    key.add(layouts[f.result]);
 
     for t in w.trees.of(f.params) {
         key.add(layouts[*t as usize]);
 
         // LLVM is told how much there is behind a reference.
         if w.kind(*t) == Kind::Ref && !lay::is_fat(*t, w) {
-            key.add(layouts[w.t(*t).of as usize]);
+            key.add(layouts[w.t(*t).of]);
         }
     }
 
@@ -94,14 +94,14 @@ impl Hasher {
 
     // Adds what a caller of the function `i` sees.
     pub fn head(&self, key: &mut Key, i: u32) {
-        key.add(self.heads[i as usize].a);
-        key.add(self.heads[i as usize].b);
+        key.add(self.heads[i].a);
+        key.add(self.heads[i].b);
     }
 
     fn table(&self, key: &mut Key, i: u32, w: &World) {
-        let x = w.c.tables[i as usize];
+        let x = w.c.tables[i];
 
-        key.add(self.layouts[x.t as usize]);
+        key.add(self.layouts[x.t]);
 
         for f in w.trees.of(x.all) {
             if *f != 0 {
@@ -153,13 +153,13 @@ impl Hasher {
         }
 
         if !x.is_extern {
-            key.add(w.c.blobs[x.blob as usize].align as u64);
+            key.add(w.c.blobs[x.blob].align as u64);
             self.bytes(key, of, reach::blob_at(x.blob, w), w);
         }
     }
 
     fn assembly(&self, key: &mut Key, i: u32, w: &World) {
-        let x = &w.c.asms[i as usize];
+        let x = &w.c.asms[i];
 
         key.add(word_hash(x.text, 0, w));
 
@@ -182,26 +182,26 @@ impl Hasher {
 
     // All that LLVM sees of the function `i`, which has a body.
     pub fn function(&self, i: u32, w: &World) -> Key {
-        let f = &w.c.insts[i as usize];
+        let f = &w.c.insts[i];
         let m = f.mir.as_ref().get();
-        let mut key = self.heads[i as usize];
+        let mut key = self.heads[i];
 
         key.add(f.is_shared as u64);
 
         for l in &m.locals {
-            key.add(self.layouts[l.t as usize] ^ l.is_value as u64);
+            key.add(self.layouts[l.t] ^ l.is_value as u64);
         }
 
         // The steps of a place go through types whose layouts matter as well.
         for p in &m.places {
             key.add((p.local as u64) << 32 | p.n as u64);
-            key.add(self.layouts[p.t as usize]);
+            key.add(self.layouts[p.t]);
 
-            let mut t = m.locals[p.local as usize].t;
+            let mut t = m.locals[p.local].t;
 
-            for x in &m.steps[p.first as usize..(p.first + p.n) as usize] {
+            for x in &m.steps[p.first..(p.first + p.n) as usize] {
                 key.add((x.a as u64) << 8 | x.go as u64);
-                key.add(self.layouts[lay::below(t, w) as usize]);
+                key.add(self.layouts[lay::below(t, w)]);
                 t = step_type(t, *x, w);
             }
         }
@@ -233,7 +233,7 @@ impl Hasher {
         for c in &m.constants {
             let of = w.t(lay::below(c.t, w)).of;
 
-            key.add(self.layouts[c.t as usize] ^ c.is as u64);
+            key.add(self.layouts[c.t] ^ c.is as u64);
 
             match c.is {
                 Bits => {

@@ -14,6 +14,13 @@ the old names.
   `digits` any more, and `std` no `fixed`: a hole says all of it.
 - `embed!("file")` is the text of a file beside the source, and `embed_bytes!` takes any file.
 - `b'a'` is a byte, a `u8`.
+- An index is any number without a sign up to 32 bits, or a `usize`. `s[a..b]` is a part of a text,
+  in place of `sub`.
+- `for` goes through an array itself, as in `for x in [a, b]`, and through all containers, as in
+  `for (k, v) in &map`. `#[each]` says which function of a type it calls. `for i in 0..` has no end.
+- Arrays have `clone` and `map`.
+- `Option` and `Result` have `is_some`, `is_none`, `is_ok`, `is_err` and `and_then`, which were
+  `some`, `none`, `ok`, `err` and `then`.
 - A function tells all its mistakes, and not only the first one. What only follows from one says
   nothing, and a mistake in what a macro of another cask made is shown where the program calls it.
 - A closure in a variable gets its types from what calls or takes it, as in `let e = |x| x + 1;

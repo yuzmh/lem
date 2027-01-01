@@ -120,7 +120,7 @@ pub fn tools() -> Key {
 
 // The target that the command line or the cask asks for, and what is known of it.
 pub fn aim(args: &Args, x: Option<&Cask>) -> Result<(Target, Machine, Option<Str>, Str), Str> {
-    let usual = x.then(|x| x.target.clone()).or_else(|| target::host());
+    let usual = x.and_then(|x| x.target.clone()).or_else(|| target::host());
     let name = if args.target != "" { &args.target } else { &usual };
     let find = |machine: &Machine| {
         target::find(name, machine).map_err(|e| fmt!("melo: {e}\n"))
@@ -138,7 +138,7 @@ pub fn aim(args: &Args, x: Option<&Cask>) -> Result<(Target, Machine, Option<Str
 
             machine.fill(&goal.machine);
 
-            if root.none() {
+            if root.is_none() {
                 root = goal.root.clone();
             }
 
@@ -172,7 +172,7 @@ impl Job {
             name = Str::from(stem);
         }
 
-        let has_main = cask.none() || file::exists(&main);
+        let has_main = cask.is_none() || file::exists(&main);
 
         if !has_main {
             main = joined(&x.get().folder, "src/lib.me");
@@ -182,7 +182,7 @@ impl Job {
         let usual = if c == Command::Build || c == Command::Bench || c == Command::Install {
             Level::Max
         } else {
-            x.then(|x| x.level).or(Level::Dev)
+            x.and_then(|x| x.level).or(Level::Dev)
         };
         let level = args.level.or(usual);
         let none = Profile::default();
@@ -428,7 +428,7 @@ fn world_of(
         home::add_core(casks, job.cask, &mut w)?;
 
         // Only the tests of `core` use `std`.
-        if job.cask.none() || casks.all[job.cask.get()].name != "core" {
+        if job.cask.is_none() || casks.all[job.cask.get()].name != "core" {
             home::add_usual(casks, job.cask, &mut w)?;
         }
     }
@@ -447,7 +447,7 @@ fn check(job: &Job, args: &Args, casks: &mut Casks, timer: &Timer, w: &mut World
 {
     let own = job.cask.map(|i| casks.all[i].name.clone()).or_default();
     let own = if own == "" { 0 } else { w.name(&own) };
-    let root = mods::load(&job.main, own, job.rules, job.cask.some(), w).or(0);
+    let root = mods::load(&job.main, own, job.rules, job.cask.is_some(), w).or(0);
 
     if let Some(i) = job.cask {
         if own == lex::word::CORE && !args.is_alone {
@@ -478,7 +478,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
         needs = casks.needs(i, false)?;
 
         // What a cask of a workspace needs is not all that is in the file.
-        let is_all = casks.space(i).none();
+        let is_all = casks.space(i).is_none();
 
         git::close_lock(casks, is_all)?;
 
@@ -535,7 +535,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
 
     if args.is_mir {
         for i in 1..w.c.insts.len() {
-            if w.c.insts[i].mir.some() {
+            if w.c.insts[i].mir.is_some() {
                 print!("{}", dump::function(i as u32, &w));
             }
         }

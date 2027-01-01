@@ -70,8 +70,8 @@ impl Once {
 
     // Whether `name` stands for something that only a use of `d` tells.
     fn is_given(&self, name: u32, d: u32, w: &World) -> bool {
-        name == word::SELF_TYPE || impls::name_at(w.d(d).generics, name, w).some()
-            || d == self.d && impls::name_at(self.e.names, name, w).some()
+        name == word::SELF_TYPE || impls::name_at(w.d(d).generics, name, w).is_some()
+            || d == self.d && impls::name_at(self.e.names, name, w).is_some()
     }
 
     // Whether the type `n` has such a name in it, or a tree of a macro.
@@ -196,7 +196,7 @@ impl Once {
             }
         }
 
-        if self.variable(n, w).some() || before == 0 && self.is_given(name, self.d, w) {
+        if self.variable(n, w).is_some() || before == 0 && self.is_given(name, self.d, w) {
             return Ok(());
         }
 
@@ -232,7 +232,7 @@ impl Once {
             w.c.asked.put(to.rest, 1);
 
             // The functions of a type come from anywhere, but variants do not.
-            if d != 0 && w.d(d).form == Form::Enum && paths::member(d, to.rest, w).some() {
+            if d != 0 && w.d(d).form == Form::Enum && paths::member(d, to.rest, w).is_some() {
                 return variant(d, to.rest, count, pos, w);
             }
 
@@ -323,7 +323,7 @@ impl Once {
 
     // Lets the name `n` be a variable if it means nothing, as a macro that gets it can declare it.
     fn maybe(&mut self, n: Node, w: &mut World) -> Result<(), Bad> {
-        if n == 0 || w.form(n) != Form::Name || w.trees.c(n) != 0 || self.variable(n, w).some()
+        if n == 0 || w.form(n) != Form::Name || w.trees.c(n) != 0 || self.variable(n, w).is_some()
             || self.is_given(w.trees.a(n), self.d, w)
         {
             return Ok(());
@@ -644,7 +644,7 @@ impl Once {
 }
 
 fn has_field(d: u32, name: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
-    if paths::member(d, name, w).some() {
+    if paths::member(d, name, w).is_some() {
         return Ok(());
     }
 

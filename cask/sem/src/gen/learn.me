@@ -16,7 +16,7 @@ use world::{got, Env, World};
 
 // Notes what the tree `n` is.
 pub fn found(n: Node, what: u32, w: &mut World) {
-    if w.c.learn.known.put(n, what).none() {
+    if w.c.learn.known.put(n, what).is_none() {
         w.c.learn.nnew += 1;
     }
 }
@@ -354,7 +354,7 @@ fn once(i: u32, w: &mut World) -> bool {
     l.nfuns = 0;
     l.open.clear();
 
-    let is_good = body::make(i, w).ok();
+    let is_good = body::make(i, w).is_ok();
 
     while w.c.works.len() > works {
         gen::finish(w);

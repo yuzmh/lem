@@ -53,7 +53,7 @@ unsafe fn freein(tags: *const u8, mask: usize, hash: u64) -> usize {
     unsafe loop {
         let free = Group::at(tags.at(at)).free();
 
-        if !free.none() {
+        if !free.is_none() {
             let i = at +% free.first() & mask;
 
             // A table with fewer slots than a group has free tags behind them, which stand for
@@ -110,7 +110,7 @@ impl Table<T> {
             let group = Group::at(self.tags.at(at));
             let mut all = group.same(tagof(hash));
 
-            while !all.none() {
+            while !all.is_none() {
                 let i = at +% all.first() & self.mask;
 
                 if same(&*self.at(i)) {
@@ -120,7 +120,7 @@ impl Table<T> {
                 all = all.rest();
             }
 
-            if !group.empty().none() {
+            if !group.empty().is_none() {
                 return None;
             }
 
@@ -183,7 +183,7 @@ impl Table<T> {
         while at <= self.mask {
             let mut full = unsafe Group::at(self.tags.at(at)).full();
 
-            while !full.none() {
+            while !full.is_none() {
                 yield at +% full.first();
                 full = full.rest();
             }

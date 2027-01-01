@@ -23,7 +23,7 @@ pub struct Link {
 
 // Where the bytes of the blob `b` are.
 pub fn blob_at(b: u32, w: &World) -> u64 {
-    &w.c.blobs[b as usize].bytes[..] as *const u64 as usize as u64
+    &w.c.blobs[b].bytes[..] as *const u64 as usize as u64
 }
 
 // The type of what the reference `t`, whose second word is `n`, leads to. An array can have a type
@@ -115,7 +115,7 @@ fn callees_in(t: u32, at: u64, to: &mut Vec<u32>, w: &mut World) {
 
         if link.fun != 0 {
             to.push(link.fun);
-        } else if lay::layout(t, w).ok() {
+        } else if lay::layout(t, w).is_ok() {
             callees_in(t, link.to, to, w);
         }
 
@@ -126,7 +126,7 @@ fn callees_in(t: u32, at: u64, to: &mut Vec<u32>, w: &mut World) {
 }
 
 fn add_table(i: u32, to: &mut Vec<u32>, w: &World) {
-    let x = w.c.tables[i as usize];
+    let x = w.c.tables[i];
 
     for f in w.trees.of(x.all) {
         if *f != 0 {
@@ -182,14 +182,14 @@ pub fn reach(all: &mut Vec<u32>, w: &mut World) {
     }
 
     while i < all.len() {
-        let Some(m) = w.c.insts[all[i] as usize].mir.take() else {
+        let Some(m) = w.c.insts[all[i]].mir.take() else {
             i += 1;
             continue;
         };
 
         list.clear();
         callees(&m, &mut list, w);
-        w.c.insts[all[i] as usize].mir = Some(m);
+        w.c.insts[all[i]].mir = Some(m);
         i += 1;
 
         for f in &list {

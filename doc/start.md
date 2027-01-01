@@ -56,8 +56,8 @@ fn main() {
 }
 ```
 
-This prints `area: 12`. The value behind the text takes the place of the `{}`. Each parameter has a type, the type of the result stands behind `->`, and the
-last value of the body is the result.
+This prints `area: 12`. The value behind the text takes the place of the `{}`. Each parameter has a
+type, the type of the result stands behind `->`, and the last value of the body is the result.
 
 ## Make a mistake
 

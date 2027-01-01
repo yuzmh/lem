@@ -19,7 +19,7 @@ fn is_plain(n: Node, w: &World) -> bool {
         Int | Bool | Name => true,
         Field | Cast | Un | Deref => is_plain(a, w),
         Method => b == word::LEN && w.count(w.trees.c(n)) == 0 && is_plain(a, w),
-        Bin => match Op::ALL[w.trees.op(n) as usize] {
+        Bin => match Op::ALL[w.trees.op(n)] {
             Div | Rem | Shl | Shr | Either | Both => false,
             _ => is_plain(a, w) && is_plain(b, w),
         },
@@ -167,10 +167,10 @@ fn mentions(n: Node, name: u32, w: &World) -> bool {
 // fails if `at` is to be borrowed.
 pub fn guard(at: u32, is_borrow: bool, pos: u32, w: &mut World) -> Result<(), Bad> {
     let p = *w.g.m.at(at);
-    let mut t = w.g.m.locals[p.local as usize].t;
+    let mut t = w.g.m.locals[p.local].t;
 
     for i in 0..p.n {
-        let x = w.g.m.steps[(p.first + i) as usize];
+        let x = w.g.m.steps[p.first + i];
         let base = lay::base(t, w)?;
 
         t = mir::step_type(t, x, w);

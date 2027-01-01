@@ -157,25 +157,25 @@ fn shown<W: Write>(to: &mut W, bits: u64, mant: u32, exp: u32) {
     let first = k + 20 - from as i32;
 
     if first < -4 || first >= 21 {
-        out.write(all.sub(0, 1));
+        out.write(&all[..1]);
 
         if all.len() > 1 {
             out.write(".");
-            out.write(all.sub(1, all.len()));
+            out.write(&all[1..]);
         }
 
         out.write(if first < 0 { "e-" } else { "e+" });
         first.abs().debug(&mut out);
     } else if first < 0 {
-        out.write("0.000".sub(0, (1 - first) as usize));
+        out.write(&"0.000"[..(1 - first) as usize]);
         out.write(all);
     } else if all.len() <= first as usize + 1 {
         out.write(all);
-        out.write("00000000000000000000".sub(0, first as usize + 1 - all.len()));
+        out.write(&"00000000000000000000"[..first as usize + 1 - all.len()]);
     } else {
-        out.write(all.sub(0, first as usize + 1));
+        out.write(&all[..first as usize + 1]);
         out.write(".");
-        out.write(all.sub(first as usize + 1, all.len()));
+        out.write(&all[first as usize + 1..]);
     }
 
     to.write(out.text());

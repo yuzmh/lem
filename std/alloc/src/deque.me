@@ -218,6 +218,7 @@ impl Deque<T> {
     }
 
     // The values from the front to the back.
+    #[each]
     pub fn iter(&self) -> impl Iter<&T> {
         for i in 0..self.len {
             yield &self[i];
@@ -225,6 +226,7 @@ impl Deque<T> {
     }
 
     // The same, to change them.
+    #[each]
     pub fn iter_mut(&mut self) -> impl Iter<&mut T> {
         for i in 0..self.len {
             unsafe yield &mut *self.at.at(self.head +% i & self.cap -% 1);

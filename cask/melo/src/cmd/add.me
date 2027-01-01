@@ -71,12 +71,12 @@ fn with_line(text: &str, line: &str) -> Str {
     }
 
     let (first, rest) = match end {
-        Some(at) => (text.sub(0, at), text.sub(at, text.len())),
+        Some(at) => (&text[..at], &text[at..]),
         None => (text, ""),
     };
     let gap = if first == "" || first.ends("\n") { "" } else { "\n" };
 
-    fmt!("{first}{gap}{}{line}\n{rest}", if end.none() { "\n[dep]\n" } else { "" })
+    fmt!("{first}{gap}{}{line}\n{rest}", if end.is_none() { "\n[dep]\n" } else { "" })
 }
 
 // Adds what the command line names to the cask number `i`.
@@ -86,7 +86,7 @@ pub fn add(args: &Args, i: usize, casks: &mut Casks) -> Result<(), Str> {
     let mut d = Depend { name: args.name.clone(), from: args.file.clone(), want: None, at: 0 };
     let space = casks.space(i);
     let is_member = is_name(&args.file) && match space {
-        Some(w) => casks.member(w, &args.file)?.some(),
+        Some(w) => casks.member(w, &args.file)?.is_some(),
         None => false,
     };
 
@@ -225,12 +225,12 @@ pub fn new(args: &Args, casks: &mut Casks) -> Result<(), Str> {
 
     // A cask in the folder of a workspace belongs to it.
     let own = if is_here { None } else { casks.find()? };
-    let work = own.then(|i| casks.space(i));
+    let work = own.and_then(|i| casks.space(i));
 
     casks.go_back()?;
-    new_cask(folder, &name, args.is_library, work.some())?;
+    new_cask(folder, &name, args.is_library, work.is_some())?;
 
-    if work.none() {
+    if work.is_none() {
         return Ok(());
     }
 
@@ -238,7 +238,7 @@ pub fn new(args: &Args, casks: &mut Casks) -> Result<(), Str> {
     let full = whole(folder)?;
     let mut all = Casks::new(true);
 
-    match all.find()?.then(|i| all.space(i)) {
+    match all.find()?.and_then(|i| all.space(i)) {
         Some(w) => all.join(w, &full),
         None => Ok(()),
     }

@@ -144,8 +144,8 @@ pub fn start(w: &mut World) {
 
     let bits = (w.target.word * 8) as u8;
 
-    w.types[USIZE as usize].bits = bits;
-    w.types[world::ISIZE as usize].bits = bits;
+    w.types[USIZE].bits = bits;
+    w.types[world::ISIZE].bits = bits;
 }
 
 // The native type with this name, or 0.
@@ -197,7 +197,7 @@ pub fn set(t: u32, to: u32, w: &mut World) {
     let (a, b) = (real(t, w), real(to, w));
 
     if a != b {
-        w.types[a as usize].of = b;
+        w.types[a].of = b;
     }
 }
 
@@ -206,7 +206,7 @@ pub fn fixed(t: u32, w: &mut World) -> u32 {
     let t = real(t, w);
 
     if w.t(t).is_open && w.kind(t) != Kind::Later {
-        w.types[t as usize].of = I32;
+        w.types[t].of = I32;
         return I32;
     }
 
@@ -338,7 +338,7 @@ pub fn closure(name: u32, i: u32, parts: List, old: u32, w: &mut World) -> u32 {
     }
 
     if is_same {
-        let x = &mut w.types[old as usize];
+        let x = &mut w.types[old];
 
         x.value = i as u64;
         x.of = name;
@@ -493,7 +493,7 @@ pub fn path_hash(d: u32, w: &mut World) -> u64 {
         h = mix(h, path_hash(x.trait_, w));
     }
 
-    w.decls[d as usize].hash = h;
+    w.decls[d].hash = h;
     h
 }
 

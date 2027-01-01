@@ -64,7 +64,7 @@ fn declare(n: Node, w: &mut World) -> Result<(), Bad> {
         }
 
         let l = temp(t, pos, w);
-        let x = &mut w.g.m.locals[l as usize];
+        let x = &mut w.g.m.locals[l];
 
         x.name = name;
         x.is_mut = is_mut;
@@ -95,7 +95,7 @@ fn declare(n: Node, w: &mut World) -> Result<(), Bad> {
             l = w.g.m.at(index_of(v.o)).local;
         }
 
-        let x = w.g.m.locals[l as usize];
+        let x = w.g.m.locals[l];
 
         if l == 0 || x.is_borrowed || x.t != v.t {
             l = temp(v.t, pos, w);
@@ -103,7 +103,7 @@ fn declare(n: Node, w: &mut World) -> Result<(), Bad> {
         }
 
         let here = w.trees.pos(pattern);
-        let x = &mut w.g.m.locals[l as usize];
+        let x = &mut w.g.m.locals[l];
 
         x.name = name;
         x.pos = here;
@@ -120,7 +120,7 @@ fn declare(n: Node, w: &mut World) -> Result<(), Bad> {
     let l = keep(v, pos, w);
     let is_moved = pat::is_moving(pattern, v.t, w)?;
 
-    w.g.m.locals[l as usize].is_apart = is_moved;
+    w.g.m.locals[l].is_apart = is_moved;
 
     let p = place_of(l, w);
 
@@ -134,7 +134,7 @@ fn let_(n: Node, w: &mut World) -> Result<(), Bad> {
     declare(n, w)?;
 
     for i in vars..w.g.vars.len() {
-        let t = w.g.m.locals[w.g.vars[i].local as usize].t;
+        let t = w.g.m.locals[w.g.vars[i].local].t;
 
         // A name can refer to what the statement made: then this stays, too. The type is not known
         // yet if a value comes later.
@@ -270,7 +270,7 @@ pub fn statement(n: Node, w: &mut World) -> Result<Val, Bad> {
 pub fn block(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let (all, value, attrs, end) = (w.trees.a(n), w.trees.b(n), w.trees.c(n), w.trees.d(n));
     let (rules, home) = (w.g.env.rules, w.g.env.home);
-    let d = w.c.insts[w.g.inst as usize].decl;
+    let d = w.c.insts[w.g.inst].decl;
     let (mut last, mut dropped, mut is_left, mut is_wrong) = (0u32, 0u32, false, false);
 
     attr::check(attrs, 0, w)?;
@@ -607,8 +607,8 @@ pub fn endless(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 }
 
 // Runs the body of the loop `n` for the numbers from `low` to before `high`, or to `high` with
-// `is_upto`. If `list` is not 0, the name is its element.
-fn count(n: Node, low: Val, high: Val, is_upto: bool, list: u32, is_mut: bool, w: &mut World)
+// `is_upto`, or until it ends by itself without one. If `list` is not 0, the name is its element.
+fn count(n: Node, low: Val, high: Option<Val>, is_upto: bool, list: u32, is_mut: bool, w: &mut World)
     -> Result<(), Bad>
 {
     let (name, pos, t) = (w.trees.a(n), w.trees.pos(n), low.t);
@@ -618,15 +618,24 @@ fn count(n: Node, low: Val, high: Val, is_upto: bool, list: u32, is_mut: bool, w
     let at = temp(t, pos, w);
 
     store_local(at, low, pos, w);
-    w.g.m.locals[at as usize].is_mut = true;
+    w.g.m.locals[at].is_mut = true;
 
-    let high = hold(high, pos, w)?;
+    let high = match high {
+        Some(v) => Some(hold(v, pos, w)?),
+        None => None,
+    };
 
     open_loop(w.trees.d(n), head, next, end, w);
-    let i = copy_of(at, w);
-    let goes_on = operate(if is_upto { Op::Le } else { Op::Lt }, i, high, BOOL, pos, w);
 
-    branch(goes_on, body, end, w);
+    if let Some(high) = high {
+        let i = copy_of(at, w);
+        let goes_on = operate(if is_upto { Op::Le } else { Op::Lt }, i, high, BOOL, pos, w);
+
+        branch(goes_on, body, end, w);
+    } else {
+        jump(body, w);
+    }
+
     w.g.now.cur = body;
     enter(w);
 
@@ -650,7 +659,7 @@ fn count(n: Node, low: Val, high: Val, is_upto: bool, list: u32, is_mut: bool, w
 
         store_local(l, now, pos, w);
 
-        let x = &mut w.g.m.locals[l as usize];
+        let x = &mut w.g.m.locals[l];
 
         x.name = own;
         x.is_mut = is_mut;
@@ -669,7 +678,7 @@ fn count(n: Node, low: Val, high: Val, is_upto: bool, list: u32, is_mut: bool, w
     jump(next, w);
     w.g.now.cur = next;
 
-    if is_upto {
+    if is_upto && let Some(high) = high {
         // The last number may be the largest of its type.
         let (more, i) = (w.g.m.block(), copy_of(at, w));
         let goes_on = operate(Op::Lt, i, high, BOOL, pos, w);
@@ -678,9 +687,13 @@ fn count(n: Node, low: Val, high: Val, is_upto: bool, list: u32, is_mut: bool, w
         w.g.now.cur = more;
     }
 
-    // This cannot overflow, as it is below `high`.
     let (i, one) = (copy_of(at, w), number(t, 1, w));
     let more = operate(Op::Add, i, one, t, pos, w);
+
+    // It cannot overflow below `high`.
+    if high.is_none() {
+        op::check_last(w);
+    }
 
     store_local(at, more, pos, w);
     jump(head, w);
@@ -800,7 +813,20 @@ pub fn for_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
     enter(w);
 
     if w.form(values) == Form::Range {
-        let (low, high) = bounds(values, 0, w)?;
+        let (low, high) = if w.trees.b(values) != 0 {
+            let (low, high) = bounds(values, 0, w)?;
+
+            (low, Some(high))
+        } else {
+            let low = expr::value(w.trees.a(values), 0, w)?;
+            let low = op::plain(low, pos, w)?;
+
+            if w.kind(low.t) != Kind::Int {
+                return wrong(pos, "a range has integers", w);
+            }
+
+            (low, None)
+        };
 
         count(n, low, high, w.trees.op(values) != 0, 0, false, w)?;
         quit(pos, w)?;
@@ -842,29 +868,44 @@ pub fn for_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
         let len = place::length(at, pos, w);
         let zero = number(USIZE, 0, w);
 
-        count(n, zero, len, false, l, x.is_mut, w)?;
+        count(n, zero, Some(len), false, l, x.is_mut, w)?;
         quit(pos, w)?;
         return Ok(EMPTY);
     }
 
+    // What others go through with one of its functions.
+    let of = if x.kind == Kind::Ref { lay::base(x.of, w)? } else { t };
+    let has_next = w.kind(of) == Kind::Gen || role::method(of, role::NEXT, w)? != 0;
+    let each = if has_next { 0 } else {
+        impls::method(of, impls::way(x.kind == Kind::Ref, x.is_mut), w)?
+    };
+
+    if each != 0 {
+        let at = if x.kind == Kind::Ref { deref(p, w) } else { p };
+        let v = call::named(each, of, 0, at, 0, 0, pos, w)?;
+
+        p = inplace(v, pos, w);
+        t = lay::base(place_type(p, w), w)?;
+    }
+
+    let x = *w.t(t);
     let is_borrowed = x.kind == Kind::Ref && x.is_mut;
     let own = if is_borrowed { x.of } else { t };
     let is_gen = w.kind(own) == Kind::Gen;
     let d = if is_gen { 0 } else { role::method(own, role::NEXT, w)? };
 
     if d == 0 && !is_gen {
-        return fail(w.trees.pos(values), fmt!("`{}` cannot be the values of a loop{}", text(t, w),
-            if x.kind == Kind::Array { "; borrow it" } else { "" }), w);
+        return fail(w.trees.pos(values), fmt!("`{}` cannot be the values of a loop", text(t, w)), w);
     }
 
     let v = load(p, pos, w)?;
     let l = keep(v, pos, w);
 
-    if w.g.m.locals[l as usize].name != 0 {
+    if w.g.m.locals[l].name != 0 {
         return wrong(pos, "this cannot be the values of a loop", w);
     }
 
-    w.g.m.locals[l as usize].is_mut = true;
+    w.g.m.locals[l].is_mut = true;
 
     let at = place_of(l, w);
     let at = if is_borrowed { deref(at, w) } else { at };
@@ -893,7 +934,7 @@ fn pause(is_first: bool, pos: u32, w: &mut World) -> Result<(), Bad> {
 
 // Ends what comes before the body of a generator.
 pub fn first_yield(pos: u32, w: &mut World) -> Result<(), Bad> {
-    let of = w.c.gens[w.c.insts[w.g.inst as usize].maker as usize].of;
+    let of = w.c.gens[w.c.insts[w.g.inst].maker].of;
 
     if lay::borrowing(of, w)? {
         let list = w.list(&[of]);
@@ -907,7 +948,7 @@ pub fn first_yield(pos: u32, w: &mut World) -> Result<(), Bad> {
 
 pub fn yield_(n: Node, w: &mut World) -> Result<Val, Bad> {
     let (a, pos) = (w.trees.a(n), w.trees.pos(n));
-    let f = &w.c.insts[w.g.inst as usize];
+    let f = &w.c.insts[w.g.inst];
     let maker = f.maker;
 
     if maker == 0 || f.part != Part::Body || w.g.now.mode != 0 {
@@ -926,7 +967,7 @@ pub fn yield_(n: Node, w: &mut World) -> Result<Val, Bad> {
         return for_loop(all, w);
     }
 
-    let of = w.c.gens[maker as usize].of;
+    let of = w.c.gens[maker].of;
     let mut v = EMPTY;
 
     if a != 0 {
@@ -961,7 +1002,7 @@ pub fn yield_(n: Node, w: &mut World) -> Result<Val, Bad> {
 // Returns `v`.
 pub fn leave_with(v: Val, pos: u32, w: &mut World) -> Result<(), Bad> {
     let (mut t, mut v) = (w.g.m.locals[0].t, v);
-    let f = &w.c.insts[w.g.inst as usize];
+    let f = &w.c.insts[w.g.inst];
     let (d, maker) = (f.decl, f.maker);
 
     // The end of a generator.
@@ -1078,7 +1119,7 @@ fn parts_of(l: u32, t: u32, i: u32, pos: u32, w: &mut World) -> Result<Vec<Val>,
         let from = place_of(l, w);
 
         whole = w.g.m.local(t, 0, pos);
-        w.g.m.locals[whole as usize].is_apart = true;
+        w.g.m.locals[whole].is_apart = true;
         store_local(whole, Val { o: opnd(MOVE, from), t }, pos, w);
     }
 
@@ -1208,7 +1249,7 @@ pub fn set(n: Node, w: &mut World) -> Result<Val, Bad> {
             let l = w.g.m.at(to).local as usize;
 
             w.g.m.locals[l].t = v.t;
-            w.g.m.places[to as usize].t = v.t;
+            w.g.m.places[to].t = v.t;
         }
 
         if !is_quiet(left, w) {

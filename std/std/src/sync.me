@@ -210,7 +210,7 @@ impl Channel<T> {
             full = line.full;
         }
 
-        if value.some() && full > 0 {
+        if value.is_some() && full > 0 {
             self.freed();
         }
 

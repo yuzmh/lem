@@ -175,7 +175,7 @@ fn table_of(t: u32, as_: u32, w: &mut World) -> Result<u32, Bad> {
 
                 f = make::inst_of(d, t, args, w)?;
                 f = fun::guarded(f, w);
-                w.c.insts[f as usize].is_taken = true;
+                w.c.insts[f].is_taken = true;
             }
 
             list.push(f);
@@ -185,7 +185,7 @@ fn table_of(t: u32, as_: u32, w: &mut World) -> Result<u32, Bad> {
     let end = if lay::layout(t, w)?.is_drop { make::glue_of(t, w) } else { 0 };
 
     if end != 0 {
-        w.c.insts[end as usize].is_taken = true;
+        w.c.insts[end].is_taken = true;
     }
 
     let all = w.list(&list);
@@ -250,7 +250,7 @@ pub fn to_owner(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Option<Val
     let (fields, olds) = (lay::layout(want, w)?.fields, lay::layout(v.t, w)?.fields);
     let mut parts = Vec::<Val>::with(w.count(fields));
 
-    w.g.m.locals[l as usize].is_apart = true;
+    w.g.m.locals[l].is_apart = true;
 
     for i in 0..w.count(fields) {
         let (f, old) = (w.item(fields, i), w.item(olds, i));

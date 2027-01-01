@@ -44,7 +44,7 @@ impl Write for Zeros<W> {
         }
 
         self.n = 0;
-        self.to.write(if has_sign { text.sub(1, text.len()) } else { text });
+        self.to.write(if has_sign { &text[1..] } else { text });
     }
 }
 
@@ -109,13 +109,13 @@ impl Write for Quotes<W> {
             };
 
             if known != "" {
-                self.to.write(text.sub(from, i));
+                self.to.write(&text[from..i]);
                 self.to.write(known);
                 from = i + 1;
             }
         }
 
-        self.to.write(text.sub(from, text.len()));
+        self.to.write(&text[from..]);
         self.to.write("\"");
     }
 }
@@ -207,7 +207,7 @@ const fn variable(s: &str) -> Expr {
             brace");
     }
 
-    let mut x = ident(s.sub(0, i));
+    let mut x = ident(&s[..i]);
 
     while i < s.len() {
         let end = word_end(s, i + 1);
@@ -218,7 +218,7 @@ const fn variable(s: &str) -> Expr {
                 the text");
         }
 
-        x = quote { $x.${ident(s.sub(i + 1, end))} };
+        x = quote { $x.${ident(&s[i + 1..end])} };
         i = end;
     }
 
@@ -228,7 +228,7 @@ const fn variable(s: &str) -> Expr {
 // The size in `s` from `i` to before `end`: a number, or a variable and a `$`.
 const fn size(s: &str, i: usize, end: usize) -> Expr {
     if s.bytes()[end - 1] == '$' {
-        return variable(s.sub(i, end - 1));
+        return variable(&s[i..end - 1]);
     }
 
     let mut n = 0usize;
@@ -341,7 +341,7 @@ pub const fn form(all: &[Expr], end: &str) -> Expr {
 
         // Two braces are one.
         if i + 1 < s.len() && s.bytes()[i + 1] == c {
-            said = text(said.text(), s.sub(from, i + 1));
+            said = text(said.text(), &s[from..i + 1]);
             i += 2;
             from = i;
             continue;
@@ -353,12 +353,12 @@ pub const fn form(all: &[Expr], end: &str) -> Expr {
             error("a brace is alone; write `{{` or `}}` for one in the text");
         }
 
-        let hole = s.sub(i + 1, last);
+        let hole = &s[i + 1..last];
         let colon = place(hole, ':', 0);
-        let how = if colon < hole.len() { hole.sub(colon + 1, hole.len()) } else { "" };
-        let before = put(text(said.text(), s.sub(from, i)));
+        let how = if colon < hole.len() { &hole[colon + 1..] } else { "" };
+        let before = put(text(said.text(), &s[from..i]));
         let x = if colon > 0 {
-            variable(hole.sub(0, colon))
+            variable(&hole[..colon])
         } else {
             if used >= all.len() {
                 error("there are more holes than values");
@@ -384,7 +384,7 @@ pub const fn form(all: &[Expr], end: &str) -> Expr {
         error("there are more values than holes: each `{}` in the text takes one");
     }
 
-    let last = put(text(said.text(), text(s.sub(from, s.len()), end).text()));
+    let last = put(text(said.text(), text(&s[from..], end).text()));
 
     quote {
         {

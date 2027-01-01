@@ -39,7 +39,7 @@ fn constant(b: u32, t: u32, w: &mut World) -> Result<Val, Bad> {
         return Ok(constant_of(Is::Blob, b, t, w));
     }
 
-    let bits = mir::run::bits_of(&w.c.blobs[b as usize]);
+    let bits = mir::run::bits_of(&w.c.blobs[b]);
 
     if x.kind == Kind::Fn {
         return Ok(constant_of(Is::Function, bits as u32, t, w));

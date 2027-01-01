@@ -60,7 +60,7 @@ pub fn coerce(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
         if kind_of(v.o) != CONST && w.g.now.mode != KNOWS {
             let l = keep(v, pos, w);
 
-            w.g.m.locals[l as usize].t = from.of;
+            w.g.m.locals[l].t = from.of;
             claim::refined(v.t, l, KNOWS, pos, w)?;
             v.o = copy_of(l, w).o;
         }
@@ -322,7 +322,7 @@ pub fn binary(op: Op, a: Val, b: Val, pos: u32, w: &mut World) -> Result<Val, Ba
 }
 
 // The last statement ends the program if its result does not fit.
-fn check_last(w: &mut World) {
+pub fn check_last(w: &mut World) {
     let b = last(w);
     let i = b.stmts.len() - 1;
 
@@ -488,7 +488,7 @@ pub fn right_of(op: Op, n: Node, left: u32, w: &mut World) -> Result<u32, Bad> {
 // The value of the operator `n`.
 pub fn operator(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let (left, right, pos) = (w.trees.a(n), w.trees.b(n), w.trees.pos(n));
-    let op = Op::ALL[w.trees.op(n) as usize];
+    let op = Op::ALL[w.trees.op(n)];
     let mut want = want;
 
     if op == Op::Both || op == Op::Either {
@@ -549,7 +549,7 @@ pub fn operator(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 // The negative of a value, or its opposite.
 pub fn negate(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let (of, pos) = (w.trees.a(n), w.trees.pos(n));
-    let op = Op::ALL[w.trees.op(n) as usize];
+    let op = Op::ALL[w.trees.op(n)];
     let form = w.form(of);
 
     // The smallest number has no positive one.

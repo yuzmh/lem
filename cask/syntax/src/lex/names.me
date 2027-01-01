@@ -162,7 +162,7 @@ impl Names {
         let from = if i == 0 { 0 } else { self.ends[i - 1] as usize };
 
         // Between two ends is a whole text.
-        unsafe __text(&self.all.bytes()[from..self.ends[i] as usize])
+        unsafe __text(&self.all.bytes()[from..self.ends[i]])
     }
 
     pub fn len(&self) -> usize {

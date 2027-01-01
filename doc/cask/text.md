@@ -29,7 +29,7 @@ fn finding() {
 | Function                               | Result                                    |
 | -------------------------------------- | ----------------------------------------- |
 | `cut(at)`                              | what is before and after the first `at`   |
-| `sub(from, to)`                        | the bytes from `from` to before `to`      |
+| `s[from..to]`                          | the bytes from `from` to before `to`      |
 | `trim()`, `trim_start()`, `trim_end()` | without white space                       |
 | `strip_start(x)`, `strip_end(x)`       | without `x`, or `None` if it is not there |
 
@@ -39,7 +39,7 @@ fn cutting() {
     same!("a=b".cut("="), Some(("a", "b")));
     same!("key=value".strip_start("key="), Some("value"));
     same!("  a b ".trim(), "a b");
-    same!("hello".sub(1, 3), "el");
+    same!(&"hello"[1..3], "el");
 }
 ```
 

@@ -18,7 +18,7 @@ pub struct Pages {
 
 fn open(path: &str, is_mut: bool) -> Result<Pages, Error> {
     let file = file::open(path, if is_mut { How::Change } else { How::Read })?;
-    let made = file::seek(file, 0, 2).then(|size| Pages::with(Some(file), size as usize, is_mut));
+    let made = file::seek(file, 0, 2).and_then(|size| Pages::with(Some(file), size as usize, is_mut));
 
     // The memory stays without it.
     file::close(file);

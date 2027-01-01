@@ -76,7 +76,7 @@ fn list_in(text: &str) -> Option<usize> {
 // of this one.
 fn has_work(folder: &str) -> bool {
     match file::text(&joined(folder, "cask.melo")) {
-        Ok(text) => list_in(&text).some(),
+        Ok(text) => list_in(&text).is_some(),
         Err(_) => false,
     }
 }
@@ -185,14 +185,14 @@ impl Casks {
 
         let i = self.read(".")?;
 
-        if w.none() {
+        if w.is_none() {
             return Ok(Some(i));
         }
 
         // A link can lead to another place than its name says.
         let folder = self.all[i].members.iter().find(|x| is_same(x, &mine)).map(|x| x.clone());
 
-        self.read(&folder.or_else(|| Str::from(mine.sub(root.len() + 1, mine.len())))).map(
+        self.read(&folder.or_else(|| Str::from(&mine[root.len() + 1..]))).map(
             |x| Some(x))
     }
 
@@ -229,9 +229,9 @@ impl Casks {
         };
 
         // Behind the last word of the list.
-        let line = text.sub(at, text.len()).cut("\n").map(|x| x.0).or(text.sub(at, text.len()));
+        let line = text[at..].cut("\n").map(|x| x.0).or(&text[at..]);
         let end = at + line.cut("#").map(|x| x.0).or(line).trim_end().len();
-        let new = fmt!("{} {name}{}", text.sub(0, end), text.sub(end, text.len()));
+        let new = fmt!("{} {name}{}", &text[..end], &text[end..]);
 
         file::replace(&path, new.bytes()).map_err(|e| cannot("write", &path, e))
     }
@@ -241,7 +241,7 @@ impl Casks {
     pub fn folder_of(&mut self, d: &Depend, i: usize, is_new: bool) -> Result<Str, Str> {
         let folder = self.all[i].folder.clone();
 
-        if d.want.none() && d.from == "work" {
+        if d.want.is_none() && d.from == "work" {
             let Some(w) = self.space(i) else {
                 return Err(about(d, &folder, "this cask belongs to no workspace"));
             };
@@ -260,7 +260,7 @@ impl Casks {
             };
         }
 
-        let to = if d.want.some() { git::fetch(self, d, &folder, is_new)? } else {
+        let to = if d.want.is_some() { git::fetch(self, d, &folder, is_new)? } else {
             joined(&folder, &d.from)
         };
 

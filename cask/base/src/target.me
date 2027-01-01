@@ -590,12 +590,12 @@ fn known(name: &str, machine: &Machine) -> Option<Target> {
 pub fn all() -> impl Iter<Str> {
     for x in &SYSTEMS {
         for a in &ARCHS {
-            if arch_of(x, a.0).none() {
+            if arch_of(x, a.0).is_none() {
                 continue;
             }
 
             for abi in x.3.split(" ") {
-                if abi_of(x, a, abi).some() {
+                if abi_of(x, a, abi).is_some() {
                     yield fmt!("{x.0}/{a.0}{}{abi}", if abi != "" { "-" } else { "" });
                 }
             }

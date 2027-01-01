@@ -31,7 +31,7 @@ fn known(m: &Mir, x: Spot, o: Opnd, left: &mut u32, w: &World) -> Option<u128> {
         *left -= 1;
 
         if kind_of(o) == CONST {
-            let c = &m.constants[index_of(o) as usize];
+            let c = &m.constants[index_of(o)];
 
             return if c.is == Is::Bits { Some(c.bits) } else { None };
         }
@@ -40,9 +40,9 @@ fn known(m: &Mir, x: Spot, o: Opnd, left: &mut u32, w: &World) -> Option<u128> {
             return None;
         }
 
-        let (p, b) = (m.at(index_of(o)), &m.blocks[x.b as usize]);
+        let (p, b) = (m.at(index_of(o)), &m.blocks[x.b]);
 
-        if p.n > 0 || m.locals[p.local as usize].is_borrowed {
+        if p.n > 0 || m.locals[p.local].is_borrowed {
             return None;
         }
 
@@ -68,7 +68,7 @@ fn known(m: &Mir, x: Spot, o: Opnd, left: &mut u32, w: &World) -> Option<u128> {
 
             let (a, b) = (known(m, x, set.a, left, w)?, known(m, x, set.b, left, w)?);
 
-            return calc::binary(Op::ALL[set.op as usize], t, a, b, false, w);
+            return calc::binary(Op::ALL[set.op], t, a, b, false, w);
         }
 
         if set.kind == Do::Use {
@@ -77,7 +77,7 @@ fn known(m: &Mir, x: Spot, o: Opnd, left: &mut u32, w: &World) -> Option<u128> {
             return None;
         } else if x.from != 0 || b.from.len() == 1 {
             x.b = if x.from != 0 { x.from } else { b.from[0] };
-            x.k = m.blocks[x.b as usize].stmts.len();
+            x.k = m.blocks[x.b].stmts.len();
             x.from = 0;
         } else {
             // All ways have to agree.
@@ -87,7 +87,7 @@ fn known(m: &Mir, x: Spot, o: Opnd, left: &mut u32, w: &World) -> Option<u128> {
                 let y = Spot { b: *from, k: m.blocks[*from as usize].stmts.len(), from: 0 };
                 let one = known(m, y, o, left, w)?;
 
-                if is.some() && is != Some(one) {
+                if is.is_some() && is != Some(one) {
                     return None;
                 }
 
@@ -104,7 +104,7 @@ fn known(m: &Mir, x: Spot, o: Opnd, left: &mut u32, w: &World) -> Option<u128> {
 // Whether the block `n` does so little before it chooses between two ways that those before it can
 // do the same.
 fn is_choice(m: &Mir, n: u32) -> bool {
-    let b = &m.blocks[n as usize];
+    let b = &m.blocks[n];
     let mut computed = 0u32;
 
     if b.end != End::If || b.from.empty() || b.from.len() * (b.stmts.len() + 1) > COPIED {
@@ -125,7 +125,7 @@ fn is_choice(m: &Mir, n: u32) -> bool {
 
 // Notes that `from` no longer leads to block `n`, which may be gone then.
 fn cut_way(m: &mut Mir, from: u32, n: u32) {
-    let b = &mut m.blocks[n as usize];
+    let b = &mut m.blocks[n];
 
     if let Some(i) = b.from.find(&from) {
         b.from.take(i);
@@ -150,7 +150,7 @@ fn pass_by(m: &mut Mir, n: u32, w: &World) -> bool {
         return false;
     }
 
-    let b = &m.blocks[n as usize];
+    let b = &m.blocks[n];
     let (k, cond, to, before) = (b.stmts.len(), b.cond, b.to, b.from.clone());
     let mut first = Vec::<bool>::with(before.len());
 
@@ -168,31 +168,31 @@ fn pass_by(m: &mut Mir, n: u32, w: &World) -> bool {
         }
     }
 
-    let stmts = replace(&mut m.blocks[n as usize].stmts, Vec::new());
+    let stmts = replace(&mut m.blocks[n].stmts, Vec::new());
 
     for i in 0..before.len() {
         let (from, next) = (before[i], if first[i] { to[0] } else { to[1] });
         let mut at = from;
 
         // A block with two ways needs a new one between.
-        if m.blocks[from as usize].end == End::If {
+        if m.blocks[from].end == End::If {
             at = m.block();
-            m.blocks[at as usize].end = End::Goto;
-            m.blocks[at as usize].from.push(from);
+            m.blocks[at].end = End::Goto;
+            m.blocks[at].from.push(from);
 
-            let x = &mut m.blocks[from as usize];
+            let x = &mut m.blocks[from];
 
             x.to[(x.to[1] == n) as usize] = at;
         }
 
-        let x = &mut m.blocks[at as usize];
+        let x = &mut m.blocks[at];
 
         x.stmts.extend(&stmts);
         x.to[0] = next;
-        m.blocks[next as usize].from.push(at);
+        m.blocks[next].from.push(at);
     }
 
-    let old = &mut m.blocks[n as usize];
+    let old = &mut m.blocks[n];
 
     old.end = End::None;
     old.from.clear();
@@ -206,7 +206,7 @@ fn pass_by(m: &mut Mir, n: u32, w: &World) -> bool {
 
 // Removes what the phis of block `n` say of blocks that no longer lead to it.
 fn trim(m: &mut Mir, n: u32) {
-    let b = &mut m.blocks[n as usize];
+    let b = &mut m.blocks[n];
     let (mut k, mut last) = (0usize, 0usize);
 
     while k < b.stmts.len() && b.stmts[k].kind == Do::Phi {
@@ -259,9 +259,9 @@ pub fn join(m: &mut Mir, is_trimmed: bool) {
     for k in 0..m.order.len() {
         let n = m.order[k];
 
-        while m.blocks[n as usize].end == End::Goto {
-            let to = m.blocks[n as usize].to[0];
-            let x = &mut m.blocks[to as usize];
+        while m.blocks[n].end == End::Goto {
+            let to = m.blocks[n].to[0];
+            let x = &mut m.blocks[to];
 
             if x.from.len() != 1 || to == 1 || to == n {
                 break;
@@ -274,7 +274,7 @@ pub fn join(m: &mut Mir, is_trimmed: bool) {
             x.end = End::None;
             is_new = true;
 
-            let b = &mut m.blocks[n as usize];
+            let b = &mut m.blocks[n];
 
             b.stmts.extend(&stmts);
             b.end = end.end;
@@ -285,7 +285,7 @@ pub fn join(m: &mut Mir, is_trimmed: bool) {
             b.to = end.to;
 
             for e in 0..end.ways() {
-                let y = &mut m.blocks[end.to[e] as usize];
+                let y = &mut m.blocks[end.to[e]];
 
                 for from in &mut y.from {
                     if *from == to {

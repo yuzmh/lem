@@ -180,6 +180,38 @@ fn counting_down() {
 
 The parentheses keep `{` from being read as the body of the loop.
 
+## Loops over your own container
+
+`#[each]` before a function without other parameters says that `for` calls it. Its `self` tells for
+what: `&self` for `for x in &list`, `&mut self` for `&mut list`, and `self` for the list itself.
+
+```rust
+struct Team {
+    names: [&str; 2],
+}
+
+impl Team {
+    #[each]
+    fn iter(&self) -> impl Iter<&str> {
+        for x in &self.names {
+            yield *x;
+        }
+    }
+}
+
+#[test]
+fn members() {
+    let team = Team { names: ["Ada", "Alan"] };
+    let mut letters = 0;
+
+    for name in &team {
+        letters += name.len();
+    }
+
+    assert!(letters == 7);
+}
+```
+
 ## Functions over generators
 
 What implements `Iter<T>`, as each generator and each range, also has the functions with a body of

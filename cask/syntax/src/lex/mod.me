@@ -237,7 +237,7 @@ impl Lexer {
             },
             '}' => {
                 if let Some(i) = self.to.open.pop() {
-                    self.to.rest[i as usize].1 = self.to.kinds.len() as u32;
+                    self.to.rest[i].1 = self.to.kinds.len() as u32;
                 }
 
                 Token::Finish

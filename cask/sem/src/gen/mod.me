@@ -243,7 +243,7 @@ pub fn add(s: Stmt, pos: u32, w: &mut World) {
     let mut s = s;
 
     s.pos = if g.now.at != 0 { g.now.at } else { pos };
-    g.m.blocks[g.now.cur as usize].stmts.push(s);
+    g.m.blocks[g.now.cur].stmts.push(s);
 }
 
 // Adds a statement that only has a place.
@@ -264,7 +264,7 @@ pub fn temp(t: u32, pos: u32, w: &mut World) -> u32 {
 pub fn add_param(t: u32, w: &mut World) {
     let l = w.g.m.local(t, 0, 0);
 
-    w.g.m.locals[l as usize].is_param = true;
+    w.g.m.locals[l].is_param = true;
 }
 
 // The place of a local.
@@ -292,7 +292,7 @@ pub fn place_type(place: u32, w: &World) -> u32 {
 // Whether nobody can name `place` later: it is a value in work.
 pub fn is_temp(place: u32, w: &World) -> bool {
     let p = w.g.m.at(place);
-    let l = &w.g.m.locals[p.local as usize];
+    let l = &w.g.m.locals[p.local];
 
     p.n == 0 && p.local != 0 && l.name == 0 && !l.is_param
 }
@@ -322,7 +322,7 @@ pub fn is_below(v: Val, end: u64, w: &World) -> bool {
         return false;
     }
 
-    let c = &w.g.m.constants[index_of(v.o) as usize];
+    let c = &w.g.m.constants[index_of(v.o)];
 
     c.is == Is::Bits && c.bits < end as u128
 }
@@ -354,7 +354,7 @@ pub fn deref_all(place: u32, w: &mut World) -> u32 {
 pub fn named_by(l: u32, w: &mut World) -> u32 {
     let p = place_of(l, w);
 
-    if w.g.m.locals[l as usize].is_alias { deref(p, w) } else { p }
+    if w.g.m.locals[l].is_alias { deref(p, w) } else { p }
 }
 
 // A value that is given away.
@@ -369,10 +369,10 @@ pub fn ref_to(place: u32, is_mut: bool, pos: u32, w: &mut World) -> Result<Val, 
     let t = types::reference(to, is_mut, w);
     let (mut is_behind, mut is_packed) = (false, false);
     let p = *w.g.m.at(place);
-    let mut at = w.g.m.locals[p.local as usize].t;
+    let mut at = w.g.m.locals[p.local].t;
 
     for i in p.first..p.first + p.n {
-        let x = w.g.m.steps[i as usize];
+        let x = w.g.m.steps[i];
         let is_deref = x.go == Go::Deref;
 
         is_behind |= is_deref;
@@ -386,7 +386,7 @@ pub fn ref_to(place: u32, is_mut: bool, pos: u32, w: &mut World) -> Result<Val, 
     }
 
     if !is_behind {
-        w.g.m.locals[p.local as usize].is_borrowed = true;
+        w.g.m.locals[p.local].is_borrowed = true;
     }
 
     let s = Stmt { kind: Do::Ref, op: is_mut as u8, place, ..Stmt::default() };
@@ -407,14 +407,14 @@ pub fn borrow(place: u32, is_mut: bool, pos: u32, w: &mut World) -> Result<Val, 
 // Lets `place` be moved out of the local that it is a part of, or fails.
 fn splits(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
     let p = *w.g.m.at(place);
-    let mut at = w.g.m.locals[p.local as usize].t;
+    let mut at = w.g.m.locals[p.local].t;
 
-    if w.g.m.locals[p.local as usize].is_apart {
+    if w.g.m.locals[p.local].is_apart {
         return Ok(());
     }
 
     for i in p.first..p.first + p.n {
-        let x = w.g.m.steps[i as usize];
+        let x = w.g.m.steps[i];
 
         if x.go != Go::Field {
             return fail(pos, fmt!("a `{}` cannot be moved out of what contains it; take it apart \
@@ -659,7 +659,7 @@ pub fn behind(v: Val, pos: u32, w: &mut World) -> u32 {
 
 // The value of the local `l`, which can be copied.
 pub fn copy_of(l: u32, w: &mut World) -> Val {
-    Val { o: opnd(COPY, place_of(l, w)), t: w.g.m.locals[l as usize].t }
+    Val { o: opnd(COPY, place_of(l, w)), t: w.g.m.locals[l].t }
 }
 
 // Moves the value in `place` to a new one that is taken apart, so what is left of it is dropped in
@@ -668,7 +668,7 @@ pub fn apart(place: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
     let v = load(place, pos, w)?;
     let l = keep(v, pos, w);
 
-    w.g.m.locals[l as usize].is_apart = true;
+    w.g.m.locals[l].is_apart = true;
     Ok(place_of(l, w))
 }
 
@@ -720,7 +720,7 @@ pub fn is_open(n: Node, w: &World) -> bool {
 // The block that grows.
 #[inline(always)]
 pub fn last(w: &mut World) -> &mut mir::Block {
-    &mut w.g.m.blocks[w.g.now.cur as usize]
+    &mut w.g.m.blocks[w.g.now.cur]
 }
 
 pub fn jump(to: u32, w: &mut World) {
@@ -762,7 +762,7 @@ pub fn leave_owned(first: usize, pos: u32, w: &mut World) -> Result<(), Bad> {
         i -= 1;
 
         let l = w.g.owned[i];
-        let x = w.g.m.locals[l as usize];
+        let x = w.g.m.locals[l];
 
         if x.t != 0 && !x.is_apart && lay::layout(x.t, w)?.is_drop {
             let p = place_of(l, w);
@@ -801,7 +801,7 @@ pub fn quit(pos: u32, w: &mut World) -> Result<(), Bad> {
     // What the program names should have a use.
     for i in vars as usize..w.g.vars.len() {
         let v = w.g.vars[i];
-        let l = w.g.m.locals[v.local as usize];
+        let l = w.g.m.locals[v.local];
 
         // One that is dropped may be there for this.
         if !l.is_read && l.name != 0 && v.mark == 0 && w.g.now.mode == 0
@@ -838,7 +838,7 @@ pub fn quit_with(v: Val, pos: u32, end: u32, w: &mut World) -> Result<Val, Bad> 
 // Ends the scope, but keeps `v`. Without anything to drop, what it has belongs to the one outside.
 pub fn quit_early(v: Val, pos: u32, w: &mut World) -> Result<Val, Bad> {
     for i in w.g.scopes.last().get().0 as usize..w.g.owned.len() {
-        let x = w.g.m.locals[w.g.owned[i] as usize];
+        let x = w.g.m.locals[w.g.owned[i]];
 
         if x.t != 0 && !x.is_apart && lay::layout(x.t, w)?.is_drop {
             return quit_with(v, pos, pos, w);
@@ -874,7 +874,7 @@ pub fn find_name(n: Node, w: &mut World) -> Result<u32, Bad> {
                 return Err(Bad {});
             }
 
-            w.g.m.locals[v.local as usize].is_read = true;
+            w.g.m.locals[v.local].is_read = true;
             return Ok(v.local);
         }
     }

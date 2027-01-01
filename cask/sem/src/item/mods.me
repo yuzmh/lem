@@ -119,10 +119,10 @@ fn add_items(d: u32, source: usize, w: &mut World) {
         return;
     };
 
-    if attr::check(file.attrs, 0, w).ok()
+    if attr::check(file.attrs, 0, w).is_ok()
         && let Ok(f) = attr::scoped(w.d(d).rules, file.attrs, w)
     {
-        w.decls[d as usize].rules = f;
+        w.decls[d].rules = f;
         collect(d, file.items, w);
     }
 }
@@ -215,7 +215,7 @@ fn find_module(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
     let d = add_decl(home, 0, name, w);
     let own = w.name(&inner);
     let rules = w.d(home).rules;
-    let x = &mut w.decls[d as usize];
+    let x = &mut w.decls[d];
 
     x.target = own;
     x.is_folder = is_folder;
@@ -233,7 +233,7 @@ fn find_module(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
 // A new first module for the cask `name` in a folder.
 fn new_root(name: u32, folder: u32, rules: Rules, w: &mut World) -> u32 {
     let d = add_decl(0, 0, name, w);
-    let x = &mut w.decls[d as usize];
+    let x = &mut w.decls[d];
 
     x.target = folder;
     x.rules = rules;
@@ -306,8 +306,8 @@ pub fn load(path: &str, name: u32, rules: Rules, is_all: bool, w: &mut World) ->
     };
     let own = w.name(folder);
 
-    w.decls[d as usize].target = own;
-    w.decls[d as usize].rules = rules;
+    w.decls[d].target = own;
+    w.decls[d].rules = rules;
 
     // The program can be one of the standard casks, as when somebody works on that.
     if w.base != 0 {
@@ -544,13 +544,13 @@ fn follow(d: u32, w: &mut World) -> Result<u32, Bad> {
 
     // A module that this leads to is only read here, and settled behind it.
     w.waiting.walking += 1;
-    w.decls[d as usize].state = State::Working;
+    w.decls[d].state = State::Working;
 
     let to = walk(w.trees.a(node), home, w);
 
     // An error is told once, and then it means nothing.
-    w.decls[d as usize].state = State::Known;
-    w.decls[d as usize].target = to.or(0);
+    w.decls[d].state = State::Known;
+    w.decls[d].target = to.or(0);
     w.waiting.walking -= 1;
     settle(w);
     to
@@ -596,16 +596,16 @@ fn macro_in(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
 
     let state = w.d(d).state;
 
-    w.decls[d as usize].state = State::Working;
+    w.decls[d].state = State::Working;
 
     let to = walk(w.trees.c(path), home, w)?;
     let to = if w.d(to).form == Form::Mod { macro_in(to, w.trees.a(path), w)? } else { 0 };
 
-    w.decls[d as usize].state = state;
+    w.decls[d].state = state;
 
     if to != 0 {
         check_seen(to, home, w.trees.pos(path), w)?;
-        w.decls[d as usize].is_named = true;
+        w.decls[d].is_named = true;
     }
 
     Ok(to)
@@ -686,8 +686,8 @@ pub fn block_of(n: Node, home: u32, name: u32, rules: Rules, from: u32, w: &mut 
 
     w.blocks.put(n, d);
     w.items.put(paired(home, own), d);
-    w.decls[d as usize].is_block = true;
-    w.decls[d as usize].rules = rules;
+    w.decls[d].is_block = true;
+    w.decls[d].rules = rules;
 
     let all = w.trees.a(n);
 
@@ -783,7 +783,7 @@ fn set_copies(w: &mut World) {
         if trait_ != 0 && trait_ == w.roles[role::COPY] {
             let d = got(&w.items, paired(c.home, w.trees.a(c.node)));
 
-            w.decls[d as usize].is_copy = true;
+            w.decls[d].is_copy = true;
         } else {
             w.waiting.calls.push(c);
         }
@@ -860,7 +860,7 @@ fn expand(i: usize, w: &mut World) -> Result<(), Bad> {
     let made = mir::quote::expand(f, args, pos, mark, true, w)?;
     let before = replace(&mut w.making, own);
 
-    w.expansions[own as usize].outer = c.from;
+    w.expansions[own].outer = c.from;
     collect(c.home, copy::parts(made, w), w);
     w.making = before;
     Ok(())
@@ -943,7 +943,7 @@ fn add_extern(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
         let (pos, name) = (w.trees.pos(f), w.trees.a(f));
         let d = add_decl(home, f, name, w);
 
-        w.decls[d as usize].is_extern = true;
+        w.decls[d].is_extern = true;
 
         if w.form(f) == Form::Static {
             if w.trees.op(f) != 0 {
@@ -959,7 +959,7 @@ fn add_extern(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
         }
 
         attr::check(w.trees.attrs(f), f, w)?;
-        w.decls[d as usize].rules = attr::scoped(rules, w.trees.attrs(f), w)?;
+        w.decls[d].rules = attr::scoped(rules, w.trees.attrs(f), w)?;
         w.items.put(paired(home, name), d);
     }
 
@@ -1067,8 +1067,8 @@ fn add_named(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
         _ => 0,
     };
 
-    w.decls[d as usize].rules = rules;
-    w.decls[d as usize].generics = generics;
+    w.decls[d].rules = rules;
+    w.decls[d].generics = generics;
 
     if form == Form::Mod {
         let folder = w.d(home).target;
@@ -1076,7 +1076,7 @@ fn add_named(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
         if folder != 0 {
             let inner = w.name(&fmt!("{}/{}", w.text(folder), w.text(name)));
 
-            w.decls[d as usize].target = inner;
+            w.decls[d].target = inner;
         }
 
         collect(d, w.trees.b(n), w);

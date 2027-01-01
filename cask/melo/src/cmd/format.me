@@ -27,7 +27,7 @@ fn one(path: &str, is_look: bool) -> Result<Found, std::Error> {
     lex::read(&text, &mut names, &mut tokens);
 
     let is_good = Parser::new(&text, &tokens, 0, &mut trees, &mut names, &mut errors, &given)
-        .file(false).ok();
+        .file(false).is_ok();
 
     if !is_good || errors.errors > 0 {
         let mut all = Str::new();

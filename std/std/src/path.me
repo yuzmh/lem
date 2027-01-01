@@ -66,7 +66,7 @@ pub fn parts(path: &str) -> impl Iter<&str> {
         }
 
         if i > start {
-            yield path.sub(start, i);
+            yield &path[start..i];
         }
 
         start = i + 1;
@@ -78,11 +78,11 @@ pub fn parts(path: &str) -> impl Iter<&str> {
 pub fn with_ext(path: &str, ext: &str) -> Str {
     let (start, end) = last(path);
 
-    if start == end || path.sub(start, end) == ".." {
+    if start == end || &path[start..end] == ".." {
         return Str::from(path);
     }
 
-    let mut all = Str::from(path.sub(0, start + dot(path.sub(start, end))));
+    let mut all = Str::from(&path[..start + dot(&path[start..end])]);
 
     if !ext.empty() {
         all += ".";
@@ -108,7 +108,7 @@ pub fn join(path: &str, more: &str) -> Str {
             end -= 1;
         }
 
-        let mut all = Str::from(path.sub(0, end));
+        let mut all = Str::from(&path[..end]);
 
         all += more;
         return all;
@@ -129,14 +129,14 @@ pub fn join(path: &str, more: &str) -> Str {
 pub fn name(path: &str) -> &str {
     let (start, end) = last(path);
 
-    path.sub(start, end)
+    &path[start..end]
 }
 
 // The name without its ending, such as `a.tar` for `a.tar.gz`.
 pub fn stem(path: &str) -> &str {
     let name = name(path);
 
-    name.sub(0, dot(name))
+    &name[..dot(name)]
 }
 
 // What is behind the last `.` of the name, such as `gz` for `a.tar.gz`, or nothing.
@@ -144,7 +144,7 @@ pub fn ext(path: &str) -> &str {
     let name = name(path);
     let at = dot(name);
 
-    name.sub((at + 1).min(name.len()), name.len())
+    &name[(at + 1).min(name.len())..]
 }
 
 // Where the ending begins. A name that begins with `.` has none by that.
@@ -179,7 +179,7 @@ pub fn parent(path: &str) -> &str {
         end -= 1;
     }
 
-    path.sub(0, end)
+    &path[..end]
 }
 
 // The path from the root without `.` and `..`, which are read as texts: a link before `..` is
@@ -199,7 +199,7 @@ pub fn full(path: &str) -> Result<Str, Error> {
 
     let mut out = Str::with(all.len());
 
-    for c in all.sub(0, low).chars() {
+    for c in all[..low].chars() {
         out.push(if c < 0x80 && issep(c as u8) { native::SEP.bytes()[0] as u32 } else { c });
     }
 

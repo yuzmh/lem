@@ -34,7 +34,7 @@ pub fn again<T, F: fn() -> T>(f: F) -> Result<T, Error> {
     loop {
         let result = checked(f());
 
-        if result.ok() || Error::last() != Error::AGAIN {
+        if result.is_ok() || Error::last() != Error::AGAIN {
             return result;
         }
     }

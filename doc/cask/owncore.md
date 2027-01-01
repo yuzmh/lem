@@ -18,6 +18,7 @@ can take its place.
 | `bare`            | an enum                   | its variants need no path                               |
 | `tuple`           | a function                | what writes an `impl` for tuples                        |
 | `panic`           | a function                | what a failed check calls                               |
+| `part`            | a function of `str`       | `s[a..b]`                                               |
 | `rem`             | a function                | `%` of floats                                           |
 | `alloc`, `global` | a trait, a static         | [where memory comes from](arena.md#your-own-allocator)  |
 | `args`            | a static with a `name`    | gets the address of the arguments when a program starts |

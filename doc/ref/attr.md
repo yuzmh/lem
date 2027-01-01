@@ -28,6 +28,7 @@ fn squares() {
 | `pure`           | functions        | changes no memory of others; see [Effects](../tour/effects.md)   |
 | `no_alloc`       | functions        | takes no memory from the heap                                    |
 | `forbid(unsafe)` | any scope        | has no [unsafe code](../tour/unsafe.md#forbidding-it) in it      |
+| `each`           | functions        | [`for`](../tour/iter.md#loops-over-your-own-container) calls it  |
 | `no_panic`       | functions        | cannot end the program                                           |
 | `must_use`       | functions, types | a result that nobody uses is a warning                           |
 

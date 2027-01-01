@@ -146,7 +146,7 @@ fn priorities() {
         same!(most.pop(), Some(499 - i));
     }
 
-    assert!(most.empty() && least.pop().none());
+    assert!(most.empty() && least.pop().is_none());
 }
 
 #[test]
@@ -177,7 +177,7 @@ fn trees() {
     }
 
     same!(t.len(), n as usize);
-    same!(t.put(5, 1).some(), true);
+    same!(t.put(5, 1).is_some(), true);
     same!(*t.get(&5u32).get(), 1);
     assert!(Vec::from(t.keys().map(|k| *k)) == Vec::from(0..n));
     same!(t.first().map(|x| *x.0), Some(0));
@@ -188,11 +188,11 @@ fn trees() {
         let k = i * 31 % n;
 
         if k % 2 == 0 {
-            assert!(t.remove(&k).some());
+            assert!(t.remove(&k).is_some());
         }
     }
 
-    assert!(t.remove(&0u32).none());
+    assert!(t.remove(&0u32).is_none());
     same!(t.len(), (n / 2) as usize);
     assert!(Vec::from(t.keys().map(|k| *k)) == Vec::from((0..n).filter(|k| *k % 2 == 1)));
     same!(*t.since(&1000u32).next().get().0, 1001);
@@ -203,7 +203,7 @@ fn trees() {
         t.remove(&(n - 1 - i));
     }
 
-    assert!(t.empty() && t.first().none() && copy.len() == (n / 2) as usize);
+    assert!(t.empty() && t.first().is_none() && copy.len() == (n / 2) as usize);
 }
 
 #[test]
@@ -211,7 +211,7 @@ fn trees_of_texts() {
     let mut t = Tree::from(["b", "a", "c"].iter().map(|x| (Str::from(*x), Str::from(*x))));
 
     same!(t.get("a").map(|x| &**x), Some("a"));
-    assert!(t.remove("a").some() && !t.has("a"));
+    assert!(t.remove("a").is_some() && !t.has("a"));
     same!(t.len(), 2);
 }
 
@@ -224,7 +224,7 @@ fn weak_references() {
     let top = Rc::new(Node { parent: Weak::new() });
     let child = Rc::new(Node { parent: top.weak() });
 
-    assert!(child.parent.get().some() && top.parent.get().none());
+    assert!(child.parent.get().is_some() && top.parent.get().is_none());
     same!(top.owners(), 1);
 
     let weak = top.weak();
@@ -237,12 +237,12 @@ fn weak_references() {
         let all = Rc::new(Str::from("x"));
         let weak = all.weak();
 
-        assert!(weak.get().some());
+        assert!(weak.get().is_some());
         weak
     };
 
-    assert!(gone.get().none() && gone.clone().get().none());
-    assert!(weak.clone().get().some() || child.parent.get().none() || true);
+    assert!(gone.get().is_none() && gone.clone().get().is_none());
+    assert!(weak.clone().get().is_some() || child.parent.get().is_none() || true);
 }
 
 #[test]

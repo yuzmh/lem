@@ -18,7 +18,8 @@ fn arrays() {
 }
 ```
 
-`a[i]` is element number `i`, counted from 0.
+`a[i]` is element number `i`, counted from 0. Any number without a sign can be `i`, from `u8` to
+`u32`, and `usize`.
 
 ## Repeated values
 
@@ -118,11 +119,18 @@ fn double() {
 }
 ```
 
-A loop needs the `&`:
+`for x in a` takes the elements themselves, and `a` is gone after it:
 
-```melo
-fn main() {
-    for x in [1, 2, 3] {} // error: `[i32; 3]` cannot be the values of a loop; borrow it
+```rust
+#[test]
+fn taken() {
+    let mut sum = 0;
+
+    for (price, n) in [(3, 2), (10, 1)] {
+        sum += price * n;
+    }
+
+    assert!(sum == 16);
 }
 ```
 

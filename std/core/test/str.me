@@ -16,7 +16,7 @@ fn questions() {
 fn parts() {
     let s = "key=value";
 
-    same!(s.sub(0, 3), "key");
+    same!(&s[..3], "key");
     same!(s.strip_start("key="), Some("value"));
     same!(s.strip_end("=value"), Some("key"));
     same!(s.strip_start("value"), None);
@@ -44,7 +44,7 @@ fn characters() {
 
 #[test(panic)]
 fn a_part_cannot_cut_a_character() {
-    "\u{e9}".sub(0, 1);
+    &"\u{e9}"[..1];
 }
 
 #[test]

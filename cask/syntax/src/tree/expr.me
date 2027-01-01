@@ -962,7 +962,9 @@ pub fn value(p: &mut Parser) -> Result<Node, Bad> {
 
         p.next();
 
-        let high = binary(p, 0)?;
+        // `for i in 0.. {` has no end.
+        let is_endless = !is_upto && p.no_new && p.now == Token::Begin;
+        let high = if is_endless { 0 } else { binary(p, 0)? };
 
         n = p.add(Form::Range, is_upto as u32, pos, [n, high]);
     } else if p.accept(Token::Set) {

@@ -147,7 +147,7 @@ fn put_part(to: &mut Vec<u8>, w: &mut Walk, all: &[u8]) -> usize {
 
 // Writes anything else, such as a byte of a letter of another language.
 fn put_odd(to: &mut Vec<u8>, w: &mut Walk, c: u8) -> usize {
-    to.extend(&['X', DIGITS.bytes()[(c >> 4) as usize], DIGITS.bytes()[(c & 15) as usize]]);
+    to.extend(&['X', DIGITS.bytes()[(c >> 4) as usize], DIGITS.bytes()[c & 15]]);
     w.before = Before::Nothing;
     1
 }
@@ -222,7 +222,7 @@ pub fn mangled(kind: u8, name: &str) -> Str {
         let at = starts[k] as usize;
 
         let Some((from, next)) = earlier(&all, &starts, k) else {
-            to.extend(&all[at..starts[k + 1] as usize]);
+            to.extend(&all[at..starts[k + 1]]);
             k += 1;
             continue;
         };
@@ -269,7 +269,7 @@ fn show_part(to: &mut Vec<u8>, w: &mut Walk, text: &[u8]) -> Option<()> {
     let word = WORDS.iter().find(|x| x.1 == text[0]);
     let was = w.before;
 
-    w.before = if word.some() || text[0].digit() { Before::Word } else { Before::Nothing };
+    w.before = if word.is_some() || text[0].digit() { Before::Word } else { Before::Nothing };
 
     if was == Before::Word && w.before == Before::Word {
         to.extend("::".bytes());

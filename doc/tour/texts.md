@@ -33,7 +33,9 @@ fn main() {
 }
 ```
 
-Ask for what you want: `bytes` for the bytes, `chars` for the characters.
+Ask for what you want: `bytes` for the bytes, `chars` for the characters. `b'a'` is one byte, a
+`u8`, and `s[a..b]` a part of the text. Where it begins and ends counts in bytes, and has to be
+between two characters:
 
 ```rust
 #[test]
@@ -45,7 +47,8 @@ fn parts() {
         sum += c;
     }
 
-    assert!(s.bytes()[0] == 'a' && sum == 'a' + 'b');
+    assert!(s.bytes()[0] == b'a' && sum == 'a' + 'b');
+    assert!(&"hello"[1..3] == "el" && "hello"[3..].len() == 2);
 }
 ```
 
@@ -54,8 +57,8 @@ fn parts() {
 
 ## Printing
 
-`println!` writes a text and ends the line; `print!` does not end it. A value takes the place of each
-`{}`, and `{name}` is a variable:
+`println!` writes a text and ends the line; `print!` does not end it. A value takes the place of
+each `{}`, and `{name}` is a variable:
 
 ```rust
 fn main() {
@@ -66,8 +69,8 @@ fn main() {
 ```
 
 This prints `name: Melo, bytes: 4, [1, 2]`. Numbers, `bool`, texts, arrays and tuples can all be
-printed. Your own types need [`Debug`](derives.md). A hole can also say how many characters or digits
-it has, such as `{price:>8.2}`: see [texts with holes](../cask/form.md).
+printed. Your own types need [`Debug`](derives.md). A hole can also say how many characters or
+digits it has, such as `{price:>8.2}`: see [texts with holes](../cask/form.md).
 
 `eprint!` and `eprintln!` write to the output for errors, and `fmt!` makes a
 [`Str`](../cask/str.md).

@@ -58,7 +58,7 @@ impl Writer {
     }
 
     fn is_holder(&self, l: u32) -> bool {
-        l < self.ours(0) && self.b.holder[l as usize] != 0
+        l < self.ours(0) && self.b.holder[l] != 0
     }
 
     fn borrowing(&mut self, place: u32) -> bool {
@@ -109,7 +109,7 @@ impl Writer {
     fn steps(&self, place: u32, from: u32, end: u32) -> Str {
         let mut to = Str::new();
 
-        for x in self.m.path(place)[from as usize..end.max(from) as usize].iter() {
+        for x in self.m.path(place)[from..end.max(from) as usize].iter() {
             to += &if x.go == Go::Field { fmt!(".{x.a}") } else { Str::from(".?") };
         }
 
@@ -136,7 +136,7 @@ impl Writer {
     }
 
     fn part(&mut self, i: u32, name: &str) {
-        let place = self.o.places[i as usize];
+        let place = self.o.places[i];
         let p = *self.m.at(place);
 
         self.say(fmt!("{name} {p.local}{}", self.steps(place, 0, p.n)));
@@ -144,7 +144,7 @@ impl Writer {
 
     // `place` needs a value.
     fn wants(&mut self, place: u32) {
-        if self.o.part(self.m, place).some() {
+        if self.o.part(self.m, place).is_some() {
             let a = self.way(place);
 
             self.say(fmt!("need {a.local}{}", self.steps(place, 0, a.at)));
@@ -247,7 +247,7 @@ impl Writer {
 
     // The call `s` gives what it got to a function, and takes what this lends.
     fn calling(&mut self, s: &Stmt) {
-        let f = &self.w.c.insts[s.fun as usize];
+        let f = &self.w.c.insts[s.fun];
         let is_known = s.fun != 0 && f.summary == Summary::Known;
         let lends = if is_known { f.lends[0] } else { u64::MAX };
 
@@ -391,7 +391,7 @@ impl Writer {
         let mut line = Str::from("live");
 
         for l in 0..locals {
-            if self.is_holder(l) && (live.len() == 0 || is_in(live, b.holder[l as usize])) {
+            if self.is_holder(l) && (live.len() == 0 || is_in(live, b.holder[l])) {
                 line += &fmt!(" {l}");
             }
         }
@@ -411,7 +411,7 @@ impl Writer {
                 continue;
             }
 
-            let from = n * size + (b.holder[l as usize] - OWN) as usize * words;
+            let from = n * size + (b.holder[l] - OWN) as usize * words;
             let mut line = fmt!("row {l}");
 
             for i in 0..b.loans.len() as u32 {
@@ -516,7 +516,7 @@ impl Writer {
 
             // That two of a pattern differ is not in the model.
             if m.path(x.place).iter()
-                .any(|x| x.go == Go::Index && m.locals[x.a as usize].list != 0)
+                .any(|x| x.go == Go::Index && m.locals[x.a].list != 0)
             {
                 self.why = "a pattern for a list";
             }
@@ -535,7 +535,7 @@ impl Writer {
             let mut line = Str::from("block");
 
             for e in 0..x.ways() {
-                line += &fmt!(" {}", at[x.to[e] as usize]);
+                line += &fmt!(" {}", at[x.to[e]]);
             }
 
             self.say(line);
@@ -570,7 +570,7 @@ struct Head {
 
 // The certificate of the function `i`.
 pub fn of(i: u32, o: &Owner, b: &Borrower, m: &Mir, w: &mut World) -> Str {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (name, head) = (f.name.clone(), Head {
         is_made: f.maker != 0,
         is_storing: w.count(f.stores) > 0 || f.lends[1] != 0,

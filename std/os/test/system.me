@@ -14,7 +14,7 @@ fn memory() {
 #[test]
 #[when(unix)]
 fn libraries() {
-    assert!(Dll::open("/no/such/library.so").err());
+    assert!(Dll::open("/no/such/library.so").is_err());
 
     #[when(os == "linux" && abi == "gnu")]
     {
@@ -22,7 +22,7 @@ fn libraries() {
         let root = unsafe { math.get::<fn(f64) -> f64>("sqrt") }.get();
 
         same!(root(9.0), 3.0);
-        assert!(unsafe { math.get::<fn()>("no_such_function") }.err());
+        assert!(unsafe { math.get::<fn()>("no_such_function") }.is_err());
     }
 }
 
@@ -41,5 +41,5 @@ fn clocks_and_chance() {
 fn variables() {
     let args = env::args();
 
-    assert!(args.len() > 0 && env::var("MELO_NOT_THERE").none() && !env::marked("MELO_NOT_THERE"));
+    assert!(args.len() > 0 && env::var("MELO_NOT_THERE").is_none() && !env::marked("MELO_NOT_THERE"));
 }

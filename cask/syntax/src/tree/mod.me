@@ -159,21 +159,21 @@ impl Trees {
 
     #[inline(always)]
     pub fn form(&self, n: Node) -> Form {
-        self.forms[(self.words[n as usize] & 0xff) as usize]
+        self.forms[(self.words[n] & 0xff)]
     }
 
     #[inline(always)]
     pub fn op(&self, n: Node) -> u32 {
-        self.words[n as usize] >> 8 & 0xff
+        self.words[n] >> 8 & 0xff
     }
 
     #[inline(always)]
     pub fn is(&self, n: Node, bit: u32) -> bool {
-        self.words[n as usize] & bit != 0
+        self.words[n] & bit != 0
     }
 
     pub fn mark(&mut self, n: Node, bit: u32) {
-        self.words[n as usize] |= bit;
+        self.words[n] |= bit;
     }
 
     #[inline(always)]
@@ -254,12 +254,12 @@ impl Trees {
     pub fn of(&self, list: List) -> &[u32] {
         let at = list as usize + 1;
 
-        &self.lists[at..at + self.lists[list as usize] as usize]
+        &self.lists[at..at + self.lists[list] as usize]
     }
 
     #[inline(always)]
     pub fn count(&self, list: List) -> usize {
-        self.lists[list as usize] as usize
+        self.lists[list] as usize
     }
 
     #[inline(always)]
@@ -307,7 +307,7 @@ impl Trees {
     pub fn int(&self, n: Node) -> u128 {
         let x = self.a(n);
 
-        if x < LARGE { x as u128 } else { self.numbers[(x ^ LARGE) as usize].value }
+        if x < LARGE { x as u128 } else { self.numbers[x ^ LARGE].value }
     }
 
     pub fn is_item(&self, n: Node) -> bool {

@@ -41,12 +41,12 @@ impl Version {
     // before. Most locals are like that.
     #[inline(always)]
     fn is_many(&self, l: u32) -> bool {
-        (l as usize) < self.old && self.is_many[l as usize]
+        (l as usize) < self.old && self.is_many[l]
     }
 
     // A new value for the local `l`.
     fn another(&mut self, m: &mut Mir, l: u32) -> u32 {
-        m.locals.push(mir::Local { is_param: false, ..m.locals[l as usize] });
+        m.locals.push(mir::Local { is_param: false, ..m.locals[l] });
         self.same.push(0);
         self.was.push(l);
         m.locals.len() as u32 - 1
@@ -67,14 +67,14 @@ impl Version {
             return known - 1;
         }
 
-        let n = m.blocks[b as usize].from.len();
+        let n = m.blocks[b].from.len();
 
         // Nothing leads to the first block.
         if b == 1 || n == 1 {
             let x = if b == 1 {
-                if m.locals[l as usize].is_param { l } else { 0 }
+                if m.locals[l].is_param { l } else { 0 }
             } else {
-                let from = m.blocks[b as usize].from[0];
+                let from = m.blocks[b].from[0];
 
                 self.at_end(m, from, l)
             };
@@ -92,7 +92,7 @@ impl Version {
         self.phis.push(Phi { block: b, local: x, list, next: 0 });
 
         for i in 0..n {
-            let from = m.blocks[b as usize].from[i];
+            let from = m.blocks[b].from[i];
             let y = self.at_end(m, from, l);
             let o = if y != 0 { opnd(COPY, m.place(y)) } else { 0 };
             let at = list as usize + 1 + 2 * i;
@@ -106,12 +106,12 @@ impl Version {
 
     // The value of `l` here.
     fn now(&mut self, m: &mut Mir, l: u32) -> u32 {
-        if self.since[l as usize] != self.block {
-            self.since[l as usize] = self.block;
-            self.now[l as usize] = self.at_start(m, self.block, l);
+        if self.since[l] != self.block {
+            self.since[l] = self.block;
+            self.now[l] = self.at_start(m, self.block, l);
         }
 
-        self.now[l as usize]
+        self.now[l]
     }
 
     // `place`, which is read here, with values for its locals.
@@ -124,7 +124,7 @@ impl Version {
         }
 
         for i in 0..p.n {
-            let x = m.steps[(p.first + i) as usize];
+            let x = m.steps[p.first + i];
 
             if x.go != Go::Index || !self.is_many(x.a) {
                 continue;
@@ -133,7 +133,7 @@ impl Version {
             let first = m.steps.len() as u32;
 
             m.copy_steps(p.first, p.n);
-            m.steps[(first + i) as usize].a = self.now(m, x.a);
+            m.steps[first + i].a = self.now(m, x.a);
             p.first = first;
             is_new = true;
         }
@@ -165,11 +165,11 @@ impl Version {
         while has_place(o) {
             let p = m.at(index_of(o));
 
-            if p.n > 0 || self.same[p.local as usize] == 0 {
+            if p.n > 0 || self.same[p.local] == 0 {
                 break;
             }
 
-            o = self.same[p.local as usize];
+            o = self.same[p.local];
         }
 
         o
@@ -179,8 +179,8 @@ impl Version {
     fn last_of(&self, m: &Mir, l: u32) -> u32 {
         let mut l = l;
 
-        while has_place(self.same[l as usize]) {
-            l = m.at(index_of(self.same[l as usize])).local;
+        while has_place(self.same[l]) {
+            l = m.at(index_of(self.same[l])).local;
         }
 
         l
@@ -196,14 +196,14 @@ impl Version {
             for i in 0..self.phis.len() {
                 let x = self.phis[i];
 
-                if self.same[x.local as usize] != 0 {
+                if self.same[x.local] != 0 {
                     continue;
                 }
 
                 let only = self.only(m, x);
 
                 if only != 0 {
-                    self.same[x.local as usize] = only;
+                    self.same[x.local] = only;
                     is_new = true;
                 }
             }
@@ -245,8 +245,8 @@ impl Version {
         for k in 0..m.order.len() {
             let n = m.order[k];
 
-            for j in 0..m.blocks[n as usize].stmts.len() {
-                let p = *m.at(m.blocks[n as usize].stmts[j].dst);
+            for j in 0..m.blocks[n].stmts.len() {
+                let p = *m.at(m.blocks[n].stmts[j].dst);
 
                 if p.local == 0 || p.n > 0 || !self.is_many(p.local) {
                     continue;
@@ -254,7 +254,7 @@ impl Version {
 
                 let x = self.another(m, p.local);
 
-                m.blocks[n as usize].stmts[j].dst = m.place(x);
+                m.blocks[n].stmts[j].dst = m.place(x);
                 self.last.put(paired(n, p.local), x);
             }
         }
@@ -281,7 +281,7 @@ impl Version {
                 let p = *m.at(s.dst);
 
                 if s.dst != 0 && p.n == 0 && p.local as usize >= self.old {
-                    let was = self.was[p.local as usize] as usize;
+                    let was = self.was[p.local] as usize;
 
                     self.now[was] = p.local;
                     self.since[was] = n as u32;
@@ -302,9 +302,9 @@ impl Version {
     fn forget(&mut self, m: &mut Mir) {
         for n in &m.order {
             for s in &mut m.blocks[*n as usize].stmts {
-                let to = &m.places[s.dst as usize];
+                let to = &m.places[s.dst];
 
-                if s.kind != Do::Use || to.n > 0 || !m.locals[to.local as usize].is_value {
+                if s.kind != Do::Use || to.n > 0 || !m.locals[to.local].is_value {
                     continue;
                 }
 
@@ -312,9 +312,9 @@ impl Version {
 
                 // An index still needs a local for a constant.
                 if kind_of(s.a) == CONST {
-                    self.same[to.local as usize] = s.a;
-                } else if p.n == 0 && m.locals[p.local as usize].is_value {
-                    self.same[to.local as usize] = s.a;
+                    self.same[to.local] = s.a;
+                } else if p.n == 0 && m.locals[p.local].is_value {
+                    self.same[to.local] = s.a;
                     s.kind = Do::None;
                 }
             }
@@ -331,9 +331,9 @@ impl Version {
 
             let x = self.phis[k];
 
-            if self.same[x.local as usize] == 0 {
-                self.phis[k].next = first[x.block as usize];
-                first[x.block as usize] = k as u32 + 1;
+            if self.same[x.local] == 0 {
+                self.phis[k].next = first[x.block];
+                first[x.block] = k as u32 + 1;
             }
         }
 
@@ -437,7 +437,7 @@ pub fn number(m: &mut Mir, w: &World) {
     for n in &m.order {
         for s in &m.blocks[*n as usize].stmts {
             if s.dst != 0 && m.at(s.dst).n == 0 {
-                times[m.at(s.dst).local as usize] += 1;
+                times[m.at(s.dst).local] += 1;
             }
         }
     }

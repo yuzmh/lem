@@ -83,7 +83,7 @@ fn shared() {
     let b = a.clone();
 
     assert!(*b == 5 && a.owners() == 2 && a.same(&b));
-    assert!(a.get_mut().none());
+    assert!(a.get_mut().is_none());
 }
 ```
 

@@ -178,7 +178,7 @@ fn inside() {
         v.push(true);
     }
 
-    assert!(rows[0].len() == 1 && table[2] == Some(7) && some.some());
+    assert!(rows[0].len() == 1 && table[2] == Some(7) && some.is_some());
 }
 
 #[test]
@@ -327,6 +327,6 @@ fn named() {
     assert!(show("abc") == 3);
     assert!(all.iter().map(|x| half(*x as u64)).sum() == 6);
     let big = |x| x > 5;
-    assert!(Some(7u8).filter(|x| big(*x)).some());
+    assert!(Some(7u8).filter(|x| big(*x)).is_some());
     assert!(Some(7u8).map(big) == Some(true));
 }

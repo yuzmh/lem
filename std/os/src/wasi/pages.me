@@ -12,7 +12,7 @@ extern "C" {
 // Reads the first `size` bytes of a file, or gives as many zeros. `size` is not 0. A file never
 // changes with the memory, so none can be `is_mut`.
 pub fn map(file: Option<i32>, size: usize, is_mut: bool) -> Result<*mut u8, Error> {
-    if file.some() && is_mut {
+    if file.is_some() && is_mut {
         return Err(Error::INVALID);
     }
 
@@ -24,7 +24,7 @@ pub fn map(file: Option<i32>, size: usize, is_mut: bool) -> Result<*mut u8, Erro
 
     let mut n = 0usize;
 
-    while n < if file.some() { size } else { 0 } {
+    while n < if file.is_some() { size } else { 0 } {
         let more = unsafe pread(file.get(), at.at(n), size - n, n as i64);
 
         if more < 0 {

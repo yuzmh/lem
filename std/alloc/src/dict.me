@@ -72,7 +72,7 @@ impl Dict<K, V> {
     }
 
     pub fn has<Q: Hash + Equal>(&self, key: &Q) -> bool {
-        self.find(key).some()
+        self.find(key).is_some()
     }
 
     // The entry at a place, such as `find` gives.
@@ -136,6 +136,7 @@ impl Dict<K, V> {
     }
 
     // Each key with its value, in the order of the keys.
+    #[each]
     pub fn iter(&self) -> impl Iter<(&K, &V)> {
         for pair in &self.all {
             yield (&pair.0, &pair.1);

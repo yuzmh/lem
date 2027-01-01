@@ -1,0 +1,164 @@
+// Loops over all that has values, parts of texts, and indices without a sign.
+
+use alloc::{vec, Deque, Map, Str, Vec};
+
+static mut GONE: u32 = 0;
+
+struct Noisy(u32);
+
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        unsafe {
+            GONE += self.0;
+        }
+    }
+}
+
+#[test]
+fn arrays() {
+    let mut sum = 0;
+
+    for (a, b) in [(1, 2), (3, 4)] {
+        sum += a * b;
+    }
+
+    assert!(sum == 14);
+
+    // Each value ends once, also those that the loop leaves out.
+    for x in [Noisy(1), Noisy(10), Noisy(100)] {
+        if x.0 == 10 {
+            break;
+        }
+    }
+
+    assert!(unsafe GONE == 111);
+
+    let all = [Str::from("a"), Str::from("b")];
+    let copy = all.clone();
+    let mut text = Str::new();
+
+    for x in all {
+        text += &x;
+    }
+
+    assert!(text == "ab" && copy[1u8] == "b");
+    assert!([1u8, 2].map(|x| x as u32 * 300) == [300, 600]);
+}
+
+#[test]
+fn maps() {
+    let mut all = Map::<u32, u32>::new();
+
+    all.put(1, 10);
+    all.put(2, 20);
+
+    for (k, v) in &mut all {
+        *v += *k;
+    }
+
+    let mut sum = 0;
+
+    for (k, v) in &all {
+        sum += k * v;
+    }
+
+    assert!(sum == 11 + 44);
+}
+
+#[test]
+fn lists() {
+    let mut line = Deque::<u32>::new();
+    let mut sum = 0;
+
+    line.push(3);
+
+    for x in &mut line {
+        *x += 1;
+    }
+
+    for x in &line {
+        sum += *x;
+    }
+
+    for x in vec!(Noisy(0), Noisy(0)) {
+        sum += x.0 + 1;
+    }
+
+    assert!(sum == 6);
+}
+
+// A type of this program, without a trait.
+struct Steps {
+    n: u32,
+}
+
+impl Steps {
+    #[each]
+    fn down(&self) -> impl Iter<u32> {
+        let mut n = self.n;
+
+        while n > 0 {
+            yield n;
+            n -= 1;
+        }
+    }
+}
+
+#[test]
+fn own() {
+    let mut text = 0;
+
+    for x in &(Steps { n: 3 }) {
+        text = text * 10 + x;
+    }
+
+    assert!(text == 321);
+}
+
+#[test]
+fn endless() {
+    let mut n = 0u32;
+
+    for i in 5u8..{
+        if i == 9 {
+            break;
+        }
+
+        n += i as u32;
+    }
+
+    assert!(n == 5 + 6 + 7 + 8);
+}
+
+#[test(panic)]
+fn past_the_end() {
+    for _ in 250u8..{}
+}
+
+#[test]
+fn indices() {
+    let (all, a, b) = ([10, 20, 30, 40], 1u8, 3u32);
+
+    assert!(all[a] == 20 && all[b] == 40 && all[a..b].len() == 2 && all[b..].len() == 1);
+}
+
+#[test(panic)]
+fn index_out_of_bounds() {
+    let (all, i) = (vec!(1, 2), 2u16);
+
+    all[i];
+}
+
+#[test]
+fn texts() {
+    let s = "h\u{e9}llo";
+    let word = Str::from(s);
+
+    assert!(&s[3..] == "llo" && &word[..3] == "h\u{e9}" && &s[1..=2] == "\u{e9}");
+    assert!(s[3..].len() == 3);
+}
+
+#[test(panic)]
+fn inside_a_character() {
+    &"h\u{e9}"[..2];
+}

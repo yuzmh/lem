@@ -7,7 +7,7 @@ fn slow(all: &[u8], what: &[u8]) -> (Option<usize>, Option<usize>) {
 
     for i in 0..all.len() {
         if all[i..].starts(what) {
-            if last.none() {
+            if last.is_none() {
                 first = Some(i);
             }
 

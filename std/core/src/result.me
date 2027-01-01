@@ -11,12 +11,12 @@ pub enum Result<T, E> {
 }
 
 impl Result<T, E> {
-    pub const fn ok(&self) -> bool {
+    pub const fn is_ok(&self) -> bool {
         __tag(self) == 0
     }
 
-    pub const fn err(&self) -> bool {
-        !self.ok()
+    pub const fn is_err(&self) -> bool {
+        !self.is_ok()
     }
 
     // Returns the value, or ends the program if there is none.
@@ -59,7 +59,7 @@ impl Result<T, E> {
         }
     }
 
-    pub fn then<U, F: fn(T) -> Result<U, E>>(self, f: F) -> Result<U, E> {
+    pub fn and_then<U, F: fn(T) -> Result<U, E>>(self, f: F) -> Result<U, E> {
         f(self?)
     }
 

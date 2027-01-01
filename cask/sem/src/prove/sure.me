@@ -27,7 +27,7 @@ fn fitting(range: Range, bits: u32) -> u8 {
 fn of_both(s: &Stmt, t: u32, a: Range, b: Range, w: &World) -> u8 {
     let bits = w.t(t).bits as u32;
     let half = 1i128 << (bits - 1);
-    let own = Op::ALL[s.op as usize];
+    let own = Op::ALL[s.op];
     let op = plain(own).or(own);
     let is_plus = is_in(a, 0, half - 1) && is_in(b, 0, half - 1);
 

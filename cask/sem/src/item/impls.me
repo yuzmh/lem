@@ -76,7 +76,7 @@ pub fn choice(d: u32, w: &mut World) -> Result<List, Bad> {
 
     let list = w.list(&args);
 
-    w.decls[of as usize].choice = list;
+    w.decls[of].choice = list;
     Ok(list)
 }
 
@@ -375,7 +375,7 @@ pub fn add(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
             return wrong(pos, "the type already has an impl of this trait", w);
         }
 
-        w.decls[own as usize].next = old;
+        w.decls[own].next = old;
         w.impls.put(paired(trait_, key), own);
         check_place(trait_, d, many, home, trait_path, is_base, pos, w)?;
     }
@@ -395,7 +395,7 @@ pub fn add(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
     }
 
     let common = {
-        let x = &mut w.decls[own as usize];
+        let x = &mut w.decls[own];
 
         x.impl_ = n;
         x.impl_home = home;
@@ -410,8 +410,8 @@ pub fn add(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
     };
     let n = w.count(generics) as u16;
 
-    w.decls[own as usize].nimpl = n;
-    w.decls[own as usize].nhead = n;
+    w.decls[own].nimpl = n;
+    w.decls[own].nhead = n;
     add_parts(own, common, key, w)
 }
 
@@ -466,7 +466,7 @@ fn add_parts(own: u32, common: world::Decl, key: u32, w: &mut World) -> Result<(
         for i in 0..w.count(theirs) {
             let x = w.item(theirs, i);
 
-            if name_at(mine, w.trees.a(x), w).some() {
+            if name_at(mine, w.trees.a(x), w).is_some() {
                 continue;
             }
 
@@ -512,6 +512,17 @@ fn add_parts(own: u32, common: world::Decl, key: u32, w: &mut World) -> Result<(
 
         w.methods.put(paired(key, name), f);
 
+        if attr::find(attrs, word::PART, w) != 0 {
+            w.methods.put(paired(key, PART), f);
+        }
+
+        // A loop finds it without its name.
+        if attr::find(attrs, word::EACH, w) != 0 {
+            let self_ = w.trees.b(w.item(w.trees.c(x), 0));
+
+            w.methods.put(paired(key, way(w.form(self_) == Form::Ref, w.trees.op(self_) != 0)), f);
+        }
+
         let rules = if is_own { common.rules } else { w.d(trait_).rules };
         let rules = attr::scoped(rules, attrs, w)?;
         let nhead = w.count(common.generics) as u16;
@@ -528,7 +539,7 @@ fn add_parts(own: u32, common: world::Decl, key: u32, w: &mut World) -> Result<(
             generics = w.trees.join(generics, w.trees.b(x));
         }
 
-        let d = &mut w.decls[f as usize];
+        let d = &mut w.decls[f];
 
         d.impl_ = n;
         d.impl_home = common.impl_home;
@@ -574,7 +585,7 @@ fn need_tuple(t: u32, w: &mut World) -> Result<(), Bad> {
 
     let n = w.count(w.t(t).args);
 
-    if !w.tuples.put(n as u32, true).none() {
+    if !w.tuples.put(n as u32, true).is_none() {
         return Ok(());
     }
 
@@ -625,6 +636,15 @@ pub fn args(d: u32, t: u32, w: &mut World) -> Result<List, Bad> {
     let more = trait_args(d, t, w)?;
 
     Ok(w.trees.join(own, more))
+}
+
+// What the function with `#[part]` is called beside its name, which gives `s[a..b]` of a text.
+pub const PART: u32 = 0;
+
+// What the function with `#[each]` is called beside its name, which no program can write: the one
+// that gives the values themselves, or references to them.
+pub fn way(is_ref: bool, is_mut: bool) -> u32 {
+    if !is_ref { word::WILD } else if is_mut { word::SELF_TYPE } else { word::SELF }
 }
 
 // The function, the type or the constant `name` of a `t`, or 0.
@@ -766,7 +786,7 @@ fn holds(d: u32, t: u32, w: &mut World) -> Result<bool, Bad> {
         let of = paths::resolve(w.trees.a(x), &e, w)?;
 
         for k in 0..w.count(w.trees.b(x)) {
-            if paths::misfit(of, w.item(w.trees.b(x), k), &e, w)?.some() {
+            if paths::misfit(of, w.item(w.trees.b(x), k), &e, w)?.is_some() {
                 return Ok(false);
             }
         }

@@ -144,6 +144,7 @@ impl Bits {
     }
 
     // The numbers, from the smallest on.
+    #[each]
     pub fn iter(&self) -> impl Iter<usize> {
         for i in 0..self.all.len() {
             let mut x = self.all[i];

@@ -30,7 +30,7 @@ fn gone_parent() {
         weak = all.weak();
     } //! `x` cannot end here
 
-    assert!(weak.get().some());
+    assert!(weak.get().is_some());
 }
 
 fn main() {}

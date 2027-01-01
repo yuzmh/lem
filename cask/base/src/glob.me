@@ -10,7 +10,7 @@ fn is_like(name: &str, pattern: &str) -> bool {
     };
 
     name.starts(first) && (first.len()..name.len() + 1).any(|i| {
-        is_like(name.sub(i, name.len()), rest)
+        is_like(&name[i..], rest)
     })
 }
 

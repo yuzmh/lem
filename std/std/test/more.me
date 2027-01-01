@@ -23,7 +23,7 @@ fn lines_and_appending() {
     file::replace(&path, "none\n".bytes()).get();
     file::replace(&path, "".bytes()).get();
     file::touch(&path).get();
-    assert!(file::touch("/no/such/file").err());
+    assert!(file::touch("/no/such/file").is_err());
     file::append(&path, "one\n".bytes()).get();
     file::append(&path, "two\n".bytes()).get();
 
@@ -131,7 +131,7 @@ fn days() {
     same!(date.day_of_year(), 365);
     same!(date.format("%a %d/%m/%Y %H:%M:%S %j 100%% %q %"), "Thu 31/12/2026 21:04:05 365 100% %q \
         %");
-    assert!(date.add_days(-30000).none());
+    assert!(date.add_days(-30000).is_none());
 }
 
 #[test]
@@ -148,7 +148,7 @@ fn chances() {
 
     assert!((sum / 3000.0 - 5.0).abs() < 0.2);
     assert!(counts[1] == 0 && counts[2] > 2 * counts[0]);
-    assert!(r.weighted(&[0.0]).none() && r.weighted(&[]).none());
+    assert!(r.weighted(&[0.0]).is_none() && r.weighted(&[]).is_none());
 }
 
 #[test]
@@ -214,5 +214,5 @@ fn a_channel_with_a_limit() {
     );
 
     same!(sum, 499500);
-    assert!(numbers.try_recv().none() && !numbers.send(1));
+    assert!(numbers.try_recv().is_none() && !numbers.send(1));
 }

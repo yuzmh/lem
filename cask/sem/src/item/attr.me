@@ -111,8 +111,8 @@ fn known(name: u32) -> (u32, usize, usize) {
         word::ALLOW => (SCOPE, 1, 9),
         word::ARGS | word::GLOBAL | word::THREAD => (STATIC, 0, 0),
         word::BARE | word::TRY => (ENUM, 0, 0),
-        word::BENCH | word::COLD | word::NO_ALLOC | word::NO_PANIC | word::PANIC | word::PURE
-        | word::REM | word::TUPLE => (FN, 0, 0),
+        word::BENCH | word::COLD | word::EACH | word::NO_ALLOC | word::NO_PANIC | word::PANIC | word::PURE
+        | word::PART | word::REM | word::TUPLE => (FN, 0, 0),
         word::DEFAULT => (VARIANT, 0, 0),
         word::DEPRECATED => (ITEM, 0, 1),
         word::DERIVE => (TYPE, 1, 99),
@@ -277,7 +277,7 @@ pub fn mention(d: u32, pos: u32, w: &mut World) {
         return;
     }
 
-    w.decls[d as usize].is_named = true;
+    w.decls[d].is_named = true;
 
     let old = find(w.d(d).attrs, word::DEPRECATED, w);
 

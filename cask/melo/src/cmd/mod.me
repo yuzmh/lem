@@ -23,7 +23,7 @@ fn read_symbols() -> Result<(), std::Error> {
             }
 
             // Some systems write one more `_` before each symbol.
-            let symbol = if word.starts("__M") { word.sub(1, word.len()) } else { &word };
+            let symbol = if word.starts("__M") { &word[1..] } else { &word };
 
             print!("{}", sym::demangled(symbol).or_else(|| word.clone()));
             word = Str::new();
@@ -92,7 +92,7 @@ fn update(args: &Args, here: usize, casks: &mut Casks) -> Result<(), Str> {
         }
     }
 
-    let is_all = casks.space(here).none();
+    let is_all = casks.space(here).is_none();
 
     git::close_lock(casks, is_all)
 }
@@ -224,6 +224,6 @@ pub fn run(all: &[Str]) -> i32 {
             eprint!("{text}");
             1
         },
-        Err(Other::Names) => read_symbols().err() as i32,
+        Err(Other::Names) => read_symbols().is_err() as i32,
     }
 }

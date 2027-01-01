@@ -59,7 +59,7 @@ struct Look {
 impl Look {
     // Whether it is for `n` elements.
     fn is_for(&self, n: usize) -> bool {
-        if self.rest.none() { self.inner.len() == n } else { self.inner.len() <= n }
+        if self.rest.is_none() { self.inner.len() == n } else { self.inner.len() <= n }
     }
 }
 
@@ -97,7 +97,7 @@ fn look_list(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
             continue;
         }
 
-        if l.rest.some() {
+        if l.rest.is_some() {
             return wrong(w.trees.pos(e), "there is one `..` in a list at most", w);
         }
 
@@ -184,7 +184,7 @@ fn look(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
 
         // A name alone is a variant or a constant if there is one.
         if w.trees.op(n) != 0
-            || call::variant_of(as_name(n, w), inner, w)?.none() && constant_of(n, w)? == 0
+            || call::variant_of(as_name(n, w), inner, w)?.is_none() && constant_of(n, w)? == 0
         {
             return Ok(Look::default());
         }
@@ -255,7 +255,7 @@ fn look(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
                 return fail(at, fmt!("there is no field `{}`", w.text(name)), w);
             };
 
-            if l.variant.none() {
+            if l.variant.is_none() {
                 place::needs_field(y.decl, i, at, w)?;
             }
 
@@ -308,7 +308,7 @@ fn index_in(l: &Look, at: u32, i: usize, w: &mut World) -> u32 {
     let pos = w.trees.pos(l.pattern);
     let mut v = number(USIZE, i as u128, w);
 
-    if l.rest.some() && i >= l.rest.or(0) {
+    if l.rest.is_some() && i >= l.rest.or(0) {
         let (len, back) =
             (place::length(at, pos, w), number(USIZE, (l.inner.len() - i) as u128, w));
 
@@ -317,7 +317,7 @@ fn index_in(l: &Look, at: u32, i: usize, w: &mut World) -> u32 {
 
     let to = keep(v, pos, w);
 
-    w.g.m.locals[to as usize].list = l.pattern;
+    w.g.m.locals[to].list = l.pattern;
     to
 }
 
@@ -411,11 +411,11 @@ pub fn test(n: Node, at: u32, no: u32, w: &mut World) -> Result<(), Bad> {
             test(n, p, no, w)?;
         },
         Listed => {
-            if w.kind(l.of) == Kind::Slice && (l.inner.len() > 0 || l.rest.none()) {
+            if w.kind(l.of) == Kind::Slice && (l.inner.len() > 0 || l.rest.is_none()) {
                 let p = again(at, w);
                 let len = place::length(p, pos, w);
                 let count = number(USIZE, l.inner.len() as u128, w);
-                let op = if l.rest.none() { Op::Eq } else { Op::Ge };
+                let op = if l.rest.is_none() { Op::Eq } else { Op::Ge };
                 let is_good = operate(op, len, count, BOOL, pos, w);
 
                 only(is_good, no, pos, w)?;
@@ -545,7 +545,7 @@ enum Mode {
 fn name_one(n: Node, l: u32, w: &mut World) {
     let (name, mark) = (w.trees.a(n), w.trees.d(n));
     let is_mut = w.trees.op(n) != 0;
-    let x = &mut w.g.m.locals[l as usize];
+    let x = &mut w.g.m.locals[l];
 
     x.name = name;
     x.is_mut = is_mut;
@@ -568,7 +568,7 @@ fn bind_one(n: Node, at: u32, mode: Mode, w: &mut World) -> Result<(), Bad> {
 
     store_local(to, v, pos, w);
     name_one(n, to, w);
-    w.g.m.locals[to as usize].is_alias = mode == Mode::Alias;
+    w.g.m.locals[to].is_alias = mode == Mode::Alias;
     Ok(())
 }
 
@@ -622,7 +622,7 @@ fn bind_rest(l: &Look, at: u32, mode: Mode, w: &mut World) -> Result<(), Bad> {
     let (len, own) = (place::length(at, pos, w), number(USIZE, l.inner.len() as u128, w));
     let len = operate(Op::Sub, len, own, USIZE, pos, w);
 
-    w.g.m.locals[first as usize].list = l.pattern;
+    w.g.m.locals[first].list = l.pattern;
 
     let p = step(at, Go::Index, first, x.of, w);
     let from = ref_to(p, is_mut, pos, w)?;
@@ -671,7 +671,7 @@ fn bind_some(n: Node, at: u32, is_moved: bool, mode: Mode, w: &mut World) -> Res
                 None => 0,
             };
 
-            if to == 0 || w.g.m.locals[to as usize].t != w.g.m.locals[new.local as usize].t {
+            if to == 0 || w.g.m.locals[to].t != w.g.m.locals[new.local].t {
                 return fail(w.trees.pos(y), fmt!("`{}` is not the same in all patterns with `|`",
                     w.text(new.name)), w);
             }
@@ -792,7 +792,7 @@ pub fn bind_all(n: Node, at: u32, is_moved: bool, w: &mut World) -> Result<(), B
         let x = w.g.vars[i];
 
         if lex::is_capital(w.text(x.name)) && w.g.vars[from..i].iter().any(|y| y.name == x.name) {
-            let pos = w.g.m.locals[x.local as usize].pos;
+            let pos = w.g.m.locals[x.local].pos;
 
             return fail(pos, fmt!("there already is a `{}` here", w.text(x.name)), w);
         }
@@ -1074,7 +1074,7 @@ fn take_arm(arm: Node, at: u32, t: u32, w: &mut World) -> Result<(), Bad> {
     let v = load(p, pos, w)?;
 
     store_local(whole, v, pos, w);
-    w.g.m.locals[whole as usize].is_apart = true;
+    w.g.m.locals[whole].is_apart = true;
 
     let p = place_of(whole, w);
 

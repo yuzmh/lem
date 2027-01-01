@@ -70,7 +70,7 @@ fn type_in(n: Node, w: &mut World) -> Result<Node, Bad> {
                 names.push(w.trees.add(Form::Name, 0, pos, [name]));
             }
 
-            let (all, mark) = (w.list(&names), w.expansions[w.run.mark as usize].mark);
+            let (all, mark) = (w.list(&names), w.expansions[w.run.mark].mark);
 
             Ok(w.trees.add(Form::Name, 0, pos, [w.trees.a(n), all, 0, mark]))
         },
@@ -89,7 +89,7 @@ pub fn ask(ask: Ask, n: u128, k: Option<u128>, text: &str, more: &str, w: &mut W
 
     match ask {
         Error => {
-            return fail(w.expansions[w.run.mark as usize].pos, fmt!("{text}"), w);
+            return fail(w.expansions[w.run.mark].pos, fmt!("{text}"), w);
         },
         IsText => return Ok(Answer::Flag(n != 0 && form == Form::Text)),
         Text => {
@@ -112,7 +112,7 @@ pub fn ask(ask: Ask, n: u128, k: Option<u128>, text: &str, more: &str, w: &mut W
             }
 
             // It means what it does where the macro is called.
-            let (name, mark) = (w.name(&all), w.expansions[w.run.mark as usize].mark);
+            let (name, mark) = (w.name(&all), w.expansions[w.run.mark].mark);
 
             return Ok(Answer::Tree(w.trees.add(Form::Name, 0, pos, [name, 0, 0, mark])));
         },
@@ -182,7 +182,7 @@ pub fn ask(ask: Ask, n: u128, k: Option<u128>, text: &str, more: &str, w: &mut W
 pub fn expand(i: u32, args: List, pos: u32, mark: u32, is_item: bool, w: &mut World)
     -> Result<Node, Bad>
 {
-    let f = &w.c.insts[i as usize];
+    let f = &w.c.insts[i];
     let (d, types, result) = (f.decl, f.params, f.result);
     let (node, n, count) = (w.d(d).node, w.count(types), w.count(args));
     let params = w.trees.c(node);

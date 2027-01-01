@@ -115,7 +115,7 @@ fn errors() {
 
             match (want, have) {
                 (None, None) => {},
-                (Some(want), Some(have)) if have.find(want).some() => {},
+                (Some(want), Some(have)) if have.find(want).is_some() => {},
                 (Some(want), None) => wrong += &fmt!("{}: missing: {want}\n", i + 1),
                 (None, Some(have)) => wrong += &fmt!("{}: not expected: {have}\n", i + 1),
                 (_, Some(have)) => wrong += &fmt!("{}: wrong text: {have}\n", i + 1),
@@ -186,7 +186,7 @@ fn examples() {
 
         while let Some((_, after)) = rest.cut("```rust\n") {
             let (code, after) = after.cut("```").get();
-            let how = if code.find("#[test").some() { "test" } else if code.find("#[bench").some() {
+            let how = if code.find("#[test").is_some() { "test" } else if code.find("#[bench").is_some() {
                 "bench"
             } else {
                 "run"

@@ -56,7 +56,7 @@ fn get(from: &str, home: &str, to: &str, c: &Casks) -> Result<(), Str> {
     let inner = fmt!("{new}/std");
     let is_inner = is_cask(&fmt!("{inner}/core"));
     let has_core = is_inner || is_cask(&fmt!("{new}/core"));
-    let is_moved = has_core && file::rename(if is_inner { &inner } else { &new }, to).ok();
+    let is_moved = has_core && file::rename(if is_inner { &inner } else { &new }, to).is_ok();
     let _ = gone.all(&new);
 
     if !has_core {
@@ -151,7 +151,7 @@ fn chosen(c: &mut Casks, i: Option<usize>, name: &str) -> Result<Option<Option<S
         return Ok(None);
     };
 
-    if d.want.none() && d.from == "none" {
+    if d.want.is_none() && d.from == "none" {
         return Ok(Some(None));
     }
 
@@ -202,7 +202,7 @@ pub fn add_usual(c: &mut Casks, i: Option<usize>, w: &mut World) -> Result<(), S
     let folder = match chosen(c, i, "std")? {
         Some(Some(folder)) => folder,
         Some(None) => return Ok(()),
-        None if chosen(c, i, "core")?.some() => return Ok(()),
+        None if chosen(c, i, "core")?.is_some() => return Ok(()),
         None => fmt!("{w.std}/std"),
     };
     let x = c.read(&folder)?;

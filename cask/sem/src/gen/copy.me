@@ -153,7 +153,7 @@ pub fn tree<F: fn(Node, &mut World) -> Result<Node, Bad>>(
 
     let to = w.trees.add(form, op, pos, fields);
 
-    w.trees.words[to as usize] = w.trees.words[n as usize];
+    w.trees.words[to] = w.trees.words[n];
     Ok(to)
 }
 

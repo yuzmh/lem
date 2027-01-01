@@ -31,7 +31,7 @@ fn natives() {
 | `__type_name<T>()`, `__type_id<T>()` | the name of a type, and a number that no other one has           |
 | `__tag(&x)`                          | the number of the variant of an enum                             |
 | `__bits<U>(x)`                       | the bytes of `x` as a `U` of the same size                       |
-| `__unset<T>()`                       | an array of integers that nobody has set; `unsafe`               |
+| `__unset<T>()`                       | an array that nobody has set; `unsafe`                           |
 | `__slice(p, n)`, `__slice_mut(p, n)` | a slice of `n` elements from a pointer; `unsafe`                 |
 | `__text(bytes)`                      | a `&str` of bytes that are UTF-8; `unsafe`                       |
 | `__drop(p)`                          | ends the value there; `unsafe`                                   |

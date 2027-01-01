@@ -11,12 +11,12 @@ pub enum Option<T> {
 }
 
 impl Option<T> {
-    pub const fn some(&self) -> bool {
+    pub const fn is_some(&self) -> bool {
         __tag(self) == 0
     }
 
-    pub const fn none(&self) -> bool {
-        !self.some()
+    pub const fn is_none(&self) -> bool {
+        !self.is_some()
     }
 
     // Returns the value, or ends the program if there is none.
@@ -52,7 +52,7 @@ impl Option<T> {
         Some(f(self?))
     }
 
-    pub fn then<U, F: fn(T) -> Option<U>>(self, f: F) -> Option<U> {
+    pub fn and_then<U, F: fn(T) -> Option<U>>(self, f: F) -> Option<U> {
         f(self?)
     }
 

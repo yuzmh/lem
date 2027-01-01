@@ -327,6 +327,7 @@ impl Vec<T> {
     }
 
     // Moves the values out, one after another.
+    #[each]
     pub fn each(self) -> Each<T> {
         let mut all = self;
         let each = Each {

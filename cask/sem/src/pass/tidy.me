@@ -14,16 +14,16 @@ struct Kept {
 
 impl Kept {
     fn place(&mut self, m: &Mir, p: u32) {
-        if p == 0 || self.places[p as usize] != 0 {
+        if p == 0 || self.places[p] != 0 {
             return;
         }
 
-        self.places[p as usize] = 1;
-        self.locals[m.at(p).local as usize] = 1;
+        self.places[p] = 1;
+        self.locals[m.at(p).local] = 1;
 
         for x in m.path(p) {
             if x.go == Go::Index {
-                self.locals[x.a as usize] = 1;
+                self.locals[x.a] = 1;
             }
         }
     }
@@ -32,7 +32,7 @@ impl Kept {
         if has_place(o) {
             self.place(m, index_of(o));
         } else if kind_of(o) == CONST {
-            self.constants[index_of(o) as usize] = 1;
+            self.constants[index_of(o)] = 1;
         }
     }
 
@@ -40,7 +40,7 @@ impl Kept {
     fn moved(&self, o: Opnd) -> Opnd {
         let all = if kind_of(o) == CONST { &self.constants } else { &self.places };
 
-        if o == 0 { 0 } else { opnd(kind_of(o), all[index_of(o) as usize]) }
+        if o == 0 { 0 } else { opnd(kind_of(o), all[index_of(o)]) }
     }
 }
 
@@ -99,15 +99,15 @@ pub fn tidy(m: &mut Mir, w: &World) {
         let first = steps.len() as u32;
 
         for k in p.first..p.first + p.n {
-            let y = m.steps[k as usize];
+            let y = m.steps[k];
 
             steps.push(mir::Step {
-                a: if y.go == Go::Index { x.locals[y.a as usize] } else { y.a },
+                a: if y.go == Go::Index { x.locals[y.a] } else { y.a },
                 ..y
             });
         }
 
-        p.local = x.locals[p.local as usize];
+        p.local = x.locals[p.local];
         p.first = first;
     }
 
@@ -131,10 +131,10 @@ pub fn tidy(m: &mut Mir, w: &World) {
         let ways = b.ways();
 
         b.cond = x.moved(b.cond);
-        b.idom = x.blocks[b.idom as usize];
+        b.idom = x.blocks[b.idom];
 
         for i in 0..2 {
-            b.to[i] = if i < ways { x.blocks[b.to[i] as usize] } else { 0 };
+            b.to[i] = if i < ways { x.blocks[b.to[i]] } else { 0 };
         }
 
         for from in &mut b.from {
@@ -145,8 +145,8 @@ pub fn tidy(m: &mut Mir, w: &World) {
             let (at, list) = (s.list as usize, lists.len() as u32);
 
             *s = Stmt {
-                dst: x.places[s.dst as usize],
-                place: x.places[s.place as usize],
+                dst: x.places[s.dst],
+                place: x.places[s.place],
                 a: x.moved(s.a),
                 b: x.moved(s.b),
                 list: if at != 0 { list } else { 0 },
@@ -168,7 +168,7 @@ pub fn tidy(m: &mut Mir, w: &World) {
                 lists.push(if is_read {
                     x.moved(y)
                 } else if s.kind == Do::Phi {
-                    x.blocks[y as usize]
+                    x.blocks[y]
                 } else {
                     y
                 });

@@ -90,7 +90,11 @@ fn ranges() {
 }
 ```
 
-`for` also goes through [arrays](arrays.md) and through [generators](iter.md).
+`0..` has no end: the loop goes on until something leaves it, or the number gets too large for its
+type, which ends the program.
+
+`for` also goes through [arrays](arrays.md), all [containers](../cask/maps.md) and
+[generators](iter.md): `for (name, n) in &scores`.
 
 ## break and continue
 

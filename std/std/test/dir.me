@@ -11,10 +11,10 @@ fn folders() {
     assert!(file::exists(&deep));
     file::write(&path::join(&here, "a/f"), "x".bytes()).get();
     same!(dir::make(&path::join(&here, "a/f")).error(), Some(Error::EXISTS));
-    assert!(dir::make(&path::join(&here, "a/f/g")).err());
+    assert!(dir::make(&path::join(&here, "a/f/g")).is_err());
 
     // Only an empty folder goes by `file::remove`.
-    assert!(file::remove(&path::join(&here, "a")).err());
+    assert!(file::remove(&path::join(&here, "a")).is_err());
 
     let names = dir::list(&path::join(&here, "a")).get();
 
@@ -41,7 +41,7 @@ fn walks() {
         let entry = entry.get();
         let kind = if entry.kind == dir::Kind::Folder { "/" } else { "" };
 
-        all.push(fmt!("{}{kind}", entry.path.sub(here.len() + 1, entry.path.len())));
+        all.push(fmt!("{}{kind}", &entry.path[here.len() + 1..]));
     }
 
     let want = Vec::of(["a", "b/", "b/c", "b/d/", "e"]);
@@ -62,7 +62,7 @@ fn walks() {
     let mut wrong = 0;
 
     for entry in dir::walk(&path::join(&here, "none")) {
-        assert!(entry.err());
+        assert!(entry.is_err());
         wrong += 1;
     }
 
@@ -103,7 +103,7 @@ fn current() {
     same!(path::name(&inside), path::name(&here));
     same!(path::full("x").get(), path::join(&inside, "x"));
     dir::go(&before).get();
-    assert!(dir::go(&path::join(&here, "none")).err());
+    assert!(dir::go(&path::join(&here, "none")).is_err());
 }
 
 // Only systems like Unix can make a link without more rights.
