@@ -229,6 +229,7 @@ impl Job {
             run,
             is_debug: args.is_debug || profile.is_debug,
             is_told: args.is_checks,
+            is_proof: args.proof != "",
             jobs: args.jobs,
             is_full: output != Output::Nothing,
         };
@@ -517,6 +518,10 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
         || if is_check { None } else { Some(Back::load(&library())) },
         || check(job, args, casks, &timer, &mut w));
     let (roots, read) = found?;
+
+    if args.proof != "" {
+        file::write(&args.proof, w.proof.bytes()).map_err(|e| cannot("write", &args.proof, e))?;
+    }
 
     if args.is_timed {
         tell_times(start_time, read, timer.elapsed(), &w);

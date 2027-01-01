@@ -1,0 +1,583 @@
+// Writes down why moves and borrows are right.
+//
+// A small checker, whose rules are proven, reads this again: see proof/. So a mistake in `own` or
+// `loan` is found there. Each statement becomes a few simple operations, and each block starts with
+// what the checks claim: which loans each local has, who is read later, and what may have no value.
+//
+// References to what has references itself are not in the model. A function with one is only named,
+// with the reason.
+
+use alloc::{fmt, Str, Vec};
+use check::{loan::{is_in, Borrower, OWN}, own::{Owner, Part}};
+use ids::Kind;
+use mir::{
+    each_opnd, has_place, index_of, kind_of, Do, End, Go, Inst, Mir, Opnd, Stmt, Summary, MOVE,
+};
+use types::lay;
+use world::World;
+
+// Locals of our own: what a statement makes, what a call gives back or not, and what is only read.
+const NEW: u32 = 0;
+const LENT: u32 = 1;
+const REST: u32 = 2; // What nobody needs any more.
+const OURS: u32 = 3;
+
+const BEHIND: &str = "a reference behind another one";
+
+// How one gets to a place.
+#[derive(Copy)]
+struct Way {
+    local: u32,
+    // The step through a reference, and the last.
+    at: u32,
+    end: u32,
+    is_ref: bool,
+    is_mut: bool,
+    // It is behind a pointer, which is at `end`.
+    is_far: bool,
+}
+
+struct Writer {
+    o: &Owner,
+    b: &Borrower,
+    m: &Mir,
+    w: &mut World,
+    to: Str,
+    // Why the model does not have this function, or "".
+    why: &str,
+    // The next loan.
+    loan: u32,
+    // A bit for each local of our own that has something.
+    used: u32,
+}
+
+impl Writer {
+    // The local `i` of our own.
+    fn ours(&self, i: u32) -> u32 {
+        self.o.number.len() as u32 + i
+    }
+
+    fn is_holder(&self, l: u32) -> bool {
+        l < self.ours(0) && self.b.holder[l as usize] != 0
+    }
+
+    fn borrowing(&mut self, place: u32) -> bool {
+        lay::borrowing(self.m.at(place).t, self.w).or(false)
+    }
+
+    fn say(&mut self, line: Str) {
+        self.to += &line;
+        self.to += "\n";
+    }
+
+    fn way(&mut self, place: u32) -> Way {
+        let p = *self.m.at(place);
+        let mut a = Way {
+            local: p.local, at: p.n, end: p.n, is_ref: false, is_mut: false, is_far: false,
+        };
+        let mut t = self.m.in_(place).t;
+
+        for (i, x) in self.m.path(place).iter().index() {
+            let (on, i) = (*lay::at(t, self.w), i as u32);
+
+            t = mir::step_type(t, *x, self.w);
+
+            if x.go != Go::Deref {
+                continue;
+            }
+
+            if on.kind != Kind::Ref {
+                a.is_far = true;
+                a.end = i;
+                a.at = if a.is_ref { a.at } else { i };
+                break;
+            }
+
+            if a.is_ref {
+                self.why = BEHIND;
+            }
+
+            a.is_ref = true;
+            a.is_mut = on.is_mut;
+            a.at = i;
+        }
+
+        a
+    }
+
+    // The steps of `place` from `from` to `end`.
+    fn steps(&self, place: u32, from: u32, end: u32) -> Str {
+        let mut to = Str::new();
+
+        for x in self.m.path(place)[from as usize..end.max(from) as usize].iter() {
+            to += &if x.go == Go::Field { fmt!(".", x.a) } else { Str::from(".?") };
+        }
+
+        to
+    }
+
+    // `place`, or the pointer that it is behind.
+    fn shown(&self, place: u32, a: &Way) -> Str {
+        let first = fmt!(" ", a.local, self.steps(place, 0, a.at));
+
+        if a.is_ref {
+            fmt!(first, if a.is_mut { "!" } else { "*" }, self.steps(place, a.at + 1, a.end))
+        } else {
+            first
+        }
+    }
+
+    // An operation `name` for each part of `p`.
+    fn parts(&mut self, p: Part, name: &str) {
+        for i in p.first..p.first + p.n {
+            self.part(i, name);
+        }
+    }
+
+    fn part(&mut self, i: u32, name: &str) {
+        let place = self.o.places[i as usize];
+        let p = *self.m.at(place);
+
+        self.say(fmt!(name, " ", p.local, self.steps(place, 0, p.n)));
+    }
+
+    // `place` needs a value.
+    fn wants(&mut self, place: u32) {
+        if self.o.part(self.m, place).some() {
+            let a = self.way(place);
+
+            self.say(fmt!("need ", a.local, self.steps(place, 0, a.at)));
+        }
+    }
+
+    // `place` loses its value.
+    fn loses(&mut self, place: u32) {
+        if let Some((p, true)) = self.o.part(self.m, place) {
+            self.parts(p, "void");
+        }
+    }
+
+    fn clear(&mut self, l: u32) {
+        self.say(fmt!("clear ", l));
+    }
+
+    // `l` gets something. One of our own has nothing before that.
+    fn assigns(&mut self, l: u32) {
+        let first = self.ours(0);
+
+        if l >= first {
+            let bit = 1u32 << (l - first);
+
+            if self.used & bit == 0 {
+                self.clear(l);
+            }
+
+            self.used |= bit;
+        }
+    }
+
+    // Copies or moves what the local `from` has at `place`, or all if that is 0, to `to`.
+    fn carry(&mut self, how: &str, from: u32, place: u32, end: u32, to: u32) {
+        self.assigns(to);
+
+        let steps = if place != 0 { self.steps(place, 0, end) } else { Str::new() };
+
+        self.say(fmt!(how, " ", from, steps, " ", to));
+    }
+
+    // An access to `place`.
+    fn looks(&mut self, place: u32, is_write: bool) {
+        let a = self.way(place);
+
+        // The pointer is only read, and nobody follows what is behind it.
+        if a.is_far && !a.is_ref && self.is_holder(a.local) {
+            let to = self.ours(NEW);
+
+            self.carry("copy", a.local, place, a.end, to);
+            return;
+        }
+
+        let how = if is_write && !a.is_far { "w" } else { "r" };
+
+        self.say(fmt!("look ", how, self.shown(place, &a)));
+    }
+
+    // References that nobody follows come to `l`.
+    fn others(&mut self, l: u32) {
+        self.assigns(l);
+        self.say(fmt!("outer ", l, " 0"));
+    }
+
+    // The value `v` is read, and its references go to `to`. `dst` is what gets the result.
+    fn reading(&mut self, dst: u32, v: Opnd, to: u32) {
+        if !has_place(v) {
+            return;
+        }
+
+        let (place, is_move) = (index_of(v), kind_of(v) == MOVE);
+        let (a, is_borrowing) = (self.way(place), self.borrowing(place));
+
+        self.wants(place);
+
+        if a.is_far || a.is_ref || !self.is_holder(a.local) || !is_borrowing {
+            self.looks(place, is_move);
+
+            if a.is_ref && !a.is_far && is_borrowing {
+                self.why = BEHIND;
+            }
+
+            // What is behind a pointer may borrow whatever that has.
+            if a.is_far && is_borrowing {
+                self.others(to);
+            }
+        } else {
+            if !is_move && !self.w.t(self.m.at(place).t).is_copy && dst != 0 && self.borrowing(dst)
+            {
+                self.why = "a copy of a &mut";
+            }
+
+            self.carry(if is_move { "move" } else { "copy" }, a.local, place, a.end, to);
+        }
+
+        if is_move {
+            self.loses(place);
+        }
+    }
+
+    // The call `s` gives what it got to a function, and takes what this lends.
+    fn calling(&mut self, s: &Stmt) {
+        let f = &self.w.c.insts[s.fun as usize];
+        let is_known = s.fun != 0 && f.summary == Summary::Known;
+        let lends = if is_known { f.lends[0] } else { u64::MAX };
+
+        if is_known && (self.w.count(f.stores) > 0 || f.lends[1] != 0) {
+            self.why = "a call that stores references";
+        }
+
+        let is_needed = s.dst != 0 && self.borrowing(s.dst);
+        let (new, lent, rest) = (self.ours(NEW), self.ours(LENT), self.ours(REST));
+
+        self.reading(s.dst, s.a, if is_needed && !is_known { lent } else { rest });
+        self.reading(s.dst, s.b, rest);
+
+        for (i, o) in self.m.of(s.list).iter().index() {
+            let is_lent = is_needed && (i >= 64 || lends >> i as u32 & 1 != 0);
+
+            self.reading(s.dst, *o, if is_lent { lent } else { rest });
+        }
+
+        if is_needed {
+            self.assigns(lent);
+            self.assigns(new);
+            self.say(fmt!("hand ", lent, "\ngive ", new));
+        }
+    }
+
+    // The place of `s` gets a new value.
+    fn storing(&mut self, s: &Stmt) {
+        let (new, a, part) = (self.ours(NEW), self.way(s.dst), self.o.part(self.m, s.dst));
+
+        if let Some((_, false)) = part {
+            self.wants(s.dst);
+        }
+
+        if !self.is_holder(a.local) {
+            self.looks(s.dst, true);
+        } else if self.m.at(s.dst).n == 0 {
+            self.clear(a.local);
+        } else if a.is_ref || a.is_far {
+            self.looks(s.dst, true);
+        }
+
+        if self.borrowing(s.dst) && self.used >> NEW & 1 != 0 {
+            if a.is_ref && !a.is_far {
+                self.why = BEHIND;
+            } else if !a.is_far {
+                self.carry("move", new, 0, 0, a.local);
+            }
+        }
+
+        if let Some((p, true)) = part {
+            self.parts(p, "fill");
+        }
+    }
+
+    // What the statement `s` does.
+    fn statement(&mut self, s: &Stmt) {
+        if s.kind == Do::None {
+            return;
+        }
+
+        let new = self.ours(NEW);
+        let a = if s.place != 0 { Some(self.way(s.place)) } else { None };
+
+        self.used = 0;
+
+        if s.kind == Do::Dead {
+            let l = a.get().local;
+
+            if self.is_holder(l) { self.clear(l) } else { self.looks(s.place, true) }
+
+            return self.loses(s.place);
+        }
+
+        if s.kind == Do::Call {
+            self.calling(s);
+        } else {
+            let mut all = Vec::<Opnd>::new();
+
+            each_opnd(self.m, s, |o| all.push(o));
+
+            for o in &all {
+                self.reading(s.dst, *o, new);
+            }
+        }
+
+        if let Some(a) = a {
+            let is_plain = self.is_holder(a.local) && !a.is_ref;
+
+            if s.kind == Do::Drop {
+                // With a flag, there may be nothing to drop.
+                if s.a == 0 {
+                    self.wants(s.place);
+                }
+
+                if is_plain && !a.is_far {
+                    self.carry("copy", a.local, s.place, a.end, new);
+                } else {
+                    self.looks(s.place, true);
+                }
+
+                self.loses(s.place);
+            } else if s.kind == Do::Ref {
+                self.wants(s.place);
+
+                if a.is_far {
+                    self.looks(s.place, false);
+                    self.others(new);
+                } else if is_plain {
+                    self.why = "a reference to a reference";
+                } else {
+                    self.assigns(new);
+                    self.say(fmt!("borrow ", if s.op == 1 { "w" } else { "r" },
+                        self.shown(s.place, &a), " ", self.loan, " ", new));
+                    self.loan += 1;
+                }
+            } else {
+                self.wants(s.place);
+                self.looks(s.place, false);
+            }
+        }
+
+        // A slice made of a pointer.
+        if s.kind == Do::Make && self.w.kind(self.m.at(s.dst).t) == Kind::Ref {
+            self.others(new);
+        }
+
+        if s.dst != 0 {
+            self.storing(s);
+        }
+    }
+
+    // What the checks claim for the start of the block `n`, or for that of the function if `n` is
+    // 0.
+    fn claims(&mut self, n: usize) {
+        let (b, o) = (self.b, self.o);
+        let locals = o.number.len() as u32;
+        let live = if b.live.len() == 0 { &b.live[..] } else {
+            &b.live[n.max(1) * b.hw..(n.max(1) + 1) * b.hw]
+        };
+        let mut line = Str::from("live");
+
+        for l in 0..locals {
+            if self.is_holder(l) && (live.len() == 0 || is_in(live, b.holder[l as usize])) {
+                line += &fmt!(" ", l);
+            }
+        }
+
+        self.say(line);
+
+        if n == 0 {
+            return;
+        }
+
+        // How many words a row of loans has, and all rows of a block.
+        let words = b.loans.len() / 64 + 1;
+        let size = b.held.len() / self.m.blocks.len();
+
+        for l in 0..locals {
+            if !self.is_holder(l) {
+                continue;
+            }
+
+            let from = n * size + (b.holder[l as usize] - OWN) as usize * words;
+            let mut line = fmt!("row ", l);
+
+            for i in 0..b.loans.len() as u32 {
+                if b.held.len() == 0 || is_in(&b.held[from..from + words], i) {
+                    line += &fmt!(" ", i);
+                }
+            }
+
+            self.say(line);
+        }
+
+        for i in 0.. if o.sets.len() > 0 { o.places.len() } else { 0 } {
+            if o.sets[n].has(o.places.len() + i) {
+                self.part(i as u32, "empty");
+            }
+        }
+    }
+
+    // Before all: what the parameters bring, and what has no value yet.
+    fn beginning(&mut self) {
+        self.to += "block 1\n";
+        self.claims(0);
+
+        for i in 1..self.b.params + 1 {
+            if self.is_holder(i) {
+                self.say(fmt!("outer ", i, " ", i));
+            }
+        }
+
+        for l in 0..self.o.number.len() {
+            let k = self.o.number[l] as usize;
+
+            if k != 0 && !self.m.locals[l].is_param {
+                self.parts(self.o.parts[k], "void");
+            }
+        }
+    }
+
+    // The function ends here, and so do its locals.
+    fn leaving(&mut self, lends: u64) {
+        let b = self.b;
+
+        for i in b.first_loan() as usize..b.loans.len() {
+            let a = self.way(b.loans[i].place);
+
+            if !a.is_ref {
+                self.say(fmt!("look w ", a.local));
+            }
+        }
+
+        if !self.is_holder(0) {
+            return;
+        }
+
+        let mut line = Str::from("limit 0 0");
+
+        for i in 1..b.params + 1 {
+            if lends >> (i - 1) & 1 != 0 {
+                line += &fmt!(" ", i);
+            }
+        }
+
+        self.say(line);
+    }
+
+    // All blocks of `f`.
+    fn function(&mut self, f: &Head) {
+        let (m, b) = (self.m, self.b);
+
+        if m.given != 0 || f.is_made {
+            self.why = "a generator";
+        }
+
+        if f.is_storing {
+            self.why = "a function that stores references";
+        }
+
+        for l in 0..self.o.number.len() {
+            if self.why == "" && lay::borrows_deep(m.locals[l].t, self.w).or(true) {
+                self.why = "a reference to a reference";
+            }
+        }
+
+        if self.why != "" {
+            return;
+        }
+
+        let all = self.ours(OURS);
+
+        self.say(fmt!("locals ", all));
+
+        for i in 0..b.loans.len() {
+            if i < b.first_loan() as usize {
+                self.to += "lent\n";
+                continue;
+            }
+
+            let x = b.loans[i];
+            let a = self.way(x.place);
+
+            self.say(fmt!("loan ", if x.is_mut { "w" } else { "r" }, self.shown(x.place, &a)));
+
+            // That two of a pattern differ is not in the model.
+            if m.path(x.place).iter().any(|x| x.go == Go::Index && m.locals[x.a as usize].list != 0) {
+                self.why = "a pattern for a list";
+            }
+        }
+
+        self.beginning();
+
+        let mut at = Vec::repeat(0usize, m.blocks.len());
+
+        for (i, n) in m.order.iter().index() {
+            at[*n as usize] = i + 1;
+        }
+
+        for n in &m.order {
+            let x = &m.blocks[*n as usize];
+            let mut line = Str::from("block");
+
+            for e in 0..x.ways() {
+                line += &fmt!(" ", at[x.to[e] as usize]);
+            }
+
+            self.say(line);
+            self.claims(*n as usize);
+            self.loan = if b.first.len() > 0 { b.first[*n as usize] } else { 0 };
+
+            for s in &x.stmts {
+                self.statement(s);
+            }
+
+            self.used = 0;
+
+            if x.end == End::If {
+                let new = self.ours(NEW);
+
+                self.reading(0, x.cond, new);
+            }
+
+            if x.end == End::Return {
+                self.leaving(f.lends);
+            }
+        }
+    }
+}
+
+// What a certificate needs of the function itself.
+struct Head {
+    is_made: bool,
+    is_storing: bool,
+    lends: u64,
+}
+
+// The certificate of the function `i`.
+pub fn of(i: u32, o: &Owner, b: &Borrower, m: &Mir, w: &mut World) -> Str {
+    let f = &w.c.insts[i as usize];
+    let (name, head) = (f.name.clone(), Head {
+        is_made: f.maker != 0,
+        is_storing: w.count(f.stores) > 0 || f.lends[1] != 0,
+        lends: f.lends[0],
+    });
+    let mut x = Writer { o, b, m, w, to: Str::new(), why: "", loan: 0, used: 0 };
+
+    x.function(&head);
+
+    if x.why != "" { fmt!("skip ", name, ": ", x.why, "\n") } else {
+        fmt!("fn ", name, "\n", x.to, "end\n")
+    }
+}

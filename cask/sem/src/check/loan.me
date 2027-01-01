@@ -46,11 +46,11 @@ const PART: u32 = 4;
 const GOT: u32 = 5;
 const TO: u32 = 6;
 const REST: u32 = 7;
-const OWN: u32 = 8; // how many these are
+pub const OWN: u32 = 8; // how many these are
 
 // Whether the set `all` has `i`.
 #[inline(always)]
-fn is_in(all: &[u64], i: u32) -> bool {
+pub fn is_in(all: &[u64], i: u32) -> bool {
     all[(i / 64) as usize] >> i % 64 & 1 != 0
 }
 
@@ -138,13 +138,13 @@ pub struct Borrower {
     pub params: u32,
     // How many rows there are, and how many words the set of those has that are read later.
     count: u32,
-    hw: usize,
+    pub hw: usize,
     // A parameter leads to memory that keeps references.
     is_storing: bool,
     // For each block, the loans of each holder at its start, without the first rows.
-    held: Vec<u64>,
+    pub held: Vec<u64>,
     // For each block, who is read after its start.
-    live: Vec<u64>,
+    pub live: Vec<u64>,
     // Who holds what now.
     rows: Rows,
     // Who is read after each statement of a block, and after the operands of one.

@@ -13,24 +13,26 @@ use world::{fail, World, BOOL};
 // What can lose its value on its own: a local, or a field that is moved out of one. A struct with
 // such a field has all its fields as parts.
 #[derive(Copy, Default)]
-struct Part {
+pub struct Part {
     place: u32,
     // The part for the first field, or 0.
     inner: u32,
     count: u32,
     // The numbers of the parts in it without any.
-    first: u32,
-    n: u32,
+    pub first: u32,
+    pub n: u32,
 }
 
 #[derive(Default)]
-struct Owner {
-    parts: Vec<Part>,
+pub struct Owner {
+    pub parts: Vec<Part>,
     // The part of each local that is watched, or 0.
-    number: Vec<u32>,
+    pub number: Vec<u32>,
     // The place of each number, and the local with its flag, or 0.
-    places: Vec<u32>,
+    pub places: Vec<u32>,
     flags: Vec<u32>,
+    // Before each block: what may have a value, and behind this, what may have none.
+    pub sets: Vec<Bits>,
 }
 
 // A text that names the local `l`.
@@ -68,7 +70,7 @@ pub fn place_name(m: &Mir, place: u32, w: &World) -> Str {
 
 impl Owner {
     // The smallest part with `place` in it, and whether it is all of it, if somebody watches it.
-    fn part(&self, m: &Mir, place: u32) -> Option<(Part, bool)> {
+    pub fn part(&self, m: &Mir, place: u32) -> Option<(Part, bool)> {
         let p = m.at(place);
         let l = p.local as usize;
         let mut k = if l < self.number.len() { self.number[l] as usize } else { 0 };
@@ -333,7 +335,7 @@ impl Owner {
         }
 
         // What may be so on any way to a block, may be so there.
-        let sets = flow::after(m, start, |b, set| {
+        self.sets = flow::after(m, start, |b, set| {
             for s in &b.stmts {
                 self.follow(m, s, set);
             }
@@ -344,7 +346,7 @@ impl Owner {
 
         for k in 0..m.order.len() {
             let b = m.order[k] as usize;
-            let mut set = sets[b].clone();
+            let mut set = self.sets[b].clone();
 
             for j in 0..m.blocks[b].stmts.len() {
                 let s = m.blocks[b].stmts[j];
@@ -435,12 +437,16 @@ impl Owner {
     }
 }
 
-// Checks the moves in `m`, and finds which function each drop calls.
-pub fn check(m: &mut Mir, w: &mut World) -> Result<(), Bad> {
+// Checks the moves in `m`, and adds the flags.
+pub fn check(m: &mut Mir, w: &mut World) -> Result<Owner, Bad> {
     let mut o = Owner::default();
 
     o.values(m, w)?;
+    Ok(o)
+}
 
+// Finds which function each drop calls.
+pub fn find_drops(m: &mut Mir, w: &mut World) {
     for k in 0..m.order.len() {
         let n = m.order[k] as usize;
 
@@ -457,6 +463,4 @@ pub fn check(m: &mut Mir, w: &mut World) -> Result<(), Bad> {
             m.blocks[n].stmts[j].fun = make::glue_of(p.t, w);
         }
     }
-
-    Ok(())
 }

@@ -6,15 +6,24 @@ use world::World;
 // Checks the loans and the moves of the function `i`, and adds the flags that tell at its drops
 // whether something is there.
 pub fn moves(i: u32, w: &mut World) -> Result<(), Bad> {
-    if w.c.insts[i as usize].mir.some() {
-        loan::check(i, w)?;
+    if w.c.insts[i as usize].mir.none() {
+        return Ok(());
     }
 
-    let Some(mut m) = w.c.insts[i as usize].mir.take() else {
-        return Ok(());
-    };
+    let b = loan::check(i, w)?;
+    let mut m = w.c.insts[i as usize].mir.take().get();
     let done = own::check(&mut m, w);
 
+    if let Ok(o) = &done {
+        if w.make.is_proof {
+            let text = cert::of(i, o, &b, &m, w);
+
+            w.proof += &text;
+        }
+
+        own::find_drops(&mut m, w);
+    }
+
     w.c.insts[i as usize].mir = Some(m);
-    done
+    done.map(|_| {})
 }

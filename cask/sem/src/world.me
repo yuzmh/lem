@@ -355,6 +355,8 @@ pub struct World {
     // The standard casks by name, until a path names them.
     pub standard: Map<u32, Standard>,
     pub proven: Proven,
+    // The certificates of all functions.
+    pub proof: Str,
 }
 
 // How much the compiler does to make a program fast.
@@ -414,6 +416,8 @@ pub struct Make {
     pub is_debug: bool,
     // The checks that stay are shown.
     pub is_told: bool,
+    // Why moves and borrows are right is written down.
+    pub is_proof: bool,
     // How many threads to use.
     pub jobs: usize,
     // There will be code, and not only errors.
@@ -483,6 +487,7 @@ impl World {
             std: Str::new(),
             standard: Map::new(),
             proven: Proven::default(),
+            proof: Str::new(),
         };
 
         w.given.target(&w.target);
