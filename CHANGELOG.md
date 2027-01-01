@@ -15,6 +15,8 @@ the old names.
   through `&mut g`. A trait with `op` can have functions with a body besides its own one.
 - `&` of a macro, a block, an `if` or a `match` can become a reference to a part, as in
   `f(&text!("a"))` for a `&str`.
+- A type that keeps its values behind raw bytes borrows what its arguments in `<>` borrow. Before,
+  a reference in it could outlive its value.
 - The trait `Send` tells what other threads can have. Each `static` has to have it.
 - A function that calls itself borrows what it returns or stores, and no longer from all parameters.
 - What comes out of a list of references, as with `pop`, no longer borrows the list.

@@ -61,6 +61,32 @@ fn what_a_map_holds() {
     println!(m.get(&1u32));
 }
 
+// Nothing but its argument says what is in such a type.
+struct Raw<T> {
+    at: *mut u8,
+}
+
+impl Raw<T> {
+    #[unsafe(mem)]
+    fn set(&self, x: T) {
+        #[unsafe(mem)]
+        (self.at as *mut T).write(x);
+    }
+}
+
+#[unsafe(mem)]
+fn what_raw_bytes_hold(all: &Raw<&u32>) {
+    {
+        let x = 1u32;
+
+        #[unsafe(mem)]
+        all.set(&x);
+    } //! cannot end here, because it is borrowed
+
+    #[unsafe(mem)]
+    all.set(&2);
+}
+
 fn what_a_queue_gave() {
     let mut q = Deque::<&u32>::new();
     let held;

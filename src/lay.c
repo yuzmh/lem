@@ -552,6 +552,12 @@ collect (type_t t, bool isfar, nums_t *all)
 
     each (f, x->fields)
         collect (f, isfar, all);
+
+    /* Its memory may have them without a field that says so.  */
+    if (x->kind == t_struct || x->kind == t_enum)
+        each (a, x->args)
+            if (T (a)->kind != t_value)
+                collect (a, isfar, all);
 }
 
 bool
@@ -576,6 +582,26 @@ borrowing (type_t t)
     return x->borrows == 2;
 }
 
+/* Return whether the struct T has a pointer in a field, and an argument that
+   borrows, which may be what the pointer leads to.  */
+static bool
+ishiding (const typeinfo_t *t)
+{
+    bool ispointing = false, isborrowing = false;
+
+    if (t->kind != t_struct)
+        return false;
+
+    each (f, t->fields)
+        ispointing |= T (f)->kind == t_ptr;
+
+    if (ispointing)
+        each (a, t->args)
+            isborrowing |= T (a)->kind != t_value && borrowing (a);
+
+    return isborrowing;
+}
+
 bool
 canstore (type_t t)
 {
@@ -593,7 +619,8 @@ canstore (type_t t)
         /* What a raw pointer leads to can change behind a `&`, too.  */
         is = x->kind == t_dyn || (x->hasatomic && borrowing (all.at[i]))
              || ((x->kind == t_ptr || (x->kind == t_ref && x->ismut))
-                 && borrowing (x->of));
+                 && borrowing (x->of))
+             || ishiding (x);
     }
 
     vecdrop (&all);
