@@ -155,40 +155,36 @@ static opnd_t
 folded (mir_t *m, const stmt_t *s)
 {
     const constant_t *a = constantof (m, s->a), *b = constantof (m, s->b);
-    type_t of = baseof (opndtype (m, s->a));
-    uwide_t v;
+    type_t of = baseof (opndtype (m, s->a)), t = m->places.at[s->dst].type;
+    bool isfar = (a && a->isfar) || (b && b->isfar), isknown = false;
+    bool isnumber = T (of)->kind == t_int || T (of)->kind == t_bool;
+    uwide_t v = 0;
 
-    if (s->kind == s_math && T (of)->kind <= t_int && a && (b || !s->b)
-        && !a->isfar && !(b && b->isfar))
-        return addbits (
-            m, m->places.at[s->dst].type,
-            foldmath ((enum native)s->op, of, a->bits, b ? b->bits : 0));
-
-    type_t to = baseof (m->places.at[s->dst].type);
-
-    if (s->kind == s_cast && !s->op && a && !a->isfar && T (of)->kind <= t_int
-        && T (to)->kind == t_int)
-        return addbits (m, m->places.at[s->dst].type,
-                        wrap (to, wrap (of, a->bits)));
-
-    if (s->kind != s_bin || (T (of)->kind != t_int && T (of)->kind != t_bool))
-        return 0;
-
-    if (a && b)
+    if (!a || !isnumber || (s->b && !b))
+        ;
+    else if (s->kind == s_math)
     {
-        bool isfar = a->isfar || b->isfar;
+        v = foldmath ((enum native)s->op, of, a->bits, b ? b->bits : 0);
+        isknown = true;
+    }
+    else if (s->kind == s_cast && !s->op && T (baseof (t))->kind == t_int)
+    {
+        v = wrap (baseof (t), wrap (of, a->bits));
+        isknown = true;
+    }
+    else if (s->kind == s_bin)
+        isknown = fold (s, of, a->bits, b->bits, &v);
 
-        if (!fold (s, of, a->bits, b->bits, &v))
-            return 0;
-
-        opnd_t o = addbits (m, m->places.at[s->dst].type, v);
+    if (isknown)
+    {
+        opnd_t o = addbits (m, t, v);
 
         m->constants.at[indexof (o)].isfar = isfar;
 
         return o;
     }
 
-    if (!b || T (of)->kind != t_int)
+    if (s->kind != s_bin || !b || T (of)->kind != t_int)
         return 0;
 
     /* X and a number that changes nothing, which is one less than here.  */

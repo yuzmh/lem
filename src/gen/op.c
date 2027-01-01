@@ -425,8 +425,12 @@ operator (node_t n, type_t want)
     if (iscompare)
         want = 0;
 
+    /* How far a shift goes says nothing about what it shifts.  */
+    bool isasked = (x->op == o_shl || x->op == o_shr)
+                   && T (baseof (want))->kind == t_int;
+
     /* A number without a type gets that of the other side.  */
-    if (isopen (x->a) && !isopen (x->b))
+    if (isopen (x->a) && !isopen (x->b) && !isasked)
     {
         b = expr (x->b, want);
         a = expr (x->a, baseof (b.t));

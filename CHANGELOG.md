@@ -38,6 +38,7 @@ the old names.
   this. Macros ask with `x.has("default")` for attributes.
 - Attributes of fields and variants are checked as all others.
 - Private constants of an `impl`, and private fields in a pattern `Pair(a, b)`, are private.
+- A number before `<<` has the type that is wanted, as in `let n: usize = 1 << BITS;` with a `u32`.
 - `i32::MIN % -1` in a constant is an error, as it ends a program that runs.
 
 ### The casks

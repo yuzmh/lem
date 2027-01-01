@@ -1,21 +1,14 @@
 // Inserts 2 million keys into an open hash table and looks up 4 million.
 
-extern "C" {
-    fn calloc(n: usize, size: usize) -> *mut u8;
-    fn free(at: *mut u8);
-}
+use alloc::Vec;
 
 const BITS: u32 = 22;
 const INSERTS: u64 = 2_000_000;
-const SLOTS: usize = 4_194_304;
 
+#[derive(Copy)]
 struct Slot {
     key: u64,
     value: u64,
-}
-
-struct Table {
-    at: [Slot; SLOTS],
 }
 
 fn next(mut x: u64) -> u64 {
@@ -24,37 +17,26 @@ fn next(mut x: u64) -> u64 {
     x ^ x << 17
 }
 
-fn find(t: &Table, key: u64) -> usize {
+fn find(t: &[Slot], key: u64) -> usize {
     let mut at = (key *% 0x9e3779b97f4a7c15 >> (64 - BITS)) as usize;
 
-    loop {
-        let found = t.at[at % SLOTS].key;
-
-        if found == 0 || found == key {
-            return at % SLOTS;
-        }
-
-        at = at +% 1;
+    while t[at].key != 0 && t[at].key != key {
+        at = (at + 1) % (1 << BITS);
     }
+
+    at
 }
 
-fn main() -> i32 {
-    let p = #[unsafe(ffi)]
-    calloc(1, __size::<Table>());
-
-    assert!(p as usize != 0);
-
-    let t = #[unsafe(mem)]
-    &mut *(p as *mut Table);
-    let mut x = 1u64;
+fn main() {
+    let mut t = Vec::repeat(Slot { key: 0, value: 0 }, 1 << BITS);
+    let mut x = 1;
 
     for i in 0..INSERTS {
         x = next(x);
 
-        let at = find(t, x);
+        let at = find(&t, x);
 
-        t.at[at % SLOTS].key = x;
-        t.at[at % SLOTS].value = i;
+        t[at] = Slot { key: x, value: i };
     }
 
     let mut sum = 0u64;
@@ -62,17 +44,10 @@ fn main() -> i32 {
     x = 1;
 
     // Every second lookup is of a key that is not there.
-    for i in 0..2 * INSERTS {
+    for _ in 0..2 * INSERTS {
         x = next(x);
-        sum = sum +% t.at[find(t, x) % SLOTS].value;
+        sum += t[find(&t, x)].value;
     }
 
-    #[unsafe(ffi)]
-    free(p);
-
-    if sum == 1_999_999_000_000 {
-        0
-    } else {
-        1
-    }
+    assert!(sum == 1_999_999_000_000);
 }

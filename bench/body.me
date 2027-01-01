@@ -1,11 +1,6 @@
 // Moves five bodies for 5 million steps: f64 arithmetic on an array of structs.
 
-extern "C" {
-    #[pure, no_alloc, no_panic]
-    fn sqrt(x: f64) -> f64;
-}
-
-#[derive(Copy)]
+#[derive(Copy, Default)]
 struct Body {
     x: f64,
     y: f64,
@@ -16,11 +11,6 @@ struct Body {
     mass: f64,
 }
 
-fn root(x: f64) -> f64 {
-    #[unsafe(ffi)]
-    sqrt(x)
-}
-
 fn step(b: &mut [Body; 5], dt: f64) {
     for i in 0..5 {
         for j in i + 1..5 {
@@ -28,7 +18,7 @@ fn step(b: &mut [Body; 5], dt: f64) {
             let dy = b[i].y - b[j].y;
             let dz = b[i].z - b[j].z;
             let d2 = dx * dx + dy * dy + dz * dz;
-            let mag = dt / (d2 * root(d2));
+            let mag = dt / (d2 * d2.sqrt());
             let mi = b[i].mass * mag;
             let mj = b[j].mass * mag;
 
@@ -41,7 +31,7 @@ fn step(b: &mut [Body; 5], dt: f64) {
         }
     }
 
-    for p in &mut *b {
+    for p in b {
         p.x += dt * p.vx;
         p.y += dt * p.vy;
         p.z += dt * p.vz;
@@ -56,28 +46,20 @@ fn energy(b: &[Body; 5]) -> f64 {
 
         e += 0.5 * p.mass * (p.vx * p.vx + p.vy * p.vy + p.vz * p.vz);
 
-        for j in i + 1..5 {
-            let dx = p.x - b[j].x;
-            let dy = p.y - b[j].y;
-            let dz = p.z - b[j].z;
+        for q in &b[i + 1..] {
+            let (dx, dy, dz) = (p.x - q.x, p.y - q.y, p.z - q.z);
 
-            e -= p.mass * b[j].mass / root(dx * dx + dy * dy + dz * dz);
+            e -= p.mass * q.mass / (dx * dx + dy * dy + dz * dz).sqrt();
         }
     }
 
     e
 }
 
-fn main() -> i32 {
-    let mut b = [Body {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-        vx: 0.0,
-        vy: 0.0,
-        vz: 0.0,
-        mass: 39.0,
-    }; 5];
+fn main() {
+    let mut b = [Body::default(); 5];
+
+    b[0].mass = 39.0;
 
     for i in 1..5 {
         let f = i as f64;
@@ -95,15 +77,9 @@ fn main() -> i32 {
 
     let before = energy(&b);
 
-    for i in 0..5_000_000 {
+    for _ in 0..5_000_000 {
         step(&mut b, 0.001);
     }
 
-    let moved = energy(&b) - before;
-
-    if moved * moved < 1e-6 * before * before {
-        0
-    } else {
-        1
-    }
+    assert!((energy(&b) - before).abs() < 1e-3 * before.abs());
 }

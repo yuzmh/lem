@@ -64,6 +64,17 @@ impl [T] {
         }
     }
 
+    // The same, to change them.
+    pub fn iter_mut(&mut self) -> impl Iter<&mut T> {
+        let n = self.len();
+        let all = self as *mut T;
+
+        for i in 0..n {
+            #[unsafe(mem)]
+            yield &mut *all.at(i);
+        }
+    }
+
     // All parts of `size` elements in a row.
     #[pre(size > 0)]
     pub fn windows(&self, size: usize) -> impl Iter<&[T]> {

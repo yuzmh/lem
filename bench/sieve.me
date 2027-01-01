@@ -1,24 +1,16 @@
 // Counts the primes below 30 million with one byte for each number.
 
-extern "C" {
-    fn malloc(size: usize) -> *mut u8;
-    fn free(at: *mut u8);
-}
+use alloc::Vec;
 
 const N: usize = 30_000_000;
 
 fn sieve(a: &mut [u8]) -> usize {
     let n = a.len();
+    let mut i = 2;
 
-    for x in &mut *a {
-        *x = 1;
-    }
-
-    let mut i = 2usize;
-
-    while i < n && i *% i < n {
+    while i * i < n {
         if a[i] != 0 {
-            let mut k = i *% i;
+            let mut k = i * i;
 
             while k < n {
                 a[k] = 0;
@@ -29,32 +21,11 @@ fn sieve(a: &mut [u8]) -> usize {
         i += 1;
     }
 
-    let mut count = 0usize;
-
-    for x in &a[2..] {
-        count = count +% *x as usize;
-    }
-
-    count
+    a[2..].iter().map(|x| *x as usize).sum()
 }
 
-fn main() -> i32 {
-    let p = #[unsafe(ffi)]
-    malloc(N);
+fn main() {
+    let mut a = Vec::repeat(1u8, N);
 
-    assert!(p as usize != 0);
-
-    let found = sieve(
-        #[unsafe(mem)]
-        __slice_mut(p, N),
-    );
-
-    #[unsafe(ffi)]
-    free(p);
-
-    if found == 1857859 {
-        0
-    } else {
-        1
-    }
+    assert!(sieve(&mut a) == 1857859);
 }
