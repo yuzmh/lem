@@ -1,0 +1,13 @@
+use alloc::Str;
+use std::{env, file};
+
+fn main() -> i32 {
+    let to = env::var("MELO_OUT").get();
+
+    if file::exists("bad") {
+        eprintln!("this cannot be made");
+        return 3;
+    }
+
+    file::write(&alloc::fmt!(to, "/number.me"), "pub const N: u32 = 7;\n".bytes()).err() as i32
+}

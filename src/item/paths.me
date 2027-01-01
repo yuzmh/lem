@@ -147,20 +147,31 @@ fn walk(n: Node, e: &Env, w: &mut World) -> Result<Way, Bad> {
         return Ok(Way { decl: 0, rest: name, owner: before });
     }
 
-    let to = walk(before, e, w)?;
-    let mut d = to.decl;
+    let mut d = 0u32;
 
-    if to.rest != 0 {
-        return fail(pos, fmt!("there is nothing in `", w.text(to.rest), "`"), w);
-    }
+    if w.trees.c(before) == 0 {
+        let (s, mark, pos) =
+            (w.trees.a(before), w.trees.d(before) as usize, w.trees.pos(before));
+        let home = if mark != 0 { w.d(w.expansions[mark].macro_).home } else { e.home };
 
-    if d == 0 && w.trees.c(before) == 0 {
-        // Names in <>, Self and native types are for the caller.
-        let s = w.trees.a(before);
+        d = alone(s, mark, home, e, w)?;
 
-        if native(s, w) == 0 && s != word::SELF_TYPE && impls::name_at(e.names, s, w).none() {
-            d = mods::begin(s, home, w.trees.pos(before), w)?;
+        if d != 0 {
+            attr::mention(d, pos, w);
+        } else if native(s, w) == 0 && s != word::SELF_TYPE
+            && impls::name_at(e.names, s, w).none()
+        {
+            // Names in <>, Self and native types are for the caller.
+            d = mods::begin(s, home, pos, w)?;
         }
+    } else {
+        let to = walk(before, e, w)?;
+
+        if to.rest != 0 {
+            return fail(pos, fmt!("there is nothing in `", w.text(to.rest), "`"), w);
+        }
+
+        d = to.decl;
     }
 
     if d != 0 && w.d(d).form == Form::Mod {

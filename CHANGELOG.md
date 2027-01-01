@@ -113,6 +113,10 @@ the old names.
 
 ### The tools
 
+- A cask can have a program [`build.me`](doc/ref/build.md), which runs before it is built: to run
+  commands, make sources, or name libraries.
+- `melo fmt` writes sources in the usual form, and `melo install` builds a program for all folders.
+- What a cask has in its own folder comes before a module of `std` with the same name.
 - `-p` can name a pipe or a terminal, as in `melo build -b asm -p /dev/stdout | melo -d`.
 - The cache is in `out/.cache/`, and a cask has no hidden folder of its own any more. Standard casks
   from the net go to `~/.melo`.

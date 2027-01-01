@@ -1,7 +1,16 @@
-use melo::ids;
+// The header for the back end in C++ has the numbers of the compiler.
+
 use std::file;
 
+const PATH: &str = "llvm/ids.h";
+
+// Writes the header again if it is old, so the next run is good.
 #[test]
 fn the_header_is_new() {
-    assert!(file::text("llvm/ids.h").get() == ids::header(), "`melo run` makes it");
+    let new = melo::ids::header();
+
+    if file::text(PATH).or_default() != new {
+        file::write(PATH, new.bytes()).get();
+        panic!("llvm/ids.h was old, and is written again: build the library for LLVM");
+    }
 }

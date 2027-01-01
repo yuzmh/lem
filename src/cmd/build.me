@@ -1,7 +1,7 @@
 // Builds one cask or one file, as the command line asks for it.
 
 use alloc::{fmt, Str, Vec};
-use cask::{git, home, joined, work::Casks, Cask, Profile};
+use cask::{git, home, joined, script::Said, work::Casks, Cask, Profile};
 use check::all;
 use cmd::{args::{Args, Command}, state, test};
 use err::{cannot, plain, shown, Tone};
@@ -70,9 +70,9 @@ pub struct Job {
     name: Str,
     main: Str,
     feats: Feats,
-    target: Target,
+    pub target: Target,
     machine: Machine,
-    make: Make,
+    pub make: Make,
     root: Option<Str>,
     runner: Str,
     is_library: bool,
@@ -274,7 +274,7 @@ impl Job {
     }
 
     // What the whole program is made with, but for its sources.
-    fn key(&self, tools: Key, args: &Args) -> Key {
+    fn key(&self, tools: Key, args: &Args, said: &Said) -> Key {
         let mut key = tools;
         let x = &self.make;
 
@@ -290,9 +290,13 @@ impl Job {
             key.bytes(self.machine.get(setting.0).bytes());
         }
 
-        for (name, value) in &args.defines {
+        for (name, value) in args.defines.iter().chain(said.defines.iter()) {
             key.bytes(name.bytes());
             key.bytes(value.bytes());
+        }
+
+        for name in &said.libraries {
+            key.bytes(name.bytes());
         }
 
         key.add(x.level as u64 | (x.lto as u64) << 8 | (x.output as u64) << 16
@@ -374,17 +378,30 @@ fn tell_times(start: u64, read: u64, checked: u64, w: &World) {
 }
 
 // A world with all casks that the job needs, but not its own files.
-fn world_of(job: &Job, args: &Args, casks: &mut Casks) -> Result<World, Str> {
+fn world_of(
+    job: &Job,
+    args: &Args,
+    needs: &[(Str, usize)],
+    said: &Said,
+    casks: &mut Casks,
+) -> Result<World, Str> {
     let mut w = World::new(job.target.clone(), Feats { is_quiet: true, ..job.feats });
 
     w.make = job.make;
     w.machine = job.machine.clone();
     w.given.ask(&w.target, &w.machine, library());
 
-    for (name, value) in &args.defines {
+    // The command line counts more than what a build.me says.
+    for (name, value) in said.defines.iter().chain(args.defines.iter()) {
         let own = w.name(name);
 
         w.given.set(own, value);
+    }
+
+    for (name, folder) in &said.made {
+        let (own, folder) = (w.name(name), w.name(folder));
+
+        w.made.put(own, folder);
     }
 
     w.given.set(lex::word::PROFILE, cask::LEVELS[job.make.level as usize]);
@@ -406,15 +423,8 @@ fn world_of(job: &Job, args: &Args, casks: &mut Casks) -> Result<World, Str> {
         }
     }
 
-    if let Some(i) = job.cask {
-        for (name, x) in casks.needs(i, false)?.each() {
-            let _ = home::add(&name, &casks.all[x], &mut w);
-        }
-
-        // What a cask of a workspace needs is not all that is in the file.
-        let is_all = casks.space(i).none();
-
-        git::close_lock(casks, is_all)?;
+    for (name, x) in needs {
+        let _ = home::add(name, &casks.all[*x], &mut w);
     }
 
     Ok(w)
@@ -426,9 +436,23 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
     let is_check = c == Command::Check;
     let mut cache =
         Cache::open(CACHE).map_err(|e| cannot("write", CACHE, e))?;
-    let tools = tools();
-    let (key, path) =
-        (job.key(tools, args), if is_check { Str::new() } else { job.path(args)? });
+    let (tools, mut needs, mut said) = (tools(), Vec::new(), Said::default());
+
+    if let Some(i) = job.cask {
+        needs = casks.needs(i, false)?;
+
+        // What a cask of a workspace needs is not all that is in the file.
+        let is_all = casks.space(i).none();
+
+        git::close_lock(casks, is_all)?;
+
+        for x in needs.iter().map(|x| x.1).chain([i].iter().map(|x| *x)) {
+            said.add(x, job, args, tools, casks)?;
+        }
+    }
+
+    let key = job.key(tools, args, &said);
+    let path = if is_check { Str::new() } else { job.path(args)? };
     let made = Made {
         path: path.clone(),
         runner: job.runner.clone(),
@@ -446,7 +470,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
         return if c == Command::Run { Err(start(&made, args, casks)?) } else { Ok(true) };
     }
 
-    let mut w = world_of(job, args, casks)?;
+    let mut w = world_of(job, args, &needs, &said, casks)?;
     let start_time = timer.elapsed();
 
     if let Some((bytes, _)) = cache.load(tools, Part::Proof) {
@@ -520,10 +544,14 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
         }
 
         let cases = if job.make.run == Run::Main { Vec::new() } else { test::cases(&roots, &w) };
+        let mut libraries = job.cask.map(|i| casks.all[i].libraries.clone()).or_default();
+
+        libraries.append(&mut said.libraries);
+
         let mut plan = Plan {
             roots,
             path: path.clone(),
-            libraries: job.cask.map(|i| casks.all[i].libraries.clone()).or_default(),
+            libraries,
             root: job.root.clone(),
             jobs: args.jobs,
             is_host: job.is_host(),
@@ -538,7 +566,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
             let mut probes = replace(&mut w.probes, Vec::new());
 
             probes.append(&mut casks.probes.clone());
-            state::save(&path, key, &mut probes, &cache, &w);
+            state::save(&path, key, &mut probes, &cache, &w.sources);
         }
 
         cache.clean();
@@ -593,6 +621,22 @@ fn run_cases(made: Made, all: &[test::Case], job: &Job, args: &Args, casks: &Cas
     let _ = dir::go(&here);
 
     is_good
+}
+
+// Builds the program in the file `source`, which the build of another one runs.
+pub fn tool(source: &str, path: &str, args: &Args) -> Result<bool, Str> {
+    let own = Args {
+        command: Command::Build,
+        file: Str::from(source),
+        path: Str::from(path),
+        level: Some(Level::Dev),
+        jobs: args.jobs,
+        ..Args::default()
+    };
+    let mut casks = Casks::new(true);
+    let job = Job::new(&own, None, &casks)?;
+
+    work(&job, &own, &mut casks, true)
 }
 
 // Prints the processors of the target, or what they can have.

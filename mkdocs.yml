@@ -196,6 +196,7 @@ nav:
       - Functions of the compiler: ref/native.md
       - Flags: ref/flags.md
       - cask.melo: ref/cask.md
+      - build.me: ref/build.md
       - Settings of the machine: ref/machine.md
   - Internals:
       - how/stages.md

@@ -245,7 +245,7 @@
     x (name_target, 90) \
     x (name_weak, 98) \
     x (name_any, 135) \
-    x (name_memory, 149)
+    x (name_memory, 150)
 
 #define roleids(x) \
     x (r_panic, 45) \

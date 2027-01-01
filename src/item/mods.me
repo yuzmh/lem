@@ -170,11 +170,19 @@ fn is_there(path: &str, kind: Kind) -> bool {
 fn find_module(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
     let folder = w.d(home).target;
 
-    if folder == 0 || w.d(home).form != Form::Mod {
+    if folder == 0 || w.d(home).form != Form::Mod || w.absent.has(&paired(home, name)) {
         return Ok(0);
     }
 
-    let inner = fmt!(w.text(folder), "/", w.text(name));
+    // The module `made` of a cask is in another place.
+    let made = if name == word::MADE && w.d(home).home == 0 {
+        got(&w.made, w.d(home).name)
+    } else {
+        0
+    };
+    let inner = if made != 0 { Str::from(w.text(made)) } else {
+        fmt!(w.text(folder), "/", w.text(name))
+    };
     let beside = fmt!(inner, ".me");
     let within = fmt!(inner, "/mod.me");
     let is_file = is_there(&beside, Kind::File);
@@ -197,6 +205,7 @@ fn find_module(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
     }
 
     if !is_file && !is_folder {
+        w.absent.add(paired(home, name));
         return Ok(0);
     }
 

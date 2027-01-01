@@ -11,13 +11,14 @@ use key::Key;
 use lex::PAD;
 use std::{file, path, time};
 use unit::cache::Cache;
-use world::World;
+use world::Source;
 
 // A time is only sure when it is older than this.
 const UNSURE: u64 = 20 * time::MS;
 
-// The size of what is not there.
+// The sizes of what is not there, and of a folder.
 const NONE: u64 = u64::MAX;
+const FOLDER: u64 = NONE - 1;
 
 #[derive(Copy, Equal)]
 struct Seen {
@@ -28,8 +29,11 @@ struct Seen {
 
 // What the file at `path`, or the folder around it, is like.
 fn look(path: &str) -> Seen {
-    if let Ok(x) = os::file::info(path, true) && x.kind == file::Kind::File {
-        return Seen { size: x.size, time: x.modified, number: x.ino };
+    if let Ok(x) = os::file::info(path, true) {
+        // That of a folder changes with the names in it.
+        let size = if x.kind == file::Kind::File { x.size } else { FOLDER };
+
+        return Seen { size, time: x.modified, number: x.ino };
     }
 
     let up = path.rcut("/").map(|x| x.0).or(".");
@@ -68,11 +72,11 @@ fn are_same(text: &str) -> Option<bool> {
 
         let new = look(name);
 
-        if new.size != old.size {
+        if new.size != old.size || new.size == FOLDER && new.time != old.time {
             return Some(false);
         }
 
-        if (new != old || old.time + UNSURE >= when) && new.size != NONE
+        if (new != old || old.time + UNSURE >= when) && new.size < FOLDER
             && hash_of(name) != old_hash
         {
             return Some(false);
@@ -95,7 +99,7 @@ pub fn is_fresh(path: &str, key: Key, cache: &Cache) -> bool {
 }
 
 // Keeps what the program at `path` was made from: the files in `probes`.
-pub fn save(path: &str, key: Key, probes: &mut Vec<Str>, cache: &Cache, w: &World) {
+pub fn save(path: &str, key: Key, probes: &mut Vec<Str>, cache: &Cache, sources: &[Source]) {
     let mut text = fmt!(hex(key.a), hex(key.b), "\n", hex(time::unix()), "\n");
 
     // Somebody else may write the program as well.
@@ -107,7 +111,7 @@ pub fn save(path: &str, key: Key, probes: &mut Vec<Str>, cache: &Cache, w: &Worl
         let (seen, now) = (look(name), hash_of(name));
 
         // It can have changed since it was read.
-        if let Some(x) = w.sources.iter().find(|x| x.path == *name)
+        if let Some(x) = sources.iter().find(|x| x.path == *name)
             && hash(&x.text[..x.text.len() - PAD]) != now
         {
             return;

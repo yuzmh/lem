@@ -4,7 +4,7 @@
 // A function that changes it has it as the last parameter, `w`. What stands before that in a call
 // can so look into it first.
 
-use alloc::{fmt, Map, Str, Vec};
+use alloc::{fmt, Map, Set, Str, Vec};
 use err::{Bad, Errors};
 use gen::{Code, Gen};
 use ids::{Kind, Names};
@@ -293,9 +293,13 @@ pub struct World {
     pub decls: Vec<Decl>,
     // Declarations by module and name, and the members of structs and enums, plus 1.
     pub items: Map<u64, u32>,
+    // The names for which a module has no file, so that nobody looks twice.
+    pub absent: Set<u64>,
     pub members: Map<u64, u32>,
     // The first modules of casks, and the module for each block with items.
     pub roots: Map<u32, u32>,
+    // The folders with the sources that build.me of a cask made, by the name of the cask.
+    pub made: Map<u32, u32>,
     pub blocks: Map<u32, u32>,
     // Functions of impls by type and name, and impls by trait and type.
     pub methods: Map<u64, u32>,
@@ -430,8 +434,10 @@ impl World {
             sources: Vec::new(),
             decls: Vec::new(),
             items: Map::new(),
+            absent: Set::new(),
             members: Map::new(),
             roots: Map::new(),
+            made: Map::new(),
             blocks: Map::new(),
             methods: Map::new(),
             impls: Map::new(),

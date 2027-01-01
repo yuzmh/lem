@@ -1,0 +1,11 @@
+use made::words::{COUNT, SAID};
+
+#[when(color == "yellow")]
+const COLOR: &str = "yellow";
+
+#[when(color != "yellow")]
+const COLOR: &str = "none";
+
+fn main() {
+    println!(COUNT, " ", SAID > 5, " ", COLOR, " ", dep::number());
+}

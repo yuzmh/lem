@@ -1,0 +1,18 @@
+// Makes a source from a text, and asks a program for another one.
+
+use alloc::fmt;
+use std::{env, file, path, proc::Cmd};
+
+fn main() -> Result<(), std::Error> {
+    let to = env::var("MELO_OUT").get();
+    let words = file::text("data/words")?;
+    let said = Cmd::new("cmake").arg("-E").arg("echo").arg("hello").output()?;
+    let code = fmt!("pub const COUNT: usize = ", words.lines().count(),
+        ";\npub const SAID: usize = ", said.bytes.len(), ";\n");
+
+    file::write(&path::join(&to, "words.me"), code.bytes())?;
+    println!("watch = data");
+    println!("define = color=yellow");
+    println!("the words are ready for ", env::var("MELO_PROFILE").get());
+    Ok(())
+}
