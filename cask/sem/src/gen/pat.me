@@ -783,7 +783,22 @@ fn bind_to(n: Node, at: u32, is_moved: bool, mode: Mode, w: &mut World) -> Resul
 
 // Gives the names in `n` the values that are in `at`, which with `is_moved` is taken apart.
 pub fn bind_all(n: Node, at: u32, is_moved: bool, w: &mut World) -> Result<(), Bad> {
-    bind_to(n, at, is_moved, Mode::Take, w)
+    let from = w.g.vars.len();
+
+    bind_to(n, at, is_moved, Mode::Take, w)?;
+
+    // The parser leaves names that could be variants.
+    for i in from..w.g.vars.len() {
+        let x = w.g.vars[i];
+
+        if lex::is_capital(w.text(x.name)) && w.g.vars[from..i].iter().any(|y| y.name == x.name) {
+            let pos = w.g.m.locals[x.local as usize].pos;
+
+            return fail(pos, fmt!("there already is a `", w.text(x.name), "` here"), w);
+        }
+    }
+
+    Ok(())
 }
 
 // The same, and finds out whether it is taken apart.

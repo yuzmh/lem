@@ -1,0 +1,201 @@
+// Programs for other processors and systems, and settings of the target.
+
+use alloc::{fmt, Str, Vec};
+use std::file;
+use tool::{each, has, Work};
+
+// The assembler of a file, made with these flags.
+fn text(w: &mut Work, file: &str, flags: &str) -> Str {
+    w.melo(".", 0, &fmt!("build -b asm -o max -p main.s ", flags, " ", file));
+    w.text("main.s")
+}
+
+#[test]
+fn bare() {
+    let mut w = Work::of("target/bare");
+
+    for (want, flags) in &[
+        ("$24, %eax", ""),
+        ("$42, %eax", "-a x86-64-v2"),
+        ("$42, %eax", "-i sse4.2,popcnt"),
+        ("$24, %eax", "-a x86-64-v2 -u sse4.2"),
+        ("$42, %eax", "-s with=sse4.2"),
+        ("muldf3", "-s float=soft"),
+    ] {
+        w.out = text(&mut w, "main.me", &fmt!("-x linux/x86_64 ", *flags));
+        w.has(&[*want]);
+    }
+
+    // Where the kernel begins is in its head, from byte 24 on.
+    w.melo(".", 0, "build -x none/x86_64 -s code=kernel -s reloc=static -s script=kernel.ld \
+        -s entry=thrice -p kernel main.me");
+    assert!(file::read(&w.at("kernel")).get()[26..32] == b"\x20\0\0\0\0\0"[..]);
+
+    w.melo(".", 0, "build -b obj -o max -x none/x86_64 main.me");
+    assert!(w.exists("out/max/none-x86_64/main.o"));
+
+    for (flags, why) in &[
+        ("-x linux/x86_64 -a nothing", "there is no processor `nothing` for x86_64"),
+        ("-x linux/x86_64 -i nothing", "there is no feature `nothing` for x86_64"),
+        ("-s code=far", "`code` is one of: tiny small kernel medium large"),
+        ("-x x86_64-linux-gnu", "there is no target `x86_64-linux-gnu`"),
+    ] {
+        w.melo(".", 1, &fmt!("build ", *flags, " main.me"));
+        w.has(&[*why]);
+    }
+}
+
+// Programs for other systems, where something here can run them.
+#[test]
+fn foreign() {
+    let mut w = Work::of("target/exe");
+    let line = "lime 0.30000000000000004";
+
+    if has("node") {
+        for level in &["raw", "max"] {
+            w.melo(".", 0, &fmt!("build -b dyn -x none/wasm32 -p add.wasm add.me -o ", *level));
+            w.start(".", &["node", "-e", "WebAssembly.instantiate(\
+                require('fs').readFileSync('add.wasm'), {})\
+                .then(m => console.log(m.instance.exports.sum(1000)))"]);
+            w.has(&["499500"]);
+        }
+    }
+
+    if has("wine") && file::exists("/usr/x86_64-w64-mingw32") {
+        w.melo(".", 0, "build -x windows/x86_64-gnu -p main.exe main.me");
+        w.vars.push((Str::from("WINEDEBUG"), Str::from("-all")));
+        assert!(w.start(".", &["wine", "main.exe"]) == 7);
+        w.has(&[line]);
+    }
+
+    if file::exists("/usr/lib32/libc.so.6") {
+        w.melo(".", 7, "run -x linux/x86-gnu main.me");
+        w.has(&[line]);
+    }
+}
+
+// An object file for each target of the compiler.
+#[test]
+fn objects() {
+    let mut w = Work::of("target/obj");
+
+    w.melo(".", 0, "build -x list");
+
+    let all = Vec::from(w.out.words().filter(|x| x.find("/").some()).map(|x| Str::from(x)));
+
+    assert!(all.len() >= 200);
+
+    each(&all, |x: &str| {
+        let mut w = Work {
+            folder: w.folder.clone(), compiler: w.compiler.clone(), out: Str::new(),
+            vars: Vec::new(),
+        };
+        let (compiler, to) = (w.compiler.clone(), Str::from(x).replace("/", "-"));
+        let code = w.start(".",
+            &[&compiler, "build", "-b", "obj", "-o", "max", "-q", "-x", x, "-p", &to, "sum.me"]);
+
+        // LLVM can be built without some processors, and has one only as text.
+        if code == 0 || w.out.find("LLVM makes no").some() || w.out.find("LLVM cannot make").some()
+        {
+            Ok(())
+        } else {
+            Err(w.out.clone())
+        }
+    });
+}
+
+// Settings change the code.
+#[test]
+fn settings() {
+    let mut w = Work::of("target/set");
+
+    for (file, want, flags) in &[
+        ("main.me", "endbr64", "-s guard=branch"),
+        ("main.me", "%rsp, %rbp", "-s frame=all"),
+        ("main.me", "cfi_def_cfa", "-s unwind=async"),
+        ("main.me", "__stack_chk_fail", "-s canary=all"),
+        ("main.me", "p2align\t6", "-s align=64"),
+        ("sum.me", "ymm", "-a x86-64-v3 -s vector=256"),
+        ("sum.me", "zmm", "-a x86-64-v4 -s vector=512"),
+    ] {
+        w.out = text(&mut w, file, "-x linux/x86_64");
+        w.lacks(want);
+        w.out = text(&mut w, file, &fmt!("-x linux/x86_64 ", *flags));
+        w.has(&[*want]);
+    }
+
+    w.out = text(&mut w, "sum.me", "-x linux/x86_64 -s vector=none");
+    w.lacks("xmm");
+    w.lacks("main:");
+    w.out = text(&mut w, "main.me", "-x linux/aarch64 -s guard=full");
+    w.has(&["hint\t#25", "hint\t#34"]);
+
+    // A product and a sum are only one if somebody wants it.
+    w.out = text(&mut w, "fuse.me", "-x linux/x86_64 -a x86-64-v3 -s fuse=no");
+    w.lacks("vfmadd");
+    w.out = text(&mut w, "fuse.me", "-x linux/x86_64 -a x86-64-v3 -s fuse=yes");
+    w.has(&["vfmadd"]);
+}
+
+// No way to optimize changes a digit.
+#[test]
+fn digits() {
+    let mut w = Work::new("digits");
+    let (mut all, mut calls) = (Str::new(), Str::new());
+
+    for i in 1..61 {
+        all += &fmt!("#[inline(never)]\nfn line", i, "(a: f64, b: f64) -> f64 {\n    a * b - 0.",
+            i, "\n}\n");
+        calls += &fmt!("    println!(line", i, "(0.", i, ", 1.0 / 3.0));\n");
+    }
+
+    w.write("digits.me", &fmt!(all, "fn main() {\n", calls, "}\n"));
+    w.melo(".", 0, "run -o raw digits.me");
+
+    let plain = w.out.clone();
+
+    for how in &["none", "thin", "full"] {
+        w.melo(".", 0, &fmt!("run -o max -a native -l ", *how, " digits.me"));
+        assert!(w.out == plain);
+    }
+}
+
+// A program runs with each setting of the linker.
+#[test]
+fn linker() {
+    let mut w = Work::new("target/linker");
+    let mut all = Vec::of(["icf=safe", "icf=none", "gc=no", "strip=none",
+        "llvm=-inline-threshold=500", "redzone=no", "frame=calls"]);
+
+    #[when(os == "linux")]
+    all.extend(&["reloc=static", "guard=full", "bind=lazy", "id=sha1", "rpath=/opt/lib",
+        "args=-z separate-code", "canary=strong"]);
+
+    #[when(os == "linux" && arch == "x86_64")]
+    all.push("triple=x86_64-pc-linux-gnu");
+
+    tool::copy("test/target/set", &w.folder);
+
+    for flag in &all {
+        w.exact(".", 0, &["run", "-o", "max", "-s", *flag, "main.me"]);
+        w.has(&["88"]);
+    }
+
+    w.melo(".", 0, "run -l full -s vector=none -s llvm=-unroll-count=2 main.me");
+    w.has(&["88"]);
+
+    for (flags, why) in &[
+        ("-b obj -x linux/riscv64 -s guard=full", "has nothing for the setting `guard`"),
+        ("-b obj -x linux/x86_64 -s triple=aarch64-unknown-linux-gnu", "is not one for x86_64"),
+        ("-b obj -x linux/x86_64 -s triple=x86_64-pc-linux-gnux32", "have another size"),
+        ("-s llvm=-nonsense", "does not know these options"),
+        ("-s args=--nonsense", "unknown argument"),
+        ("-s icf=some", "`icf` is one of: none safe all"),
+    ] {
+        w.melo(".", 1, &fmt!("build -o max ", *flags, " main.me"));
+        w.has(&[*why]);
+    }
+
+    w.melo(".", 1, "build -o max -x none/wasm32 -b dyn -s rpath=/opt sum.me");
+    w.has(&["no setting `rpath`"]);
+}

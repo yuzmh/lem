@@ -1,0 +1,147 @@
+// Builds the part of the compiler in C++, which calls LLVM and LLD, as a library in `out/lib`.
+//
+// It needs a compiler for C++, which CXX can name, and `llvm-config` of LLVM 23, which LLVM_CONFIG
+// can. LLD is the folder with `lib` and `include` of LLD if it is not with LLVM. A file is only compiled again if it or a header has changed.
+
+use alloc::{fmt, Map, Str, Vec};
+use std::{dir, env, file, path, proc::Cmd, thread};
+
+const FROM: &str = "../../llvm";
+const TO: &str = "../../out/lib";
+const PARTS: [&str; 6] = ["ELF", "MinGW", "COFF", "MachO", "Wasm", "Common"];
+
+#[when(os == "windows")]
+const NAME: &str = "libmelogen.dll";
+
+#[when(os != "windows")]
+const NAME: &str = "libmelogen.so";
+
+// What a program prints, without the end of the line.
+fn said(program: &str, arg: &str) -> Result<Str, Str> {
+    match Cmd::new(program).arg(arg).output() {
+        Ok(x) if x.code == 0 => Ok(Str::from(Str::lossy(&x.bytes).trim())),
+        Ok(x) => Err(fmt!("`", program, " ", arg, "` ended with ", x.code)),
+        Err(e) => Err(fmt!("cannot run `", program, "`: ", e)),
+    }
+}
+
+// When the file at `path` has changed, or 0 if there is none.
+fn time(path: &str) -> u64 {
+    file::info(path).map(|x| x.modified).or(0)
+}
+
+fn compile(cxx: &str, source: &str, object: &str, include: &str) -> Result<(), Str> {
+    let lld = env::var("LLD").map(|x| fmt!("-I", x, "/include")).or_default();
+    let more = if lld == "" { "-w" } else { &lld };
+    let end = Cmd::new(cxx).arg("-c").arg("-O2").arg("-fPIC").arg("-std=c++20").arg("-DMELO_SELF")
+        .arg("-DNDEBUG").arg("-fno-rtti").arg("-fno-exceptions").arg(&fmt!("-I", include)).arg(more)
+        .arg("-o").arg(object).arg(source).run();
+
+    match end {
+        Ok(0) => Ok(()),
+        Ok(_) => Err(fmt!("cannot compile ", source)),
+        Err(e) => Err(fmt!("cannot run `", cxx, "`: ", e)),
+    }
+}
+
+fn build() -> Result<(), Str> {
+    let cxx = env::var("CXX").or_else(|| Str::from("c++"));
+    let config = env::var("LLVM_CONFIG").or_else(|| Str::from("llvm-config"));
+    let version = said(&config, "--version")?;
+
+    if !version.starts("23.") {
+        return Err(fmt!("Melo needs LLVM 23, and `", config, "` has ", version));
+    }
+
+    let (include, libs) = (said(&config, "--includedir")?, said(&config, "--libdir")?);
+    let (objects, library) = (path::join(TO, "obj"), path::join(TO, NAME));
+    let (mut all, mut headers) = (Vec::<(Str, Str)>::new(), 0u64);
+
+    dir::make(&objects).map_err(|e| fmt!("cannot make ", objects, ": ", e))?;
+
+    for name in &dir::list(FROM).map_err(|e| fmt!("cannot read ", FROM, ": ", e))? {
+        let source = path::join(FROM, name);
+
+        if name.ends(".h") {
+            headers = headers.max(time(&source));
+        } else if name.ends(".cc") {
+            all.push((source, path::join(&objects, &path::with_ext(name, "o"))));
+        }
+    }
+
+    let next = Atomic::<usize>::new(0);
+    let done = thread::each(thread::count().min(all.len()), |_: usize| loop {
+        let i = next.add(1, Relaxed);
+
+        if i >= all.len() {
+            return Ok(());
+        }
+
+        let (source, object) = (&all[i].0, &all[i].1);
+
+        if time(object) <= headers.max(time(source)) {
+            compile(&cxx, source, object, &include)?;
+        }
+    });
+
+    for x in done.each() {
+        x?;
+    }
+
+    if all.iter().all(|x| time(&library) > time(&x.1)) {
+        return Ok(());
+    }
+
+    // A compiler that runs may have the old one, so this comes in its place as a whole.
+    let new = fmt!(library, ".new");
+    let mut cmd = Cmd::new(&cxx).arg("-shared").arg("-o").arg(&new).arg(&fmt!("-L", libs));
+
+    for x in &all {
+        cmd = cmd.arg(&x.1);
+    }
+
+    if let Some(x) = env::var("LLD") {
+        cmd = cmd.arg(&fmt!("-L", x, "/lib"));
+    }
+
+    for part in &PARTS {
+        cmd = cmd.arg(&fmt!("-llld", *part));
+    }
+
+    for name in said(&config, "--libs")?.words() {
+        cmd = cmd.arg(name);
+    }
+
+    // LLD is not in a DLL there, and needs these itself.
+    #[when(os == "windows")]
+    {
+        cmd = cmd.arg("-lz").arg("-lzstd");
+    }
+
+    // Where the library of LLVM is found when this is loaded.
+    #[when(os != "windows")]
+    {
+        cmd = cmd.arg(&fmt!("-Wl,-rpath,", libs));
+    }
+
+    match cmd.run() {
+        Ok(0) => file::rename(&new, &library).map_err(|e| {
+            fmt!("cannot write ", library, ": ", e)
+        }),
+        Ok(_) => Err(fmt!("cannot link ", library)),
+        Err(e) => Err(fmt!("cannot run `", cxx, "`: ", e)),
+    }
+}
+
+fn main() -> i32 {
+    println!("watch = ", FROM);
+    println!("watch = ", path::join(TO, NAME));
+
+    match build() {
+        Ok(_) => 0,
+        Err(why) => {
+            println!(why);
+            1
+        },
+    }
+}

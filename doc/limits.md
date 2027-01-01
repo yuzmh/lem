@@ -40,7 +40,7 @@ a program that uses files, folders, the environment or other programs does not l
 - **OpenBSD** limits the memory of a process, and `melo` asks for much of it at once. Raise the
   limit with `ulimit -d` if it says that there are no addresses for a table.
 - **No registry of casks.** A dependency is a folder or a Git repository.
-- **No formatter, no language server, no generator of documentation.**
+- **No language server, no generator of documentation.**
 - **One error for each function** at a time.
 - **Debuggers do not know Melo.** They read it as Rust; see [Debugging](tool/debug.md).
 

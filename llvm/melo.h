@@ -12,8 +12,7 @@
    SPDX-License-Identifier: MIT
 
    No other file includes a header of a system, or asks which one this is. Paths
-   have `/` between their parts here, also on Windows.  CMake builds `windows.c`
-   there, and elsewhere `unix.c` and the file for the rest of the system.  */
+   have `/` between their parts here, also on Windows.  */
 
 #ifndef MELO_HOST_H
 #define MELO_HOST_H

@@ -1,8 +1,7 @@
 # From source to a program
 
 A program passes through these stages. The _front end_ is all before LLVM. It runs as a whole each
-time, since it takes about 1 ms for 1000 lines. Only the standard casks come from
-[a file](../tool/cache.md#when-it-is-used).
+time, as it takes little of it. Only the results of LLVM are [kept](../tool/cache.md).
 
 ```text
 file.me
@@ -195,7 +194,7 @@ each function, and none follows from another.
 | `cask/back/`   | units, the cache, the linker, and what shows MIR to LLVM               |
 | `cask/melo/`   | the commands, and the casks that they build                            |
 | `llvm/`        | from MIR to LLVM, the processor, and LLD, in C++                       |
-| `melo.c`       | the compiler in C, which builds the one in Melo                        |
+| `melo.c`       | an older compiler in C, which only builds the first one of these       |
 | `std/`         | the [standard casks](../cask/index.md)                                 |
 
 Each cask only knows those above it in this table, and has its own tests. The parts of `sem` call

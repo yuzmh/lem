@@ -58,6 +58,9 @@ the old names.
   that it needs.
 - A number before `<<` has the type that is wanted, as in `let n: usize = 1 << BITS;` with a `u32`.
 - Private constants of an `impl`, and private fields in a pattern `Pair(a, b)`, are private.
+- What the condition of an `if` or `while` makes on its way ends before the block runs. So
+  `if *lock.lock() == 1 { *lock.lock() = 2; }` no longer waits for itself.
+- A pattern can have the same variant twice, as `(None, None)`.
 - `i32::MIN % -1` in a constant is an error, as it ends a program that runs.
 
 ### The casks
@@ -121,6 +124,11 @@ the old names.
 
 ### The tools
 
+- The compiler is written in Melo, as a workspace of five casks in `cask/`, and builds itself.
+- `sh boot.sh` builds it where there is none yet, and `sh boot.sh install` installs it. CMake, Ninja
+  and Python are not needed any more.
+- A folder `out` belongs to no workspace around it.
+- Tests find the path of the compiler in the variable `MELO`.
 - Borrows aside, functions are checked on all threads.
 - A program is compiled again when a field inside another struct has moved. The cache missed this if
   the size stayed the same.
@@ -134,7 +142,6 @@ the old names.
 - The compiler runs on macOS, Windows with MinGW and FreeBSD, and no longer only on Linux. It is
   made for musl, NetBSD and OpenBSD too, where nobody has tried it. It links programs for its own
   system with the SDK of macOS and the libraries of MinGW.
-- `-DMELO_EMIT=OFF` builds a `melo` without LLVM, which only looks for errors.
 - A proof that needs Z3 says where it is when this library cannot be loaded, and no longer that it
   cannot be proven.
 - Programs in `dev` are faster, as they read what they know from memory only once, and structs and
@@ -154,9 +161,6 @@ the old names.
 - Programs in `max` with products and sums of floats are up to 15 % faster, with the same results.
 - Chains such as `a.iter().filter(f).count()` are as fast as loops written by hand, up to four times
   faster than before.
-- The standard casks come with `melo` as it knows them after reading, checked and optimized, for the
-  system itself and each profile. Nothing of them is read or checked any more: the first
-  `melo check` of a cask takes 2 ms in place of 45, and a first build up to 45 ms less.
 - `melo check` needs less than half of the memory for larger programs, as 22 MB in place of 49 for
   1000 functions, and is 15 % faster there. Builds need 47 MB less.
 - LLVM is loaded while the program is checked. Builds of 1000 functions take 15 % less time.

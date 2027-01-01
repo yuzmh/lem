@@ -45,8 +45,10 @@ ok     wrong
   not disturb others, and none can rely on the order.
 - What a test prints is only shown if it fails.
 - `melo test` ends with 1 if one has failed.
+- The variable `MELO` has the path of the compiler, for tests that run it.
 
-Functions that only tests need get `#[when(test)]`:
+Functions that only tests need get `#[when(test)]`. It holds in the cask that is tested, and not in
+those that it needs:
 
 ```rust
 #[when(test)]

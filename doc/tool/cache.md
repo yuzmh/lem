@@ -29,12 +29,9 @@ when no build has needed them for two weeks, and the oldest ones go when there i
 
 ## When it is used
 
-The compiler reads and checks the whole program each time, which takes about 1 ms for 1000 lines.
-The standard casks are not read again: a file `.mlib` has all that the compiler knows of them, with
-the checked [MIR](../how/stages.md) of their functions. Those for your system come with `melo`, one
-of 5 MB for each profile. For another target, other settings, or after a change in one of these
-casks, the first command makes a new one in the cache, which takes 45 ms. `-n`, and `-c`, `-m` and
-`-p` of `melo check`, do without it.
+If no file has changed since the last build, `melo` is done in half a millisecond. Else it reads and
+checks the program again. Of other casks, such as the standard ones, it only reads the functions
+that the program uses.
 
 Then it divides the functions into units. The key of a unit is a hash of all that its machine code
 depends on:

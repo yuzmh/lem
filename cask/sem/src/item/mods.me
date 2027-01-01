@@ -109,6 +109,8 @@ pub fn add_source(path: Str, text: Vec<u8>, is_extern: bool, w: &mut World) -> u
 fn add_items(d: u32, source: usize, w: &mut World) {
     let is_late = w.d(root(d, w)).is_extern;
 
+    w.given.is_extern = is_late;
+
     let Ok(file) = ({
         let x = &w.sources[source];
         let mut p = Parser::new(&x.text, &x.tokens, x.base, &mut w.trees, &mut w.names,
@@ -136,6 +138,9 @@ pub fn read_late(n: Node, w: &mut World) -> Result<(), Bad> {
 
     let (source, _, _) = w.place(w.trees.pos(n));
     let x = &w.sources[source];
+
+    w.given.is_extern = x.is_extern;
+
     let mut p = Parser::new(&x.text, &x.tokens, x.base, &mut w.trees, &mut w.names, &mut w.errors,
         &w.given);
 

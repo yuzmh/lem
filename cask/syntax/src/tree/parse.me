@@ -1112,8 +1112,10 @@ impl Parser {
 
         if form == Form::Bind || is_item {
             let s = self.trees.a(n);
+            // A pattern can have the same variant twice, and only its type tells.
+            let is_open = !is_item && lex::is_capital(self.names.text(s));
 
-            if self.seen.has(&s) {
+            if !is_open && self.seen.has(&s) {
                 let text = fmt!("there already is a `", self.names.text(s), "` here");
 
                 self.errors.report(self.trees.pos(n), text);

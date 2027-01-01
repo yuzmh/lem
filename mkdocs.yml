@@ -5,7 +5,7 @@ repo_url: https://github.com/yuzmh/melo
 repo_name: yuzmh/melo
 edit_uri: edit/main/doc/
 docs_dir: doc
-site_dir: build/doc
+site_dir: out/doc
 strict: true
 
 # A link to a heading that is not there is an error, too.

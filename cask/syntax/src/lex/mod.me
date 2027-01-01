@@ -78,6 +78,11 @@ struct Lexer {
     buf: Str,
 }
 
+// Whether a name begins as those of types, variants and constants do.
+pub fn is_capital(name: &str) -> bool {
+    name.len() > 0 && name.bytes()[0] >= 'A' && name.bytes()[0] <= 'Z'
+}
+
 // Adds the tokens of `text` to `to`. Its last `PAD` bytes have to be 0.
 #[pre(text.len() >= PAD && text.len() < 0x80000000)]
 pub fn read(text: &[u8], names: &mut Names, to: &mut Tokens) {

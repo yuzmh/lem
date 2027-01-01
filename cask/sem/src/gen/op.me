@@ -4,11 +4,11 @@ use alloc::{fmt, Vec};
 use err::Bad;
 use gen::{
     add, again, behind, borrow, branch, call, cast_to, claim, copy_of, deref, deref_all,
-    ensure_that,
+    ensure_that, enter,
     expr, flow, fun, find_name, give, hold, is_below, inplace, is_empty, is_open, is_quiet, is_temp,
     jump, keep,
     last, learn, load, load_local, macros, make, moved, number, obj, open_number, operate, pat,
-    place, place_type,
+    place, place_type, quit_early,
     read_tag, ref_to, step, store, store_local, temp, Val, CHECKS, EMPTY, KNOWS, NOVAL,
 };
 use ids::{Kind, Op, SIGNS};
@@ -384,7 +384,11 @@ pub fn cond(n: Node, yes: u32, no: u32, w: &mut World) -> Result<(), Bad> {
         return Ok(());
     }
 
+    // What was made for it, such as what a `Lock` gave, ends before the blocks.
+    enter(w);
+
     let v = expr_to(n, BOOL, w)?;
+    let v = quit_early(v, pos, w)?;
     let v = hold(v, pos, w)?;
 
     branch(v, yes, no, w);

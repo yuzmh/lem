@@ -1,14 +1,14 @@
 // Runs tests and benches.
 //
 // Each runs in a process of its own, so that one that fails stops no other. The program gets the
-// number of the function to run, and how often.
+// number of the function to run, and how often. MELO is the path of the compiler.
 
 use alloc::{fmt, Str, Vec};
 use cmd::{args::Args, build::Made};
 use core::form::{left, right};
 use item::attr;
 use lex::word;
-use std::{proc::Cmd, sync::Lock, thread, time::{self, Timer}};
+use std::{env, proc::Cmd, sync::Lock, thread, time::{self, Timer}};
 use world::World;
 
 // What a bench runs at least, in nanoseconds, and how often it is measured.
@@ -45,7 +45,7 @@ fn command(x: &Made, i: usize, n: u64) -> Cmd {
         cmd = cmd.arg(word);
     }
 
-    cmd.arg(&fmt!(i)).arg(&fmt!(n))
+    cmd.arg(&fmt!(i)).arg(&fmt!(n)).env("MELO", &env::own().or_default())
 }
 
 // Runs all tests, and returns whether they are good.

@@ -11,6 +11,8 @@ use tree::{Form, Node, Trees};
 pub struct Given {
     texts: Map<u32, Str>,
     cpu: Option<Cpu>,
+    // Who reads belongs to another cask, which is not what is tested.
+    pub is_extern: bool,
 }
 
 // The processor of a build. Only LLVM knows what it has, so nobody asks before something needs it.
@@ -33,7 +35,7 @@ impl Cpu {
 
 impl Given {
     pub fn new() -> Self {
-        Self { texts: Map::new(), cpu: None }
+        Self { texts: Map::new(), cpu: None, is_extern: false }
     }
 
     // Sets what a `when` can know of the target `x`. Those that do not hold are not there.
@@ -93,6 +95,7 @@ impl Given {
 
     fn text(&self, name: u32) -> &str {
         match self.texts.get(&name) {
+            Some(_) if name == word::TEST && self.is_extern => "",
             Some(x) => x,
             None => "",
         }

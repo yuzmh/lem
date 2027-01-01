@@ -514,7 +514,9 @@ impl Writer {
             self.say(fmt!("loan ", if x.is_mut { "w" } else { "r" }, self.shown(x.place, &a)));
 
             // That two of a pattern differ is not in the model.
-            if m.path(x.place).iter().any(|x| x.go == Go::Index && m.locals[x.a as usize].list != 0) {
+            if m.path(x.place).iter()
+                .any(|x| x.go == Go::Index && m.locals[x.a as usize].list != 0)
+            {
                 self.why = "a pattern for a list";
             }
         }

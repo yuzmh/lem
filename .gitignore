@@ -1,7 +1,3 @@
-# What CMake writes, and the settings of one person for it
-/build/
-/CMakeUserPresets.json
-
 # What Lean builds in proof/
 .lake/
 

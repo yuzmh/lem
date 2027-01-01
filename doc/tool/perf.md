@@ -95,7 +95,7 @@ LLVM makes vectors of simple loops alone. If it does not:
 
 ## Measurements
 
-Measured with `cmake --build build -t bench` on a Ryzen 5 5500, with clang 23.1.7 and rustc 1.101.
+Measured with `cask/melo/bench/speed/run.py` on a Ryzen 5 5500, with clang 23.1.7 and rustc 1.101.
 The first table compiles a made-up program of 1000 functions, the same in each language, of which
 ten call one another in a row:
 

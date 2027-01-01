@@ -17,7 +17,7 @@ or reads what has no value. The proof uses a machine in which each reference has
 it does not depend on the rules of the compiler, but shows that they are enough.
 
 The checker does not replace the one in the compiler, which also has to explain errors. It looks at
-its results in the tests, for all programs of `test/run`.
+its results in the tests, for all programs of `cask/melo/test/run`.
 
 [`proof/`](https://github.com/yuzmh/melo/tree/main/proof) says how to run it, and lists what is not
 proven. The most important: the step from MIR to the model, and functions with references to

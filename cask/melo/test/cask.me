@@ -1,0 +1,709 @@
+// Whole casks: what they need, what is kept of them, and how they run.
+
+use alloc::{fmt, Str, Vec};
+use std::{dir, file, io::Stream, path, proc::Cmd};
+use tool::{has, Work, ROOT};
+
+// Adds a cask of another folder, before the next section and with a name of its own.
+#[test]
+fn add() {
+    let mut w = Work::new("add");
+
+    w.melo(".", 0, "new app");
+    w.melo(".", 0, "new maths -l");
+    dir::make(&w.at("app/src/deep")).get();
+    w.append("app/cask.melo", "\n[dep]\n\n[max]\nlto = thin\n");
+
+    w.melo("app/src/deep", 0, "add ../../../maths");
+    w.show("app/cask.melo");
+    w.has(&["[dep]\nmaths = ../maths\n\n[max]"]);
+
+    w.melo("app", 0, "add ../maths -n other");
+    w.write("app/src/main.me",
+        "fn main() {\n    assert!(maths::twice(2) == other::twice(2));\n}\n");
+    w.melo("app", 0, "run");
+
+    w.melo("app", 1, "add ../maths");
+    w.has(&["has a `maths` already"]);
+    w.melo("app", 1, "add ../nothing");
+    w.has(&["there is no folder"]);
+    w.melo("app", 1, "add . -n self");
+    w.has(&["cannot need itself"]);
+    w.melo("app", 1, "add");
+
+    dir::make(&w.at("all")).get();
+    w.melo("all", 0, "new -w .");
+    w.melo("all", 0, "new one");
+    w.melo("all", 0, "new two -l");
+    w.melo("all/one", 0, "add two");
+    w.has(&["two = work"]);
+    w.melo("all/one", 0, "check");
+}
+
+// A program with its own allocator, and one that gives no memory.
+#[test]
+fn allocator() {
+    let mut w = Work::of("cask/alloc");
+
+    w.melo(".", 4, "run");
+    w.change("src/main.me", "Heap<4096> = Heap::new()", "u32 = 1");
+    w.change("src/main.me", "MEMORY.left()", "0");
+    w.melo(".", 1, "check");
+    w.has(&["it gives no memory"]);
+}
+
+// A cask without `core`.
+#[test]
+fn alone() {
+    let mut w = Work::of("cask/alone");
+
+    w.melo(".", 139, "run");
+    w.lacks("warning");
+
+    // What only `core` has.
+    file::rename(&w.at("more.me"), &w.at("src/more.me")).get();
+    w.melo(".", 1, "check");
+    w.has(&["nothing is there for `<=>`"]);
+}
+
+#[test]
+fn bins() {
+    let mut w = Work::of("cask/bins");
+
+    w.melo(".", 0, "run -o raw");
+    w.melo(".", 0, "run -o max");
+}
+
+// What build.me makes and says, and when it runs again.
+#[test]
+fn build() {
+    let mut w = Work::of("cask/build");
+
+    w.melo("app", 0, "run");
+    w.has(&["the words are ready for dev", "2 true yellow 7"]);
+    w.melo("app", 0, "run -t");
+    w.has(&["nothing has changed", "2 true yellow 7"]);
+
+    // What it watches has changed, and something new is in a folder.
+    w.write("app/data/words", "one\ntwo\nthree\n");
+    w.melo("app", 0, "run");
+    w.has(&["the words are ready", "3 true yellow 7"]);
+    w.write("app/data/more", "");
+    w.melo("app", 0, "check");
+    w.has(&["the words are ready"]);
+    w.melo("app", 0, "run -o max");
+    w.has(&["the words are ready for max", "3 true yellow 7"]);
+
+    // It fails, and then it is wrong itself.
+    w.write("dep/bad", "");
+    w.append("dep/build.me", "// Again.\n");
+    w.melo("app", 1, "build");
+    w.has(&["this cannot be made", "../dep/build.me ended with 3"]);
+    w.write("dep/build.me", "fn main() { no }\n");
+    w.melo("app", 1, "build");
+    w.has(&["there is no `no`"]);
+}
+
+// The cache knows when a type changes, and survives what is broken, moved or too large.
+#[test]
+fn cache() {
+    let mut w = Work::new("cache");
+    let objects = "out/.cache/obj";
+
+    w.melo(".", 0, "new app");
+    w.write("app/src/main.me", "fn main() { println!(\"one\"); }\n");
+    w.melo("app", 0, "run");
+    w.has(&["one"]);
+
+    // A function that only reads a field through another type is made again when that has moved.
+    for (first, last, more) in &[("u32", "", ""), ("u16", ", pub z: u32", ", z: 9")] {
+        let mut all = Str::from("pub fn all() { let mut n = 0u32;\n");
+
+        w.write("part/cask.melo", "name = part\n");
+        w.write("part/src/main.me", &fmt!("#[repr(c)]
+pub struct Inner { pub x: ", *first, ", pub y: u16", *last, " }
+pub struct Outer { pub a: Inner, pub b: u32 }
+
+fn inner() -> Inner { Inner { x: 1, y: 2", *more, " } }
+
+fn make() -> Outer { Outer { a: inner(), b: 3 } }
+
+fn main() { println!(far::read(&make())); more::all(); }
+"));
+        w.write("part/src/far.me", "use {Inner, Outer};
+
+pub fn read(all: &Outer) -> u32 { all.a.y as u32 * 10 + all.b }
+");
+
+        // Enough functions for more than one unit.
+        for i in 0..41 {
+            all += &fmt!("n += add", i, "(n) % 7;\n");
+        }
+
+        all += "assert!(n > 0); }\n";
+
+        for i in 0..41 {
+            all += &fmt!("#[inline(never)]\npub fn add", i, "(x: u32) -> u32 { x + ", i, " }\n");
+        }
+
+        w.write("part/src/more.me", &all);
+        w.melo("part", 0, "run");
+        w.has(&["23"]);
+    }
+
+    // Objects and a program that are broken.
+    for name in &w.list(&fmt!("app/", objects)) {
+        w.write(name, "");
+    }
+
+    w.remove("app/out/dev");
+    w.melo("app", 0, "run");
+    w.has(&["one"]);
+    w.write(&fmt!("app/out/dev/app", tool::EXE), "");
+    w.melo("app", 0, "run");
+    w.has(&["one"]);
+
+    // Another folder can use the same objects.
+    tool::copy(&w.at("app/src"), &w.at("copy/src"));
+    tool::copy(&w.at("app/out/.cache"), &w.at("copy/out/.cache"));
+    file::copy(&w.at("app/cask.melo"), &w.at("copy/cask.melo")).get();
+    w.melo("copy", 0, "build -o dev -t");
+    w.has(&["LLVM for 0 units"]);
+
+    // Two GB that nobody has used for long go, and what is new stays.
+    let old = fmt!("copy/", objects, "/old");
+
+    {
+        let mut big = file::File::create(&w.at(&old)).get();
+
+        big.seek(2usize << 30).get();
+        big.put(b"x").get();
+    }
+
+    assert!(w.start(".", &["touch", "-t", "202001010000", &old]) == 0);
+    w.remove("copy/out/.cache/last/clean");
+    let _ = file::remove(&w.at("copy/out/.cache/last/clean"));
+    w.write("copy/src/main.me", "fn main() { println!(\"two\"); }\n");
+    w.melo("copy", 0, "run");
+    w.has(&["two"]);
+    assert!(!w.exists(&old) && w.list(&fmt!("copy/", objects)).len() > 0);
+}
+
+// What is wrong in `cask.melo`.
+#[test]
+fn config() {
+    let mut w = Work::of("cask/conf");
+
+    for (text, why) in &[
+        ("name = 1x\n", "small letters"),
+        ("version = 1\n", "needs a `name`"),
+        ("name = app\nnam = x\n", "no key `nam`"),
+        ("name = app\nversion\n", "key = value"),
+        ("name = app\nversion = work\n", "no workspace"),
+        ("name = app\n[what]\n", "no section"),
+        ("name = app\n[dep what]\n", "no section"),
+        ("name = app\n[max\n", "`[name]`"),
+        ("name = app\nprofile = fast\n", "raw, dev, min or max"),
+        ("name = app\n[max]\nlto = much\n", "thin"),
+        ("name = app\n[max]\nname = app\n", "no key `name`"),
+        ("name = app\n[linux/aarch64]\nlto = thin\n", "no key `lto`"),
+        ("name = app\nenable = f17\n", "no feature"),
+        ("name = app\nforbid = mem\n", "forbidden"),
+        ("name = app\nforbid = mem\nenable = mem\n", "enabled and forbidden"),
+        ("name = app\n[dep]\njson = work\n", "no workspace"),
+    ] {
+        w.write("cask.melo", text);
+        w.melo(".", 1, "check");
+        w.has(&[*why]);
+    }
+}
+
+// Another `core`, and standard casks from an address.
+#[test]
+fn own_core() {
+    let mut w = Work::of("cask/core");
+
+    tool::copy(&fmt!(ROOT, "/std/core"), &w.at("mine"));
+    w.append("mine/src/mem.me", "pub fn special() -> i32 { 42 }\n");
+    w.melo("own", 42, "run");
+
+    for name in &["core", "alloc", "std", "os"] {
+        tool::copy(&fmt!(ROOT, "/std/", *name), &w.at(&fmt!("net/std/", *name)));
+    }
+
+    w.melo(".", 0, "-v");
+
+    let version = Str::from(w.out.words().skip(1).next().get());
+
+    w.git("net", "init -qb main");
+    w.git("net", "add -A");
+    w.git("net", "commit -qm x");
+    w.git("net", &fmt!("tag v", version));
+    w.vars.push((Str::from("MELO_STD"), w.address("net")));
+    w.vars.push((Str::from("MELO_HOME"), w.at("home")));
+    w.melo("far", 7, "run");
+    assert!(w.exists(&fmt!("home/", version, "/core/cask.melo")));
+
+    // It is kept there, so the address is not needed any more.
+    file::rename(&w.at("net"), &w.at("gone")).get();
+    w.write("far/src/main.me", "fn main() -> i32 { alloc::Box::new(8).into() }\n");
+    w.melo("far", 8, "run");
+}
+
+// Lines and variables for a debugger.
+#[test]
+fn debug() {
+    let mut w = Work::of("cask/dbg");
+    let program = fmt!("out/raw/seen", tool::EXE);
+
+    w.melo(".", 0, "build -g -o raw");
+
+    let whole = w.at(&program);
+
+    w.start(".", &[&whole]);
+    w.has(&["main.me:7:"]);
+
+    #[when(os != "windows")]
+    {
+        w.has(&["the index is 5, and the length 2"]);
+
+        if has("gdb") {
+            w.start(".", &["gdb", "-batch", "-ex", "set debuginfod enabled off", "-ex", "run",
+                "-ex", "up 4", "-ex", "info locals", "-ex", "info args", &whole]);
+            w.has(&["main.me:7", "first = 7", "w: 3, name: \"abc\"", "[7, 8]"]);
+        }
+    }
+}
+
+// Lines from the input, with all kinds of ends.
+#[test]
+fn input() {
+    let mut w = Work::new("input");
+
+    w.write("cask.melo", "name = input\n");
+    w.write("src/main.me", "fn main() {
+    print!(\"name? \");
+
+    loop {
+        match input() {
+            Ok(Some(line)) => println!(\"<\", &*line, \">\"),
+            Ok(None) => break,
+            Err(_) => println!(\"wrong\"),
+        }
+    }
+
+    println!(\"end\");
+}
+");
+
+    let end = Cmd::new(&w.compiler).arg("run").dir(&w.folder)
+        .input(b"lemon\r\nlime juice\n\nlast").output().get();
+
+    w.out = Str::lossy(&end.bytes).replace("\r", "");
+    assert!(end.code == 0);
+    w.has(&["name? <lemon>\n<lime juice>\n<>\n<last>\nend\n"]);
+}
+
+// A change of a standard cask is seen, and only what uses it is made again.
+#[test]
+fn library() {
+    let mut w = Work::new("library");
+    let lib = "bin/std/std/src/lib.me";
+    let uses = "fn main() { println!(\"this is \", std::which()); }\n";
+
+    w.take_compiler();
+
+    let before = w.text(lib);
+    let change = |w: &Work, body: &str| w.write(lib,
+        &fmt!(before, "\npub fn which() -> u32 { ", body, " }\n"));
+
+    w.melo(".", 0, "new app");
+    w.write("app/src/main.me", uses);
+    w.melo("app", 1, "check");
+    w.has(&["which"]);
+
+    change(&w, "1");
+    w.melo("app", 0, "run");
+    w.has(&["this is 1"]);
+    w.melo("app", 0, "run -t");
+    w.has(&["nothing has changed"]);
+
+    change(&w, "2");
+    w.melo("app", 0, "check");
+    w.melo("app", 0, "run");
+    w.has(&["this is 2"]);
+
+    // What is wrong there matters only to who uses it.
+    change(&w, "no");
+    w.melo("app", 1, "check");
+    w.has(&["there is no `no`"]);
+    w.write("app/src/main.me", "fn main() { println!(\"alone\"); }\n");
+    w.melo("app", 0, "run");
+    w.has(&["alone"]);
+
+    // A test does not change what other casks are.
+    change(&w, "if when!(test) { 9 } else { 4 }");
+    w.write("app/src/main.me",
+        "fn main() {}\n#[test]\nfn runs() { assert!(when!(test) && std::which() == 4); }\n");
+    w.melo("app", 0, "test");
+}
+
+// A cask from Git keeps its version until `melo update`.
+#[test]
+fn lock() {
+    let mut w = Work::of("cask/lock");
+    let depend = |w: &Work, rev: &str| w.write("app/cask.melo",
+        &fmt!("name = app\n\n[dep]\njson = ", w.address("json"), " ", rev, "\n"));
+
+    w.git("json", "init -qb main");
+    w.git("json", "add -A");
+    w.git("json", "commit -qm x");
+    w.git("json", "tag v1");
+
+    depend(&w, "main");
+    w.melo("app", 1, "run");
+
+    let before = w.text("app/cask.lock");
+
+    w.write("json/src/lib.me", "pub fn value() -> i32 { 2 }\n");
+    w.git("json", "add -A");
+    w.git("json", "commit -qm x");
+    w.melo("app", 0, "clean");
+    w.melo("app", 1, "run");
+    assert!(w.text("app/cask.lock") == before);
+
+    w.melo("app", 0, "update");
+    w.melo("app", 2, "run");
+    w.melo("app", 0, "prune");
+    assert!(w.list("app/out/.cache/cask").len() == 1);
+    w.melo("app", 2, "run");
+
+    depend(&w, "v1");
+    w.melo("app", 1, "run");
+    w.melo("app", 0, "update -l");
+    w.has(&["json 1.0.0"]);
+    depend(&w, "v9");
+    w.melo("app", 1, "check");
+    w.has(&["cannot get"]);
+}
+
+// All ways to link give the same program.
+#[test]
+fn lto() {
+    let mut w = Work::of("cask/lto");
+
+    for flags in &["raw", "dev", "min", "max -l none"] {
+        w.melo(".", 0, &fmt!("run -t -o ", *flags));
+        w.has(&["1three\n2two\n3one", "ms  linker\n"]);
+    }
+
+    for flags in &["max", "max -l full", "min -l thin"] {
+        w.melo(".", 0, &fmt!("run -t -o ", *flags));
+        w.has(&["1three\n2two\n3one", "linker and LTO"]);
+    }
+}
+
+// What `main` returns is how the program ends.
+#[test]
+fn main_result() {
+    let mut w = Work::of("cask/main");
+
+    w.melo(".", 1, "run");
+    w.melo(".", 1, "run -o max");
+    w.change("src/main.me", "half(10)", "half(8)");
+    w.melo(".", 0, "run");
+    w.melo(".", 0, "run -o max");
+}
+
+// Modules in files and folders, and which change is seen.
+#[test]
+fn modules() {
+    let mut w = Work::of("cask/mod");
+
+    w.melo("app", 15, "run");
+    w.melo("app", 15, "run -o max");
+    w.change("app/src/main.me", "twice(4)", "twice(5)");
+    w.melo("app", 17, "run");
+    w.change("maths/src/area.me", "w * h }", "w * h + 1 }");
+    w.melo("app", 18, "run");
+    w.melo("app", 18, "run -o max");
+    w.change("app/src/tools.me", "x * 2", "x * 3");
+    w.melo("app", 23, "run");
+    w.melo("app", 23, "run");
+
+    for (text, why) in &[
+        ("fn main() { tools::own(); }\n", "own"),
+        ("fn main() { maths::hidden(); }\n", "hidden"),
+        ("use nowhere::x;\nfn main() {}\n", "nowhere"),
+    ] {
+        w.write("app/src/main.me", text);
+        w.melo("app", 1, "check");
+        w.has(&[*why]);
+    }
+
+    // A folder with `mod.me`.
+    w.write("app/src/main.me",
+        "fn main() -> i32 { shapes::side() + shapes::area::of(3) }\n");
+    w.write("app/src/shapes/area.me", "pub fn of(x: i32) -> i32 { x * x }\n");
+    w.write("app/src/shapes/mod.me", "pub fn side() -> i32 { area::of(2) }\n");
+    w.melo("app", 13, "run");
+    w.melo("app", 0, "check");
+    w.change("app/src/shapes/mod.me", "of(2)", "of(1)");
+    w.melo("app", 10, "run");
+    w.write("app/src/shapes.me", "");
+    w.melo("app", 1, "check");
+    w.has(&["are both the module `shapes`"]);
+
+    // What a macro makes in another file.
+    w.remove("app/src/shapes");
+    file::remove(&w.at("app/src/shapes.me")).get();
+    w.write("app/src/main.me", "use tools::made;\nfn main() -> i32 { made() }\n");
+    w.write("app/src/tools.me",
+        "macro m() -> Items { quote { pub fn made() -> i32 { 5 } } }\nm!();\n");
+    w.melo("app", 5, "run");
+}
+
+// Modules and casks with the names of others.
+#[test]
+fn names() {
+    let mut w = Work::of("cask/names");
+
+    w.melo(".", 0, "run");
+    w.melo("unix", 0, "run");
+    w.melo("unix", 0, "test");
+    w.has(&["1 passed"]);
+    w.melo("unix", 0, "check");
+}
+
+// What `melo new` makes is good.
+#[test]
+fn new() {
+    let mut w = Work::new("new");
+
+    w.melo(".", 0, "new one");
+    w.melo(".", 0, "new two -l");
+
+    for name in &["one", "two"] {
+        w.melo(name, 0, "check");
+        w.melo(name, 0, "test");
+        w.has(&["0 failed"]);
+        w.melo(name, 0, "bench");
+        w.has(&["bench/all::", "%"]);
+    }
+
+    w.melo("one", 0, "run");
+    w.melo("two", 0, "test");
+    w.has(&["test/all::doubles"]);
+}
+
+// A program with its own way to end, which is the same in each profile.
+#[test]
+fn panics() {
+    let mut w = Work::of("cask/panic");
+
+    for level in &["raw", "dev", "min", "max"] {
+        for (flags, text) in &[
+            ("", "src/main.me:14:8: this index is out of bounds"),
+            ("-d seven=yes", "src/main.me:13:5: seven is not good"),
+            ("-d twice=yes", "src/main.me:14:8: this index is out of bounds"),
+            ("-d object=yes",
+                "src/main.me:24:13: this call breaks a condition of the function"),
+        ] {
+            w.melo(".", 0, &fmt!("build -o ", *level, " ", *flags));
+
+            let program = w.at(&fmt!("out/", *level, "/panic", tool::EXE));
+            let code = w.start(".", &[&program]);
+
+            // 128 and the signal of `abort`. Without signals, this ends with 3.
+            assert!(code == if when!(os == "windows") { 3 } else { 134 });
+
+            // The library for C kept `before` until then.
+            let told = w.out.replace("\r", "");
+
+            if told != fmt!("before", "mine: ", *text, "\n")
+                && told != fmt!("mine: ", *text, "\nbefore")
+            {
+                tool::fail(&fmt!(*level, " wrote:\n", w.out));
+            }
+        }
+    }
+}
+
+// The same checks stay, whatever is made of them.
+#[test]
+fn proofs() {
+    let mut w = Work::new("proofs");
+
+    for name in &["flow", "match", "move", "op", "own"] {
+        let (file, mut known) = (fmt!(*name, ".me"), Str::new());
+        let text = file::text(&fmt!("test/run/", file)).get();
+
+        w.write(&file, &fmt!(text, "\nfn main() {}\n"));
+
+        for how in &["check", "build -b mir -o raw", "build -b mir -o dev",
+            "build -b mir -o max"]
+        {
+            w.remove("out");
+            w.melo(".", 0, &fmt!(*how, " -t ", file));
+
+            let line = w.out.lines().find(|x| x.find(" checks: ").some()).get();
+            let checks = Str::from(line.cut(";").map(|x| x.0).or(line).trim());
+
+            if known != "" && known != checks {
+                tool::fail(&fmt!(file, ", ", *how, ": ", checks, ", not ", known));
+            }
+
+            known = checks;
+        }
+    }
+}
+
+// Only what the last builds need is kept.
+#[test]
+fn prune() {
+    let mut w = Work::new("prune");
+    let count = |w: &Work| w.list("app/out/.cache/obj").len();
+
+    w.melo(".", 0, "new app");
+    w.melo("app", 0, "prune");
+    w.has(&["removed 0 files"]);
+
+    w.write("app/src/main.me", "fn main() { println!(\"one\"); }\n");
+    w.melo("app", 0, "build -o dev");
+    w.melo("app", 0, "build -o max");
+
+    let first = count(&w);
+
+    w.append("app/src/main.me", "#[expose] fn more() -> i32 { 2 }\n");
+    w.melo("app", 0, "build -o dev");
+
+    let both = count(&w);
+
+    w.melo("app", 0, "prune");
+    assert!(both > first && count(&w) == first);
+    w.melo("app", 0, "prune");
+    w.has(&["removed 0 files"]);
+
+    // What was left is enough.
+    w.append("app/src/main.me", "// The end.\n");
+    w.melo("app", 0, "build -o dev -t");
+    w.has(&["LLVM for 0 units"]);
+
+    // Without the programs, nothing is needed.
+    w.remove("app/out/dev");
+    w.remove("app/out/max");
+    w.melo("app", 0, "prune");
+    assert!(count(&w) == 0);
+    w.melo("app", 0, "run");
+    w.has(&["one"]);
+}
+
+// Two builds of the same are the same.
+#[test]
+fn same() {
+    let mut w = Work::new("same");
+
+    w.melo(".", 0, "new app");
+    w.melo("app", 0, "build -p a");
+    w.melo("app", 0, "clean");
+    w.melo("app", 0, "build -p b");
+    assert!(file::read(&w.at("app/a")).get() == file::read(&w.at("app/b")).get());
+}
+
+// Names of symbols are short, and `melo -d` reads them.
+#[test]
+fn symbols() {
+    let mut w = Work::of("cask/sym");
+    let read = |w: &Work, text: &str| Str::lossy(
+        &Cmd::new(&w.compiler).arg("-d").input(text.bytes()).output().get().bytes);
+
+    w.melo(".", 0, "run main.me");
+    w.melo(".", 0, "build -b asm -o raw -x linux/x86_64 -p a.s main.me");
+    w.show("a.s");
+    w.has(&["_M5twice:"]);
+
+    // A name with other letters would be in quotes.
+    assert!(!w.out.lines().any(|x| x.starts("\"") && x.ends(":")));
+    w.out = read(&w, &w.out);
+    w.has(&["twice:", "places of twice", "static inner::LIMIT",
+        "inner::Pair<core::option::Option<u32>, 2>::first<main{0}>:"]);
+
+    w.out = read(&w,
+        "at _M4core4sort5quickIm_SmEB51KV0EE+0x4, _MXq _M9ab main _M_x5panic\n");
+    w.has(&["at core::sort::quick<u32, [u32]::sort{0}>+0x4, _MXq _M9ab main melo panic"]);
+}
+
+// Several casks with one cache and one version.
+#[test]
+fn workspace() {
+    let mut w = Work::of("cask/work");
+
+    w.melo(".", 0, "check -w");
+    w.melo(".", 0, "build");
+    w.melo(".", 14, "run");
+    w.melo("app", 14, "run");
+    w.melo("app/src", 14, "run -o max");
+    w.melo(".", 0, "test");
+    w.has(&["app:", "test/all::works", "words:", "test/all::counts", "maths:"]);
+    w.melo("lib/words", 0, "test");
+    w.has(&["1 passed"]);
+    w.melo(".", 0, "test -k words");
+    w.has(&["1 passed"]);
+    w.melo(".", 1, "run -k maths");
+    w.melo(".", 1, "run -k nothing");
+    w.has(&["no cask `nothing`"]);
+    assert!(!w.exists("app/out") && !w.exists("lib/maths/out") && !w.exists("lib/words/out"));
+
+    w.melo("app", 0, "build -p here");
+    assert!(w.exists("app/here"));
+    w.melo(".", 0, "update -l");
+    w.has(&["app 1.2.0\n  maths 1.2.0\n    words 0.3.0\n  words 0.3.0"]);
+    w.change("lib/words/src/lib.me", "7", "8");
+    w.melo(".", 17, "run");
+    w.melo(".", 1, "test");
+    w.has(&["FAILED test/all::counts", "test/all::works"]);
+    w.change("lib/words/src/lib.me", "8", "7");
+
+    // The name that a cask has for another one.
+    w.change("app/cask.melo", "words = work", "far = work");
+    w.change("app/src/main.me", "words::", "far::");
+    w.melo("app", 14, "run");
+    w.change("app/cask.melo", "far = work", "nowhere = work");
+    w.melo("app", 1, "run");
+    w.has(&["no cask `nowhere`"]);
+    w.change("app/cask.melo", "nowhere = work", "words = work");
+    w.change("app/src/main.me", "far::", "words::");
+
+    for (old, new, folder, args, why) in &[
+        ("0.3.0", "0.3.0\nenable = asm", "lib/words", "check", "enabled and forbidden"),
+        ("0.3.0", "0.3.0\n[dep]\nmaths = work", ".", "check -k words", "in a circle"),
+        ("name = words", "name = maths", ".", "check", "casks called `maths`"),
+    ] {
+        w.change("lib/words/cask.melo", old, new);
+        w.melo(folder, 1, args);
+        w.has(&[*why]);
+        w.change("lib/words/cask.melo", new, old);
+    }
+
+    // New casks belong to it, unless they already do.
+    w.melo(".", 0, "new lib/more -l");
+    w.melo(".", 0, "new tool");
+    w.show("cask.melo");
+    w.has(&["casks = app lib/* tool\n"]);
+    w.melo(".", 0, "test");
+    w.has(&["tool:", "more:"]);
+    w.melo(".", 1, "run");
+    w.has(&["-k names the cask to run: app, tool"]);
+    w.melo(".", 0, "run -k tool");
+    w.has(&["Hello"]);
+
+    w.melo(".", 0, "new -w shop");
+    w.melo("shop", 0, "new front");
+    w.melo("shop", 0, "new back -l");
+    w.melo("shop", 0, "test");
+    w.has(&["front:", "back:"]);
+    w.melo("shop", 0, "run");
+    w.has(&["Hello"]);
+    w.melo("shop/front", 0, "clean");
+    assert!(!w.exists("shop/out"));
+}

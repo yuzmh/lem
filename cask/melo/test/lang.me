@@ -1,0 +1,173 @@
+// The language: programs that run, wrong ones, the examples of the documentation, and all casks.
+
+use alloc::{fmt, Map, Str, Vec};
+use std::{dir, file, path};
+use tool::{each, Work, ROOT};
+
+// All sources in the folder `name` beside this file.
+fn sources(name: &str) -> Vec<Str> {
+    let folder = path::full(&fmt!("test/", name)).get();
+
+    Vec::from(dir::list(&folder).get().iter().filter(|x| x.ends(".me")).map(|x| {
+        fmt!(folder, "/", *x)
+    }))
+}
+
+// Runs the compiler for `file` in a folder of `kind`.
+fn tries(kind: &str, file: &str, args: &[&str]) -> Result<(), Str> {
+    let mut w = Work::new(&fmt!(kind, "/", path::stem(file)));
+    let compiler = w.compiler.clone();
+    let mut words = Vec::<&str>::of([&compiler]);
+
+    words.extend(args);
+    words.push(file);
+
+    let code = w.start(".", &words);
+
+    if code == 0 { Ok(()) } else { Err(fmt!(w.out, "it ended with ", code)) }
+}
+
+#[test]
+fn programs() {
+    each(&sources("run"), |x: &str| tries("run", x, &["test"]));
+}
+
+#[test]
+fn programs_optimized() {
+    each(&sources("run"), |x: &str| tries("max", x, &["test", "-o", "max"]));
+}
+
+// A comment `//! text` stands behind each line with an error, and the error has this text. There
+// must be no other errors. Of several on a line, the last one counts.
+#[test]
+fn errors() {
+    each(&sources("bad"), |x: &str| {
+        let mut w = Work::new(&fmt!("bad/", path::stem(x)));
+        let compiler = w.compiler.clone();
+        let code = w.start(".", &[&compiler, "check", x]);
+        let (mut found, mut wrong) = (Map::<usize, Str>::new(), Str::new());
+        let text = file::text(x).get();
+
+        for line in w.out.lines() {
+            if let Some((place, what)) = line.cut(": error: ") {
+                let parts = Vec::from(place.split(":"));
+
+                if parts.len() > 2 && let Some(n) = parts[parts.len() - 2].parse::<usize>() {
+                    found.put(n, Str::from(what));
+                }
+            }
+        }
+
+        for (i, line) in text.lines().index() {
+            let (want, have) = (line.cut("//! ").map(|x| x.1), found.remove(&(i + 1)));
+
+            match (want, have) {
+                (None, None) => {},
+                (Some(want), Some(have)) if have.find(want).some() => {},
+                (Some(want), None) => wrong += &fmt!(i + 1, ": missing: ", want, "\n"),
+                (None, Some(have)) => wrong += &fmt!(i + 1, ": not expected: ", have, "\n"),
+                (_, Some(have)) => wrong += &fmt!(i + 1, ": wrong text: ", have, "\n"),
+            }
+        }
+
+        if wrong == "" && code == 1 { Ok(()) } else { Err(fmt!(wrong, w.out)) }
+    });
+}
+
+// The proven checker of proof/ agrees with what the compiler claims of moves and borrows, and finds
+// what is wrong. It is only there after `lake build`.
+#[test]
+fn certificates() {
+    let audit = fmt!(ROOT, "/proof/.lake/build/bin/audit", tool::EXE);
+
+    if !file::exists(&audit) {
+        return;
+    }
+
+    let (audit, w) = (path::full(&audit).get(), Work::new("proof"));
+    let mut all = sources("run");
+
+    // This one is only right with `melo test`.
+    all.keep(|x| path::stem(x) != "when");
+
+    each(&all, |x: &str| {
+        let to = fmt!(w.folder, "/", path::stem(x), ".txt");
+
+        tries("claims", x, &["check", "-p", &to])?;
+
+        let mut w = Work::new(&fmt!("audit/", path::stem(x)));
+
+        if w.start(".", &[&audit, &to]) == 0 { Ok(()) } else { Err(w.out.clone()) }
+    });
+
+    let mut w = w;
+    let wrong = path::full(&fmt!(ROOT, "/proof/test/wrong.txt")).get();
+
+    w.start(".", &[&audit, &wrong]);
+    w.has(&["0 right, 12 wrong"]);
+}
+
+fn pages(folder: &str, to: &mut Vec<Str>) {
+    for name in &dir::list(folder).get() {
+        let path = fmt!(folder, "/", *name);
+
+        if name.ends(".md") {
+            to.push(path);
+        } else if path::ext(name) == "" {
+            pages(&path, to);
+        }
+    }
+}
+
+// Each example is a program, or has tests, or both.
+#[test]
+fn examples() {
+    let mut all = Vec::of([fmt!(ROOT, "/README.md")]);
+
+    pages(&fmt!(ROOT, "/doc"), &mut all);
+
+    each(&all, |x: &str| {
+        let text = file::text(x).get();
+        let mut rest: &str = &text;
+        let name = Str::from(x).replace("/", "_").replace(".", "");
+        let (mut w, mut n) = (Work::new(&fmt!("doc/", name)), 0u32);
+
+        while let Some((_, after)) = rest.cut("```rust\n") {
+            let (code, after) = after.cut("```").get();
+            let how = if code.find("#[test").some() { "test" } else if code.find("#[bench").some() {
+                "bench"
+            } else {
+                "run"
+            };
+
+            n += 1;
+            rest = after;
+            w.write(&fmt!(n, "/example", n, ".me"), code);
+
+            let (compiler, file) = (w.compiler.clone(), fmt!("example", n, ".me"));
+
+            if w.start(&fmt!(n), &[&compiler, how, &file]) != 0 {
+                return Err(fmt!("example ", n, ":\n", w.out));
+            }
+        }
+
+        Ok(())
+    });
+}
+
+// The standard casks are good, and so are their tests, optimized and not.
+#[test]
+fn standard() {
+    let folders = Vec::from(dir::list(&fmt!(ROOT, "/std")).get().iter()
+        .filter(|x| file::exists(&fmt!(ROOT, "/std/", *x, "/cask.melo"))).map(|x| x.clone()));
+
+    each(&folders, |x: &str| {
+        let mut w = Work::new(&fmt!("std/", x));
+
+        tool::copy(&fmt!(ROOT, "/std/", x), &w.folder);
+        w.melo(".", 0, "check -w");
+        w.melo(".", 0, "test");
+        w.melo(".", 0, "test -o max");
+        Ok(())
+    });
+}

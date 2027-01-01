@@ -187,8 +187,8 @@ Melo is at version 0.1.0. The language of the [tour](doc/tour/index.md), the
 [standard casks](doc/cask/index.md) and the [tool](doc/tool/index.md) work. Each change is tested on
 Linux, macOS, Windows and FreeBSD, and the examples of the documentation run as tests.
 
-Before 1.0, the language may still change. A formatter, a language server and a registry of casks do
-not exist yet. [What Melo does not do yet](doc/limits.md) has the whole list.
+Before 1.0, the language may still change. A language server and a registry of casks do not exist
+yet. [What Melo does not do yet](doc/limits.md) has the whole list.
 
 ## Try it
 
@@ -196,9 +196,9 @@ Melo is built from its source. [Install](doc/install.md) lists what it needs, su
 the folder of the source:
 
 ```sh
-cmake --workflow --preset release
-build/melo new hello
-cd hello && ../build/melo run
+sh boot.sh
+out/max/melo new hello
+cd hello && ../out/max/melo run
 ```
 
 [Contributions](CONTRIBUTING.md) are welcome.

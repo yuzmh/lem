@@ -40,5 +40,5 @@ accepts a function, then on each way through it
   that, but that this is enough for the whole program is not proven.
 - **Some functions.** References to what has references itself, generators, functions that store
   references, and references into patterns for lists are not in the model. `audit` counts them: 263
-  of 2826 functions of `test/run`. It accepts all others.
+  of 2826 functions of `cask/melo/test/run`. It accepts all others.
 - **The rest.** `unsafe` code, conditional drops, the later passes, LLVM and the linker are trusted.

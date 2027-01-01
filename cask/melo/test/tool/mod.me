@@ -1,0 +1,245 @@
+// What the tests of whole programs need: a folder of their own, and the compiler.
+//
+// The compiler that runs the tests is the one that they try. Its path is in MELO.
+
+use alloc::{fmt, Str, Vec};
+use std::{dir, env, file::{self, Kind}, path, proc::Cmd, sync::Lock, thread};
+
+// The root of the repository.
+pub const ROOT: &str = "../..";
+
+#[when(os == "windows")]
+pub const EXE: &str = ".exe";
+
+#[when(os != "windows")]
+pub const EXE: &str = "";
+
+// A folder in `out/test`, in which no workspace is around it.
+pub struct Work {
+    pub folder: Str,
+    // The compiler, which a test can change for a copy of it.
+    pub compiler: Str,
+    // What the last program wrote.
+    pub out: Str,
+    // What programs find in their environment.
+    pub vars: Vec<(Str, Str)>,
+}
+
+// Copies the folder `from`, without what was built there.
+pub fn copy(from: &str, to: &str) {
+    dir::make(to).get();
+
+    for name in &dir::list(from).get() {
+        let (from, to) = (path::join(from, name), path::join(to, name));
+
+        if *name == "out" {
+            continue;
+        }
+
+        if file::info(&from).get().kind == Kind::Folder {
+            copy(&from, &to);
+        } else {
+            file::copy(&from, &to).get();
+        }
+    }
+}
+
+// Whether the computer has the program `name`.
+pub fn has(name: &str) -> bool {
+    Cmd::new(name).arg("--version").errors().output().ok()
+}
+
+// Ends the test, and says why.
+pub fn fail(why: &str) -> never {
+    eprintln!(why);
+    panic!("this is wrong");
+}
+
+// Calls `f` for each of `all`, a few at a time, and fails with all that it returns.
+pub fn each<F: fn(&str) -> Result<(), Str> + Send>(all: &[Str], f: F) {
+    let (next, wrong) = (Atomic::<usize>::new(0), Lock::new(Str::new()));
+
+    thread::each((thread::count() / 2).max(1), |_: usize| loop {
+        let i = next.add(1, Relaxed);
+
+        if i >= all.len() {
+            break;
+        }
+
+        if let Err(why) = f(&all[i]) {
+            *wrong.lock() += &fmt!("\n", all[i], ":\n", why);
+        }
+    });
+
+    if *wrong.lock() != "" {
+        fail(&wrong.lock());
+    }
+}
+
+impl Work {
+    // An empty folder called `name`.
+    pub fn new(name: &str) -> Self {
+        let folder = fmt!(ROOT, "/out/test/", name);
+        let _ = dir::remove(&folder);
+
+        dir::make(&folder).get();
+
+        Self {
+            folder: path::full(&folder).get(),
+            compiler: env::var("MELO").get(),
+            out: Str::new(),
+            vars: Vec::new(),
+        }
+    }
+
+    // One with a copy of the folder `name` beside these tests.
+    pub fn of(name: &str) -> Self {
+        let w = Self::new(name);
+
+        copy(&fmt!("test/", name), &w.folder);
+        w
+    }
+
+    // The path of `name` in it.
+    pub fn at(&self, name: &str) -> Str {
+        fmt!(self.folder, "/", name)
+    }
+
+    // Runs a program in `folder`, and returns its code.
+    pub fn start(&mut self, folder: &str, words: &[&str]) -> i32 {
+        let mut cmd = Cmd::new(words[0]).dir(&self.at(folder)).input(b"").errors();
+
+        for word in &words[1..] {
+            cmd = cmd.arg(word);
+        }
+
+        for (name, value) in &self.vars {
+            cmd = cmd.env(name, value);
+        }
+
+        let end = match cmd.output() {
+            Ok(x) => x,
+            Err(e) => fail(&fmt!("cannot run ", words[0], ": ", e)),
+        };
+
+        self.out = Str::lossy(&end.bytes);
+        end.code
+    }
+
+    // Runs the compiler with exactly these arguments. It has to end with `code`.
+    pub fn exact(&mut self, folder: &str, code: i32, args: &[&str]) {
+        let compiler = self.compiler.clone();
+        let mut words = Vec::<&str>::of([&compiler]);
+
+        words.extend(args);
+
+        let end = self.start(folder, &words);
+
+        if end != code {
+            let mut line = Str::from("melo");
+
+            for word in args {
+                line += &fmt!(" ", *word);
+            }
+
+            fail(&fmt!(line, ": ", end, ", not ", code, "\n", self.out));
+        }
+    }
+
+    // The same with the words of `args`.
+    pub fn melo(&mut self, folder: &str, code: i32, args: &str) {
+        self.exact(folder, code, &Vec::from(args.words()));
+    }
+
+    // All of this was written.
+    pub fn has(&self, all: &[&str]) {
+        for text in all {
+            if self.out.find(text).none() {
+                fail(&fmt!("missing `", *text, "` in:\n", self.out));
+            }
+        }
+    }
+
+    // This was not.
+    pub fn lacks(&self, text: &str) {
+        if self.out.find(text).some() {
+            fail(&fmt!("there is `", text, "` in:\n", self.out));
+        }
+    }
+
+    // Takes the file `name` as what was written.
+    pub fn show(&mut self, name: &str) {
+        self.out = self.text(name);
+    }
+
+    pub fn text(&self, name: &str) -> Str {
+        file::text(&self.at(name)).get()
+    }
+
+    // Writes a file, with the folders that it needs.
+    pub fn write(&self, name: &str, text: &str) {
+        let to = self.at(name);
+
+        dir::make(path::parent(&to)).get();
+        file::write(&to, text.bytes()).get();
+    }
+
+    pub fn append(&self, name: &str, text: &str) {
+        file::append(&self.at(name), text.bytes()).get();
+    }
+
+    pub fn change(&self, name: &str, old: &str, new: &str) {
+        self.write(name, &self.text(name).replace(old, new));
+    }
+
+    pub fn exists(&self, name: &str) -> bool {
+        file::exists(&self.at(name))
+    }
+
+    pub fn remove(&self, name: &str) {
+        let _ = dir::remove(&self.at(name));
+    }
+
+    // The files in a folder, or none.
+    pub fn list(&self, folder: &str) -> Vec<Str> {
+        Vec::from(dir::list(&self.at(folder)).or_default().iter().map(|x| {
+            fmt!(folder, "/", *x)
+        }))
+    }
+
+    // Takes a copy of the compiler in `bin`, with the standard casks beside it.
+    pub fn take_compiler(&mut self) {
+        let (from, to) = (path::parent(&self.compiler), self.at("bin"));
+        let new = fmt!(to, "/melo", EXE);
+
+        copy(&fmt!(ROOT, "/std"), &fmt!(to, "/std"));
+        file::copy(&self.compiler, &new).get();
+
+        for folder in &["", "/../lib"] {
+            for name in &["libmelogen.so", "libmelogen.dll"] {
+                let library = fmt!(from, *folder, "/", *name);
+
+                if file::exists(&library) {
+                    file::copy(&library, &fmt!(to, "/", *name)).get();
+                }
+            }
+        }
+
+        self.compiler = new;
+    }
+
+    // Runs Git in `folder`.
+    pub fn git(&mut self, folder: &str, args: &str) {
+        let mut words = Vec::of(["git", "-c", "user.name=t", "-c", "user.email=t@t"]);
+
+        words.extend(&Vec::from(args.words()));
+        assert!(self.start(folder, &words) == 0);
+    }
+
+    // The address of `name` for Git. On Windows, a path begins with a letter.
+    pub fn address(&self, name: &str) -> Str {
+        let whole = self.at(name).replace("\\", "/");
+
+        fmt!("file:///", whole.strip_start("/").or(&whole))
+    }
+}

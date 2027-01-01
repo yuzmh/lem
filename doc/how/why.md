@@ -80,9 +80,9 @@ standard casks it proved 7 of 4900, and none in 48 programs, but one question lo
 **Z3 gets integers, not bit vectors.** A warm query takes 0.06 ms against 0.5 ms. Ranges prove that
 a number fits before it is one.
 
-**The cache knows a compiler by a hash of its sources**, which CMake makes, and LLVM and Z3 by
-their size and time. A number that the linker makes of the program was only there for ELF, and to
-hash the program at each start would take longer than a small build.
+**The cache knows a compiler by its version, and by the size and time of its files.** A number that
+the linker makes of the program was only there for ELF, and to hash the program at each start would
+take longer than a small build.
 
 **No other programs.** Starting a linker or `git` takes time, and gives another version of it on
 each computer. LLD, LLVM and libgit2 are libraries.
@@ -90,6 +90,14 @@ each computer. LLD, LLVM and libgit2 are libraries.
 **Symbols are short, and not hashes.** A hash would be shorter still, but nobody could read it, and
 two names could share one. In the tests of `core`, a symbol has 26 characters in the mean, and at
 most 104. The names in full had 31 and 181. It takes no time that could be measured.
+
+**No CMake.** `boot.sh` has the few steps to the first compiler, and after that, `melo build` builds
+the compiler and, through `build.me`, its part in C++. The tests are functions in Melo that start
+the compiler. They take 15 s in place of 45, as no test starts programs to copy files or to compare
+texts.
+
+**LTO is off for the compiler itself.** `-l full` made a check of it 0.5 % faster, 228.6 ms in place
+of 229.7, and the build four times as long.
 
 ## Builds
 
@@ -104,8 +112,7 @@ to 48 take 0.67 s. Those of 32 to 96 take 0.73 s, and those of 16 to 256 take 0.
 threads wait for the largest one. After a change of one function it is 0.13, 0.32 and 0.68 s.
 
 **Functions are checked for loans only if they can borrow.** This and memory in large pages, maps
-with one place for key and value, and hashes of words made a check 28 % faster. A `melo` that GCC
-orders by its own runs, from `cmake --build build -t fast`, is another 12 % faster.
+with one place for key and value, and hashes of words made a check 28 % faster.
 
 **The passes after the loans run on all threads.** They are 42 % of the instructions of a check, and
 each needs one function only. A check of 135 000 lines takes 117 ms in place of 143 ms. With one

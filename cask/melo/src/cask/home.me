@@ -4,7 +4,8 @@
 // in a folder:
 //
 // 1. the one that `cask.melo` names, with `core = ...` under `[dep]`,
-// 2. `std/core` beside the compiler, or in `share/melo` of its installation,
+// 2. `std/core` beside the compiler, in `share/melo` of its installation, or in its repository if
+//    it is in `out` there,
 // 3. `~/.melo/VERSION/core`, for which MELO_HOME can name another folder.
 //
 // What is in none of them is read from the address in MELO_STD, once for each version. Every
@@ -78,7 +79,7 @@ pub fn std_folder(c: &mut Casks) -> Result<Str, Str> {
 
     // Who names an address wants what is there.
     if from == "" {
-        for place in &["std", "../std", "../share/melo/std"] {
+        for place in &["std", "../std", "../../std", "../share/melo/std"] {
             let folder = fmt!(own_folder(), "/", *place);
 
             if is_cask(&fmt!(folder, "/core")) {

@@ -1,0 +1,78 @@
+// Commands, flags and help.
+
+use alloc::fmt;
+use tool::Work;
+
+#[test]
+fn help() {
+    let mut w = Work::new("help");
+
+    w.melo(".", 0, "");
+    w.has(&["Usage: melo COMMAND [FLAGS]", "build, b", "update, u"]);
+    w.melo(".", 0, "-h");
+    w.has(&["Commands:"]);
+    w.melo(".", 0, "-v");
+    w.has(&["melo "]);
+
+    for command in &["new", "build", "run", "check", "test", "bench", "prune", "clean", "update"] {
+        w.melo(".", 0, &fmt!(*command, " -h"));
+        w.has(&[&fmt!("Usage: melo ", *command)]);
+    }
+
+    w.melo(".", 0, "b -h");
+    w.has(&["-o PROFILE", "raw, dev, min, max", "Target:"]);
+}
+
+#[test]
+fn short_forms() {
+    let mut w = Work::new("short");
+
+    w.melo(".", 0, "new app");
+    w.melo("app", 0, "r");
+    w.has(&["Hello"]);
+    w.melo("app", 0, "t -qp -o max");
+    w.melo("app", 0, "bench -f sums");
+    w.has(&["bench/all::sums"]);
+    w.melo("app", 0, "b -go dev -p here");
+    w.melo("app", 0, "u -l");
+    w.has(&["app 0.1.0"]);
+}
+
+#[test]
+fn lists() {
+    let mut w = Work::new("lists");
+
+    w.melo(".", 0, "build -x list");
+    w.has(&["linux/aarch64-gnu", "none/thumb"]);
+    w.melo(".", 0, "build -a list -x none/thumb");
+    w.has(&["cortex-m4"]);
+    w.melo(".", 0, "build -i list -a x86-64-v3 -x linux/x86_64");
+    w.has(&["avx2                             * "]);
+    w.melo(".", 0, "check -s list");
+    w.has(&["reloc"]);
+}
+
+#[test]
+fn refused() {
+    let mut w = Work::new("refused");
+
+    for (args, why) in &[
+        ("biuld", "do you mean `build`"),
+        ("cpus", "no command `cpus`"),
+        ("build -z", "no flag `-z`"),
+        ("build --release", "no flag `--release`"),
+        ("build -e qemu", "no flag `-e`"),
+        ("build -o fast", "it takes raw, dev, min, max"),
+        ("build -o", "needs a value"),
+        ("test -j 0", "from 1 to 256"),
+        ("build -s much=1", "no setting `much`"),
+        ("run a.me b.me", "one too many"),
+        ("clean all", "one too many"),
+        ("prune all", "one too many"),
+        ("new", "needs a PATH"),
+        ("-g", "before `-g`"),
+    ] {
+        w.melo(".", 1, args);
+        w.has(&[*why, "Usage: melo"]);
+    }
+}

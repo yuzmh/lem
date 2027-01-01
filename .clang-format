@@ -1,4 +1,4 @@
-# The layout of all sources in C and C++: `cmake --build build -t format`.
+# The layout of the sources in C++: `clang-format -i llvm/*.cc`.
 BasedOnStyle: GNU
 Standard: c++20
 ColumnLimit: 80

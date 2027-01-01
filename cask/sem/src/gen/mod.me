@@ -839,6 +839,20 @@ pub fn quit_with(v: Val, pos: u32, end: u32, w: &mut World) -> Result<Val, Bad> 
     load_local(l, pos, w)
 }
 
+// Ends the scope, but keeps `v`. Without anything to drop, what it has belongs to the one outside.
+pub fn quit_early(v: Val, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    for i in w.g.scopes.last().get().0 as usize..w.g.owned.len() {
+        let x = w.g.m.locals[w.g.owned[i] as usize];
+
+        if x.t != 0 && !x.is_apart && lay::layout(x.t, w)?.is_drop {
+            return quit_with(v, pos, pos, w);
+        }
+    }
+
+    w.g.scopes.pop();
+    Ok(v)
+}
+
 // Makes `name` stand for `local`.
 pub fn bind_name(name: u32, mark: u32, local: u32, w: &mut World) {
     w.g.vars.push(Var { name, mark, local });

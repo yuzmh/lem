@@ -8,7 +8,10 @@
    begins with what it is for.  */
 
 #include "melo.h"
-#include "stamp.h"
+
+#define MELO_VERSION "0.1.0"
+#define MELO_LLVM ""
+#define MELO_Z3 "libz3.so"
 
 /* err.c - Errors.
 
@@ -39131,7 +39134,7 @@ toolkey (void)
 
     if (!key.a)
     {
-        /* CMake makes it of the sources of the compiler.  */
+        /* boot.sh makes it of the sources of the compiler.  */
         keytext (&key, MELO_STAMP);
         addtool (&key, MELO_LLVM);
         addtool (&key, MELO_Z3);

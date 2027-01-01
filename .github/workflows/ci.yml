@@ -1,6 +1,5 @@
-# Builds Melo and runs its tests, in release and with sanitizers, checks the
-# layout of the C code, tests another processor with qemu, and builds the
-# documentation. Arch Linux has the latest LLVM. macOS, Windows and FreeBSD
+# Builds Melo and runs its tests, checks the layout of the sources, tests random
+# programs and another processor with qemu, and builds the documentation. Arch Linux has the latest LLVM. macOS, Windows and FreeBSD
 # build and test it with their own packages.
 name: CI
 
@@ -18,42 +17,31 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PACKAGES: cmake ninja gcc clang llvm lld z3 libgit2 python git
+  PACKAGES: gcc clang llvm lld z3 libgit2 python git
 
 jobs:
   test:
-    name: Test (${{ matrix.preset }})
+    name: Test (Linux)
     runs-on: ubuntu-24.04
     container: archlinux:latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { preset: release, build: build }
-          - { preset: debug, build: build/debug }
     steps:
       # git has to be there before the checkout.
       - run: pacman -Syu --noconfirm --needed $PACKAGES nodejs
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - run: cmake --preset ${{ matrix.preset }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
-      - run: cmake --build ${{ matrix.build }}
-      - run: ctest --preset ${{ matrix.preset }} -j "$(nproc)"
+      - run: sh boot.sh
+      - run: out/max/melo check -w
+      - run: out/max/melo test
       - name: Check the layout
-        if: matrix.preset == 'release'
-        run: cmake --build build -t check-format
+        run: |
+          for cask in cask/*/; do out/max/melo fmt -c "${cask}src"; done
+          clang-format --dry-run -Werror llvm/*.h llvm/*.cc
       - name: Compare random programs
-        if: matrix.preset == 'release'
-        run: python3 test/fuzz.py build/melo compare 400 "$GITHUB_RUN_NUMBER"
-      - name: Build the faster compiler
-        if: matrix.preset == 'release'
-        run: cmake --build build -t fast
+        run: python3 cask/melo/test/fuzz.py out/max/melo compare 400 "$GITHUB_RUN_NUMBER"
+      # This one has all checks.
       - name: Break programs at random
-        if: matrix.preset == 'debug'
-        env:
-          ASAN_OPTIONS: detect_leaks=0:use_sigaltstack=0
-        run: python3 test/fuzz.py build/debug/melo break 120 "$GITHUB_RUN_NUMBER"
+        run: python3 cask/melo/test/fuzz.py out/first/melo break 120 "$GITHUB_RUN_NUMBER"
 
   cross:
     name: Test (aarch64 with qemu)
@@ -67,13 +55,12 @@ jobs:
       - run: pacman -Syu --noconfirm --needed $PACKAGES aarch64-linux-gnu-gcc qemu-user
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - run: cmake --preset release
-      - run: cmake --build build
+      - run: sh boot.sh
       - name: Run the tests of the language
         shell: bash
         run: |
-          melo=$PWD/build/melo
-          tests=$PWD/test/run
+          melo=$PWD/out/max/melo
+          tests=$PWD/cask/melo/test/run
           mkdir "$RUNNER_TEMP/cross" && cd "$RUNNER_TEMP/cross"
           for file in "$tests"/*.me; do
             "$melo" test "$file" -x linux/aarch64 -r "$SYSROOT" -e qemu-aarch64
@@ -86,19 +73,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - run: brew install llvm lld z3 ninja libgit2
-      - name: Check that Homebrew has LLVM 23
+      - run: brew install llvm lld z3 libgit2
+      - name: Build
         run: |
-          have=$("$(brew --prefix llvm)/bin/llvm-config" --version)
-          if [ "${have%%.*}" != 23 ]; then
-            echo "::error::Melo needs LLVM 23, and Homebrew has $have"
-            exit 1
-          fi
-      - run: >
-          cmake --preset release
-          -DCMAKE_PREFIX_PATH="$(brew --prefix llvm);$(brew --prefix lld);$(brew --prefix z3);$(brew --prefix libgit2)"
-      - run: cmake --build build
-      - run: ctest --preset release -j "$(sysctl -n hw.ncpu)"
+          export LLVM_CONFIG="$(brew --prefix llvm)/bin/llvm-config"
+          export LLD="$(brew --prefix lld)" CFLAGS="-I$(brew --prefix)/include"
+          sh boot.sh
+          out/max/melo test
 
   windows:
     name: Test (Windows, MSYS2 UCRT64)
@@ -115,18 +96,10 @@ jobs:
           msystem: UCRT64
           update: true
           pacboy: >-
-            toolchain:p cmake:p ninja:p llvm:p lld:p z3:p libgit2:p python:p
+            toolchain:p llvm:p lld:p z3:p libgit2:p
           install: git
-      - name: Check that MSYS2 has LLVM 23
-        run: |
-          have=$(llvm-config --version)
-          if [ "${have%%.*}" != 23 ]; then
-            echo "::error::Melo needs LLVM 23, and MSYS2 has $have"
-            exit 1
-          fi
-      - run: cmake --preset release
-      - run: cmake --build build
-      - run: ctest --preset release -j "$(nproc)"
+      - run: sh boot.sh
+      - run: out/max/melo test
 
   freebsd:
     name: Test (FreeBSD)
@@ -138,11 +111,11 @@ jobs:
       # pkg says so if it has no llvm23.
       - uses: vmactions/freebsd-vm@v1
         with:
-          prepare: pkg install -y cmake ninja llvm23 z3 libgit2 python3 git
+          prepare: pkg install -y llvm23 z3 libgit2 git
           run: |
-            cmake --preset release -DLLVM_DIR=/usr/local/llvm23/lib/cmake/llvm
-            cmake --build build
-            ctest --preset release -j "$(sysctl -n hw.ncpu)"
+            export LLVM_CONFIG=/usr/local/llvm23/bin/llvm-config
+            sh boot.sh
+            out/max/melo test
 
   proof:
     name: Proof of the rules for borrows
@@ -166,9 +139,9 @@ jobs:
           tar xzf "$FILE"
           ./elan-init -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: cmake --preset release
-      - run: cmake --build build
-      - run: ctest --preset release -R proof --no-tests=error
+      - run: sh boot.sh
+      - run: cd proof && lake build
+      - run: out/max/melo test -k melo -f certificates
 
   docs:
     name: Documentation

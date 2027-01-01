@@ -1,8 +1,8 @@
 # Working on Melo
 
-Melo is a systems language, and this is its compiler, which is being written anew in Melo in
-`cask/`. `melo.c` has the one in C that builds it. It checks owners, borrows and conditions on its
-own form of a program, MIR, and makes machine code with LLVM. It is only for processors. Its
+Melo is a systems language, and this is its compiler, in Melo, in `cask/`. `melo.c` has an older one
+in C, which only builds the first one of these. The compiler checks owners, borrows and conditions
+on its own form of a program, MIR, and makes machine code with LLVM. It is only for processors. Its
 vectors, `Simd` in `core`, are arrays that LLVM computes with at once.
 
 @CONTRIBUTING.md has the commands, the folders and the rules for every change. [How it
@@ -11,13 +11,12 @@ them before you change a pass. This file only adds what these leave out.
 
 ## Checking a change
 
-- Run one test with `ctest --preset release -R borrow`.
+- Run some tests with `out/max/melo test -k melo -f cask`. They try the compiler that runs them, so
+  build it first.
 - After a change of MIR or of what checks it, run both fuzzers for longer than the tests do.
   Mistakes there make wrong programs, and not crashes.
 - After a change of the language, run the examples of `doc/` too.
-- Before a commit, run `cmake --build build -t check-format` and build without warnings.
-- Run `cmake --preset release` after you add a file to `test/`. CMake reads these names only when it
-  configures.
+- Before a commit, run `out/max/melo fmt -c` for what you changed, and `check -w`.
 
 ## Looking into a program
 
