@@ -135,6 +135,7 @@ nav:
       - Texts: cask/text.md
       - Widths and digits: cask/form.md
       - Numbers: cask/num.md
+      - Vectors: cask/simd.md
       - Slices: cask/slices.md
       - Iterators: cask/iter.md
       - std: cask/std.md

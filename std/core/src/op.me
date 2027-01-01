@@ -44,6 +44,27 @@ operators!(
     shr, Shr, shr, shr_assign, ShrAssign, shr_assign
 );
 
+// `a +% b`
+#[op(add_wrap)]
+#[open]
+pub trait AddWrap {
+    fn add_wrap(self, other: Self) -> Self;
+}
+
+// `a -% b`
+#[op(sub_wrap)]
+#[open]
+pub trait SubWrap {
+    fn sub_wrap(self, other: Self) -> Self;
+}
+
+// `a *% b`
+#[op(mul_wrap)]
+#[open]
+pub trait MulWrap {
+    fn mul_wrap(self, other: Self) -> Self;
+}
+
 // What `?` calls if the function returns another type of errors.
 #[op(from)]
 pub trait From<T> {

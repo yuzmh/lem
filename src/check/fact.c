@@ -409,7 +409,8 @@ below (uint32_t a, uint32_t b, wide_t k, int depth)
             if (r[0] > -mostadd && below (a, q.b, k - r[0], depth - 1))
                 return true;
         }
-        else if (r[1] < mostadd && below (a, q.a, k + r[1], depth - 1))
+        else if ((r[1] < mostadd && below (a, q.a, k + r[1], depth - 1))
+                 || (x[1] < mostadd && below (q.b, q.a, k + x[1], depth - 1)))
             return true;
     }
 

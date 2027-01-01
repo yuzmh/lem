@@ -1,0 +1,32 @@
+// What vectors cannot do.
+
+const OVER: Simd<u8, 2> = Simd::of(__add([250u8, 1], [6, 1])); //! this overflows while the program is compiled
+const NONE: [i32; 2] = __div([1, 2], [1, 0]); //! this divides by zero while the program is compiled
+
+fn floats(a: Simd<f32, 4>) -> Simd<f32, 4> {
+    a & a //! `__and` is not for arrays of `f32`
+}
+
+fn texts(a: [&str; 2]) -> [&str; 2] {
+    __min(a, a) //! `__min` is for arrays of up to 128 numbers
+}
+
+fn long(a: [u8; 200]) -> [u8; 200] {
+    __add(a, a) //! `__add` is for arrays of up to 128 numbers
+}
+
+fn lengths(a: Simd<u8, 4>, b: Simd<u8, 8>) -> Simd<u8, 4> {
+    a + b //! expected `core::simd::Simd<u8, 4>`
+}
+
+fn bits(a: [bool; 16]) -> u8 {
+    __mask::<u8>(a) //! `__mask` cannot make `u8` of `[bool; 16]`
+}
+
+fn roots(a: Simd<i32, 4>) -> Simd<i32, 4> {
+    a.sqrt() //! `__sqrt` is for f32 and f64
+}
+
+fn main() {
+    println!(OVER, NONE);
+}

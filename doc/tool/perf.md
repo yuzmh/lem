@@ -79,6 +79,7 @@ LLVM makes vectors of simple loops alone. If it does not:
 - Look for a check, a call or a `break` in the loop.
 - Try [`#[vectorize]`](../ref/attr.md#speed). Sums of floats keep the order of the loop, as another
   one gives other last digits. Add up several sums at once in the loop, and join them after it.
+- Write it with [`Simd`](../cask/simd.md).
 
 ## Faster builds
 

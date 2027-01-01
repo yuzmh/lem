@@ -30,7 +30,7 @@
     x (deref_mut) x (add_assign) x (sub_assign) x (mul_assign)                 \
     x (div_assign) x (rem_assign) x (and_assign) x (or_assign)                 \
     x (xor_assign) x (shl_assign) x (shr_assign) x (index) x (index_mut)       \
-    x (from)                                                                   \
+    x (add_wrap) x (sub_wrap) x (mul_wrap) x (from)                            \
     /* The features.  */                                                       \
     x (f16) x (f80) x (f128) x (macro) x (float) x (generic) x (mem) x (ffi)   \
     x (asm)                                                                    \

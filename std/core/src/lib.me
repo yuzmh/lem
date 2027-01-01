@@ -11,11 +11,12 @@ pub use fmt::{write, writeln, Debug, Write};
 pub use hash::Hash;
 pub use mem::{replace, swap, Drop};
 pub use op::{
-    Add, AddAssign, And, AndAssign, Deref, DerefMut, Div, DivAssign, From, Index, IndexMut, Iter,
-    Mul, MulAssign, Neg, Not, Or, OrAssign, Rem, RemAssign, Shl, ShlAssign, Shr, ShrAssign, Sub,
-    SubAssign, Xor, XorAssign,
+    Add, AddAssign, AddWrap, And, AndAssign, Deref, DerefMut, Div, DivAssign, From, Index,
+    IndexMut, Iter, Mul, MulAssign, MulWrap, Neg, Not, Or, OrAssign, Rem, RemAssign, Shl,
+    ShlAssign, Shr, ShrAssign, Sub, SubAssign, SubWrap, Xor, XorAssign,
 };
 pub use option::Option;
 pub use parse::Parse;
 pub use range::Range;
 pub use result::Result;
+pub use simd::{Mask, Simd};

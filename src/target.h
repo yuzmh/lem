@@ -125,6 +125,9 @@ bool says (const char *value, const char *text);
 /* Return the options for LLVM itself, with spaces between them.  */
 const char *llvmoptions (void);
 
+/* Return how many bytes a register for vectors has.  */
+uint32_t vectorbytes (void);
+
 /* Build for the target NAME, or end if there is none.  */
 void settarget (const char *name);
 

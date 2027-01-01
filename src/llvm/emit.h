@@ -196,6 +196,13 @@ Value *convert (emitter_t &e, const stmt_t *s);
 /* Return what the function of the compiler S makes of numbers, or do what it
    does.  */
 Value *mathof (emitter_t &e, const stmt_t *s);
+
+/* Return what the function Q of LLVM makes of numbers or vectors, or null if it
+   has none.  */
+Value *directof (emitter_t &e, uint8_t q, Value *a, Value *b, bool issigned);
+
+/* Compute with arrays of numbers, as S says.  */
+void lanes (emitter_t &e, const stmt_t *s);
 void does (emitter_t &e, const stmt_t *s);
 
 /* Compute what the processor of a function in M has no instruction for.  */

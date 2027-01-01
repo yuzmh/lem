@@ -61,6 +61,12 @@ computable (type_t t)
         onefloat (ty_f128, f128_t, __VA_ARGS__);                               \
     }
 
+/* Write the value of O to TO.  */
+void load_ (const struct frame *f, opnd_t o, void *to);
+
+/* Write the value of S, an operation with arrays of numbers, to TO.  */
+void runlanes (const struct frame *f, const stmt_t *s, void *to);
+
 /* Return the integer or the bool O.  */
 uwide_t integer (const struct frame *f, opnd_t o);
 
@@ -69,6 +75,12 @@ uint64_t word (const struct frame *f, opnd_t o, int i);
 
 /* Fail as the program would.  */
 void stopped (const mir_t *m, const stmt_t *s);
+
+/* Return the integer or the bool at AT, a T.  */
+uwide_t numberat (type_t t, const void *at);
+
+/* Write the number at AT, a FROM, as a T to TO.  */
+void castnumber (type_t from, type_t t, const void *at, void *to);
 
 /* Write A op B, two floats of the type T, to TO.  */
 void computefloat (op_t op, type_t t, const void *a, const void *b, void *to);

@@ -34,6 +34,13 @@ the old names.
   };`, lives as long as the program.
 - What integers can do, such as `min` and `pow`, works for a type with a condition, and gives the
   integer without it.
+- `Simd<T, N>` and `Mask<N>` in `core` compute with several numbers at once on each processor.
+  Traits for `+%`, `-%` and `*%` are `AddWrap`, `SubWrap` and `MulWrap`.
+- `__add`, `__eq`, `__shuffle`, `__sum` and others compute with arrays of numbers, `__min` and the
+  like take them, too, and `__lanes` tells how many a register holds.
+- Constants for many types, as in `impl List<T, N>`, are checked where they are defined. What only
+  such functions use is no longer called unused, and a type with only a number can have functions
+  with types of their own.
 - `#[default]` marks the variant that `#[derive(Default)]` begins with, and an enum needs it for
   this. Macros ask with `x.has("default")` for attributes.
 - Attributes of fields and variants are checked as all others.

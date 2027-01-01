@@ -333,3 +333,54 @@ computefloat (op_t op, type_t t, const void *a, const void *b, void *to)
                           : x >= y);
     memcpy (to, &is, 1);
 }
+
+uwide_t
+numberat (type_t t, const void *at)
+{
+    uwide_t v = 0;
+
+    memcpy (&v, at, layout (t)->size);
+
+    return T (t)->kind == t_int ? wrap (t, v) : v;
+}
+
+void
+castnumber (type_t from, type_t t, const void *at, void *to)
+{
+    const typeinfo_t *a = T (from), *b = T (t);
+    bool isfloat = a->kind == t_float;
+    uwide_t x = isfloat ? 0 : numberat (from, at);
+    f128_t v = 0;
+
+    if (isfloat)
+        eachfloat (from, real y; memcpy (&y, at, sizeof y); v = y);
+
+    if (b->kind == t_float && isfloat)
+    {
+        eachfloat (t, real y = (real)v; memcpy (to, &y, b->bits / 8));
+    }
+    else if (b->kind == t_float)
+    {
+        /* Directly, so that it is rounded once.  Only an f16 goes through a
+           double, which has all integers that are not too large for it: not
+           each system has that conversion.  */
+#define toreal(x) (sizeof (real) == 2 ? (real)(double)(x) : (real)(x))
+        eachfloat (t, real y = a->issigned ? toreal ((wide_t)x) : toreal (x);
+                   memcpy (to, &y, b->bits / 8));
+#undef toreal
+    }
+    else
+    {
+        /* What does not fit becomes the next number that does.  */
+        wide_t low = typemin (t), high = typemax (t);
+
+        if (isfloat)
+            x = v != v              ? 0
+                : v <= (f128_t)low  ? (uwide_t)low
+                : v >= (f128_t)high ? (uwide_t)high
+                : v < 0             ? (uwide_t)(wide_t)v
+                                    : (uwide_t)v;
+
+        memcpy (to, &x, layout (t)->size);
+    }
+}

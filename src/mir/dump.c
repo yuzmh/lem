@@ -63,7 +63,7 @@ dump (inst_t i)
         = { "none",  "use",     "bin",  "un",   "cast", "ref",    "addr",
             "len",   "make",    "fill", "tag",  "call", "offset", "check",
             "bound", "assume",  "drop", "dead", "tree", "quote",  "atomic",
-            "asm",   "compare", "copy", "math", "does", "phi" };
+            "asm",   "compare", "copy", "math", "does", "lanes",  "phi" };
 #define onenative(name, attrs, text) #name,
     static const char *const native[] = { "", natives (onenative) };
 #undef onenative
@@ -91,7 +91,7 @@ dump (inst_t i)
             if (s->kind == s_bin || s->kind == s_un)
                 printf (" `%s`", signs[s->op]);
 
-            if (s->kind == s_math || s->kind == s_does)
+            if (s->kind == s_math || s->kind == s_does || s->kind == s_lanes)
                 printf (" %s", native[s->op]);
 
             if (s->kind == s_call)

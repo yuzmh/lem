@@ -1,0 +1,416 @@
+// Several numbers that the processor computes with at once.
+//
+// All of this works on each processor and has the same results there. One without such
+// instructions, or with shorter registers, needs more of them.
+
+/// `N` numbers of the type `T`. Operators compute with each of them by itself.
+#[derive(Copy, Equal, Debug)]
+pub struct Simd<T, N: usize> {
+    all: [T; N],
+}
+
+/// An answer for each of `N` numbers.
+#[derive(Copy, Equal, Debug)]
+pub struct Mask<N: usize> {
+    all: [bool; N],
+}
+
+// The indices of `turned`, `low` and `high`. In the last two, those of the second vector follow
+// those of the first.
+const fn backwards<N: usize>() -> [usize; N] {
+    let mut all = [0usize; N];
+
+    for i in 0..N {
+        all[i] = N - 1 - i;
+    }
+
+    all
+}
+
+const fn paired<N: usize>(first: usize) -> [usize; N] {
+    let mut all = [0usize; N];
+
+    for i in 0..N {
+        all[i] = first + i / 2 + i % 2 * N;
+    }
+
+    all
+}
+
+// A vector and its numbers.
+impl Simd<T, N> {
+    #[inline]
+    pub const fn splat(x: T) -> Self {
+        Simd { all: [x; N] }
+    }
+
+    #[inline]
+    pub const fn of(all: [T; N]) -> Self {
+        Simd { all }
+    }
+
+    // The first `N` numbers of a slice, which has to have them.
+    #[inline]
+    #[pre(from.len() >= N)]
+    pub const fn from(from: &[T]) -> Self {
+        #[unsafe(mem)]
+        Simd { all: *(from as *const T as *const [T; N]) }
+    }
+
+    // Writes all to the beginning of a slice.
+    #[inline]
+    #[pre(to.len() >= N)]
+    pub const fn put(self, to: &mut [T]) {
+        #[unsafe(mem)]
+        *(to as *mut T as *mut [T; N]) = self.all;
+    }
+
+    #[inline]
+    pub const fn array(self) -> [T; N] {
+        self.all
+    }
+
+    #[inline]
+    #[pre(i < N)]
+    pub const fn get(self, i: usize) -> T {
+        self.all[i]
+    }
+
+    // The same with another number at `i`.
+    #[inline]
+    #[pre(i < N)]
+    pub const fn with(self, i: usize, x: T) -> Self {
+        let mut all = self.all;
+
+        all[i] = x;
+        Simd { all }
+    }
+
+    // Each number as `as` makes it.
+    #[inline]
+    pub const fn cast<U>(self) -> Simd<U, N> {
+        Simd { all: __cast::<[U; N]>(self.all) }
+    }
+}
+
+// Comparisons of each number with the one of `other` at the same place.
+impl Simd<T, N> {
+    #[inline]
+    pub const fn same(self, other: Self) -> Mask<N> {
+        Mask { all: __eq::<[bool; N]>(self.all, other.all) }
+    }
+
+    #[inline]
+    pub const fn differ(self, other: Self) -> Mask<N> {
+        Mask { all: __ne::<[bool; N]>(self.all, other.all) }
+    }
+
+    #[inline]
+    pub const fn lt(self, other: Self) -> Mask<N> {
+        Mask { all: __lt::<[bool; N]>(self.all, other.all) }
+    }
+
+    #[inline]
+    pub const fn le(self, other: Self) -> Mask<N> {
+        Mask { all: __le::<[bool; N]>(self.all, other.all) }
+    }
+
+    #[inline]
+    pub const fn gt(self, other: Self) -> Mask<N> {
+        Mask { all: __gt::<[bool; N]>(self.all, other.all) }
+    }
+
+    #[inline]
+    pub const fn ge(self, other: Self) -> Mask<N> {
+        Mask { all: __ge::<[bool; N]>(self.all, other.all) }
+    }
+}
+
+// What is computed from each number.
+impl Simd<T, N> {
+    // The smaller one of both, or the one that is a number.
+    #[inline]
+    pub const fn min(self, other: Self) -> Self {
+        Simd { all: __min(self.all, other.all) }
+    }
+
+    #[inline]
+    pub const fn max(self, other: Self) -> Self {
+        Simd { all: __max(self.all, other.all) }
+    }
+
+    #[inline]
+    pub const fn abs(self) -> Self {
+        Simd { all: __abs(self.all) }
+    }
+
+    // `+` and `-` that stop at the smallest and the largest integer.
+    #[inline]
+    pub const fn add_sat(self, other: Self) -> Self {
+        Simd { all: __add_sat(self.all, other.all) }
+    }
+
+    #[inline]
+    pub const fn sub_sat(self, other: Self) -> Self {
+        Simd { all: __sub_sat(self.all, other.all) }
+    }
+
+    // Floats.
+    #[inline]
+    pub const fn sqrt(self) -> Self {
+        Simd { all: __sqrt(self.all) }
+    }
+
+    #[inline]
+    pub const fn floor(self) -> Self {
+        Simd { all: __floor(self.all) }
+    }
+
+    #[inline]
+    pub const fn ceil(self) -> Self {
+        Simd { all: __ceil(self.all) }
+    }
+
+    #[inline]
+    pub const fn trunc(self) -> Self {
+        Simd { all: __trunc(self.all) }
+    }
+
+    #[inline]
+    pub const fn round(self) -> Self {
+        Simd { all: __round(self.all) }
+    }
+}
+
+// One number of all.
+impl Simd<T, N> {
+    // The sum. That of integers has to fit into `T`. Floats are added in pairs: each of the first
+    // half to one of the second, and so on, which is the same on each processor.
+    #[inline]
+    pub const fn sum(self) -> T {
+        __sum::<T>(self.all)
+    }
+
+    // The product, which is made in pairs, too.
+    #[inline]
+    pub const fn product(self) -> T {
+        __product::<T>(self.all)
+    }
+
+    #[inline]
+    pub const fn least(self) -> T {
+        __least::<T>(self.all)
+    }
+
+    #[inline]
+    pub const fn most(self) -> T {
+        __most::<T>(self.all)
+    }
+}
+
+// Other places.
+impl Simd<T, N> {
+    const BACK: [usize; N] = backwards();
+    const LOW: [usize; N] = paired(0);
+    const HIGH: [usize; N] = paired(N / 2);
+
+    // The numbers at these indices. Each has to be below `N`.
+    #[inline]
+    pub const fn shuffle<M: usize>(self, at: [usize; M]) -> Simd<T, M> {
+        Simd { all: __shuffle::<[T; M]>(self.all, at) }
+    }
+
+    // The last number first.
+    #[inline]
+    pub const fn reverse(self) -> Self {
+        Simd { all: __shuffle::<[T; N]>(self.all, Self::BACK) }
+    }
+
+    // One of `self`, one of `other`, and so on: first from the lower halves, then from the upper.
+    #[inline]
+    pub const fn zip(self, other: Self) -> (Self, Self) {
+        let both = [self.all, other.all];
+
+        (
+            Simd { all: __shuffle::<[T; N]>(both, Self::LOW) },
+            Simd { all: __shuffle::<[T; N]>(both, Self::HIGH) },
+        )
+    }
+}
+
+// Memory that is not in a row.
+impl Simd<T, N> {
+    // The numbers of a slice at these indices.
+    #[inline]
+    pub const fn gather(from: &[T], at: [usize; N]) -> Self {
+        let mut all = [from[at[0]]; N];
+
+        for i in 1..N {
+            all[i] = from[at[i]];
+        }
+
+        Simd { all }
+    }
+
+    // Writes each number to its index. If two are the same, the later number stays.
+    #[inline]
+    pub const fn scatter(self, to: &mut [T], at: [usize; N]) {
+        for i in 0..N {
+            to[at[i]] = self.all[i];
+        }
+    }
+
+    // The first numbers of a slice, as many as it has, and those of `self` behind them.
+    #[inline]
+    pub const fn start(self, from: &[T]) -> Self {
+        let mut all = self.all;
+
+        for i in 0..__min(N, from.len()) {
+            all[i] = from[i];
+        }
+
+        Simd { all }
+    }
+
+    // Writes only the numbers that `which` tells to the beginning of a slice.
+    #[inline]
+    #[pre(to.len() >= N)]
+    pub const fn put_if(self, which: Mask<N>, to: &mut [T]) {
+        which.pick(self, Simd::from(to)).put(to);
+    }
+}
+
+impl Mask<N> {
+    #[inline]
+    pub const fn splat(x: bool) -> Self {
+        Mask { all: [x; N] }
+    }
+
+    #[inline]
+    pub const fn of(all: [bool; N]) -> Self {
+        Mask { all }
+    }
+
+    #[inline]
+    pub const fn array(self) -> [bool; N] {
+        self.all
+    }
+
+    #[inline]
+    #[pre(i < N)]
+    pub const fn get(self, i: usize) -> bool {
+        self.all[i]
+    }
+
+    // The numbers of `yes` where the answer is true, and those of `no` elsewhere.
+    #[inline]
+    pub const fn pick<T>(self, yes: Simd<T, N>, no: Simd<T, N>) -> Simd<T, N> {
+        Simd { all: __pick(self.all, yes.all, no.all) }
+    }
+
+    #[inline]
+    pub const fn any(self) -> bool {
+        __most::<bool>(self.all)
+    }
+
+    #[inline]
+    pub const fn all(self) -> bool {
+        __least::<bool>(self.all)
+    }
+
+    // A bit for each answer, the first one in the lowest. `N` is at most 64.
+    #[inline]
+    pub const fn bits(self) -> u64 {
+        __mask::<u64>(self.all)
+    }
+
+    #[inline]
+    pub const fn count(self) -> u32 {
+        __popcnt(self.bits())
+    }
+
+    // The first answer that is true.
+    #[inline]
+    pub const fn first(self) -> Option<usize> {
+        let bits = self.bits();
+
+        if bits == 0 { None } else { Some(__ctz(bits) as usize) }
+    }
+}
+
+// Each operator for two vectors or masks.
+macro each(all: [Expr]) -> Items {
+    let mut out: Items = quote {};
+
+    for i in 0..all.len() / 4 {
+        let of = all[4 * i];
+        let name = all[4 * i + 1];
+        let f = all[4 * i + 2];
+        let does = all[4 * i + 3];
+
+        out = out
+            + quote {
+                impl $name for $of {
+                    #[inline]
+                    fn $f(self, other: Self) -> Self {
+                        Self { all: $does(self.all, other.all) }
+                    }
+                }
+            };
+    }
+
+    out
+}
+
+each!(
+    Simd<T, N>, Add, add, __add,
+    Simd<T, N>, Sub, sub, __sub,
+    Simd<T, N>, Mul, mul, __mul,
+    Simd<T, N>, Div, div, __div,
+    Simd<T, N>, Rem, rem, __rem,
+    Simd<T, N>, And, and, __and,
+    Simd<T, N>, Or, or, __or,
+    Simd<T, N>, Xor, xor, __xor,
+    Simd<T, N>, AddWrap, add_wrap, __add_wrap,
+    Simd<T, N>, SubWrap, sub_wrap, __sub_wrap,
+    Simd<T, N>, MulWrap, mul_wrap, __mul_wrap,
+    Mask<N>, And, and, __and,
+    Mask<N>, Or, or, __or,
+    Mask<N>, Xor, xor, __xor
+);
+
+// A shift is as far for all numbers.
+impl Shl for Simd<T, N> {
+    #[inline]
+    fn shl(self, n: u32) -> Self {
+        Simd { all: __shl(self.all, n) }
+    }
+}
+
+impl Shr for Simd<T, N> {
+    #[inline]
+    fn shr(self, n: u32) -> Self {
+        Simd { all: __shr(self.all, n) }
+    }
+}
+
+impl Neg for Simd<T, N> {
+    #[inline]
+    fn neg(self) -> Self {
+        Simd { all: __neg(self.all) }
+    }
+}
+
+impl Not for Simd<T, N> {
+    #[inline]
+    fn not(self) -> Self {
+        Simd { all: __not(self.all) }
+    }
+}
+
+impl Not for Mask<N> {
+    #[inline]
+    fn not(self) -> Self {
+        Mask { all: __not(self.all) }
+    }
+}

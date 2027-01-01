@@ -969,3 +969,22 @@ walklimits (struct store *w)
 {
     walkvec (w, &limits);
 }
+
+uint32_t
+lanesof (type_t t, type_t *of)
+{
+    uint64_t n = 1;
+
+    while (T (t)->kind == t_array && n && n <= mostlanes)
+    {
+        n = T (t)->value > mostlanes ? 0 : n * T (t)->value;
+        t = T (t)->of;
+    }
+
+    *of = t;
+
+    return T (t)->kind >= t_bool && T (t)->kind <= t_float && T (t)->bits <= 64
+                   && n <= mostlanes
+               ? n
+               : 0;
+}

@@ -150,6 +150,24 @@ combine (emitter_t &e, type_t t, parts_t &all, size_t i)
     return true;
 }
 
+/* Return a vector if a T is an array of numbers with the size of one, or a
+   struct with nothing but that, or else null.  A longer one is in memory, as
+   its registers depend on what the function may use.  */
+static Type *
+vectorin (emitter_t &e, type_t t)
+{
+    while (layout (t)->kind == t_struct && countof (types.at[t].fields) == 1)
+        t = itemof (types.at[t].fields, 0);
+
+    type_t of;
+    uint32_t n = lanesof (t, &of);
+
+    return n < 2 || layout (t)->size != 16
+               ? nullptr
+               : FixedVectorType::get (
+                     of == ty_bool ? e.b.getInt8Ty () : typeof_ (e, of), n);
+}
+
 /* Return whether so many registers are there for ALL.  */
 static bool
 isfitting (const parts_t &all, bool isresult)
@@ -175,6 +193,9 @@ partsof_ (emitter_t &e, type_t t, bool isresult)
         return isfat (t) ? parts_t{ { 0, e.b.getPtrTy (), t },
                                     { word, second (e, t), 0 } }
                          : parts_t{ { 0, typeof_ (e, t), t } };
+
+    if (Type *v = size == 16 ? vectorin (e, t) : nullptr)
+        return { { 0, v, 0 } };
 
     if (!size || size > 4 * 16 || !collect (e, t, 0, true, all))
         return {};

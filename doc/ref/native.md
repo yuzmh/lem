@@ -83,6 +83,27 @@ except `__fence`. [`Atomic`](../tour/atomics.md) makes them safe.
 | `__add_sat __sub_sat __mul_sat __shl_sat` | the closest number that fits                       |
 | `__min(a, b)`, `__max(a, b)`              | the smaller and the larger one                     |
 
+## Arrays of numbers
+
+These take arrays of up to 128 numbers, and do the same with each of them. They are what
+[`Simd`](../cask/simd.md) is made of. `min max abs sign sqrt floor ceil trunc round even add_sat
+sub_sat bswap bitrev rotl rotr` from the other tables take such arrays, too.
+
+| Function                              | Result                                                      |
+| ------------------------------------- | ----------------------------------------------------------- |
+| `__add __sub __mul __div __rem __neg` | of each number; the program ends if an integer does not fit |
+| `__add_wrap __sub_wrap __mul_wrap`    | the same, wrapping around                                   |
+| `__and __or __xor __not`              | bits of integers, logic on `bool`                           |
+| `__shl(a, n)`, `__shr(a, n)`          | all shifted by `n` bits                                     |
+| `__eq __ne __lt __le __gt __ge`       | an array of `bool`                                          |
+| `__pick(m, a, b)`                     | from `a` where `m` is true, else from `b`                   |
+| `__cast<U>(a)`                        | each number as in the array `U`                             |
+| `__shuffle<U>(a, at)`                 | the array `U` of the numbers at the places `at`             |
+| `__sum<T>(a)`, `__product<T>(a)`      | one number; floats are added in pairs                       |
+| `__least<T>(a)`, `__most<T>(a)`       | the smallest and the largest; of `bool`, all and any        |
+| `__mask<U>(a)`                        | an integer with a bit for each `bool`                       |
+| `__lanes<T>()`                        | how many `T` a register of the processor holds              |
+
 ## Floats
 
 | Function                   | Result                                                         |

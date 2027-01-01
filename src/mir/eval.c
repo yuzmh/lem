@@ -51,8 +51,7 @@ address (const struct frame *f, uint32_t place)
     return at;
 }
 
-/* Write the value of O to TO.  */
-static void
+void
 load_ (const struct frame *f, opnd_t o, void *to)
 {
     if (!o)
@@ -164,7 +163,6 @@ convert (const struct frame *f, const stmt_t *s, void *to)
     type_t from = baseof (opndtype (f->m, s->a));
     type_t t = baseof (f->m->places.at[s->dst].type);
     const typeinfo_t *a = T (from), *b = T (t);
-    f128_t v = 0;
 
     if (s->op)
     {
@@ -172,46 +170,12 @@ convert (const struct frame *f, const stmt_t *s, void *to)
         return;
     }
 
-    if (a->kind == t_float)
+    if (a->kind <= t_float && (b->kind == t_int || b->kind == t_float))
     {
         char bytes[16] = { 0 };
 
         load_ (f, s->a, bytes);
-        eachfloat (from, real x; memcpy (&x, bytes, sizeof x); v = x);
-    }
-
-    if (b->kind == t_float)
-    {
-        if (a->kind != t_float)
-        {
-            uwide_t x = integer (f, s->a);
-
-            /* Directly, so that it is rounded once.  Only an f16 goes through a
-               double, which has all integers that are not too large for it:
-               not each system has that conversion.  */
-#define toreal(x) (sizeof (real) == 2 ? (real)(double)(x) : (real)(x))
-            eachfloat (t,
-                       real y = a->issigned ? toreal ((wide_t)x) : toreal (x);
-                       memcpy (to, &y, b->bits / 8));
-#undef toreal
-        }
-        else
-            eachfloat (t, real y = (real)v; memcpy (to, &y, b->bits / 8));
-
-        return;
-    }
-
-    if (a->kind == t_float)
-    {
-        /* What does not fit becomes the next number that does.  */
-        wide_t low = typemin (t), high = typemax (t);
-        uwide_t x = v != v              ? 0
-                    : v <= (f128_t)low  ? (uwide_t)low
-                    : v >= (f128_t)high ? (uwide_t)high
-                    : v < 0             ? (uwide_t)(wide_t)v
-                                        : (uwide_t)v;
-
-        memcpy (to, &x, layout (t)->size);
+        castnumber (from, t, bytes, to);
 
         return;
     }
@@ -386,6 +350,10 @@ runslow (const struct frame *f, const stmt_t *s)
         }
         break;
     }
+
+    case s_lanes:
+        runlanes (f, s, to);
+        break;
 
     case s_does:
         if (s->op == q_trap)

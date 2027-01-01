@@ -591,3 +591,12 @@ printtargets (void)
             }
         }
 }
+
+uint32_t
+vectorbytes (void)
+{
+    return !target.isx86            ? 16
+           : cpuhas ("avx512f") > 0 ? 64
+           : cpuhas ("avx2") > 0    ? 32
+                                    : 16;
+}

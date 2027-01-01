@@ -129,6 +129,8 @@ enum stmtkind
                   LIST bytes behind B to A.  */
     s_math,    /* DST = the native function OP of the numbers A and B */
     s_does,    /* DST = what the native function OP does with A */
+    s_lanes,   /* DST = the native function OP of all numbers in the arrays A, B
+                  and LIST, or one number of them */
     s_phi      /* DST = one of LIST: pairs of a block and an operand.  */
 };
 

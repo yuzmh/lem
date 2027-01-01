@@ -53,6 +53,23 @@ static const struct
 };
 
 Value *
+directof (emitter_t &e, uint8_t q, Value *a, Value *b, bool issigned)
+{
+    for (const auto &x : direct)
+        if (x.q == q)
+        {
+            Intrinsic::ID id = issigned ? x.withsign : x.id;
+
+            return x.istwice ? e.b.CreateIntrinsic (id, { a->getType () },
+                                                    { a, a, b })
+                   : b       ? e.b.CreateBinaryIntrinsic (id, a, b)
+                             : e.b.CreateUnaryIntrinsic (id, a);
+        }
+
+    return nullptr;
+}
+
+Value *
 mathof (emitter_t &e, const stmt_t *s)
 {
     Value *a = operand (e, s->a), *b = s->b ? operand (e, s->b) : nullptr;
@@ -74,17 +91,16 @@ mathof (emitter_t &e, const stmt_t *s)
                                  { a, e.b.getInt1 (s->sure & sure_some) }),
             to);
     };
-    for (const auto &x : direct)
-        if (x.q == s->op && !(x.q >= q_add_over && x.q <= q_mul_over))
-            return x.istwice ? e.b.CreateIntrinsic (x.id, { of }, { a, a, b })
-                   : b       ? two (x.id, x.withsign)
-                             : one (x.id);
-        else if (x.q == s->op)
-        {
-            e.over = two (x.id, x.withsign);
 
-            return e.b.CreateExtractValue (e.over, 1);
-        }
+    if (Value *v = directof (e, s->op, a, b, issigned))
+    {
+        if (s->op < q_add_over || s->op > q_mul_over)
+            return v;
+
+        e.over = v;
+
+        return e.b.CreateExtractValue (v, 1);
+    }
 
     /* The least number if V is below zero, and the most otherwise.  */
     auto closest = [&] (Value *v) -> Value *
@@ -225,9 +241,10 @@ static Value *
 roundedby (IRBuilder<> &b, Intrinsic::ID id, Value *x)
 {
     Type *type = x->getType ();
-    unsigned digits = type->getFPMantissaWidth ();
-    Type *whole = b.getIntNTy (
-        type->isX86_FP80Ty () ? 64 : type->getPrimitiveSizeInBits ());
+    Type *of = type->getScalarType ();
+    unsigned digits = of->getFPMantissaWidth ();
+    Type *whole = type->getWithNewType (
+        b.getIntNTy (of->isX86_FP80Ty () ? 64 : of->getPrimitiveSizeInBits ()));
     Value *high = ConstantFP::get (type, std::ldexp (1.0, (int)digits - 1));
     Value *one = ConstantFP::get (type, 1.0),
           *half = ConstantFP::get (type, .5);
@@ -292,6 +309,10 @@ expandrounds (Module &m, TargetMachine &tm)
         const TargetLowering *has
             = tm.getSubtargetImpl (*x->getFunction ())->getTargetLowering ();
         EVT type = EVT::getEVT (x->getType ());
+
+        /* Parts of a vector that is too long for one register.  */
+        while (type.isVector () && !has->isTypeLegal (type))
+            type = has->getTypeToTransformTo (m.getContext (), type);
 
         if (has->isTypeLegal (type) && has->isOperationLegalOrCustom (op, type))
             continue;

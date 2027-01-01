@@ -1,0 +1,293 @@
+// Vectors do with each number what the operators do with one.
+
+// Numbers that go through all bits, and come again each time.
+struct Any {
+    now: u64,
+}
+
+impl Any {
+    fn next(&mut self) -> u64 {
+        self.now = self.now *% 6364136223846793005 +% 1442695040888963407;
+        self.now ^ self.now >> 29
+    }
+}
+
+// Each number of `all` is what `is` has for its index.
+fn agree<T, N: usize, F: fn(usize) -> T>(all: Simd<T, N>, is: F) {
+    for i in 0..N {
+        same!(all.get(i), is(i));
+    }
+}
+
+fn answer<N: usize, F: fn(usize) -> bool>(all: Mask<N>, is: F) {
+    for i in 0..N {
+        same!(all.get(i), is(i));
+    }
+}
+
+// Each line is a type, how many numbers of it there are, and the name of the test.
+macro alike(all: [Expr]) -> Items {
+    let mut out: Items = quote {};
+
+    for i in 0..all.len() / 3 {
+        let t = all[3 * i];
+        let n = all[3 * i + 1];
+        let name = all[3 * i + 2];
+
+        out = out
+            + quote {
+                #[test]
+                fn $name() {
+                    let mut any = Any { now: 7 };
+
+                    for _ in 0..50 {
+                        let mut x = [0 as $t; $n];
+                        let mut y = [0 as $t; $n];
+
+                        for i in 0..$n {
+                            x[i] = any.next() as $t;
+                            y[i] = if any.next() % 4 == 0 { x[i] } else { any.next() as $t };
+                        }
+
+                        let a = Simd::of(x);
+                        let b = Simd::of(y);
+                        let by = (any.next() % (__size::<$t>() * 8) as u64) as u32;
+
+                        agree(a +% b, |i: usize| x[i] +% y[i]);
+                        agree(a -% b, |i: usize| x[i] -% y[i]);
+                        agree(a *% b, |i: usize| x[i] *% y[i]);
+                        agree(a & b, |i: usize| x[i] & y[i]);
+                        agree(a | b, |i: usize| x[i] | y[i]);
+                        agree(a ^ b, |i: usize| x[i] ^ y[i]);
+                        agree(!a, |i: usize| !x[i]);
+                        agree(a << by, |i: usize| x[i] << by);
+                        agree(a >> by, |i: usize| x[i] >> by);
+                        agree(a.min(b), |i: usize| x[i].min(y[i]));
+                        agree(a.max(b), |i: usize| x[i].max(y[i]));
+                        agree(a.add_sat(b), |i: usize| __add_sat(x[i], y[i]));
+                        agree(a.sub_sat(b), |i: usize| __sub_sat(x[i], y[i]));
+                        answer(a.same(b), |i: usize| x[i] == y[i]);
+                        answer(a.differ(b), |i: usize| x[i] != y[i]);
+                        answer(a.lt(b), |i: usize| x[i] < y[i]);
+                        answer(a.le(b), |i: usize| x[i] <= y[i]);
+                        answer(a.gt(b), |i: usize| x[i] > y[i]);
+                        answer(a.ge(b), |i: usize| x[i] >= y[i]);
+                        agree(a.lt(b).pick(a, b), |i: usize| x[i].min(y[i]));
+                        agree(a.reverse(), |i: usize| x[$n - 1 - i]);
+                        agree(a.cast::<u8>(), |i: usize| x[i] as u8);
+                        agree(a.cast::<i64>(), |i: usize| x[i] as i64);
+                        agree(a.cast::<f64>(), |i: usize| x[i] as f64);
+                        agree(a.cast::<f32>(), |i: usize| x[i] as f32);
+
+                        let mut least = x[0];
+                        let mut most = x[0];
+                        let mut bits = 0u64;
+
+                        for i in 0..$n {
+                            least = least.min(x[i]);
+                            most = most.max(x[i]);
+                            bits = bits | (x[i] < y[i]) as u64 << i as u32;
+                        }
+
+                        same!(a.least(), least);
+                        same!(a.most(), most);
+                        same!(a.lt(b).bits(), bits);
+                        same!(a.lt(b).count(), __popcnt(bits));
+                        same!(a.lt(b).any(), bits != 0);
+                        same!(a.ge(b).all(), bits == 0);
+
+                        // Small ones fit.
+                        let c = a & Simd::splat(7);
+                        let d = (b & Simd::splat(7)) | Simd::splat(1);
+                        let mut sum: $t = 0;
+
+                        agree(c + d, |i: usize| (x[i] & 7) + (y[i] & 7 | 1));
+                        agree(c * d, |i: usize| (x[i] & 7) * (y[i] & 7 | 1));
+                        agree(c / d, |i: usize| (x[i] & 7) / (y[i] & 7 | 1));
+                        agree(c % d, |i: usize| (x[i] & 7) % (y[i] & 7 | 1));
+                        agree(c + d - c, |i: usize| y[i] & 7 | 1);
+
+                        for i in 0..$n {
+                            sum += x[i] & 7;
+                        }
+
+                        same!(c.sum(), sum);
+                    }
+                }
+            };
+    }
+
+    out
+}
+
+alike!(
+    u8, 16, bytes,
+    i8, 8, signs,
+    u16, 4, shorts,
+    i16, 16, signed_shorts,
+    u32, 4, words,
+    i32, 8, signed_words,
+    u64, 2, longs,
+    i64, 7, signed_longs,
+    u32, 1, one,
+    i16, 3, three
+);
+
+// The same while the program is compiled.
+const fn most_of_it() -> [i32; 12] {
+    let a = Simd::of([5i32, -3, 7, 1]);
+    let b: Simd<i32, 4> = Simd::splat(2);
+    let sums = Simd::of(__add(a.array(), b.array()));
+    let (low, high) = a.zip(b);
+
+    [
+        sums.sum(),
+        a.sum(),
+        a.product(),
+        a.least(),
+        a.most(),
+        a.lt(b).bits() as i32,
+        low.get(2),
+        high.get(0),
+        a.reverse().get(0),
+        a.shuffle([2, 2]).sum(),
+        a.cast::<u8>().get(1) as i32,
+        Simd::of([1.5f32, -2.5, 1e20, 0.0]).cast::<i32>().get(1) + a.abs().get(1),
+    ]
+}
+
+const MOST: [i32; 12] = most_of_it();
+
+#[test]
+fn compiling_gives_the_same() {
+    same!(MOST, most_of_it());
+    same!(MOST, [18, 10, -105, -3, 7, 10, -3, 7, 1, 14, 253, 1]);
+}
+
+const TINY: f32 = Simd::of([1e8f32, 1.0, -1e8, 1.0, 3.0]).sum();
+
+// The order of sums can be seen in the result.
+#[test]
+fn floats() {
+    let x = [1.5f32, -2.5, 3.5, -0.0, 1e10, -7.25, 0.49999997, 2.0];
+    let y = [2.0f32, 2.0, -1.0, 4.0, 3.0, -7.25, 1.0, 0.5];
+    let a = Simd::of(x);
+    let b = Simd::of(y);
+
+    for i in 0..8 {
+        same!((a + b).get(i), x[i] + y[i]);
+        same!((a - b).get(i), x[i] - y[i]);
+        same!((a * b).get(i), x[i] * y[i]);
+        same!((a / b).get(i), x[i] / y[i]);
+        same!(a.abs().sqrt().get(i), __sqrt(x[i].abs()));
+        same!(a.floor().get(i), x[i].floor());
+        same!(a.ceil().get(i), x[i].ceil());
+        same!(a.trunc().get(i), x[i].trunc());
+        same!(a.round().get(i), x[i].round());
+        same!(a.min(b).get(i), x[i].min(y[i]));
+        same!(a.max(b).get(i), x[i].max(y[i]));
+        same!(a.cast::<i32>().get(i), x[i] as i32);
+        same!(a.cast::<u8>().get(i), x[i] as u8);
+        same!(__bits::<u32>((-a).get(i)), __bits::<u32>(-x[i]));
+    }
+
+    same!(a.sum(), ((1.5f32 + 1e10) + (3.5 + 0.49999997)) + ((-2.5 + -7.25) + (-0.0 + 2.0)));
+    same!(a.least(), -7.25);
+    same!(a.most(), 1e10);
+    same!(TINY, core::mem::keep(Simd::of([1e8f32, 1.0, -1e8, 1.0, 3.0])).sum());
+}
+
+#[test]
+fn what_is_no_number() {
+    let none = core::mem::keep(f64::NAN);
+    let a = Simd::of([none, 1.0]);
+    let b = Simd::of([2.0, none]);
+
+    same!(a.min(b), Simd::of([2.0, 1.0]));
+    same!(b.max(a), Simd::of([2.0, 1.0]));
+    same!(a.same(a).bits(), 2);
+    same!(a.differ(a).bits(), 1);
+    same!(a.le(b).bits() + a.ge(b).bits(), 0);
+}
+
+#[test]
+fn memory() {
+    let all = [1u32, 2, 3, 4, 5, 6, 7, 8, 9];
+    let a: Simd<u32, 4> = Simd::from(&all[2..]);
+    let mut to = [0u32; 9];
+
+    same!(a, Simd::of([3, 4, 5, 6]));
+    a.put(&mut to[1..]);
+    same!(to, [0, 3, 4, 5, 6, 0, 0, 0, 0]);
+    a.put_if(Mask::of([true, false, false, true]), &mut to);
+    same!(to, [3, 3, 4, 6, 6, 0, 0, 0, 0]);
+    same!(Simd::gather(&all, [8, 0, 0, 3]), Simd::of([9u32, 1, 1, 4]));
+    a.scatter(&mut to, [8, 7, 8, 0]);
+    same!(to, [6, 3, 4, 6, 6, 0, 0, 4, 5]);
+    same!(a.start(&all[7..]), Simd::of([8, 9, 5, 6]));
+    same!(a.with(1, 0), Simd::of([3, 0, 5, 6]));
+}
+
+#[test]
+fn places() {
+    let a = Simd::of([1u8, 2, 3, 4]);
+    let b = Simd::of([5u8, 6, 7, 8]);
+    let (low, high) = a.zip(b);
+    let at = core::mem::keep([3usize, 3, 0, 1, 2, 2]);
+
+    same!(low, Simd::of([1, 5, 2, 6]));
+    same!(high, Simd::of([3, 7, 4, 8]));
+    same!(a.shuffle(at), Simd::of([4, 4, 1, 2, 3, 3]));
+    same!(a.shuffle([1]), Simd::of([2]));
+}
+
+#[test]
+fn masks() {
+    let a = Mask::of([true, false, true, false]);
+    let b = Mask::of([true, true, false, false]);
+
+    same!((a & b).bits(), 1);
+    same!((a | b).bits(), 7);
+    same!((a ^ b).bits(), 6);
+    same!((!a).bits(), 10);
+    same!((!a).first(), Some(1));
+    same!((a & !a).first(), None);
+    same!(Mask::<64>::splat(true).count(), 64);
+}
+
+// A function gets vectors of 16 bytes in registers, and others in memory.
+#[inline(never)]
+fn both(a: Simd<f32, 4>, b: Simd<f32, 8>, c: Mask<16>) -> (Simd<f32, 4>, Simd<f32, 8>, Mask<16>) {
+    (a + a, b + b, !c)
+}
+
+#[test]
+fn calls() {
+    let (a, b, c) = both(Simd::splat(1.5), Simd::splat(2.5), Mask::splat(false));
+
+    same!((a.sum(), b.sum(), c.count()), (12.0, 40.0, 16));
+}
+
+#[test]
+fn registers() {
+    assert!(__lanes::<u8>() >= 16 && __lanes::<f64>() * 8 == __lanes::<u8>());
+}
+
+// The condition of the loop proves that there are enough numbers.
+#[no_panic]
+fn total(a: &[f32]) -> f32 {
+    let mut all: Simd<f32, 8> = Simd::splat(0.0);
+    let mut i = 0usize;
+
+    while i + 8 <= a.len() {
+        all += Simd::from(&a[i..]);
+        i += 8;
+    }
+
+    all.sum()
+}
+
+#[test]
+fn proven() {
+    same!(total(&[1.5; 20]), 24.0);
+}

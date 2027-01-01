@@ -38,8 +38,16 @@ Where the one instruction pays, as in `body` with `-a native`, there is `-s fuse
 with `write`. All else is written in Melo, also the texts of floats and square roots, so results do
 not depend on the system. `none` has no such library, and gets an allocator over a static.
 
-**No vectors of their own.** LLVM makes them from loops. A type for them was in Melo once, and was
-more to maintain than it was worth.
+**Vectors are arrays.** `Simd<T, N>` is a struct with an array in it, and no type of the compiler.
+One statement of MIR, `lanes`, computes with whole arrays. LLVM reads each as a vector and leaves
+out the memory between two of them, so all passes before it need to know nothing new. LLVM makes
+vectors from simple loops alone, but not from sums of floats, whose order it must keep, nor from
+searches: there, `Simd` was 9 times as fast. Lengths that are only known when a program runs, as in
+SVE, would need a type that no struct can hold.
+
+**Short vectors have a register.** An array of numbers with 16 bytes goes to a function in a vector
+register. Longer ones are in memory, as their registers depend on the instructions that both
+functions may use.
 
 ## The compiler
 

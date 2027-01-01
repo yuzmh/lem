@@ -98,7 +98,42 @@
     x (even, "", "__even<T>(x: T) -> T")                                       \
     /* Which way an `if` goes nearly always.  */                               \
     x (likely, "", "__likely(c: bool) -> bool")                                \
-    x (unlikely, "", "__unlikely(c: bool) -> bool")
+    x (unlikely, "", "__unlikely(c: bool) -> bool")                            \
+    /* Arrays of up to 128 numbers, which LLVM computes with at once.  Many    \
+       of the functions above take them, too.  The first 16 are in the order   \
+       of the operators.  */                                                   \
+    x (add, "", "__add<T>(a: T, b: T) -> T")                                   \
+    x (sub, "", "__sub<T>(a: T, b: T) -> T")                                   \
+    x (mul, "", "__mul<T>(a: T, b: T) -> T")                                   \
+    x (div, "", "__div<T>(a: T, b: T) -> T")                                   \
+    x (rem, "", "__rem<T>(a: T, b: T) -> T")                                   \
+    x (and, "", "__and<T>(a: T, b: T) -> T")                                   \
+    x (or, "", "__or<T>(a: T, b: T) -> T")                                     \
+    x (xor, "", "__xor<T>(a: T, b: T) -> T")                                   \
+    x (shl, "", "__shl<T>(a: T, n: u32) -> T")                                 \
+    x (shr, "", "__shr<T>(a: T, n: u32) -> T")                                 \
+    x (eq, "", "__eq<M, T>(a: T, b: T) -> M")                                  \
+    x (ne, "", "__ne<M, T>(a: T, b: T) -> M")                                  \
+    x (lt, "", "__lt<M, T>(a: T, b: T) -> M")                                  \
+    x (le, "", "__le<M, T>(a: T, b: T) -> M")                                  \
+    x (gt, "", "__gt<M, T>(a: T, b: T) -> M")                                  \
+    x (ge, "", "__ge<M, T>(a: T, b: T) -> M")                                  \
+    x (add_wrap, "", "__add_wrap<T>(a: T, b: T) -> T")                         \
+    x (sub_wrap, "", "__sub_wrap<T>(a: T, b: T) -> T")                         \
+    x (mul_wrap, "", "__mul_wrap<T>(a: T, b: T) -> T")                         \
+    x (neg, "", "__neg<T>(x: T) -> T")                                         \
+    x (not, "", "__not<T>(x: T) -> T")                                         \
+    x (cast, "", "__cast<U, T>(x: T) -> U")                                    \
+    x (pick, "", "__pick<M, T>(m: M, a: T, b: T) -> T")                        \
+    x (shuffle, "", "__shuffle<U, T, I>(x: T, at: I) -> U")                    \
+    /* One number of all.  Floats are added in pairs.  */                      \
+    x (sum, "", "__sum<U, T>(x: T) -> U")                                      \
+    x (product, "", "__product<U, T>(x: T) -> U")                              \
+    x (least, "", "__least<U, T>(x: T) -> U")                                  \
+    x (most, "", "__most<U, T>(x: T) -> U")                                    \
+    x (mask, "", "__mask<U, T>(x: T) -> U")                                    \
+    /* How many T a register of the processor holds.  */                       \
+    x (lanes, "", "__lanes<T>() -> usize")
 /* clang-format on */
 
 /* Their numbers.  Those from `clz` on are computations of a number.  */

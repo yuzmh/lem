@@ -664,7 +664,8 @@ static void (*const makers[]) (void) = {
     [s_assume] = nothing, [s_drop] = drop,    [s_dead] = nothing,
     [s_tree] = slow,      [s_quote] = slow,   [s_atomic] = slow,
     [s_asm] = slow,       [s_compare] = slow, [s_copy] = slow,
-    [s_math] = slow,      [s_does] = slow,    [s_phi] = nothing,
+    [s_math] = slow,      [s_does] = slow,    [s_lanes] = slow,
+    [s_phi] = nothing,
 };
 
 /* Return the steps that nobody has counted yet.  */

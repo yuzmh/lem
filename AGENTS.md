@@ -1,8 +1,8 @@
 # Working on Melo
 
 Melo is a systems language, and this is its compiler. It checks owners, borrows and conditions on
-its own form of a program, MIR, and makes machine code with LLVM. It is only for processors, and has
-no vectors of its own.
+its own form of a program, MIR, and makes machine code with LLVM. It is only for processors. Its
+vectors, `Simd` in `core`, are arrays that LLVM computes with at once.
 
 @CONTRIBUTING.md has the commands, the folders and the rules for every change. [How it
 works](doc/how/stages.md) explains the stages, and [Decisions](doc/how/why.md) why they are so; read

@@ -332,6 +332,16 @@ fill (emitter_t &e, const stmt_t *s)
         return;
     }
 
+    type_t of;
+
+    if (uint32_t n = lanesof (t, &of); n && n * y->size <= 64 && of == x->of)
+    {
+        e.b.CreateAlignedStore (e.b.CreateVectorSplat (n, v), at,
+                                alignof_ (e, t, at));
+
+        return;
+    }
+
     BasicBlock *from = e.b.GetInsertBlock ();
     BasicBlock *body = BasicBlock::Create (e.c, "", e.f);
     BasicBlock *end = BasicBlock::Create (e.c, "", e.f);
@@ -555,6 +565,10 @@ statement (emitter_t &e, const stmt_t *s)
 
     case s_does:
         does (e, s);
+        break;
+
+    case s_lanes:
+        lanes (e, s);
         break;
 
     case s_copy:

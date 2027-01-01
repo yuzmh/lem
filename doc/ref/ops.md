@@ -41,6 +41,7 @@ Those at the top bind the strongest. Operators of one row go from left to right.
 | `Add Sub Mul Div Rem`       | `+ - * / %`            | `add sub mul div rem`             |
 | `And Or Xor Shl Shr`        | `& \| ^ << >>`         | `and or xor shl shr`              |
 | `AddAssign` ... `ShrAssign` | `+=` ... `>>=`         | `add_assign` ... `shr_assign`     |
+| `AddWrap SubWrap MulWrap`   | `+% -% *%`             | `add_wrap sub_wrap mul_wrap`      |
 | `Neg`, `Not`                | `-a`, `!a`             | `neg`, `not`                      |
 | `Equal`                     | `== !=`                | `equal(&self, &Self) -> bool`     |
 | `Order`                     | `< <= > >= <=>`        | `order(&self, &Self) -> Ordering` |

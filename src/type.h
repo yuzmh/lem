@@ -205,6 +205,11 @@ void turn (type_t t, char *at);
 type_t typeref (type_t to, bool ismut);
 type_t typeptr (type_t to, bool ismut);
 type_t typearray (type_t of, uint64_t n);
+
+/* Return how many numbers a T has, an array of them or of such arrays, and set
+   OF to their type.  Return 0 if it is none, or too long for `s_lanes`.  */
+#define mostlanes 128
+uint32_t lanesof (type_t t, type_t *of);
 type_t typeslice (type_t of);
 type_t typetuple (list_t parts);
 type_t typevalue (uint64_t value, type_t of);
