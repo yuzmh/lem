@@ -97,6 +97,7 @@ the old names.
   They are as fast in `max`, and up to 10 % larger in `min`. `-l thin` or `lto = thin` turns it on.
 - A cask can have the name of a module in the standard ones, such as `unix`. Its tests failed then.
 - `melo check` is faster, as it leaves out what only makes better programs.
+- Builds and `melo check` take 6 to 9 % less time, without passes and copies that did not pay.
 - The standard casks are read and checked once, and come from a file in the cache then. Programs
   with collections are checked about 20 % faster.
 - Constants and macros run two to four times as fast, and functions in them can call one another as

@@ -151,8 +151,8 @@ cache](../tool/cache.md) has a file with this name, the unit is done.
 
 ## 7. Machine code
 
-The rest is LLVM, with one thread for each unit. In the profiles `min` and `max`, units become
-bitcode first, and are optimized together when they are linked. Melo tells it what references
+The rest is LLVM, with one thread for each unit. With `-l thin` or `-l full`, units become bitcode
+first, and are optimized together when they are linked. Melo tells it what references
 promise: that nothing else reaches the memory behind a `&mut`, and that nobody writes behind a `&`.
 It also hears what the proofs know of numbers: that a sum fits, or that a value is not below zero.
 The [profile](../tool/prof.md) chooses the passes, and whether units are optimized together.

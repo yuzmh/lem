@@ -108,7 +108,7 @@ up to 10 % larger.
 functions, and the build took 770 ms in place of 610.
 
 **Small functions are copied before LLVM sees them.** Left to LLVM alone, three programs with
-collections run 10 to 16 % slower in `max`, and five programs 16 % slower in `dev`, where LLVM
+collections run 2 to 16 % slower in `max`, and five programs 16 % slower in `dev`, where LLVM
 copies nothing. A lower limit for `#[inline]` makes programs 2 % smaller and 1 to 5 % slower. The
 proofs need the copies as well, to know what `len` does.
 
