@@ -9,7 +9,7 @@ use ids::Kind;
 use item::{attr, role};
 use key::Key;
 use lex::word;
-use mir::{run::bytes_at, Mir};
+use mir::{run::bytes_at, step_type, Mir};
 use types::{lay, mix};
 use unit::reach;
 use world::World;
@@ -197,11 +197,13 @@ impl Hasher {
         for p in &m.places {
             key.add((p.local as u64) << 32 | p.n as u64);
             key.add(self.layouts[p.t as usize]);
-        }
 
-        for p in &m.places {
+            let mut t = m.locals[p.local as usize].t;
+
             for x in &m.steps[p.first as usize..(p.first + p.n) as usize] {
                 key.add((x.a as u64) << 8 | x.go as u64);
+                key.add(self.layouts[lay::below(t, w) as usize]);
+                t = step_type(t, *x, w);
             }
         }
 

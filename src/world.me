@@ -8,7 +8,7 @@ use alloc::{fmt, Map, Set, Str, Vec};
 use err::{Bad, Errors};
 use gen::{Code, Gen};
 use ids::{Kind, Names};
-use prove::{ask::Asked, Proofs};
+use prove::Proven;
 use item::mods;
 use lex::{names, word, Tokens};
 use mir::run::Running;
@@ -166,6 +166,8 @@ pub struct Type {
     pub is_packed: bool,
     // It has a function `drop` of its own.
     pub is_own: bool,
+    // The layouts of all in it are known.
+    pub is_ready: bool,
     // Of an enum: the type of its tag, which is U8, U16 or U32, or 0 if nobody has asked.
     pub tag: u8,
     pub align: u16,
@@ -342,8 +344,7 @@ pub struct World {
     pub machine: Machine,
     // The folder of the standard casks.
     pub std: Str,
-    pub proofs: Proofs,
-    pub asked: Asked,
+    pub proven: Proven,
 }
 
 // How much the compiler does to make a program fast.
@@ -403,6 +404,8 @@ pub struct Make {
     pub is_debug: bool,
     // The checks that stay are shown.
     pub is_told: bool,
+    // How many threads to use.
+    pub jobs: usize,
     // There will be code, and not only errors.
     pub is_full: bool,
 }
@@ -468,8 +471,7 @@ impl World {
             make: Make::default(),
             machine: Machine::default(),
             std: Str::new(),
-            proofs: Proofs::default(),
-            asked: Asked::default(),
+            proven: Proven::default(),
         };
 
         w.given.target(&w.target);

@@ -202,6 +202,12 @@ pub fn check(root: u32, run: Run, filter: &str, w: &mut World) -> Vec<u32> {
     }
 
     ensure_all(Stage::Owned, w);
+
+    // What `-c` shows has the order of the functions.
+    if w.make.jobs > 1 && !w.make.is_told {
+        pass::complete_all(w.make.jobs, w);
+    }
+
     ensure_all(Stage::Done, w);
     effect::check(w);
 

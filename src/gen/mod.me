@@ -182,6 +182,8 @@ pub struct Code {
     pub named: usize,
     // The errors of the program, while those of a function of another cask are in their place.
     pub held: Option<Errors>,
+    // Those of functions whose last passes failed, which nobody has told yet.
+    pub wrong: Map<u32, Errors>,
     // How deep functions and macros need one another.
     pub depth: u32,
     pub macros: u32,

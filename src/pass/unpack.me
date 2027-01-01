@@ -8,7 +8,6 @@
 // which `melo check` makes without it.
 
 use alloc::Vec;
-use err::Bad;
 use ids::Kind;
 use mir::{
     each_opnd, has_place, index_of, kind_of, opnd, Do, Go, Local, Mir, Opnd, Place, Stmt, COPY,
@@ -115,26 +114,24 @@ fn part_at(m: &Mir, place: u32, w: &World) -> (u32, u32, u32) {
 }
 
 // Adds a local for each value in a `t`, which is a part of `l`.
-fn add_parts(m: &mut Mir, t: u32, l: u32, w: &mut World) -> Result<(), Bad> {
+fn add_parts(m: &mut Mir, t: u32, l: u32, w: &World) {
     let new = Local { t, is_borrowed: false, ..m.locals[l as usize] };
 
     if !has_parts(t, w) {
         m.locals.push(new);
-        return Ok(());
+        return;
     }
 
     let of = lay::below(t, w);
     let fields = w.t(of).fields;
 
     if w.kind(of) == Kind::Enum {
-        m.locals.push(Local { t: lay::tag_of(of, w)?, ..new });
+        m.locals.push(Local { t: w.t(of).tag as u32, ..new });
     }
 
     for i in 0..w.count(fields) {
-        add_parts(m, w.item(fields, i), l, w)?;
+        add_parts(m, w.item(fields, i), l, w);
     }
-
-    Ok(())
 }
 
 // Field `i` of `s`, a `t`, whose parts before it are `n`.
@@ -351,14 +348,14 @@ impl Unpacker {
         m: &mut Mir,
         all: &mut Vec<Stmt>,
         s: &Stmt,
-        w: &mut World,
-    ) -> Result<(), Bad> {
+        w: &World,
+    ) {
         let mut to = self.side(m, s.dst, 0, w);
         let t = lay::below(m.at(s.dst).t, w);
         let (is_enum, v, mut fields) = (w.kind(t) == Kind::Enum, s.op as usize, w.t(t).fields);
 
         if is_enum && to.local != 0 {
-            let as_ = lay::tag_of(t, w)?;
+            let as_ = w.t(t).tag as u32;
             let a = m.bits(as_, w.item(w.t(t).numbers, v) as u128);
             let dst = m.place(to.local);
             let (mut n, mut at) = (1u32, 0u32);
@@ -415,12 +412,10 @@ impl Unpacker {
         if to.local == 0 {
             all.push(*s);
         }
-
-        Ok(())
     }
 
     // Gives the block `n` statements for the parts.
-    fn rewrite(&self, m: &mut Mir, n: usize, w: &mut World) -> Result<(), Bad> {
+    fn rewrite(&self, m: &mut Mir, n: usize, w: &World) {
         let old = replace(&mut m.blocks[n].stmts, Vec::new());
         let mut all = Vec::<Stmt>::with(old.len() + 8);
 
@@ -449,18 +444,17 @@ impl Unpacker {
             } else if s.kind == Do::Make && is_parted
                 && (to != 0 || m.of(s.list).iter().any(|o| self.whole_in(m, *o, w) != 0))
             {
-                self.spread_make(m, &mut all, s, w)?;
+                self.spread_make(m, &mut all, s, w);
             } else {
                 all.push(*s);
             }
         }
 
         m.blocks[n].stmts = all;
-        Ok(())
     }
 
     // Gives each part of the locals that can be apart a local.
-    fn take_apart(&mut self, m: &mut Mir, w: &mut World) -> Result<(), Bad> {
+    fn take_apart(&mut self, m: &mut Mir, w: &World) {
         let mut is_any = false;
 
         for l in 1..self.old {
@@ -503,19 +497,19 @@ impl Unpacker {
 
                 let t = m.locals[l].t;
 
-                add_parts(m, t, l as u32, w)?;
+                add_parts(m, t, l as u32, w);
             }
         }
 
         // Most functions need all of them as a whole.
         if m.locals.len() == self.old {
-            return Ok(());
+            return;
         }
 
         for k in 0..m.order.len() {
             let n = m.order[k] as usize;
 
-            self.rewrite(m, n, w)?;
+            self.rewrite(m, n, w);
         }
 
         for i in 1..m.places.len() {
@@ -534,8 +528,6 @@ impl Unpacker {
                 n: p.n - after,
             };
         }
-
-        Ok(())
     }
 
     // Looks at all statements once.
@@ -617,12 +609,12 @@ impl Unpacker {
 }
 
 // Returns whether something is in parts now.
-pub fn unpack(m: &mut Mir, w: &mut World) -> Result<bool, Bad> {
+pub fn unpack(m: &mut Mir, w: &World) -> bool {
     // Without a local that has parts, or a reference that is set, there is nothing to do.
     if !m.locals[1..].iter().any(|l| {
         !l.is_param && (has_parts(l.t, w) || lay::at(l.t, w).kind == Kind::Ref)
     }) {
-        return Ok(false);
+        return false;
     }
 
     let (old, places) = (m.locals.len(), m.places.len());
@@ -646,7 +638,7 @@ pub fn unpack(m: &mut Mir, w: &mut World) -> Result<bool, Bad> {
     }
 
     x.forget(m, w);
-    x.take_apart(m, w)?;
+    x.take_apart(m, w);
 
     // Fewer locals have an address now.
     for l in &mut m.locals[..old] {
@@ -659,19 +651,17 @@ pub fn unpack(m: &mut Mir, w: &mut World) -> Result<bool, Bad> {
         }
     }
 
-    Ok(m.locals.len() > old)
+    m.locals.len() > old
 }
 
 // Takes generators apart, and lets the blocks that know their state go on at once. So the proofs
 // see the loops of a program as they are.
-pub fn straighten(m: &mut Mir, w: &mut World) -> Result<(), Bad> {
+pub fn straighten(m: &mut Mir, w: &World) {
     let is_any = m.locals[1..].iter().any(|l| {
         !l.is_param && lay::at(l.t, w).kind == Kind::Gen
     });
 
-    if is_any && unpack(m, w)? {
+    if is_any && unpack(m, w) {
         cfg::shortcut(m, w);
     }
-
-    Ok(())
 }

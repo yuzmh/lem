@@ -8,6 +8,53 @@ write("one")
 melo(app 0 run)
 expect("one")
 
+# A field in a field is elsewhere when the one before it is smaller, with the same name, number
+# and size of the whole.
+foreach(first u32 u16)
+  set(last "")
+  set(make "fn inner() -> Inner { Inner { x: 1, y: 2 } }")
+
+  if(first STREQUAL "u16")
+    set(last ", pub z: u32")
+    set(make "fn inner() -> Inner { Inner { x: 1, y: 2, z: 9 } }")
+  endif()
+
+  file(WRITE "${WORK}/part/cask.melo" "name = part\n")
+  file(WRITE "${WORK}/part/src/main.me" "#[repr(c)]
+pub struct Inner { pub x: ${first}, pub y: u16${last} }
+pub struct Outer { pub a: Inner, pub b: u32 }
+
+${make}
+
+#[inline(never)]
+fn make() -> Outer { Outer { a: inner(), b: 3 } }
+
+fn main() { println!(far::read(&make())); more::all(); }
+")
+  file(WRITE "${WORK}/part/src/far.me" "use {Inner, Outer};
+
+#[inline(never)]
+pub fn read(all: &Outer) -> u32 { all.a.y as u32 * 10 + all.b }
+")
+
+  # Enough functions for more than one unit.
+  set(more "")
+
+  foreach(i RANGE 40)
+    string(APPEND more "#[inline(never)]\npub fn add${i}(x: u32) -> u32 { x + ${i} }\n")
+  endforeach()
+
+  string(APPEND more "pub fn all() { let mut n = 0u32;\n")
+
+  foreach(i RANGE 40)
+    string(APPEND more "n += add${i}(n) % 7;\n")
+  endforeach()
+
+  file(WRITE "${WORK}/part/src/more.me" "${more}assert!(n > 0); }\n")
+  melo(part 0 run)
+  expect("23")
+endforeach()
+
 # Half of a file, as after the computer has stopped, is made again.
 file(GLOB objects "${WORK}/app/${KEPT}/obj/*")
 

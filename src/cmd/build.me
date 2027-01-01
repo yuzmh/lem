@@ -221,6 +221,7 @@ impl Job {
             run,
             is_debug: args.is_debug || profile.is_debug,
             is_told: args.is_checks,
+            jobs: args.jobs,
             is_full: output != Output::Nothing,
         };
         let feats = match x {
@@ -368,7 +369,7 @@ fn tell_times(start: u64, read: u64, checked: u64, w: &World) {
         lines += x.text.iter().filter(|c| **c == '\n').count();
     }
 
-    let p = &w.proofs;
+    let p = &w.proven.proofs;
 
     eprintln!(
         took(start), " ms  start\n", took(read - start), " ms  reading ", lines, " lines, ",
@@ -474,7 +475,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
     let start_time = timer.elapsed();
 
     if let Some((bytes, _)) = cache.load(tools, Part::Proof) {
-        w.asked.read(&bytes);
+        w.proven.asked.read(&bytes);
     }
 
     let own = job.cask.map(|i| casks.all[i].name.clone()).or_default();
@@ -496,8 +497,8 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
     let read = timer.elapsed();
     let roots = all::check(root, job.make.run, &args.filter, &mut w);
 
-    if w.asked.is_changed {
-        let _ = cache.save(tools, Part::Proof, &w.asked.write());
+    if w.proven.asked.is_changed {
+        let _ = cache.save(tools, Part::Proof, &w.proven.asked.write());
     }
 
     if args.is_timed {

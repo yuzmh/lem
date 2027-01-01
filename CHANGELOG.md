@@ -62,6 +62,8 @@ the old names.
 
 ### The casks
 
+- `alloc::Bins` is a fast allocator with lists for each thread: `#[global] static MEMORY: Bins =
+  Bins {};`.
 - Slices have `rpos` and `count`, what has `Iter` has `pos`, `Option` has `ok_or_else`, and `Vec`
   has `push_all`.
 - `json` writes texts six times as fast and reads them 1.5 times as fast. Integers are written 1.5
@@ -118,6 +120,9 @@ the old names.
 
 ### The tools
 
+- Borrows aside, functions are checked on all threads.
+- A program is compiled again when a field inside another struct has moved. The cache missed this if
+  the size stayed the same.
 - A cask can have a program [`build.me`](doc/ref/build.md), which runs before it is built: to run
   commands, make sources, or name libraries.
 - `melo fmt` writes sources in the usual form, and `melo install` builds a program for all folders.

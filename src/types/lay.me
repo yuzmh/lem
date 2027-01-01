@@ -22,6 +22,36 @@ pub fn layout(t: u32, w: &mut World) -> Result<&Type, Bad> {
     Ok(w.t(t))
 }
 
+// Finds the layouts of `t` and of all that is in it, so that who only reads the world has them.
+// What cannot have one was never needed.
+pub fn know(t: u32, w: &mut World) -> Result<(), Bad> {
+    let t = real(t, w);
+
+    if w.t(t).is_ready {
+        return Ok(());
+    }
+
+    let was_trial = replace(&mut w.is_trial, true);
+    let _ = layout(t, w);
+
+    w.is_trial = was_trial;
+    w.types[t as usize].is_ready = true;
+
+    if w.kind(t) == Kind::Enum {
+        tag_of(t, w)?;
+    }
+
+    if w.kind(t) == Kind::Refine || w.kind(t) == Kind::Array {
+        know(w.t(t).of, w)?;
+    }
+
+    for i in 0..w.count(w.t(t).fields) {
+        know(w.item(w.t(t).fields, i), w)?;
+    }
+
+    Ok(())
+}
+
 // The type below refinements.
 #[inline]
 pub fn base(t: u32, w: &mut World) -> Result<u32, Bad> {

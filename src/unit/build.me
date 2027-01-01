@@ -18,6 +18,9 @@ use unit::{
 };
 use world::{Lto, Output, Run, World};
 
+// A thread makes the keys of at least this many units.
+const SOME: usize = 8;
+
 // What the options and the target say, for the keys of all units. `tools` is the key of the
 // compiler and its libraries.
 pub fn stamp(tools: Key, plan: &Plan, w: &World) -> Key {
@@ -86,8 +89,8 @@ fn keys_of(units: &[Unit], texts: &text::Texts, stamp: Key, plan: &Plan, w: &Wor
 
     first.add(halt);
 
-    Vec::from(units.iter().index().map(|(i, x)| {
-        let mut key = first;
+    let key_of = |i: usize| {
+        let (x, mut key) = (&units[i], first);
 
         for all in &[&x.own, &x.seen] {
             key.add(all.len() as u64);
@@ -113,7 +116,17 @@ fn keys_of(units: &[Unit], texts: &text::Texts, stamp: Key, plan: &Plan, w: &Wor
         }
 
         key
-    }))
+    };
+    let (n, jobs) = (units.len(), plan.jobs.min(units.len() / SOME + 1));
+    let mut keys = Vec::with(n);
+
+    for some in thread::each(jobs, |k: usize| {
+        Vec::from((n * k / jobs..n * (k + 1) / jobs).map(|i| key_of(i)))
+    }).each() {
+        keys.extend(&some);
+    }
+
+    keys
 }
 
 // Writes a text to `path`, which can also stand for the output.

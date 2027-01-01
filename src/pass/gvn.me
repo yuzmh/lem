@@ -14,7 +14,6 @@
 // points to is reached by nothing else, but by what was made of that parameter.
 
 use alloc::{Map, Vec};
-use err::Bad;
 use ids::{Kind, Op};
 use item::native::Native;
 use mir::{
@@ -676,33 +675,31 @@ impl Finder {
     }
 
     // Notes what is in the parts of what `s` makes.
-    fn hold_parts(&mut self, m: &mut Mir, s: &Stmt, w: &mut World) -> Result<(), Bad> {
+    fn hold_parts(&mut self, m: &mut Mir, s: &Stmt, w: &World) {
         let t = lay::below(m.at(s.dst).t, w);
-        let of = *lay::layout(t, w)?;
+        let of = w.t(t);
         let n = m.lists[s.list as usize] as usize;
 
         if of.kind == Kind::Enum {
-            let as_ = lay::tag_of(t, w)?;
+            let as_ = of.tag as u32;
             let is = m.bits(as_, w.item(of.numbers, s.op as usize) as u128);
 
             self.hold(s.dst, true, is);
         }
 
         if of.kind != Kind::Struct && of.kind != Kind::Tuple || n > MADE {
-            return Ok(());
+            return;
         }
 
         for i in 0..n {
             let (o, t) = (m.lists[s.list as usize + 1 + i], w.item(of.fields, i));
 
-            if o != 0 && lay::is_scalar(t, w) && lay::layout(t, w)?.size > 0 {
+            if o != 0 && lay::is_scalar(t, w) && w.t(t).size > 0 {
                 let place = m.step(s.dst, Go::Field, i as u32, t);
 
                 self.hold(place, false, o);
             }
         }
-
-        Ok(())
     }
 
     // The place `to` gets a copy of `from`: notes what is known of its parts.
@@ -738,7 +735,7 @@ impl Finder {
     }
 
     // Looks at the statement `s`.
-    fn look(&mut self, m: &mut Mir, s: Stmt, w: &mut World) -> Result<(), Bad> {
+    fn look(&mut self, m: &mut Mir, s: Stmt, w: &World) {
         let mut s = s;
         let (mut to, mut place) = (0u32, 0u32);
 
@@ -757,7 +754,7 @@ impl Finder {
                 self.is_known(m, to, o);
             }
 
-            return Ok(());
+            return;
         }
 
         for i in 0..m.reads(&s) {
@@ -770,7 +767,7 @@ impl Finder {
         if s.kind == Do::Dead {
             self.forget(m, s.place);
             self.list.push(s);
-            return Ok(());
+            return;
         }
 
         if s.place != 0 {
@@ -788,7 +785,7 @@ impl Finder {
                     self.is_known(m, to, o);
                 }
 
-                return Ok(());
+                return;
             }
         }
 
@@ -796,11 +793,11 @@ impl Finder {
         if s.dst != 0 && to == 0 {
             let t = m.at(s.dst).t;
 
-            if !lay::is_scalar(t, w) || lay::layout(t, w)?.size == 0 {
+            if !lay::is_scalar(t, w) || w.t(t).size == 0 {
                 s.dst = self.settle(m, s.dst, w).0;
             } else if s.kind == Do::Use {
                 self.store(m, s.dst, s.a, w);
-                return Ok(());
+                return;
             } else {
                 place = s.dst;
                 s.dst = self.value(m, t);
@@ -809,11 +806,11 @@ impl Finder {
         }
 
         match s.kind {
-            Check if number(m, s.a).map(|c| c.bits != 0).or(false) => return Ok(()),
+            Check if number(m, s.a).map(|c| c.bits != 0).or(false) => return,
             Check | Bound => {
                 if let Some(i) = self.before(m, &s, w) {
                     if self.all[i].is != 0 {
-                        return Ok(());
+                        return;
                     }
 
                     self.all[i].is = s.a;
@@ -833,10 +830,10 @@ impl Finder {
             }
 
             if s.kind == Do::Make && s.dst != 0 {
-                self.hold_parts(m, &s, w)?;
+                self.hold_parts(m, &s, w);
             }
 
-            return Ok(());
+            return;
         }
 
         let mut o = self.result(m, &mut s, to, w);
@@ -851,12 +848,10 @@ impl Finder {
         if place != 0 {
             self.store(m, place, o, w);
         }
-
-        Ok(())
     }
 
     // Goes through the block in work.
-    fn through(&mut self, m: &mut Mir, w: &mut World) -> Result<(), Bad> {
+    fn through(&mut self, m: &mut Mir, w: &World) {
         let n = self.b as usize;
         let old = replace(&mut m.blocks[n].stmts, Vec::new());
 
@@ -867,7 +862,7 @@ impl Finder {
             if s.kind == Do::Phi {
                 self.list.push(*s);
             } else if s.kind != Do::None {
-                self.look(m, *s, w)?;
+                self.look(m, *s, w);
             }
         }
 
@@ -897,11 +892,10 @@ impl Finder {
 
         // The next block gets the memory of the old statements.
         b.stmts = replace(&mut self.list, old);
-        Ok(())
     }
 }
 
-pub fn find(m: &mut Mir, w: &mut World) -> Result<(), Bad> {
+pub fn find(m: &mut Mir, w: &World) {
     let mut x = Finder {
         values: Vec::repeat(About::default(), m.locals.len()),
         first: Map::new(),
@@ -934,7 +928,7 @@ pub fn find(m: &mut Mir, w: &mut World) -> Result<(), Bad> {
 
     for k in 0..m.order.len() {
         x.b = m.order[k];
-        x.through(m, w)?;
+        x.through(m, w);
     }
 
     // A phi may read what is only found behind it.
@@ -961,5 +955,4 @@ pub fn find(m: &mut Mir, w: &mut World) -> Result<(), Bad> {
     }
 
     cfg::join(m, x.is_new);
-    Ok(())
 }

@@ -38732,9 +38732,17 @@ keyof_ (inst_t i)
     }
 
     /* The types that places go through matter as well.  */
-    for (uint32_t p = 1; p < m->places.n; p++)
-        if (m->places.at[p].n)
-            keylayout (k, m->places.at[p].type);
+    for (uint32_t i = 1; i < m->places.n; i++)
+    {
+        const place_t *p = m->places.at + i;
+        type_t at = m->locals.at[p->local].type;
+
+        for (uint32_t j = 0; j < p->n; j++)
+        {
+            at = steptype (at, m->projs.at[p->first + j]);
+            keylayout (k, at);
+        }
+    }
 }
 
 /* cache.c - The cache.

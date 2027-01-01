@@ -198,7 +198,7 @@ struct typeinfo_t
     uint8_t kind, state, bits, borrows, stores, keeps, depth;
     bool ismut, isopen, issigned;
     uint16_t feats;
-    bool iscopy, isdrop, hasref, hasatomic, haslink, ispacked, isown;
+    bool iscopy, isdrop, hasref, hasatomic, haslink, ispacked, isown, isready;
     uint8_t tag;
     uint16_t align;
     type_t of;

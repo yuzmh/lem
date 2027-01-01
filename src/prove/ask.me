@@ -344,28 +344,28 @@ impl Question {
 }
 
 // Whether Z3 proves that `a op b`, now or in an earlier run.
-pub fn by_z3(v: &Prover, op: Op, a: u32, b: u32, w: &mut World) -> bool {
+pub fn by_z3(v: &mut Prover, op: Op, a: u32, b: u32) -> bool {
     let q = Question::new(v, a, b);
     let key = q.key(v, op);
     let (first, second) = (key.a, (key.b as u32) << 2);
-    let old = got(&w.asked.answers, first);
+    let old = got(&v.own.asked.answers, first);
 
     if old != 0 && old >> 2 == second >> 2 {
-        w.proofs.cached += 1;
+        v.own.proofs.cached += 1;
         return old & 3 == 2;
     }
 
-    if w.asked.z3.none() && !w.asked.is_missing {
-        w.asked.z3 = load();
-        w.asked.is_missing = w.asked.z3.none();
+    if v.own.asked.z3.none() && !v.own.asked.is_missing {
+        v.own.asked.z3 = load();
+        v.own.asked.is_missing = v.own.asked.z3.none();
     }
 
-    let Some(z) = &w.asked.z3 else {
+    let Some(z) = &v.own.asked.z3 else {
         return false;
     };
     let is_proven = q.ask(v, z, op, a, b);
 
-    w.asked.answers.put(first, second | 1 + is_proven as u32);
-    w.asked.is_changed = true;
+    v.own.asked.answers.put(first, second | 1 + is_proven as u32);
+    v.own.asked.is_changed = true;
     is_proven
 }

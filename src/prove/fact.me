@@ -470,15 +470,15 @@ pub fn holds(v: &mut Prover, op: Op, a: u32, b: u32) -> bool {
     below(v, a, b, 1, 3) || below(v, b, a, 1, 3)
 }
 
-fn decide(v: &mut Prover, by: By, f: &Fact, w: &mut World) -> bool {
+fn decide(v: &mut Prover, by: By, f: &Fact) -> bool {
     match by {
         Facts => holds(v, f.op, f.a, f.b),
-        Z3 => by_z3(v, f.op, f.a, f.b, w),
+        Z3 => by_z3(v, f.op, f.a, f.b),
     }
 }
 
 // Whether the condition `e` is `truth` here.
-pub fn is_true(v: &mut Prover, e: u32, truth: bool, by: By, w: &mut World) -> bool {
+pub fn is_true(v: &mut Prover, e: u32, truth: bool, by: By) -> bool {
     let x = v.all[e as usize];
 
     if v.dead > 0 {
@@ -487,13 +487,13 @@ pub fn is_true(v: &mut Prover, e: u32, truth: bool, by: By, w: &mut World) -> bo
 
     match x.shape {
         Number => x.low == truth as i128,
-        Not => is_true(v, x.a, !truth, by, w),
+        Not => is_true(v, x.a, !truth, by),
         Both if x.op == Op::And as u8 || x.op == Op::Or as u8 => {
-            let is_first = is_true(v, x.a, truth, by, w);
+            let is_first = is_true(v, x.a, truth, by);
 
             // Either both have to be so, or one is enough.
             if is_first == ((x.op == Op::And as u8) == truth) {
-                is_true(v, x.b, truth, by, w)
+                is_true(v, x.b, truth, by)
             } else {
                 is_first
             }
@@ -501,7 +501,7 @@ pub fn is_true(v: &mut Prover, e: u32, truth: bool, by: By, w: &mut World) -> bo
         Both if x.op >= Op::Eq as u8 && x.op <= Op::Le as u8 => {
             let f = told(&x, truth);
 
-            decide(v, by, &f, w)
+            decide(v, by, &f)
         },
         _ => {
             let r = ends(v, e, 2);

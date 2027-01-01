@@ -4,7 +4,7 @@
 // only safe code runs here: all its checks are in the MIR, and nothing may go through a pointer.
 // There are no inputs but the arguments, so the result always is the same.
 
-use alloc::{fmt, Arena, Map, Str, Vec};
+use alloc::{fmt, Map, Str, Vec};
 use err::Bad;
 use gen::make;
 use ids::{Kind, Op};
@@ -30,8 +30,7 @@ pub struct Running {
     // The expansion in work.
     pub mark: u32,
     // Copies of texts whose addresses stay.
-    texts: Map<u32, u64>,
-    kept: Arena,
+    texts: Map<u32, Str>,
     // The addresses of a program with fewer bits than this computer.
     fars: Vec<u64>,
     far_at: Map<u64, u32>,
@@ -46,7 +45,6 @@ impl Running {
             pos: 0,
             mark: 0,
             texts: Map::new(),
-            kept: Arena::new(),
             fars: Vec::new(),
             far_at: Map::new(),
         }
@@ -163,16 +161,13 @@ pub fn put_word(at: u64, n: u64, w: &mut World) -> Result<(), Bad> {
 
 // The address of a text that stays where it is, and how long it is.
 fn text_of(name: u32, w: &mut World) -> (u64, u64) {
-    let n = w.text(name).len() as u64;
-
-    if let Some(at) = w.run.texts.get(&name) {
-        return (*at, n);
+    if !w.run.texts.has(&name) {
+        w.run.texts.put(name, Str::from(w.text(name)));
     }
 
-    let at = w.run.kept.text(w.text(name)).bytes() as *const u8 as usize as u64;
+    let text = w.run.texts.get(&name).get().bytes();
 
-    w.run.texts.put(name, at);
-    (at, n)
+    (text as *const u8 as usize as u64, text.len() as u64)
 }
 
 // Writes the text `name` to `at`, as a `&str`.

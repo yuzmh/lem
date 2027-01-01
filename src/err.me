@@ -100,6 +100,13 @@ impl Errors {
         self.say(Tone::Note, pos, text);
     }
 
+    // Tells all of `more`, in its order.
+    pub fn join(&mut self, more: Self) {
+        for x in more.all.each() {
+            self.say(x.tone, x.pos, x.text);
+        }
+    }
+
     // Tells an error, and returns what to leave with.
     #[cold]
     pub fn fail(&mut self, pos: u32, text: Str) -> Bad {

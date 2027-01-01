@@ -105,6 +105,20 @@ fn counted() {
 - `resize(at, old, new, align)` by default takes a new area and copies.
 - Only the program chooses. A library with its own `#[global]` is an error.
 
+## Bins: many small values
+
+A program that takes and gives back many small values, such as a compiler, gets them faster from
+`Bins`:
+
+```melo
+#[global]
+static MEMORY: Bins = Bins {};
+```
+
+Each thread has a list of free blocks for each size up to 64 KiB, so nothing waits for a lock. A
+thread keeps what it gives back for its own next values, and `malloc` has all larger blocks. The
+memory of small blocks only goes back to the system when the program ends.
+
 ## Heap: without a library for C
 
 In WebAssembly and on microcontrollers, memory comes from a `Heap`, a static region of the program:

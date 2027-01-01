@@ -14,7 +14,7 @@
 // `#[no_panic]`. Z3 counts steps and not time, so each computer gives the same answer.
 
 use alloc::{fmt, Map, Set, Str, Vec};
-use err::Bad;
+use err::{Bad, Errors};
 use ids::{Kind, Op};
 use item::{attr, mods};
 use lex::word;
@@ -22,7 +22,7 @@ use mir::{
     has_place, index_of, kind_of, Do, End, Mir, Stmt, Why, CHECKED, CONST, FAR, NEVER, OPEN,
 };
 use prove::{
-    ask::by_z3, expr::{both, number, read, result, set_of, Expr},
+    ask::{by_z3, Asked}, expr::{both, number, read, result, set_of, Expr},
     fact::{
         again, below, ends, holds, is_in_table, is_row, is_true, learn, pop, push, By, Fact,
         NOTHING,
@@ -30,7 +30,7 @@ use prove::{
     range::{combine, Range}, turn::{doubt, is_total, relate, Doubt},
 };
 use types::{lay, least, most};
-use world::{fail, wrong, Level, World, BOOL};
+use world::{Level, World, BOOL};
 
 // The most steps for one condition.
 pub const TRIES: u32 = 2000;
@@ -47,8 +47,29 @@ pub struct Proofs {
     told: Set<u64>,
 }
 
+// What the proofs of functions give, but for their MIR. Each thread has its own.
+#[derive(Default)]
+pub struct Proven {
+    pub proofs: Proofs,
+    pub asked: Asked,
+    pub errors: Errors,
+}
+
+impl Proven {
+    // Adds what another thread counted. Only one that has all functions asks Z3, and shows checks.
+    pub fn join(&mut self, x: &Proven) {
+        let (all, by) = (&mut self.proofs, &x.proofs);
+
+        all.all += by.all;
+        all.by_range += by.by_range;
+        all.left += by.left;
+    }
+}
+
 #[derive(Default)]
 pub struct Prover {
+    // What was there before, while this works.
+    own: Proven,
     all: Vec<Expr>,
     facts: Vec<Fact>,
     // Expressions by hash, and that of each local, or 0.
@@ -120,7 +141,7 @@ fn is_own(v: &Prover, m: &Mir, s: &Stmt, depth: u32) -> bool {
 }
 
 // Whether the result of `s` always fits its type. With `is_asking`, Z3 may be asked.
-fn fits(v: &mut Prover, m: &Mir, s: &Stmt, is_asking: bool, w: &mut World) -> Result<bool, Bad> {
+fn fits(v: &mut Prover, m: &Mir, s: &Stmt, is_asking: bool, w: &World) -> Result<bool, Bad> {
     let t = lay::below(m.at(s.dst).t, w);
 
     if w.t(t).bits > 64 {
@@ -148,7 +169,7 @@ fn fits(v: &mut Prover, m: &Mir, s: &Stmt, is_asking: bool, w: &mut World) -> Re
         }
 
         if low <= high && (low > max || high < min) && is_own(v, m, s, 0) {
-            return fail(s.pos, reason(m, s, w), w);
+            return Err(v.own.errors.fail(s.pos, reason(m, s, w)));
         }
     }
 
@@ -164,7 +185,7 @@ fn fits(v: &mut Prover, m: &Mir, s: &Stmt, is_asking: bool, w: &mut World) -> Re
 
     // a - b >= 0 if b <= a.
     if op == Op::Sub {
-        return Ok(below(v, y, x, 0, 5) || is_asking && by_z3(v, Op::Le, y, x, w));
+        return Ok(below(v, y, x, 0, 5) || is_asking && by_z3(v, Op::Le, y, x));
     }
 
     let top = number(v, max);
@@ -179,18 +200,18 @@ fn fits(v: &mut Prover, m: &Mir, s: &Stmt, is_asking: bool, w: &mut World) -> Re
 }
 
 // Tries the check of `s`, which nobody has proven yet, and returns whether it can go.
-fn try_check(v: &mut Prover, m: &Mir, s: &Stmt, w: &mut World) -> Result<bool, Bad> {
+fn try_check(v: &mut Prover, m: &Mir, s: &Stmt, w: &World) -> Result<bool, Bad> {
     let (mut is_bad, mut is_good, mut e) = (false, false, 0u32);
 
-    w.proofs.all += 1;
+    v.own.proofs.all += 1;
     again(v);
 
     if s.kind == Do::Check {
         e = read(v, m, s.a, w);
-        is_good = is_true(v, e, true, By::Facts, w);
+        is_good = is_true(v, e, true, By::Facts);
         again(v);
         is_bad = !is_good && s.why != Why::Assert && s.why != Why::Panic
-            && is_true(v, e, false, By::Facts, w);
+            && is_true(v, e, false, By::Facts);
     } else if s.kind == Do::Bound {
         let (a, b) = (read(v, m, s.a, w), read(v, m, s.b, w));
 
@@ -202,47 +223,48 @@ fn try_check(v: &mut Prover, m: &Mir, s: &Stmt, w: &mut World) -> Result<bool, B
         is_good = fits(v, m, s, false, w)?;
 
         if !is_good && v.is_strict && fits(v, m, s, true, w)? {
-            w.proofs.by_z3 += 1;
+            v.own.proofs.by_z3 += 1;
             return Ok(true);
         }
     }
 
     if is_good {
-        w.proofs.by_range += 1;
+        v.own.proofs.by_range += 1;
         return Ok(true);
     }
 
     if is_bad && is_own(v, m, s, 0) {
-        return fail(s.pos, reason(m, s, w), w);
+        return Err(v.own.errors.fail(s.pos, reason(m, s, w)));
     }
 
-    if v.is_strict && e != 0 && is_true(v, e, true, By::Z3, w) {
-        w.proofs.by_z3 += 1;
+    if v.is_strict && e != 0 && is_true(v, e, true, By::Z3) {
+        v.own.proofs.by_z3 += 1;
         return Ok(true);
     }
 
-    if v.is_strict && w.asked.is_missing {
-        return wrong(s.pos, "this proof needs Z3, whose library cannot be loaded", w);
+    if v.is_strict && v.own.asked.is_missing {
+        return Err(v.own.errors.fail(s.pos,
+            Str::from("this proof needs Z3, whose library cannot be loaded")));
     }
 
     if v.is_strict {
-        return fail(s.pos, fmt!("nothing proves that ", missing(s.why),
-            " never happens here, which `#[no_panic]` needs"), w);
+        return Err(v.own.errors.fail(s.pos, fmt!("nothing proves that ", missing(s.why),
+            " never happens here, which `#[no_panic]` needs")));
     }
 
-    w.proofs.left += 1;
+    v.own.proofs.left += 1;
 
-    if v.is_told && s.pos != 0 && w.proofs.told.add((s.pos as u64) << 8 | s.why as u64) {
+    if v.is_told && s.pos != 0 && v.own.proofs.told.add((s.pos as u64) << 8 | s.why as u64) {
         let text = fmt!(reason(m, s, w), ", unless this is checked at run time");
 
-        w.errors.note(s.pos, text);
+        v.own.errors.note(s.pos, text);
     }
 
     Ok(false)
 }
 
 // Walks the block `b`, and then all that it dominates.
-fn walk(v: &mut Prover, m: &mut Mir, b: u32, w: &mut World) -> Result<(), Bad> {
+fn walk(v: &mut Prover, m: &mut Mir, b: u32, w: &World) -> Result<(), Bad> {
     let n = b as usize;
     let (facts, dead) = (v.facts.len(), v.dead);
 
@@ -312,7 +334,12 @@ fn walk(v: &mut Prover, m: &mut Mir, b: u32, w: &mut World) -> Result<(), Bad> {
     Ok(())
 }
 // Proves what can be proven of `m`, which is the function of the declaration `d`, or 0.
-pub fn prove(m: &mut Mir, d: u32, w: &mut World) -> Result<(), Bad> {
+// Whether no check may stay in the function `d`, so that Z3 is asked.
+pub fn is_strict(d: u32, w: &World) -> bool {
+    d != 0 && attr::find(w.d(d).attrs, word::NO_PANIC, w) != 0
+}
+
+pub fn prove(m: &mut Mir, d: u32, own: &mut Proven, w: &World) -> Result<(), Bad> {
     // Only the passes of LLVM ask for more than the checks.
     if w.make.level <= Level::Dev && !m.order.iter().any(|n| {
         m.blocks[*n as usize].stmts.iter().any(|s| s.check() == OPEN || s.check() == FAR)
@@ -322,8 +349,9 @@ pub fn prove(m: &mut Mir, d: u32, w: &mut World) -> Result<(), Bad> {
 
     let (locals, blocks) = (m.locals.len(), m.blocks.len());
     let mut v = Prover {
+        own: replace(own, Proven::default()),
         when: 1,
-        is_strict: d != 0 && attr::find(w.d(d).attrs, word::NO_PANIC, w) != 0,
+        is_strict: is_strict(d, w),
         is_told: w.make.is_told && (d == 0 || mods::is_ours(d, w)),
         of: Vec::repeat(0u32, locals),
         sets: Vec::repeat((0u32, 0u32), locals),
@@ -351,11 +379,12 @@ pub fn prove(m: &mut Mir, d: u32, w: &mut World) -> Result<(), Bad> {
         }
     }
 
-    walk(&mut v, m, 1, w)?;
+    let done = walk(&mut v, m, 1, w);
 
     for q in &v.doubts {
         turn::ask_before(m, q, w);
     }
 
-    Ok(())
+    *own = replace(&mut v.own, Proven::default());
+    done
 }
