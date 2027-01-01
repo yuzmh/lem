@@ -48,6 +48,8 @@ jobs:
       - name: Compare random programs
         timeout-minutes: 5
         run: python3 -u cask/melo/test/fuzz.py out/max/melo compare 400 "$GITHUB_RUN_NUMBER"
+      - name: Compare checks with and without a cache
+        run: python3 cask/melo/test/edits.py out/max/melo - 30 1
       # This one has all checks.
       - name: Break programs at random
         run: python3 cask/melo/test/fuzz.py out/first/melo break 120 "$GITHUB_RUN_NUMBER"
@@ -110,8 +112,9 @@ jobs:
       # Shows where each thread is if this does not end.
       - timeout-minutes: 12
         run: |
-          (sleep 300; for p in $(ps -W | awk '/melo.exe/ { print $4 }'); do
-            timeout 60 gdb -p $p -batch -ex 'thread apply all bt 30' 2>&1 | grep -v '^\[New'
+          (sleep 240; tasklist | grep -i melo
+          for p in $(tasklist | awk 'tolower($1) ~ /^melo/ { print $2 }'); do
+            timeout -k 5 60 gdb -p $p -batch -ex 'thread apply all bt 30' < /dev/null 2>&1
             taskkill //F //PID $p
           done) & WATCH=$!
           make -j4; CODE=$?
