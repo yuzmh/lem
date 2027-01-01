@@ -350,3 +350,133 @@ flow (mir_t *m)
         }
     }
 }
+
+/* Files of libraries.  */
+
+/* Write or read the body M.  */
+static void
+walkbody (struct store *w, mir_t *m)
+{
+    walkone (w, m);
+    walkvec (w, &m->locals);
+    walkvec (w, &m->places);
+    walkvec (w, &m->projs);
+    walkvec (w, &m->constants);
+    walkvec (w, &m->lists);
+    walkvec (w, &m->order);
+    walkvec (w, &m->blocks);
+
+    for (uint32_t i = 0; i < m->blocks.n; i++)
+    {
+        walkvec (w, &m->blocks.at[i].stmts);
+        walkvec (w, &m->blocks.at[i].from);
+    }
+}
+
+/* What stands before a body: its size, and a hash of it.  */
+struct bodyhead
+{
+    uint64_t size, sum;
+};
+
+void
+walkmir (struct store *w, mir_t **body, const char **kept)
+{
+    uint64_t at = UINT64_MAX;
+
+    if (!w->isread && *body)
+    {
+        struct store one = { 0 };
+        struct bodyhead h;
+
+        walkbody (&one, *body);
+        h.size = one.out.n;
+        h.sum = hashof (one.out.at, one.out.n, h.size);
+        at = addbytes (&w->bodies, &h, sizeof h);
+        addbytes (&w->bodies, one.out.at, one.out.n);
+        vecdrop (&one.out);
+    }
+
+    walkone (w, &at);
+
+    if (w->isread)
+    {
+        *body = NULL;
+        *kept = at == UINT64_MAX ? NULL : w->first + at;
+    }
+}
+
+const char *keptfile;
+
+/* Return AT, or read it from KEPT.  Threads can do that at the same time, and
+   the first one wins.  */
+static mir_t *
+awake (mir_t **at, const char *kept)
+{
+    mir_t *m = __atomic_load_n (at, __ATOMIC_ACQUIRE), *none = NULL;
+    struct bodyhead h;
+
+    if (m || !kept)
+        return m;
+
+    memcpy (&h, kept, sizeof h);
+
+    struct store w = { .isread = true, .at = kept + sizeof h };
+
+    w.end = w.at + h.size;
+
+    /* A computer that stops can leave half of a file.  */
+    if (hashof (w.at, h.size, h.size) != h.sum)
+    {
+        remove (keptfile);
+        die ("a file of the cache was broken, and is removed; run this again");
+    }
+
+    m = take (sizeof *m);
+    walkbody (&w, m);
+    m->program = NULL;
+
+    return __atomic_compare_exchange_n (at, &none, m, false, __ATOMIC_ACQ_REL,
+                                        __ATOMIC_ACQUIRE)
+               ? m
+               : none;
+}
+
+mir_t *
+mirof (inst_t i)
+{
+    return awake (&F (i)->mir, F (i)->kept[0]);
+}
+
+mir_t *
+smallof (inst_t i)
+{
+    return awake (&F (i)->small, F (i)->kept[1]);
+}
+
+void
+walkbytesof (struct store *w, type_t t, void *at)
+{
+    addrs_t all = { 0 };
+
+    walkbytes (w, at, layout (t)->size);
+    findaddrs (t, at, 0, &all);
+
+    for (uint32_t i = 0; i < all.n; i++)
+    {
+        void *to = (void *)all.at[i].to;
+
+        if (all.at[i].fn)
+            continue;
+
+        if (w->isread)
+        {
+            to = take (T (all.at[i].type)->size + 16);
+            writeaddress ((char *)at + all.at[i].at, to);
+        }
+
+        walkbytesof (w, all.at[i].type, to);
+    }
+
+    vecdrop (&all);
+}

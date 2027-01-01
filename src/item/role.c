@@ -131,7 +131,10 @@ addroles (decl_t d)
         /* The one in the cask of the trait is only there until the program has
            its own.  */
         if (r == r_global && roles[r] && isours (d) && isusual (roles[r]))
+        {
             roles[r] = 0;
+            forgetlib ();
+        }
         else if (r == r_global && roles[r] && isusual (d))
             continue;
 

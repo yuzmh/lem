@@ -30,8 +30,8 @@ the old names.
 - An attribute as `#![name]` in a block that does not exist or has no meaning there is an error.
 - `disable`, `deny(unused)` and `hot` are gone: use `forbid`, and `melo -w`.
 - A condition of a trait can name parameters of the type `()`.
-- A reference to a known value that becomes an object, as in `static X: &dyn Show = &Point { x: 1 };`,
-  lives as long as the program.
+- A reference to a known value that becomes an object, as in `static X: &dyn Show = &Point { x: 1
+  };`, lives as long as the program.
 - What integers can do, such as `min` and `pow`, works for a type with a condition, and gives the
   integer without it.
 - `i32::MIN % -1` in a constant is an error, as it ends a program that runs.
@@ -97,6 +97,12 @@ the old names.
   They are as fast in `max`, and up to 10 % larger in `min`. `-l thin` or `lto = thin` turns it on.
 - A cask can have the name of a module in the standard ones, such as `unix`. Its tests failed then.
 - `melo check` is faster, as it leaves out what only makes better programs.
+- The standard casks are read and checked once, and come from a file in the cache then. Programs
+  with collections are checked about 20 % faster.
+- Constants and macros run two to four times as fast, and functions in them can call one another as
+  deeply as 64 MB of memory allow.
+- A value that would contain itself, as after `v.push(v)` with `let mut v = Vec::new()`, is an
+  error, and no longer ends the compiler.
 - `min` and `max` no longer fail for a `match` whose comparisons are used again, and no profile
   fails for `x = x` in some loops.
 

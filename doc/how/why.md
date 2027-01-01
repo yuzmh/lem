@@ -120,8 +120,19 @@ nobody sees what was written before. In `max`, 400 functions with nine checks ea
 of 66 with `-o dev`, but that only saves 5 ms for each, and nothing with `-o max`. Copies of one
 cask would gain, and for these it is enough to copy `out/.cache/`.
 
-**The whole front end runs each time.** It takes about 1 ms for 1000 lines. Finding out what could
-be left out would cost as much, and could be wrong.
+**The standard casks come from a file.** All that the compiler knows is in tables whose items name
+each other by numbers, so it can be written down and put back. The system places the large tables
+where they belong, and only copies the pages that change. The checked MIR of a function is read when
+somebody needs it. For three programs with collections, `melo check` takes 4.2 to 5.0 ms in place of
+5.2 to 6.0, and `melo build` 4.8 to 6.3 ms in place of 6.4 to 7.7. Without the functions in it, the
+file saved half as much. Where a function does not work for a target, its file has none of them.
+
+**A machine with registers for constants and macros.** The MIR of a function is translated once to a
+list of short instructions. Before, each statement was looked at again each time. Constants and
+macros run two to four times as fast, for about 500 lines more.
+
+**The rest of the front end runs each time.** It takes about 1 ms for 1000 lines. Finding out what
+could be left out would cost as much, and could be wrong.
 
 ## Casks
 

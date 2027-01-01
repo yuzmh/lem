@@ -194,6 +194,19 @@ addbytes (chars_t *b, const void *from, size_t size)
     return at;
 }
 
+void
+addzeros (chars_t *b, uint32_t part)
+{
+    static const char zeros[64];
+
+    while (b->n % part)
+    {
+        uint32_t rest = part - b->n % part;
+
+        addbytes (b, zeros, rest < sizeof zeros ? rest : sizeof zeros);
+    }
+}
+
 /* Return the place of KEY in M, or the free one for it.  */
 static uint32_t
 findkey (const map_t *m, uint64_t key)
@@ -265,8 +278,36 @@ walkbytes (struct store *w, void *at, size_t size)
     if ((size_t)(w->end - w->at) < size + rest)
         die ("a file of the cache is too short");
 
-    memcpy (at, w->at, size);
+    if (size)
+        memcpy (at, w->at, size);
+
     w->at += size + rest;
+}
+
+void
+walkpages (struct store *w, void *at, size_t size)
+{
+    uint64_t from = w->tables.n;
+
+    if (size < largestpage)
+    {
+        walkbytes (w, at, size);
+
+        return;
+    }
+
+    walkone (w, &from);
+
+    /* What is behind the table in its last page is zero, as in memory.  */
+    if (!w->isread)
+    {
+        /* The gaps between trees go along.  */
+        unpoison (at, size);
+        addbytes (&w->tables, at, size);
+        addzeros (&w->tables, largestpage);
+    }
+    else if (w->file < 0 || !mapover (at, size, w->file, w->from + from))
+        memcpy (at, w->pages + from, size);
 }
 
 void
@@ -336,6 +377,23 @@ hashof (const void *bytes, size_t size, uint64_t seed)
 {
     const char *at = bytes, *end = at + size;
     uint64_t h = seed ^ 0xa0761d6478bd642fu, a = 0, b = 0;
+
+    /* A processor does three of these at once, as none waits for another.  */
+    if (size > 96)
+    {
+        uint64_t x = h, y = h;
+
+        for (; end - at > 48; at += 48)
+        {
+            h = mix (word8 (at) ^ 0xe7037ed1a0b428dbu, word8 (at + 8) ^ h);
+            x = mix (word8 (at + 16) ^ 0x8ebc6af09c88c6e3u,
+                     word8 (at + 24) ^ x);
+            y = mix (word8 (at + 32) ^ 0x589965cc75374cc3u,
+                     word8 (at + 40) ^ y);
+        }
+
+        h ^= x ^ y;
+    }
 
     for (; end - at > 16; at += 16)
         h = mix (word8 (at) ^ 0xe7037ed1a0b428dbu, word8 (at + 8) ^ h);

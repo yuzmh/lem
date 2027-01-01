@@ -269,7 +269,10 @@ compile (void *data)
     cacheopen (cachepath);
     setstamp ();
 
+    /* What is in the file with the standard casks depends on these.  */
     melokey_t base = stamp;
+
+    keytext (&base, stdfolder ());
 
     keyadd (&stamp, main, strlen (main));
 
@@ -277,7 +280,7 @@ compile (void *data)
     bool isshown = options.output > out_obj || options.ischecks || args.ismir;
 
     if (args.command == c_build || args.command == c_run)
-        if (!isshown && isfresh (path, stamp))
+        if (!isshown && isfresh (path, withlib (cask, stamp, base)))
         {
             if (options.istimed)
                 fprintf (stderr, "%8.2f ms  nothing has changed\n",
@@ -289,12 +292,9 @@ compile (void *data)
             return NULL;
         }
 
-    if (cask)
-        openlock ();
-
     bool iscore = cask && cask->name == name_core;
 
-    addstandards (cask, base);
+    p.cask = cask = addstandards (cask, base);
 
     if (cask)
     {
@@ -364,7 +364,7 @@ compile (void *data)
         {
             /* Somebody else may write the program as well.  */
             push (&probes, path);
-            savestate (path, stamp, 0);
+            savestate (path, withlib (cask, stamp, base), 0);
         }
 
         cacheclean ();

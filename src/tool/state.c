@@ -5,7 +5,9 @@
 
    For each file that was read or looked for, this keeps its size, its time and
    a hash of it.  A file is only read again if size or time are not the same, or
-   if it changed so shortly before the last build that its time could lie.  */
+   if it changed so shortly before the last build that its time could lie.  Of
+   one that is not there, it keeps the folder, which has another time when
+   something new is in it.  */
 
 #include "tool/tool.h"
 #include <stdlib.h>
@@ -29,13 +31,34 @@ look (const char *path)
     struct info info;
 
     if (lookat (path, &info) && info.isfile)
-    {
         s.size = info.size;
-        s.inode = info.file;
-        s.time = info.time;
-    }
+    else if (!lookat (print ("%.*s", (int)(tailof (path) - path), path), &info))
+        return s;
+
+    s.inode = info.file;
+    s.time = info.time;
 
     return s;
+}
+
+/* Return whether the folder of the file at PATH, which was not there, is as OLD
+   says and was so before WHEN.  Many of these come one after another.  */
+static bool
+isstill (const char *path, const struct seen *old, int64_t when)
+{
+    static const char *last;
+    static struct info info;
+    static bool is;
+    size_t n = tailof (path) - path;
+
+    if (!last || strncmp (last, path, n) || tailof (last) != last + n)
+    {
+        last = path;
+        is = lookat (print ("%.*s", (int)n, path), &info);
+    }
+
+    return is && info.time == old->time && info.file == old->inode
+           && old->time + unsure < when;
 }
 
 /* Return a hash of the file at PATH.  */
@@ -95,6 +118,12 @@ isfresh (const char *path, melokey_t key)
         memcpy (&old, at, sizeof old);
 
         const char *file = at + sizeof old;
+
+        at += sizeof old + old.length;
+
+        if (old.size == UINT64_MAX && isstill (file, &old, when))
+            continue;
+
         struct seen now = look (file);
         bool issure = now.size == old.size && now.time == old.time
                       && now.inode == old.inode && old.time + unsure < when;
@@ -102,20 +131,41 @@ isfresh (const char *path, melokey_t key)
         good = now.size == old.size
                && (issure || now.size == UINT64_MAX
                    || hashfile (file) == old.hash);
-        at += sizeof old + old.length;
     }
 
-    free (text);
-
     return good;
+}
+
+/* Compare two paths, for `qsort`.  */
+static int
+comparepaths (const void *a, const void *b)
+{
+    return strcmp (*(const char *const *)a, *(const char *const *)b);
+}
+
+/* Sort the probes from number FROM on, so that those of one folder are
+   together, and keep each once.  */
+static void
+tidyprobes (uint32_t from)
+{
+    uint32_t n = from;
+
+    qsort (probes.at + from, probes.n - from, sizeof *probes.at, comparepaths);
+
+    for (uint32_t i = from; i < probes.n; i++)
+        if (n == from || strcmp (probes.at[i], probes.at[n - 1]))
+            probes.at[n++] = probes.at[i];
+
+    probes.n = n;
 }
 
 void
 savestate (const char *path, melokey_t key, uint32_t from)
 {
     size_t size = sizeof key + sizeof (int64_t);
-
     int64_t when = walltime ();
+
+    tidyprobes (from);
 
     for (uint32_t i = from; i < probes.n; i++)
         size += sizeof (struct seen) + strlen (probes.at[i]) + 1;

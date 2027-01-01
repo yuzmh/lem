@@ -72,6 +72,22 @@ mapmemory (size_t size, bool islazy)
     return VirtualAlloc (NULL, size, how, access);
 }
 
+const void *
+mapfile (const char *path, size_t *size, int *file)
+{
+    *file = -1;
+
+    return readall (path, size);
+}
+
+bool
+mapover (void *at, size_t size, int file, size_t from)
+{
+    (void)at, (void)size, (void)file, (void)from;
+
+    return false;
+}
+
 void
 advise (void *at, size_t size, bool isused)
 {

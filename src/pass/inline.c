@@ -243,7 +243,7 @@ insert (mir_t *m, uint32_t b, uint32_t k, const mir_t *from, inst_t f)
 
 /* Return the MIR that callers of I get, or NULL if it is not small.  */
 static const mir_t *
-smallof (inst_t i)
+bodyfor (inst_t i)
 {
     static uint32_t depth;
     trap_t t;
@@ -261,7 +261,7 @@ smallof (inst_t i)
         depth--;
     }
 
-    return F (i)->small;
+    return smallof (i);
 }
 
 void
@@ -283,7 +283,7 @@ inlines (inst_t i)
         {
             const stmt_t *s = m->blocks.at[at].stmts.at + k;
             const mir_t *small = s->kind == s_call && s->fn && s->fn != i
-                                     ? smallof (s->fn)
+                                     ? bodyfor (s->fn)
                                      : NULL;
 
             if (!small

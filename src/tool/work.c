@@ -112,6 +112,14 @@ readcask (const char *folder)
 }
 
 const cask_t *
+readagain (const cask_t *p)
+{
+    casks.n = 0;
+
+    return p ? readcask (p->folder) : NULL;
+}
+
+const cask_t *
 caskof (const cask_t *w, sym_t name)
 {
     const cask_t *found = NULL;

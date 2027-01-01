@@ -23,7 +23,7 @@ reach (nums_t *all)
     for (uint32_t i = 0; i < all->n; i++)
     {
         list.n = 0;
-        callees (F (all->at[i])->mir, &list);
+        callees (mirof (all->at[i]), &list);
 
         for (uint32_t k = 0; k < list.n; k++)
         {

@@ -46,16 +46,15 @@ a program that uses files, folders, the environment or other programs does not l
 
 ## Fixed limits
 
-| What                                   | Limit      |
-| -------------------------------------- | ---------- |
-| parameters of a function               | 60         |
-| parameters in `<>`                     | 64         |
-| levels of nesting                      | 256        |
-| macros that call one another           | 64 levels  |
-| size of a type                         | 2 GB       |
-| size of all source                     | 4 GB       |
-| steps of one run in the compiler       | 50 million |
-| memory of one run in the compiler      | 64 MB      |
-| calls inside one another in a constant | 1000       |
+| What                              | Limit      |
+| --------------------------------- | ---------- |
+| parameters of a function          | 60         |
+| parameters in `<>`                | 64         |
+| levels of nesting                 | 256        |
+| macros that call one another      | 64 levels  |
+| size of a type                    | 2 GB       |
+| size of all source                | 4 GB       |
+| steps of one run in the compiler  | 50 million |
+| memory of one run in the compiler | 64 MB      |
 
 Ideas and reports of mistakes are welcome where the source of Melo is.

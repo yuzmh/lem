@@ -475,7 +475,8 @@ struct inst
     const char *name;
     const char *symbol; /* For the linker, once it is in a unit.  */
     mir_t *mir;
-    mir_t *small; /* A copy for those that call it, if it is small.  */
+    mir_t *small;        /* A copy for those that call it, if it is small.  */
+    const char *kept[2]; /* Where both are in the file of a library.  */
     melokey_t key;
     /* What a caller has to know of loans, as sets of parameters.  Two sets
        belong together: the parameters themselves, and only what is behind them.
@@ -554,12 +555,34 @@ void makestep (inst_t i, uint32_t number, bool isdrop);
 /* Return the function that goes on with the generator T.  */
 inst_t nextof (type_t t);
 
+/* Return the body of I, or the copy for those that call it.  They are read now
+   if they come from the file of a library.  */
+mir_t *mirof (inst_t i);
+mir_t *smallof (inst_t i);
+
+/* Write or read where a body is, which can be NULL.  The body itself goes to
+   the end of the file.  Reading notes its place in KEPT.  */
+void walkmir (struct store *w, mir_t **body, const char **kept);
+
+/* The file that KEPT is in.  */
+extern const char *keptfile;
+
+/* Write or read the bytes at AT, which are a T, and all that they refer to.  */
+void walkbytesof (struct store *w, type_t t, void *at);
+
+/* Write or read the closures.  */
+void walkfuns (struct store *w);
+
+/* Make the functions of libraries again, as their allocator is another one.  */
+void forgetlib (void);
+
 /* Bytes that the compiler computed.  */
 struct blob
 {
     const void *at;
     uint64_t size;
     uint32_t align;
+    type_t type;
 };
 
 typedef struct blob blob_t;

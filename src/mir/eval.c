@@ -507,7 +507,7 @@ ready (inst_t i)
     if (F (i)->state != st_done)
         fail (running.pos, "a constant needs itself");
 
-    if (!F (i)->mir->program)
+    if (!mirof (i)->program)
         prepare (i);
 }
 

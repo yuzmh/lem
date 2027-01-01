@@ -1,7 +1,8 @@
 # From source to a program
 
 A program passes through these stages. The _front end_ is all before LLVM. It runs as a whole each
-time, since it takes about 1 ms for 1000 lines.
+time, since it takes about 1 ms for 1000 lines. Only the standard casks come from
+[a file](../tool/cache.md#when-it-is-used).
 
 ```text
 file.me
@@ -66,7 +67,8 @@ Attributes with `when` are looked at before that, so what they leave out never g
 function goes through this once for its definition, as far as its types are known, and again for
 each set of types.
 
-Constants and macros need functions to run now. A machine for MIR does this, in the compiler. It has
+Constants and macros need functions to run now. A machine in the compiler does this. It translates
+the MIR of a function to instructions with registers once, and its calls need no stack. It has
 all checks of the program, no pointers and no input. So it is safe, and gives the same result each
 time. The tree that a macro returns goes back to the start of this stage.
 

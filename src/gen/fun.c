@@ -48,6 +48,22 @@ static vec (struct fun *) funs;
 
 #define U(t) (funs.at[T (baseof (t))->value])
 
+void
+walkfuns (struct store *w)
+{
+    walkvec (w, &funs);
+
+    for (uint32_t i = 0; i < funs.n; i++)
+    {
+        if (w->isread)
+            funs.at[i] = take (sizeof *funs.at[i]);
+
+        walkone (w, funs.at[i]);
+        walktext (w, &funs.at[i]->name);
+        walkvec (w, &funs.at[i]->all);
+    }
+}
+
 /* Return whether the closure CLOSURE is in the value of N, which the function
    in work returns.  What it takes ends with the function, so nobody misses it.
  */

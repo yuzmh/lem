@@ -1040,6 +1040,15 @@ collect (decl_t mod, list_t items)
 }
 
 void
+loadlate (decl_t d)
+{
+    if (!D (d)->mod && D (d)->folder)
+        loadall (d, NULL);
+
+    settle ();
+}
+
+void
 walkmods (struct store *w)
 {
     walkone (w, &nativemod);

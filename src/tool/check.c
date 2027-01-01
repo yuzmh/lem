@@ -74,6 +74,52 @@ checkused (decl_t d)
     unused (i->feats, N (i->node)->pos, words[i->kind], textof (i->name));
 }
 
+void
+checklib (void)
+{
+    struct wrong *outer = holder, error = { 0 };
+
+    /* What does not work for this target is an error for who wants it.  */
+    holder = &error;
+
+    for (decl_t d = 1; d < decls.n; d++)
+    {
+        trap_t t;
+
+        if (trapped (&t))
+        {
+            if (D (d)->kind == n_mod)
+                loadlate (d);
+            else if (D (d)->kind != n_fn || !countof (D (d)->generics))
+                checkdecl (d);
+        }
+
+        untrap (&t);
+    }
+
+    for (inst_t i = 1; i < insts.n; i++)
+    {
+        trap_t t;
+
+        if (trapped (&t) && !F (i)->isextern && !F (i)->istried)
+            ensure (i, st_done);
+
+        untrap (&t);
+    }
+
+    effects ();
+    holder = outer;
+
+    /* Functions that call one with an error look right, so make all of them
+       again for who uses one.  */
+    for (inst_t i = 1; i < insts.n; i++)
+        if (F (i)->state == st_bad && !F (i)->istried && !F (i)->isfun)
+        {
+            forgetlib ();
+            break;
+        }
+}
+
 nums_t
 checkall (decl_t root, const char *filter)
 {
@@ -173,7 +219,8 @@ checkall (decl_t root, const char *filter)
     {
         trap_t t;
 
-        if (trapped (&t) && !F (i)->isextern && !F (i)->istried)
+        if (trapped (&t) && !F (i)->isextern && !F (i)->istried
+            && !F (i)->kept[0])
             ensure (i, options.jobs > 1 ? st_owned : st_done);
 
         untrap (&t);

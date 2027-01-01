@@ -157,6 +157,10 @@ decl_t bareof (sym_t name, decl_t mod);
 
 /* Write or read what the files of modules and roles keep.  */
 void walkmods (struct store *w);
+
+/* Read the files of the cask D that wait until something names them.  */
+void loadlate (decl_t d);
+
 void walkroles (struct store *w);
 
 /* Let paths begin with NAME for the first module D.  */

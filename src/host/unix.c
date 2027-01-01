@@ -52,6 +52,28 @@ mapmemory (size_t size, bool islazy)
     return at == MAP_FAILED ? NULL : at;
 }
 
+const void *
+mapfile (const char *path, size_t *size, int *file)
+{
+    struct stat s;
+    void *at = MAP_FAILED;
+
+    *file = open (path, O_RDONLY | O_CLOEXEC);
+
+    if (*file >= 0 && !fstat (*file, &s) && s.st_size)
+        at = mmap (NULL, *size = s.st_size, PROT_READ, MAP_PRIVATE, *file, 0);
+
+    return at == MAP_FAILED ? NULL : at;
+}
+
+bool
+mapover (void *at, size_t size, int file, size_t from)
+{
+    return mmap (at, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED,
+                 file, from)
+           != MAP_FAILED;
+}
+
 bool
 lookat (const char *path, struct info *info)
 {

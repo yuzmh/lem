@@ -87,6 +87,9 @@ typedef vec (char) chars_t;
 /* Add SIZE bytes from FROM to B, and return where they are.  */
 uint32_t addbytes (chars_t *b, const void *from, size_t size);
 
+/* Add zeros until B has a multiple of PART bytes.  */
+void addzeros (chars_t *b, uint32_t part);
+
 /* Return addresses for the most items of SIZE bytes that a table can have.  */
 void *pages (size_t size);
 
@@ -162,12 +165,23 @@ extern map_t maps[m_last];
 struct store
 {
     bool isread;
-    chars_t out;          /* What is written, */
-    const char *at, *end; /* or still has to be read.  */
+    chars_t out, bodies;  /* What is written, and the bodies behind it.  */
+    const char *at, *end; /* What still has to be read, */
+    const char *first;    /* and the first body.  */
+
+    /* Large tables begin with a page of the file, so the system can put them in
+       their place without a copy.  */
+    chars_t tables;    /* Those that are written.  */
+    const char *pages; /* Those that are read, */
+    int file;          /* the file, or -1 if it is only in memory, */
+    size_t from;       /* and where they begin in it.  */
 };
 
 /* Write the SIZE bytes at AT, or read them.  */
 void walkbytes (struct store *w, void *at, size_t size);
+
+/* The same for a table of SIZE bytes at AT.  */
+void walkpages (struct store *w, void *at, size_t size);
 
 /* The same for a text, which can be NULL.  The one that is read stays in the
    file.  */
@@ -179,7 +193,7 @@ void walknames (struct store *w);
 
 #define walkone(w, x) walkbytes (w, x, sizeof *(x))
 #define walktable(w, t)                                                        \
-    (walkone (w, &(t)->n), walkbytes (w, (t)->at, (t)->n * sizeof *(t)->at))
+    (walkone (w, &(t)->n), walkpages (w, (t)->at, (t)->n * sizeof *(t)->at))
 #define walkvec(w, v)                                                          \
     do                                                                         \
     {                                                                          \
@@ -189,9 +203,11 @@ void walknames (struct store *w);
                                                                                \
         if ((w)->isread)                                                       \
         {                                                                      \
-            (v)->at = NULL;                                                    \
-            (v)->n = (v)->cap = 0;                                             \
-            vecfill (v, n_);                                                   \
+            uint32_t cap_ = 0;                                                 \
+                                                                               \
+            (v)->at = n_ ? grow (NULL, &cap_, sizeof *(v)->at, n_) : NULL;     \
+            (v)->n = n_;                                                       \
+            (v)->cap = cap_;                                                   \
         }                                                                      \
                                                                                \
         walkbytes (w, (v)->at, n_ * sizeof *(v)->at);                          \

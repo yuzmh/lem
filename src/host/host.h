@@ -92,6 +92,21 @@ __attribute__ ((noreturn)) void endnow (int code);
    used take memory.  */
 void *mapmemory (size_t size, bool islazy);
 
+/* Return the bytes of the file at PATH, and their number in SIZE, or NULL. Only
+   those that are used are read.  They stay as long as the process, and so does
+   the FILE, which is -1 if `mapover` cannot use it.  */
+const void *mapfile (const char *path, size_t *size, int *file);
+
+/* Put SIZE bytes of FILE, from the byte FROM on, in place of the memory at AT.
+   Changes there do not reach the file.  All but SIZE begin with a page.  */
+bool mapover (void *at, size_t size, int file, size_t from);
+
+/* No processor has larger pages than this by default.  */
+enum
+{
+    largestpage = 1 << 16
+};
+
 /* Say how the memory at AT is used: soon and all of it with ISUSED, and else
    only a part of it.  */
 void advise (void *at, size_t size, bool isused);

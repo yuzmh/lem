@@ -457,7 +457,7 @@ blobof (node_t n, type_t t, const env_t *e)
 
     ensure (i, st_done);
     evaluate (i, NULL, to, pos_ (n));
-    blobs.at[blobs.n] = (blob_t){ to, x->size, x->align };
+    blobs.at[blobs.n] = (blob_t){ to, x->size, x->align, t };
 
     return blobs.n++;
 }
@@ -742,4 +742,24 @@ checkdecl (decl_t d)
             ensure (instof (d, self, self ? implargs (d, self) : 0), st_owned);
         break;
     }
+}
+
+void
+forgetlib (void)
+{
+    for (inst_t i = 1; i < insts.n; i++)
+        F (i)->istried = true;
+
+    /* An error can have left the layout of a type in work.  */
+    for (type_t t = 1; t < types.n; t++)
+        if (T (t)->state == 1)
+            T (t)->state = 0;
+
+    for (int i = m_insts; i <= m_consts; i++)
+        mapdrop (maps + i);
+
+    /* There can be functions in them.  */
+    for (decl_t d = 1; d < decls.n; d++)
+        if (D (d)->kind == n_const || D (d)->kind == n_static)
+            D (d)->state = 0;
 }

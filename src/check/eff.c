@@ -166,6 +166,7 @@ effects (void)
 
     vecdrop (&work);
     done (last);
+    calls.n = 0;
 
     for (inst_t i = 1; i < insts.n; i++)
         if (F (i)->state == st_done && F (i)->mir)

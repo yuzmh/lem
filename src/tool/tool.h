@@ -112,6 +112,9 @@ bool setmachine (struct machine *x, const char *key, const char *value,
 /* Return the file cask.melo in FOLDER, with what its workspace says.  */
 const cask_t *readcask (const char *folder);
 
+/* Forget all casks, and return P as it is after reading it again.  */
+const cask_t *readagain (const cask_t *p);
+
 /* Read that file for the first time.  W is its workspace, or NULL.  */
 const cask_t *parsecask (const char *folder, const cask_t *w);
 
@@ -160,14 +163,27 @@ void addcore (const cask_t *p, bool isnew);
 /* Add `std` for the cask P, if the target has a library for C.  */
 void addstandard (const cask_t *p, bool isnew);
 
-/* Add `core` and `std` for P, from a file if there is one for the options KEY,
-   and else make it.  */
-void addstandards (const cask_t *p, melokey_t key);
+/* Return the folder of the standard casks.  */
+const char *stdfolder (void);
 
-/* Read or write the file with the standard casks for the options KEY.  Return
+/* Add `core` and `std` for P, from a file if there is one for the options KEY,
+   and else make it.  Return P, which is read again then, as names have other
+   numbers.  This also opens cask.lock.  */
+const cask_t *addstandards (const cask_t *p, melokey_t key);
+
+/* Read the file with the standard casks for the options KEY.  Return
    false if there is none, or if something in them changed.  */
 bool readlib (melokey_t key);
-void writelib (melokey_t key);
+
+/* Write it, and take all probes from number BEFORE on for its own.  */
+void writelib (melokey_t key, uint32_t before);
+
+/* Return the hash of that file, or 0 if there is none or something changed.  */
+uint64_t libsum (melokey_t key);
+
+/* Return STAMP with what the standard casks are for P.  A program with this key
+   is as it was if its own files are.  */
+melokey_t withlib (const cask_t *p, melokey_t stamp, melokey_t key);
 
 /* Return the folder of D, which the cask in FOLDER needs.  */
 const char *folderof (const struct depend *d, const char *folder, bool isnew);
@@ -214,6 +230,10 @@ bool runbenches (const char *path, const nums_t *benches);
 /* Read the files in the folder KIND of the cask P, which is `test` or `bench`.
    They know the cask as ROOT.  */
 void loadmore (const cask_t *p, const char *kind, decl_t root);
+
+/* Check and make all functions of the standard casks that have no <>, so that
+   they can go to a file.  */
+void checklib (void);
 
 /* Check all declarations that are there, and return the functions that the
    program begins with.  */

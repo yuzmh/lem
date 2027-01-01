@@ -59,8 +59,7 @@ getstd (const char *from, const char *home, const char *to)
     removeall (new);
 }
 
-/* Return the folder with the standard casks.  */
-static const char *
+const char *
 stdfolder (void)
 {
     const char *from = getenv ("MELO_STD"), *own = getenv ("MELO_HOME");
@@ -200,7 +199,8 @@ addstandard (const cask_t *p, bool isnew)
     stdadd (joined (folder, "src"), p->feats, &p->late);
 }
 
-/* Return whether P takes all standard casks from where they are.  */
+/* Return whether P takes all standard casks from where they are, and nothing
+   has to be shown of how they were checked.  */
 static bool
 isusual (const cask_t *p)
 {
@@ -209,21 +209,48 @@ isusual (const cask_t *p)
                 print ("%s/%s", stdfolder (), textof (p->depends.at[i].name))))
             return false;
 
+    if (options.proof || options.ischecks || args.ismir)
+        return false;
+
     return !options.isalone && target.haslibc
            && !(p && iscask (print ("%s/%s", stdfolder (), textof (p->name))));
 }
 
-void
+melokey_t
+withlib (const cask_t *p, melokey_t stamp, melokey_t key)
+{
+    keytext (&stamp, stdfolder ());
+    keynum (&stamp, isusual (p) ? libsum (key) : 0);
+
+    return stamp;
+}
+
+const cask_t *
 addstandards (const cask_t *p, melokey_t key)
 {
-    bool islib = isusual (p);
-
-    if (islib && readlib (key))
+    if (isusual (p))
     {
+        uint32_t before = probes.n;
+
         addstd = addnamed;
 
-        return;
+        if (!readlib (key))
+        {
+            addcore (p, false);
+            addstandard (p, false);
+            writelib (key, before);
+        }
+
+        p = readagain (p);
+
+        if (p)
+            openlock ();
+
+        return p;
     }
+
+    if (p)
+        openlock ();
 
     addcore (p, false);
 
@@ -231,6 +258,5 @@ addstandards (const cask_t *p, melokey_t key)
     if (!p || p->name != name_core)
         addstandard (p, false);
 
-    if (islib)
-        writelib (key);
+    return p;
 }

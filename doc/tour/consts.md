@@ -97,8 +97,8 @@ fn main() {}
 
 ## Limits
 
-A computation may take 50 million steps, 64 MB of memory and 1000 calls inside each other. The
-limits are counted, not timed, so every computer gives the same result.
+A computation may take 50 million steps and 64 MB of memory, which calls inside each other use as
+well. The limits are counted, not timed, so every computer gives the same result.
 
 ```melo
 const fn spin() -> u32 {
