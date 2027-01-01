@@ -90,7 +90,6 @@ fn itself(n: u32) -> impl fn() -> u32 { //! depends on itself; write its type
     || n
 }
 
-
 fn wrong() -> impl Shape { //! `u32` has no impl of the trait `Shape`
     3u32
 }

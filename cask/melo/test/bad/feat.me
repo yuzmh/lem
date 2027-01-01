@@ -29,7 +29,7 @@ fn in_brackets(p: *const u8) -> bool {
 }
 
 fn in_braces(p: *const u8) -> bool {
-    unsafe { *p == 0 } && *p == 0 //! needs `unsafe`
+    unsafe { *p == 0 } &&*p == 0 //! needs `unsafe`
 }
 
 fn bare() {

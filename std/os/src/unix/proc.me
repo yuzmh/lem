@@ -17,6 +17,7 @@ extern "C" {
     fn waitpid(id: i32, status: *mut i32, how: i32) -> i32;
     fn dup2(from: i32, to: i32) -> i32;
     fn chdir(path: *const u8) -> i32;
+    fn setrlimit(what: i32, to: *const u64) -> i32;
     fn _exit(code: i32) -> never;
 
     #[name("kill")]
@@ -198,6 +199,14 @@ fn filled(path: &str, bytes: &[u8]) -> Result<Feed, Error> {
 // returned.
 pub fn piped_from(from: i32) -> Feed {
     Feed { end: End(from) }
+}
+
+// Keeps no memory of this program and those that it starts when they crash, which takes longer than
+// the crash. Some systems give it to another program also with a limit of 0, and only not with 1.
+pub fn forget_crashes() {
+    let to = [1u64; 2];
+
+    unsafe setrlimit(4, &to[0] as *const u64);
 }
 
 // Ends the program that runs this.

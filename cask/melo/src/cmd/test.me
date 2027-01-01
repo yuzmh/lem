@@ -49,6 +49,9 @@ fn command(x: &Made, i: usize, n: u64) -> Cmd {
 
 // Runs all tests, and returns whether they are good.
 pub fn run(x: &Made, all: &[Case], args: &Args) -> Result<bool, Str> {
+    #[when(unix)]
+    os::proc::forget_crashes();
+
     let timer = Timer::new();
     let next = Atomic::<usize>::new(0);
     let out = Lock::new(0usize);

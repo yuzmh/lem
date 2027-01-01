@@ -159,6 +159,7 @@ the old names.
 - `make` builds it where there is none yet, and `make install` installs it. CMake, Ninja and Python
   are not needed any more.
 - A folder `out` belongs to no workspace around it.
+- `melo test` keeps no memory of programs that crash, so tests that have to panic are much faster.
 - Tests find the path of the compiler in the variable `MELO`.
 - Borrows aside, functions are checked on all threads.
 - A program is compiled again when a field inside another struct has moved. The cache missed this if

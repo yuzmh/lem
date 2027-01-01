@@ -21,7 +21,7 @@ fn wrong() {
 ```
 
 `#[test(panic)]` is for one that has to end the program: with `panic!()`, a failed check, or a
-broken condition.
+broken condition. Such an end leaves no file with the memory of the program behind.
 
 ## Run them
 

@@ -111,10 +111,6 @@ def survives(melo, path):
 
 
 def break_(melo, seconds, seed):
-    # A file with the memory of each crash would take longer than the crash.
-    if resource:
-        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-
     # The constant LOOP runs until the compiler stops it, which takes too long here.
     texts = [re.sub(r"const LOOP.*\n.*forever.*", "", open(f, encoding="utf-8").read())
              for f in sorted(glob.glob(f"{HERE}/run/*.me") + glob.glob(f"{HERE}/bad/*.me"))]
@@ -335,6 +331,11 @@ def compare(melo, count, seed):
 
     return bad
 
+
+# To keep the memory of each crash would take longer than the crash. A system that gives it to
+# another program does so with a limit of 0, too, and only 1 is none.
+if resource:
+    resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
 
 os.environ.setdefault("ASAN_OPTIONS", "detect_leaks=0:use_sigaltstack=0")
 melo, how, size = os.path.abspath(sys.argv[1]), sys.argv[2], int(sys.argv[3])
