@@ -162,7 +162,8 @@ pub fn ends(v: &mut Prover, e: u32, depth: u8) -> Range {
         return (low, high);
     }
 
-    if x.when == v.when && x.depth == depth {
+    // What more steps found is right for fewer, too.
+    if x.when == v.when && x.depth >= depth {
         return x.range;
     }
 
