@@ -100,7 +100,7 @@ pub fn both(v: &mut Prover, op: Op, a: u32, b: u32, t: u32, is_exact: bool, w: &
     let (mut op, mut a, mut b, mut is_exact) = (op, a, b, is_exact);
 
     // A division only is here if the check before it held.
-    if (op == Op::Div || op == Op::Rem) && !v.is_ahead {
+    if matches!(op, Op::Div | Op::Rem) && !v.is_ahead {
         v.steps = TRIES;
         left = ends(v, a, 2);
         right = ends(v, b, 2);
@@ -131,7 +131,7 @@ pub fn both(v: &mut Prover, op: Op, a: u32, b: u32, t: u32, is_exact: bool, w: &
         return add_expr(v, Shape::Both, op as u8, (a, b), (0, 1));
     }
 
-    if is_bool && (op == Op::And || op == Op::Or) {
+    if is_bool && matches!(op, Op::And | Op::Or) {
         return add_expr(v, Shape::Both, op as u8, (a, b), (0, 1));
     }
 
@@ -147,7 +147,7 @@ pub fn both(v: &mut Prover, op: Op, a: u32, b: u32, t: u32, is_exact: bool, w: &
         is_exact = false;
     }
 
-    if (op == Op::Add || op == Op::Sub) && a != 0 && b != 0 {
+    if matches!(op, Op::Add | Op::Sub) && a != 0 && b != 0 {
         if op == Op::Sub && a == b {
             return number(v, 0);
         }
@@ -180,7 +180,7 @@ pub fn both(v: &mut Prover, op: Op, a: u32, b: u32, t: u32, is_exact: bool, w: &
         b = number(v, 1i128 << right.0 as u32);
     }
 
-    if (op == Op::Add || op == Op::Mul) && a > b {
+    if matches!(op, Op::Add | Op::Mul) && a > b {
         swap(&mut a, &mut b);
     }
 
@@ -340,7 +340,7 @@ fn computed(v: &mut Prover, m: &Mir, s: &Stmt, l: u32, w: &World) -> u32 {
             }
         },
         Cast if s.op == 0 && w.kind(to) == Kind::Int
-            && (kind == Kind::Int || kind == Kind::Bool) =>
+            && matches!(kind, Kind::Int | Kind::Bool) =>
         {
             let e = read(v, m, s.a, w);
             let x = &v.all[e];

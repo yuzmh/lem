@@ -240,7 +240,7 @@ impl Owner {
             }
         });
 
-        if (s.kind == Do::Dead || s.kind == Do::Drop)
+        if matches!(s.kind, Do::Dead | Do::Drop)
             && let Some((p, true)) = self.part(m, s.place)
         {
             self.set(p, false, set);

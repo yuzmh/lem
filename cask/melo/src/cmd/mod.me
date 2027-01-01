@@ -102,7 +102,7 @@ fn work(args: &mut Args, here: usize, casks: &mut Casks) -> Result<bool, Str> {
     let want = match args.command {
         Run => Want::Run,
         Build if args.output != Some(Output::Dyn) && args.output != Some(Output::Lib) => Want::Build,
-        Check => Want::All,
+        Check => Want::Check,
         _ => Want::Library,
     };
     let all = casks.choose(here, &args.only, want)?;
@@ -130,7 +130,7 @@ fn work(args: &mut Args, here: usize, casks: &mut Casks) -> Result<bool, Str> {
     git::open_lock(casks)?;
 
     let (is_tests, mut is_good) =
-        (args.command == Command::Test || args.command == Command::Bench, true);
+        (matches!(args.command, Command::Test | Command::Bench), true);
 
     let is_one = all.len() == 1;
 

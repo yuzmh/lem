@@ -698,7 +698,7 @@ pub fn keeps_own(t: u32, w: &mut World) -> Result<bool, Bad> {
             let x = *w.t(all[i]);
             let mut to = if x.kind == Kind::Ref { x.of } else { 0 };
 
-            while to != 0 && (w.kind(to) == Kind::Slice || w.kind(to) == Kind::Array) {
+            while to != 0 && matches!(w.kind(to), Kind::Slice | Kind::Array) {
                 to = w.t(to).of;
             }
 
@@ -713,17 +713,13 @@ pub fn keeps_own(t: u32, w: &mut World) -> Result<bool, Bad> {
 }
 
 // The comparison that is the same with its sides changed.
-fn turned(op: u32) -> u32 {
-    if op == Op::Lt as u32 {
-        Op::Gt as u32
-    } else if op == Op::Le as u32 {
-        Op::Ge as u32
-    } else if op == Op::Gt as u32 {
-        Op::Lt as u32
-    } else if op == Op::Ge as u32 {
-        Op::Le as u32
-    } else {
-        op
+fn turned(op: Op) -> Op {
+    match op {
+        Lt => Gt,
+        Le => Ge,
+        Gt => Lt,
+        Ge => Le,
+        _ => op,
     }
 }
 
@@ -754,21 +750,17 @@ fn bound(x: &mut (i128, i128), n: Node, t: u32, e: &Env, w: &mut World) -> Resul
     }
 
     let v = wrap(t, make::number(to, t, e, w)? as u128, w) as i128;
+    let (low, high) = *x;
+
     // `5 < self` is `self > 5`.
-    let op = if is_left { op } else { turned(op) };
-
-    if op == Op::Eq as u32 || op == Op::Le as u32 || op == Op::Lt as u32 {
-        x.1 = x.1.min(v - (op == Op::Lt as u32) as i128);
-    }
-
-    if op == Op::Eq as u32 || op == Op::Ge as u32 || op == Op::Gt as u32 {
-        x.0 = x.0.max(v + (op == Op::Gt as u32) as i128);
-    }
-
-    // Not one of both ends.
-    if op == Op::Ne as u32 {
-        x.0 += (v == x.0) as i128;
-        x.1 -= (v == x.1) as i128;
+    match if is_left { Op::ALL[op] } else { turned(Op::ALL[op]) } {
+        Eq => *x = (low.max(v), high.min(v)),
+        Lt => x.1 = high.min(v - 1),
+        Le => x.1 = high.min(v),
+        Gt => x.0 = low.max(v + 1),
+        Ge => x.0 = low.max(v),
+        // Not one of both ends.
+        _ => *x = (low + (v == low) as i128, high - (v == high) as i128),
     }
 
     Ok(())
@@ -942,7 +934,7 @@ pub fn at(t: u32, w: &World) -> &Type {
 pub fn is_fat(t: u32, w: &World) -> bool {
     let x = w.t(below(t, w));
 
-    (x.kind == Kind::Ref || x.kind == Kind::Ptr) && is_unsized(w.kind(x.of))
+    matches!(x.kind, Kind::Ref | Kind::Ptr) && is_unsized(w.kind(x.of))
 }
 
 // Whether values of `t` are kept in registers.

@@ -294,12 +294,11 @@ impl Once {
     fn pattern(&mut self, n: Node, s: Seen, w: &mut World) -> Result<(), Bad> {
         let form = w.form(n);
 
-        if form == Form::Bind {
-            self.know(w.trees.a(n), w.trees.d(n), s);
-        } else if form == Form::Part {
-            self.path(w.trees.a(n), Some(w.count(w.trees.b(n))), w)?;
-        } else if form == Form::Fields {
-            self.parts(n, w)?;
+        match form {
+            Bind => self.know(w.trees.a(n), w.trees.d(n), s),
+            Part => self.path(w.trees.a(n), Some(w.count(w.trees.b(n))), w)?,
+            Fields => self.parts(n, w)?,
+            _ => {},
         }
 
         if form == Form::Part || form == Form::Fields {
@@ -347,12 +346,10 @@ impl Once {
 
         let text = w.trees.ident(name);
 
-        if text == word::ASSERT || text == word::PANIC {
-            return self.all(args, w);
-        }
-
-        if text == word::ASM {
-            return Ok(());
+        match text {
+            word::ASSERT | word::PANIC => return self.all(args, w),
+            word::ASM => return Ok(()),
+            _ => {},
         }
 
         let d = mods::macro_of(name, self.e.home, w)?;

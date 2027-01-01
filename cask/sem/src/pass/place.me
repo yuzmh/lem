@@ -80,7 +80,7 @@ impl Mover {
 
     // The same if `s` takes its address. Who has that may get its value through it.
     fn taken(&self, m: &Mir, s: &Stmt) -> Option<usize> {
-        if (s.kind == Do::Ref || s.kind == Do::Addr) && !m.is_outside(s.place, 0) {
+        if matches!(s.kind, Do::Ref | Do::Addr) && !m.is_outside(s.place, 0) {
             self.watched(m, s.place)
         } else {
             None
@@ -112,7 +112,7 @@ impl Mover {
         // What is moved as a whole has no value any more.
         each_opnd(m, s, |o| if let Some(n) = self.whole(m, o, MOVE) { set.remove(n); });
 
-        if (s.kind == Do::Dead || s.kind == Do::Drop) && m.at(s.place).n == 0
+        if matches!(s.kind, Do::Dead | Do::Drop) && m.at(s.place).n == 0
             && let Some(n) = self.watched(m, s.place)
         {
             set.remove(n);

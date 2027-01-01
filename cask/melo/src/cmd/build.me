@@ -323,6 +323,13 @@ impl Job {
     }
 }
 
+// Which files belong to the program `x` of a cask with a library.
+fn beside_library(x: &Part, cask: &Cask) -> Beside {
+    if joined(&cask.folder, "src") == path::parent(&x.main) { Beside::Others } else {
+        Beside::All(Vec::new())
+    }
+}
+
 // Reads the files in the folder `kind` of the cask `i`, which see it from outside.
 fn load_more(i: usize, kind: &str, root: u32, casks: &Casks, w: &mut World) {
     let x = &casks.all[i];
@@ -452,20 +459,17 @@ fn check(job: &Job, args: &Args, casks: &mut Casks, timer: &Timer, w: &mut World
         return Ok((all::check(root, job.make.run, &args.filter, w), timer.elapsed()));
     };
     let x = &casks.all[i];
-    let mut own = w.name(&x.name);
-    let src = joined(&x.folder, "src");
-    let mut beside = Beside::All(Vec::from(x.programs().iter().map(|x| w.name(x))));
-
     // A program sees the library of its cask like any other.
-    if !job.part.is_library && x.has_library() {
-        let _ = home::add(&x.name, x, w);
+    let has_library = !job.part.is_library && x.has_library();
+    let own = if has_library { 0 } else { w.name(&x.name) };
 
-        own = 0;
-        beside = if src == path::parent(&job.part.main) { Beside::Others } else {
-            Beside::All(Vec::new())
-        };
+    if has_library {
+        let _ = home::add(&x.name, x, w);
     }
 
+    let beside = if has_library { beside_library(&job.part, x) } else {
+        Beside::All(Vec::from(x.programs().iter().map(|x| w.name(x))))
+    };
     let root = mods::load(&job.part.main, own, job.rules, beside, w).or(0);
 
     if own == lex::word::CORE && !args.is_alone {
@@ -477,6 +481,14 @@ fn check(job: &Job, args: &Args, casks: &mut Casks, timer: &Timer, w: &mut World
         for (kind, run) in &[("test", Run::Test), ("bench", Run::Bench)] {
             if args.command == Command::Check || job.make.run == *run {
                 load_more(i, *kind, root, casks, w);
+            }
+        }
+
+        // All is checked at once, as a program uses most of its library.
+        if args.command == Command::Check && job.part.is_library {
+            for part in &casks.all[i].parts[1..] {
+                let own = w.name(&fmt!("bin/{part.name}"));
+                let _ = mods::load(&part.main, own, job.rules, beside_library(part, &casks.all[i]), w);
             }
         }
     }
@@ -538,7 +550,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
         is_host: job.is_host(),
         is_windows: job.target.is_windows,
     };
-    let is_kept = (c == Command::Build || c == Command::Run || c == Command::Install)
+    let is_kept = matches!(c, Command::Build | Command::Run | Command::Install)
         && job.make.output <= Output::Obj;
 
     if is_kept && state::is_fresh(&path, key, &cache) {

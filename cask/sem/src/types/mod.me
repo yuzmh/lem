@@ -43,7 +43,7 @@ pub const NONE: Type = Type {
 
 // Values of these have no known size, so they are behind a reference.
 pub fn is_unsized(kind: Kind) -> bool {
-    kind == Kind::Slice || kind == Kind::Str || kind == Kind::Dyn
+    matches!(kind, Kind::Slice | Kind::Str | Kind::Dyn)
 }
 
 // Adds `n` as a type that no other one is equal to.

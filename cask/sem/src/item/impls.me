@@ -248,19 +248,23 @@ fn head_names(n: Node, d: u32, many: u32, home: u32, w: &mut World) -> Result<(L
 
     // `impl Show for (A, B)`, for all types A and B, `impl [T]`, and `impl Show for [T; N]`, for
     // all lengths N.
-    if form == Form::Tuple {
-        many = TUPLE + count as u32;
-    } else if form == Form::Slice || form == Form::Repeat {
-        many = if form == Form::Slice { SLICE } else { ARRAY };
-        names.push(new_name(w.trees.a(n), 0, home, w)?);
-    }
+    match form {
+        Tuple => many = TUPLE + count as u32,
+        Slice => {
+            many = SLICE;
+            names.push(new_name(w.trees.a(n), 0, home, w)?);
+        },
+        Repeat => {
+            many = ARRAY;
+            names.push(new_name(w.trees.a(n), 0, home, w)?);
 
-    if form == Form::Repeat {
-        let length = new_name(w.trees.b(n), 0, home, w)?;
-        let size = w.trees.add(Form::Name, 0, pos, [word::USIZE]);
+            let length = new_name(w.trees.b(n), 0, home, w)?;
+            let size = w.trees.add(Form::Name, 0, pos, [word::USIZE]);
 
-        w.trees.set(length, 2, size);
-        names.push(length);
+            w.trees.set(length, 2, size);
+            names.push(length);
+        },
+        _ => {},
     }
 
     Ok((w.list(&names), many))

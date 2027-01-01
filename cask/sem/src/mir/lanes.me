@@ -16,7 +16,7 @@ fn one(q: Native, t: u32, a: u128, b: u128, w: &World) -> (u128, bool) {
     let (kind, n) = (w.kind(t), q as u32);
     let is_float = kind == Kind::Float;
 
-    if is_float && (q == Native::Min || q == Native::Max) {
+    if is_float && matches!(q, Native::Min | Native::Max) {
         let op = if q == Native::Min { Op::Lt } else { Op::Gt };
         let is = |op: Op, x: u128, y: u128| calc::binary(op, t, x, y, false, w) == Some(1);
 

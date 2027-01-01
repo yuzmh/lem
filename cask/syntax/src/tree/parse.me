@@ -864,7 +864,7 @@ impl Parser {
             Fn | Struct | Enum | Impl | Trait | Const | Static | Type | Use | Macro | Extern => {
                 true
             },
-            Unsafe => self.then() == Token::Fn || self.then() == Token::Impl,
+            Unsafe => matches!(self.then(), Token::Fn | Token::Impl),
             _ => false,
         }
     }
@@ -954,7 +954,7 @@ impl Parser {
     fn alias(&mut self, pos: u32, is_inner: bool) -> Result<Node, Bad> {
         let s = self.name("the name of a type")?;
 
-        if is_inner && (self.now == Token::Colon || self.now == Token::Semi) {
+        if is_inner && matches!(self.now, Token::Colon | Token::Semi) {
             let bounds = if self.accept(Token::Colon) { self.bounds(0)? } else { 0 };
 
             self.expect(Token::Semi, "`;`")?;
@@ -986,7 +986,7 @@ impl Parser {
             return Ok(if is_off { 0 } else { n });
         }
 
-        if kind == Token::Const && (self.then() == Token::Fn || self.then() == Token::Unsafe) {
+        if kind == Token::Const && matches!(self.then(), Token::Fn | Token::Unsafe) {
             self.next();
             is_const = true;
             kind = Token::Fn;
@@ -1002,7 +1002,7 @@ impl Parser {
             }
         }
 
-        let is_inner = only == Token::Impl && (kind == Token::Type || kind == Token::Const);
+        let is_inner = only == Token::Impl && matches!(kind, Token::Type | Token::Const);
 
         if only != Token::End && kind != Token::Fn && kind != only && !is_inner {
             return Err(self.missing("`fn`"));

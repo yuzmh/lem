@@ -84,7 +84,8 @@ fn has_work(folder: &str) -> bool {
 // Which parts of a cask a command is about.
 #[derive(Copy, Equal)]
 pub enum Want {
-    All,
+    // All, where the programs are looked at with the library that they use.
+    Check,
     // Its programs, or a library that has none.
     Build,
     // Its library, or the programs of a cask without one.
@@ -96,9 +97,8 @@ pub enum Want {
 impl Want {
     fn has(self, x: &Part, cask: &Cask) -> bool {
         match self {
-            All => true,
             Build => !x.is_library || cask.parts.len() == 1,
-            Library => x.is_library || !cask.has_library(),
+            Check | Library => x.is_library || !cask.has_library(),
             Run => !x.is_library,
         }
     }

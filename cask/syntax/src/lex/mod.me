@@ -183,18 +183,18 @@ impl Lexer {
                 }
             },
             'a'..='z' | 'A'..='Z' | '_' => {
-                if c == 'r' && self.raw(start) {
-                    return true;
-                }
-
-                if c == 'b' && self.eat('"') {
-                    self.text(start, true);
-                    return true;
-                }
-
-                if c == 'b' && self.peek(0) == '\'' {
-                    self.byte(start);
-                    return true;
+                match c {
+                    'r' => if self.raw(start) {
+                        return true;
+                    },
+                    'b' => if self.eat('"') {
+                        self.text(start, true);
+                        return true;
+                    } else if self.peek(0) == '\'' {
+                        self.byte(start);
+                        return true;
+                    },
+                    _ => {},
                 }
 
                 let name = self.name(start);

@@ -228,7 +228,7 @@ fn looks_kind(p: &mut Parser) -> bool {
     }
 
     match p.now {
-        Mul => p.then() == Token::Const || p.then() == Token::Mut,
+        Mul => matches!(p.then(), Token::Const | Token::Mut),
         Fn => true,
         Left | Open => {
             // What is inside tells it.
@@ -340,7 +340,7 @@ fn looks_quoted(p: &mut Parser) -> Quoted {
     }
 
     if p.is_item() || p.now == Token::Mod || p.now == Token::Pub
-        || is_splice && (p.now == Token::Dollar || p.now == Token::Hash)
+        || is_splice && matches!(p.now, Token::Dollar | Token::Hash)
     {
         return Quoted::Items;
     }

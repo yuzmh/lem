@@ -274,25 +274,22 @@ pub fn call(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let (path, args, pos) = (w.trees.a(n), w.trees.b(n), w.trees.pos(n));
     let (name, count) = (w.trees.ident(path), w.count(args));
 
-    if name == word::ASSERT && count > 0 && let Some(text) = saying(args, 1, w)? {
-        let v = op::expr_to(w.item(args, 0), BOOL, w)?;
+    match name {
+        word::ASSERT => if count > 0 && let Some(text) = saying(args, 1, w)? {
+            let v = op::expr_to(w.item(args, 0), BOOL, w)?;
 
-        ensure_that(v, Why::Assert, text, pos, w);
-        return Ok(EMPTY);
-    }
-
-    if name == word::PANIC && let Some(text) = saying(args, 0, w)? {
-        ensure_that(number(BOOL, 0, w), Why::Panic, text, pos, w);
-        stop(End::Stop, w);
-        return Ok(GONE);
-    }
-
-    if name == word::ASM {
-        return asm::assembly(args, pos, w);
-    }
-
-    if name == word::EMBED || name == word::EMBED_BYTES {
-        return embed(args, name == word::EMBED_BYTES, pos, w);
+            ensure_that(v, Why::Assert, text, pos, w);
+            return Ok(EMPTY);
+        },
+        word::PANIC => if let Some(text) = saying(args, 0, w)? {
+            ensure_that(number(BOOL, 0, w), Why::Panic, text, pos, w);
+            stop(End::Stop, w);
+            return Ok(GONE);
+        },
+        word::ASM => return asm::assembly(args, pos, w),
+        word::EMBED | word::EMBED_BYTES =>
+            return embed(args, name == word::EMBED_BYTES, pos, w),
+        _ => {},
     }
 
     let d = mods::macro_of(path, w.g.env.home, w)?;

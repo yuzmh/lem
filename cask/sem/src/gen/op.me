@@ -260,7 +260,7 @@ pub fn binary(op: Op, a: Val, b: Val, pos: u32, w: &mut World) -> Result<Val, Ba
             text(a.t, w), text(b.t, w)), w);
     }
 
-    if t.kind == Kind::Enum && (op == Op::Eq || op == Op::Ne) && is_plain_enum(a.t, w)? {
+    if t.kind == Kind::Enum && matches!(op, Op::Eq | Op::Ne) && is_plain_enum(a.t, w)? {
         let p = inplace(a, pos, w);
         let x = read_tag(p, a.t, pos, w)?;
         let p = inplace(b, pos, w);
@@ -356,31 +356,30 @@ pub fn cond(n: Node, yes: u32, no: u32, w: &mut World) -> Result<(), Bad> {
     let (form, op, pos) = (w.form(n), w.trees.op(n), w.trees.pos(n));
     let (a, b, _) = w.trees.head(n);
 
-    if form == Form::Bin && (op == Op::Both as u32 || op == Op::Either as u32) {
-        let half = w.g.m.block();
+    match form {
+        Bin if op == Op::Both as u32 || op == Op::Either as u32 => {
+            let half = w.g.m.block();
 
-        if op == Op::Both as u32 {
-            cond(a, half, no, w)?;
-        } else {
-            cond(a, yes, half, w)?;
-        }
+            if op == Op::Both as u32 {
+                cond(a, half, no, w)?;
+            } else {
+                cond(a, yes, half, w)?;
+            }
 
-        w.g.now.cur = half;
-        return cond(b, yes, no, w);
-    }
+            w.g.now.cur = half;
+            return cond(b, yes, no, w);
+        },
+        Un if op == Op::Not as u32 => return cond(a, no, yes, w),
+        Is => {
+            let p = place::of(b, w)?;
+            let q = again(p, w);
 
-    if form == Form::Un && op == Op::Not as u32 {
-        return cond(a, no, yes, w);
-    }
-
-    if form == Form::Is {
-        let p = place::of(b, w)?;
-        let q = again(p, w);
-
-        pat::test(a, q, no, w)?;
-        pat::take_apart(a, p, pos, w)?;
-        jump(yes, w);
-        return Ok(());
+            pat::test(a, q, no, w)?;
+            pat::take_apart(a, p, pos, w)?;
+            jump(yes, w);
+            return Ok(());
+        },
+        _ => {},
     }
 
     // What was made for it, such as what a `Lock` gave, ends before the blocks.
@@ -482,7 +481,7 @@ fn is_place(n: Node, w: &mut World) -> Result<bool, Bad> {
 // The best type for `n`, the right side of `op`, whose left one is a `left`, or 0 if it can have
 // another one.
 pub fn right_of(op: Op, n: Node, left: u32, w: &mut World) -> Result<u32, Bad> {
-    if (op == Op::Shl || op == Op::Shr) && !is_open(n, w) { Ok(0) } else { lay::base(left, w) }
+    if matches!(op, Op::Shl | Op::Shr) && !is_open(n, w) { Ok(0) } else { lay::base(left, w) }
 }
 
 // The value of the operator `n`.
@@ -500,7 +499,7 @@ pub fn operator(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     }
 
     // How far a shift goes says nothing about what it shifts.
-    let is_asked = (op == Op::Shl || op == Op::Shr) && w.kind(lay::base(want, w)?) == Kind::Int;
+    let is_asked = matches!(op, Op::Shl | Op::Shr) && w.kind(lay::base(want, w)?) == Kind::Int;
 
     // A number without a type gets that of the other side.
     if is_open(left, w) && !is_open(right, w) && !is_asked {

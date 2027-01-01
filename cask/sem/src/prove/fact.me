@@ -242,7 +242,7 @@ fn is_scaled(v: &mut Prover, p: &Expr, b: u32, k: i128, depth: u8) -> bool {
             let q = v.all[f.b];
             let less = if f.op == Op::Lt { y.low } else { 0 };
 
-            if f.a == *x && (f.op == Op::Lt || f.op == Op::Le) && q.is(Op::Div) && q.b == *by
+            if f.a == *x && matches!(f.op, Op::Lt | Op::Le) && q.is(Op::Div) && q.b == *by
                 && below(v, q.a, b, k - less, depth - 1)
             {
                 return true;

@@ -3,7 +3,7 @@
 
 #![when(unix || os == "wasi")]
 
-use alloc::{Str, Vec};
+use alloc::{fmt, Str, Vec};
 use core::ptr;
 use c::{again, checked, copied, ended};
 use info::{How, Kind};
@@ -250,20 +250,12 @@ impl Folder {
                 // Some file systems do not say what a name is.
                 let code = if at::TYPE == 0 { 0u8 } else { *entry.at(at::TYPE) };
 
-                let kind = if code == at::DIR {
-                    Kind::Folder
-                } else if code == at::REG {
-                    Kind::File
-                } else if code == at::LNK {
-                    Kind::Link
-                } else if code != 0 {
-                    Kind::Other
-                } else {
-                    let mut full = self.path.clone();
-
-                    full += "/";
-                    full += &name;
-                    at::info(&full, false)?.kind
+                let kind = match code {
+                    at::DIR => Kind::Folder,
+                    at::REG => Kind::File,
+                    at::LNK => Kind::Link,
+                    0 => at::info(&fmt!("{self.path}/{name}"), false)?.kind,
+                    _ => Kind::Other,
                 };
 
                 return Ok(Some((name, kind)));

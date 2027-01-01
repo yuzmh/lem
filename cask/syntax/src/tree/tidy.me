@@ -372,12 +372,11 @@ impl Tidy {
                 self.to += &Str::lossy(&self.text[from..end]);
             }
 
-            if kind == Token::If || kind == Token::While || kind == Token::For {
-                is_here = true;
-            } else if kind == Token::Where {
-                self.is_where = true;
-            } else if kind == Token::Begin || kind == Token::Semi {
-                self.is_where = false;
+            match kind {
+                If | While | For => is_here = true,
+                Where => self.is_where = true,
+                Begin | Semi => self.is_where = false,
+                _ => {},
             }
 
             if is_close {
@@ -394,5 +393,5 @@ impl Tidy {
 }
 
 fn is_open(kind: Token) -> bool {
-    kind == Token::Open || kind == Token::Left || kind == Token::Begin
+    matches!(kind, Token::Open | Token::Left | Token::Begin)
 }

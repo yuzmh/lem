@@ -87,7 +87,7 @@ fn parts_in(t: u32, w: &World) -> u32 {
 fn has_choice(t: u32, w: &World) -> bool {
     let x = lay::at(t, w);
 
-    has_parts(t, w) && (x.kind == Kind::Enum || x.kind == Kind::Gen
+    has_parts(t, w) && (matches!(x.kind, Kind::Enum | Kind::Gen)
         || (0..w.count(x.fields)).any(|i| has_choice(w.item(x.fields, i), w)))
 }
 

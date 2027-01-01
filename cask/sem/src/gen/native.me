@@ -285,7 +285,7 @@ fn lanes(q: Native, result: u32, v: &[Val], pos: u32, w: &mut World) -> Result<V
     let mut b = if v.len() > 1 { v[1] } else { EMPTY };
 
     // A division has to look at it twice.
-    if is_int && (q == Native::Div || q == Native::Rem) {
+    if is_int && matches!(q, Native::Div | Native::Rem) {
         b = hold(b, pos, w)?;
 
         let (zero, bools) = (number(of, 0, w), types::array(BOOL, n, w));

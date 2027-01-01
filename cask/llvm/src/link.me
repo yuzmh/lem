@@ -100,7 +100,7 @@ pub fn needs_help(all: &[u32], w: &World) -> bool {
         w.c.insts[*i as usize].mir.as_ref().get().places[1..].iter().any(|p| {
             let t = lay::at(p.t, w);
 
-            (t.kind == Kind::Int || t.kind == Kind::Float) && t.bits != 8
+            matches!(t.kind, Kind::Int | Kind::Float) && t.bits != 8
                 && (t.bits as u32 > w.target.word * 8 || t.kind == Kind::Float && t.bits < 32)
         })
     })

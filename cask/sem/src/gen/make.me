@@ -424,7 +424,12 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
         let own = replace(&mut w.errors, outer);
 
         // This one can be right, and what it asked for not.
-        if own.errors > 0 && let Some(said) = own.all.iter().find(|x| x.tone == Tone::Error) {
+        if d != 0 && w.count(w.d(d).generics) == 0 {
+            // No type that the caller chose is to blame.
+            w.errors.join(own);
+        } else if own.errors > 0
+            && let Some(said) = own.all.iter().find(|x| x.tone == Tone::Error)
+        {
             w.errors.report(pos, said.text.clone());
             w.errors.note(said.pos, fmt!("in `{}`", w.c.insts[i].name));
         }

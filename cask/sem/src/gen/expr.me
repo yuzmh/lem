@@ -236,7 +236,7 @@ fn several(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let fits = if is_tuple {
         to.kind == Kind::Tuple && w.count(to.args) == count
     } else {
-        to.kind == Kind::Array || to.kind == Kind::Slice
+        matches!(to.kind, Kind::Array | Kind::Slice)
     };
     let mut of = if fits && !is_tuple { to.of } else { 0 };
     let held = early(w.trees.of(all), w);

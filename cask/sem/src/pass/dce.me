@@ -165,7 +165,7 @@ pub fn sweep(m: &mut Mir, w: &World) {
             }
 
             // These only told something to the passes before.
-            if s.kind == Do::Dead || (s.kind == Do::Check || s.kind == Do::Bound) && is_proven {
+            if s.kind == Do::Dead || matches!(s.kind, Do::Check | Do::Bound) && is_proven {
                 s.kind = Do::None;
             }
 
