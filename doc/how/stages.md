@@ -173,20 +173,15 @@ each function, and none follows from another.
 
 ## Source
 
-| Folder      | What it does                                                                           |
-| ----------- | -------------------------------------------------------------------------------------- |
-| `src/host`  | all that depends on the system that the compiler runs on                               |
-| `src/base`  | memory, tables, hashes, names, files, errors and targets                               |
-| `src/front` | tokens and trees                                                                       |
-| `src/type`  | types and their layout                                                                 |
-| `src/item`  | modules, `impl`, features, and what attributes tell the compiler                       |
-| `src/gen`   | types of functions, patterns, and the way to MIR                                       |
-| `src/mir`   | blocks, dominators, MIR as text, and the machine that runs it for constants and macros |
-| `src/check` | owners and borrows, conditions, and effects                                            |
-| `src/pass`  | passes that make MIR smaller and faster                                                |
-| `src/build` | units, keys, the cache and threads                                                     |
-| `src/emit`  | from MIR to LLVM, the processor, and LLD                                               |
-| `src/tool`  | the commands, casks and tests                                                          |
+| Place       | What it has                                                                   |
+| ----------- | ----------------------------------------------------------------------------- |
+| `src`       | what all stages need, such as names, types and items; and the commands        |
+| `src/front` | tokens and trees                                                              |
+| `src/gen`   | types of functions, patterns, and the way to MIR                              |
+| `src/mir`   | MIR, the passes that make it better, and the machine for constants and macros |
+| `src/check` | owners and borrows, conditions, and effects                                   |
+| `src/llvm`  | from MIR to LLVM, the processor, and LLD                                      |
+| `src/host`  | all that depends on the system that the compiler runs on                      |
 
 What the folders share is in `src/melo.h`. The [standard casks](../cask/index.md) are in `std/`.
 LLVM, Z3 and libgit2 are loaded when something needs them.

@@ -37,7 +37,7 @@ cmake --workflow --preset release
 
 ## Rules
 
-- What can be C is C. Only what needs LLVM is C++, and only `src/emit` includes its headers.
+- What can be C is C. Only what needs LLVM is C++, and only `src/llvm` includes its headers.
 - Every function has a comment that says what it does. Comments in its body say why.
 - New behavior has a test, and a place in `doc/`. The examples there and in `README.md` run as
   tests: a block marked `rust` compiles without the others. Mark parts, and what has to fail, as

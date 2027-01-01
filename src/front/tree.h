@@ -6,7 +6,7 @@
 #ifndef MELO_TREE_H
 #define MELO_TREE_H
 
-#include "base/base.h"
+#include "base.h"
 
 #ifdef __cplusplus
 extern "C"

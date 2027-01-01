@@ -87,8 +87,8 @@ add_custom_command(
   DEPENDS src/front/lex.re VERBATIM)
 
 # The cache knows a compiler by this number of its sources.
-file(GLOB MELO_ALL CONFIGURE_DEPENDS src/*.h src/*/*.h src/*/*.c src/*/*.cc
-     src/*/*.re)
+file(GLOB MELO_ALL CONFIGURE_DEPENDS src/*.h src/*.c src/*/*.h src/*/*.c
+     src/*/*.cc src/*/*.re)
 add_custom_command(
   OUTPUT stamp.h
   COMMAND ${CMAKE_COMMAND} "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/stamp.h"
@@ -97,7 +97,7 @@ add_custom_command(
   DEPENDS ${MELO_ALL} src/stamp.cmake VERBATIM)
 
 # The compiler.  LLVM and Z3 are only loaded when they are needed.
-file(GLOB MELO_SOURCES CONFIGURE_DEPENDS src/*/*.c)
+file(GLOB MELO_SOURCES CONFIGURE_DEPENDS src/*.c src/*/*.c)
 list(FILTER MELO_SOURCES EXCLUDE REGEX "/src/host/")
 
 # What depends on the system that `melo` runs on.
@@ -168,7 +168,7 @@ endif()
 # What makes machine code.  It uses functions of the compiler, which the linker
 # finds in the import library on Windows, and in `melo` itself when it is loaded.
 if(MELO_EMIT)
-  file(GLOB MELO_EMITTED CONFIGURE_DEPENDS src/emit/*.cc)
+  file(GLOB MELO_EMITTED CONFIGURE_DEPENDS src/llvm/*.cc)
   add_library(melogen MODULE ${MELO_EMITTED})
   target_include_directories(melogen PRIVATE src)
   target_include_directories(melogen SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS}
@@ -208,7 +208,7 @@ find_program(MELO_CLANG_FORMAT NAMES clang-format
 
 if(MELO_CLANG_FORMAT)
   file(GLOB MELO_STYLED CONFIGURE_DEPENDS
-       src/*.h src/*/*.h src/*/*.c src/*/*.cc bench/*.c)
+       src/*.h src/*.c src/*/*.h src/*/*.c src/*/*.cc bench/*.c)
   add_custom_target(format COMMAND "${MELO_CLANG_FORMAT}" -i ${MELO_STYLED}
                     VERBATIM)
   add_custom_target(check-format

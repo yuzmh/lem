@@ -3,7 +3,7 @@
    Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   item/native.h has their types.  What a processor computes from numbers stays
+   native.h has their types.  What a processor computes from numbers stays
    one statement, `s_math`, so every pass knows it.  */
 
 #include "gen/gen.h"

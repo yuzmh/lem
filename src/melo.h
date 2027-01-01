@@ -3,23 +3,24 @@
    Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   One process compiles one program, so the state is global.  Each folder only
-   knows those before it:
+   One process compiles one program, so the state is global.  What all need is
+   beside this file, and so are the commands:
 
-     host    what depends on the system that the compiler runs on
-     base    memory, hashes, names, sources, errors and targets
-     front   tokens and trees
-     type    types and their layout
-     item    modules, declarations, attributes, and what `core` is for
-     gen     checks the types of a function and makes its MIR, in one walk
-     mir     blocks, dominators, and what prints or runs MIR
-     pass    what makes MIR better
-     check   moves, borrows, drops, proofs and effects
-     build   units, the cache and the linker
-     tool    the commands
+     base, target    memory, hashes, names, sources, errors and targets
+     type, item      types and their layout, modules, attributes and `impl`
+     build, unit     the cache, units and the linker
+     tool            the commands, casks and what a build remembers
 
-   The folder emit makes machine code with LLVM.  It is a library of its own,
-   which is only loaded when something has to be compiled, and so is Z3.
+   Each folder has one stage, or what stands apart:
+
+     front    tokens and trees
+     gen      checks the types of a function and makes its MIR, in one walk
+     mir      the form that all others work on, what makes it better, and what
+              runs it for constants
+     check    moves, borrows, drops, proofs and effects
+     llvm     makes machine code; a library of its own, which is only loaded
+              when something has to be compiled, and so is Z3
+     host     what depends on the system that the compiler runs on
 
    Trees, types and declarations are numbers: places in tables that never move,
    where 0 is none.  */
@@ -27,15 +28,15 @@
 #ifndef MELO_H
 #define MELO_H
 
-#include "base/base.h"
-#include "base/target.h"
-#include "build/build.h"
+#include "base.h"
+#include "build.h"
 #include "check/check.h"
 #include "front/tree.h"
-#include "item/item.h"
+#include "item.h"
 #include "mir/eval.h"
 #include "mir/mir.h"
-#include "pass/pass.h"
-#include "type/type.h"
+#include "mir/pass.h"
+#include "target.h"
+#include "type.h"
 
 #endif /* MELO_H */

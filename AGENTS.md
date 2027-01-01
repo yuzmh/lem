@@ -11,7 +11,7 @@ them before you change a pass. This file only adds what these leave out.
 ## Checking a change
 
 - Run one test with `ctest --preset release -R borrow`.
-- After a change in `src/check` or `src/pass`, run both fuzzers for longer than the tests do.
+- After a change in `src/check` or `src/mir`, run both fuzzers for longer than the tests do.
   Mistakes there make wrong programs, and not crashes.
 - After a change of the language, run the examples of `doc/` too.
 - Before a commit, run `cmake --build build -t check-format` and build without warnings.
@@ -33,8 +33,8 @@ them before you change a pass. This file only adds what these leave out.
   used.
 - `core` needs no library for C, and `std` uses it. `core` takes no memory, and `alloc` only takes
   it from the static with `#[global]`. The compiler knows none of them by name: what it needs of
-  them has an attribute in `src/item/role.c`.
-- Facts about processors and systems are in `src/base/target.c`, and nowhere else.
+  them has an attribute in `src/role.c`.
+- Facts about processors and systems are in `src/target.c`, and nowhere else.
 - The language is not stable before 1.0. Rename or remove things directly: change the tests and
   `doc/`, and leave no old way behind.
 - Fix the cause of a problem where it arises, not its symptom in a later stage.

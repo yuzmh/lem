@@ -6,7 +6,7 @@
 #ifndef MELO_MIR_H
 #define MELO_MIR_H
 
-#include "item/item.h"
+#include "item.h"
 
 #ifdef __cplusplus
 extern "C"
