@@ -313,7 +313,8 @@ void makein (uint32_t l, uint32_t variant, const val_t *v, uint32_t count,
 val_t assembly (list_t args, uint32_t pos);
 
 /* Check the conditions and bounds of D, and with ISALL, the generic function D
-   or those in the trait D, for what is wrong with all types, in once.c.  */
+   or those in the trait D, for what is wrong with all types, in once.c.  Of a
+   constant for many types, this is its value.  */
 void checkonce (decl_t d, bool isall);
 
 /* Functions as values, in fun.c.  */

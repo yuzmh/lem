@@ -145,7 +145,11 @@ build (const inst_t *roots, uint32_t n, const char *path,
     {
         trap_t trap;
 
-        if (T (t)->kind == t_value)
+        decl_t d = T (t)->decl;
+
+        /* A name in an error stands for the type with all arguments.  */
+        if (T (t)->kind == t_value
+            || (d && countof (D (d)->generics) > countof (T (t)->args)))
             continue;
 
         if (trapped (&trap))

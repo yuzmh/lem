@@ -228,3 +228,22 @@ fn an_end_behind_the_last() {
 fn an_end_that_nothing_is_behind() {
     upto(&[1, 2, 3], usize::MAX);
 }
+
+// A function with types of its own, for a type that only has a number.
+struct Bits<N: usize> {
+    all: [bool; N],
+}
+
+impl Bits<N> {
+    const LAST: usize = N - 1;
+
+    fn pick<T>(&self, yes: T, no: T) -> T {
+        if self.all[Self::LAST] { yes } else { no }
+    }
+}
+
+#[test]
+fn only_a_number() {
+    same!(Bits { all: [false, true] }.pick("yes", "no"), "yes");
+    same!(Bits { all: [true, false, false] }.pick(1, 2), 2);
+}

@@ -371,6 +371,10 @@ void mention (decl_t d, uint32_t pos);
 /* Tell that nobody uses the WHAT called NAME.  */
 void unused (feats_t f, uint32_t pos, const char *what, const char *name);
 
+/* Return whether a generic function asks any type for what it has as NAME, as
+   gen/once.c found out.  */
+bool iswanted (sym_t name);
+
 /* Tell which macro made D, after an error in it.  */
 void tellmacro (decl_t d);
 

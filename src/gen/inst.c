@@ -670,7 +670,8 @@ checkdecl (decl_t d)
     here = pos_ (i->node);
 
     if (i->kind == n_fn || i->kind == n_trait || i->kind == n_struct
-        || i->kind == n_enum || (i->kind == n_type && !i->impl))
+        || i->kind == n_enum || (i->kind == n_type && !i->impl)
+        || (i->kind == n_const && isopen))
         checkonce (d, i->kind == n_trait
                           || (i->kind == n_fn && !i->native
                               && (isopen || countof (N (i->node)->b))));

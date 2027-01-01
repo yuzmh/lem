@@ -193,12 +193,23 @@ seenof (node_t n)
     return (struct seen){ 0, 0 };
 }
 
+/* The names that generic functions ask types for.  */
+static map_t asked;
+
+bool
+iswanted (sym_t name)
+{
+    return mapget (&asked, name);
+}
+
 /* Fail unless something has a function NAME for its values.  */
 static void
 method (sym_t name, uint32_t pos)
 {
     static map_t all;
     static decl_t last;
+
+    *mapat (&asked, name) = 1;
 
     for (; last < decls.n; last++)
         if (last && D (last)->kind == n_fn && D (last)->impl)
@@ -266,6 +277,8 @@ path (node_t n, int count)
         if (!d && before->kind == n_name && !before->c
             && !isgiven (before->a, o.d) && !typeby (before->a))
             fail (before->pos, "there is no type `%s`", textof (before->a));
+
+        *mapat (&asked, rest) = 1;
 
         /* The functions of a type come from anywhere, but variants do not.  */
         if (d && D (d)->kind == n_enum && memberof (d, rest) >= 0)
@@ -644,6 +657,14 @@ checkonce (decl_t d, bool isall)
     o.env = (env_t){ .mod = D (d)->mod,
                      .names = D (d)->generics,
                      .feats = D (d)->feats };
+
+    if (x->kind == n_const)
+    {
+        type (x->b);
+        visit (x->c);
+
+        return;
+    }
 
     conditions (d);
 

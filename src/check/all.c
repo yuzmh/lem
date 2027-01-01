@@ -67,6 +67,10 @@ checkused (decl_t d)
         || !words[i->kind] || N (i->node)->ismacro || i->name == name_main)
         return;
 
+    /* Which type a generic function asks is only known when it is used.  */
+    if (i->impl && iswanted (i->name))
+        return;
+
     for (size_t k = 0; k < sizeof uses / sizeof *uses; k++)
         if (attrof (i->attrs, uses[k]))
             return;
