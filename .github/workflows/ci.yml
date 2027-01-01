@@ -1,6 +1,6 @@
 # Builds Melo and runs its tests, checks the layout of the sources, tests random
-# programs and another processor with qemu, and builds the documentation. Arch Linux has the latest LLVM. macOS, Windows and FreeBSD
-# build and test it with their own packages.
+# programs and another processor with qemu, and builds the documentation. Arch Linux has
+# the latest LLVM. macOS, Windows and FreeBSD build and test it with their own packages.
 name: CI
 
 on:
@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PACKAGES: gcc clang llvm lld z3 libgit2 python git
+  PACKAGES: gcc clang llvm lld z3 libgit2 python git diffutils
 
 jobs:
   test:

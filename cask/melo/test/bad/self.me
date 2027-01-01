@@ -1,0 +1,21 @@
+// Functions of traits without the parameters that the compiler gives them.
+
+struct Mark {}
+
+impl Drop for Mark {
+    fn drop() {} //! has 1 parameters in the trait
+}
+
+struct Count {}
+
+impl Iter<u32> for Count {
+    fn next() -> Option<u32> { //! has 1 parameters in the trait
+        None
+    }
+}
+
+fn main() {
+    let m = Mark {};
+
+    for _ in Count {} {} //! `next` has no parameter `self`
+}

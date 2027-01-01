@@ -653,7 +653,7 @@ pub fn sign_env(d: u32, self_: u32, w: &mut World) -> Result<Env, Bad> {
 }
 
 // Checks the signature that an impl gives for each function of its trait.
-fn check_impl(d: u32, w: &mut World) -> Result<(), Bad> {
+pub fn check_impl(d: u32, w: &mut World) -> Result<(), Bad> {
     let (x, node) = (*w.d(d), w.d(d).node);
     let (trait_, pos) = (x.trait_, w.trees.pos(node));
 

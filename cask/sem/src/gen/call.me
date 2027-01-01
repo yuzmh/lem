@@ -254,6 +254,14 @@ pub fn inst(i: u32, v: &mut [Val], pos: u32, w: &mut World) -> Result<Val, Bad> 
     let (attrs, params) = (w.d(d).attrs, w.trees.c(w.d(d).node));
     let has_post = attr::find(attrs, word::POST, w) != 0;
 
+    // The compiler calls functions of traits by itself, such as `drop`, and maybe before it looks
+    // at the impl.
+    if w.d(d).trait_ != 0 && v.len() != w.count(params) {
+        make::check_impl(d, w)?;
+        return fail(pos, fmt!("`{}` has {} parameters, and not {}", w.text(w.d(d).name),
+            w.count(params), v.len()), w);
+    }
+
     place::needs_unsafe(d, "calling", pos, w)?;
     w.g.now.called = d;
 
@@ -537,6 +545,10 @@ pub fn named(
 
     if x.is_extern && w.trees.op(node) != 0 && w.count(args) >= count {
         return call_open(d, args, pos, w);
+    }
+
+    if first > count {
+        return fail(pos, fmt!("`{}` has no parameter `self`", w.text(x.name)), w);
     }
 
     if w.count(args) + first != count {
