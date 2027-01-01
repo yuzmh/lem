@@ -194,9 +194,6 @@ uint32_t tagsize (type_t t);
    as its own field says it.  */
 bool tagfor (type_t t, uint32_t v, uint64_t *is);
 
-/* Make the T at TO one of variant V, whose fields it already has.  */
-void writetag (type_t t, uint32_t v, char *to);
-
 /* Return whether the eight bytes at AT in a T are a pointer.  */
 bool haspointerat (type_t t, uint64_t at);
 

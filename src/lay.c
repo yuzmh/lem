@@ -312,15 +312,6 @@ tagfor (type_t t, uint32_t v, uint64_t *is)
 }
 
 void
-writetag (type_t t, uint32_t v, char *to)
-{
-    uint64_t is;
-
-    if (tagfor (t, v, &is))
-        memcpy (to + T (t)->tagat, &is, tagsize (t));
-}
-
-void
 turn (type_t t, char *at)
 {
     const typeinfo_t *x = layout (t);
