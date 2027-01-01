@@ -4,6 +4,7 @@
 // module is read when a path goes through it, so what nobody names costs nothing.
 
 use alloc::{fmt, Str, Vec};
+use core::seek;
 use err::Bad;
 use gen::{copy, macros, make};
 use item::{attr, impls, native, paths, role};
@@ -94,7 +95,17 @@ pub fn add_source(path: Str, text: Vec<u8>, is_extern: bool, w: &mut World) -> u
         Some(x) => x.base + (x.text.len() - PAD) as u32 + 1,
         None => 1,
     };
-    let mut source = Source { path, text, tokens: Tokens::default(), base, is_extern };
+    let mut lines = Vec::<u32>::with(text.len() / 32 + 1);
+    let mut at = 0usize;
+
+    lines.push(0);
+
+    while let Some(end) = seek::byte(&text, '\n', at) {
+        at = end + 1;
+        lines.push(at as u32);
+    }
+
+    let mut source = Source { path, text, tokens: Tokens::default(), base, is_extern, lines };
 
     source.text.extend(&[0; PAD]);
     lex::read(&source.text, &mut w.names, &mut source.tokens);

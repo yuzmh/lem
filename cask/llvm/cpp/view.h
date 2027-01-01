@@ -367,6 +367,7 @@ struct file_t
     vec<const void> tokens[5];
     uint32_t base;
     bool isextern;
+    vec<uint32_t> lines;
 };
 
 struct blob_t

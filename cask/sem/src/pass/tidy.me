@@ -58,6 +58,7 @@ fn keep<T: Copy>(all: &mut Vec<T>, new: &mut Vec<u32>) {
     }
 
     all.trunc(n);
+    all.shrink();
 }
 
 pub fn tidy(m: &mut Mir, w: &World) {
@@ -111,12 +112,15 @@ pub fn tidy(m: &mut Mir, w: &World) {
         p.first = first;
     }
 
+    steps.shrink();
     m.steps = steps;
 
     let old = replace(&mut m.blocks, Vec::new());
     let mut lists = Vec::<u32>::with(m.lists.len());
 
     lists.push(0);
+
+    m.blocks = Vec::with(m.order.len() + 1);
 
     for (n, b) in old.each().index() {
         if n > 0 && x.blocks[n] == 0 {
@@ -179,6 +183,7 @@ pub fn tidy(m: &mut Mir, w: &World) {
         b.from.shrink();
     }
 
+    lists.shrink();
     m.lists = lists;
 
     for n in &mut m.order {

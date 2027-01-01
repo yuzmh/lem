@@ -25,6 +25,8 @@ pub struct Source {
     pub base: u32,
     // It is not of the cask that is built.
     pub is_extern: bool,
+    // Where each line begins.
+    pub lines: Vec<u32>,
 }
 
 // What a scope can forbid, and the types that it has to enable.
@@ -622,18 +624,16 @@ impl World {
             }
         }
 
-        let source = &self.sources[low];
-        let before = &source.text[..(pos - source.base)];
-        let (mut line, mut start) = (1u32, 0usize);
+        let (lines, at) = (&self.sources[low].lines, pos - self.sources[low].base);
+        let (mut first, mut last) = (0usize, lines.len());
 
-        for i in 0..before.len() {
-            if before[i] == '\n' {
-                line += 1;
-                start = i + 1;
-            }
+        while last - first > 1 {
+            let half = (first + last) / 2;
+
+            if lines[half] <= at { first = half; } else { last = half; }
         }
 
-        (low, line, (before.len() - start) as u32 + 1)
+        (low, first as u32 + 1, at - lines[first] + 1)
     }
 }
 
