@@ -115,6 +115,8 @@ the old names.
 - The standard casks come with `melo` as it knows them after reading, checked and optimized, for the
   system itself and each profile. Nothing of them is read or checked any more: the first
   `melo check` of a cask takes 2 ms in place of 45, and a first build up to 45 ms less.
+- `melo check` needs less than half of the memory for larger programs, as 22 MB in place of 49 for
+  1000 functions, and is 15 % faster there. Builds need 47 MB less.
 - LLVM is loaded while the program is checked. Builds of 1000 functions take 15 % less time.
 - Only `#[no_panic]` asks Z3. In all tests, it had proven 7 of 4900 other conditions that the
   compiler did not prove itself, and loading it took 8 ms. What it does not prove is still checked

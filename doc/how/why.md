@@ -51,6 +51,17 @@ that checks also writes.
 **LLVM and Z3 are loaded when they are needed.** Linked, they cost 6.5 ms and 3.3 ms at each start,
 also for `melo check`. libgit2 follows the same rule.
 
+**Threads share what the system gives.** Each took 2 MB at once, and most of it stayed empty. Now
+they take parts of 128 KB from a common chunk. `melo check` for 1000 functions needs 22 MB in place
+of 49, and a build 144 in place of 191, of which LLVM takes 110.
+
+**A function is tidied when it is done.** Passes leave more than half of its places and nearly half
+of its blocks without use. To give the rest new numbers makes the files of the standard casks 30 %
+smaller, and costs no time that can be measured.
+
+**Ranges are remembered until a fact changes.** The prover asked for the same ones so often that
+they took half of the work of `melo check`. Now it needs a third less of all processors.
+
 **Only `#[no_panic]` asks Z3.** It was also asked about conditions of calls and types. In the
 standard casks it proved 7 of 4900, and none in 48 programs, but one question loads it, which takes
 8 ms. That was a quarter of a small build with collections.
@@ -163,7 +174,7 @@ somebody needs it. For three programs with collections, `melo check` takes 4.2 t
 5.2 to 6.0, and `melo build` 4.8 to 6.3 ms in place of 6.4 to 7.7. Without the functions in it, the
 file saved half as much. The files for the system itself are made when `melo` is built, as the first
 build of each cask took 45 ms longer without them. Their paths begin at the folder of the casks, so
-they can be copied with it. Each has the hashes of the sources that it was made of. They need 28 MB.
+they can be copied with it. Each has the hashes of the sources that it was made of. They need 20 MB.
 Machine code does not come with them: it would save 2 ms for a program that only prints, and nothing
 with `-o max`. Where a function does not work for a target, its file has none of them.
 

@@ -416,9 +416,9 @@ changeopnd (mir_t *m, opnd_t *o, void *data)
     (void)m;
 
     if (kindof (*o) != v_none)
-        *o = opnd (kindof (*o), (kindof (*o) == v_const
-                                     ? x->constants
-                                     : x->places)[indexof (*o)]);
+        *o = opnd (
+            kindof (*o),
+            (kindof (*o) == v_const ? x->constants : x->places)[indexof (*o)]);
 }
 
 /* Move the items of LIST that have a number in NEW to its front, and let those
