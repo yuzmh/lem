@@ -22,14 +22,19 @@ A partial write or a damaged checksum causes a fresh check.
 
 ## Make it smaller
 
-`melo prune` removes only what is of no use any more, and says how much that was:
+`melo prune` checks the targets of the whole workspace. It removes:
 
-- object files that are in none of the programs that are there, such as those of an older source;
-- sources of dependencies that `cask.lock` does not name;
-- what the linker keeps for [LTO](prof.md#lto), since nothing tells which programs need it.
+- unchanged outputs in `out/` whose recorded target or entry file is gone;
+- their build records and those of outputs you already deleted;
+- cached objects that no remaining build uses;
+- downloaded casks absent from a nonempty `cask.lock`.
 
-Programs stay, and the next build only has to do the LTO again. Without that, files go by themselves
-when no build has needed them for two weeks, and the oldest ones go when there is more than 1 GB.
+It leaves custom paths (`-p`), files you edited and outputs without ownership records alone.
+It also keeps the results of checks, proof answers and LTO files. A second run with no changes
+removes nothing.
+
+The automatic cache limit is separate. Files go when no build has needed them for two weeks,
+and the oldest ones go when there is more than 1 GB.
 
 ## When it is used
 

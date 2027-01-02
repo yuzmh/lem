@@ -692,7 +692,21 @@ pub fn prune(c: &Casks, gone: &mut Gone) -> Result<(), std::Error> {
         kept.add(sum_of(&x.name, &x.commit));
     }
 
-    gone.others(PLACE, &kept)
+    if gen::cache::is_folder(PLACE) && !c.locks.empty() {
+        for name in &dir::list(PLACE)? {
+            if let Some((base, sum)) = name.rcut("-") && cask::is_name(base)
+                && sum.len() == 16 && u64::parse_base(sum, 16).is_some() && !kept.has(name)
+            {
+                let folder = fmt!("{PLACE}/{name}");
+
+                if gen::cache::is_folder(&folder) && file::exists(&fmt!("{folder}/cask.melo")) {
+                    gone.all(&folder)?;
+                }
+            }
+        }
+    }
+
+    Ok(())
 }
 
 // The folder with what `d` of the cask in `folder` asks of a repository. With `is_new`, it is

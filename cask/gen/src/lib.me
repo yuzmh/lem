@@ -417,7 +417,7 @@ fn tell(found: (usize, usize), ready: u64, llvm: (u64, usize), linked: u64, w: &
 }
 
 // Builds what `plan` says. `w` has no errors.
-pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>, cache: &mut Cache, w: &mut World)
+pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>, cache: &mut Cache, w: &mut World, owner: &str)
     -> Result<(), Str>
 {
     let (timer, mut all) = (Timer::new(), plan.roots.clone());
@@ -435,9 +435,9 @@ pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>
 
         let text = c::program(&all, &plan.roots, w.target.has_libc && is_program(&plan.roots, w), w);
 
-        return write(&plan.path, text.bytes()).map_err(|e| {
-            fmt!("cannot write {plan.path}: {e}")
-        });
+        write(&plan.path, text.bytes()).map_err(|e| fmt!("cannot write {plan.path}: {e}"))?;
+        cache.record(&plan.path, owner, text.bytes());
+        return Ok(());
     }
 
     // The linker has nothing to add to a unit that knows all.
@@ -461,6 +461,7 @@ pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>
     }
 
     whole.bytes(&texts.data);
+    whole.bytes(owner.bytes());
 
     let ready = timer.elapsed();
     let found = (all.len(), units.len());
@@ -491,6 +492,10 @@ pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>
     let made = timer.elapsed();
 
     if !is_object {
+        if owner != "" && let Ok(bytes) = program(&plan.path) {
+            cache.record(&plan.path, owner, &bytes);
+        }
+
         return Ok(());
     }
 
@@ -507,7 +512,7 @@ pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>
     }
 
     if let Ok(bytes) = program(&plan.path) {
-        let _ = file::replace(&state, &Made::write(whole, &bytes, &plan.path, &files));
+        let _ = file::replace(&state, &Made::write(whole, &bytes, &plan.path, &files, owner));
     }
 
     report.end(&plan.path);

@@ -600,6 +600,36 @@ fn prune() {
     w.has(&["one"]);
 }
 
+// Removing a target leaves other profiles, custom outputs and unrelated files alone.
+#[test]
+fn prune_bins() {
+    let mut w = Work::new("prunebins");
+    let bin = |level: &str| fmt!("app/out/{level}/old{}", tool::EXE);
+
+    w.melo(".", 0, "new app");
+    w.append("app/cask.melo", "\n[bin]\nold = src/main.me\n");
+    w.melo("app", 0, "build -o dev");
+    w.melo("app", 0, "build -o max");
+    w.melo("app", 0, "build -o dev -b llvm");
+    w.melo("app", 0, "build -p out/dev/custom");
+    w.write("app/out/.cache/obj/notes", "mine");
+    dir::make(&w.at("app/out/.cache/lto")).get();
+    w.write("app/out/.cache/lto/entry", "keep");
+    w.melo("app", 0, "prune");
+    assert!(w.exists(&bin("dev")) && w.exists(&bin("max")));
+
+    assert!(w.exists("app/out/dev/old.ll"));
+    w.write(&bin("max"), "mine");
+    w.write("app/cask.melo", "name = app\n");
+    w.melo("app", 0, "prune");
+    assert!(!w.exists("app/out/dev/old.ll"));
+    assert!(!w.exists(&bin("dev")) && w.text(&bin("max")) == "mine");
+    assert!(w.exists("app/out/dev/custom") && w.exists("app/out/.cache/obj/notes"));
+    assert!(w.exists("app/out/.cache/lto/entry"));
+    w.melo("app", 0, "prune");
+    w.has(&["removed 0 files"]);
+}
+
 // Two builds of the same are the same.
 #[test]
 fn same() {

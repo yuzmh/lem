@@ -2,6 +2,9 @@
 
 ## Not released
 
+- `melo prune` removes unchanged build outputs for deleted targets and keeps checks, LTO files,
+  custom output paths and files edited after the build.
+
 The language is now called Melo, and was LEM before. The command is `melo`, sources end with `.me`,
 a cask has the file `cask.melo`, variables begin with `MELO_`, and symbols with `_M`. Nothing reads
 the old names.

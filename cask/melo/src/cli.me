@@ -1,10 +1,10 @@
 // The command line, and what each command does.
 
-use alloc::{Str, Vec, fmt};
+use alloc::{Set, Str, Vec, fmt};
 use cask::{LEVELS, LTOS, Part, VERSION};
 use dep::{self, Casks, Want};
 use err::cannot;
-use gen::cache::{Cache, Gone};
+use gen::cache::{Cache, Gone, is_folder};
 use llvm::sym;
 use std::file;
 use target::{Machine, SETTINGS};
@@ -560,12 +560,26 @@ fn show(what: Listed, args: &Args) -> Result<(), Str> {
 fn prune(casks: &mut Casks) -> Result<(), Str> {
     let mut gone = Gone::default();
 
-    if file::exists(build::CACHE) {
+    if !casks.all.empty() && is_folder("out") && is_folder(build::CACHE) {
         let fail = |e: std::Error| cannot("clean", build::CACHE, e);
-        let mut cache = Cache::open(build::CACHE).map_err::<Str>(fail)?;
+        let mut owners = Set::new();
+
+        for folder in &casks.all[0].members.clone() {
+            casks.read(folder)?;
+        }
+
+        for cask in &casks.all {
+            for part in &cask.parts {
+                if let Err(e) = file::info(&part.main) && e == std::Error::MISSING {
+                    continue;
+                }
+
+                owners.add(part.owner(&cask.folder));
+            }
+        }
 
         dep::open_lock(casks)?;
-        cache.prune(build::tools(), &mut gone).map_err::<Str>(fail)?;
+        Cache::at(build::CACHE).prune(&owners, &mut gone).map_err::<Str>(fail)?;
         dep::prune(casks, &mut gone).map_err::<Str>(fail)?;
     }
 

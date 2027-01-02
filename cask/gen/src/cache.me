@@ -154,6 +154,15 @@ impl Cache {
         fmt!("{self.folder}/last/{:016x}{}", path.hash(0), if is_read { ".files" } else { "" })
     }
 
+    // Text outputs have no object dependencies.
+    pub fn record(&self, path: &str, owner: &str, bytes: &[u8]) {
+        if owner != "" {
+            let record = Made::write(Key::new(), bytes, path, &[], owner);
+
+            let _ = file::replace(&self.state(path, false), &record);
+        }
+    }
+
     // The folder where the linker keeps what it has compiled.
     pub fn lto(&self) -> Str {
         fmt!("{self.folder}/lto")
@@ -194,44 +203,97 @@ impl Cache {
         }
     }
 
-    // Removes what no program that is there is made of. `proof` is the key of the answers of Z3.
-    pub fn prune(&mut self, proof: Key, gone: &mut Gone) -> Result<(), Error> {
+    // Only build records describe ownership. Checks, proofs and LTO have independent lifetimes.
+    pub fn prune(&self, owners: &Set<Str>, gone: &mut Gone) -> Result<(), Error> {
         let states = fmt!("{self.folder}/last");
+        let objects = fmt!("{self.folder}/obj");
         let mut kept = Set::<Str>::new();
 
-        kept.add(Str::from("clean"));
+        if !is_folder(&states) {
+            return Ok(());
+        }
 
         for name in &dir::list(&states)? {
-            let Ok(bytes) = file::read(&fmt!("{states}/{name}")) else {
-                continue;
-            };
-            let Some((program, parts)) = Made::read(&bytes) else {
-                continue;
-            };
-
-            if name.has(".") || !file::exists(program) {
+            if name.len() != 16 || u64::parse_base(name, 16).is_none() {
                 continue;
             }
 
-            kept.add(name.clone());
-            kept.add(fmt!("{name}.files"));
+            let record = fmt!("{states}/{name}");
+
+            if file::info(&record)?.kind != file::Kind::File {
+                continue;
+            }
+
+            let bytes = file::read(&record)?;
+            let Some((program, rest)) = Made::read(&bytes) else {
+                continue;
+            };
+
+            if self.state(program, false) != record {
+                continue;
+            }
+
+            let (parts, tag) = rest.cut("\0\0").or((rest, ""));
+            let owner = tag.rcut("\0").map(|x| x.0).or("");
+            let stale = match file::info(program) {
+                Err(e) => e == Error::MISSING,
+                Ok(x) if x.kind == file::Kind::File && !owners.has(owner)
+                    && Made::owned(&bytes, owner) && owned_path(program)
+                    && Made::matches(&bytes, &file::read(program)?) => {
+                        gone.file(program)?;
+                        true
+                    },
+                _ => false,
+            };
+
+            if stale {
+                gone.file(&record)?;
+                gone.file(&fmt!("{record}.files"))?;
+                continue;
+            }
 
             for part in parts.split("\0") {
                 kept.add(Str::from(path::name(part)));
             }
         }
 
-        kept.add(proof_name(proof));
-
-        gone.others(&states, &kept)?;
-
-        for part in &PARTS {
-            gone.others(&fmt!("{self.folder}/{part}"), &kept)?;
+        if is_folder(&objects) {
+            for name in &dir::list(&objects)? {
+                if part_name(name).is_some() && !kept.has(name) {
+                    gone.file(&fmt!("{objects}/{name}"))?;
+                }
+            }
         }
 
-        // Only the linker knows what these are for, and makes them again.
-        gone.all(&fmt!("{self.folder}/lto"))
+        Ok(())
     }
+}
+
+pub fn is_folder(path: &str) -> bool {
+    file::info(path).map(|x| x.kind == file::Kind::Folder).or(false)
+}
+
+// Never follow a link from an output folder, even with a damaged record.
+fn owned_path(path: &str) -> bool {
+    if !path.starts("out/") || path.has("\\") || path.has(":") {
+        return false;
+    }
+
+    let mut folder = Str::new();
+
+    for part in path::parent(path).split("/") {
+        if part == "" || part.starts(".") {
+            return false;
+        }
+
+        folder = path::join(&folder, part);
+
+        if !is_folder(&folder) {
+            return false;
+        }
+    }
+
+    true
 }
 
 // What was removed.
@@ -260,12 +322,11 @@ impl Gone {
         file::remove(path)
     }
 
-    // Removes all in `folder` whose names are not in `kept`.
-    pub fn others(&mut self, folder: &str, kept: &Set<Str>) -> Result<(), Error> {
-        for name in &dir::list(folder).or_default() {
-            if !kept.has(name) {
-                self.all(&fmt!("{folder}/{name}"))?;
-            }
+    fn file(&mut self, path: &str) -> Result<(), Error> {
+        if let Ok(x) = file::info(path) && x.kind == file::Kind::File {
+            file::remove(path)?;
+            self.files += 1;
+            self.bytes += x.size;
         }
 
         Ok(())
@@ -279,7 +340,7 @@ pub struct Made {}
 impl Made {
     const HEAD: usize = 24;
 
-    pub fn write(key: Key, program: &[u8], path: &str, parts: &[Str]) -> Vec<u8> {
+    pub fn write(key: Key, program: &[u8], path: &str, parts: &[Str], owner: &str) -> Vec<u8> {
         let mut all = Vec::<u8>::new();
 
         for x in &[key.a, key.b, sum_of(program)] {
@@ -295,7 +356,31 @@ impl Made {
             all.extend(part.bytes());
         }
 
+        if owner != "" {
+            if parts.empty() {
+                all.push(0);
+            }
+
+            all.extend("\0\0".bytes());
+            all.extend(owner.bytes());
+            let sum = sum_of(&all);
+
+            all.extend(fmt!("\0{sum:016x}").bytes());
+        }
+
         all
+    }
+
+    // Only a complete build record can authorize removal of an output.
+    fn owned(bytes: &[u8], owner: &str) -> bool {
+        owner != "" && bytes.len() > Self::HEAD + 17
+            && bytes[bytes.len() - 17..] == fmt!("\0{:016x}", sum_of(&bytes[..bytes.len() - 17])).bytes()[..]
+    }
+
+    fn matches(bytes: &[u8], program: &[u8]) -> bool {
+        let header = Self::write(Key::new(), program, "", &[], "");
+
+        bytes[16..Self::HEAD] == header[16..]
     }
 
     // The path of the program, and those of its parts.
@@ -310,7 +395,7 @@ impl Made {
     // Whether `bytes` say that `program` was made with `key`.
     pub fn is_same(bytes: &[u8], key: Key, program: &[u8]) -> bool {
         bytes.len() > Self::HEAD
-            && bytes[..Self::HEAD] == Self::write(key, program, "", &[])[..]
+            && bytes[..Self::HEAD] == Self::write(key, program, "", &[], "")[..]
     }
 }
 

@@ -60,6 +60,13 @@ pub struct Part {
     pub is_library: bool,
 }
 
+impl Part {
+    // Identifies this output across profiles and targets.
+    pub fn owner(&self, folder: &str) -> Str {
+        fmt!("{folder}\0{self.name}\0{self.main}")
+    }
+}
+
 // A cask, or a workspace.
 pub struct Cask {
     pub folder: Str,

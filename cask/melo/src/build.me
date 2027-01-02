@@ -901,7 +901,12 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
             is_shown: c == Command::Build && !args.is_timed && !args.is_quiet,
         };
 
-        gen::build(&mut plan, tools, back, &mut cache, &mut w)
+        let owner = match job.cask {
+            Some(i) if args.path == "" => job.part.owner(&casks.all[i].folder),
+            _ => Str::new(),
+        };
+
+        gen::build(&mut plan, tools, back, &mut cache, &mut w, &owner)
             .map_err(|e| fmt!("melo: {e}\n"))?;
 
         if is_kept {
