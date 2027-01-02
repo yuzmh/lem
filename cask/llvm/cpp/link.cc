@@ -6,6 +6,7 @@
 #include "lld/Common/CommonLinkerContext.h"
 #include "lld/Common/Driver.h"
 #include "llvm/Object/ArchiveWriter.h"
+#include "llvm/Support/ManagedStatic.h"
 
 #include "emit.h"
 
@@ -13,6 +14,15 @@ LLD_HAS_DRIVER (elf)
 LLD_HAS_DRIVER (mingw)
 LLD_HAS_DRIVER (macho)
 LLD_HAS_DRIVER (wasm)
+
+#ifdef _WIN32
+/* Called from the executable before Windows stops the worker threads.  */
+extern "C" void
+melo_shutdown ()
+{
+    llvm::llvm_shutdown ();
+}
+#endif
 
 extern "C" bool
 melo_link (const char *const *args, size_t n)
@@ -23,12 +33,6 @@ melo_link (const char *const *args, size_t n)
                  : target.format == f_macho ? &lld::macho::link
                                             : &lld::wasm::link;
     std::vector<const char *> all (args, args + n);
-
-#ifdef _WIN32
-    /* Threads of LLD wait for the end of the program, and Windows has ended
-       them before the library hears of it: then it waits for ever.  */
-    all.push_back ("--threads=1");
-#endif
 
     bool good = link (all, outs (), errs (), false, false);
 

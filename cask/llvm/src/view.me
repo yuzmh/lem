@@ -290,10 +290,27 @@ const SIZES: [u32; 15] = [
 // So both wait here until it is ready.
 static LIBRARY: Once<Result<Dll, std::Error>> = Once::new();
 
+#[when(os == "windows")]
+extern "C" {
+    fn atexit(f: fn()) -> i32;
+}
+
+fn open(path: &str) -> Result<Dll, std::Error> {
+    let lib = Dll::open(path)?;
+
+    // A DLL's own exit handlers run too late to join LLVM's threads.
+    #[when(os == "windows")]
+    unsafe if atexit(get(lib, "melo_shutdown")) != 0 {
+        return Err(std::Error::INVALID);
+    }
+
+    Ok(lib)
+}
+
 impl Back {
     // Loads the library in the file `path`.
     pub fn load(path: &str) -> Result<Self, std::Error> {
-        let lib = match LIBRARY.get(|| Dll::open(path)) {
+        let lib = match LIBRARY.get(|| open(path)) {
             Ok(lib) => *lib,
             Err(e) => return Err(*e),
         };

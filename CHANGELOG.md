@@ -2,6 +2,8 @@
 
 ## Not released
 
+- On Windows, Melo stops LLVM workers before unloading the library after linking.
+
 - `melo prune` removes unchanged build outputs for deleted targets and keeps checks, LTO files,
   custom output paths and files edited after the build.
 
