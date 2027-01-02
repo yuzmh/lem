@@ -93,12 +93,14 @@ out/max/melsp$(EXE): out/max/melo$(EXE)
 test: all
 	out/max/melo$(EXE) test
 
-# A file that an older version had would be a part of its cask.
+# A program that runs, such as melsp in an editor, cannot be written over, but it can be removed.
+# A file that an older version had would be a part of its cask, so the casks go as a whole.
 install:
-	rm -rf $(DESTDIR)$(PREFIX)/share/melo/std
 	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib
+	cd $(DESTDIR)$(PREFIX) && rm -f bin/melo$(EXE) bin/melsp$(EXE) lib/$(LIB)
 	cp out/max/melo$(EXE) out/max/melsp$(EXE) $(DESTDIR)$(PREFIX)/bin
 	cp out/lib/$(LIB) $(DESTDIR)$(PREFIX)/lib
+	rm -rf $(DESTDIR)$(PREFIX)/share/melo/std
 	for cask in std/*; do \
 		mkdir -p $(DESTDIR)$(PREFIX)/share/melo/$$cask; \
 		cp -R $$cask/src $$cask/cask.melo $(DESTDIR)$(PREFIX)/share/melo/$$cask; \

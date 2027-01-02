@@ -8,6 +8,7 @@ the old names.
 
 ### The language
 
+- `make install` no longer stops halfway, without the standard casks, while `melsp` runs.
 - `melsp` completes what is typed: the members of a value behind `.`, what a type or a module has
   behind `::`, and else the names that the function sees.
 - On Windows, what a program prints goes out as it is, without `\r` before each line end. `melo`
