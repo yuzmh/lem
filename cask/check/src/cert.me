@@ -8,7 +8,7 @@
 // with the reason.
 
 use alloc::{fmt, Str, Vec};
-use {loan::{is_in, Borrower, OWN}, own::{Owner, Part}};
+use { loan::{is_in, Borrower, OWN}, own::{Owner, Part} };
 use ids::Kind;
 use mir::{
     each_opnd, has_place, index_of, kind_of, Do, End, Go, Inst, Mir, Opnd, Stmt, Summary, MOVE,
