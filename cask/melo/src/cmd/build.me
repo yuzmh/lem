@@ -2,7 +2,8 @@
 
 use alloc::{fmt, Map, Set, Str, Vec};
 use cask::{git, home, joined, script::Said, work::Casks, Cask, Part, Profile};
-use check::{all, kept::Kept};
+use check::{self, all, cache as reuse};
+use kept::Kept;
 use cmd::{args::{Args, Command}, state, test};
 use err::{cannot, plain, shown, Tone};
 use item::mods::{self, Beside};
@@ -461,7 +462,7 @@ fn world_of(
     said: &Said,
     casks: &mut Casks,
 ) -> Result<World, Str> {
-    let mut w = World::new(job.target.clone(), Rules { is_quiet: true, ..job.rules });
+    let mut w = check::new_world(job.target.clone(), Rules { is_quiet: true, ..job.rules });
 
     w.make = job.make;
     w.machine = job.machine.clone();
@@ -508,7 +509,7 @@ fn world_of(
 
 // Reads and checks what `job` is about. Returns the functions that somebody outside calls, and the
 // time when all was read.
-fn check(job: &Job, args: &Args, casks: &mut Casks, timer: &Timer, w: &mut World)
+fn checked(job: &Job, args: &Args, casks: &mut Casks, timer: &Timer, w: &mut World)
     -> Result<(Vec<u32>, u64), Str>
 {
     let Some(i) = job.cask else {
@@ -655,7 +656,7 @@ pub fn look(args: &Args, part: Option<(usize, Part)>, open: Map<Str, Str>, casks
 
     w.editor.is_on = true;
     w.editor.open = open;
-    check(&job, args, casks, &Timer::new(), &mut w)?;
+    checked(&job, args, casks, &Timer::new(), &mut w)?;
     Ok(w)
 }
 
@@ -663,19 +664,19 @@ pub fn look(args: &Args, part: Option<(usize, Part)>, open: Map<Str, Str>, casks
 // sources of ours. Without it, all is checked.
 fn load_kept(name: &str, key: Key, cache: &Cache) -> Kept {
     let Some((_, sum)) = state::last(name, key, cache) else {
-        return Kept::new();
+        return reuse::new();
     };
 
     match file::read(&cache.state(name, false)) {
         Ok(bytes) if fmt!("{:x}", core::hash::bytes(&bytes, 1)) == sum =>
-            Kept::read(&bytes).or_else(|| Kept::new()),
-        _ => Kept::new(),
+            reuse::decode(&bytes).or_else(|| reuse::new()),
+        _ => reuse::new(),
     }
 }
 
 // Keeps that for the next one.
 fn save_kept(name: &str, key: Key, cache: &Cache, job: &Job, casks: &Casks, w: &World) {
-    let bytes = w.kept.write();
+    let bytes = reuse::encode(&w.kept);
     let ours = Set::from(w.sources.iter().filter(|x| !x.is_extern).map(|x| x.path.clone()));
     let mut folders = Vec::from(job.group.iter().map(|x| casks.all[x.0].folder.clone()));
 
@@ -775,15 +776,15 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
     // The library takes a while to load, and nobody needs it before the program is checked.
     let (back, found) = thread::both(
         || if is_check || job.make.output == Output::C { None } else { Some(Back::load(&library())) },
-        || check(job, args, casks, &timer, &mut w));
+        || checked(job, args, casks, &timer, &mut w));
     let (mut roots, mut read) = found?;
 
     // What was kept is not enough to be sure.
     if w.kept.is_failed {
         w = world_of(job, args, &needs, &said, casks)?;
         w.proven.asked.read(&answers);
-        w.kept = Kept::new();
-        (roots, read) = check(job, args, casks, &timer, &mut w)?;
+        w.kept = reuse::new();
+        (roots, read) = checked(job, args, casks, &timer, &mut w)?;
     }
 
     if args.proof != "" {

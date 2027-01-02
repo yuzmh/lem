@@ -4,7 +4,9 @@ use alloc::{fmt, Map, Set, Str, Vec};
 use ids::Op;
 use key::Key;
 use os::dll::Dll;
-use prove::{expr::{Expr, Shape}, fact::about, range::{HIGH, LOW}, Prover};
+use alloc::Box;
+use proven::Asked;
+use {expr::{Expr, Shape}, fact::about, range::{HIGH, LOW}, Prover};
 use world::{got, World};
 
 // What Z3 may do for one condition, in its own steps.
@@ -23,6 +25,13 @@ const FILES: [&str; 3] = ["libz3.dylib", "/opt/homebrew/lib/libz3.dylib",
 
 #[when(!(os == "windows" || os == "macos"))]
 const FILES: [&str; 2] = ["libz3.so", "libz3.so.4"];
+
+// A question: the expressions that matter, each with a number, and the facts about them.
+struct Question {
+    exprs: Vec<u32>,
+    facts: Vec<u32>,
+    number: Map<u32, u32>,
+}
 
 // Something of Z3, which only it can look into.
 type Ast = usize;
@@ -47,56 +56,6 @@ struct Z3 {
     lt: fn(usize, Ast, Ast) -> Ast,
     eq: fn(usize, Ast, Ast) -> Ast,
     not: fn(usize, Ast) -> Ast,
-}
-
-// What is asked from, and what it said.
-#[derive(Default)]
-pub struct Asked {
-    z3: Option<Z3>,
-    // Nobody has the library.
-    pub is_missing: bool,
-    // The answers, by the first half of the key: 1 for no and 2 for yes, and above that a part of
-    // the second half.
-    pub answers: Map<u64, u32>,
-    pub is_changed: bool,
-}
-
-impl Asked {
-    // Takes the answers that `write` made a file of.
-    pub fn read(&mut self, bytes: &[u8]) {
-        for x in bytes.chunks(12) {
-            if x.len() == 12 {
-                let number = |from: usize, n: usize| {
-                    (0..n).fold(0u64, |to, i| to | (x[from + i] as u64) << (8 * i as u64))
-                };
-
-                self.answers.put(number(0, 8), number(8, 4) as u32);
-            }
-        }
-    }
-
-    pub fn write(&self) -> Vec<u8> {
-        let mut to = Vec::with(self.answers.len() * 12);
-
-        for (key, answer) in self.answers.iter() {
-            for i in 0..8 {
-                to.push((*key >> (8 * i)) as u8);
-            }
-
-            for i in 0..4 {
-                to.push((*answer >> (8 * i)) as u8);
-            }
-        }
-
-        to
-    }
-}
-
-// A question: the expressions that matter, each with a number, and the facts about them.
-struct Question {
-    exprs: Vec<u32>,
-    facts: Vec<u32>,
-    number: Map<u32, u32>,
 }
 
 // The function `name`, which every version has.
@@ -153,26 +112,24 @@ fn load() -> Option<Z3> {
     }
 }
 
-impl Z3 {
-    fn number(&self, n: i128) -> Ast {
-        let text = fmt!("{n}\0");
+fn number(z: &Z3, n: i128) -> Ast {
+    let text = fmt!("{n}\0");
 
-        (self.numeral)(self.c, &*text as *const u8, self.sort)
-    }
+    (z.numeral)(z.c, &*text as *const u8, z.sort)
+}
 
-    // `a op b` for a comparison.
-    fn relation(&self, op: Op, a: Ast, b: Ast) -> Ast {
-        match op {
-            Lt => (self.lt)(self.c, a, b),
-            Le => (self.le)(self.c, a, b),
-            Eq => (self.eq)(self.c, a, b),
-            _ => (self.not)(self.c, (self.eq)(self.c, a, b)),
-        }
+// `a op b` for a comparison.
+fn relation(z: &Z3, op: Op, a: Ast, b: Ast) -> Ast {
+    match op {
+        Lt => (z.lt)(z.c, a, b),
+        Le => (z.le)(z.c, a, b),
+        Eq => (z.eq)(z.c, a, b),
+        _ => (z.not)(z.c, (z.eq)(z.c, a, b)),
     }
+}
 
-    fn told(&self, x: Ast) {
-        (self.assume)(self.c, self.s, x);
-    }
+fn assume(z: &Z3, x: Ast) {
+    (z.assume)(z.c, z.s, x);
 }
 
 // Whether `x` computes with two others in a way that Z3 is told.
@@ -279,7 +236,7 @@ impl Question {
             let x = &v.all[*e as usize];
 
             if x.shape == Shape::Number {
-                at.push(z.number(x.low));
+                at.push(number(z, x.low));
                 continue;
             }
 
@@ -288,11 +245,11 @@ impl Question {
             at.push(one);
 
             if x.low != LOW {
-                z.told((z.le)(z.c, z.number(x.low), one));
+                assume(z, (z.le)(z.c, number(z, x.low), one));
             }
 
             if x.high != HIGH {
-                z.told((z.le)(z.c, one, z.number(x.high)));
+                assume(z, (z.le)(z.c, one, number(z, x.high)));
             }
         }
 
@@ -318,7 +275,7 @@ impl Question {
                 _ => (z.rem)(z.c, sides[0], sides[1]),
             };
 
-            z.told((z.eq)(z.c, at[i], value));
+            assume(z, (z.eq)(z.c, at[i], value));
         }
 
         for n in &self.facts {
@@ -326,12 +283,12 @@ impl Question {
             let (a, b) = (of(f.a), of(f.b));
 
             if a != 0 && b != 0 {
-                z.told(z.relation(f.op, a, b));
+                assume(z, relation(z, f.op, a, b));
             }
         }
 
         // It holds if the opposite cannot be.
-        z.told((z.not)(z.c, z.relation(op, of(a), of(b))));
+        assume(z, (z.not)(z.c, relation(z, op, of(a), of(b))));
 
         let is_good = (z.check)(z.c, z.s) == -1;
 
@@ -352,14 +309,16 @@ pub fn by_z3(v: &mut Prover, op: Op, a: u32, b: u32) -> bool {
         return old & 3 == 2;
     }
 
-    if v.own.asked.z3.is_none() && !v.own.asked.is_missing {
-        v.own.asked.z3 = load();
-        v.own.asked.is_missing = v.own.asked.z3.is_none();
+    if v.own.asked.z3 == 0 && !v.own.asked.is_missing {
+        v.own.asked.z3 = load().map(|z| Box::new(z).leak() as usize).or(0);
+        v.own.asked.is_missing = v.own.asked.z3 == 0;
     }
 
-    let Some(z) = &v.own.asked.z3 else {
+    if v.own.asked.z3 == 0 {
         return false;
-    };
+    }
+
+    let z = unsafe &*(v.own.asked.z3 as *const Z3);
     let is_proven = q.ask(v, z, op, a, b);
 
     v.own.asked.answers.put(first, second | 1 + is_proven as u32);

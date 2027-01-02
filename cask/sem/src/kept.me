@@ -1,0 +1,65 @@
+// What a check keeps for the next one. Only the cask `check` makes it; here is what making a
+// function asks of it.
+
+use alloc::{Map, Str, Vec};
+use mir::{Stage, Summary};
+use world::{got, World};
+
+// One plain function.
+#[derive(Clone, Default)]
+pub struct Fun {
+    // A hash of its body, and those of the names in it that only its cask can use.
+    pub body: u64,
+    pub names: Vec<u32>,
+    // As in `Inst`.
+    pub lends: [u64; 2],
+    pub stores: Vec<u32>,
+    pub effects: u8,
+    // Its body matters to others.
+    pub is_open: bool,
+}
+
+// One source, with a hash of all in it but the bodies of plain functions.
+#[derive(Clone)]
+pub struct File {
+    pub path: Str,
+    pub outside: u64,
+    // How many plain functions it has.
+    pub count: u32,
+}
+
+#[derive(Default)]
+pub struct Kept {
+    // Something is kept of this check.
+    pub is_on: bool,
+    // Only what has changed is checked.
+    pub is_part: bool,
+    // That was not enough, so all has to be checked.
+    pub is_failed: bool,
+    pub files: Vec<File>,
+    pub funs: Vec<Fun>,
+    // The declarations of the functions, and the number of each, plus 1.
+    pub decls: Vec<u32>,
+    pub of: Map<u32, u32>,
+    // Which are checked now.
+    pub is_new: Vec<bool>,
+}
+
+// Gives the function `i`, which is `d`, what is known of it, if its body has not changed.
+pub fn give(i: u32, d: u32, w: &mut World) {
+    let n = got(&w.kept.of, d) as usize;
+
+    if !w.kept.is_part || n == 0 || w.kept.is_new[n - 1] || w.kept.funs[n - 1].is_open {
+        return;
+    }
+
+    let stores = w.kept.funs[n - 1].stores.clone();
+    let stores = if stores.empty() { 0 } else { w.list(&stores) };
+    let (x, f) = (&w.kept.funs[n - 1], &mut w.c.insts[i]);
+
+    f.lends = x.lends;
+    f.stores = stores;
+    f.effects = x.effects;
+    f.summary = Summary::Known;
+    f.stage = Stage::Done;
+}

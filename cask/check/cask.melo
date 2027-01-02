@@ -1,0 +1,9 @@
+# Checks a program: borrows, moves, effects, and all that is kept of a check.
+name = check
+version = work
+
+[dep]
+syn = work
+sem = work
+prove = work
+opt = work

@@ -5,3 +5,4 @@ version = work
 [dep]
 syn = work
 sem = work
+prove = work

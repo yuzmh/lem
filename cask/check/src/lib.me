@@ -1,0 +1,51 @@
+// Checks moves and borrows, and finds what has to be dropped.
+
+pub use syn::{err, ids, key, target, lex, tree};
+pub use sem::{item, kept, lower, mir, proven, types, world};
+
+use err::Bad;
+use target::Target;
+use world::{Hooks, Rules, World};
+
+// A world in which each function is checked and gets its passes when it is needed.
+pub fn new_world(target: Target, rules: Rules) -> World {
+    World::new(target, rules, Hooks { own: borrows, inline: calls, done: passes })
+}
+
+// Checks the loans and the moves of the function `i`, and adds the flags that tell at its drops
+// whether something is there.
+pub fn moves(i: u32, w: &mut World) -> Result<(), Bad> {
+    if w.c.insts[i].mir.is_none() {
+        return Ok(());
+    }
+
+    let b = loan::check(i, w)?;
+    let mut m = w.c.insts[i].mir.take().get();
+    let done = own::check(&mut m, w);
+
+    if let Ok(o) = &done {
+        if w.make.is_proof {
+            let text = cert::of(i, o, &b, &m, w);
+
+            w.proof += &text;
+        }
+
+        own::find_drops(&mut m, w);
+    }
+
+    w.c.insts[i].mir = Some(m);
+    done.map(|_| {})
+}
+
+// Each is called by what makes a function, with the only `&mut` to its world behind the pointer.
+fn borrows(i: u32, w: *mut World) -> Result<(), Bad> {
+    moves(i, unsafe &mut *w)
+}
+
+fn calls(i: u32, w: *mut World) -> Result<(), Bad> {
+    opt::inline::calls(i, unsafe &mut *w)
+}
+
+fn passes(i: u32, w: *mut World) -> Result<(), Bad> {
+    opt::complete(i, unsafe &mut *w)
+}

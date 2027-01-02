@@ -1,0 +1,8 @@
+# Passes over the MIR of a function, once its borrows are checked.
+name = opt
+version = work
+
+[dep]
+syn = work
+sem = work
+prove = work

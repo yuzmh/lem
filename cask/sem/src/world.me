@@ -5,11 +5,12 @@
 // can so look into it first.
 
 use alloc::{fmt, Map, Set, Str, Vec};
-use check::kept::Kept;
+use std::sync::Once;
+use kept::Kept;
 use err::{Bad, Errors};
 use lower::{Code, Gen};
 use ids::{Kind, Names};
-use prove::Proven;
+use proven::Proven;
 use item::mods;
 use lex::{names, word, Tokens};
 use mir::run::Running;
@@ -332,6 +333,26 @@ pub struct Standard {
     pub late: Vec<u32>,
 }
 
+// They are no part of the world: a function value in it would make the world one that can hold
+// references to itself.
+static HOOKS: Once<Hooks> = Once::new();
+
+pub fn hooks() -> Hooks {
+    *HOOKS.get(|| panic!("no world was made"))
+}
+
+// A call through one of these takes the world as a pointer: through a `&mut`, a function that is only
+// known at run time could keep a reference in the world, as far as the borrow checker sees.
+//
+// What making a function needs from casks that know the world, and that the world does not: they
+// check its borrows, and run the passes over it.
+#[derive(Copy)]
+pub struct Hooks {
+    pub own: fn(u32, *mut World) -> Result<(), Bad>,
+    pub inline: fn(u32, *mut World) -> Result<(), Bad>,
+    pub done: fn(u32, *mut World) -> Result<(), Bad>,
+}
+
 pub struct World {
     pub target: Target,
     pub names: names::Names,
@@ -518,7 +539,9 @@ pub fn got<K>(map: &Map<K, u32>, key: K) -> u32 where K: Equal + Hash {
 
 impl World {
     // A world with the native types and the functions of the compiler, and nothing else.
-    pub fn new(target: Target, rules: Rules) -> Self {
+    pub fn new(target: Target, rules: Rules, own: Hooks) -> Self {
+        let _ = HOOKS.get(|| own);
+
         let mut w = Self {
             target,
             names: names::Names::new(),

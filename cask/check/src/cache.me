@@ -14,52 +14,13 @@
 // this only ever saves work, and never decides.
 
 use alloc::{Map, Set, Str, Vec};
+use kept::{File, Fun, Kept};
 use item::{attr, mods};
 use key;
 use lex::{self, token::Token, word, PAD};
 use mir::{Stage, Summary};
 use tree::{Form, Node, ISMACRO};
 use world::{got, Feat, World};
-
-// One plain function.
-#[derive(Clone, Default)]
-struct Fun {
-    // A hash of its body, and those of the names in it that only its cask can use.
-    body: u64,
-    names: Vec<u32>,
-    // As in `Inst`.
-    lends: [u64; 2],
-    stores: Vec<u32>,
-    effects: u8,
-    // Its body matters to others.
-    is_open: bool,
-}
-
-// One source, with a hash of all in it but the bodies of plain functions.
-#[derive(Clone)]
-struct File {
-    path: Str,
-    outside: u64,
-    // How many plain functions it has.
-    count: u32,
-}
-
-#[derive(Default)]
-pub struct Kept {
-    // Something is kept of this check.
-    pub is_on: bool,
-    // Only what has changed is checked.
-    pub is_part: bool,
-    // That was not enough, so all has to be checked.
-    pub is_failed: bool,
-    files: Vec<File>,
-    funs: Vec<Fun>,
-    // The declarations of the functions, and the number of each, plus 1.
-    decls: Vec<u32>,
-    of: Map<u32, u32>,
-    // Which are checked now.
-    is_new: Vec<bool>,
-}
 
 const SEED: u64 = 0x6d656c6f;
 
@@ -285,25 +246,6 @@ pub fn changed(w: &World) -> Vec<u32> {
     Vec::from((0..k.decls.len()).filter(|i| k.is_new[*i]).map(|i| k.decls[i]))
 }
 
-// Gives the function `i`, which is `d`, what is known of it, if its body has not changed.
-pub fn give(i: u32, d: u32, w: &mut World) {
-    let n = got(&w.kept.of, d) as usize;
-
-    if !w.kept.is_part || n == 0 || w.kept.is_new[n - 1] || w.kept.funs[n - 1].is_open {
-        return;
-    }
-
-    let stores = w.kept.funs[n - 1].stores.clone();
-    let stores = if stores.empty() { 0 } else { w.list(&stores) };
-    let (x, f) = (&w.kept.funs[n - 1], &mut w.c.insts[i]);
-
-    f.lends = x.lends;
-    f.stores = stores;
-    f.effects = x.effects;
-    f.summary = Summary::Known;
-    f.stage = Stage::Done;
-}
-
 // Takes what was found out about the functions that were checked.
 pub fn end(w: &mut World) {
     if !w.kept.is_on {
@@ -433,52 +375,50 @@ impl Reader {
     }
 }
 
-impl Kept {
-    // Of a check that nothing is known of yet, and that the next one wants to know of.
-    pub fn new() -> Self {
-        Self { is_on: true, ..Self::default() }
+// Of a check that nothing is known of yet, and that the next one wants to know of.
+pub fn new() -> Kept {
+    Kept { is_on: true, ..Kept::default() }
+}
+
+// All as bytes.
+pub fn encode(k: &Kept) -> Vec<u8> {
+    let mut to = Vec::<u8>::new();
+
+    put(k.files.len() as u64, &mut to);
+    put(k.funs.len() as u64, &mut to);
+
+    for x in &k.files {
+        put(x.outside, &mut to);
+        put(x.count as u64, &mut to);
+        put(x.path.len() as u64, &mut to);
+        to.extend(x.path.bytes());
     }
 
-    // All as bytes.
-    pub fn write(&self) -> Vec<u8> {
-        let mut to = Vec::<u8>::new();
-
-        put(self.files.len() as u64, &mut to);
-        put(self.funs.len() as u64, &mut to);
-
-        for x in &self.files {
-            put(x.outside, &mut to);
-            put(x.count as u64, &mut to);
-            put(x.path.len() as u64, &mut to);
-            to.extend(x.path.bytes());
-        }
-
-        for x in &self.funs {
-            put(x.body, &mut to);
-            put(x.lends[0], &mut to);
-            put(x.lends[1], &mut to);
-            put(x.effects as u64 | (x.is_open as u64) << 8, &mut to);
-            put_all(&x.names, &mut to);
-            put_all(&x.stores, &mut to);
-        }
-
-        to
+    for x in &k.funs {
+        put(x.body, &mut to);
+        put(x.lends[0], &mut to);
+        put(x.lends[1], &mut to);
+        put(x.effects as u64 | (x.is_open as u64) << 8, &mut to);
+        put_all(&x.names, &mut to);
+        put_all(&x.stores, &mut to);
     }
 
-    // What `write` made, or nothing if it is damaged.
-    pub fn read(bytes: &[u8]) -> Option<Kept> {
-        let mut r = Reader { all: bytes, at: 0 };
-        let (files, funs) = (r.count()?, r.count()?);
-        let mut k = Kept::new();
+    to
+}
 
-        for _ in 0..files {
-            k.files.push(r.file()?);
-        }
+// What `write` made, or nothing if it is damaged.
+pub fn decode(bytes: &[u8]) -> Option<Kept> {
+    let mut r = Reader { all: bytes, at: 0 };
+    let (files, funs) = (r.count()?, r.count()?);
+    let mut k = new();
 
-        for _ in 0..funs {
-            k.funs.push(r.fun()?);
-        }
-
-        Some(k)
+    for _ in 0..files {
+        k.files.push(r.file()?);
     }
+
+    for _ in 0..funs {
+        k.funs.push(r.fun()?);
+    }
+
+    Some(k)
 }

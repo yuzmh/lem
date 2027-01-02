@@ -1,9 +1,9 @@
 // Checks all declarations.
 
 use alloc::{fmt, Map, Str, Vec};
-use check::{effect, kept};
+use {cache, effect};
 use err::{Bad, Errors};
-use lower::make;
+use lower::{self, make};
 use item::{attr, mods, role};
 use lex::word;
 use mir::{Body, Stage};
@@ -199,9 +199,9 @@ fn check_one(
 pub fn check(first: &[u32], run: Run, filter: &str, w: &mut World) -> Vec<u32> {
     let (mut roots, mut exposed, mut d) = (Vec::<u32>::new(), Map::<(u32, Str), u32>::new(), 1u32);
 
-    kept::begin(w);
+    cache::begin(w);
 
-    for x in &if w.kept.is_part { kept::changed(w) } else { Vec::new() } {
+    for x in &if w.kept.is_part { cache::changed(w) } else { Vec::new() } {
         let _ = check_one(*x, run, filter, first, &mut exposed, &mut roots, w);
     }
 
@@ -226,7 +226,7 @@ pub fn check(first: &[u32], run: Run, filter: &str, w: &mut World) -> Vec<u32> {
 
     // What `-c` shows has the order of the functions.
     if w.make.jobs > 1 && !w.make.is_told {
-        pass::complete_all(w.make.jobs, w);
+        opt::complete_all(w.make.jobs, w);
     }
 
     ensure_all(Stage::Done, w);
@@ -248,7 +248,7 @@ pub fn check(first: &[u32], run: Run, filter: &str, w: &mut World) -> Vec<u32> {
         check_used(d, w);
     }
 
-    kept::end(w);
+    cache::end(w);
 
     if let Some(i) = roots.pos(|i| w.d(w.c.insts[*i as usize].decl).name == word::MAIN) {
         roots.swap(0, i);

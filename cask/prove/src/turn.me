@@ -10,7 +10,7 @@
 use alloc::Vec;
 use ids::{Kind, Op};
 use mir::{kind_of, opnd, Do, End, Mir, Opnd, Stmt, CONST, COPY};
-use prove::{
+use {
     expr::{anywhere, read, result, set_of}, fact::{again, holds, learn, pop, push}, range::Range,
     Prover,
 };

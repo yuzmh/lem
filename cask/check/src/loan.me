@@ -10,7 +10,7 @@
 // more holder, which lives until the end, and the caller learns what it got.
 
 use alloc::{fmt, Map, Vec};
-use check::own::{name_of, place_name};
+use own::{name_of, place_name};
 use err::Bad;
 use lower::make;
 use ids::Kind;
@@ -1274,25 +1274,6 @@ fn learn(f: u32, w: &mut World) -> Result<(), Bad> {
     // It waits for the one that asks.
     if !is_known(f, w) && w.c.insts[f].summary == Summary::Open {
         Circle::default().visit(f, w)?;
-    }
-
-    Ok(())
-}
-
-// Lets the result of `i` borrow all parameters that it could, if its body is not written yet. So its
-// callers stay right once it is.
-pub fn expect(i: u32, w: &mut World) -> Result<(), Bad> {
-    let f = &w.c.insts[i];
-    let (params, result) = (f.params, f.result);
-
-    if !f.mir.as_ref().map(|m| m.is_todo).or(false) || !lay::borrowing(result, w)? {
-        return Ok(());
-    }
-
-    for k in 0..w.count(params) {
-        if lay::borrowing(w.item(params, k), w)? {
-            w.c.insts[i].lends[0] |= 1u64 << k as u32;
-        }
     }
 
     Ok(())

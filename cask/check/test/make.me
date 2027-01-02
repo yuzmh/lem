@@ -1,7 +1,8 @@
 use alloc::{fmt, Str, Vec};
 use ids::Op;
+use check::{all, new_world};
 use sem::{
-    check::all::{check, check_lib}, ids, item::{mods::{self, Beside}, native::Native}, mir::{calc, dump},
+    ids, item::{mods::{self, Beside}, native::Native}, mir::{calc, dump},
     target, types, world,
 };
 use world::{Run, World, I8, U128, U8};
@@ -10,20 +11,20 @@ use world::{Run, World, I8, U128, U8};
 fn checked(text: &str) -> World {
     let target = target::find("linux/x86_64-gnu", &target::Machine::default()).get();
     let rules = world::Rules { is_quiet: true, ..world::Rules::default() };
-    let mut w = World::new(target, rules);
+    let mut w = new_world(target, rules);
     let core = w.name("core");
 
     mods::add_root(
         core, "../../std/core/src", rules, &[], &mut w)
         .get();
-    check_lib(&mut w);
+    all::check_lib(&mut w);
 
     let to = std::file::temp().get();
 
     std::file::write(&to, text.bytes()).get();
 
     let root = mods::load(&to, 0, rules, Beside::Named, &mut w).get();
-    let _ = check(&[root], Run::Main, "", &mut w);
+    let _ = all::check(&[root], Run::Main, "", &mut w);
 
     w
 }

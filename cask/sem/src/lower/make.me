@@ -4,6 +4,8 @@ use alloc::{fmt, Str, Vec};
 use err::{Bad, Errors, Tone};
 use lower::{expr, fun, learn, macros, once};
 use ids::Kind;
+use kept;
+use world;
 use item::{attr, impls, mods, paths, role};
 use lex::word;
 use mir::{Blob, Body, Inst, Maker, Part, Stage, Summary};
@@ -307,7 +309,7 @@ pub fn inst_of(d: u32, self_: u32, args: List, w: &mut World) -> Result<u32, Bad
         return Err(bad);
     }
 
-    check::kept::give(i, d, w);
+    kept::give(i, d, w);
 
     Ok(i)
 }
@@ -457,6 +459,25 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
     done
 }
 
+// Lets the result of `i` borrow all parameters that it could, if its body is not written yet. So its
+// callers stay right once it is.
+fn expect(i: u32, w: &mut World) -> Result<(), Bad> {
+    let f = &w.c.insts[i];
+    let (params, result) = (f.params, f.result);
+
+    if !f.mir.as_ref().map(|m| m.is_todo).or(false) || !lay::borrowing(result, w)? {
+        return Ok(());
+    }
+
+    for k in 0..w.count(params) {
+        if lay::borrowing(w.item(params, k), w)? {
+            w.c.insts[i].lends[0] |= 1u64 << k as u32;
+        }
+    }
+
+    Ok(())
+}
+
 // The steps from one stage to another.
 fn bring(i: u32, from: Stage, stage: Stage, w: &mut World) -> Result<(), Bad> {
     let f = &w.c.insts[i];
@@ -472,7 +493,7 @@ fn bring(i: u32, from: Stage, stage: Stage, w: &mut World) -> Result<(), Bad> {
         }
 
         mir::flow::arrange(i, w);
-        check::loan::expect(i, w)?;
+        expect(i, w)?;
 
         let f = &mut w.c.insts[i];
 
@@ -484,17 +505,17 @@ fn bring(i: u32, from: Stage, stage: Stage, w: &mut World) -> Result<(), Bad> {
         w.c.insts[i].stage = Stage::Work;
 
         if !is_step {
-            check::moves(i, w)?;
+            (world::hooks().own)(i, w as *mut World)?;
         }
 
-        pass::inline::calls(i, w)?;
+        (world::hooks().inline)(i, w as *mut World)?;
 
         w.c.insts[i].stage = Stage::Owned;
     }
 
     if stage == Stage::Done {
         w.c.insts[i].stage = Stage::Work;
-        pass::complete(i, w)?;
+        (world::hooks().done)(i, w as *mut World)?;
         w.c.insts[i].stage = Stage::Done;
     }
 

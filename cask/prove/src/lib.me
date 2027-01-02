@@ -13,7 +13,11 @@
 // What none of them proves stays a check at run time, or is an error in a function with
 // `#[no_panic]`. Z3 counts steps and not time, so each computer gives the same answer.
 
+pub use syn::{err, ids, key, target, lex, tree};
+pub use sem::{item, lower, mir, proven, types, world};
+
 use alloc::{fmt, Map, Set, Str, Vec};
+use proven::{Asked, Proofs, Proven};
 use err::{Bad, Errors};
 use ids::{Kind, Op};
 use item::{attr, mods};
@@ -21,8 +25,8 @@ use lex::word;
 use mir::{
     has_place, index_of, kind_of, Do, End, Mir, Stmt, Why, CHECKED, CONST, FAR, NEVER, OPEN,
 };
-use prove::{
-    ask::{by_z3, Asked}, expr::{both, number, read, result, set_of, Expr},
+use {
+    ask::by_z3, expr::{both, number, read, result, set_of, Expr},
     fact::{
         again, below, ends, holds, is_in_table, is_row, is_true, learn, pop, push, By, Fact,
         NOTHING,
@@ -34,37 +38,6 @@ use world::{Level, World, BOOL};
 
 // The most steps for one condition.
 pub const TRIES: u32 = 2000;
-
-// How many checks there were, and what became of them.
-#[derive(Default)]
-pub struct Proofs {
-    pub all: u32,
-    pub by_range: u32,
-    pub by_z3: u32,
-    pub left: u32,
-    pub cached: u32,
-    // The checks that were shown, as copies of a function have the same ones.
-    told: Set<u64>,
-}
-
-// What the proofs of functions give, but for their MIR. Each thread has its own.
-#[derive(Default)]
-pub struct Proven {
-    pub proofs: Proofs,
-    pub asked: Asked,
-    pub errors: Errors,
-}
-
-impl Proven {
-    // Adds what another thread counted. Only one that has all functions asks Z3, and shows checks.
-    pub fn join(&mut self, x: &Proven) {
-        let (all, by) = (&mut self.proofs, &x.proofs);
-
-        all.all += by.all;
-        all.by_range += by.by_range;
-        all.left += by.left;
-    }
-}
 
 #[derive(Default)]
 pub struct Prover {

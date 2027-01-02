@@ -5,6 +5,7 @@ version = work
 [dep]
 syn = work
 sem = work
+check = work
 llvm = work
 melo = work
 

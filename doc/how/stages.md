@@ -189,7 +189,10 @@ each function, and none follows from another.
 | Place          | What it has                                                            |
 | -------------- | ---------------------------------------------------------------------- |
 | `cask/syn/`    | tokens, trees, the usual form of a source, and errors and targets      |
-| `cask/sem/`    | what a program means, from names to MIR that is checked and proven     |
+| `cask/sem/`    | what a program means, from names to MIR                                |
+| `cask/prove/`  | which checks can never fail                                            |
+| `cask/opt/`    | passes over the MIR                                                    |
+| `cask/check/`  | borrows, moves, effects, and what is kept of a check                   |
 | `cask/llvm/`   | units, the cache, the linker, in `cpp/` what calls LLVM, and `c.me`    |
 | `cask/melo/`   | the commands, and the casks that they build                            |
 | `cask/lsp/`    | `melsp`, which answers [editors](../tool/editor.md)                 |

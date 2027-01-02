@@ -34,7 +34,7 @@ accepts a function, then on each way through it
 
 ## What is not
 
-- **The translation.** `cask/sem` turns the MIR of a function into operations of the
+- **The translation.** `cask/check` turns the MIR of a function into operations of the
   machine. A mistake there can hide one of the compiler.
 - **Calls.** A call does what the function it calls says of itself. Each function is checked against
   that, but that this is enough for the whole program is not proven.

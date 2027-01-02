@@ -4,11 +4,14 @@
 // MIR of their function: many of them run at once, and what `melo` says does not depend on which
 // one was first.
 
+pub use syn::{err, ids, key, target, lex, tree};
+pub use sem::{item, lower, mir, proven, types, world};
+
 use alloc::{Box, Vec};
 use err::{Bad, Errors};
 use lower::make;
 use mir::{Mir, Part, Stage};
-use prove::{self, Proven};
+use proven::Proven;
 use std::{sync::Lock, thread};
 use types::lay;
 use world::{Level, World};

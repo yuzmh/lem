@@ -1,7 +1,7 @@
 // Divides functions into units, which LLVM makes object files of.
 
 pub use syn::{glob, ids, key, target, lex, tree};
-pub use sem::{lower, item, mir, prove, types, world};
+pub use sem::{item, kept, lower, mir, proven, types, world};
 
 use alloc::{Set, Str, Vec};
 use item::attr::{self, Inlining};

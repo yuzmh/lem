@@ -1,0 +1,7 @@
+# Proves that checks can never fail, by ranges and with Z3.
+name = prove
+version = work
+
+[dep]
+syn = work
+sem = work
