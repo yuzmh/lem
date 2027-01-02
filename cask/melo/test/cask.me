@@ -913,3 +913,16 @@ fn parts() {
     w.melo(".", 0, "check -t");
     w.has(&["checking"]);
 }
+
+// With -g, not all locals have a place, and a macro can declare one name at one place with several
+// types.
+#[test]
+fn debug_places() {
+    let mut w = Work::new("places");
+
+    w.write("one.me", "macro sum(t: Type) -> Expr {\n    quote {\n        {\n            let mut n = 0 as $t;\n\n            \
+        for x in &[1 as $t; 8] {\n                n += *x;\n            }\n\n            assert!(n == 8);\n        \
+        }\n    }\n}\n\nfn main() {\n    let mut c = 0;\n    let mut add = || c += 1;\n\n    add();\n    \
+        sum!(u8);\n    sum!(u64);\n    assert!(c == 1);\n}\n");
+    w.melo(".", 0, "run -g one.me");
+}

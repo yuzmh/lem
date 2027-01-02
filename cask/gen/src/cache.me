@@ -535,6 +535,11 @@ impl Hasher {
     // Adds what debuggers read: names, and the place of everything.
     fn debug(&self, key: &mut Key, m: &Mir, w: &World) {
         let place = |key: &mut Key, pos: u32| {
+            // A local that the compiler made has no place.
+            if pos == 0 {
+                return;
+            }
+
             let (i, line, column) = w.place(pos);
 
             key.add(w.sources[i].path.hash(0));

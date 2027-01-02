@@ -8,6 +8,9 @@ the old names.
 
 ### The language
 
+- `-g` no longer ends the compiler for some programs, and programs with a macro that declares one name
+  with several types no longer crash with it.
+- On Windows, `melo` no longer hangs at its end after it has linked.
 - Texts have holes, as in `println!("{name}: {:>8.2}", price)`. `print!`, `fmt!`, `write!`,
   `panic!`, `assert!` and all alike read them while the program is compiled. Before, they wrote all
   arguments one behind the other. `core::form` has no `right`, `left`, `center`, `hex`, `bin` and

@@ -26,8 +26,10 @@ struct debug
     DenseMap<type_t, DIType *> types;
     DenseMap<decl_t, DIScope *> scopes;
 
-    /* The variable for a name and its position, and where its value is.  */
-    DenseMap<uint64_t, std::pair<DILocalVariable *, Value *>> locals;
+    /* The variable for a name, its position and its type, and where its value
+       is.  A macro can declare one name at one place with several types.  */
+    DenseMap<std::pair<uint64_t, type_t>, std::pair<DILocalVariable *, Value *>>
+        locals;
 
     explicit debug (Module &m) : b (m)
     {
@@ -409,7 +411,7 @@ variable (emitter_t &e, uint32_t l, bool isstored)
         return nullptr;
 
     /* Each value of a name is a local of its own now.  */
-    auto &to = d.locals[paired (x->name, x->pos)];
+    auto &to = d.locals[{ paired (x->name, x->pos), x->type }];
 
     if (!to.first)
     {
