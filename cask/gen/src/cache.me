@@ -310,7 +310,7 @@ fn layout_hash(t: u32, w: &World) -> u64 {
     }
 
     if x.niche != 0 {
-        let s = w.niches[x.niche];
+        let s = w.ty.niches[x.niche];
 
         h = mix(mix(h, w.t(s.as_).hash), mix(s.big as u64, s.first));
     }
@@ -359,7 +359,7 @@ fn head_of(i: u32, layouts: &[u64], w: &World) -> Key {
 impl Hasher {
     // All types and functions have to be known.
     pub fn new(w: &World) -> Self {
-        let layouts = Vec::from((0..w.tys.len()).map(|t| layout_hash(t as u32, w)));
+        let layouts = Vec::from((0..w.ty.all.len()).map(|t| layout_hash(t as u32, w)));
         let heads = Vec::from((0..w.c.insts.len()).map(|i| {
             if w.c.insts[i].is_used { head_of(i as u32, &layouts, w) } else { Key::new() }
         }));

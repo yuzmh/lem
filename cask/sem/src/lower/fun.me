@@ -12,7 +12,7 @@ use attr;
 use err::Bad;
 use impls;
 use lay;
-use lower::{
+use lower::{Memo,
     Val, add_call, add_param, bind_name, body, call, cast_to, cst_of, copy_of, deref,
     deref_all, early, expr, find_name, finish, fit, flow, hold, item_named, load, load_loc, make,
     op, operands, pat, place, place_of, place_ty, ref_to, store_loc, temp,
@@ -221,7 +221,7 @@ pub fn guarded(i: u32, w: &mut World) -> u32 {
         return i;
     }
 
-    let old = world::got(&w.c.guards, i);
+    let old = w.c.memos.get(Memo::Guard, i as u64);
 
     if old != 0 {
         return old;
@@ -241,7 +241,7 @@ pub fn guarded(i: u32, w: &mut World) -> u32 {
 
     let new = w.c.insts.len() as u32 - 1;
 
-    w.c.guards.put(i, new);
+    w.c.memos.put(Memo::Guard, i as u64, new);
     new
 }
 
@@ -772,13 +772,13 @@ pub fn func(n: Node, want: List, is_item: bool, w: &mut World) -> Result<Val, Ba
         return pointer(i, w);
     }
 
-    let mut t = world::got(&w.c.pointed, i);
+    let mut t = w.c.memos.get(Memo::Pointed, i as u64);
 
     if t == 0 {
         let f = new_fun(0, i, w);
 
         t = ty_as(f, 0, w);
-        w.c.pointed.put(i, t);
+        w.c.memos.put(Memo::Pointed, i as u64, t);
     }
 
     call::new_val(t, 0, &[], pos, w)

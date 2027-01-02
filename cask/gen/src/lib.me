@@ -245,7 +245,7 @@ pub fn stamp(tools: Key, plan: &Plan, w: &World) -> Key {
 fn lay_out(w: &mut World) {
     w.is_trial = true;
 
-    for t in 1..w.tys.len() as u32 {
+    for t in 1..w.ty.all.len() as u32 {
         let x = *w.t(t);
 
         // A name in an error stands for the type with all arguments.

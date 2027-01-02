@@ -496,7 +496,7 @@ pub fn add(d: u32, w: &mut World) -> Result<(), Bad> {
         if w.roles[r] != 0 && w.make.output == Output::Nothing && mods::is_ours(d, w)
             && mods::is_ours(w.roles[r], w) && mods::root(d, w) != mods::root(w.roles[r], w)
         {
-            w.others.push((r, d));
+            w.casks.others.push((r, d));
             w.decls[d].is_named = true;
             continue;
         }

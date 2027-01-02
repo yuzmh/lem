@@ -5,7 +5,7 @@ use attr;
 use err::{Bad, Errors, Tone};
 use impls;
 use lay;
-use lower::{body, builtin, expr, fun, once};
+use lower::{Memo, body, builtin, expr, fun, once};
 use mir::{Blob, Body, Inst, Maker, Part, Stage, Summary};
 use mods;
 use paths;
@@ -284,7 +284,7 @@ pub fn inst_of(d: u32, self_: u32, args: List, w: &mut World) -> Result<u32, Bad
         key = util::mix(key, *a as u64);
     }
 
-    let i = world::got(&w.c.known, key);
+    let i = w.c.memos.get(Memo::Func, key);
 
     if i != 0 {
         let f = &mut w.c.insts[i];
@@ -303,12 +303,12 @@ pub fn inst_of(d: u32, self_: u32, args: List, w: &mut World) -> Result<u32, Bad
     let is_tried = w.c.learn.is_probing;
     let i = add(Inst { stage: Stage::Bad, is_tried, pos: w.here, ..Inst::default() }, w);
 
-    w.c.known.put(key, i);
+    w.c.memos.put(Memo::Func, key, i);
 
     if let Err(bad) = declare(i, d, self_, args, w) {
         // This may be a trial, which tells nobody, so the next one tries it again.
         w.c.insts[i].stage = Stage::Bad;
-        w.c.known.remove(&key);
+        w.c.memos.remove(Memo::Func, key);
         return Err(bad);
     }
 
@@ -351,7 +351,7 @@ pub fn only_given(i: u32, w: &mut World) -> Result<bool, Bad> {
 
 // The function that drops what its parameter points to, a `t`.
 pub fn glue_of(t: u32, w: &mut World) -> u32 {
-    let old = world::got(&w.c.glues, t);
+    let old = w.c.memos.get(Memo::Glue, t as u64);
 
     if old != 0 {
         return old;
@@ -363,7 +363,7 @@ pub fn glue_of(t: u32, w: &mut World) -> u32 {
     let i = add(
         Inst { form: Body::Glue, what: t, params, result: UNIT, name, ..Inst::default() }, w);
 
-    w.c.glues.put(t, i);
+    w.c.memos.put(Memo::Glue, t as u64, i);
     i
 }
 

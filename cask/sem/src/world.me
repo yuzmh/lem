@@ -353,6 +353,64 @@ pub struct Hooks {
     pub done: fn(u32, *mut World) -> Result<(), Bad>,
 }
 
+// All types, and what is known of them.
+pub struct Types {
+    pub all: Vec<Ty>,
+    // The type by a hash of what it is, and the one of the compiler by its name.
+    pub known: Map<u64, u32>,
+    pub natives: Map<u32, u32>,
+    pub niches: Vec<Niche>,
+    // The smallest and the largest number of refinements.
+    pub limits: Vec<(i128, i128)>,
+    // The types whose layout is in work, and how many errors there were before.
+    pub begun: Vec<(u32, u32)>,
+}
+
+impl Default for Types {
+    fn default() -> Self {
+        Self {
+            all: Vec::new(),
+            known: Map::new(),
+            natives: Map::new(),
+            // 0 is none.
+            niches: Vec::of([Niche::default()]),
+            limits: Vec::new(),
+            begun: Vec::new(),
+        }
+    }
+}
+
+// What `impl` blocks give types.
+#[derive(Default)]
+pub struct Impls {
+    // Functions by type and name, and impls by trait and type.
+    pub methods: Map<u64, u32>,
+    pub all: Map<u64, u32>,
+    // Which lengths of tuples have impls.
+    pub tuples: Map<u32, bool>,
+}
+
+#[derive(Default)]
+pub struct Casks {
+    // The first modules of casks.
+    pub roots: Map<u32, u32>,
+    // What a cask that is checked beside others calls the casks that it needs, by its own name and
+    // that, and with 0 whether it is a file of tests.
+    pub needs: Map<u64, u32>,
+    // The folders with the sources that build.me of a cask made, by the name of the cask.
+    pub made: Map<u32, u32>,
+    // Those of other programs that are checked at once, with their roles.
+    pub others: Vec<(usize, u32)>,
+    // The modules of the compiler, of `core` and of `std`, and which of them the program is, or 0.
+    pub native_mod: u32,
+    pub core_mod: u32,
+    pub std_mod: u32,
+    pub base: u32,
+    // The folder of the standard casks, and those of them that no path has named yet.
+    pub folder: Str,
+    pub standard: Map<u32, Standard>,
+}
+
 pub struct World {
     pub target: Target,
     pub names: word::Names,
@@ -367,30 +425,14 @@ pub struct World {
     // The names for which a module has no file, so that nobody looks twice.
     pub absent: Set<u64>,
     pub members: Map<u64, u32>,
-    // The first modules of casks, and the module for each block with items.
-    pub roots: Map<u32, u32>,
-    // What a cask that is checked beside others calls the casks that it needs, by its own name and
-    // that, and with 0 whether it is a file of tests.
-    pub needs: Map<u64, u32>,
-    // The folders with the sources that build.me of a cask made, by the name of the cask.
-    pub made: Map<u32, u32>,
+    // The casks: their first modules, and the standard ones.
+    pub casks: Casks,
     pub blocks: Map<u32, u32>,
-    // Functions of impls by type and name, and impls by trait and type.
-    pub methods: Map<u64, u32>,
-    pub impls: Map<u64, u32>,
-    // Which lengths of tuples have impls.
-    pub tuples: Map<u32, bool>,
+    pub impls: Impls,
     // What the compiler uses for something, and the enums whose variants need no path.
     pub roles: [u32; 64],
-    // Those of other programs that are checked at once, with their roles.
-    pub others: Vec<(usize, u32)>,
     pub bares: Vec<u32>,
     pub good_global: u32,
-    pub native_mod: u32,
-    pub core_mod: u32,
-    pub std_mod: u32,
-    // Which of them the program is, or 0.
-    pub base: u32,
     pub waiting: Waiting,
     // The call of a macro whose items are added, or 0.
     pub making: u32,
@@ -398,14 +440,7 @@ pub struct World {
     // The files that were read or looked for, to know when to build again.
     pub probes: Vec<Str>,
 
-    pub tys: Vec<Ty>,
-    pub known: Map<u64, u32>,
-    pub natives: Map<u32, u32>,
-    pub niches: Vec<Niche>,
-    // The smallest and the largest number of refinements.
-    pub limits: Vec<(i128, i128)>,
-    // The types whose layout is in work, and how many errors there were before.
-    pub begun: Vec<(u32, u32)>,
+    pub ty: Types,
     // Errors are not told, and types that are not known stay open.
     pub is_trial: bool,
 
@@ -416,10 +451,6 @@ pub struct World {
     pub run: Running,
     pub make: Make,
     pub machine: Machine,
-    // The folder of the standard casks.
-    pub std: Str,
-    // The standard casks by name, until a path names them.
-    pub standard: Map<u32, Standard>,
     pub proven: Proven,
     // The certificates of all functions.
     pub proof: Str,
@@ -553,32 +584,17 @@ impl World {
             items: Map::new(),
             absent: Set::new(),
             members: Map::new(),
-            roots: Map::new(),
-            needs: Map::new(),
-            made: Map::new(),
+            casks: Casks::default(),
             blocks: Map::new(),
-            methods: Map::new(),
-            impls: Map::new(),
-            tuples: Map::new(),
+            impls: Impls::default(),
             roles: [0; 64],
-            others: Vec::new(),
             bares: Vec::new(),
             good_global: 0,
-            native_mod: 0,
-            core_mod: 0,
-            std_mod: 0,
-            base: 0,
             waiting: Waiting::default(),
             making: 0,
             expansions: Vec::new(),
             probes: Vec::new(),
-            tys: Vec::new(),
-            known: Map::new(),
-            natives: Map::new(),
-            // 0 is none.
-            niches: Vec::of([Niche::default()]),
-            limits: Vec::new(),
-            begun: Vec::new(),
+            ty: Types::default(),
             is_trial: false,
             g: Gen::none(),
             c: Code::new(),
@@ -586,8 +602,6 @@ impl World {
             run: Running::new(),
             make: Make::default(),
             machine: Machine::default(),
-            std: Str::new(),
-            standard: Map::new(),
             proven: Proven::default(),
             editor: Editor::default(),
             kept: Kept::default(),
@@ -602,12 +616,12 @@ impl World {
 
     #[inline(always)]
     pub fn t(&self, t: u32) -> &Ty {
-        &self.tys[t]
+        &self.ty.all[t]
     }
 
     #[inline(always)]
     pub fn kind(&self, t: u32) -> Kind {
-        self.tys[t].kind
+        self.ty.all[t].kind
     }
 
     #[inline(always)]

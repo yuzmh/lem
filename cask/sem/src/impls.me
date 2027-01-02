@@ -124,9 +124,9 @@ enum By {
 
 fn lookup(by: By, key: u32, other: u32, w: &World) -> u32 {
     if by == By::Method {
-        got(&w.methods, paired(key, other))
+        got(&w.impls.methods, paired(key, other))
     } else {
-        got(&w.impls, paired(other, key))
+        got(&w.impls.all, paired(other, key))
     }
 }
 
@@ -343,7 +343,7 @@ pub fn add(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
     }
 
     // `std` is a part of `core` that needs a system.
-    let is_base = is_core(home, w) || w.std_mod != 0 && root(home, w) == w.std_mod;
+    let is_base = is_core(home, w) || w.casks.std_mod != 0 && root(home, w) == w.casks.std_mod;
     let own = mods::add_decl(home, n, 0, w);
     let rules = attr::scoped(w.d(home).rules, w.trees.attrs(n), w)?;
     let key = if many != 0 { many } else if d != 0 { d } else { native | NATIVE };
@@ -374,7 +374,7 @@ pub fn add(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
             return wrong(pos, "`drop` is for all types in <>", w);
         }
 
-        let old = got(&w.impls, paired(trait_, key));
+        let old = got(&w.impls.all, paired(trait_, key));
 
         // One with parameters can have several, for other arguments. Whether those for a choice
         // overlap is known later, with all types.
@@ -383,7 +383,7 @@ pub fn add(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
         }
 
         w.decls[own].next = old;
-        w.impls.put(paired(trait_, key), own);
+        w.impls.all.put(paired(trait_, key), own);
         check_place(trait_, d, many, home, trait_path, is_base, pos, w)?;
     }
 
@@ -505,7 +505,7 @@ fn add_parts(own: u32, common: world::Decl, key: u32, w: &mut World) -> Result<(
 
         attr::check(attrs, x, w)?;
 
-        let old = got(&w.methods, paired(key, name));
+        let old = got(&w.impls.methods, paired(key, name));
 
         if old != 0 {
             let o = w.d(old);
@@ -517,10 +517,10 @@ fn add_parts(own: u32, common: world::Decl, key: u32, w: &mut World) -> Result<(
             }
         }
 
-        w.methods.put(paired(key, name), f);
+        w.impls.methods.put(paired(key, name), f);
 
         if attr::find(attrs, word::PART, w) != 0 {
-            w.methods.put(paired(key, PART), f);
+            w.impls.methods.put(paired(key, PART), f);
         }
 
         let rules = if is_own { common.rules } else { w.d(trait_).rules };
@@ -562,7 +562,7 @@ fn add_parts(own: u32, common: world::Decl, key: u32, w: &mut World) -> Result<(
             if w.count(params) == 1 && w.trees.a(first) == word::SELF {
                 let t = w.trees.b(first);
 
-                w.methods.put(paired(key, way(w.form(t) == Form::Ref, w.trees.op(t) != 0)), f);
+                w.impls.methods.put(paired(key, way(w.form(t) == Form::Ref, w.trees.op(t) != 0)), f);
             } else {
                 let _ = wrong::<()>(at, "a function with `#[each]` has `self` and no other parameter",
                     w);
@@ -600,7 +600,7 @@ fn need_tuple(t: u32, w: &mut World) -> Result<(), Bad> {
 
     let n = w.count(w.t(t).args);
 
-    if !w.tuples.put(n as u32, true).is_none() {
+    if !w.impls.tuples.put(n as u32, true).is_none() {
         return Ok(());
     }
 
@@ -669,7 +669,7 @@ pub fn member(t: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
     let key = ty_key(t, w);
 
     if key != 0 {
-        let d = fitting(got(&w.methods, paired(key, name)), t, w)?;
+        let d = fitting(got(&w.impls.methods, paired(key, name)), t, w)?;
 
         if d != 0 {
             return Ok(d);
@@ -708,14 +708,14 @@ pub fn method_in(t: u32, trait_: u32, args: List, name: u32, w: &mut World) -> R
 pub fn copy_method(t: u32, name: u32, w: &World) -> u32 {
     let x = w.t(t);
 
-    if x.kind == Kind::Ref && !x.is_mut { got(&w.methods, paired(ANYCOPY, name)) } else { 0 }
+    if x.kind == Kind::Ref && !x.is_mut { got(&w.impls.methods, paired(ANYCOPY, name)) } else { 0 }
 }
 
 // The function `drop` that an impl of Drop gives `t`, or 0. The layout of `t` asks this, so it must
 // not need a layout.
 pub fn drop_of(t: u32, w: &World) -> u32 {
     let (key, name) = (ty_key(t, w), attr::name(attr::DROP, w));
-    let d = if key != 0 && name != 0 { got(&w.methods, paired(key, name)) } else { 0 };
+    let d = if key != 0 && name != 0 { got(&w.impls.methods, paired(key, name)) } else { 0 };
 
     if d != 0 && w.d(d).trait_ == w.roles[attr::DROP] { d } else { 0 }
 }
@@ -812,7 +812,7 @@ fn holds(d: u32, t: u32, w: &mut World) -> Result<bool, Bad> {
 
 // Whether an impl promises that other threads can have a `t`.
 fn promised(t: u32, w: &mut World) -> Result<bool, Bad> {
-    let mut d = fitting(got(&w.impls, paired(w.roles[attr::SEND], ty_key(t, w))), t, w)?;
+    let mut d = fitting(got(&w.impls.all, paired(w.roles[attr::SEND], ty_key(t, w))), t, w)?;
 
     while d != 0 {
         if holds(d, t, w)? {
@@ -899,7 +899,7 @@ pub fn implements(
             }
         }
 
-        return Ok(got(&w.impls, paired(trait_, ANYCOPY)) != 0);
+        return Ok(got(&w.impls.all, paired(trait_, ANYCOPY)) != 0);
     }
 
     if x.kind == Kind::Dyn {
@@ -907,7 +907,7 @@ pub fn implements(
     }
 
     let key = ty_key(t, w);
-    let mut d = if key != 0 { fitting(got(&w.impls, paired(trait_, key)), t, w)? } else { 0 };
+    let mut d = if key != 0 { fitting(got(&w.impls.all, paired(trait_, key)), t, w)? } else { 0 };
 
     if d == 0 {
         d = find_many(By::Impl, trait_, t, w)?;

@@ -5,7 +5,7 @@ use attr;
 use err::Bad;
 use impls;
 use lay;
-use lower::{
+use lower::{Memo,
     EMPTY, Val, again, behind, body, borrow, builtin, call, cst_of, copy_of, deref, early,
     find_name, flow, fun, give, hold, inplace, is_empty, item_at, item_named, load, load_loc,
     make, named_by, number, op, open_number, pat, place, place_ty, ref_to,
@@ -59,7 +59,7 @@ pub fn const_val(d: u32, t: u32, w: &mut World) -> Result<(u32, u32), Bad> {
     let node = w.d(d).node;
     let of = paths::resolve(w.trees.b(node), &e, w)?;
     let key = world::paired(d, t);
-    let b = world::got(&w.c.consts, key);
+    let b = w.c.memos.get(Memo::Const, key);
 
     if b == !0 {
         return fail(pos, fmt!("the value of `{}` needs itself", w.text(name)), w);
@@ -73,11 +73,11 @@ pub fn const_val(d: u32, t: u32, w: &mut World) -> Result<(u32, u32), Bad> {
         return fail(pos, fmt!("a `{}` cannot be a constant", text(of, w)), w);
     }
 
-    w.c.consts.put(key, !0);
+    w.c.memos.put(Memo::Const, key, !0);
 
     let b = make::blob_of(w.trees.c(node), of, &e, w);
 
-    w.c.consts.put(key, b.or(0));
+    w.c.memos.put(Memo::Const, key, b.or(0));
     Ok((b?, of))
 }
 

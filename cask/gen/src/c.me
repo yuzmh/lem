@@ -921,7 +921,7 @@ impl File {
     // What tells the variant of the `t` at `at`: its type, without a sign, and its address.
     fn tag_at(&mut self, t: u32, at: (Str, bool)) -> (u32, (Str, bool)) {
         let (w, x) = (self.w, lay::at(t, self.w));
-        let of = lay::at(if x.niche != 0 { w.niches[x.niche].as_ } else {
+        let of = lay::at(if x.niche != 0 { w.ty.niches[x.niche].as_ } else {
             x.tag as u32
         }, w);
         let bits = if of.kind == Kind::Int { of.bits as u32 } else { w.target.word * 8 };
@@ -987,7 +987,7 @@ impl File {
         }
 
         // The others have numbers without a gap, but for the large one.
-        let (k, n) = (&w.niches[x.niche], w.count(x.fields) as u32);
+        let (k, n) = (&w.ty.niches[x.niche], w.count(x.fields) as u32);
         let big = w.item(x.numbers, k.big as usize);
         let first = self.number(as_, k.first as u128);
 

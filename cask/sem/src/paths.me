@@ -682,7 +682,7 @@ fn named(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
 
     let t = ty::named(Kind::Refine, d, list, w);
 
-    w.tys[t].of = of;
+    w.ty.all[t].of = of;
     Ok(t)
 }
 

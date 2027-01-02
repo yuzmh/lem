@@ -61,13 +61,13 @@ pub fn start(rules: Rules, w: &mut World) {
     w.decls.push(none);
     w.expansions.push(Expansion { pos: 0, macro_: 0, outer: 0, mark: 0, is_item: false });
     // Who names a type in <> has to have its features, and not these.
-    w.native_mod = new_root(0, 0, rules, w);
+    w.casks.native_mod = new_root(0, 0, rules, w);
 
     let first = w.decls.len();
     let source = add_source(Str::from("the compiler"), Vec::from(
         native::TEXT.bytes().iter().map(|c| *c)), true, w);
 
-    add_items(w.native_mod, source, w);
+    add_items(w.casks.native_mod, source, w);
 
     for i in first..w.decls.len() {
         w.decls[i].native = (i - first + 1) as u8;
@@ -208,7 +208,7 @@ fn find_module(home: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
 
     // The module `made` of a cask is in another place.
     let made = if name == word::MADE && w.d(home).home == 0 {
-        got(&w.made, w.d(home).name)
+        got(&w.casks.made, w.d(home).name)
     } else {
         0
     };
@@ -269,7 +269,7 @@ fn new_root(name: u32, folder: u32, rules: Rules, w: &mut World) -> u32 {
     x.is_extern = true;
 
     if name != 0 {
-        w.roots.put(name, d);
+        w.casks.roots.put(name, d);
     }
 
     d
@@ -277,7 +277,7 @@ fn new_root(name: u32, folder: u32, rules: Rules, w: &mut World) -> u32 {
 
 // Adds the standard cask `name`. Returns whether there is one that nobody has added.
 fn add_standard(name: u32, w: &mut World) -> Result<bool, Bad> {
-    let Some(x) = w.standard.remove(&name) else {
+    let Some(x) = w.casks.standard.remove(&name) else {
         return Ok(false);
     };
 
@@ -295,9 +295,9 @@ pub fn add_root(name: u32, folder: &str, rules: Rules, late: &[u32], w: &mut Wor
     let d = new_root(name, own, rules, w);
 
     if name == word::CORE {
-        w.core_mod = d;
+        w.casks.core_mod = d;
     } else if name == word::STD {
-        w.std_mod = d;
+        w.casks.std_mod = d;
     }
 
     let others = replace(&mut w.waiting, Waiting::default());
@@ -351,16 +351,16 @@ pub fn load(path: &str, name: u32, rules: Rules, beside: Beside, w: &mut World)
     w.decls[d].rules = rules;
 
     // The program can be one of the standard casks, as when somebody works on that.
-    if w.base != 0 {
-        w.roots.put(w.base, d);
+    if w.casks.base != 0 {
+        w.casks.roots.put(w.casks.base, d);
 
-        if w.base == word::CORE {
-            w.core_mod = d;
+        if w.casks.base == word::CORE {
+            w.casks.core_mod = d;
         } else {
-            w.std_mod = d;
+            w.casks.std_mod = d;
         }
 
-        w.base = 0;
+        w.casks.base = 0;
     }
 
     w.waiting.walking += 1;
@@ -465,7 +465,7 @@ pub fn is_ours(d: u32, w: &World) -> bool {
 
 // Whether `d` is in `core`.
 pub fn is_core(d: u32, w: &World) -> bool {
-    w.core_mod != 0 && root(d, w) == w.core_mod
+    w.casks.core_mod != 0 && root(d, w) == w.casks.core_mod
 }
 
 // Whether code in `from` sees the private parts of the module `home`.
@@ -484,20 +484,20 @@ pub fn sees(from: u32, home: u32, w: &World) -> bool {
 // What `name` is in the module `home` without a `use`, or 0.
 pub fn ambient(name: u32, home: u32, w: &mut World) -> Result<u32, Bad> {
     if w.text(name).starts("__") {
-        let d = inside(w.native_mod, name, w)?;
+        let d = inside(w.casks.native_mod, name, w)?;
 
         if d != 0 {
             return Ok(d);
         }
     }
 
-    let d = if w.core_mod != 0 { lookup(w.core_mod, name, w)? } else { 0 };
+    let d = if w.casks.core_mod != 0 { lookup(w.casks.core_mod, name, w)? } else { 0 };
 
-    if d != 0 || w.std_mod == 0 || root(home, w) == w.core_mod {
+    if d != 0 || w.casks.std_mod == 0 || root(home, w) == w.casks.core_mod {
         return Ok(d);
     }
 
-    lookup(w.std_mod, name, w)
+    lookup(w.casks.std_mod, name, w)
 }
 
 // The name of the macro `name`: a trait can have the same one.
@@ -510,13 +510,13 @@ fn macro_name(name: u32, w: &mut World) -> u32 {
 pub fn begin(name: u32, home: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
     let first = root(home, w);
     let own = w.d(first).name;
-    let need = got(&w.needs, paired(own, name));
-    let to = if need != 0 { need } else { got(&w.roots, name) };
-    let is_test = got(&w.needs, paired(own, 0)) != 0;
+    let need = got(&w.casks.needs, paired(own, name));
+    let to = if need != 0 { need } else { got(&w.casks.roots, name) };
+    let is_test = got(&w.casks.needs, paired(own, 0)) != 0;
 
     // Another cask can have the name of a module of this one. A file of tests has the name of what
     // it tests, and only the folder gives them one.
-    if to != 0 && to != w.core_mod && to != w.std_mod && !is_test {
+    if to != 0 && to != w.casks.core_mod && to != w.casks.std_mod && !is_test {
         let own = near(first, name, w)?;
 
         return Ok(if own != 0 && w.d(own).form == Form::Mod { own } else { to });
@@ -545,7 +545,7 @@ pub fn begin(name: u32, home: u32, pos: u32, w: &mut World) -> Result<u32, Bad> 
         }
 
         if add_standard(name, w)? {
-            return Ok(got(&w.roots, name));
+            return Ok(got(&w.casks.roots, name));
         }
     }
 
@@ -695,9 +695,9 @@ pub fn macro_of(n: Node, from: u32, w: &mut World) -> Result<u32, Bad> {
     } else {
         let is_item = mark != 0 && w.expansions[mark].is_item;
         let first = root(home, w);
-        let std = if first != w.core_mod { w.std_mod } else { 0 };
+        let std = if first != w.casks.core_mod { w.casks.std_mod } else { 0 };
 
-        for m in [home, first, if is_item { from } else { 0 }, w.core_mod, std].iter() {
+        for m in [home, first, if is_item { from } else { 0 }, w.casks.core_mod, std].iter() {
             if d == 0 && *m != 0 {
                 d = macro_in(*m, name, w)?;
             }
@@ -1092,8 +1092,8 @@ fn add_named(home: u32, n: Node, w: &mut World) -> Result<(), Bad> {
         return fail(pos, fmt!("`{}` is a native type", w.text(name)), w);
     }
 
-    if home != w.native_mod && w.text(name).starts("__")
-        && got(&w.items, paired(w.native_mod, name)) != 0
+    if home != w.casks.native_mod && w.text(name).starts("__")
+        && got(&w.items, paired(w.casks.native_mod, name)) != 0
     {
         return fail(pos, fmt!("`{}` is a function of the compiler", w.text(name)), w);
     }

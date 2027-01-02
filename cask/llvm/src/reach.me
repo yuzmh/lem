@@ -238,8 +238,8 @@ pub fn line(text: Str, pos: u32, w: &World) -> Str {
 
     // The folder of the standard casks only makes a program larger, and another one on each
     // computer.
-    let short = match path.cut(&w.std) {
-        Some(("", x)) if w.std.len() > 0 => x.strip_start("/").or(x),
+    let short = match path.cut(&w.casks.folder) {
+        Some(("", x)) if w.casks.folder.len() > 0 => x.strip_start("/").or(x),
         _ => path,
     };
 

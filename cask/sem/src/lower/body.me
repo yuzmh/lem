@@ -61,9 +61,9 @@ pub fn close_tys(w: &mut World) -> Result<(), Bad> {
 // Makes the function that drops what its parameter points to, a `t`.
 fn glue(i: u32, t: u32, w: &mut World) -> Result<(), Bad> {
     let e = Env {
-        home: w.native_mod,
+        home: w.casks.native_mod,
         rules: Rules { on: u16::MAX, locked: 0, is_quiet: true },
-        ..paths::home_env(w.native_mod, w)
+        ..paths::home_env(w.casks.native_mod, w)
     };
     let x = *lay::layout(t, w)?;
 

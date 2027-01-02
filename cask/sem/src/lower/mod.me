@@ -151,22 +151,50 @@ pub struct Learning {
     pub is_done: bool,
 }
 
+// What `Memos` keeps, each by a key of its own.
+#[derive(Copy, Equal, Hash)]
+pub enum Memo {
+    // A function by declaration and types, the one that drops a type, and a constant of an `impl`.
+    Func,
+    Glue,
+    Const,
+    // What checks the conditions of a function for those who have its address.
+    Guard,
+    // The type of a function as a value.
+    Pointed,
+    // What calls a value through an object, of a `&` or a `&mut`.
+    Through,
+    ThroughMut,
+    // A table by type and object.
+    Table,
+}
+
+#[derive(Default)]
+pub struct Memos {
+    all: Map<(Memo, u64), u32>,
+}
+
+impl Memos {
+    // What was kept, or 0.
+    pub fn get(&self, what: Memo, key: u64) -> u32 {
+        world::got(&self.all, (what, key))
+    }
+
+    pub fn put(&mut self, what: Memo, key: u64, val: u32) {
+        self.all.put((what, key), val);
+    }
+
+    pub fn remove(&mut self, what: Memo, key: u64) {
+        self.all.remove(&(what, key));
+    }
+}
+
 // All functions and what they need.
 #[derive(Default)]
 pub struct Code {
     pub insts: Vec<Inst>,
-    // Functions by declaration and types, those that drop a type, and constants of impls.
-    pub known: Map<u64, u32>,
-    pub glues: Map<u32, u32>,
-    pub consts: Map<u64, u32>,
-    // What checks the conditions of a function for those who have its address, the types of
-    // functions as values, and what calls a value through an object.
-    pub guards: Map<u32, u32>,
-    pub pointed: Map<u32, u32>,
-    pub throughs: Map<u64, u32>,
-    pub throughs_mut: Map<u64, u32>,
-    // Tables by type and object.
-    pub tabled: Map<u64, u32>,
+    // What was made once, so that the next one who needs it gets the same.
+    pub memos: Memos,
     // Functions that objects call through a `&`, with the types of these and where one is made.
     pub shared: Vec<(u32, u32, u32)>,
     pub funs: Vec<fun::Fun>,

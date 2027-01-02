@@ -621,8 +621,8 @@ pub fn add(name: &str, x: &Cask, w: &mut World) -> Result<(), Bad> {
 
 // Lets the program name all standard casks.
 fn offer(w: &mut World) -> Result<(), Str> {
-    for name in &dir::list(&w.std).or_default() {
-        let folder = fmt!("{w.std}/{name}");
+    for name in &dir::list(&w.casks.folder).or_default() {
+        let folder = fmt!("{w.casks.folder}/{name}");
 
         if !is_cask(&folder) {
             continue;
@@ -632,7 +632,7 @@ fn offer(w: &mut World) -> Result<(), Str> {
         let (own, x) = (w.name(name), standard(&x, w));
 
         w.probes.push(fmt!("{folder}/cask.melo"));
-        w.standard.put(own, x);
+        w.casks.standard.put(own, x);
     }
 
     Ok(())
@@ -665,18 +665,18 @@ fn is_itself(c: &Casks, i: Option<usize>, name: &str) -> bool {
 
 // Adds `core`, which the cask `i` can choose.
 pub fn add_core(c: &mut Casks, i: Option<usize>, w: &mut World) -> Result<(), Str> {
-    w.std = std_folder(c)?;
+    w.casks.folder = std_folder(c)?;
     offer(w)?;
 
     if is_itself(c, i, "core") {
-        w.base = word::CORE;
+        w.casks.base = word::CORE;
         return Ok(());
     }
 
     let folder = match chosen(c, i, "core")? {
         Some(Some(folder)) => folder,
         Some(None) => return Ok(()),
-        None => fmt!("{w.std}/core"),
+        None => fmt!("{w.casks.folder}/core"),
     };
     let x = c.read(&folder)?;
     let _ = add("core", &c.all[x], w);
@@ -691,7 +691,7 @@ pub fn add_usual(c: &mut Casks, i: Option<usize>, w: &mut World) -> Result<(), S
     }
 
     if is_itself(c, i, "std") {
-        w.base = word::STD;
+        w.casks.base = word::STD;
         return Ok(());
     }
 
@@ -700,7 +700,7 @@ pub fn add_usual(c: &mut Casks, i: Option<usize>, w: &mut World) -> Result<(), S
         Some(Some(folder)) => folder,
         Some(None) => return Ok(()),
         None if chosen(c, i, "core")?.is_some() => return Ok(()),
-        None => fmt!("{w.std}/std"),
+        None => fmt!("{w.casks.folder}/std"),
     };
     let x = c.read(&folder)?;
     let _ = add("std", &c.all[x], w);

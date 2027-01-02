@@ -5,7 +5,7 @@ use attr;
 use err::Bad;
 use impls;
 use lay;
-use lower::{
+use lower::{Memo,
     EMPTY, NOVAL, Val, add, apart, borrow, branch, call as calls, cast_to, cst_of, deref,
     expr, fit, fun, give, hold, inplace, is_empty, jump, keep, load, make, number, operands,
     operate, place, place_of, place_ty, step, store, temp,
@@ -73,7 +73,8 @@ fn add_parts(all: &mut Vec<Of>, x: Of, w: &mut World) -> Result<(), Bad> {
 // `sign`. With `is_mut`, this parameter can change.
 fn through(t: u32, sign: u32, is_mut: bool, w: &mut World) -> u32 {
     let key = paired(t, sign);
-    let old = world::got(if is_mut { &w.c.throughs_mut } else { &w.c.throughs }, key);
+    let memo = if is_mut { Memo::ThroughMut } else { Memo::Through };
+    let old = w.c.memos.get(memo, key);
 
     if old != 0 {
         return old;
@@ -100,11 +101,7 @@ fn through(t: u32, sign: u32, is_mut: bool, w: &mut World) -> u32 {
 
     let i = w.c.insts.len() as u32 - 1;
 
-    if is_mut {
-        w.c.throughs_mut.put(key, i);
-    } else {
-        w.c.throughs.put(key, i);
-    }
+    w.c.memos.put(memo, key, i);
 
     i
 }
@@ -145,7 +142,7 @@ fn needs_object(t: u32, as_: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
 // The table of the functions that `t` has for the object type `as_`.
 fn table_of(t: u32, as_: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
     let key = paired(t, as_);
-    let old = world::got(&w.c.tabled, key);
+    let old = w.c.memos.get(Memo::Table, key);
 
     if old != 0 {
         return Ok(old);
@@ -205,7 +202,7 @@ fn table_of(t: u32, as_: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
 
     let i = w.c.tables.len() as u32 - 1;
 
-    w.c.tabled.put(key, i);
+    w.c.memos.put(Memo::Table, key, i);
     Ok(i)
 }
 

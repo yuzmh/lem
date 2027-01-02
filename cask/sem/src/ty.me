@@ -48,7 +48,7 @@ pub fn is_unsized(kind: Kind) -> bool {
 // Adds `n` as a type that no other one is equal to.
 fn addown(n: Ty, w: &mut World) -> u32 {
     let mut most = if n.of != 0 && n.kind != Kind::Closure { w.t(n.of).depth } else { 0 };
-    let t = w.tys.len() as u32;
+    let t = w.ty.all.len() as u32;
     let mut own = n;
 
     for i in 0..w.count(n.args) {
@@ -56,7 +56,7 @@ fn addown(n: Ty, w: &mut World) -> u32 {
     }
 
     own.depth = most + (most < 255) as u8;
-    w.tys.push(own);
+    w.ty.all.push(own);
     t
 }
 
@@ -81,7 +81,7 @@ fn add(n: Ty, w: &mut World) -> u32 {
         h = mix(h, w.t(w.item(n.args, i)).hash);
     }
 
-    let old = got(&w.known, h);
+    let old = got(&w.ty.known, h);
 
     if old != 0 {
         return old;
@@ -91,13 +91,13 @@ fn add(n: Ty, w: &mut World) -> u32 {
 
     let t = addown(own, w);
 
-    w.known.put(h, t);
+    w.ty.known.put(h, t);
     t
 }
 
 // Makes the types with fixed numbers.
 pub fn start(w: &mut World) {
-    w.tys.push(NONE);
+    w.ty.all.push(NONE);
 
     for (name, kind, bits) in [
         ("never", Kind::Never, 0u8),
@@ -137,19 +137,19 @@ pub fn start(w: &mut World) {
         if *kind != Kind::Tree {
             let s = w.name(name);
 
-            w.natives.put(s, t);
+            w.ty.natives.put(s, t);
         }
     }
 
     let bits = (w.target.word * 8) as u8;
 
-    w.tys[USIZE].bits = bits;
-    w.tys[world::ISIZE].bits = bits;
+    w.ty.all[USIZE].bits = bits;
+    w.ty.all[world::ISIZE].bits = bits;
 }
 
 // The native type with this name, or 0.
 pub fn native(name: u32, w: &World) -> u32 {
-    got(&w.natives, name)
+    got(&w.ty.natives, name)
 }
 
 // A new type whose uses tell what it is. Its hash is its own, so no type that is made of it is that
@@ -158,7 +158,7 @@ fn add_open(n: Ty, w: &mut World) -> u32 {
     let mut own = n;
 
     own.is_open = true;
-    own.hash = mix(w.tys.len() as u64, Kind::Later as u64);
+    own.hash = mix(w.ty.all.len() as u64, Kind::Later as u64);
     addown(own, w)
 }
 
@@ -196,7 +196,7 @@ pub fn set(t: u32, to: u32, w: &mut World) {
     let (a, b) = (real(t, w), real(to, w));
 
     if a != b {
-        w.tys[a].of = b;
+        w.ty.all[a].of = b;
     }
 }
 
@@ -205,7 +205,7 @@ pub fn fixed(t: u32, w: &mut World) -> u32 {
     let t = real(t, w);
 
     if w.t(t).is_open && w.kind(t) != Kind::Later {
-        w.tys[t].of = I32;
+        w.ty.all[t].of = I32;
         return I32;
     }
 
@@ -260,7 +260,7 @@ pub fn array(of: u32, n: u64, w: &mut World) -> u32 {
 
 // The same if it is there already, or 0.
 pub fn known_array(of: u32, n: u64, w: &World) -> u32 {
-    got(&w.known, head_hash(&Ty { kind: Kind::Array, of, val: n, ..NONE }, w))
+    got(&w.ty.known, head_hash(&Ty { kind: Kind::Array, of, val: n, ..NONE }, w))
 }
 
 pub fn slice(of: u32, w: &mut World) -> u32 {
@@ -337,7 +337,7 @@ pub fn closure(name: u32, i: u32, parts: List, old: u32, w: &mut World) -> u32 {
     }
 
     if is_same {
-        let x = &mut w.tys[old];
+        let x = &mut w.ty.all[old];
 
         x.val = i as u64;
         x.of = name;

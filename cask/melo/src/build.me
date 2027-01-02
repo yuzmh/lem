@@ -375,12 +375,12 @@ fn beside_library(x: &Part, cask: &Cask) -> Beside {
 fn see(own: u32, name: &str, root: u32, needs: &[(Str, u32)], w: &mut World) {
     let name = w.name(name);
 
-    w.needs.put(paired(own, name), root);
+    w.casks.needs.put(paired(own, name), root);
 
     for (name, x) in needs {
         let name = w.name(name);
 
-        w.needs.put(paired(own, name), *x);
+        w.casks.needs.put(paired(own, name), *x);
     }
 }
 
@@ -396,7 +396,7 @@ fn load_more(x: &Cask, kind: &str, before: &str, root: u32, needs: &[(Str, u32)]
         if let Some(stem) = name.strip_end(".me") && stem != "" {
             let own = w.name(&fmt!("{before}{kind}/{stem}"));
 
-            w.needs.put(paired(own, 0), 1);
+            w.casks.needs.put(paired(own, 0), 1);
             see(own, &x.name, root, needs, w);
 
             let _ = mods::load(&fmt!("{folder}/{name}"), own, x.rules.for_tests(), Beside::Named, w);
@@ -482,7 +482,7 @@ fn world_of(
     for (name, folder) in &said.made {
         let (own, folder) = (w.name(name), w.name(folder));
 
-        w.made.put(own, folder);
+        w.casks.made.put(own, folder);
     }
 
     w.given.set(word::PROFILE, cask::LEVELS[job.make.level as usize]);
@@ -536,7 +536,7 @@ fn checked(job: &Job, args: &Args, casks: &mut Casks, timer: &Timer, w: &mut Wor
                 let own = w.name(&name);
                 let root = got(&roots, x);
 
-                needs.push((name, if root != 0 { root } else { got(&w.roots, own) }));
+                needs.push((name, if root != 0 { root } else { got(&w.casks.roots, own) }));
             }
 
             let before = fmt!("{}/", casks.all[*i].name);
