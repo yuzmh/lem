@@ -109,18 +109,22 @@ jobs:
           pacboy: >-
             toolchain:p llvm:p lld:p z3:p libgit2:p
           install: git make
-      # Shows where each thread is if this does not end.
-      - timeout-minutes: 12
+      - name: Build and test with diagnostics for stalled processes
+        timeout-minutes: 27
         run: |
-          (sleep 240; tasklist | grep -i melo
-          for p in $(tasklist | awk 'tolower($1) ~ /^melo/ { print $2 }'); do
-            timeout -k 5 60 gdb -p $p -batch -ex 'thread apply all bt 30' < /dev/null 2>&1
-            taskkill //F //PID $p
-          done) & WATCH=$!
-          make -j4; CODE=$?
-          kill $WATCH; exit $CODE
-      - run: out/max/melo test
-        timeout-minutes: 15
+          report() {
+            powershell.exe -NoProfile -Command '
+              Get-CimInstance Win32_Process |
+                Where-Object Name -like "melo*.exe" |
+                Format-List ProcessId,ParentProcessId,CommandLine'
+            for p in $(tasklist | awk 'tolower($1) ~ /^melo/ { print $2 }'); do
+              timeout -k 5 60 gdb -p "$p" -batch -ex 'thread apply all bt 30' < /dev/null 2>&1
+            done
+          }
+          (sleep 300; report) & watch=$!
+          trap 'kill "$watch" 2>/dev/null || true' EXIT
+          timeout -k 10 720 make -j4 || exit $?
+          timeout -k 10 900 out/max/melo test
 
   freebsd:
     name: Test (FreeBSD)
