@@ -45,7 +45,7 @@ Melo runs on Linux, macOS, Windows and FreeBSD.
 
     ---
 
-    A debug build of 1000 functions takes 51 ms.
+    An unoptimized build of 1000 functions takes 46 ms.
 
     [:octicons-arrow-right-24: Measurements](tool/perf.md#measurements)
 

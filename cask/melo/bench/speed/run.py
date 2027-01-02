@@ -40,7 +40,7 @@ def command(who, source, out, fast=True):
 
 
 def measure(args, folder):
-    """Return the milliseconds and the most MB that ARGS needs in FOLDER."""
+    """Return the milliseconds and the most MiB that ARGS needs in FOLDER."""
     start = time.perf_counter()
     child = subprocess.Popen(args, cwd=folder, stdout=subprocess.DEVNULL)
     _, status, usage = os.wait4(child.pid, 0)
@@ -56,7 +56,7 @@ def row(name, cells=NAMES):
 
 
 def run(folder):
-    print(f"ms of the program, and its KB without symbols{', native' * NATIVE}\n")
+    print(f"ms of the program, and its KiB without symbols{', native' * NATIVE}\n")
     row("")
 
     for source in sorted(x[:-3] for x in glob.glob(f"{HERE}/*.me")):
@@ -73,7 +73,7 @@ def run(folder):
 
         subprocess.run(["strip", *programs.values()], check=True)
         row(os.path.basename(source),
-            (f"{best[x]:.1f} {os.path.getsize(programs[x]) // 1024:5} KB" for x in NAMES))
+            (f"{best[x]:.1f} {os.path.getsize(programs[x]) // 1024:5} KiB" for x in NAMES))
 
 
 def build(work, count=1000):
@@ -104,17 +104,20 @@ def build(work, count=1000):
     for end, text in texts.items():
         (folder / f"big.{end}").write_text(text + "\n")
 
-    print(f"\nms and MB of each compiler for {count} functions\n")
+    print(f"\nms and MiB of each compiler for {count} functions\n")
     row("")
 
     for fast in False, True:
         best = {x: min(measure(command(x, f"{folder}/big", "big", fast),
                                tempfile.mkdtemp(dir=folder)) for _ in range(2)) for x in NAMES}
-        row("optimized" if fast else "debug", (f"{t:.0f} {m:5.0f} MB" for t, m in best.values()))
+        row("optimized" if fast else "raw", (f"{t:.0f} {m:5.0f} MiB" for t, m in best.values()))
 
     checks = [Melo, "check"], ["clang", "-fsyntax-only"], [*RUSTC, "--emit=metadata"]
-    row("check", (f"{min(measure([*x, f'{folder}/big.{end}'], folder)[0] for _ in range(3)):.0f}"
-                  for x, end in zip(checks, ("me", "c", "rs"))))
+    times = []
+    for args, end in zip(checks, ("me", "c", "rs")):
+        check = [*args, f"{folder}/big.{end}"]
+        times.append(min(measure(check, tempfile.mkdtemp(dir=folder))[0] for _ in range(3)))
+    row("check", (f"{t:.0f}" for t in times))
 
     # Melo keeps what did not change: the same again, and then with one function changed.
     args = command("melo", f"{folder}/big", "big")

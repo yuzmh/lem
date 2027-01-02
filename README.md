@@ -67,13 +67,13 @@ fruit.me:11:27: error: nothing proves that an overflow never happens here, which
 
 | ms for 1000 functions | melo    | clang | rustc |
 | --------------------- | ------- | ----- | ----- |
-| only look for errors  | **24**  | 47    | 297   |
-| debug build           | **46**  | 173   | 463   |
-| optimized build       | **537** | 1546  | 2627  |
+| only look for errors  | **26**  | 49    | 310   |
+| unoptimized build     | **46**  | 173   | 468   |
+| optimized build       | **484** | 1545  | 2681  |
 
-In [eight benchmarks](doc/tool/perf.md#measurements), the programs take 3 to 9 KB without symbols,
-and run within 9 % of the same ones in C. Measured on a Ryzen 5 5500, with clang 23.1.7 and rustc
-1.101. The C program of the table is one file, so clang uses one thread there.
+In [eight benchmarks](doc/tool/perf.md#measurements), the programs take 3 to 9 KiB without symbols,
+and run within 10 % of the C versions. Measured on a Ryzen 5 5500 with Melo built with ThinLTO,
+clang 23.1.7 and rustc 1.101. The C program in the table is one file, so clang uses one thread.
 
 ## Proven rules for borrows
 

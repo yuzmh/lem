@@ -95,37 +95,53 @@ LLVM makes vectors of simple loops alone. If it does not:
 
 ## Measurements
 
-Measured with `cask/melo/bench/speed/run.py` on a Ryzen 5 5500, with clang 23.1.7 and rustc 1.101.
-The first table compiles a made-up program of 1000 functions, the same in each language, of which
-ten call one another in a row:
+Measured on a Ryzen 5 5500 with twelve hardware threads under Linux x86-64, using Melo built
+with ThinLTO, LLVM and clang 23.1.7 and rustc 1.101.0. To repeat the measurements:
+
+```sh
+make -j
+python3 cask/melo/bench/speed/run.py out/max/melo
+```
+
+The generated program has 1,000 functions in chains of ten. Each function loops over three
+numbers. C has the length in the loop bound, while Melo and Rust take a slice. Clang compiles
+one file on one thread. Melo uses all twelve threads. Rust uses one code generation unit for
+the optimized build.
 
 | ms                              | melo | clang | rustc |
 | ------------------------------- | ---- | ----- | ----- |
-| only look for errors            | 24   | 47    | 297   |
-| debug build                     | 46   | 173   | 463   |
-| optimized build                 | 537  | 1546  | 2627  |
-| optimized, one function changed | 120  |       |       |
-| nothing changed                 | 2    |       |       |
+| only look for errors            | 26   | 49    | 310   |
+| unoptimized build               | 46   | 173   | 468   |
+| optimized build                 | 484  | 1545  | 2681  |
+| optimized, one function changed | 121  |       |       |
+| nothing changed                 | 1    |       |       |
 
-The builds begin with an empty cache.
+The first three rows use a fresh directory per run. Times are the best of three checks or
+two builds. The last two rows reuse the optimized build and take the best of three runs.
+Melo uses `raw` and `max`. Peak memory in the fastest optimized build was 167 MiB for Melo,
+149 MiB for clang and 208 MiB for rustc.
 
-The C program is one file, so clang only uses one thread. `melo` uses all twelve, and so does
-`rustc` where it can: an optimized build is one unit for it here, for the fastest program.
+The next table shows the best of five runs in turns, and the size after removing symbols,
+rounded down to whole KiB. C and Rust use optimization level 3, with full LTO for Rust.
 
-These programs do the same work in each language, optimized with `-O3` for C and Rust, and
-with LTO for `rustc`.
-The size is without symbols:
+| ms / KiB                   | melo      | clang      | rustc       |
+| -------------------------- | --------- | ---------- | ----------- |
+| `body`: planets            | 163.1 / 7 | 166.6 / 18 | 164.6 / 283 |
+| `hash`: a table            | 153.5 / 4 | 140.7 / 14 | 145.4 / 279 |
+| `mat`: products            | 203.4 / 9 | 208.2 / 14 | 206.9 / 282 |
+| `parse`: a text of numbers | 329.7 / 5 | 318.3 / 14 | 330.2 / 280 |
+| `sha`: SHA-256             | 255.3 / 5 | 239.7 / 14 | 247.2 / 280 |
+| `sieve`: primes            | 123.6 / 4 | 124.0 / 14 | 127.9 / 279 |
+| `sort`                     | 221.9 / 4 | 218.4 / 14 | 222.8 / 280 |
+| `tree`: many small values  | 149.1 / 3 | 145.0 / 14 | 203.2 / 279 |
 
-| ms, and KB                 | melo    | clang    | rustc     |
-| -------------------------- | ------- | -------- | --------- |
-| `body`: planets            | 163 / 7 | 167 / 18 | 165 / 283 |
-| `hash`: a table            | 152 / 4 | 141 / 14 | 145 / 279 |
-| `mat`: products            | 203 / 9 | 204 / 14 | 213 / 282 |
-| `parse`: a text of numbers | 328 / 5 | 317 / 14 | 330 / 280 |
-| `sha`: SHA-256             | 255 / 5 | 240 / 14 | 247 / 280 |
-| `sieve`: primes            | 134 / 4 | 136 / 14 | 135 / 279 |
-| `sort`                     | 222 / 4 | 219 / 14 | 222 / 280 |
-| `tree`: many small values  | 150 / 3 | 146 / 14 | 201 / 279 |
+The largest difference from C was on `hash`, where Melo took 9.1 % longer.
 
-All three use LLVM, so the differences are small. Melo is slowest at `hash` and `sha`, which take 6
-to 8 % longer than in C. They check indices, and the C programs do not.
+### ThinLTO for the compiler
+
+We built the compiler twice with `out/first/melo build -k melo`, once with `-l none` and once
+with `-l thin`, writing separate executables with `-p`. We ran `check -k melo -c -t` five times
+with each in alternation. Median time reported by Melo fell from 459.2 to 444.2 ms (3.3 %).
+The executable grew from 2,159,552 to 2,470,296 bytes. Building it took 2.95 s without LTO and
+4.45 s with ThinLTO in one run each. These figures describe the compiler itself. The programs
+in the tables above use their own profiles.

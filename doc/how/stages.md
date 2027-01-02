@@ -172,6 +172,45 @@ The [profile](../tool/prof.md) chooses the passes, and whether units are optimiz
 LLD links the units, with the library for C if the target has one. It is a library as well, so no
 other program is started.
 
+### Measuring the cost of lowering
+
+To see what the back end gives LLVM before its optimization passes, build the compiler in
+`dev`. Compare two isolated passes on that same input with LLVM 23. Each command reads the
+original file.
+
+```sh
+out/max/melo build -o dev -k melo -b llvm -p out/dev.ll
+opt -passes=mem2reg -S out/dev.ll -o out/promoted.ll
+opt -passes=sroa -S out/dev.ll -o out/split.ll
+```
+
+On Linux x86-64, for 3,294 function definitions, we counted these instructions with LLVM 23.1.7.
+
+| IR                         | alloca | load   | store  | memcpy calls |
+| -------------------------- | ------ | ------ | ------ | ------------ |
+| Melo, before LLVM passes   | 14,265 | 56,803 | 37,074 | 4,618        |
+| Promote locals to SSA      | 11,640 | 52,799 | 33,567 | 4,618        |
+| Split aggregates with SROA | 6,186  | 38,327 | 19,648 | 3,138        |
+
+Three experiments would help decide what to change in the emitter.
+
+1. Start with small locals. Of 7,091 byte arrays of size 1, 8 or 16 on the stack, only 509
+   remain after SROA. In `opt/src/unpack.me`, `unpack` updates `is_borrowed` but reports a
+   change only if the number of locals grew. Count scalars that lost their last address use
+   without adding locals. Try rerunning SSA numbering only for affected functions in
+   `opt/src/lib.me`. Keep storage whenever an address can still be observed.
+2. Trace the arguments of calls in `llvm/cpp/stmt.cc` and `setlocals` in `llvm/cpp/func.cc`.
+   A small struct can arrive in registers, go to memory and immediately come out in parts.
+   Try keeping those parts in SSA until a use needs an address. Preserve the target ABI,
+   alignment, padding and the debug view of the value.
+3. For lowering time, measure the first walk over statements in `define` in `func.cc`.
+   It only finds locals that need storage. Try creating their slots on first use in builds
+   without debug information. Keep allocas in the entry block and after any PHIs.
+
+Measure lowering, LLVM passes and linking separately. Compare wall time and peak memory on
+alternating builds with empty caches, then run the benchmarks. A smaller IR alone says little
+about build time. The optimized pipeline already runs SROA.
+
 ## Data
 
 One process compiles one program, so its tables are global. They are reserved once and never move,

@@ -44,7 +44,8 @@ make -j
 
 The compiler is written in Melo. So `make` first gets one that Melo wrote as a file in C, for
 your system, and compares it with the sum in `boot.sum`. This one builds the compiler, which then
-builds itself. Later changes only need `out/max/melo build -k melo`.
+builds itself. The final compiler uses ThinLTO in its `max` profile. Later changes only need
+`out/max/melo build -k melo`. To skip ThinLTO for a quicker rebuild, add `-l none`.
 
 Without a network, put the file `melo-SYSTEM.c.gz` of the release `boot` into `out/boot/`, or name a
 `melo` of the same version in the variable `MELO`.

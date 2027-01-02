@@ -58,8 +58,8 @@ optimization_ (LTO) then looks across them:
 | `-l full` | all units become one. The most thorough, and the slowest                 |
 
 LLVM optimizes each unit twice with LTO, and the second time counts as `linker and LTO` in the
-output of `-t`. So no profile does it unless you ask, with `-l` or `lto = thin` in a section. It
-rarely makes a program faster, but one in `min` can get up to 10 % smaller.
+output of `-t`. Profiles default to `none`. Use `-l` or set `lto = thin` in a profile, as the
+Melo compiler does in `max`. This setting only applies to the cask being built.
 
 A program that is small enough for one part needs none, so Melo leaves it out there.
 

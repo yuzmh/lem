@@ -2,6 +2,9 @@
 
 ## Not released
 
+- The compiler builds with ThinLTO in `max`. The speed comparison uses a fresh directory
+  for each check.
+
 - On Windows, Melo stops LLVM workers before unloading the library after linking.
 
 - `melo prune` removes unchanged build outputs for deleted targets and keeps checks, LTO files,

@@ -10,3 +10,6 @@ opt = work
 prove = work
 llvm = work
 gen = work
+
+[max]
+lto = thin
