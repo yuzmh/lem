@@ -15,6 +15,25 @@ use target::{Format, EM_386, EM_AARCH64, EM_ARM, EM_MIPS, EM_X86_64};
 use types::lay;
 use world::{Level, Lto, Output, World};
 
+// What a build makes, and where.
+pub struct Plan {
+    // The functions that start it, or that C can call.
+    pub roots: Vec<u32>,
+    pub path: Str,
+    // Those that the program names.
+    pub libraries: Vec<Str>,
+    // The folder with the system of the target.
+    pub root: Option<Str>,
+    pub jobs: usize,
+    // The target is this computer.
+    pub is_host: bool,
+    // Some numbers are not those of the processor.
+    pub is_helped: bool,
+    pub is_timed: bool,
+    // Whether a terminal shows how far it is.
+    pub is_shown: bool,
+}
+
 // What loads a program and its libraries: that of a system, or that of a processor with Linux.
 const LOADERS: [(&str, &str); 18] = [
     ("freebsd", "/libexec/ld-elf.so.1"),

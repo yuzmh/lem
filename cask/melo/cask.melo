@@ -9,3 +9,4 @@ check = work
 opt = work
 prove = work
 llvm = work
+gen = work

@@ -1,0 +1,9 @@
+# From MIR to a program: units, the cache and the C backend.
+name = gen
+version = work
+
+[dep]
+syn = work
+sem = work
+prove = work
+llvm = work

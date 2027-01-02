@@ -1,11 +1,11 @@
 // `melo install` and `melo uninstall`, for programs that work in all folders.
 
-use alloc::{fmt, Str, Vec};
-use cask::{git, home, is_program, work::{Casks, Want}, Depend};
+use alloc::{Str, Vec, fmt};
+use cask::{Depend, git, home, is_program, work::{Casks, Want}};
 use cmd::{add::{is_address, last_of}, args::Args, build::{self, Job}};
 use err::cannot;
+use gen::cache::Gone;
 use std::{dir, env, file, path, proc};
-use llvm::cache::Gone;
 
 #[when(os == "windows")]
 const ENDING: &str = ".exe";

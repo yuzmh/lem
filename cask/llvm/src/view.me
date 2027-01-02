@@ -4,16 +4,17 @@
 // structs in the same order, and `melo_start` compares their sizes. What is no list, it asks for
 // with the functions below.
 
-use alloc::{fmt, Map, Str, Vec};
+use alloc::{Map, Str, Vec, fmt};
+use ids::{Kind, Op};
+use item::{attr, native::Native, role};
+use lex::word;
 use lower::make;
-use ids::Kind;
-use item::{attr, role};
-use mir::Inst;
+use mir::{Do, End, Go, Inst};
 use os::dll::Dll;
+use reach::{Link, Texts};
 use std::sync::Once;
 use target::{Machine, Target};
 use types::lay;
-use { reach::Link, text::Texts };
 use world::{Decl, Level, Lto, Niche, Output, Run, Source, Type, World};
 
 // Takes a piece of a text, for the one that asked.
@@ -112,7 +113,7 @@ fn tell(text: &str, to: usize, put: Put) {
     put(to, text as *const u8, text.len());
 }
 
-fn word(w: &World, name: u32, to: usize, put: Put) {
+fn named(w: &World, name: u32, to: usize, put: Put) {
     tell(w.text(name), to, put);
 }
 
@@ -338,7 +339,7 @@ impl Back {
             lists: &w.trees.lists[..] as *const u32,
             panic: ends.or(0) as u32,
             args: w.roles[role::ARGS as usize],
-            word,
+            word: named,
             type_text,
             mangled,
             path,
@@ -430,4 +431,75 @@ fn words(all: &[Str]) -> (Vec<Str>, Vec<usize>) {
     let places = Vec::from(texts.iter().map(|x| x.bytes() as *const u8 as usize));
 
     (texts, places)
+}
+
+// A name of Melo as one of C: `MulSat` is `mul_sat`.
+fn lower(name: &str) -> Str {
+    let mut to = Str::new();
+
+    for (i, c) in name.indices() {
+        if i > 0 && c >= 'A' && c <= 'Z' {
+            to += "_";
+        }
+
+        to.push(c);
+    }
+
+    to.lower()
+}
+
+fn list(to: &mut Str, what: &str, prefix: &str, names: &[&str]) {
+    *to += &fmt!("\n#define {what}(x)");
+
+    for (i, name) in names.iter().index() {
+        *to += &fmt!(" \\\n    x ({prefix}_{}, {i})", lower(*name));
+    }
+
+    *to += "\n";
+}
+
+// The text of `ids.h`. An enum is `#define x(name, number) name = number,` and then `opids (x)`
+// between its braces.
+pub fn header() -> Str {
+    let mut to = Str::from("/* ids.h - Numbers that the compiler and its back end share.
+
+   Part of the Melo project, under the MIT License.
+   SPDX-License-Identifier: MIT
+
+   Made by `melo test -k llvm` from cask/syn/src/ids.me.  Change that one.  */
+
+#ifndef MELO_IDS_H
+#define MELO_IDS_H
+
+/* clang-format off */
+");
+
+    list(&mut to, "opids", "o", &Op::NAMES);
+    list(&mut to, "typeids", "t", &Kind::NAMES);
+    list(&mut to, "operandids", "v", &["None", "Copy", "Move", "Const"]);
+    list(&mut to, "stepids", "p", &Go::NAMES);
+    list(&mut to, "stmtids", "s", &Do::NAMES);
+    list(&mut to, "endids", "e", &End::NAMES);
+    list(&mut to, "nativeids", "q", &Native::NAMES);
+    list(&mut to, "levelids", "l", &Level::NAMES);
+    list(&mut to, "ltoids", "lto", &Lto::NAMES);
+    list(&mut to, "outputids", "out", &Output::NAMES);
+
+    // Words for attributes.
+    to += "\n#define wordids(x)";
+
+    for (name, number) in &[
+        ("cold", word::COLD), ("expose", word::EXPOSE), ("name", word::NAME),
+        ("section", word::SECTION), ("target", word::TARGET), ("thread", word::THREAD),
+        ("weak", word::WEAK),
+        ("any", word::ANY),
+        ("memory", word::MEMORY),
+    ] {
+        to += &fmt!(" \\\n    x (name_{name}, {number})");
+    }
+
+    to += &fmt!("\n\n#define roleids(x) \\\n    x (r_panic, {}) \\\n    x (r_args, {})\n",
+        role::PANIC, role::ARGS);
+    to += "/* clang-format on */\n\n#endif /* MELO_IDS_H */\n";
+    to
 }

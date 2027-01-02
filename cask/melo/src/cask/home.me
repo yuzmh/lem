@@ -11,13 +11,13 @@
 // What is in none of them is read from the address in MELO_STD, once for each version. Every
 // program has `core`, and the others when a path names them.
 
-use alloc::{fmt, Str, Vec};
-use cask::{git, read, work::Casks, Cask, Depend};
-use err::{cannot, Bad};
+use alloc::{Str, Vec, fmt};
+use cask::{Cask, Depend, git, read, work::Casks};
+use err::{Bad, cannot};
+use gen::cache::Gone;
 use item::mods;
 use lex::word;
 use std::{dir, env, file, path, proc};
-use llvm::cache::Gone;
 use world::{Standard, World};
 
 pub const VERSION: &str = "0.1.0";

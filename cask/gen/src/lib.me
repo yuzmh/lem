@@ -1,22 +1,214 @@
-// Makes a program.
-//
-// Up to its MIR, a program is checked as a whole each time, which takes less than to find out what
-// could be left out. What takes long is LLVM. So the functions are divided into units, and the
-// object file of a unit is kept under a key: a hash of all that LLVM gets to see. If the key is the
-// same, so is the file, and nobody has to track what depends on what.
+// Divides functions into units, makes object files of them with what is in the cache, and
+// has them linked. The C of a program is made here, too.
 
-use alloc::{fmt, Str, Vec};
-use bar::Bar;
-use item::role;
+pub use llvm::{link, reach, sym, view};
+pub use sem::{item, kept, lower, mir, proven, types, world};
+pub use syn::{glob, ids, key, lex, target, tree};
+
+use alloc::{Set, Str, Vec, fmt};
+use cache::{Cache, Made, Part};
+use hash::Hasher;
+use item::{attr::{self, Inlining}, mods, role};
 use key::Key;
 use lex::word;
-use mir::E_PANIC;
-use std::{file, pages::View, thread, time::Timer};
+use link::Plan;
+use mir::{Body, E_PANIC, Inst, Mir};
+use std::{file, pages::View, sync::Lock, term, thread, time::{self, Timer}};
 use target::SETTINGS;
-use {
-    cache::{Cache, Made, Part}, divide, hash::Hasher, view::{Back, Work}, Plan, Unit,
-};
-use world::{Lto, Output, Run, World};
+use view::{Back, Work};
+use world::{Level, Lto, Output, Run, World};
+
+// Functions that LLVM sees together.
+#[derive(Default)]
+pub struct Unit {
+    pub own: Vec<u32>,
+    // Small functions of other units that may be copied into it.
+    pub seen: Vec<u32>,
+}
+
+// Units have about this many functions if LLVM runs no passes, and if it does.
+const FEW: usize = 48;
+const MANY: usize = 32;
+
+// Another module begins a new unit if the one before has at least this many.
+const LEAST: usize = 12;
+
+// How many calls deep the functions of other units are found. Without an end, a change of one
+// function would reach all units.
+const CALLS: u32 = 3;
+
+// How many statements a unit copies. Without an end, all other units would wait for one that calls
+// many functions.
+const COPIED: usize = 700;
+
+// How many statements a function has at most that other units get a copy of without a mark.
+const TINY: usize = 8;
+
+// The module that a function belongs to.
+pub fn home_of(f: &Inst, w: &World) -> u32 {
+    let d = if f.form == Body::Glue { w.t(f.what).decl } else { f.decl };
+
+    if d != 0 { w.d(d).home } else if f.env.home != 0 { f.env.home } else { 1 }
+}
+
+// Where a function is in the sources, or 0.
+fn place_of(f: &Inst, w: &World) -> u32 {
+    if f.decl != 0 {
+        w.trees.pos(w.d(f.decl).node)
+    } else if f.form == Body::Value {
+        w.trees.pos(f.what)
+    } else {
+        0
+    }
+}
+
+fn mir_of(i: u32, w: &World) -> &Mir {
+    w.c.insts[i].mir.as_ref().get()
+}
+
+// How many statements a function has.
+fn size_of(i: u32, w: &World) -> usize {
+    let m = mir_of(i, w);
+
+    m.order.iter().map(|n| m.blocks[*n as usize].stmts.len()).sum()
+}
+
+fn is_cold(i: u32, w: &World) -> bool {
+    let d = w.c.insts[i].decl;
+
+    d != 0 && attr::find(w.d(d).attrs, lex::word::COLD, w) != 0
+}
+
+// Whether other units get a copy of a function, which LLVM can take in place of a call. Each copy is
+// optimized again, so they are a third of all work: only what is tiny, or marked, is worth it.
+fn is_shown(i: u32, w: &World) -> bool {
+    match w.c.insts[i].inlining {
+        Always | Hint => true,
+        Never => false,
+        Any => size_of(i, w) <= TINY && !is_cold(i, w),
+    }
+}
+
+// Finds the small functions of other units that the unit number `unit` calls where it matters.
+fn look_around(x: &mut Unit, unit: u32, w: &World) {
+    let mut known = Set::<u32>::new();
+    let (mut i, mut end, mut calls, mut copied) = (0usize, x.own.len(), 0u32, 0usize);
+
+    while i < x.own.len() + x.seen.len() && copied < COPIED {
+        if i == end {
+            end = x.own.len() + x.seen.len();
+            calls += 1;
+
+            if calls == CALLS {
+                break;
+            }
+        }
+
+        let f = if i < x.own.len() { x.own[i] } else { x.seen[i - x.own.len()] };
+        let m = mir_of(f, w);
+
+        i += 1;
+
+        if is_cold(f, w) {
+            continue;
+        }
+
+        for s in m.order.iter().map(|n| &m.blocks[*n as usize].stmts) {
+            for to in s.iter().map(|s| s.fun) {
+                let y = &w.c.insts[to];
+
+                if to != 0 && !y.is_extern && y.unit != unit && !known.has(&to)
+                    && is_shown(to, w)
+                {
+                    known.add(to);
+                    x.seen.push(to);
+                    copied += size_of(to, w);
+                }
+            }
+        }
+    }
+}
+
+// Marks what the functions in `all`, which are in the unit number `unit`, need of others.
+fn share(all: &[u32], unit: u32, w: &mut World) {
+    let mut to = Vec::<u32>::new();
+
+    for i in all {
+        let m = w.c.insts[*i as usize].mir.take().get();
+
+        reach::callees(&m, &mut to, w);
+        w.c.insts[*i as usize].mir = Some(m);
+    }
+
+    for i in &to {
+        let f = &mut w.c.insts[*i as usize];
+
+        f.is_shared |= f.unit != unit;
+    }
+}
+
+// Divides the functions in `all` into units. Neighbors call one another most, so they stay
+// together. A unit ends where the hash of a name says so, and not after a number of functions: then
+// one more function only changes its own unit, and not all behind it.
+pub fn divide(all: &mut Vec<u32>, roots: &[u32], w: &mut World) -> Vec<Unit> {
+    let is_optimized = w.make.level > Level::Dev;
+    let mut many = if is_optimized { MANY } else { FEW };
+    let (mut units, mut home) = (Vec::<Unit>::new(), 0u32);
+
+    // A program of a few functions is optimized best, and fastest, as one.
+    if w.make.output >= Output::Obj || is_optimized && all.len() <= MANY {
+        many = 0;
+    }
+
+    let mut sorted = Vec::<(u32, u32)>::from(all.iter().map(|i| {
+        (place_of(&w.c.insts[*i as usize], w), *i)
+    }));
+
+    sorted.sort_by(|a, b| a.0 < b.0 || a.0 == b.0
+        && w.c.insts[a.1].name < w.c.insts[b.1].name);
+
+    for (i, x) in sorted.iter().index() {
+        all[i] = x.1;
+    }
+
+    for i in all.iter() {
+        let f = &w.c.insts[*i as usize];
+        let (mod_, hash) = (home_of(f, w), f.name.hash(7));
+        let n = units.last().map(|x| x.own.len()).or(0);
+
+        if n == 0 || many != 0 && (mod_ != home && n >= LEAST || n >= many * 3 / 2
+            || n >= many / 2 && hash as usize % (many / 2) == 0)
+        {
+            units.push(Unit::default());
+        }
+
+        let symbol = if f.is_named { f.name.clone() } else { sym::mangled(0, &f.name) };
+        let (unit, f) = (units.len(), &mut w.c.insts[*i as usize]);
+
+        home = mod_;
+        f.unit = unit as u32;
+        f.symbol = symbol;
+        units[unit - 1].own.push(*i);
+    }
+
+    for i in roots {
+        w.c.insts[*i as usize].is_shared = true;
+    }
+
+    for (i, x) in units.iter_mut().index() {
+        let unit = i as u32 + 1;
+
+        // The linker does this better if it optimizes all units.
+        if is_optimized && w.make.lto == Lto::Off && sorted.len() != x.own.len() {
+            look_around(x, unit, w);
+        }
+
+        share(&x.own, unit, w);
+        share(&x.seen, unit, w);
+    }
+
+    units
+}
 
 // A thread makes the keys of at least this many units.
 const SOME: usize = 8;
@@ -80,7 +272,7 @@ pub fn is_program(roots: &[u32], w: &World) -> bool {
 }
 
 // The keys of all units. Each also depends on what it does for the whole program.
-fn keys_of(units: &[Unit], texts: &text::Texts, stamp: Key, plan: &Plan, w: &World) -> Vec<Key> {
+fn keys_of(units: &[Unit], texts: &reach::Texts, stamp: Key, plan: &Plan, w: &World) -> Vec<Key> {
     let (hasher, panic) = (Hasher::new(w), w.roles[role::PANIC]);
     let halt = if panic == 0 || w.make.run != Run::Main { 0u64 } else {
         1 + w.c.insts.iter().any(|f| f.decl == panic && f.effects & E_PANIC != 0) as u64
@@ -147,7 +339,7 @@ fn program(path: &str) -> Result<View, std::Error> {
 fn compile(
     units: &[Unit],
     keys: &[Key],
-    texts: &text::Texts,
+    texts: &reach::Texts,
     plan: &Plan,
     cache: &mut Cache,
     back: &Back,
@@ -256,7 +448,7 @@ pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>
     }
 
     let stamp = stamp(tools, plan, w);
-    let texts = text::collect(&all, w);
+    let texts = reach::collect(&all, w);
     let keys = keys_of(&units, &texts, stamp, plan, w);
     let is_object = w.make.output < Output::Asm;
     let mut whole = stamp;
@@ -330,7 +522,7 @@ pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>
 }
 
 // The object file with the texts of failed checks.
-fn texts_file(texts: &text::Texts, stamp: Key, cache: &mut Cache, back: &Back, w: &World)
+fn texts_file(texts: &reach::Texts, stamp: Key, cache: &mut Cache, back: &Back, w: &World)
     -> Result<Str, Str>
 {
     let mut key = stamp;
@@ -369,4 +561,59 @@ fn join(files: &[Str], plan: &Plan, cache: &Cache, back: &Back, w: &World) -> Re
     }
 
     file::rename(&new, &plan.path).map_err(|e| fmt!("cannot write {plan.path}: {e}"))
+}
+
+// What is done sooner shows nothing.
+const SOON: u64 = 150 * time::MS;
+
+// The whole bar.
+const FULL: &str = "========================";
+
+pub struct Bar {
+    timer: Timer,
+    is_on: bool,
+    // How many units are done.
+    done: Lock<usize>,
+}
+
+impl Bar {
+    pub fn new(is_wanted: bool) -> Self {
+        let is_on = is_wanted && term::tty(2) && os::term::ansi(2);
+
+        Self { timer: Timer::new(), is_on, done: Lock::new(0) }
+    }
+
+    // One more of `all` units is done, which was of the cask of the module `home`.
+    pub fn step(&self, home: u32, all: usize, w: &World) {
+        if !self.is_on {
+            return;
+        }
+
+        let mut done = self.done.lock();
+
+        *done += 1;
+
+        if self.timer.elapsed() < SOON {
+            return;
+        }
+
+        let own = *done;
+        let part = &FULL[..own * FULL.len() / all];
+        let name = w.text(w.d(mods::root(home, w)).name);
+
+        eprint!("\r\x1b[K[{part:<24}] {own}/{all}  {name}");
+    }
+
+    // Says what the build does now, which may take long.
+    pub fn say(&self, what: &str, is_long: bool) {
+        if self.is_on && (is_long || self.timer.elapsed() >= SOON) {
+            eprint!("\r\x1b[K{what}");
+        }
+    }
+
+    pub fn end(&self) {
+        if self.is_on {
+            eprint!("\r\x1b[K");
+        }
+    }
 }

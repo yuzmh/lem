@@ -5,14 +5,14 @@
 // sign, so the file needs no flag for these. What is left is a call in C for each call, a label
 // for each block, and a variable for each local.
 
-use alloc::{fmt, Map, Set, Str, Vec};
+use alloc::{Map, Set, Str, Vec, fmt};
 use ids::{Kind, Op};
 use item::{attr::{self, Inlining}, native::Native, role};
 use lex::word;
-use mir::{self, index_of, kind_of, Block, Do, End, Go, Is, Mir, Opnd, Stmt, CONST, MOVE, TABLEHEAD};
+use mir::{self, Block, CONST, Do, End, Go, Is, MOVE, Mir, Opnd, Stmt, TABLEHEAD, index_of, kind_of};
 use prove::reason;
 use types::lay;
-use world::{Output, Run, World, BOOL, NEVER, U8};
+use world::{BOOL, NEVER, Output, Run, U8, World};
 
 // What each file begins with. A name in capitals is a macro.
 const HEAD: &str = embed!("../c/head.h");
@@ -608,7 +608,7 @@ impl File {
 
     // Ends the program if `bad` holds.
     fn check(&mut self, s: &Stmt, bad: &str) -> Str {
-        let text = text::line(reason(self.m(), s, self.w), s.pos, self.w);
+        let text = reach::line(reason(self.m(), s, self.w), s.pos, self.w);
 
         fmt!("if (BAD ({bad})) stop ({}, {}); ", literal(text.bytes()), text.len())
     }

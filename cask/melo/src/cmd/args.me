@@ -3,8 +3,8 @@
 // One table has the commands, and one the flags. Each flag says which commands know it, and what
 // it takes. Reading, checking and the help all come from these tables.
 
-use alloc::{fmt, Str, Vec};
-use cask::{home::VERSION, LEVELS, LTOS};
+use alloc::{Str, Vec, fmt};
+use cask::{LEVELS, LTOS, home::VERSION};
 use target::Machine;
 use world::{Level, Lto, Output};
 

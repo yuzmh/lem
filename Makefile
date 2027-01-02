@@ -44,7 +44,7 @@ endif
 FROM    := https://github.com/yuzmh/melo/releases/download/boot
 FILE    := melo-$(SYSTEM).c.gz
 SHA     := $(if $(shell command -v sha256sum),sha256sum,shasum -a 256)
-SOURCES := $(shell find cask std -path '*/src/*' -type f) $(wildcard cask/llvm/cpp/*) \
+SOURCES := $(shell find cask std -path '*/src/*' -type f) $(wildcard cask/llvm/cpp/* cask/gen/c/*) \
            $(wildcard cask/*/build.me cask/*/cask.melo std/*/cask.melo) cask.melo
 
 .PHONY: all test install

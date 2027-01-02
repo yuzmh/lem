@@ -3,12 +3,12 @@
 // A line of cask.lock is `name address version commit`. A commit is a hash of all files, so it says
 // exactly what is built. libgit2 is only loaded when a cask is not there yet.
 
-use alloc::{fmt, Map, Set, Str, Vec};
-use cask::{about, work::Casks, Depend};
+use alloc::{Map, Set, Str, Vec, fmt};
+use cask::{Depend, about, work::Casks};
 use err::cannot;
+use gen::cache::Gone;
 use os::dll::Dll;
 use std::{dir, file, proc};
-use llvm::cache::Gone;
 
 const LOCK: &str = "cask.lock";
 

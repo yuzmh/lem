@@ -1,11 +1,12 @@
 // What a program needs: the functions that others call, or that constants lead to.
 
-use alloc::Vec;
-use lower::make;
+use alloc::{Str, Vec, fmt};
 use ids::Kind;
-use mir::{each_opnd, index_of, kind_of, run::word_at, Mir, Stage, CONST};
+use lower::make;
+use mir::{CHECKED, CONST, Mir, Stage, each_opnd, index_of, kind_of, run::word_at};
+use prove::reason;
 use types::{array, known_array, lay};
-use world::{World, U8};
+use world::{U8, World};
 
 // An address in the bytes of a value: that of a function, or of another value.
 #[repr(c)]
@@ -205,4 +206,98 @@ pub fn reach(all: &mut Vec<u32>, w: &mut World) {
             }
         }
     }
+}
+
+// The texts of one function: the symbol, where they are in the data and their size, and how many
+// places come first.
+#[repr(c)]
+pub struct Mark {
+    pub name: Str,
+    pub at: u32,
+    pub size: u32,
+    pub n: u32,
+}
+
+#[repr(c)]
+#[derive(Default)]
+pub struct Texts {
+    pub marks: Vec<Mark>,
+    pub data: Vec<u8>,
+}
+
+// What is known of a check at `pos`, with its place.
+pub fn line(text: Str, pos: u32, w: &World) -> Str {
+    if pos == 0 {
+        return fmt!("{text}\n");
+    }
+
+    let (i, at, column) = w.place(pos);
+    let path = &*w.sources[i].path;
+
+    // The folder of the standard casks only makes a program larger, and another one on each
+    // computer.
+    let short = match path.cut(&w.std) {
+        Some(("", x)) if w.std.len() > 0 => x.strip_start("/").or(x),
+        _ => path,
+    };
+
+    fmt!("{short}:{at}:{column}: {text}\n")
+}
+
+// Adds the texts of `m`, whose function has this name.
+fn add(all: &mut Texts, m: &Mir, name: &str, w: &World) {
+    let (mut ends, mut text) = (Vec::<u32>::new(), Str::new());
+
+    ends.push(0);
+
+    for n in &m.order {
+        for s in &m.blocks[*n as usize].stmts {
+            if s.check() == CHECKED {
+                text += &line(reason(m, s, w), s.pos, w);
+                ends.push(text.len() as u32);
+            }
+        }
+    }
+
+    if ends.len() == 1 {
+        return;
+    }
+
+    all.data.resize(all.data.len().div_up(4) * 4, 0u8);
+
+    let (at, n) = (all.data.len(), ends.len());
+
+    for (k, end) in ends.iter().index() {
+        // From where this number itself is, so one address tells all.
+        let to = *end + (n - k) as u32 * 4;
+
+        let to = if w.target.is_big { to.bswap() } else { to };
+
+        for i in 0..4 {
+            all.data.push((to >> (8 * i)) as u8);
+        }
+    }
+
+    all.data.extend(text.bytes());
+    all.marks.push(Mark {
+        name: sym::mangled('p', name),
+        at: at as u32,
+        size: (all.data.len() - at) as u32,
+        n: n as u32,
+    });
+}
+
+// Collects the texts of all checks in the functions `all`.
+pub fn collect(all: &[u32], w: &World) -> Texts {
+    let mut to = Texts::default();
+
+    for i in all {
+        let f = &w.c.insts[*i as usize];
+
+        if let Some(m) = &f.mir {
+            add(&mut to, m, &f.name, w);
+        }
+    }
+
+    to
 }

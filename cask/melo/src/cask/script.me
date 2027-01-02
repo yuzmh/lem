@@ -10,13 +10,13 @@
 // Without a `watch`, it does that for all files of its cask. Other lines are for the user. The
 // sources that it writes to the folder in MELO_OUT are in the module `made`.
 
-use alloc::{fmt, Str, Vec};
+use alloc::{Str, Vec, fmt};
 use cask::{joined, work::Casks};
 use cmd::{args::Args, build::{self, Job}, state};
-use err::{cannot, shown, Tone};
+use err::{Tone, cannot, shown};
+use gen::cache::Cache;
 use key::Key;
 use std::{dir, file, path, proc::Cmd};
-use llvm::cache::Cache;
 
 const PLACE: &str = "out/.cache/build";
 

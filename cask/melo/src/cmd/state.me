@@ -7,11 +7,11 @@
 // time could lie. Of one that is not there, it keeps the folder, which has another time when
 // something new is in it.
 
-use alloc::{fmt, Str, Vec};
+use alloc::{Str, Vec, fmt};
+use gen::cache::Cache;
 use key::Key;
 use lex::PAD;
 use std::{dir, file, path, time};
-use llvm::cache::Cache;
 use world::Source;
 
 // A time is only sure when it is older than this.

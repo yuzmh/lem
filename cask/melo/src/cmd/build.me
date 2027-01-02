@@ -1,20 +1,21 @@
 // Builds one cask or one file, as the command line asks for it.
 
-use alloc::{fmt, Map, Set, Str, Vec};
-use cask::{git, home, joined, script::Said, work::Casks, Cask, Part, Profile};
+use alloc::{Map, Set, Str, Vec, fmt};
+use cask::{Cask, Part, Profile, git, home, joined, script::Said, work::Casks};
 use check::{self, all, cache as reuse};
-use kept::Kept;
 use cmd::{args::{Args, Command}, state, test};
-use err::{cannot, plain, shown, Tone};
+use err::{Tone, cannot, plain, shown};
+use gen::{cache::{self, Cache}, took};
 use item::mods::{self, Beside};
+use kept::Kept;
 use key::Key;
 use lex::PAD;
+use llvm::{link::Plan, view::Back};
 use mir::dump;
 use prove::ask;
-use std::{dir, env, file, path, proc::Cmd, thread, time::{self, Timer, SEC}};
+use std::{dir, env, file, path, proc::Cmd, thread, time::{self, SEC, Timer}};
 use target::{Format, Machine, Target};
-use llvm::{build::{self, took}, cache::{self, Cache}, view::Back, Plan};
-use world::{got, paired, Rules, Level, Lto, Make, Output, Run, World};
+use world::{Level, Lto, Make, Output, Rules, Run, World, got, paired};
 
 pub const CACHE: &str = "out/.cache";
 
@@ -840,7 +841,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
             return Ok(true);
         }
 
-        if job.make.output == Output::Exe && !build::is_program(&roots, &w) && w.target.has_libc {
+        if job.make.output == Output::Exe && !gen::is_program(&roots, &w) && w.target.has_libc {
             return Err(fmt!("melo: {job.part.main} has no function `main`\n"));
         }
 
@@ -875,7 +876,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
             is_shown: !args.is_timed && !args.is_quiet,
         };
 
-        build::build(&mut plan, tools, back, &mut cache, &mut w)
+        gen::build(&mut plan, tools, back, &mut cache, &mut w)
             .map_err(|e| fmt!("melo: {e}\n"))?;
 
         if is_kept {

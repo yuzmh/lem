@@ -1,4 +1,4 @@
-# From MIR to a program: units, the cache, LLVM and the linker. What calls LLVM is in `cpp/`.
+# LLVM and the linker, which get units of MIR.
 name = llvm
 version = work
 
