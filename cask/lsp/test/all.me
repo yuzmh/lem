@@ -82,3 +82,68 @@ fn editor() {
         "\"newText\":\"fn main() {}\\n\"");
     has(&say(&mut s, "what/else", "{}", true), "-32601");
 }
+
+const SHAPES: &str = "use alloc::Vec;\n\nmod tools {\n    pub fn help() {}\n\n    pub struct Box1;\n}\n\n\
+    struct Point {\n    x: u32,\n    name: u32,\n}\n\nimpl Point {\n    fn twice(&self) -> u32 {\n        \
+    self.x * 2\n    }\n\n    fn zero() -> Point {\n        Point { x: 0, name: 0 }\n    }\n}\n\n\
+    enum Side {\n    Left,\n    Right,\n}\n\nfn main() {\n    let first = Point::zero();\n    \
+    let mut all = Vec::<u32>::new();\n    HERE\n}\n";
+
+// What completion offers when `typed` stands at the end of `main`.
+fn offered(s: &mut Server, uri: &str, typed: &str) -> Str {
+    let source = Str::from(SHAPES).replace("HERE", typed);
+    let open = fmt!("{{\"textDocument\":{{\"uri\":\"{uri}\",\"text\":{}}}}}",
+        Json::Text(source.clone()));
+
+    say(s, "textDocument/didOpen", &open, false);
+
+    let before = source.find("main() {").get();
+    let end = before + source[before..].find(&fmt!("\n    {typed}\n")).get() + 1;
+    let line = source[..end].bytes().iter().filter(|c| **c == '\n').count();
+    let at = fmt!("{{\"textDocument\":{{\"uri\":\"{uri}\"}},\"position\":{{\"line\":{line},\
+        \"character\":{}}}}}", 4 + typed.len());
+
+    say(s, "textDocument/completion", &at, true)
+}
+
+#[test]
+fn completion() {
+    let folder = dir::temp().get();
+    let path = fmt!("{}/shapes.me", path::full(&folder).get());
+    let slashed = path.replace("\\", "/");
+    let root = if slashed.starts("/") { "" } else { "/" };
+    let uri = fmt!("file://{root}{slashed}");
+    let mut s = Server::new();
+
+    file::write(&path, "".bytes()).get();
+    has(&say(&mut s, "initialize", "{}", true), "\"completionProvider\"");
+
+    // The members of a value.
+    let said = offered(&mut s, &uri, "first.");
+
+    has(&said, "\"label\":\"x\"");
+    has(&said, "\"label\":\"name\"");
+    has(&said, "\"label\":\"twice\"");
+    assert!(!said.has("\"label\":\"zero\""));
+
+    let said = offered(&mut s, &uri, "all.pu");
+
+    has(&said, "\"label\":\"push\"");
+    has(&said, "\"label\":\"len\"");
+
+    // What a type and a module have.
+    has(&offered(&mut s, &uri, "Point::"), "\"label\":\"zero\"");
+    has(&offered(&mut s, &uri, "Side::"), "\"label\":\"Right\"");
+
+    let said = offered(&mut s, &uri, "tools::");
+
+    has(&said, "\"label\":\"help\"");
+    has(&said, "\"label\":\"Box1\"");
+
+    // The names that `main` sees.
+    let said = offered(&mut s, &uri, "fi");
+
+    for name in &["first", "all", "Point", "Side", "tools", "main", "let", "alloc"] {
+        has(&said, &fmt!("\"label\":\"{name}\""));
+    }
+}

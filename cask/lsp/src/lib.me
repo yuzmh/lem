@@ -8,7 +8,7 @@ use json::Json;
 use melo::{build, cask, cli::{Args, Command}, dep::{self, Casks}, format};
 use sem::{ty, world::{Use, World}};
 use std::{dir, file, path, sync::Channel, thread};
-use syn::{err::Tone, lex::PAD};
+use syn::{err::Tone, lex::PAD, tree};
 
 // What the protocol calls a method that there is not.
 const NO_METHOD: f64 = -32601.0;
@@ -313,20 +313,7 @@ impl Server {
         let path = path_of(params.get("textDocument")?.get("uri")?.text()?)?;
         let i = self.places.pos(|x| *x == path)?;
         let all = &w.sources[i].text[..w.sources[i].text.len() - PAD];
-        let place = params.get("position")?;
-        let (line, column) =
-            (place.get("line")?.number()? as usize, place.get("character")?.number()? as usize);
-        let mut at = 0usize;
-
-        for _ in 0..line {
-            at += all[at..].pos(|c| *c == '\n')? + 1;
-        }
-
-        let start = at;
-
-        while at < all.len() && all[at] != '\n' && self.width(&all[start..at]) < column {
-            at += 1;
-        }
+        let mut at = self.offset(all, params.get("position")?)?;
 
         while at > 0 && is_word(all[at - 1]) {
             at -= 1;
@@ -358,6 +345,84 @@ impl Server {
         };
 
         Some(object([("contents", object([("kind", text("markdown")), ("value", text(&said))]))]))
+    }
+
+    // What can stand at the cursor.
+    fn complete(&mut self, params: &Json) -> Option<Json> {
+        let path = path_of(params.get("textDocument")?.get("uri")?.text()?)?;
+        let old = match self.open.get(&path) {
+            Some(x) => x.clone(),
+            None => file::text(&path).value()?,
+        };
+        let cursor = self.offset(old.bytes(), params.get("position")?)?;
+        let start = complete::word_start(old.bytes(), cursor);
+        let bytes = old.bytes();
+        let is_member = start > 0 && bytes[start - 1] == b'.' && (start < 2 || bytes[start - 2] != b'.');
+        let parts = complete::path_before(bytes, start);
+
+        // A lone `:` is not yet the one of a path.
+        if parts.empty() && start > 0 && bytes[start - 1] == b':' {
+            return Some(Json::List(Vec::new()));
+        }
+
+        // The compiler gets a whole name in place of what is typed, and reads on.
+        let mut end = cursor;
+
+        while end < bytes.len() && is_word(bytes[end]) {
+            end += 1;
+        }
+
+        let rest = old[end..].cut("\n").map(|x| x.0).or(&old[end..]);
+        let close = if rest.trim().empty() { ";" } else { "" };
+        let patched = fmt!("{}{}{close}{}", &old[..start], complete::MARK, &old[end..]);
+
+        self.open.put(path.clone(), patched);
+
+        let w = self.check(&path);
+
+        if self.open.has(&path) {
+            self.open.put(path.clone(), old.clone());
+        }
+
+        let mut w = w.value()?;
+        let source = w.sources.iter().pos(|x| path::full(&x.path).value() == Some(path.clone()))?;
+        let home = module_of(source, &w);
+        let mut found = complete::Found::default();
+
+        if is_member {
+            let t = w.editor.receiver;
+
+            complete::members(t, &mut found, &mut w);
+        } else if !parts.empty() {
+            complete::behind_path(&parts, home, &mut found, &mut w);
+        } else {
+            complete::visible(&old, cursor, home, &mut found, &w);
+        }
+
+        Some(Json::List(Vec::from(found.all.iter().map(|x| object([
+            ("label", text(&x.name)),
+            ("kind", number(x.kind as usize)),
+            ("detail", text(&x.detail)),
+        ])))))
+    }
+
+    // The place in `all` of the position that the protocol has.
+    fn offset(&self, all: &[u8], place: &Json) -> Option<usize> {
+        let (line, column) =
+            (place.get("line")?.number()? as usize, place.get("character")?.number()? as usize);
+        let mut at = 0usize;
+
+        for _ in 0..line {
+            at += all[at..].pos(|c| *c == '\n')? + 1;
+        }
+
+        let start = at;
+
+        while at < all.len() && all[at] != '\n' && self.width(&all[start..at]) < column {
+            at += 1;
+        }
+
+        Some(at)
     }
 
     // Where the name is used, and where it is declared.
@@ -423,6 +488,8 @@ impl Server {
                 ("definitionProvider", Json::Bool(true)),
                 ("referencesProvider", Json::Bool(true)),
                 ("documentFormattingProvider", Json::Bool(true)),
+                ("completionProvider", object([("triggerCharacters",
+                    Json::List(Vec::of([text("."), text(":")])))])),
             ])),
             ("serverInfo", object([("name", text("melo")),
                 ("version", text(cask::VERSION))])),
@@ -448,6 +515,7 @@ impl Server {
         let found = match method {
             "initialize" => Some(self.begin(params)),
             "textDocument/hover" => self.hover(params),
+            "textDocument/completion" => self.complete(params),
             "textDocument/definition" =>
                 self.asked(params).map(|x| self.place(x.0.at, x.1)),
             "textDocument/references" => self.uses(params),
@@ -465,6 +533,26 @@ impl Server {
         self.out.push(object([("jsonrpc", text("2.0")), ("id", id.clone()),
             ("result", found.or(Json::Null))]));
     }
+}
+
+// The module that the source number `source` declares its items in, or 0.
+fn module_of(source: usize, w: &World) -> u32 {
+    let from = w.sources[source].base;
+    let end = from + w.sources[source].text.len() as u32;
+
+    for d in 1..w.decls.len() as u32 {
+        let x = w.d(d);
+
+        if x.node != 0 && x.impl_ == 0 && x.form != tree::Form::Mod {
+            let pos = w.trees.pos(x.node);
+
+            if pos >= from && pos < end {
+                return x.home;
+            }
+        }
+    }
+
+    0
 }
 
 // The head of the item whose name is at `at`, and the comment above it.

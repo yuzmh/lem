@@ -476,6 +476,8 @@ pub struct Editor {
     // The texts that it has not written yet, by the full path.
     pub open: Map<Str, Str>,
     pub uses: Vec<Use>,
+    // The type of what is before the `.` of the name `MARK`, which completion puts there.
+    pub receiver: u32,
 }
 
 impl Editor {

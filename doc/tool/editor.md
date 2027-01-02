@@ -5,15 +5,18 @@ On this page: what an editor can know of a Melo program.
 `melsp` is a language server: a program that an editor starts and asks. It is the compiler
 itself, so it shows the same mistakes as `melo check`, while you type and before the file is saved.
 
-| In the editor    | What it shows                                                  |
-| ---------------- | -------------------------------------------------------------- |
-| Mistakes         | all errors and warnings of the cask, with their notes          |
-| Hover            | the type of a variable, or the head of an item and its comment |
-| Go to definition | where a variable, a field or an item is declared               |
-| Find references  | all places that name it                                        |
-| Format           | the file as `melo fmt` writes it                               |
+| In the editor    | What it shows                                                   |
+| ---------------- | --------------------------------------------------------------- |
+| Mistakes         | all errors and warnings of the cask, with their notes           |
+| Completion       | the members behind `.` and `::`, and else the names one can see |
+| Hover            | the type of a variable, or the head of an item and its comment  |
+| Go to definition | where a variable, a field or an item is declared                |
+| Find references  | all places that name it                                         |
+| Format           | the file as `melo fmt` writes it                                |
 
-It does not complete names yet.
+Completion reads the cask again with what you have typed, so the first list takes as long as
+`melo check`. It knows no members of a value whose type is a name in `<>`, and does not offer what
+`use` would have to bring in.
 
 ## Build it
 

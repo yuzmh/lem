@@ -1,0 +1,317 @@
+// What can stand at the cursor: the members of a value or a type behind `.` and `::`, and else the
+// names that the function can see.
+
+use alloc::{Map, Str, Vec, fmt};
+use sem::{impls, mods, paths, ty, world::World};
+use syn::{tree::Form, util::Kind};
+
+// A name that stands for the one that is typed, so that the compiler says what is before the `.`.
+pub const MARK: &str = "complete_here_";
+
+// The words that may begin what is typed.
+const WORDS: [&str; 30] = [
+    "as", "break", "const", "continue", "dyn", "else", "enum", "extern", "false", "fn", "for",
+    "if", "impl", "in", "let", "loop", "macro", "match", "mod", "mut", "pub", "return", "static",
+    "struct", "trait", "true", "type", "unsafe", "use", "while",
+];
+
+// The kinds of the protocol.
+pub const METHOD: u32 = 2;
+pub const FUNCTION: u32 = 3;
+pub const FIELD: u32 = 5;
+pub const VARIABLE: u32 = 6;
+pub const CLASS: u32 = 7;
+pub const MODULE: u32 = 9;
+pub const ENUM: u32 = 13;
+pub const KEYWORD: u32 = 14;
+pub const VARIANT: u32 = 20;
+pub const CONSTANT: u32 = 21;
+pub const STRUCT: u32 = 22;
+
+// One name, its kind, and what is shown beside it.
+pub struct Item {
+    pub name: Str,
+    pub kind: u32,
+    pub detail: Str,
+}
+
+// The names by their texts, so that each is there once.
+#[derive(Default)]
+pub struct Found {
+    pub all: Vec<Item>,
+    seen: Map<Str, u32>,
+}
+
+impl Found {
+    fn add(&mut self, name: &str, kind: u32, detail: Str) {
+        if name.empty() || name == "_" || name.starts("__") || name == MARK || self.seen.has(name) {
+            return;
+        }
+
+        self.seen.put(Str::from(name), 1);
+        self.all.push(Item { name: Str::from(name), kind, detail });
+    }
+}
+
+fn is_word(c: u8) -> bool {
+    c.alnum() || c == b'_' || c >= 128
+}
+
+// Where the name begins that ends at `at`.
+pub fn word_start(all: &[u8], at: usize) -> usize {
+    let mut start = at;
+
+    while start > 0 && is_word(all[start - 1]) {
+        start -= 1;
+    }
+
+    start
+}
+
+// The names before a `::` that ends at `at`, the first one first.
+pub fn path_before(all: &[u8], at: usize) -> Vec<Str> {
+    let (mut to, mut at) = (Vec::<Str>::new(), at);
+
+    while at >= 2 && all[at - 1] == b':' && all[at - 2] == b':' {
+        let end = at - 2;
+
+        at = word_start(all, end);
+        to.insert(0, Str::lossy(&all[at..end]));
+    }
+
+    to
+}
+
+// Whether `d` has `self` as its first parameter.
+fn is_method(d: u32, w: &World) -> bool {
+    let x = w.d(d);
+
+    if x.form != Form::Fn {
+        return false;
+    }
+
+    let params = w.trees.c(x.node);
+
+    w.count(params) > 0 && w.text(w.trees.a(w.item(params, 0))) == "self"
+}
+
+// The type behind the reference that `deref` of the type `t` returns, or 0.
+fn behind(t: u32, w: &mut World) -> u32 {
+    let name = w.name("deref");
+    let Ok(d) = impls::method(t, name, w) else {
+        return 0;
+    };
+
+    if d == 0 {
+        return 0;
+    }
+
+    let node = w.d(d).node;
+    let result = w.item(w.trees.d(node), 0);
+    let Ok(args) = impls::args(d, t, w) else {
+        return 0;
+    };
+    let Ok(e) = paths::env(d, t, args, w) else {
+        return 0;
+    };
+
+    match paths::resolve(result, &e, w) {
+        Ok(to) => w.t(to).of,
+        Err(_) => 0,
+    }
+}
+
+// The functions of the type `t`: those with `self` for a value, and the others for the type.
+fn functions(t: u32, is_value: bool, to: &mut Found, w: &World) {
+    let key = impls::ty_key(t, w);
+
+    if key == 0 {
+        return;
+    }
+
+    for (k, d) in w.impls.methods.iter() {
+        let (of, name) = ((*k >> 32) as u32, *k as u32);
+
+        if of != key || *d == 0 || is_method(*d, w) != is_value {
+            continue;
+        }
+
+        let x = w.d(*d);
+
+        if x.is_extern && !x.is_pub && x.trait_ == 0 {
+            continue;
+        }
+
+        let kind = match x.form {
+            Form::Fn => if is_value { METHOD } else { FUNCTION },
+            Form::Const => CONSTANT,
+            _ => CLASS,
+        };
+
+        to.add(w.text(name), kind, Str::new());
+    }
+}
+
+// What stands behind a value of the type `t` and a `.`.
+pub fn members(t: u32, to: &mut Found, w: &mut World) {
+    let mut t = t;
+
+    // A `Vec` also has what its slice has, and a `Str` what `str` has.
+    for _ in 0..3 {
+        if t == 0 {
+            return;
+        }
+
+        let x = *w.t(t);
+
+        if x.decl != 0 && w.d(x.decl).form == Form::Struct {
+            let all = w.trees.c(w.d(x.decl).node);
+
+            for i in 0..w.count(all) {
+                let name = w.trees.a(w.item(all, i));
+                let detail = if i < w.count(x.fields) {
+                    ty::text(w.item(x.fields, i), w)
+                } else {
+                    Str::new()
+                };
+
+                to.add(w.text(name), FIELD, detail);
+            }
+        }
+
+        functions(t, true, to, w);
+        t = behind(t, w);
+    }
+}
+
+// The kind of a declaration for the protocol, or 0 if it has no name of its own.
+fn kind_of(form: Form) -> u32 {
+    match form {
+        Form::Fn => FUNCTION,
+        Form::Struct => STRUCT,
+        Form::Enum => ENUM,
+        Form::Trait | Form::Type => CLASS,
+        Form::Const | Form::Static => CONSTANT,
+        Form::Mod => MODULE,
+        Form::Use => VARIABLE,
+        _ => 0,
+    }
+}
+
+// The names that the module `home` declares, and with `is_own` those that only it sees.
+fn declared(home: u32, is_own: bool, to: &mut Found, w: &World) {
+    for d in 1..w.decls.len() as u32 {
+        let x = w.d(d);
+
+        if x.home != home || x.impl_ != 0 || !is_own && !x.is_pub {
+            continue;
+        }
+
+        let kind = kind_of(x.form);
+
+        if kind != 0 {
+            to.add(w.text(x.name), kind, Str::new());
+        }
+    }
+}
+
+// What stands behind `path::` in the module `home`.
+pub fn behind_path(path: &[Str], home: u32, to: &mut Found, w: &mut World) {
+    let mut at = 0u32;
+
+    for (i, part) in path.iter().index() {
+        let name = w.name(part);
+        let from = if i == 0 { home } else { at };
+        let mut d = mods::lookup(from, name, w).or(0);
+
+        if d == 0 && i == 0 {
+            d = w.casks.roots.get(&name).map(|x| *x).or(0);
+        }
+
+        if d != 0 && w.d(d).form == Form::Use {
+            d = mods::lookup(w.d(d).home, name, w).or(0);
+        }
+
+        if d == 0 {
+            return;
+        }
+
+        at = d;
+    }
+
+    if at == 0 {
+        return;
+    }
+
+    let x = *w.d(at);
+
+    match x.form {
+        Form::Mod => declared(at, false, to, w),
+        Form::Struct | Form::Enum => {
+            let all = w.trees.c(x.node);
+
+            if x.form == Form::Enum {
+                for i in 0..w.count(all) {
+                    to.add(w.text(w.trees.a(w.item(all, i))), VARIANT, Str::new());
+                }
+            }
+
+            let kind = if x.form == Form::Struct { Kind::Struct } else { Kind::Enum };
+            let t = ty::named(kind, at, 0, w);
+
+            functions(t, false, to, w);
+        },
+        _ => {},
+    }
+}
+
+// The names that the function around `at` has, as its text tells: parameters and variables.
+fn locals(text: &str, at: usize, to: &mut Found) {
+    let all = text.bytes();
+    let from = text[..at].rfind("fn ").or(0);
+    let mut i = from;
+
+    while i < at {
+        if !is_word(all[i]) {
+            i += 1;
+            continue;
+        }
+
+        let start = i;
+
+        while i < at && is_word(all[i]) {
+            i += 1;
+        }
+
+        // `let x`, `let mut x`, `for x`, and a parameter `x: T`.
+        let before = text[from..start].trim_end();
+        let is_bound = before.ends("let") || before.ends("mut") || before.ends("for");
+        let is_param = i < all.len() && all[i] == b':' && (i + 1 >= all.len() || all[i + 1] != b':')
+            && (before.ends("(") || before.ends(",") || before.ends("mut"));
+
+        if is_bound || is_param {
+            let name = &text[start..i];
+
+            if name != "mut" {
+                to.add(name, VARIABLE, Str::new());
+            }
+        }
+    }
+}
+
+// What can begin a value or a statement at `at` of the module `home`.
+pub fn visible(text: &str, at: usize, home: u32, to: &mut Found, w: &World) {
+    locals(text, at, to);
+
+    if home != 0 {
+        declared(home, true, to, w);
+    }
+
+    for (name, _) in w.casks.roots.iter() {
+        to.add(w.text(*name), MODULE, Str::new());
+    }
+
+    for word in &WORDS {
+        to.add(*word, KEYWORD, Str::new());
+    }
+}

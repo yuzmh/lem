@@ -167,7 +167,7 @@ fn find_many(by: By, other: u32, t: u32, w: &mut World) -> Result<u32, Bad> {
 }
 
 // The number that stands for all types like `t`.
-fn ty_key(t: u32, w: &World) -> u32 {
+pub fn ty_key(t: u32, w: &World) -> u32 {
     let x = w.t(t);
 
     match x.kind {

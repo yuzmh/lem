@@ -453,6 +453,11 @@ fn field(place: u32, name: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
     let t = lay::base(place_ty(place, w), w)?;
     let x = *w.t(t);
 
+    // Completion asks what this has.
+    if w.editor.is_on && w.editor.receiver == 0 && w.text(name) == "complete_here_" {
+        w.editor.receiver = t;
+    }
+
     if x.kind == Kind::Struct {
         if let Some(i) = paths::member(x.decl, name, w) {
             if w.g.now.mode == 0 {
