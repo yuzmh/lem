@@ -4,7 +4,6 @@
 // structs in the same order, and `melo_start` compares their sizes. What is no list, it asks for
 // with the functions below.
 
-use api::{Api, length};
 use alloc::{Map, Str, Vec, fmt};
 use attr;
 use lay;
@@ -17,7 +16,7 @@ use std::sync::Once;
 use target::{Machine, Target};
 use util::{Kind, Op};
 use word;
-use world::{Decl, Level, Lto, Niche, Output, Run, Source, Ty, World, Make};
+use world::{Decl, Level, Lto, Niche, Output, Run, Source, Ty, World};
 
 // Takes a piece of a text, for the one that asked.
 type Put = fn(usize, *const u8, usize);
@@ -216,10 +215,8 @@ fn is_varying(w: &World, i: u32) -> u32 {
 #[derive(Copy)]
 pub struct Back {
     start: fn(*const View, &[u32; 15]) -> bool,
-    emit: fn(*const Work, &mut usize) -> usize,
-    texts: fn(&Texts, &mut usize) -> usize,
-    thin: fn(usize, &mut usize, &mut usize),
-    api: Api,
+    emit: fn(*const Work, &mut usize, &mut usize),
+    texts: fn(&Texts, &mut usize, &mut usize),
     free: fn(usize),
     link: fn(*const usize, usize) -> bool,
     pack: fn(*const u8, *const usize, usize) -> bool,
@@ -306,13 +303,11 @@ impl Back {
             start: get(lib, "melo_start"),
             emit: get(lib, "melo_emit"),
             texts: get(lib, "melo_texts"),
-            thin: get(lib, "melo_thin"),
             free: get(lib, "melo_free"),
             link: get(lib, "melo_link"),
             pack: get(lib, "melo_pack"),
             features: get(lib, "melo_features"),
             cpus: get(lib, "melo_cpus"),
-            api: Api::load(lib)?,
         })
     }
 
@@ -380,98 +375,14 @@ impl Back {
         all
     }
 
-    // Runs the passes of LLVM on the module, those before the linker if it optimizes, too.
-    fn optimize(&self, module: usize, machine: usize, level: Level, lto: Lto) {
-        let api = &self.api;
-        let is_fast = (level >= Level::Max) as i32;
-        let how = (api.new_options)();
-
-        (api.vectorize_loops)(how, is_fast);
-        (api.vectorize_lines)(how, is_fast);
-        (api.interleave)(how, is_fast);
-        (api.unroll)(how, is_fast);
-        (api.merge)(how, 1 - is_fast);
-
-        // With O2, short loops inside one another keep their indices and checks: `body` in the
-        // benches takes 1.6 times as long.
-        let speed = if is_fast != 0 { "O3" } else { "O2" };
-        let kind = match lto { Lto::Off => "default", Lto::Thin => "thinlto-pre-link",
-            Lto::Full => "lto-pre-link" };
-        let passes = fmt!("{kind}<{speed}>\0");
-        let error = (api.run)(module, &*passes as *const u8, machine, how);
-
-        if error != 0 {
-            let said = (api.error_text)(error);
-
-            let text = unsafe __text(__slice(said, length(said)));
-
-            eprintln!("melo: LLVM: {text}");
-            std::proc::exit(1);
-        }
-
-        (api.end_options)(how);
-    }
-
-    // Writes the module as the options ask for, and ends it with its machine.
-    fn write_module(&self, module: usize, machine: usize, level: Level, lto: Lto, output: Output)
-        -> Vec<u8>
-    {
-        let api = &self.api;
-        let is_text = output == Output::Asm || output == Output::Llvm;
-
-        if level > Level::Dev {
-            self.optimize(module, machine, level, lto);
-        }
-
-        let all = if output == Output::Llvm {
-            let text = (api.print)(module);
-            let all = Vec::copy(unsafe __slice(text, length(text)));
-
-            (api.free_text)(text);
-            all
-        } else if level > Level::Dev && lto == Lto::Thin && !is_text {
-            self.bytes(|at: &mut usize, n: &mut usize| (self.thin)(module, at, n))
-        } else {
-            let buffer = if lto != Lto::Off && !is_text {
-                (api.bitcode)(module)
-            } else {
-                let (mut error, mut buffer) = (0usize, 0usize);
-                // 0 is assembly, and 1 an object file.
-                let kind = if is_text { 0 } else { 1 };
-
-                if (api.compile)(machine, module, kind, &mut error, &mut buffer) != 0 {
-                    eprintln!("melo: LLVM cannot make object files for this processor");
-                    std::proc::exit(1);
-                }
-
-                buffer
-            };
-            let all = Vec::copy(unsafe __slice((api.start)(buffer), (api.size)(buffer)));
-
-            (api.end_buffer)(buffer);
-            all
-        };
-        let context = (api.context_of)(module);
-
-        (api.end_module)(module);
-        (api.end_context)(context);
-        (api.end_machine)(machine);
-        all
-    }
-
     // Compiles a unit. What the bytes are depends on the options.
-    pub fn emit(&self, work: &Work, make: &Make) -> Vec<u8> {
-        let mut machine = 0usize;
-        let module = (self.emit)(work as *const Work, &mut machine);
-
-        self.write_module(module, machine, make.level, make.lto, make.output)
+    pub fn emit(&self, work: &Work) -> Vec<u8> {
+        self.bytes(|at: &mut usize, n: &mut usize| (self.emit)(work as *const Work, at, n))
     }
 
     // An object file with only `texts`.
     pub fn write(&self, texts: &Texts) -> Vec<u8> {
-        let mut machine = 0usize;
-        let module = (self.texts)(texts, &mut machine);
-        self.write_module(module, machine, Level::Raw, Lto::Off, Output::Obj)
+        self.bytes(|at: &mut usize, n: &mut usize| (self.texts)(texts, at, n))
     }
 
     // Runs the linker. Returns whether it has done all.

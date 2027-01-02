@@ -5,11 +5,6 @@
 
 #include "llvm/Support/FileSystem.h"
 
-#include "llvm-c/BitWriter.h"
-#include "llvm-c/Core.h"
-#include "llvm-c/TargetMachine.h"
-#include "llvm-c/Transforms/PassBuilder.h"
-
 #include "emit.h"
 
 static view shown;
@@ -279,42 +274,4 @@ die (const char *format, ...)
     va_end (args);
     fprintf (stderr, "melo: %s\n", text);
     exit (1);
-}
-
-/* What the compiler calls of the API in C, as the library exports nothing of
-   LLVM on every system.  The order is that of src/api.me.  */
-extern "C" bool
-melo_api (void **to, uint32_t n)
-{
-    void *const all[] = {
-#define x(name) reinterpret_cast<void *> (&name)
-        x (LLVMCreatePassBuilderOptions),
-        x (LLVMPassBuilderOptionsSetLoopVectorization),
-        x (LLVMPassBuilderOptionsSetSLPVectorization),
-        x (LLVMPassBuilderOptionsSetLoopInterleaving),
-        x (LLVMPassBuilderOptionsSetLoopUnrolling),
-        x (LLVMPassBuilderOptionsSetMergeFunctions),
-        x (LLVMRunPasses),
-        x (LLVMDisposePassBuilderOptions),
-        x (LLVMGetErrorMessage),
-        x (LLVMTargetMachineEmitToMemoryBuffer),
-        x (LLVMWriteBitcodeToMemoryBuffer),
-        x (LLVMGetBufferStart),
-        x (LLVMGetBufferSize),
-        x (LLVMDisposeMemoryBuffer),
-        x (LLVMPrintModuleToString),
-        x (LLVMDisposeMessage),
-        x (LLVMGetModuleContext),
-        x (LLVMDisposeModule),
-        x (LLVMContextDispose),
-        x (LLVMDisposeTargetMachine),
-#undef x
-    };
-
-    if (n != sizeof all / sizeof all[0])
-        return false;
-
-    memcpy (to, all, sizeof all);
-
-    return true;
 }
