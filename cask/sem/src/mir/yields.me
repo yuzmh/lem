@@ -9,7 +9,7 @@
 
 use alloc::{Bits, Box, Vec};
 use err::Bad;
-use gen::make;
+use lower::make;
 use mir::{
     each_opnd, flow, has_place, index_of, opnd, Block, Do, End, Go, Inst, Local, Mir, Place, Stage,
     Step, Stmt, COPY,

@@ -2,7 +2,7 @@
 
 use alloc::{fmt, Vec};
 use err::Bad;
-use gen::{
+use lower::{
     add, add_call, again, apart, bind_name, borrow, cast_to, claim, copy_of, deref, deref_all, expr,
     find_name, fit, fit::Fit, fun, give, hold, hold_far, inplace, is_empty, keep, learn, load,
     load_local, macros, make, native, obj, op, operands, place, place_of, place_type, ref_to, step,
@@ -64,7 +64,7 @@ fn fill_up(d: u32, place: u32, v: &mut [Val], pos: u32, w: &mut World) -> Result
 
         if v[i].t != 0 {
             if is_moved && lay::layout(of, w)?.is_drop {
-                gen::add_place(Do::Drop, from, pos, w);
+                lower::add_place(Do::Drop, from, pos, w);
             }
 
             continue;
@@ -904,7 +904,7 @@ fn pointer(p: u32, t: u32, n: Node, w: &mut World) -> Result<Option<Val>, Bad> {
     if is_get {
         let l = temp(x.of, pos, w);
 
-        gen::store_local(l, Val { o: opnd(COPY, at), t: x.of }, pos, w);
+        lower::store_local(l, Val { o: opnd(COPY, at), t: x.of }, pos, w);
         return Ok(Some(load_local(l, pos, w)?));
     }
 
@@ -989,7 +989,7 @@ pub fn method(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
             let bytes = types::slice(U8, w);
             let to = types::reference(bytes, false, w);
 
-            return Ok(gen::moved(cast_to(v, to, pos, w)));
+            return Ok(lower::moved(cast_to(v, to, pos, w)));
         }
 
         if kind == Kind::Ptr && !lay::is_fat(t, w) && let Some(v) = pointer(p, t, n, w)? {

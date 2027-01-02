@@ -2,7 +2,7 @@
 
 use alloc::{fmt, Vec};
 use err::Bad;
-use gen::{early, fun, hold, hold_far, is_open, learn, make, place_of, temp, Val};
+use lower::{early, fun, hold, hold_far, is_open, learn, make, place_of, temp, Val};
 use ids::Kind;
 use item::{attr, impls, paths, role};
 use lex::word;
@@ -494,7 +494,7 @@ pub fn fit_all(f: &mut Fit, types_: &[Node], values: &[Node], to: &mut [Val], w:
             } else {
                 let want = if t != 0 { t } else { hint(n, f, value, w)? };
 
-                gen::expr::value(value, want, w)?
+                lower::expr::value(value, want, w)?
             };
 
             if t == 0 {
@@ -512,7 +512,7 @@ pub fn fit_all(f: &mut Fit, types_: &[Node], values: &[Node], to: &mut [Val], w:
                 return wrong(pos, "the type of this is not clear", w);
             }
 
-            let v = gen::op::coerce(v, t, pos, w)?;
+            let v = lower::op::coerce(v, t, pos, w)?;
 
             to[i] = if i < held {
                 hold(v, pos, w)?

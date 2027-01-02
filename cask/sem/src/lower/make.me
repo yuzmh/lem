@@ -2,7 +2,7 @@
 
 use alloc::{fmt, Str, Vec};
 use err::{Bad, Errors, Tone};
-use gen::{expr, fun, learn, macros, once};
+use lower::{expr, fun, learn, macros, once};
 use ids::Kind;
 use item::{attr, impls, mods, paths, role};
 use lex::word;
@@ -444,7 +444,7 @@ pub fn ensure(i: u32, stage: Stage, w: &mut World) -> Result<(), Bad> {
 
     if done.is_err() {
         while w.c.works.len() > works {
-            gen::finish(w);
+            lower::finish(w);
         }
 
         if is_first && d != 0 && w.c.held.is_none() {
@@ -732,7 +732,7 @@ pub fn check_impl(d: u32, w: &mut World) -> Result<(), Bad> {
 
         let t = paths::resolve(a, &e, w)?;
 
-        return gen::body::fits_all(t, b, &other, pos, w);
+        return lower::body::fits_all(t, b, &other, pos, w);
     }
 
     if is_good && a != 0 {

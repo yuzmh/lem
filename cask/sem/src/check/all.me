@@ -3,7 +3,7 @@
 use alloc::{fmt, Map, Str, Vec};
 use check::{effect, kept};
 use err::{Bad, Errors};
-use gen::make;
+use lower::make;
 use item::{attr, mods, role};
 use lex::word;
 use mir::{Body, Stage};
@@ -102,7 +102,7 @@ fn first_of(d: u32, run: Run, filter: &str, first: &[u32], w: &mut World) -> Res
 
     let f = make::inst_of(d, 0, 0, w)?;
     let t = w.c.insts[f].result;
-    let whole = if is_main { gen::body::tried_main(f, w)? } else { 0 };
+    let whole = if is_main { lower::body::tried_main(f, w)? } else { 0 };
 
     if whole != 0 {
         return Ok(whole);
@@ -222,7 +222,7 @@ pub fn check(first: &[u32], run: Run, filter: &str, w: &mut World) -> Vec<u32> {
     }
 
     ensure_all(Stage::Owned, w);
-    gen::obj::check(w);
+    lower::obj::check(w);
 
     // What `-c` shows has the order of the functions.
     if w.make.jobs > 1 && !w.make.is_told {

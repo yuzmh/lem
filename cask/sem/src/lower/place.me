@@ -2,7 +2,7 @@
 
 use alloc::{fmt, vec, Str, Vec};
 use err::Bad;
-use gen::{
+use lower::{
     add, again, behind, call, claim, copy_of, deref, deref_all, ensure_that, expr, find_name, give,
     hold, inplace, is_below, is_temp, item_at, keep, make, named_by, number, op, operands, operate,
     place_type, ref_to, step, Indexed, Val, KNOWS, NOVAL,
@@ -204,7 +204,7 @@ fn leads(d: u32, t: u32, place: u32, args: List, pos: u32, w: &mut World) -> Res
 
     w.g.indexed.push(Indexed { local, block, first: first as u32, object: place, fun, last: 0 });
 
-    let p = gen::place_of(local, w);
+    let p = lower::place_of(local, w);
 
     Ok(deref(p, w))
 }
@@ -249,7 +249,7 @@ fn indexed(place: u32, t: u32, n: Node, pos: u32, w: &mut World) -> Result<u32, 
         let l = keep(v, pos, w);
         let name = w.name("index of");
 
-        gen::bind_name(name, 0, l, w);
+        lower::bind_name(name, 0, l, w);
         n = w.trees.add(Form::Name, 0, pos, [name]);
     }
 
@@ -304,7 +304,7 @@ fn index(n: Node, w: &mut World) -> Result<Val, Bad> {
     if x.kind == Kind::Int && !x.is_signed && !x.is_open && x.bits <= 32 {
         let v = op::plain(v, pos, w)?;
 
-        return Ok(gen::cast_to(v, USIZE, pos, w));
+        return Ok(lower::cast_to(v, USIZE, pos, w));
     }
 
     op::coerce(v, USIZE, pos, w)
@@ -438,7 +438,7 @@ fn part(place: u32, n: Node, of: u32, pos: u32, w: &mut World) -> Result<u32, Ba
 
     w.g.indexed.push(Indexed { local, block, first, object: place, fun: 0, last });
 
-    let p = gen::place_of(local, w);
+    let p = lower::place_of(local, w);
 
     Ok(deref(p, w))
 }
@@ -561,7 +561,7 @@ pub fn of(n: Node, w: &mut World) -> Result<u32, Bad> {
 
             return element(p, w.trees.b(n), pos, w);
         },
-        With => return gen::flow::with_place(n, w),
+        With => return lower::flow::with_place(n, w),
         Deref => {
             let p = of(a, w)?;
             let t = place_type(p, w);

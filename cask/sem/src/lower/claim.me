@@ -2,7 +2,7 @@
 
 use alloc::{fmt, Vec};
 use err::Bad;
-use gen::{add, keep, op, place, place_type, ref_to, CHECKS, KNOWS};
+use lower::{add, keep, op, place, place_type, ref_to, CHECKS, KNOWS};
 use ids::{Kind, Op};
 use item::{attr, paths};
 use lex::word;
@@ -120,7 +120,7 @@ pub fn refined(t: u32, local: u32, mode: u8, pos: u32, w: &mut World) -> Result<
     let e = paths::env(x.decl, 0, x.args, w)?;
     let old = inside(e, mode, Why::Refine, pos, w);
 
-    gen::bind_name(word::SELF, 0, local, w);
+    lower::bind_name(word::SELF, 0, local, w);
     require(w.trees.d(w.d(x.decl).node), w)?;
     back(old, w);
     Ok(())
@@ -144,7 +144,7 @@ pub fn invariant(at: u32, mode: u8, pos: u32, w: &mut World) -> Result<(), Bad> 
     let l = keep(r, pos, w);
     let old = inside(e, mode, Why::Inv, pos, w);
 
-    gen::bind_name(word::SELF, 0, l, w);
+    lower::bind_name(word::SELF, 0, l, w);
     require_all(w.d(x.decl).attrs, word::INV, w)?;
     back(old, w);
     Ok(())

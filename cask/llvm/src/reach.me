@@ -1,7 +1,7 @@
 // What a program needs: the functions that others call, or that constants lead to.
 
 use alloc::Vec;
-use gen::make;
+use lower::make;
 use ids::Kind;
 use mir::{each_opnd, index_of, kind_of, run::word_at, Mir, Stage, CONST};
 use types::{array, known_array, lay};

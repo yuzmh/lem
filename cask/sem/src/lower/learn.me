@@ -8,7 +8,7 @@
 
 use alloc::Vec;
 use err::Bad;
-use gen::{body, expr, flow, Learning, Now, Val};
+use lower::{body, expr, flow, Learning, Now, Val};
 use ids::Kind;
 use tree::{Form, Node};
 use types::{kept, real, set};
@@ -208,7 +208,7 @@ pub fn is_alike(a: u32, b: u32, w: &mut World) -> Result<bool, Bad> {
 // Hides what the names of the pattern `n` would hide, as they have no value.
 pub fn hide(n: Node, w: &mut World) {
     if w.form(n) == Form::Bind {
-        gen::bind_name(w.trees.a(n), w.trees.d(n), 0, w);
+        lower::bind_name(w.trees.a(n), w.trees.d(n), 0, w);
     }
 
     let parts = Vec::from(w.trees.parts(n));
@@ -308,7 +308,7 @@ pub fn mark(w: &World) -> Mark {
 // Goes back to `to`, in a block that nothing reaches.
 pub fn back(to: Mark, w: &mut World) {
     while w.c.works.len() > to.works {
-        gen::finish(w);
+        lower::finish(w);
     }
 
     let g = &mut w.g;
@@ -357,7 +357,7 @@ fn once(i: u32, w: &mut World) -> bool {
     let is_good = body::make(i, w).is_ok();
 
     while w.c.works.len() > works {
-        gen::finish(w);
+        lower::finish(w);
     }
 
     w.is_trial = false;

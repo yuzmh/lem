@@ -402,8 +402,8 @@ pub fn ref_to(place: u32, is_mut: bool, pos: u32, w: &mut World) -> Result<Val, 
 // The same, but it fails if it is not allowed to change.
 pub fn borrow(place: u32, is_mut: bool, pos: u32, w: &mut World) -> Result<Val, Bad> {
     if is_mut {
-        gen::place::needs_mut(place, pos, w)?;
-        gen::claim::guard(place, true, pos, w)?;
+        lower::place::needs_mut(place, pos, w)?;
+        lower::claim::guard(place, true, pos, w)?;
     }
 
     ref_to(place, is_mut, pos, w)
@@ -902,7 +902,7 @@ pub fn find_name(n: Node, w: &mut World) -> Result<u32, Bad> {
         }
     }
 
-    gen::fun::outer_name(n, w)
+    lower::fun::outer_name(n, w)
 }
 
 // The item of this form that `n` names, if no variable has the name, or 0.

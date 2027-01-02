@@ -12,7 +12,7 @@
 use alloc::{fmt, Map, Vec};
 use check::own::{name_of, place_name};
 use err::Bad;
-use gen::make;
+use lower::make;
 use ids::Kind;
 use mir::{
     each_opnd, flow, has_place, index_of, kind_of, Block, Do, End, Go, Mir, Opnd, Stage, Stmt,

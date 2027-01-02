@@ -388,7 +388,7 @@ impl File {
         let mut all = fmt!("{}{}{result} {name} ({params}{})",
             if f.is_extern { "extern " } else if is_own { "static " } else { "" },
             match f.inlining { Always | Hint => "inline ", _ => "" },
-            if gen::make::is_varying(i, w) { ", ..." } else { "" });
+            if lower::make::is_varying(i, w) { ", ..." } else { "" });
 
         if !is_own {
             all += &fmt!(" NAMED ({})", literal(f.name.bytes()));

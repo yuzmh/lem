@@ -6,7 +6,7 @@
 
 use alloc::{fmt, Vec};
 use err::Bad;
-use gen::{
+use lower::{
     add_place, again, apart, bind_name, branch, call, claim, copy_of, count_from, count_next, deref,
     drop_some, enter, expr, flow, give, hold, is_variant, item_at, jump, keep, load, load_local,
     number, op, operate, place, place_of, place_type, quit, read_tag, ref_to, step, store,
@@ -1158,7 +1158,7 @@ pub fn match_(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     }
 
     if w.g.now.cur != end {
-        gen::last(w).end = End::Stop;
+        lower::last(w).end = End::Stop;
     }
 
     w.g.now.cur = end;

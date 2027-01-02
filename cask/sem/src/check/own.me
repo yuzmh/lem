@@ -3,7 +3,7 @@
 
 use alloc::{fmt, Bits, Str, Vec};
 use err::Bad;
-use gen::make;
+use lower::make;
 use mir::{
     each_opnd, flow, has_place, index_of, kind_of, opnd, Do, Go, Mir, Opnd, Stmt, COPY, MOVE,
 };

@@ -5,7 +5,7 @@
 
 use alloc::{fmt, Str, Vec};
 use err::Bad;
-use gen::{
+use lower::{
     apart, borrow, branch, call as calls, cast_to, constant_of, deref, fit, fun, give, inplace,
     is_empty, jump,
     keep, load, make, number, operate, place, place_of, place_type, step, Val, NOVAL,
@@ -317,7 +317,7 @@ pub fn word_of(p: u32, i: u64, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let at = cast_to(table, t, pos, w);
     let n = number(USIZE, i as u128, w);
     let at = give(Stmt { kind: Do::Offset, a: at.o, b: n.o, ..Stmt::default() }, t, pos, w);
-    let from = gen::behind(at, pos, w);
+    let from = lower::behind(at, pos, w);
 
     load(from, pos, w)
 }
@@ -326,7 +326,7 @@ pub fn word_of(p: u32, i: u64, pos: u32, w: &mut World) -> Result<Val, Bad> {
 pub fn end(at: Val, pos: u32, w: &mut World) -> Result<(), Bad> {
     let object = inplace(at, pos, w);
     let (yes, done) = (w.g.m.block(), w.g.m.block());
-    let p = gen::again(object, w);
+    let p = lower::again(object, w);
     let p = deref(p, w);
     let f = word_of(p, 0, pos, w)?;
     let f = Val { o: opnd(COPY, inplace(f, pos, w)), t: USIZE };

@@ -2,7 +2,7 @@
 
 use alloc::{fmt, Vec};
 use err::Bad;
-use gen::{
+use lower::{
     add, constant_of, expr, hold, operands, place, place_of, place_type, step, store,
     temp, Val, EMPTY,
 };
@@ -94,7 +94,7 @@ pub fn assembly(args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
         if what != word::OUT {
             let v = expr::value(w.trees.b(x), 0, w)?;
             let v = hold(v, pos, w)?;
-            let v = gen::op::plain(v, pos, w)?;
+            let v = lower::op::plain(v, pos, w)?;
 
             if !is_register(v.t, w) {
                 return wrong(here, "a register has a number or a pointer", w);

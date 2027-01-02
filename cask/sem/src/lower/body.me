@@ -2,7 +2,7 @@
 
 use alloc::{fmt, Str, Vec};
 use err::Bad;
-use gen::{
+use lower::{
     add_param, add_place, apart, begin, bind_name, branch, call, claim, deref, done, drop_some,
     expr,
     flow, fun, is_variant, jump, last, load_local, number, op, place_of, read_tag, ref_to, step,
@@ -73,9 +73,9 @@ fn glue(i: u32, t: u32, w: &mut World) -> Result<(), Bad> {
     let own = deref(own, w);
 
     if x.is_own {
-        let p = gen::again(own, w);
+        let p = lower::again(own, w);
         let v = ref_to(p, true, 0, w)?;
-        let f = gen::make::inst_of(impls::drop_of(t, w), t, x.args, w)?;
+        let f = lower::make::inst_of(impls::drop_of(t, w), t, x.args, w)?;
 
         call::inst(f, &mut [v], 0, w)?;
     }
@@ -83,7 +83,7 @@ fn glue(i: u32, t: u32, w: &mut World) -> Result<(), Bad> {
     match x.kind {
         Struct | Tuple | Closure => drop_parts(own, x.fields, w)?,
         Enum => {
-            let p = gen::again(own, w);
+            let p = lower::again(own, w);
             let tag = read_tag(p, t, 0, w)?;
 
             for v in 0..w.count(x.fields) {
@@ -250,12 +250,12 @@ fn check_some(i: u32, e: &Env, w: &mut World) -> Result<(), Bad> {
     let n = w.item(w.trees.d(w.d(d).node), 0);
     let (pos, t) = (w.trees.pos(n), w.g.m.locals[0].t);
     let t = if t != 0 { fixed(t, w) } else { NEVER };
-    let other = gen::make::in_trait(d, w);
+    let other = lower::make::in_trait(d, w);
 
     fits_all(t, n, e, pos, w)?;
 
     if other != 0 {
-        let inner = gen::make::sign_env(d, e.self_, w)?;
+        let inner = lower::make::sign_env(d, e.self_, w)?;
 
         fits_all(t, w.item(w.trees.d(other), 0), &inner, pos, w)?;
     }

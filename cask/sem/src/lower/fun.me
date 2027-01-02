@@ -9,7 +9,7 @@
 
 use alloc::{fmt, Box, Str, Vec};
 use err::Bad;
-use gen::{
+use lower::{
     add_call, add_param, bind_name, body, call, cast_to, constant_of, copy_of, deref, deref_all,
     early, expr, find_name, finish, fit, flow, hold, item_named, learn, load, load_local, make, op,
     operands, pat, place, place_of, place_type, ref_to, store_local, temp, Val,
@@ -554,7 +554,7 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
 
     let is_unsafe = w.g.now.is_unsafe;
 
-    gen::begin(inst, e, result, w);
+    lower::begin(inst, e, result, w);
     w.g.fun = i as u32;
     w.g.now.is_unsafe = is_unsafe;
 
@@ -867,7 +867,7 @@ pub fn call_value(p: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Ba
 
     // The object comes first, and a closure last.
     if x.kind == Kind::Dyn {
-        v.push(gen::NOVAL);
+        v.push(lower::NOVAL);
     }
 
     pass_all(args, sign, 0, &mut v, w)?;
@@ -877,7 +877,7 @@ pub fn call_value(p: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Ba
     }
 
     if x.kind == Kind::Dyn {
-        v[0] = gen::borrow(p, x.is_mut, pos, w)?;
+        v[0] = lower::borrow(p, x.is_mut, pos, w)?;
 
         let own = w.list(&[v[0].t]);
         let shape = w.trees.join(own, sign);
@@ -910,7 +910,7 @@ pub fn through(i: u32, w: &mut World) -> Result<(), Bad> {
     let (t, params, result, e) = (f.what, f.params, f.result, f.env);
     let mut v = Vec::<Val>::new();
 
-    gen::begin(i, e, result, w);
+    lower::begin(i, e, result, w);
 
     for k in 0..w.count(params) {
         add_param(w.item(params, k), w);
