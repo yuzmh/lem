@@ -937,7 +937,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
 // Runs a program in place of this one. Returns why that failed.
 fn start(made: &Made, args: &Args, casks: &Casks) -> Result<Str, Str> {
     let whole = Made {
-        path: path::full(&made.path).or(made.path.clone()),
+        path: cask::full(&made.path).or(made.path.clone()),
         runner: made.runner.clone(),
         is_host: made.is_host,
         is_windows: made.is_windows,
@@ -952,10 +952,10 @@ fn start(made: &Made, args: &Args, casks: &Casks) -> Result<Str, Str> {
 fn run_cases(made: Made, all: &[exec::Case], job: &Job, args: &Args, casks: &Casks)
     -> Result<Option<Str>, Str>
 {
-    let (mut x, here) = (made, dir::here().or_default());
+    let (mut x, here) = (made, cask::here().or_default());
 
     if let Some(i) = job.cask {
-        x.path = path::full(&x.path).or(x.path.clone());
+        x.path = cask::full(&x.path).or(x.path.clone());
         dir::go(&casks.all[i].folder)
             .map_err(|e| cannot("go to", &casks.all[i].folder, e))?;
     }

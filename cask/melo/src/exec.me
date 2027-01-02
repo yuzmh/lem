@@ -69,8 +69,10 @@ pub fn run(x: &Made, all: &[Case], args: &Args) -> Result<Option<Str>, Str> {
             Ok(end) => end,
             Err(e) => return Err(x.cannot(e)),
         };
-        // 128 and the signal of `abort`. Without signals, this ends with 3.
-        let is_stopped = end.code == 134 || x.is_windows && end.code == 3;
+        // 128 and the signal of `abort`. Windows has no signals: there this ends with 3, or with
+        // the code of a fast fail, 0xc0000409.
+        let is_stopped = end.code == 134
+            || x.is_windows && (end.code == 3 || end.code == -1073740791);
         let is_good = if all[i].is_panic { is_stopped } else { end.code == 0 };
         let mut bad = out.lock();
 
@@ -292,7 +294,7 @@ fn from_address(args: &Args, to: &str) -> Result<bool, Str> {
     let casks = Casks::new(args.is_quiet);
     let want = if args.version == "" { "HEAD" } else { &args.version };
     let inner = fmt!("{place}/cask");
-    let here = dir::here().or_default();
+    let here = cask::here().or_default();
 
     dep::download(&casks, &d, "", want, &inner)?;
     go(&inner)?;

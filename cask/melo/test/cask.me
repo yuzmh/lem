@@ -514,8 +514,10 @@ fn panics() {
             let program = w.at(&fmt!("out/{level}/panic{}", tool::EXE));
             let code = w.start(".", &[&program]);
 
-            // 128 and the signal of `abort`. Without signals, this ends with 3.
-            assert!(code == if when!(os == "windows") { 3 } else { 134 });
+            // 128 and the signal of `abort`. Windows has 3, or the code of a fast fail.
+            assert!(if when!(os == "windows") { code == 3 || code == -1073740791 } else {
+                code == 134
+            });
 
             // The library for C kept `before` until then.
             let told = w.out.replace("\r", "");
@@ -727,7 +729,8 @@ fn programs() {
     w.write("test/all.me", "#[test]\nfn outer() {\n    assert!(tools::seven() == 7);\n}\n");
 
     w.melo(".", 0, "build -o dev");
-    assert!(w.exists("out/dev/tools") && w.exists("out/dev/word-count"));
+    assert!(w.exists(&fmt!("out/dev/tools{}", tool::EXE))
+        && w.exists(&fmt!("out/dev/word-count{}", tool::EXE)));
     w.melo(".", 1, "run");
     w.has(&["-k names the program to run: tools, word-count, other"]);
     w.melo(".", 7, "run -k tools");

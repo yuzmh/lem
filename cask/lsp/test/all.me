@@ -35,7 +35,10 @@ fn has(text: &str, what: &str) {
 fn editor() {
     let folder = dir::temp().get();
     let path = fmt!("{}/a b.me", path::full(&folder).get());
-    let uri = fmt!("file://{}", path.replace(" ", "%20"));
+    // Windows has `\`, and a drive in place of the first `/`.
+    let slashed = path.replace("\\", "/");
+    let root = if slashed.starts("/") { "" } else { "/" };
+    let uri = fmt!("file://{root}{}", slashed.replace(" ", "%20"));
     let doc = fmt!("\"textDocument\":{{\"uri\":\"{uri}\"}}");
     let mut s = Server::new();
 

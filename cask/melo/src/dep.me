@@ -45,7 +45,7 @@ fn is_same(a: &str, b: &str) -> bool {
     // Windows has no number for a file.
     a == b || match (os::file::info(a, true), os::file::info(b, true)) {
         (Ok(x), Ok(y)) if x.ino != 0 => x.ino == y.ino && x.dev == y.dev,
-        (Ok(_), Ok(_)) => path::full(a).or_default() == path::full(b).or_default(),
+        (Ok(_), Ok(_)) => cask::full(a).or_default() == cask::full(b).or_default(),
         _ => false,
     }
 }
@@ -178,7 +178,7 @@ impl Casks {
 
     // The cask that this folder is in. Goes to the folder of its workspace, or to its own.
     pub fn find(&mut self) -> Result<Option<usize>, Str> {
-        let Ok(start) = dir::here() else {
+        let Ok(start) = cask::here() else {
             return Err(Str::from("melo: cannot find this folder\n"));
         };
         let mut mine = start.clone();
@@ -242,7 +242,7 @@ impl Casks {
             return Ok(());
         }
 
-        let root = dir::here().or_default();
+        let root = cask::here().or_default();
         let name = folder.strip_start(&fmt!("{root}/")).or(folder);
         let path = joined(&self.all[w].folder, "cask.melo");
         let text = file::text(&path).or_default();
@@ -754,7 +754,7 @@ pub fn is_address(place: &str) -> bool {
 }
 
 fn whole(path: &str) -> Result<Str, Str> {
-    match path::full(path) {
+    match cask::full(path) {
         Ok(x) if file::exists(path) => Ok(x),
         _ => Err(fmt!("melo: there is no folder {path}\n")),
     }
@@ -958,7 +958,7 @@ pub fn new(args: &Args, casks: &mut Casks) -> Result<(), Str> {
     }
 
     let is_here = folder == ".";
-    let here = dir::here().or_default();
+    let here = cask::here().or_default();
     let name = Str::from(path::name(if is_here { &here } else { folder }));
 
     // A cask in the folder of a workspace belongs to it.

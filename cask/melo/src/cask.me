@@ -130,6 +130,21 @@ fn is_absolute(path: &str) -> bool {
     path.starts("/") || path.len() > 1 && path.bytes()[1] == ':'
 }
 
+// A path of the system with `/` between its names, which Windows takes, too. All of `melo` splits
+// paths there.
+pub fn slashed(path: Str) -> Str {
+    if when!(os == "windows") { path.replace("\\", "/") } else { path }
+}
+
+// The folder in which this runs, and the path `path` from the root.
+pub fn here() -> Result<Str, std::Error> {
+    dir::here().map(|x| slashed(x))
+}
+
+pub fn full(path: &str) -> Result<Str, std::Error> {
+    path::full(path).map(|x| slashed(x))
+}
+
 // The path of `path` as seen from where `folder` is seen.
 pub fn joined(folder: &str, path: &str) -> Str {
     let mut rest = path;
@@ -733,7 +748,7 @@ fn watch(path: &str, to: &mut Vec<Str>) {
 
 // Runs the program in the file `program` in `folder`, and returns what it printed.
 fn run(program: &str, folder: &str, made: &str, job: &Job) -> Result<Str, Str> {
-    let whole = |path: &str| path::full(path).map_err(|e| cannot("find", path, e));
+    let whole = |path: &str| full(path).map_err(|e| cannot("find", path, e));
     let _ = dir::remove(made);
 
     dir::make(made).map_err(|e| cannot("make", made, e))?;
