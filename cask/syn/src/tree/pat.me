@@ -1,10 +1,11 @@
 // Reads types and patterns.
 
-use alloc::{fmt, Str};
+use alloc::{Str, fmt};
 use err::Bad;
-use ids::Op;
-use lex::{token::Token, word};
-use tree::{expr, parse::Parser, Form, List, Node, SPLICED};
+use lex::Token;
+use tree::{Form, List, Node, SPLICED, expr, parse::Parser};
+use util::Op;
+use word;
 
 // Whether a type begins here with `dyn`, which is a name as well.
 pub fn is_object(p: &Parser) -> bool {

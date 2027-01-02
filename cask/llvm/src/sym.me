@@ -10,7 +10,7 @@
 // Both can be undone, and there is no hash, so two names never get one symbol, and a symbol only
 // depends on its name. doc/how/sym.md has the letters.
 
-use alloc::{fmt, Str, Vec};
+use alloc::{Str, Vec, fmt};
 
 // Words of the language.
 const WORDS: [(&str, u8); 22] = [

@@ -1,0 +1,996 @@
+// Functions as blocks of statements.
+
+use alloc::{Box, Str, Vec, fmt};
+use attr;
+use lay;
+use native::Native;
+use tree::Node;
+use ty::text;
+use util::{Kind, Names, SIGNS};
+use world::World;
+
+// An operand: nothing, a place that is read, a place that is given away, or a constant. The kind is
+// in the two upper bits.
+pub type Opnd = u32;
+
+pub const COPY: u32 = 1;
+pub const MOVE: u32 = 2;
+pub const CONST: u32 = 3;
+
+#[inline(always)]
+pub const fn opnd(kind: u32, i: u32) -> Opnd {
+    kind << 30 | i
+}
+
+#[inline(always)]
+pub const fn kind_of(o: Opnd) -> u32 {
+    o >> 30
+}
+
+#[inline(always)]
+pub const fn index_of(o: Opnd) -> u32 {
+    o & 0x3fffffff
+}
+
+// Whether `o` is the value of a place.
+#[inline(always)]
+pub const fn has_place(o: Opnd) -> bool {
+    o >> 30 == COPY || o >> 30 == MOVE
+}
+
+// A step to a part of a place.
+#[bare]
+#[derive(Copy, Equal, Names)]
+pub enum Go {
+    Deref,
+    // Field number `a`.
+    Field,
+    // The element whose number is in local `a`.
+    Index,
+    // The parts of variant `a`.
+    Variant,
+}
+
+#[repr(c)]
+#[derive(Copy, Equal)]
+pub struct Step {
+    pub go: Go,
+    pub a: u32,
+}
+
+// A place in memory: a local, and steps from there.
+#[repr(c)]
+#[derive(Copy)]
+pub struct Place {
+    pub local: u32,
+    pub t: u32,
+    pub first: u32,
+    pub n: u32,
+}
+
+#[bare]
+#[derive(Copy, Equal)]
+pub enum Is {
+    Bits,
+    // A `&str`, whose name is `a`.
+    Text,
+    Blob,
+    // The address of a static.
+    Static,
+    // The function `a`.
+    Function,
+    // The address of the table `a`.
+    Table,
+    // The address of the bytes `a`.
+    At,
+    // The instructions `a`.
+    Asm,
+}
+
+#[repr(c)]
+#[derive(Copy)]
+pub struct Constant {
+    pub bits: u128,
+    pub t: u32,
+    pub a: u32,
+    pub is: Is,
+    // It came from another function.
+    pub is_far: bool,
+}
+
+#[repr(c)]
+#[derive(Copy, Default)]
+pub struct Local {
+    pub t: u32,
+    pub name: u32,
+    pub pos: u32,
+    // Of an index in a pattern: this, whose indices differ.
+    pub list: Node,
+    pub is_mut: bool,
+    pub is_param: bool,
+    // The program names it somewhere.
+    pub is_read: bool,
+    // Something has its address.
+    pub is_borrowed: bool,
+    // It is moved in parts, so nobody drops it.
+    pub is_apart: bool,
+    // It gets its first value after its declaration.
+    pub is_late: bool,
+    // Its name stands for what it refers to.
+    pub is_alias: bool,
+    // It is set once and has no address.
+    pub is_value: bool,
+}
+
+// What a statement does.
+#[bare]
+#[derive(Copy, Equal, Default, Names)]
+pub enum Do {
+    // Nothing, which the program never does.
+    #[default]
+    None,
+    // dst = a
+    Use,
+    // dst = a op b
+    Bin,
+    // dst = op a
+    Un,
+    // dst = a as its type
+    Cast,
+    // dst = &place, or &mut if `op` is 1
+    Ref,
+    // dst = the address of place, as a pointer
+    Addr,
+    // dst = the length behind the reference a
+    Len,
+    // dst = the parts in `list`; `op` is the variant.
+    Make,
+    // dst = an array of a, or of anything if `op` is 1
+    Fill,
+    // dst = the number of the variant in place
+    Tag,
+    // dst = function `fun` (list). Without `fun` it is the one in a, or if `op` is 1, number a in
+    // the table of the first value.
+    Call,
+    // dst = the pointer a plus b elements
+    Offset,
+    // End the program unless a holds.
+    Check,
+    // End the program unless a < b.
+    Bound,
+    // a is known to hold.
+    Assume,
+    // Drop the value in place, unless the flag a is 0.
+    Drop,
+    // The end of the local in place.
+    Dead,
+    // dst = what `op` makes of the trees or texts a and b.
+    Tree,
+    // dst = a copy of the tree list[0] with these parts.
+    Quote,
+    // dst = what was in place before `op` with a and b. The list has the order.
+    Atomic,
+    // dst = a tuple of what a makes of the values in the list
+    Asm,
+    // dst = less than 0, 0, or more, as the list bytes behind a are less than those behind b, the
+    // same, or more.
+    Compare,
+    // Move list values from behind a to behind b, or if `op` is 1, set list bytes behind b to a.
+    Copy,
+    // dst = the native function `op` of the numbers a and b
+    Math,
+    // dst = what the native function `op` does with a
+    Does,
+    // dst = the native function `op` of all numbers in the arrays a, b and the list, or one of them
+    Lanes,
+    // dst = one of the list: pairs of a block and an operand.
+    Phi,
+}
+
+// Why a check ends the program.
+#[bare]
+#[derive(Copy, Equal, Default)]
+pub enum Why {
+    #[default]
+    Over,
+    Zero,
+    Shift,
+    Bound,
+    Refine,
+    Pre,
+    Post,
+    Inv,
+    Assert,
+    Panic,
+}
+
+// What the errors say.
+pub const REASONS: [&str; 10] = [
+    "this overflows",
+    "this divides by zero",
+    "this shifts by too many bits",
+    "this index is out of bounds",
+    "this value does not fit its type",
+    "this call breaks a condition of the function",
+    "this result breaks a condition of the function",
+    "this breaks the invariant of the struct",
+    "this assertion fails",
+    "this ends the program",
+];
+
+// Whether a statement can end the program: it cannot, nobody has looked, the same but it came from
+// another function, or it can.
+pub const NEVER: u8 = 0;
+pub const OPEN: u8 = 1;
+pub const FAR: u8 = 2;
+pub const CHECKED: u8 = 3;
+
+// What the proofs know of a statement that is no check, for LLVM: it fits if all are read as
+// numbers without a sign, or with one; the highest bit of both sides is the same, or that of all
+// that it reads is 0; what it reads is not zero.
+pub const NUW: u8 = 1;
+pub const NSW: u8 = 2;
+pub const SAME: u8 = 4;
+pub const PLUS: u8 = 8;
+pub const SOME: u8 = 16;
+
+#[repr(c)]
+#[derive(Copy, Default)]
+pub struct Stmt {
+    pub kind: Do,
+    pub op: u8,
+    pub why: Why,
+    // Two bits for the check, and behind them what is sure.
+    pub bits: u8,
+    pub pos: u32,
+    // Places, or 0.
+    pub dst: u32,
+    pub place: u32,
+    // The function of a call or a drop.
+    pub fun: u32,
+    pub a: Opnd,
+    pub b: Opnd,
+    // In `lists` of the function: the count comes first. A sum has what says that it fits, if that
+    // is known before.
+    pub list: u32,
+}
+
+impl Stmt {
+    #[inline(always)]
+    pub fn check(&self) -> u8 {
+        self.bits & 3
+    }
+
+    #[inline(always)]
+    pub fn set_check(&mut self, check: u8) {
+        self.bits = self.bits & 0xfc | check;
+    }
+
+    #[inline(always)]
+    pub fn sure(&self) -> u8 {
+        self.bits >> 2
+    }
+
+    #[inline(always)]
+    pub fn set_sure(&mut self, sure: u8) {
+        self.bits = self.bits & 3 | sure << 2;
+    }
+}
+
+// What a macro does with trees and texts: it makes some, or asks for a part of one.
+#[bare]
+#[derive(Copy, Equal, Names)]
+pub enum Ask {
+    Ident,
+    Text,
+    Number,
+    Error,
+    Add,
+    Name,
+    IsEnum,
+    Count,
+    Field,
+    Type,
+    IsText,
+    Has,
+    Said,
+}
+
+// How a block ends.
+#[bare]
+#[derive(Copy, Equal, Default, Names)]
+pub enum End {
+    #[default]
+    None,
+    Goto,
+    If,
+    Return,
+    // Give a value, and go on with the first block, or drop all with the second one.
+    Yield,
+    // Never reached.
+    Stop,
+}
+
+#[repr(c)]
+#[derive(Default)]
+pub struct Block {
+    pub stmts: Vec<Stmt>,
+    // The blocks before it, after `flow`.
+    pub from: Vec<u32>,
+    pub to: [u32; 2],
+    // Of an `if`, or after `ssa` what is returned, or 0.
+    pub cond: Opnd,
+    pub idom: u32,
+    pub order: u32,
+    // The number of a `yield`.
+    pub state: u32,
+    pub end: End,
+    // Of a `yield`: only that before the body.
+    pub is_first: bool,
+    // Of an `if`: 1 if the first way is likely, 2 the other.
+    pub odds: u8,
+}
+
+impl Block {
+    // Takes out the statements that do nothing.
+    pub fn prune(&mut self) {
+        self.stmts.keep(|s| s.kind != Do::None);
+    }
+
+    // The same end without statements, and without what leads here.
+    #[inline]
+    pub fn bare(&self) -> Self {
+        Self { stmts: Vec::new(), from: Vec::new(), ..*self }
+    }
+
+    // How many blocks can follow it.
+    #[inline]
+    pub fn ways(&self) -> usize {
+        match self.end {
+            If | Yield => 2,
+            Goto => 1,
+            _ => 0,
+        }
+    }
+}
+
+#[repr(c)]
+pub struct Mir {
+    // 0 is the result, then the parameters.
+    pub locals: Vec<Local>,
+    // 0 is none.
+    pub places: Vec<Place>,
+    pub steps: Vec<Step>,
+    pub constants: Vec<Constant>,
+    // 0 is none, and 1 the first.
+    pub blocks: Vec<Block>,
+    pub lists: Vec<u32>,
+    // Reachable blocks, each after what dominates it.
+    pub order: Vec<u32>,
+    // Of a generator: a local with all that it gave.
+    pub given: u32,
+    // Constants may have functions in them.
+    pub has_links: bool,
+    // Fields are moved out of locals.
+    pub is_split: bool,
+    // There is a `todo!()` in it, so nobody knows yet what it returns.
+    pub is_todo: bool,
+}
+
+impl Mir {
+    // A function without statements, whose result is a `t`.
+    pub fn new(t: u32) -> Self {
+        let mut m = Self {
+            locals: Vec::with(16),
+            places: Vec::with(64),
+            steps: Vec::new(),
+            constants: Vec::with(16),
+            blocks: Vec::with(8),
+            lists: Vec::with(32),
+            order: Vec::new(),
+            given: 0,
+            has_links: false,
+            is_split: false,
+            is_todo: false,
+        };
+
+        m.local(t, 0, 0);
+        m.places.push(Place { local: 0, t: 0, first: 0, n: 0 });
+        m.constants.push(Constant { bits: 0, t: 0, a: 0, is: Is::Bits, is_far: false });
+        m.lists.push(0);
+        m.block();
+        m.block();
+        m
+    }
+
+    // Another one with the same.
+    pub fn copy(&self) -> Self {
+        let mut blocks = Vec::<Block>::with(self.blocks.len());
+
+        for b in &self.blocks {
+            blocks.push(Block { stmts: Vec::copy(&b.stmts), from: Vec::copy(&b.from), ..*b });
+        }
+
+        Self {
+            locals: Vec::copy(&self.locals),
+            places: Vec::copy(&self.places),
+            steps: Vec::copy(&self.steps),
+            constants: Vec::copy(&self.constants),
+            blocks,
+            lists: Vec::copy(&self.lists),
+            order: Vec::copy(&self.order),
+            ..*self
+        }
+    }
+
+    pub fn local(&mut self, t: u32, name: u32, pos: u32) -> u32 {
+        self.locals.push(Local { t, name, pos, ..Local::default() });
+        self.locals.len() as u32 - 1
+    }
+
+    // A new place that is all of a local.
+    #[inline]
+    pub fn place(&mut self, local: u32) -> u32 {
+        let t = self.locals[local].t;
+
+        self.places.push(Place { local, t, first: 0, n: 0 });
+        self.places.len() as u32 - 1
+    }
+
+    // Adds copies of the `n` steps from number `first` on behind all others.
+    pub fn copy_steps(&mut self, first: u32, n: u32) {
+        for i in first..first + n {
+            let x = self.steps[i];
+
+            self.steps.push(x);
+        }
+    }
+
+    // `place` with one more step, to a `t`.
+    pub fn step(&mut self, place: u32, go: Go, a: u32, t: u32) -> u32 {
+        let mut p = self.places[place];
+
+        // Steps that are not the last ones are shared, and must be copied.
+        if p.n > 0 && (p.first + p.n) as usize != self.steps.len() {
+            self.copy_steps(p.first, p.n);
+        }
+
+        p.first = self.steps.len() as u32 - p.n;
+        p.n += 1;
+        p.t = t;
+        self.steps.push(Step { go, a });
+        self.places.push(p);
+        self.places.len() as u32 - 1
+    }
+
+    // A new place like `place`.
+    pub fn again(&mut self, place: u32) -> u32 {
+        let p = self.places[place];
+
+        self.places.push(p);
+        self.places.len() as u32 - 1
+    }
+
+    // `place` with the steps of `more`, from number `from` on, behind its own.
+    pub fn behind(&mut self, place: u32, more: u32, from: u32) -> u32 {
+        let (a, b) = (self.places[place], self.places[more]);
+
+        if b.n == from && a.t == b.t {
+            return place;
+        }
+
+        let first = self.steps.len() as u32;
+
+        self.copy_steps(a.first, a.n);
+        self.copy_steps(b.first + from, b.n - from);
+        self.places.push(Place { local: a.local, t: b.t, first, n: a.n + b.n - from });
+        self.places.len() as u32 - 1
+    }
+
+    pub fn constant(&mut self, is: Is, a: u32, bits: u128, t: u32) -> Opnd {
+        self.constants.push(Constant { bits, t, a, is, is_far: false });
+        opnd(CONST, self.constants.len() as u32 - 1)
+    }
+
+    pub fn bits(&mut self, t: u32, bits: u128) -> Opnd {
+        self.constant(Is::Bits, 0, bits, t)
+    }
+
+    pub fn block(&mut self) -> u32 {
+        self.blocks.push(Block::default());
+        self.blocks.len() as u32 - 1
+    }
+
+    // A new list of these numbers.
+    pub fn list(&mut self, all: &[u32]) -> u32 {
+        let list = self.lists.len() as u32;
+
+        self.lists.push(all.len() as u32);
+        self.lists.extend(all);
+        list
+    }
+
+    // The numbers of a list.
+    #[inline]
+    pub fn of(&self, list: u32) -> &[u32] {
+        let from = list as usize + 1;
+
+        &self.lists[from..from + self.lists[list] as usize]
+    }
+
+    // The pairs of a phi: where each way comes from, and what it brings.
+    pub fn ways(&self, list: u32) -> impl Iter<(u32, Opnd)> {
+        let all = self.of(list);
+
+        for e in 0..all.len() / 2 {
+            yield (all[2 * e], all[2 * e + 1]);
+        }
+    }
+
+    #[inline(always)]
+    pub fn at(&self, place: u32) -> &Place {
+        &self.places[place]
+    }
+
+    // The local of a place.
+    #[inline(always)]
+    pub fn in_(&self, place: u32) -> &Local {
+        &self.locals[self.places[place].local]
+    }
+
+    // The steps of a place.
+    #[inline]
+    pub fn path(&self, place: u32) -> &[Step] {
+        let p = self.at(place);
+
+        &self.steps[p.first..(p.first + p.n) as usize]
+    }
+
+    // The type of an operand.
+    #[inline]
+    pub fn type_of(&self, o: Opnd) -> u32 {
+        match kind_of(o) {
+            0 => world::UNIT,
+            CONST => self.constants[index_of(o)].t,
+            _ => self.places[index_of(o)].t,
+        }
+    }
+
+    // Whether a reference or a pointer is on the way to `place`, from its step `from` on.
+    #[inline]
+    pub fn is_outside(&self, place: u32, from: usize) -> bool {
+        self.path(place)[from..].iter().any(|x| x.go == Go::Deref)
+    }
+
+    pub fn is_same(&self, a: u32, b: u32) -> bool {
+        let (x, y) = (self.at(a), self.at(b));
+
+        x.local == y.local && x.n == y.n
+            && (x.first == y.first || self.path(a) == self.path(b))
+    }
+
+    // Whether two places of one local can have memory in common. Behind a reference in one field
+    // there can be another field.
+    pub fn overlap(&self, a: u32, b: u32) -> bool {
+        let (x, y) = (self.path(a), self.path(b));
+
+        for i in 0..x.len().min(y.len()) {
+            if x[i].go == Go::Field && y[i].go == Go::Field && x[i].a != y[i].a {
+                return self.is_outside(a, i) || self.is_outside(b, i);
+            }
+
+            if x[i] != y[i] {
+                return true;
+            }
+        }
+
+        true
+    }
+
+    // The local that `o` reads if this is a value, or 0.
+    #[inline]
+    pub fn value_in(&self, o: Opnd) -> u32 {
+        if !has_place(o) {
+            return 0;
+        }
+
+        let p = self.at(index_of(o));
+
+        if p.n == 0 && self.locals[p.local].is_value { p.local } else { 0 }
+    }
+
+    // How many operands `s` may have, of which some can be nothing. They have numbers, so that
+    // they can change while something else is added.
+    #[inline]
+    pub fn reads(&self, s: &Stmt) -> usize {
+        if s.list == 0 {
+            return 2;
+        }
+
+        let ((from, by), n) = (stride(s.kind), self.lists[s.list] as usize);
+
+        2 + if n > from { (n - from).div_up(by) } else { 0 }
+    }
+
+    #[inline]
+    pub fn read(&self, s: &Stmt, k: usize) -> Opnd {
+        match k {
+            0 => s.a,
+            1 => s.b,
+            _ => {
+                let (from, by) = stride(s.kind);
+
+                self.lists[s.list as usize + 1 + from + (k - 2) * by]
+            },
+        }
+    }
+
+    #[inline]
+    pub fn set_read(&mut self, s: &mut Stmt, k: usize, o: Opnd) {
+        match k {
+            0 => s.a = o,
+            1 => s.b = o,
+            _ => {
+                let (from, by) = stride(s.kind);
+
+                self.lists[s.list as usize + 1 + from + (k - 2) * by] = o;
+            },
+        }
+    }
+
+    // A new local that is a value, and a place for it.
+    pub fn value(&mut self, t: u32, pos: u32) -> u32 {
+        let l = self.local(t, 0, pos);
+
+        self.locals[l].is_value = true;
+        self.place(l)
+    }
+
+    // Whether block `a` dominates `b`.
+    #[inline]
+    pub fn dominates(&self, a: u32, b: u32) -> bool {
+        let mut b = b;
+
+        while self.blocks[b].order > self.blocks[a].order {
+            b = self.blocks[b].idom;
+        }
+
+        a == b
+    }
+}
+
+// What the statement `s` has in its list that is read: the first one, and how far the next one is.
+// A quotation has names between its values, and a phi has blocks.
+#[inline]
+pub fn stride(kind: Do) -> (usize, usize) {
+    match kind {
+        Quote => (2, 2),
+        Phi => (1, 2),
+        _ => (0, 1),
+    }
+}
+
+// Calls `see` for each operand that `s` reads.
+#[inline(always)]
+pub fn each_opnd<F: fn(Opnd)>(m: &Mir, s: &Stmt, mut see: F) {
+    see(s.a);
+    see(s.b);
+
+    if s.list == 0 {
+        return;
+    }
+
+    let all = m.of(s.list);
+    let (mut i, by) = stride(s.kind);
+
+    while i < all.len() {
+        see(all[i]);
+        i += by;
+    }
+}
+
+// The type that the step `x` from a `t`, whose layout is known, leads to.
+pub fn step_type(t: u32, x: Step, w: &World) -> u32 {
+    let y = w.t(lay::below(t, w));
+
+    if x.go == Go::Deref || x.go == Go::Index {
+        y.of
+    } else if y.kind == Kind::Tuple {
+        w.item(y.args, x.a as usize)
+    } else {
+        w.item(y.fields, x.a as usize)
+    }
+}
+
+// What a function may do: end the program, take memory, change memory that is not its own, anything
+// else in a function of another language, and read memory that is not its own.
+pub const E_PANIC: u8 = 1;
+pub const E_ALLOC: u8 = 2;
+pub const E_WRITE: u8 = 4;
+pub const E_OTHER: u8 = 8;
+pub const E_READ: u8 = 16;
+pub const E_ALL: u8 = 31;
+// It computes with floats. Only known functions tell.
+pub const E_FLOAT: u8 = 32;
+
+// How far a function is.
+#[bare]
+#[derive(Copy, Equal, Order, Default)]
+pub enum Stage {
+    #[default]
+    New,
+    // It has MIR, and nothing is checked.
+    Made,
+    Work,
+    // Its moves and borrows are checked.
+    Owned,
+    Done,
+    Bad,
+}
+
+// Whether callers of a function know what it does with loans: no, its MIR tells, or yes.
+#[bare]
+#[derive(Copy, Equal, Default)]
+pub enum Summary {
+    #[default]
+    None,
+    Open,
+    Known,
+}
+
+// What the body of a function is.
+#[bare]
+#[derive(Copy, Equal, Default)]
+pub enum Body {
+    // That of its declaration.
+    #[default]
+    Declared,
+    // The end of a `what`.
+    Glue,
+    // It only checks what the function `what` asks for.
+    Calls,
+    // It calls the function in the object `what` that its first parameter points to.
+    Object,
+    // The value of the tree `what` in its environment.
+    Value,
+}
+
+// The functions of a generator: what puts the parameters into a new one, what the program has, only
+// for checks, and the next step.
+#[bare]
+#[derive(Copy, Equal, Default)]
+pub enum Part {
+    #[default]
+    Make,
+    Body,
+    Next,
+}
+
+// A function with known types.
+#[repr(c)]
+#[derive(Default)]
+pub struct Inst {
+    pub name: Str,
+    // For the linker, once it is in a unit.
+    pub symbol: Str,
+    pub mir: Option<Box<Mir>>,
+    // What `run` runs.
+    pub program: Option<Box<eval::code::Program>>,
+    // A copy for those that call it, if it is small.
+    pub small: Option<Box<Mir>>,
+    // What a caller has to know of loans, as sets of parameters. Two sets belong together: the
+    // parameters themselves, and only what is behind them. First what the result may borrow from.
+    pub lends: [u64; 2],
+    // What gets stored: a parameter whose memory gets loans, and the halves of the two sets where
+    // they come from.
+    pub stores: u32,
+    pub decl: u32,
+    pub env: world::Env,
+    pub self_: u32,
+    pub args: u32,
+    pub params: u32,
+    pub result: u32,
+    // As `form` says.
+    pub what: u32,
+    pub unit: u32,
+    // Of a generator, or 0.
+    pub maker: u32,
+    // Where the first one that wants it is.
+    pub pos: u32,
+    pub form: Body,
+    pub stage: Stage,
+    pub summary: Summary,
+    pub effects: u8,
+    pub part: Part,
+    pub inlining: attr::Inlining,
+    pub is_extern: bool,
+    // Its name is for the linker, and as in C.
+    pub is_named: bool,
+    // Another one may replace it.
+    pub is_weak: bool,
+    // It is that of a closure.
+    pub is_fun: bool,
+    // Something has its address.
+    pub is_taken: bool,
+    // It runs in the program, and not only in the compiler.
+    pub is_used: bool,
+    // Other units call it.
+    pub is_shared: bool,
+    // Only a trial wanted it so far.
+    pub is_tried: bool,
+}
+
+// A generator: what a function with `yield` makes.
+pub struct Maker {
+    pub make: u32,
+    pub body: u32,
+    pub next: u32,
+    // The generator, and what it gives.
+    pub t: u32,
+    pub of: u32,
+    // The field for each local of the body, or 0.
+    pub fields: Vec<u32>,
+    pub count: u32,
+    // Something in it has to be dropped.
+    pub is_drop: bool,
+}
+
+// Bytes that the compiler computed. Addresses in them are those of this process.
+#[repr(c)]
+pub struct Blob {
+    pub bytes: Vec<u64>,
+    pub size: u64,
+    pub align: u32,
+    pub t: u32,
+}
+
+// Instructions of the processor, and their registers. One called `any` is chosen by LLVM.
+#[repr(c)]
+pub struct Asm {
+    pub text: u32,
+    pub in_: Vec<u32>,
+    pub out: Vec<u32>,
+    // For each of `in_`: the number of the same one in `out`, plus 1.
+    pub ties: Vec<u32>,
+    // What `{0}`, `{1}` and so on are: one of `in_` * 2, or one of `out` * 2 + 1.
+    pub order: Vec<u32>,
+    pub clobbers: u32,
+}
+
+// The functions of a type for a trait, for objects.
+#[repr(c)]
+#[derive(Copy)]
+pub struct Table {
+    pub t: u32,
+    // The type `dyn Trait`.
+    pub as_: u32,
+    // Functions, or 0 for those that no object has.
+    pub all: u32,
+    // What drops a value of the type, or 0.
+    pub end: u32,
+}
+
+// What a table has before its functions: that for the end, the size and the alignment.
+pub const TABLEHEAD: u32 = 3;
+
+// The text of the local `l`.
+fn local(m: &Mir, l: u32, w: &World) -> Str {
+    let name = m.locals[l].name;
+
+    if name != 0 { fmt!("{}.{l}", w.text(name)) } else { fmt!("_{l}") }
+}
+
+// The text of `place`.
+fn place(m: &Mir, place: u32, w: &World) -> Str {
+    let mut to = local(m, m.at(place).local, w);
+
+    for x in m.path(place) {
+        to = match x.go {
+            Deref => fmt!("(*{to})"),
+            Field => fmt!("{to}.{x.a}"),
+            Index => fmt!("{to}[{}]", local(m, x.a, w)),
+            Variant => fmt!("{to} as {x.a}"),
+        };
+    }
+
+    to
+}
+
+// The text of `o`.
+fn operand(m: &Mir, o: Opnd, w: &World) -> Str {
+    if o == 0 {
+        return Str::from("-");
+    }
+
+    if kind_of(o) != CONST {
+        return fmt!("{}{}", if kind_of(o) == MOVE { "move \
+            " } else { "" }, place(m, index_of(o), w));
+    }
+
+    let c = &m.constants[index_of(o)];
+
+    if c.is == Is::Bits { fmt!("{}{}", c.bits as i64, text(c.t, w)) } else { fmt!("constant \
+        {c.a}") }
+}
+
+// The text of the function `i`.
+pub fn function(i: u32, w: &World) -> Str {
+    let f = &w.c.insts[i];
+    let mut to = fmt!("fn {f.name} -> {}\n", text(f.result, w));
+    let Some(m) = &f.mir else {
+        return to;
+    };
+
+    for n in &m.order {
+        let b = &m.blocks[*n as usize];
+
+        to += &fmt!("  {n}:\n");
+
+        for s in &b.stmts {
+            to += "    ";
+
+            if s.dst != 0 {
+                to += &fmt!("{}: {} = ", place(m, s.dst, w), text(m.at(s.dst).t, w));
+            }
+
+            to += &Str::from(Do::NAMES[s.kind as usize]).lower();
+
+            if s.kind == Do::Bin || s.kind == Do::Un {
+                to += &fmt!(" `{}`", SIGNS[s.op]);
+            }
+
+            if s.kind == Do::Math || s.kind == Do::Does || s.kind == Do::Lanes {
+                to += &fmt!(" {}", Native::NAMES[s.op]);
+            }
+
+            if s.kind == Do::Call {
+                let what = if s.op != 0 { "object" } else { "value" };
+
+                to += " ";
+                to += if s.fun != 0 { &w.c.insts[s.fun].name } else { what };
+            } else if s.place != 0 {
+                to += &fmt!(" {}{}", if s.op != 0 { "mut " } else { "" }, place(m, s.place, w));
+            }
+
+            if s.a != 0 {
+                to += &fmt!(" {}", operand(m, s.a, w));
+            }
+
+            if s.b != 0 {
+                to += &fmt!(", {}", operand(m, s.b, w));
+            }
+
+            let all = m.of(s.list);
+
+            for k in 0..all.len() {
+                let is_number = s.kind == Do::Quote || s.kind == Do::Phi && k % 2 == 0;
+
+                to += &if is_number { fmt!(" {}", all[k]) } else {
+                    fmt!(" ({})", operand(m, all[k], w))
+                };
+            }
+
+            for (i, name) in ["nuw", "nsw", "same", "plus", "some"].iter().index() {
+                if s.sure() >> i as u32 & 1 != 0 {
+                    to += &fmt!("  {name}");
+                }
+            }
+
+            to += match s.check() {
+                NEVER => "\n",
+                CHECKED => "  [checked]\n",
+                _ => "  [open]\n",
+            };
+        }
+
+        to += &match b.end {
+            If => fmt!("    if {} goto {} else {}\n", operand(m, b.cond, w), b.to[0], b.to[1]),
+            Goto => fmt!("    goto {}\n", b.to[0]),
+            Return if b.cond != 0 => fmt!("    return {}\n", operand(m, b.cond, w)),
+            Return => Str::from("    return\n"),
+            _ => Str::from("    stop\n"),
+        };
+    }
+
+    to
+}

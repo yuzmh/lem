@@ -6,12 +6,13 @@
 // for each block, and a variable for each local.
 
 use alloc::{Map, Set, Str, Vec, fmt};
-use ids::{Kind, Op};
-use item::{attr::{self, Inlining}, native::Native, role};
-use lex::word;
+use attr::{self, Inlining};
+use lay;
 use mir::{self, Block, CONST, Do, End, Go, Is, MOVE, Mir, Opnd, Stmt, TABLEHEAD, index_of, kind_of};
+use native::Native;
 use prove::reason;
-use types::lay;
+use util::{Kind, Op};
+use word;
 use world::{BOOL, NEVER, Output, Run, U8, World};
 
 // What each file begins with. A name in capitals is a macro.
@@ -312,7 +313,7 @@ impl File {
             self.data += "__thread ";
         }
 
-        if !lay::at(x.target, w).has_atomic && !role::is_variable(d, w) {
+        if !lay::at(x.target, w).has_atomic && !attr::is_variable(d, w) {
             self.data += "const ";
         }
 
@@ -619,7 +620,7 @@ impl File {
     fn binary(&mut self, op: Op, t: u32, a: &str, b: &str, is_wrap: bool) -> Str {
         let (x, n) = (lay::at(t, self.w), op as u32);
         let op = match op { Addw => Op::Add, Subw => Op::Sub, Mulw => Op::Mul, _ => op };
-        let sign = ids::SIGNS[op as usize];
+        let sign = util::SIGNS[op as usize];
 
         if n >= Op::Eq as u32 && n <= Op::Ge as u32 {
             return fmt!("({a} {sign} {b})");
@@ -1539,7 +1540,7 @@ impl File {
 
     // Ends the program after a failed check, as the program says or with a text.
     fn stop(&mut self) -> Str {
-        let (w, panic) = (self.w, self.w.roles[role::PANIC]);
+        let (w, panic) = (self.w, self.w.roles[attr::PANIC]);
         let own = if panic == 0 || w.make.run != Run::Main { None } else {
             (1..w.c.insts.len()).find(|i| w.c.insts[*i].decl == panic && w.c.insts[*i].is_used)
         };
@@ -1570,7 +1571,7 @@ impl File {
     // `main`, which keeps its arguments for `std`. That of tests has the number of one and how
     // often it runs as its arguments.
     fn main(&mut self, roots: &[u32]) {
-        let (w, args) = (self.w, self.w.roles[role::ARGS]);
+        let (w, args) = (self.w, self.w.roles[attr::ARGS]);
         let is_one = w.make.run == Run::Main;
 
         if !is_one {

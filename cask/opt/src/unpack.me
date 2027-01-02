@@ -8,13 +8,13 @@
 // which `melo check` makes without it.
 
 use alloc::Vec;
-use ids::Kind;
+use clean;
+use lay;
 use mir::{
-    each_opnd, has_place, index_of, kind_of, opnd, Do, Go, Local, Mir, Opnd, Place, Stmt, COPY,
-    MOVE,
+    COPY, Do, Go, Local, MOVE, Mir, Opnd, Place, Stmt, each_opnd, has_place, index_of, kind_of,
+    opnd,
 };
-use { cfg, dce };
-use types::lay;
+use util::Kind;
 use world::World;
 
 // More parts than this stay together. A generator has what its parameters have and all that lives
@@ -566,7 +566,7 @@ impl Unpacker {
 
     // Removes what nobody reads any more, mostly references that are not on the way to a place now.
     fn forget(&self, m: &mut Mir, w: &World) {
-        let mut c = dce::Uses::new(m);
+        let mut c = clean::Uses::new(m);
         let mut work = Vec::<u32>::new();
 
         for i in 1..self.reads.len() {
@@ -589,7 +589,7 @@ impl Unpacker {
 
             let s = m.blocks[n].stmts[k];
 
-            if !dce::is_useless(m, &s, &c, w) {
+            if !clean::is_useless(m, &s, &c, w) {
                 continue;
             }
 
@@ -662,6 +662,6 @@ pub fn straighten(m: &mut Mir, w: &World) {
     });
 
     if is_any && unpack(m, w) {
-        cfg::shortcut(m, w);
+        clean::shortcut(m, w);
     }
 }

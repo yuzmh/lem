@@ -1,19 +1,23 @@
 // Places: fields, elements, and what is behind a reference or a function `index`.
 
-use alloc::{fmt, vec, Str, Vec};
+use alloc::{Str, Vec, fmt, vec};
+use attr;
 use err::Bad;
+use impls;
+use lay;
+use lex::LARGE;
 use lower::{
-    add, again, behind, call, claim, copy_of, deref, deref_all, ensure_that, expr, find_name, give,
-    hold, inplace, is_below, is_temp, item_at, keep, make, named_by, number, op, operands, operate,
-    place_type, ref_to, step, Indexed, Val, KNOWS, NOVAL,
+    Indexed, KNOWS, NOVAL, Val, add, again, behind, body, call, copy_of, deref, deref_all,
+    ensure_that, expr, find_name, give, hold, inplace, is_below, is_temp, item_at, keep, make,
+    named_by, number, op, operands, operate, place_type, ref_to, step,
 };
-use ids::{Kind, Op};
-use item::{attr, impls, mods, role};
-use lex::word;
-use mir::{index_of, kind_of, opnd, Do, Go, Is, Stmt, Why, CONST, COPY, NEVER, OPEN};
-use tree::{Form, List, Node};
-use types::{lay, path, text};
-use world::{fail, paired, wrong, World, BOOL, STR, USIZE};
+use mir::{CONST, COPY, Do, Go, Is, NEVER, OPEN, Stmt, Why, index_of, kind_of, opnd};
+use mods;
+use tree::{Form, List, Node, SHAPES, SPLICED};
+use ty::{path, text};
+use util::{Kind, Op};
+use word;
+use world::{BOOL, STR, USIZE, World, fail, paired, wrong};
 
 // The length of the array or the slice in `place`.
 pub fn length(place: u32, pos: u32, w: &mut World) -> Val {
@@ -25,7 +29,7 @@ pub fn length(place: u32, pos: u32, w: &mut World) -> Val {
 
     // A slice always is behind a reference or a pointer.
     let p = *w.g.m.at(place);
-    let of = types::reference(p.t, false, w);
+    let of = ty::reference(p.t, false, w);
     let at = again(place, w);
 
     w.g.m.places[at].n = p.n - 1;
@@ -69,7 +73,7 @@ fn retype(w: &mut World) {
 // Makes `x`, a part of a slice, one that can change.
 fn slice_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
     needs_mut(x.object, pos, w)?;
-    claim::guard(x.object, true, pos, w)?;
+    body::guard(x.object, true, pos, w)?;
 
     for i in x.first as usize..x.last as usize {
         let s = &mut w.g.m.blocks[x.block].stmts[i];
@@ -82,7 +86,7 @@ fn slice_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
         let l = w.g.m.at(dst).local as usize;
         let of = w.t(w.g.m.locals[l].t).of;
 
-        w.g.m.locals[l].t = types::reference(of, true, w);
+        w.g.m.locals[l].t = ty::reference(of, true, w);
     }
 
     retype(w);
@@ -116,8 +120,8 @@ fn changeable(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
 fn call_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
     let old = &w.c.insts[x.fun];
     let (t, from, args, params, result) = (old.self_, old.decl, old.args, old.params, old.result);
-    let is_deref = w.d(from).trait_ == w.roles[role::DEREF];
-    let d = role::method(t, if is_deref { role::DEREF_MUT } else { role::CHANGE }, w)?;
+    let is_deref = w.d(from).trait_ == w.roles[attr::DEREF];
+    let d = attr::method(t, if is_deref { attr::DEREF_MUT } else { attr::CHANGE }, w)?;
 
     if d == 0 {
         return fail(pos, fmt!("this cannot change, because `{}` has no impl for {}", text(t, w),
@@ -138,8 +142,8 @@ fn call_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
 
     let fun = make::inst_of(d, t, args, w)?;
     let own = w.c.insts[fun].params;
-    let first = types::reference(t, true, w);
-    let of = types::reference(w.t(result).of, true, w);
+    let first = ty::reference(t, true, w);
+    let of = ty::reference(w.t(result).of, true, w);
 
     if w.count(own) != w.count(params) || w.item(own, 0) != first
         || w.count(own) > 1 && w.item(own, 1) != w.item(params, 1)
@@ -150,7 +154,7 @@ fn call_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
 
     // All that led to it can change, too.
     needs_mut(x.object, pos, w)?;
-    claim::guard(x.object, true, pos, w)?;
+    body::guard(x.object, true, pos, w)?;
 
     let m = &mut w.g.m;
     let block = &mut m.blocks[x.block];
@@ -217,14 +221,14 @@ pub fn through(place: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
         return Ok(0);
     }
 
-    let d = role::method(t, role::DEREF, w)?;
+    let d = attr::method(t, attr::DEREF, w)?;
 
     if d != 0 { leads(d, t, place, 0, pos, w) } else { Ok(0) }
 }
 
 // The place that the function `index` of the `t` in `place` gives for `n`.
 fn indexed(place: u32, t: u32, n: Node, pos: u32, w: &mut World) -> Result<u32, Bad> {
-    let d = role::method(t, role::INDEX, w)?;
+    let d = attr::method(t, attr::INDEX, w)?;
 
     if d == 0 {
         return fail(pos, fmt!("`{}` has no elements", text(place_type(place, w), w)), w);
@@ -321,7 +325,7 @@ fn element(place: u32, n: Node, pos: u32, w: &mut World) -> Result<u32, Bad> {
     }
 
     if x.kind != Kind::Array && x.kind != Kind::Slice {
-        if role::method(t, role::INDEX, w)? == 0 {
+        if attr::method(t, attr::INDEX, w)? == 0 {
             let inner = through(place, pos, w)?;
 
             if inner != 0 {
@@ -426,8 +430,8 @@ fn part(place: u32, n: Node, of: u32, pos: u32, w: &mut World) -> Result<u32, Ba
     // It is one to read, until something needs it to change.
     let block = w.g.now.cur;
     let first = w.g.m.blocks[block].stmts.len() as u32;
-    let slice = types::slice(of, w);
-    let slice = types::reference(slice, false, w);
+    let slice = ty::slice(of, w);
+    let slice = ty::reference(slice, false, w);
     let r = ref_to(place, false, pos, w)?;
     let all = op::coerce(r, slice, pos, w)?;
     let list = operands(&[high], w);
@@ -450,7 +454,7 @@ fn field(place: u32, name: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
     let x = *w.t(t);
 
     if x.kind == Kind::Struct {
-        if let Some(i) = item::paths::member(x.decl, name, w) {
+        if let Some(i) = paths::member(x.decl, name, w) {
             if w.g.now.mode == 0 {
                 needs_field(x.decl, i, pos, w)?;
             }
@@ -587,4 +591,217 @@ pub fn of(n: Node, w: &mut World) -> Result<u32, Bad> {
     let v = expr::value(n, 0, w)?;
 
     Ok(inplace(v, pos, w))
+}
+
+// The trees that a macro has put together.
+pub fn parts(n: Node, w: &mut World) -> List {
+    match w.form(n) {
+        Items => w.trees.a(n),
+        // `quote {}` is nothing.
+        Block if w.trees.b(n) == 0 && w.count(w.trees.a(n)) == 0 && w.count(w.trees.c(n)) == 0 => 0,
+        _ => w.list(&[n]),
+    }
+}
+
+// The trees in a list as patterns.
+fn patterns(all: List, w: &mut World) -> List {
+    let mut to = Vec::<u32>::new();
+
+    for i in 0..w.count(all) {
+        to.push(pattern(w.item(all, i), w));
+    }
+
+    w.list(&to)
+}
+
+// `n`, which stands where a pattern is, as one.
+fn pattern(n: Node, w: &mut World) -> Node {
+    if n == 0 {
+        return 0;
+    }
+
+    let (form, pos, a) = (w.form(n), w.trees.pos(n), w.trees.a(n));
+
+    if w.trees.is_wild(n) {
+        return w.trees.add(Form::Any, 0, pos, []);
+    }
+
+    match form {
+        Name if w.trees.is_ident(n) => w.trees.add(Form::Bind, 0, pos, [a, 0, 0, w.trees.d(n)]),
+        Name => w.trees.add(Form::Part, 0, pos, [n]),
+        Call => {
+            let all = patterns(w.trees.b(n), w);
+
+            w.trees.add(Form::Part, 0, pos, [a, all])
+        },
+        Tuple | Array | Items => {
+            let all = patterns(a, w);
+
+            w.trees.add(form, 0, pos, [all])
+        },
+        Bin if w.trees.op(n) == Op::Or as u32 => {
+            let first = pattern(a, w);
+            let second = pattern(w.trees.b(n), w);
+            let both = w.list(&[first, second]);
+
+            w.trees.add(Form::Alt, 0, pos, [both])
+        },
+        New => {
+            let all = w.trees.b(n);
+
+            values(all, w);
+            w.trees.add(Form::Fields, 0, pos, [a, all])
+        },
+        _ => n,
+    }
+}
+
+// Makes patterns of the values of the fields in a list.
+fn values(all: List, w: &mut World) {
+    for i in 0..w.count(all) {
+        let y = w.item(all, i);
+
+        if w.form(y) == Form::Init {
+            let x = pattern(w.trees.b(y), w);
+
+            w.trees.set(y, 1, x);
+        }
+    }
+}
+
+// A copy of `n` whose names come from the expansion `mark`. What `splice` returns stands in the
+// place of each `$x`, and keeps the marks that it has.
+pub fn copy_tree<F: fn(Node, &mut World) -> Result<Node, Bad>>(
+    n: Node,
+    mark: u32,
+    splice: &F,
+    w: &mut World,
+) -> Result<Node, Bad> {
+    if n == 0 {
+        return Ok(0);
+    }
+
+    mods::read_late(n, w)?;
+
+    let (form, op, pos) = (w.form(n), w.trees.op(n), w.trees.pos(n));
+    let shape = SHAPES[form as usize].bytes();
+    let mut fields = [0u32; 5];
+    let mut own = mark;
+
+    if form == Form::Splice {
+        let to = splice(w.trees.a(n), w)?;
+
+        return copy_tree(to, 0, splice, w);
+    }
+
+    for i in 0..shape.len() {
+        let x = w.trees.words[n as usize + 2 + i];
+
+        fields[i] = match shape[i] {
+            'n' => copy_tree(x, mark, splice, w)?,
+            'l' if x != 0 => list(x, form, mark, splice, w)?,
+            's' if x & SPLICED != 0 => {
+                let from = splice(x ^ SPLICED, w)?;
+
+                // They are only collected.
+                if from == 0 {
+                    continue;
+                }
+
+                if form == Form::Bind && !w.trees.is_ident(from) {
+                    let to = copy_tree(from, 0, splice, w)?;
+
+                    return Ok(pattern(to, w));
+                }
+
+                // The parts of a tuple have numbers.
+                if w.form(from) == Form::Int && form == Form::Field && w.trees.a(from) < LARGE {
+                    w.name(&fmt!("{}", w.trees.a(from)))
+                } else if w.trees.is_ident(from) {
+                    // It already knows where it is from.
+                    own = 0;
+                    fields[3] = w.trees.d(from);
+                    w.trees.a(from)
+                } else {
+                    return wrong(pos, "a name is expected here", w);
+                }
+            },
+            'm' => if own != 0 { own } else if mark != 0 { fields[3] } else { x },
+            _ => x,
+        };
+    }
+
+    // The value of a field is a pattern here.
+    if form == Form::Fields {
+        values(fields[1], w);
+    }
+
+    let to = w.trees.add(form, op, pos, fields);
+
+    w.trees.words[to] = w.trees.words[n];
+    Ok(to)
+}
+
+// A copy of a list for a tree of the kind `form`.
+fn list<F: fn(Node, &mut World) -> Result<Node, Bad>>(
+    all: List,
+    form: Form,
+    mark: u32,
+    splice: &F,
+    w: &mut World,
+) -> Result<List, Bad> {
+    let mut to = Vec::<u32>::new();
+
+    for i in 0..w.count(all) {
+        let n = copy_tree(w.item(all, i), mark, splice, w)?;
+
+        // Trees that belong together take the place of one.
+        if n != 0 && w.form(n) == Form::Items {
+            to.extend(w.trees.of(w.trees.a(n)));
+        } else {
+            to.push(n);
+        }
+    }
+
+    if form == Form::New || form == Form::Fields {
+        for x in &to {
+            if *x != 0 && w.form(*x) != Form::Init {
+                return wrong(w.trees.pos(*x), "a field is expected here", w);
+            }
+        }
+    }
+
+    Ok(w.list(&to))
+}
+
+// Adds the trees that stand behind a `$` in the quotation `n` to `all`, in the order of `tree`.
+pub fn spliced(n: Node, all: &mut Vec<Node>, w: &mut World) -> Result<(), Bad> {
+    if n == 0 {
+        return Ok(());
+    }
+
+    mods::read_late(n, w)?;
+
+    let shape = SHAPES[w.form(n) as usize].bytes();
+
+    if w.form(n) == Form::Splice {
+        all.push(w.trees.a(n));
+        return Ok(());
+    }
+
+    for i in 0..shape.len() {
+        let x = w.trees.words[n as usize + 2 + i];
+
+        if shape[i] == 'n' {
+            spliced(x, all, w)?;
+        } else if shape[i] == 's' && x & SPLICED != 0 {
+            all.push(x ^ SPLICED);
+        }
+
+        for k in 0.. if shape[i] == 'l' { w.count(x) } else { 0 } {
+            spliced(w.item(x, k), all, w)?;
+        }
+    }
+
+    Ok(())
 }

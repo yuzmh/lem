@@ -10,12 +10,13 @@
 
 use alloc::{Bits, Vec};
 use err::Bad;
-use ids::Kind;
+use graph;
+use lay;
 use mir::{
-    each_opnd, flow, has_place, index_of, kind_of, opnd, Block, Do, End, Go, Mir, Opnd, Place,
-    Step, Stmt, CONST, COPY, MOVE,
+    Block, CONST, COPY, Do, End, Go, MOVE, Mir, Opnd, Place, Step, Stmt, each_opnd, has_place,
+    index_of, kind_of, opnd,
 };
-use types::lay;
+use util::Kind;
 use world::World;
 
 // More locals than this are not looked at, in one function.
@@ -454,12 +455,12 @@ pub fn build(m: &mut Mir, w: &World) -> bool {
         members.push(Member { root: *l, place: m.place(*l) });
     }
 
-    let sets = flow::after(m, start, |b, set| {
+    let sets = graph::after(m, start, |b, set| {
         for s in &b.stmts {
             x.forward(m, s, set);
         }
     });
-    let lives = flow::before(m, |b, live| {
+    let lives = graph::before(m, |b, live| {
         let mut k = b.stmts.len();
 
         x.end(m, b, live);

@@ -4,16 +4,15 @@
 // MIR of their function: many of them run at once, and what `melo` says does not depend on which
 // one was first.
 
-pub use syn::{err, ids, key, target, lex, tree};
-pub use sem::{item, lower, mir, proven, types, world};
+pub use sem::{attr, eval, graph, lay, lower, mir, native, saved, ty, world};
+pub use syn::{err, util, word};
 
 use alloc::{Box, Vec};
 use err::{Bad, Errors};
 use lower::make;
 use mir::{Mir, Part, Stage};
-use proven::Proven;
+use saved::Proven;
 use std::{sync::Lock, thread};
-use types::lay;
 use world::{Level, World};
 
 // A thread takes this many functions at once.
@@ -37,7 +36,7 @@ fn improve(m: &mut Mir, w: &World) {
         gvn::find(m, w);
     }
 
-    dce::sweep(m, w);
+    clean::sweep(m, w);
 }
 
 fn run(m: &mut Mir, i: u32, own: &mut Proven, w: &World) -> Result<(), Bad> {
@@ -52,7 +51,7 @@ fn run(m: &mut Mir, i: u32, own: &mut Proven, w: &World) -> Result<(), Bad> {
 
     // The type of a generator tells its parts by the numbers of its locals.
     if w.c.insts[i].maker == 0 {
-        tidy::tidy(m, w);
+        clean::tidy(m, w);
     }
 
     Ok(())

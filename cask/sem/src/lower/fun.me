@@ -7,23 +7,26 @@
 //
 // If nothing tells the types of the parameters, the first call does, which a trial finds.
 
-use alloc::{fmt, Box, Str, Vec};
+use alloc::{Box, Str, Vec, fmt};
+use attr;
 use err::Bad;
+use impls;
+use lay;
 use lower::{
-    add_call, add_param, bind_name, body, call, cast_to, constant_of, copy_of, deref, deref_all,
-    early, expr, find_name, finish, fit, flow, hold, item_named, learn, load, load_local, make, op,
-    operands, pat, place, place_of, place_type, ref_to, store_local, temp, Val,
+    Val, add_call, add_param, bind_name, body, call, cast_to, constant_of, copy_of, deref,
+    deref_all, early, expr, find_name, finish, fit, flow, hold, item_named, load, load_local, make,
+    op, operands, pat, place, place_of, place_type, ref_to, store_local, temp,
 };
-use ids::Kind;
-use item::{attr, impls, paths};
-use lex::word;
 use mir::{
-    each_opnd, has_place, index_of, kind_of, opnd, Body, Do, End, Go, Inst, Is, Mir, Place, Stage,
-    Step, Stmt, COPY, MOVE,
+    Body, COPY, Do, End, Go, Inst, Is, MOVE, Mir, Place, Stage, Step, Stmt, each_opnd, has_place,
+    index_of, kind_of, opnd,
 };
+use paths;
 use tree::{Form, List, Node};
-use types::{fixed, is_unsized, kept, lay, text};
-use world::{fail, wrong, World, NEVER, UNIT};
+use ty::{fixed, is_unsized, kept, text};
+use util::Kind;
+use word;
+use world::{NEVER, UNIT, World, fail, wrong};
 
 // How a closure takes a variable, from what leaves it alone most.
 #[bare]
@@ -190,7 +193,7 @@ pub fn is_callable(t: u32, as_: u32, w: &mut World) -> Result<bool, Bad> {
     for i in 0..n {
         let (x, y) = (w.item(a, i), w.item(b, i));
 
-        if !learn::is_alike(x, y, w)? && (i + 1 < n || x != NEVER) {
+        if !body::is_alike(x, y, w)? && (i + 1 < n || x != NEVER) {
             return Ok(false);
         }
     }
@@ -201,7 +204,7 @@ pub fn is_callable(t: u32, as_: u32, w: &mut World) -> Result<bool, Bad> {
 // The address of the function `i`.
 fn pointer(i: u32, w: &mut World) -> Result<Val, Bad> {
     let sign = sign_with(i, w.count(w.c.insts[i].params), w);
-    let t = types::function(sign, w);
+    let t = ty::function(sign, w);
 
     // It is called as in C, so C can call it as well.
     w.c.insts[i].is_taken = true;
@@ -506,7 +509,7 @@ fn type_as(i: usize, parts: List, w: &mut World) -> u32 {
     let n = w.c.funs[i].node;
     let old = world::got(&w.c.learn.funs, n);
     let name = w.names.put(&w.c.funs[i].name);
-    let t = types::closure(name, i as u32, parts, old, w);
+    let t = ty::closure(name, i as u32, parts, old, w);
 
     if n != 0 {
         w.c.learn.funs.put(n, t);
@@ -598,13 +601,13 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
         let v = expr::value(value, result, w)?;
 
         flow::leave_with(v, here, w)?;
-    } else if let Some(v) = learn::attempt_value(value, result, w) {
+    } else if let Some(v) = body::attempt_value(value, result, w) {
         flow::leave_with(v, here, w)?;
     } else if result == 0 {
-        let t = types::later(w);
+        let t = ty::later(w);
 
         w.g.m.locals[0].t = t;
-        learn::later(node, t, w);
+        body::later(node, t, w);
     }
 
     if w.g.m.locals[0].t == 0 {
@@ -625,7 +628,7 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
     for x in &taken {
         let t = m.locals[x.local].t;
 
-        parts.push(if x.is_ref() { types::reference(t, x.how == How::LentMut, w) } else { t });
+        parts.push(if x.is_ref() { ty::reference(t, x.how == How::LentMut, w) } else { t });
     }
 
     let list = w.list(&parts);
@@ -633,7 +636,7 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
 
     if !taken.empty() {
         let t = if how == How::Moved { own } else {
-            types::reference(own, how == How::LentMut, w)
+            ty::reference(own, how == How::LentMut, w)
         };
 
         m.locals[self_].t = t;
@@ -724,7 +727,7 @@ pub fn closure(n: Node, want: List, w: &mut World) -> Result<Val, Bad> {
         };
 
         if t == 0 {
-            t = learn::learned(p, w)?;
+            t = body::learned(p, w)?;
         }
 
         if t == 0 {
@@ -732,8 +735,8 @@ pub fn closure(n: Node, want: List, w: &mut World) -> Result<Val, Bad> {
                 return wrong(pos, "nothing tells the types of the parameters of this closure", w);
             }
 
-            t = types::later(w);
-            learn::later(p, t, w);
+            t = ty::later(w);
+            body::later(p, t, w);
         }
 
         params.push(t);
@@ -881,7 +884,7 @@ pub fn call_value(p: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Ba
 
         let own = w.list(&[v[0].t]);
         let shape = w.trees.join(own, sign);
-        let shape = types::function(shape, w);
+        let shape = ty::function(shape, w);
 
         lay::layout(shape, w)?;
         return indirect(w.g.m.bits(shape, 0), true, &v, result, pos, w);

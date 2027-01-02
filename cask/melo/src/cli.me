@@ -1,0 +1,796 @@
+// The command line, and what each command does.
+
+use alloc::{Str, Vec, fmt};
+use cask::{LEVELS, LTOS, Part, VERSION};
+use dep::{self, Casks, Want};
+use err::cannot;
+use gen::cache::{Cache, Gone};
+use llvm::sym;
+use std::file;
+use target::{Machine, SETTINGS};
+use world::{Level, Lto, Output};
+
+#[bare]
+#[derive(Copy, Equal, Default)]
+pub enum Command {
+    New,
+    #[default]
+    Build,
+    Run,
+    Check,
+    Test,
+    Bench,
+    Fmt,
+    Add,
+    Install,
+    Update,
+    Uninstall,
+    Prune,
+    Clean,
+}
+
+// Each with what stands behind it, and what it does. The first one with a letter has it, so nobody
+// cleans who wants to check.
+const COMMANDS: [(Command, &str, &str, &str); 13] = [
+    (New, "new", "PATH", "make a cask, with `.` in this folder"),
+    (Build, "build", "[FILE]", "build a cask, or one file"),
+    (Run, "run", "[FILE] [-- ARGUMENTS]", "build and run it"),
+    (Check, "check", "[FILE]", "only look for errors"),
+    (Test, "test", "[FILE]", "run the functions with #[test]"),
+    (Bench, "bench", "[FILE]", "measure the functions with #[bench]"),
+    (Fmt, "fmt", "[FILE]", "write all sources in the usual form"),
+    (Command::Add, "add", "PLACE", "need another cask: a folder, or an address"),
+    (Install, "install", "[PLACE]", "build a program for all folders"),
+    (Update, "update", "", "take the newest casks from Git"),
+    (Uninstall, "uninstall", "NAME", "remove a program that was installed"),
+    (Prune, "prune", "", "remove what no program needs any more"),
+    (Clean, "clean", "", "remove out, the programs and the cache"),
+];
+
+const fn set(all: &[Command]) -> u32 {
+    let mut to = 0u32;
+
+    for c in all {
+        to |= 1 << *c as u32;
+    }
+
+    to
+}
+
+const TESTS: u32 = set(&[Command::Test, Command::Bench]);
+const MAKE: u32 = set(&[Command::Build, Command::Run]) | TESTS;
+const ANY: u32 = set(&[Command::Check]) | MAKE;
+const NEW: u32 = set(&[Command::New]);
+const BUILD: u32 = set(&[Command::Build]);
+const CHECK: u32 = set(&[Command::Check]);
+const ADD: u32 = set(&[Command::Add]);
+const FMT: u32 = set(&[Command::Fmt]);
+const INSTALL: u32 = set(&[Command::Install]);
+const UPDATE: u32 = set(&[Command::Update]);
+
+// What a flag changes.
+#[bare]
+#[derive(Copy, Equal)]
+enum What {
+    Library,
+    Work,
+    List,
+    Name,
+    Version,
+    Filter,
+    Told,
+    Only,
+    Level,
+    Lto,
+    Output,
+    Path,
+    Debug,
+    Define,
+    Alone,
+    Jobs,
+    Target,
+    Cpu,
+    With,
+    Without,
+    Setting,
+    Root,
+    Runner,
+    Checks,
+    Mir,
+    Proof,
+    Timed,
+    Strict,
+    Quiet,
+    Look,
+    Again,
+}
+
+const KINDS: [&str; 8] = ["exe", "dyn", "lib", "obj", "asm", "llvm", "c", "mir"];
+
+type Flag = (&str, u8, What, u32, &str, &str);
+
+// The group in the help, the letter, and the value, or "" for none.
+const FLAGS: [Flag; 31] = [
+    ("Flags", 'l', What::Library, NEW, "", "a library, and not a program"),
+    ("Flags", 'w', What::Work, NEW, "", "a workspace, for several casks"),
+    ("Flags", 'l', What::List, UPDATE, "", "only list the casks, and change nothing"),
+    ("Flags", 'c', What::Look, FMT, "", "only say which files are not in it"),
+    ("Flags", 'n', What::Name, ADD, "NAME", "what the source calls it"),
+    ("Flags", 't', What::Version, ADD | INSTALL, "VERSION",
+        "a tag, a branch or a commit of the repository"),
+    ("Flags", 'f', What::Filter, TESTS, "TEXT", "only those with TEXT in their name"),
+    ("Flags", 'y', What::Again, TESTS, "", "run them even if nothing has changed"),
+    ("Flags", 'p', What::Told, set(&[Command::Test]), "", "print what good tests print, too"),
+    ("Flags", 'k', What::Only, ANY | INSTALL, "NAME", "only this cask of the workspace"),
+    ("Flags", 'o', What::Level, MAKE, "PROFILE", "how much to optimize: raw, dev, min, max"),
+    ("Flags", 'l', What::Lto, MAKE, "LTO", "what the linker optimizes: none, thin, full"),
+    ("Flags", 'b', What::Output, BUILD | TESTS, "KIND",
+        "what to make: exe, dyn, lib, obj, asm, llvm, c, mir"),
+    ("Flags", 'p', What::Path, BUILD, "PATH", "where the result goes"),
+    ("Flags", 'g', What::Debug, MAKE, "", "with information for debuggers"),
+    ("Flags", 'd', What::Define, ANY, "NAME=VALUE", "a value for #[when(...)]"),
+    ("Flags", 'n', What::Alone, ANY, "", "without `core` and `std`"),
+    ("Flags", 'j', What::Jobs, ANY | INSTALL, "N", "use N threads"),
+    ("Target", 'x', What::Target, ANY, "TARGET", "build for it, such as linux/aarch64-gnu"),
+    ("Target", 'a', What::Cpu, ANY, "CPU", "the processor, such as native"),
+    ("Target", 'i', What::With, ANY, "FEATURES", "use these too, such as avx2,bmi2"),
+    ("Target", 'u', What::Without, ANY, "FEATURES", "do not use these"),
+    ("Target", 's', What::Setting, ANY, "KEY=VALUE", "change a setting, such as code=small"),
+    ("Target", 'r', What::Root, MAKE, "FOLDER", "where the system of the target is"),
+    ("Target", 'e', What::Runner, set(&[Command::Run]) | TESTS, "PROGRAM",
+        "what runs programs of the target"),
+    ("Output", 'c', What::Checks, CHECK, "", "show the checks that stay for run time"),
+    ("Output", 'm', What::Mir, CHECK, "", "print MIR before its passes"),
+    ("Output", 'p', What::Proof, CHECK, "FILE", "write why moves and borrows are right"),
+    ("Output", 't', What::Timed, ANY, "", "show how long each step takes"),
+    ("Output", 'w', What::Strict, ANY, "", "warnings are errors"),
+    ("Output", 'q', What::Quiet, ANY | UPDATE | ADD | INSTALL | FMT, "", "say less"),
+];
+
+// What a flag with the value `list` shows.
+#[bare]
+#[derive(Copy, Equal)]
+pub enum Listed {
+    Targets,
+    Settings,
+    Cpus,
+    Features,
+}
+
+// What the command line asks for. A text that nobody gave is "".
+#[derive(Default)]
+pub struct Args {
+    pub command: Command,
+    // What is behind `--`.
+    pub rest: Vec<Str>,
+    pub file: Str,
+    pub name: Str,
+    pub version: Str,
+    pub filter: Str,
+    pub only: Str,
+    pub path: Str,
+    pub target: Str,
+    pub root: Str,
+    pub runner: Str,
+    pub proof: Str,
+    pub level: Option<Level>,
+    pub lto: Option<Lto>,
+    pub output: Option<Output>,
+    pub machine: Machine,
+    pub jobs: usize,
+    pub defines: Vec<(Str, Str)>,
+    pub listed: Option<Listed>,
+    pub is_library: bool,
+    pub is_work: bool,
+    pub is_list: bool,
+    pub is_look: bool,
+    pub is_told: bool,
+    pub is_again: bool,
+    pub is_debug: bool,
+    pub is_alone: bool,
+    pub is_checks: bool,
+    pub is_mir: bool,
+    pub is_timed: bool,
+    pub is_strict: bool,
+    pub is_quiet: bool,
+}
+
+// What to do in place of a command.
+pub enum Other {
+    // The text is for the output.
+    Say(Str),
+    // The text is what is wrong.
+    Wrong(Str),
+    // Names come in, and go out as in Melo.
+    Names,
+}
+
+fn usage(c: Option<Command>) -> Str {
+    let Some(c) = c else {
+        return Str::from("Usage: melo COMMAND [FLAGS]\n");
+    };
+    let (_, name, more, _) = COMMANDS[c as usize];
+    let has_flags = FLAGS.iter().any(|f| f.3 >> c as u32 & 1 != 0);
+
+    fmt!("Usage: melo {name}{}{}{more}\n", if has_flags { " [FLAGS]" } else { "" },
+        if more != "" { " " } else { "" })
+}
+
+fn wrong(c: Option<Command>, text: Str) -> Other {
+    let name = c.map(|c| COMMANDS[c as usize].1).or("");
+
+    Other::Wrong(fmt!("melo: {text}\n\n{}`melo {name}{}-h` explains \
+        it.\n", usage(c), if name != "" { " " } else {
+        ""
+    }))
+}
+
+// How many letters have to change to make `b` from `a`.
+fn distance(a: &str, b: &str) -> usize {
+    let mut row = Vec::from(0..b.len() + 1);
+
+    for x in a.bytes() {
+        let mut before = row[0];
+
+        row[0] += 1;
+
+        for (i, y) in b.bytes().iter().index() {
+            let best = (before + (*x != *y) as usize).min(row[i] + 1).min(row[i + 1] + 1);
+
+            before = replace(&mut row[i + 1], best);
+        }
+    }
+
+    row[b.len()]
+}
+
+// The command that `text` names, in full or by its letter.
+fn command_of(text: &str) -> Result<Command, Other> {
+    if let Some(x) = COMMANDS.iter().find(|x| x.1 == text || text.len() == 1 && x.1.starts(text)) {
+        return Ok(x.0);
+    }
+
+    let near = COMMANDS.iter().find(|x| text.len() > 2 && distance(text, x.1) <= 2);
+
+    Err(wrong(None, match near {
+        Some(x) => fmt!("there is no command `{text}`; do you mean `{x.1}`?"),
+        None => fmt!("there is no command `{text}`"),
+    }))
+}
+
+fn line(name: &str, what: &str) -> Str {
+    fmt!("  {name:<16}{what}\n")
+}
+
+// Explains one command, or all.
+fn help(c: Option<Command>) -> Other {
+    let Some(c) = c else {
+        let mut to =
+            fmt!("Melo {VERSION}, a systems language\n\n{}\nCommands:\n", usage(None));
+
+        for (command, name, _, what) in &COMMANDS {
+            let letter = &name[..1];
+            let first = COMMANDS.iter().find(|x| x.1.starts(letter)).get().0;
+
+            to += &if first == *command { line(&fmt!("{name}, {letter}"), *what) } else {
+                line(*name, *what)
+            };
+        }
+
+        to += "\nFlags:\n";
+        to += &line("-h", "this help, or that of a command");
+        to += &line("-v", "the version");
+        to += &line("-d", "read a text, and write the names in it as in Melo");
+        return Other::Say(to);
+    };
+    let (_, name, _, what) = COMMANDS[c as usize];
+    let (mut to, mut group) = (fmt!("melo {name}: {what}\n\n{}", usage(Some(c))), "");
+
+    for (own, letter, _, commands, value, what) in &FLAGS {
+        if *commands >> c as u32 & 1 == 0 {
+            continue;
+        }
+
+        if group != *own {
+            group = *own;
+            to += &fmt!("\n{group}:\n");
+        }
+
+        let mut flag = Str::from("-");
+
+        flag.push(*letter as u32);
+
+        if *value != "" {
+            flag += &fmt!(" {value}");
+        }
+
+        to += &line(&flag, *what);
+    }
+
+    if ANY >> c as u32 & 1 != 0 {
+        to += "\n`list` shows what there is for -x, -a, -i and -s.\n";
+    }
+
+    Other::Say(to)
+}
+
+// The place of `value` in `names`, for the flag `letter`.
+fn choice(c: Command, letter: u8, value: &str, names: &[&str]) -> Result<usize, Other> {
+    if let Some(i) = names.pos(|x| *x == value) {
+        return Ok(i);
+    }
+
+    let mut all = Str::new();
+
+    for (i, x) in names.iter().index() {
+        all += if i > 0 { ", " } else { "" };
+        all += *x;
+    }
+
+    let mut flag = Str::from("-");
+
+    flag.push(letter as u32);
+    Err(wrong(Some(c), fmt!("{flag} has no `{value}`; it takes {all}")))
+}
+
+impl Args {
+    // Does what the flag asks for with `value`.
+    fn take(&mut self, what: What, letter: u8, value: &str) -> Result<(), Other> {
+        let (c, own) = (self.command, Str::from(value));
+        let is_list = value == "list";
+
+        match what {
+            Library => self.is_library = true,
+            Work => self.is_work = true,
+            List => self.is_list = true,
+            Look => self.is_look = true,
+            Told => self.is_told = true,
+            Again => self.is_again = true,
+            Debug => self.is_debug = true,
+            Alone => self.is_alone = true,
+            Checks => self.is_checks = true,
+            Mir => self.is_mir = true,
+            Timed => self.is_timed = true,
+            Strict => self.is_strict = true,
+            Quiet => self.is_quiet = true,
+            Name => self.name = own,
+            Version => self.version = own,
+            Filter => self.filter = own,
+            Only => self.only = own,
+            Path => self.path = own,
+            Root => self.root = own,
+            Runner => self.runner = own,
+            Proof => self.proof = own,
+            Level => self.level = Some(Level::ALL[choice(c, letter, value, &LEVELS)?]),
+            Lto => self.lto = Some(Lto::ALL[choice(c, letter, value, &LTOS)?]),
+            Output => self.output = Some(Output::ALL[choice(c, letter, value, &KINDS)?]),
+            Target if is_list => self.listed = Some(Listed::Targets),
+            Target => self.target = own,
+            Cpu if is_list => self.listed = Some(Listed::Cpus),
+            With | Without if is_list => self.listed = Some(Listed::Features),
+            Setting if is_list => self.listed = Some(Listed::Settings),
+            Cpu => self.setting("cpu", value)?,
+            With => self.setting("with", value)?,
+            Without => self.setting("without", value)?,
+            Setting => {
+                let Some((key, value)) = value.cut("=") else {
+                    return Err(wrong(Some(c), fmt!("-s has no setting `{value}`; `-s list` shows \
+                        them")));
+                };
+
+                self.setting(key, value)?;
+            },
+            Define => {
+                let (name, value) = value.cut("=").or((value, "true"));
+
+                self.defines.push((Str::from(name), Str::from(value)));
+            },
+            Jobs => match usize::parse(value) {
+                Some(n) if n >= 1 && n <= 256 => self.jobs = n,
+                _ => return Err(wrong(Some(c), Str::from("-j takes a number from 1 to 256"))),
+            },
+        }
+
+        Ok(())
+    }
+
+    fn setting(&mut self, key: &str, value: &str) -> Result<(), Other> {
+        if !target::SETTINGS.iter().any(|x| x.0 == key) {
+            return Err(wrong(Some(self.command), fmt!("-s has no setting `{key}`; `-s list` shows \
+                them")));
+        }
+
+        match self.machine.set(key, value) {
+            Some(what) => Err(Other::Wrong(fmt!("melo: {what}\n"))),
+            None => Ok(()),
+        }
+    }
+
+    // Reads the flags in `x`, such as `-g` or `-gt`. Returns whether `next` was a value for it.
+    fn flags(&mut self, x: &str, next: Option<&Str>) -> Result<bool, Other> {
+        let c = self.command;
+
+        for (i, letter) in x.bytes()[1..].iter().index() {
+            if *letter == 'h' {
+                return Err(help(Some(c)));
+            }
+
+            let found = FLAGS.iter().find(|f| f.1 == *letter && f.3 >> c as u32 & 1 != 0);
+            let is_last = i + 2 == x.len();
+
+            let Some(f) = found.filter(|f| f.4 == "" || is_last) else {
+                return Err(wrong(Some(c), fmt!("there is no flag `{x}`")));
+            };
+
+            if f.4 == "" {
+                self.take(f.2, f.1, "")?;
+                continue;
+            }
+
+            let Some(next) = next else {
+                return Err(wrong(Some(c), fmt!("{x} needs a value: {f.4}")));
+            };
+
+            self.take(f.2, f.1, next)?;
+            return Ok(true);
+        }
+
+        Ok(false)
+    }
+}
+
+// A path with `/` between its folders.
+#[when(os == "windows")]
+fn slashed(path: &str) -> Str {
+    Str::from(path).replace("\\", "/")
+}
+
+#[when(os != "windows")]
+fn slashed(path: &str) -> Str {
+    Str::from(path)
+}
+
+// Reads what stands behind the name of the program.
+pub fn read(all: &[Str]) -> Result<Args, Other> {
+    let first = all.first().map(|x| &**x).or("-h");
+
+    match first {
+        "-h" => return Err(help(None)),
+        "-v" => return Err(Other::Say(fmt!("melo {VERSION}\n"))),
+        "-d" => return Err(Other::Names),
+        _ if first.starts("-") =>
+            return Err(wrong(None, fmt!("a command stands before `{first}`"))),
+        _ => {},
+    }
+
+    let c = command_of(first)?;
+    let more = COMMANDS[c as usize].2;
+    let (mut args, mut i) = (Args { command: c, ..Args::default() }, 1usize);
+
+    while i < all.len() {
+        let x = &all[i];
+
+        i += 1;
+
+        if *x == "--" && c == Command::Run {
+            args.rest = Vec::from(all[i..].iter().map(|x| x.clone()));
+            break;
+        }
+
+        if x.starts("-") && x.len() > 1 {
+            i += args.flags(x, all.get(i))? as usize;
+        } else if args.file != "" || more == "" {
+            return Err(wrong(Some(c), fmt!("`{x}` is one too many")));
+        } else {
+            args.file = x.clone();
+        }
+    }
+
+    if args.file == "" && more != "" && !more.starts("[") {
+        return Err(wrong(Some(c), Str::from(match c {
+            New => "the new cask needs a PATH",
+            Add => "write the folder or the address of a cask",
+            _ => "write the NAME of a program",
+        })));
+    }
+
+    // Windows also writes `\` in paths.
+    args.file = slashed(&args.file);
+    args.path = slashed(&args.path);
+    args.root = slashed(&args.root);
+    args.proof = slashed(&args.proof);
+
+    if args.jobs == 0 {
+        args.jobs = std::thread::count();
+    }
+
+    Ok(args)
+}
+
+// Copies the text that comes in, with names in place of symbols.
+fn read_symbols() -> Result<(), std::Error> {
+    let mut input = file::File::input();
+
+    while let Some(line) = input.line()? {
+        let mut word = Str::new();
+
+        for c in line.chars().chain("\n".chars()) {
+            if c == '_' || c < 128 && (c as u8).alnum() {
+                word.push(c);
+                continue;
+            }
+
+            // Some systems write one more `_` before each symbol.
+            let symbol = if word.starts("__M") { &word[1..] } else { &word };
+
+            print!("{}", sym::demangled(symbol).or_else(|| word.clone()));
+            word = Str::new();
+            word.push(c);
+
+            // What a program writes shows line by line.
+            print!("{word}");
+            word = Str::new();
+        }
+    }
+
+    Ok(())
+}
+
+// Shows what a flag with the value `list` can take.
+fn show(what: Listed, args: &Args) -> Result<(), Str> {
+    match what {
+        Targets => for name in target::all() {
+            println!("{name}");
+        },
+        Settings => for (key, choices, what) in &SETTINGS {
+            println!("{key:<10}{what}{}{choices}", if *choices != "" { ": " } else { "" });
+        },
+        Cpus => build::list(args, true)?,
+        Features => build::list(args, false)?,
+    }
+
+    Ok(())
+}
+
+// Removes what no program and no line of cask.lock needs.
+fn prune(casks: &mut Casks) -> Result<(), Str> {
+    let mut gone = Gone::default();
+
+    if file::exists(build::CACHE) {
+        let fail = |e: std::Error| cannot("clean", build::CACHE, e);
+        let mut cache = Cache::open(build::CACHE).map_err::<Str>(fail)?;
+
+        dep::open_lock(casks)?;
+        cache.prune(build::tools(), &mut gone).map_err::<Str>(fail)?;
+        dep::prune(casks, &mut gone).map_err::<Str>(fail)?;
+    }
+
+    println!("removed {gone.files}{}{} KB", if gone.files == 1 { " file, " } else { " files, " },
+        (gone.bytes + 1023) / 1024);
+    Ok(())
+}
+
+fn update(args: &Args, here: usize, casks: &mut Casks) -> Result<(), Str> {
+    dep::open_lock(casks)?;
+
+    if !args.is_list {
+        casks.update(here)?;
+        return dep::close_lock(casks, true);
+    }
+
+    if casks.all[here].name != "" {
+        casks.show(here, 0)?;
+    }
+
+    if casks.all[here].is_work {
+        for folder in &casks.all[here].members.clone() {
+            let i = casks.read(folder)?;
+
+            casks.show(i, 0)?;
+        }
+    }
+
+    let is_all = casks.space(here).is_none();
+
+    dep::close_lock(casks, is_all)
+}
+
+// Checks several casks. Those with the same target and profile are looked at together, as each
+// function has to be checked only once then.
+fn check_all(args: &Args, all: Vec<(usize, Part)>, casks: &mut Casks) -> Result<bool, Str> {
+    let mut groups = Vec::<build::Job>::new();
+    let mut order = Vec::<usize>::new();
+
+    // Each comes behind those that it needs.
+    for (i, _) in &all {
+        for x in casks.needs(*i, false)?.iter().map(|x| x.1).chain([*i].iter().map(|x| *x)) {
+            if !order.has(&x) {
+                order.push(x);
+            }
+        }
+    }
+
+    for i in &order {
+        let Some(x) = all.iter().find(|x| x.0 == *i) else {
+            continue;
+        };
+        let mut job = build::Job::new(args, Some(x.clone()), casks)?;
+        let mut at = groups.len();
+
+        for k in 0..groups.len() {
+            if at == groups.len() && groups[k].is_like(&job, casks)? {
+                at = k;
+            }
+        }
+
+        if at == groups.len() {
+            job.group.push(x.clone());
+            groups.push(job);
+        } else {
+            groups[at].group.push(x.clone());
+        }
+    }
+
+    let mut is_good = true;
+
+    for job in &mut groups {
+        if job.group.len() == 1 {
+            job.group.clear();
+        }
+
+        is_good &= build::work(job, args, casks, false)?;
+    }
+
+    Ok(is_good)
+}
+
+// Builds, runs or checks each cask that the command is for.
+fn work(args: &mut Args, here: usize, casks: &mut Casks) -> Result<bool, Str> {
+    let want = match args.command {
+        Run => Want::Run,
+        Build if args.output != Some(Output::Dyn) && args.output != Some(Output::Lib) => Want::Build,
+        Check => Want::Check,
+        _ => Want::Library,
+    };
+    let mut all = casks.choose(here, &args.only, want)?;
+
+    if want == Want::Build && args.only == "" {
+        casks.drop_needed(&mut all)?;
+    }
+
+    if all.empty() && want == Want::Run {
+        return Err(Str::from("melo: there is no program to run\n"));
+    }
+
+    if all.empty() {
+        return Err(Str::from("melo: there is no cask for this; `melo new NAME` makes one\n"));
+    }
+
+    args.path = casks.from_user(&args.path);
+    args.root = casks.from_user(&args.root);
+    args.proof = casks.from_user(&args.proof);
+
+    let script = casks.from_user(args.machine.get("script"));
+
+    args.machine.set("script", &script);
+
+    if args.path != "" && all.len() > 1 {
+        return Err(Str::from("melo: -p is for one cask, which -k can name\n"));
+    }
+
+    dep::open_lock(casks)?;
+
+    let (is_tests, mut is_good) =
+        (matches!(args.command, Command::Test | Command::Bench), true);
+
+    let is_one = all.len() == 1;
+
+    if args.command == Command::Check && !is_one {
+        return check_all(args, all, casks);
+    }
+
+    for (n, x) in all.iter().index() {
+        if is_tests && !args.is_quiet && !is_one {
+            println!("{}{}:", if n > 0 { "\n" } else { "" }, x.1.name);
+        }
+
+        let job = build::Job::new(args, Some(x.clone()), casks)?;
+
+        match build::work(&job, args, casks, is_one) {
+            Ok(x) => is_good &= x,
+            Err(what) if is_one => return Err(what),
+            Err(what) => {
+                eprint!("{what}");
+                is_good = false;
+            },
+        }
+    }
+
+    Ok(is_good)
+}
+
+fn tidy(args: &Args, casks: &mut Casks) -> Result<bool, Str> {
+    let mut paths = Vec::<Str>::new();
+
+    if args.file.ends(".me") {
+        paths.push(args.file.clone());
+    } else {
+        let folder = if args.file != "" { args.file.clone() } else {
+            casks.find()?;
+            Str::from(".")
+        };
+
+        format::sources(&folder, &mut paths);
+        paths.sort();
+    }
+
+    format::all(&paths, args.jobs, !args.file.ends(".me"), args.is_look, args.is_quiet)
+}
+
+// Does what the command line asks for. Returns whether all was good.
+fn start(args: &mut Args) -> Result<bool, Str> {
+    if let Some(what) = args.listed {
+        show(what, args)?;
+        return Ok(true);
+    }
+
+    let mut casks = Casks::new(args.is_quiet);
+    let c = args.command;
+
+    match c {
+        New => return dep::new(args, &mut casks).map(|_| true),
+        Install => return exec::install(args),
+        Uninstall => return exec::uninstall(args).map(|_| true),
+        Fmt => return tidy(args, &mut casks),
+        _ if args.file != "" && c != Command::Add => {
+            let job = build::Job::new(args, None, &casks)?;
+
+            return build::work(&job, args, &mut casks, true);
+        },
+        _ => {},
+    }
+
+    let here = casks.find()?;
+
+    match c {
+        Prune => return prune(&mut casks).map(|_| true),
+        Clean => {
+            return Gone::default().all("out").map(|_| true)
+                .map_err(|e| fmt!("melo: cannot remove out: {e}\n"));
+        },
+        _ => {},
+    }
+
+    let Some(here) = here else {
+        return Err(Str::from("melo: there is no cask.melo; `melo new .` makes one\n"));
+    };
+
+    match c {
+        Add => dep::add(args, here, &mut casks).map(|_| true),
+        Update => update(args, here, &mut casks).map(|_| true),
+        _ => work(args, here, &mut casks),
+    }
+}
+
+// Runs the command in `all`, the words behind the name of the program. Returns the code to end
+// with.
+pub fn run(all: &[Str]) -> i32 {
+    match read(all) {
+        Ok(mut args) => match start(&mut args) {
+            Ok(is_good) => !is_good as i32,
+            Err(what) => {
+                eprint!("{what}");
+                1
+            },
+        },
+        Err(Other::Say(text)) => {
+            print!("{text}");
+            0
+        },
+        Err(Other::Wrong(text)) => {
+            eprint!("{text}");
+            1
+        },
+        Err(Other::Names) => read_symbols().is_err() as i32,
+    }
+}

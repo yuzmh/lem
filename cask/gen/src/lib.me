@@ -2,19 +2,17 @@
 // has them linked. The C of a program is made here, too.
 
 pub use llvm::{link, reach, sym, view};
-pub use sem::{item, kept, lower, mir, proven, types, world};
-pub use syn::{glob, ids, key, lex, target, tree};
+pub use sem::{attr, eval, lay, lower, mir, mods, native, world};
+pub use syn::{target, util, word};
 
 use alloc::{Set, Str, Vec, fmt};
-use cache::{Cache, Made, Part};
-use hash::Hasher;
-use item::{attr::{self, Inlining}, mods, role};
-use key::Key;
-use lex::word;
+use attr::Inlining;
+use cache::{Cache, Hasher, Made, Part};
 use link::Plan;
 use mir::{Body, E_PANIC, Inst, Mir};
 use std::{file, pages::View, sync::Lock, term, thread, time::{self, Timer}};
 use target::SETTINGS;
+use util::Key;
 use view::{Back, Work};
 use world::{Level, Lto, Output, Run, World};
 
@@ -76,7 +74,7 @@ fn size_of(i: u32, w: &World) -> usize {
 fn is_cold(i: u32, w: &World) -> bool {
     let d = w.c.insts[i].decl;
 
-    d != 0 && attr::find(w.d(d).attrs, lex::word::COLD, w) != 0
+    d != 0 && attr::find(w.d(d).attrs, word::COLD, w) != 0
 }
 
 // Whether other units get a copy of a function, which LLVM can take in place of a call. Each copy is
@@ -251,13 +249,13 @@ fn lay_out(w: &mut World) {
         let x = *w.t(t);
 
         // A name in an error stands for the type with all arguments.
-        if x.kind != ids::Kind::Value && (x.decl == 0
+        if x.kind != util::Kind::Value && (x.decl == 0
             || w.count(w.d(x.decl).generics) <= w.count(x.args))
         {
-            let _ = types::lay::layout(t, w);
+            let _ = lay::layout(t, w);
 
-            if x.kind == ids::Kind::Enum {
-                let _ = types::lay::tag_of(t, w);
+            if x.kind == util::Kind::Enum {
+                let _ = lay::tag_of(t, w);
             }
         }
     }
@@ -273,7 +271,7 @@ pub fn is_program(roots: &[u32], w: &World) -> bool {
 
 // The keys of all units. Each also depends on what it does for the whole program.
 fn keys_of(units: &[Unit], texts: &reach::Texts, stamp: Key, plan: &Plan, w: &World) -> Vec<Key> {
-    let (hasher, panic) = (Hasher::new(w), w.roles[role::PANIC]);
+    let (hasher, panic) = (Hasher::new(w), w.roles[attr::PANIC]);
     let halt = if panic == 0 || w.make.run != Run::Main { 0u64 } else {
         1 + w.c.insts.iter().any(|f| f.decl == panic && f.effects & E_PANIC != 0) as u64
     };
@@ -296,7 +294,7 @@ fn keys_of(units: &[Unit], texts: &reach::Texts, stamp: Key, plan: &Plan, w: &Wo
         }
 
         if i == 0 {
-            key.add((w.roles[role::ARGS] != 0) as u64);
+            key.add((w.roles[attr::ARGS] != 0) as u64);
 
             for f in &plan.roots {
                 hasher.head(&mut key, *f);

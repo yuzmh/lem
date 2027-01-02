@@ -186,31 +186,32 @@ each function, and none follows from another.
 
 ## Source
 
-| Place          | What it has                                                            |
-| -------------- | ---------------------------------------------------------------------- |
-| `cask/syn/`    | tokens, trees, the usual form of a source, and errors and targets      |
-| `cask/sem/`    | what a program means, from names to MIR                                |
-| `cask/prove/`  | which checks can never fail                                            |
-| `cask/opt/`    | passes over the MIR                                                    |
-| `cask/check/`  | borrows, moves, effects, and what is kept of a check                   |
-| `cask/llvm/`   | units, the cache, the linker, in `cpp/` what calls LLVM, and `c.me`    |
-| `cask/melo/`   | the commands, and the casks that they build                            |
-| `cask/lsp/`    | `melsp`, which answers [editors](../tool/editor.md)                 |
-| `Makefile`     | builds the first compiler, from a file in C that an older Melo wrote   |
-| `std/`         | the [standard casks](../cask/index.md)                                 |
+| Place         | What it has                                                          |
+| ------------- | -------------------------------------------------------------------- |
+| `cask/syn/`   | tokens, trees, the usual form of a source, and errors and targets    |
+| `cask/sem/`   | what a program means, from names to MIR, and the interpreter         |
+| `cask/prove/` | which checks can never fail: ranges, chains of facts and Z3          |
+| `cask/opt/`   | passes over the MIR                                                  |
+| `cask/check/` | borrows, moves, effects, and what is kept of a check                 |
+| `cask/llvm/`  | in `cpp/` what calls LLVM and LLD, and the arguments of the linker   |
+| `cask/gen/`   | units, the cache, and the C backend                                  |
+| `cask/melo/`  | the commands, and the casks that they build                          |
+| `cask/lsp/`   | `melsp`, which answers [editors](../tool/editor.md)                  |
+| `Makefile`    | builds the first compiler, from a file in C that an older Melo wrote |
+| `std/`        | the [standard casks](../cask/index.md)                               |
 
-Each cask only knows those above it in this table, and has its own tests. The parts of `sem` call
-one another, as the layout of a type can need a constant, whose function has to be checked first:
+Each cask only knows those above it in this table. The parts of `sem` call one another, as the
+layout of a type can need a constant, whose function has to be checked first. So `check` gives it the
+functions that check and change MIR, and `sem` knows nothing else of it.
 
-| Folder   | What it has                                                |
-| -------- | ---------------------------------------------------------- |
-| `item/`  | modules, paths, attributes, and the `impl` of each type    |
-| `types/` | types, and where their parts are in memory                 |
-| `gen/`   | types of functions, patterns, and the way to MIR           |
-| `mir/`   | MIR, and the interpreter for constants and macros          |
-| `check/` | moves, borrows, effects, and the check of all declarations |
-| `pass/`  | the passes that make MIR smaller                           |
-| `prove/` | ranges, chains of facts and Z3, which remove checks        |
+| In `sem/src`    | What it has                                      |
+| --------------- | ------------------------------------------------ |
+| `mods`, `paths` | modules, and what a path names                   |
+| `impls`, `attr` | the `impl` of each type, attributes and roles    |
+| `ty`, `lay`     | types, and where their parts are in memory       |
+| `lower/`        | types of functions, patterns, and the way to MIR |
+| `mir`, `graph`  | MIR, and the order of its blocks                 |
+| `eval/`         | the interpreter for constants and macros         |
 
 LLVM, Z3 and libgit2 are libraries that are loaded when something needs them. All that depends on
 the system that `melo` runs on is in the cask `os`.

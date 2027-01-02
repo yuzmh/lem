@@ -1,21 +1,23 @@
 // Whole functions.
 
-use alloc::{fmt, Str, Vec};
+use alloc::{Str, Vec, fmt};
+use attr;
 use err::Bad;
+use impls;
+use lay;
 use lower::{
-    add_param, add_place, apart, begin, bind_name, branch, call, claim, deref, done, drop_some,
-    expr,
-    flow, fun, is_variant, jump, last, load_local, number, op, place_of, read_tag, ref_to, step,
-    store,
-    stop, Val, EMPTY, KNOWS,
+    CHECKS, EMPTY, KNOWS, Learning, Now, Val, add, add_param, add_place, apart, begin, bind_name,
+    branch, call, deref, done, drop_some, expr, flow, fun, is_variant, jump, keep, last,
+    load_local, number, op, place, place_of, place_type, read_tag, ref_to, step, stop, store,
 };
-use ids::Kind;
-use item::{attr, impls, mods, paths};
-use lex::word;
-use mir::{Body, Do, End, Go, Inst, Part, Why};
-use tree::{Form, Node};
-use types::{fixed, lay, text, wrap};
-use world::{fail, wrong, Env, Rules, World, I32, NEVER, UNIT};
+use mir::{Body, Do, End, Go, Inst, NEVER, OPEN, Part, Place, Stmt, Why};
+use mods;
+use paths;
+use tree::{Form, List, Node};
+use ty::{fixed, kept, real, set, text, wrap};
+use util::{Kind, Op};
+use word;
+use world::{self, BOOL, Env, I32, Rules, UNIT, World, fail, got, wrong};
 
 // Gives all in the function in work the type that it has in the end.
 pub fn close_types(w: &mut World) -> Result<(), Bad> {
@@ -67,7 +69,7 @@ fn glue(i: u32, t: u32, w: &mut World) -> Result<(), Bad> {
 
     begin(i, e, UNIT, w);
     w.g.now.is_unsafe = true;
-    add_param(types::pointer(t, true, w), w);
+    add_param(ty::pointer(t, true, w), w);
 
     let own = place_of(1, w);
     let own = deref(own, w);
@@ -249,7 +251,7 @@ fn check_some(i: u32, e: &Env, w: &mut World) -> Result<(), Bad> {
     let d = w.c.insts[i].decl;
     let n = w.item(w.trees.d(w.d(d).node), 0);
     let (pos, t) = (w.trees.pos(n), w.g.m.locals[0].t);
-    let t = if t != 0 { fixed(t, w) } else { NEVER };
+    let t = if t != 0 { fixed(t, w) } else { world::NEVER };
     let other = lower::make::in_trait(d, w);
 
     fits_all(t, n, e, pos, w)?;
@@ -298,22 +300,22 @@ fn declared(i: u32, w: &mut World) -> Result<(), Bad> {
 
     // What callers have made sure of.
     if attr::find(attrs, word::PRE, w) != 0 {
-        let old = claim::inside(e, KNOWS, Why::Pre, pos, w);
+        let old = inside(e, KNOWS, Why::Pre, pos, w);
 
         call::bind_params(params, None, w);
-        claim::require_all(attrs, word::PRE, w)?;
-        claim::back(old, w);
+        require_all(attrs, word::PRE, w)?;
+        leave(old, w);
     }
 
     for k in 0..w.count(params) {
         let t = w.item(types_, k);
         let is_ref = w.kind(t) == Kind::Ref;
 
-        if claim::has_inv(if is_ref { w.t(t).of } else { t }, w) {
+        if has_inv(if is_ref { w.t(t).of } else { t }, w) {
             let p = place_of(k as u32 + 1, w);
             let p = if is_ref { deref(p, w) } else { p };
 
-            claim::invariant(p, KNOWS, 0, w)?;
+            invariant(p, KNOWS, 0, w)?;
         }
     }
 
@@ -343,7 +345,7 @@ pub fn make(i: u32, w: &mut World) -> Result<(), Bad> {
 
     match f.form {
         Glue if w.kind(what) == Kind::Gen => {
-            return mir::yields::step(i, w.t(what).value as u32, true, w);
+            return graph::step(i, w.t(what).value as u32, true, w);
         },
         Glue => glue(i, what, w)?,
         Calls => forward(i, what, w)?,
@@ -358,7 +360,7 @@ pub fn make(i: u32, w: &mut World) -> Result<(), Bad> {
             flow::leave_with(v, w.trees.pos(what), w)?;
         },
         Declared if maker != 0 && f.part == Part::Next => {
-            return mir::yields::step(i, maker, false, w);
+            return graph::step(i, maker, false, w);
         },
         Declared if maker != 0 && f.part == Part::Make => start(i, w)?,
         Declared => declared(i, w)?,
@@ -366,5 +368,590 @@ pub fn make(i: u32, w: &mut World) -> Result<(), Bad> {
 
     close_types(w)?;
     done(w);
+    Ok(())
+}
+
+// Notes what the tree `n` is.
+pub fn found(n: Node, what: u32, w: &mut World) {
+    if w.c.learn.known.put(n, what).is_none() {
+        w.c.learn.nnew += 1;
+    }
+}
+
+// Whether `t` is made of a closure. That may change from one trial to the next.
+fn has_closure(t: u32, w: &World) -> bool {
+    let x = w.t(t);
+
+    x.kind == Kind::Closure || x.kind == Kind::Array && has_closure(x.of, w)
+        || w.trees.of(x.args).iter().any(|a| has_closure(*a, w))
+}
+
+// What is known of `n`, or 0.
+pub fn known_of(n: Node, w: &World) -> u32 {
+    let t = got(&w.c.learn.known, n);
+
+    if t != 0 && w.c.learn.is_probing && has_closure(t, w) { 0 } else { t }
+}
+
+// The same, but the first question for what is not known begins the trials.
+pub fn learned(n: Node, w: &mut World) -> Result<u32, Bad> {
+    let known = known_of(n, w);
+
+    if known != 0 || w.c.learn.is_final {
+        return Ok(known);
+    }
+
+    if !w.c.learn.is_probing {
+        // Begin again, as a trial.
+        w.c.learn.is_asked = true;
+        w.is_trial = true;
+        return Err(Bad {});
+    }
+
+    w.c.learn.nmissing += 1;
+    Ok(0)
+}
+
+// `t` with what is known by now in place of what follows later, or 0 if something is still open.
+pub fn settled(t: u32, w: &mut World) -> u32 {
+    let t = kept(t, w);
+    let x = *w.t(t);
+
+    if x.is_open {
+        return 0;
+    }
+
+    match x.kind {
+        Struct | Enum | Tuple => {
+            let n = w.count(x.args);
+            let mut args = Vec::<u32>::with(n);
+
+            for i in 0..n {
+                let a = settled(w.item(x.args, i), w);
+
+                if a == 0 {
+                    return 0;
+                }
+
+                args.push(a);
+            }
+
+            if n == 0 {
+                return t;
+            }
+
+            let list = w.list(&args);
+
+            if x.kind == Kind::Tuple {
+                ty::tuple(list, w)
+            } else {
+                ty::named(x.kind, x.decl, list, w)
+            }
+        },
+        Ref | Ptr | Slice | Array => {
+            let of = settled(x.of, w);
+
+            if of == 0 {
+                return 0;
+            }
+
+            match x.kind {
+                Ref => ty::reference(of, x.is_mut, w),
+                Ptr => ty::pointer(of, x.is_mut, w),
+                Slice => ty::slice(of, w),
+                _ => ty::array(of, x.value, w),
+            }
+        },
+        Later => 0,
+        _ => t,
+    }
+}
+
+// Whether nothing in `t` follows later.
+pub fn is_clear(t: u32, w: &mut World) -> bool {
+    !w.c.learn.is_probing || settled(t, w) == real(t, w)
+}
+
+// The tree `n` has the type `t`, of which something follows later.
+pub fn later(n: Node, t: u32, w: &mut World) {
+    w.c.learn.open.push((n, t));
+}
+
+// Whether `t` is `of`, or made of it.
+fn is_made_of(t: u32, of: u32, w: &mut World) -> bool {
+    let t = kept(t, w);
+    let x = *w.t(t);
+
+    // That of a closure is its name.
+    if t == of || x.of != 0 && x.kind != Kind::Closure && is_made_of(x.of, of, w) {
+        return true;
+    }
+
+    for i in 0..w.count(x.args) {
+        if is_made_of(w.item(x.args, i), of, w) {
+            return true;
+        }
+    }
+
+    false
+}
+
+// Lets the later type `t` be `as_`.
+pub fn settle(t: u32, as_: u32, w: &mut World) -> Result<(), Bad> {
+    let as_ = kept(as_, w);
+
+    // No type is a part of itself.
+    if is_made_of(as_, t, w) {
+        return Err(Bad {});
+    }
+
+    set(t, as_, w);
+    Ok(())
+}
+
+// Whether `a` and `b` are the same once what follows later in one is as in the other.
+fn adapt(a: u32, b: u32, w: &mut World) -> Result<bool, Bad> {
+    let (of, as_) = (settled(a, w), settled(b, w));
+    let a = if of != 0 { of } else { real(a, w) };
+    let b = if as_ != 0 { as_ } else { real(b, w) };
+    let (x, y) = (*w.t(a), *w.t(b));
+
+    if a == b {
+        return Ok(true);
+    }
+
+    if x.kind == Kind::Later {
+        settle(a, b, w)?;
+        return Ok(true);
+    }
+
+    if y.kind == Kind::Later {
+        settle(b, a, w)?;
+        return Ok(true);
+    }
+
+    if x.is_open && y.kind == Kind::Int {
+        set(a, b, w);
+        return Ok(true);
+    }
+
+    if y.is_open && x.kind == Kind::Int {
+        set(b, a, w);
+        return Ok(true);
+    }
+
+    let n = w.count(x.args);
+
+    if of != 0 && as_ != 0 || x.kind != y.kind || x.decl != y.decl || (x.of == 0) != (y.of == 0)
+        || n != w.count(y.args) || x.of != 0 && !adapt(x.of, y.of, w)?
+    {
+        return Ok(false);
+    }
+
+    for i in 0..n {
+        if !adapt(w.item(x.args, i), w.item(y.args, i), w)? {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
+}
+
+// Whether `a` and `b` are the same, or can be in a trial.
+pub fn is_alike(a: u32, b: u32, w: &mut World) -> Result<bool, Bad> {
+    if a == b { Ok(true) } else if w.c.learn.is_probing { adapt(a, b, w) } else { Ok(false) }
+}
+
+// Hides what the names of the pattern `n` would hide, as they have no value.
+pub fn hide(n: Node, w: &mut World) {
+    if w.form(n) == Form::Bind {
+        lower::bind_name(w.trees.a(n), w.trees.d(n), 0, w);
+    }
+
+    let parts = Vec::from(w.trees.parts(n));
+
+    for x in &parts {
+        hide(*x, w);
+    }
+}
+
+// Tries what is in `n`, which failed itself.
+fn try_within(n: Node, w: &mut World) {
+    if n == 0 {
+        return;
+    }
+
+    let (a, b, c) = w.trees.head(n);
+    let vars = w.g.vars.len();
+
+    match w.form(n) {
+        With | Set => try_within(b, w),
+        Let => {
+            try_within(c, w);
+            hide(a, w);
+            return;
+        },
+        Return => try_within(a, w),
+        If => {
+            if c != 0 {
+                let _ = attempt(c, w);
+            }
+
+            let _ = attempt(b, w);
+        },
+        While => {
+            let _ = attempt(b, w);
+        },
+        Loop => {
+            let _ = attempt(a, w);
+        },
+        For => {
+            hide(a, w);
+
+            let _ = attempt(c, w);
+        },
+        Match => {
+            for i in 0..w.count(b) {
+                let arm = w.item(b, i);
+
+                hide(w.trees.a(arm), w);
+
+                let _ = attempt(w.trees.c(arm), w);
+
+                w.g.vars.trunc(vars);
+            }
+        },
+        _ => {},
+    }
+
+    w.g.vars.trunc(vars);
+}
+
+// In a trial, runs the statement `n`. If it fails, this tries what is in it, and returns nothing.
+pub fn attempt(n: Node, w: &mut World) -> Option<Val> {
+    try_(n, 0, true, w)
+}
+
+// The same for a value, which would best be a `want`.
+pub fn attempt_value(n: Node, want: u32, w: &mut World) -> Option<Val> {
+    try_(n, want, false, w)
+}
+
+// Where the work on a function was before something that may fail.
+#[derive(Copy)]
+pub struct Mark {
+    works: usize,
+    env: Env,
+    now: Now,
+    lens: [usize; 6],
+}
+
+pub fn mark(w: &World) -> Mark {
+    Mark {
+        works: w.c.works.len(),
+        env: w.g.env,
+        now: w.g.now,
+        lens: [
+            w.g.vars.len(),
+            w.g.loops.len(),
+            w.g.watched.len(),
+            w.g.owned.len(),
+            w.g.scopes.len(),
+            w.g.indexed.len(),
+        ],
+    }
+}
+
+// Goes back to `to`, in a block that nothing reaches.
+pub fn back(to: Mark, w: &mut World) {
+    while w.c.works.len() > to.works {
+        lower::finish(w);
+    }
+
+    let g = &mut w.g;
+
+    g.env = to.env;
+    g.now = to.now;
+    g.vars.trunc(to.lens[0]);
+    g.loops.trunc(to.lens[1]);
+    g.watched.trunc(to.lens[2]);
+    g.owned.trunc(to.lens[3]);
+    g.scopes.trunc(to.lens[4]);
+    g.indexed.trunc(to.lens[5]);
+    g.now.cur = g.m.block();
+}
+
+fn try_(n: Node, want: u32, is_stmt: bool, w: &mut World) -> Option<Val> {
+    let before = mark(w);
+    let v = if is_stmt { flow::statement(n, w) } else { expr::value(n, want, w) };
+
+    if let Ok(v) = v {
+        return Some(v);
+    }
+
+    back(before, w);
+
+    // A block inside did this already.
+    if !w.c.learn.is_done {
+        try_within(n, w);
+    }
+
+    w.c.learn.is_done = false;
+    None
+}
+
+// Makes the function `i` once, and returns whether it has no error.
+fn once(i: u32, w: &mut World) -> bool {
+    let works = w.c.works.len();
+    let l = &mut w.c.learn;
+
+    w.is_trial = l.is_probing;
+    l.nnew = 0;
+    l.nmissing = 0;
+    l.nfuns = 0;
+    l.open.clear();
+
+    let is_good = make(i, w).is_ok();
+
+    while w.c.works.len() > works {
+        lower::finish(w);
+    }
+
+    w.is_trial = false;
+
+    let open = replace(&mut w.c.learn.open, Vec::new());
+
+    for x in &open {
+        let as_ = settled(x.1, w);
+
+        if as_ != 0 {
+            found(x.0, as_, w);
+        }
+    }
+
+    is_good
+}
+
+// Makes the MIR of `i`.
+pub fn generate(i: u32, w: &mut World) -> Result<(), Bad> {
+    let before = replace(&mut w.c.learn, Learning { is_there: true, ..Learning::default() });
+    let was_trial = w.is_trial;
+    let mut is_good = once(i, w);
+
+    if !is_good && w.c.learn.is_asked {
+        w.c.learn.is_probing = true;
+
+        loop {
+            once(i, w);
+
+            let l = &w.c.learn;
+
+            if l.nnew == 0 || l.nnew >= l.nmissing && l.nfuns == 0 {
+                break;
+            }
+        }
+
+        w.c.learn.is_probing = false;
+        w.c.learn.is_final = true;
+        is_good = once(i, w);
+    }
+
+    w.c.learn = before;
+    w.is_trial = was_trial;
+
+    if is_good { Ok(()) } else { Err(Bad {}) }
+}
+
+// Whether the condition `n` can be an assumption: no part of it could be without a value.
+fn is_plain(n: Node, w: &World) -> bool {
+    let (a, b, _) = w.trees.head(n);
+
+    match w.form(n) {
+        Int | Bool | Name => true,
+        Field | Cast | Un | Deref => is_plain(a, w),
+        Method => b == word::LEN && w.count(w.trees.c(n)) == 0 && is_plain(a, w),
+        Bin => match Op::ALL[w.trees.op(n)] {
+            Div | Rem | Shl | Shr | Either | Both => false,
+            _ => is_plain(a, w) && is_plain(b, w),
+        },
+        _ => false,
+    }
+}
+
+// Checks the condition `n`, or assumes it if this is what the mode says.
+fn require(n: Node, w: &mut World) -> Result<(), Bad> {
+    let is_known = w.g.now.mode == KNOWS;
+
+    if w.form(n) == Form::Bin && w.trees.op(n) == Op::Both as u32 {
+        require(w.trees.a(n), w)?;
+        return require(w.trees.b(n), w);
+    }
+
+    if is_known && !is_plain(n, w) {
+        return Ok(());
+    }
+
+    let v = op::expr_to(n, BOOL, w)?;
+    let kind = if is_known { Do::Assume } else { Do::Check };
+    let bits = if is_known { NEVER } else { OPEN };
+    let why = w.g.now.why;
+
+    add(Stmt { kind, a: v.o, why, bits, ..Stmt::default() }, w.trees.pos(n), w);
+    Ok(())
+}
+
+// What `inside` changes.
+#[derive(Copy)]
+pub struct Outside {
+    env: Env,
+    is_unsafe: bool,
+    hidden: u32,
+    vars: u32,
+    at: u32,
+    mode: u8,
+    why: Why,
+}
+
+// Lets names mean what they do in `e`, until `back`. Errors are those of `pos`, as whoever has to
+// keep a condition is there.
+pub fn inside(e: Env, mode: u8, why: Why, pos: u32, w: &mut World) -> Outside {
+    let g = &mut w.g;
+    let vars = g.vars.len() as u32;
+    let old = Outside {
+        env: g.env,
+        is_unsafe: g.now.is_unsafe,
+        hidden: g.now.hidden,
+        vars,
+        at: g.now.at,
+        mode: g.now.mode,
+        why: g.now.why,
+    };
+
+    if g.now.at == 0 {
+        g.now.at = pos;
+    }
+
+    g.env = e;
+    g.now.is_unsafe = false;
+    g.now.hidden = vars;
+    g.now.mode = mode;
+    g.now.why = why;
+    old
+}
+
+pub fn leave(old: Outside, w: &mut World) {
+    let g = &mut w.g;
+
+    g.env = old.env;
+    g.now.is_unsafe = old.is_unsafe;
+    g.now.hidden = old.hidden;
+    g.vars.trunc(old.vars as usize);
+    g.now.at = old.at;
+    g.now.mode = old.mode;
+    g.now.why = old.why;
+}
+
+// Checks or assumes all conditions of the attribute `name`.
+pub fn require_all(attrs: List, name: u32, w: &mut World) -> Result<(), Bad> {
+    for i in 0..w.count(attrs) {
+        let a = w.item(attrs, i);
+        let all = if w.trees.a(a) == name { w.trees.b(a) } else { 0 };
+
+        for k in 0..w.count(all) {
+            require(w.item(all, k), w)?;
+        }
+    }
+
+    Ok(())
+}
+
+// Checks or assumes that `local` fits the refinement `t`.
+pub fn refined(t: u32, local: u32, mode: u8, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let x = *w.t(t);
+    let e = paths::env(x.decl, 0, x.args, w)?;
+    let old = inside(e, mode, Why::Refine, pos, w);
+
+    lower::bind_name(word::SELF, 0, local, w);
+    require(w.trees.d(w.d(x.decl).node), w)?;
+    leave(old, w);
+    Ok(())
+}
+
+// Whether `t` is a struct with an invariant.
+pub fn has_inv(t: u32, w: &World) -> bool {
+    w.kind(t) == Kind::Struct && attr::has(w.t(t).decl, word::INV, w)
+}
+
+// Checks or assumes the invariant of the struct in `at`.
+pub fn invariant(at: u32, mode: u8, pos: u32, w: &mut World) -> Result<(), Bad> {
+    if w.g.now.mode != 0 {
+        return Ok(());
+    }
+
+    let t = place_type(at, w);
+    let x = *w.t(t);
+    let e = paths::env(x.decl, t, x.args, w)?;
+    let r = ref_to(at, false, pos, w)?;
+    let l = keep(r, pos, w);
+    let old = inside(e, mode, Why::Inv, pos, w);
+
+    lower::bind_name(word::SELF, 0, l, w);
+    require_all(w.d(x.decl).attrs, word::INV, w)?;
+    leave(old, w);
+    Ok(())
+}
+
+// Whether the condition `n` reads the field `name` of self, or may do so, as what gets all of self
+// can.
+fn mentions(n: Node, name: u32, w: &World) -> bool {
+    let form = w.form(n);
+
+    if form == Form::Field && w.trees.ident(w.trees.a(n)) == word::SELF {
+        return w.trees.b(n) == name;
+    }
+
+    form == Form::Macro || w.trees.ident(n) == word::SELF
+        || w.trees.parts(n).any(|x| mentions(x, name, w))
+}
+
+// For each struct with an invariant around `at` whose invariant reads this field: checks it, or
+// fails if `at` is to be borrowed.
+pub fn guard(at: u32, is_borrow: bool, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let p = *w.g.m.at(at);
+    let mut t = w.g.m.locals[p.local].t;
+
+    for i in 0..p.n {
+        let x = w.g.m.steps[p.first + i];
+        let base = lay::base(t, w)?;
+
+        t = mir::step_type(t, x, w);
+
+        if x.go != Go::Field || !has_inv(base, w) {
+            continue;
+        }
+
+        let d = *w.d(w.t(base).decl);
+        let name = w.trees.a(w.item(w.trees.c(d.node), x.a as usize));
+        let mut is_read = false;
+
+        for a in w.trees.of(d.attrs) {
+            is_read |= w.trees.a(*a) == word::INV
+                && w.trees.of(w.trees.b(*a)).iter().any(|y| mentions(*y, name, w));
+        }
+
+        if is_read && is_borrow {
+            return fail(pos, fmt!("`{}` is part of an invariant, so nobody can borrow it with \
+                &mut", w.text(name)), w);
+        }
+
+        if is_read {
+            w.g.m.places.push(Place { local: p.local, t: base, first: p.first, n: i });
+
+            let whole = w.g.m.places.len() as u32 - 1;
+
+            invariant(whole, CHECKS, pos, w)?;
+        }
+    }
+
     Ok(())
 }

@@ -1,13 +1,15 @@
 // Asks Z3, and keeps its answers.
 
-use alloc::{fmt, Map, Set, Str, Vec};
-use ids::Op;
-use key::Key;
+use HIGH;
+use LOW;
+use Prover;
+use alloc::{Box, Map, Set, Str, Vec, fmt};
+use expr::{Expr, Shape};
+use fact::about;
 use os::dll::Dll;
-use alloc::Box;
-use proven::Asked;
-use { expr::{Expr, Shape}, fact::about, range::{HIGH, LOW}, Prover };
-use world::{got, World};
+use saved::Asked;
+use util::{Key, Op};
+use world::{World, got};
 
 // What Z3 may do for one condition, in its own steps.
 const STEPS: &str = "200000";

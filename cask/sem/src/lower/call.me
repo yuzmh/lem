@@ -1,20 +1,24 @@
 // Calls, and what makes structs.
 
-use alloc::{fmt, Vec};
+use alloc::{Vec, fmt};
+use attr;
 use err::Bad;
+use impls;
+use lay;
 use lower::{
-    add, add_call, again, apart, bind_name, borrow, cast_to, claim, copy_of, deref, deref_all, expr,
-    find_name, fit, fit::Fit, fun, give, hold, hold_far, inplace, is_empty, keep, learn, load,
-    load_local, macros, make, native, obj, op, operands, place, place_of, place_type, ref_to, step,
-    store, taken, temp, Val, CHECKS, EMPTY, KNOWS, NOVAL,
+    CHECKS, EMPTY, KNOWS, NOVAL, Val, add, add_call, again, apart, bind_name, body, borrow,
+    builtin, cast_to, copy_of, deref, deref_all, expr, find_name, fit::{self, Fit}, fun, give,
+    hold, hold_far, inplace, is_empty, keep, load, load_local, make, obj, op, operands, place,
+    place_of, place_type, ref_to, step, store, taken, temp,
 };
-use ids::Kind;
-use item::{attr, impls, mods, paths, role};
-use lex::word;
-use mir::{index_of, opnd, Do, Go, Stmt, Why, COPY};
+use mir::{COPY, Do, Go, Stmt, Why, index_of, opnd};
+use mods;
+use paths;
 use tree::{Form, List, Node};
-use types::{fixed, is_unsized, lay, path, real, text};
-use world::{fail, wrong, Env, World, F64, I32, NEVER, TREE, U8, UNIT, USIZE};
+use ty::{fixed, is_unsized, path, real, text};
+use util::Kind;
+use word;
+use world::{Env, F64, I32, NEVER, TREE, U8, UNIT, USIZE, World, fail, wrong};
 
 // A new `t` with the values `v`, which is this variant if it is an enum.
 pub fn new_value(t: u32, variant: usize, v: &[Val], pos: u32, w: &mut World) -> Result<Val, Bad> {
@@ -22,10 +26,10 @@ pub fn new_value(t: u32, variant: usize, v: &[Val], pos: u32, w: &mut World) -> 
 
     make_in(l, variant, v, pos, w);
 
-    if claim::has_inv(t, w) {
+    if body::has_inv(t, w) {
         let p = place_of(l, w);
 
-        claim::invariant(p, CHECKS, pos, w)?;
+        body::invariant(p, CHECKS, pos, w)?;
     }
 
     load_local(l, pos, w)
@@ -98,7 +102,7 @@ fn construct(d: u32, variant: Option<usize>, from: Given, want: u32, pos: u32, w
     let count = w.count(parts);
     let mut f = Fit::new(d, 0, w);
     let n = replace(&mut w.g.now.node, 0);
-    let known = learn::known_of(n, w);
+    let known = body::known_of(n, w);
     let mut want = if known != 0 { known } else { want };
     let (mut given, mut base) = (w.count(from.list), 0u32);
 
@@ -205,7 +209,7 @@ fn construct(d: u32, variant: Option<usize>, from: Given, want: u32, pos: u32, w
     }
 
     let args = fit::all_known(&mut f, pos, w)?;
-    let t = types::named(if own != 0 { Kind::Enum } else { Kind::Struct }, d, args, w);
+    let t = ty::named(if own != 0 { Kind::Enum } else { Kind::Struct }, d, args, w);
 
     lay::layout(t, w)?;
     new_value(t, variant.or(0), &sorted, pos, w)
@@ -239,11 +243,11 @@ pub fn ask_pre(e: Env, attrs: List, params: List, v: &mut [Val], pos: u32, w: &m
         *x = taken(p, w)?;
     }
 
-    let old = claim::inside(e, CHECKS, Why::Pre, pos, w);
+    let old = body::inside(e, CHECKS, Why::Pre, pos, w);
 
     bind_params(params, Some(&locals), w);
-    claim::require_all(attrs, word::PRE, w)?;
-    claim::back(old, w);
+    body::require_all(attrs, word::PRE, w)?;
+    body::leave(old, w);
     Ok(locals)
 }
 
@@ -283,7 +287,7 @@ pub fn inst(i: u32, v: &mut [Val], pos: u32, w: &mut World) -> Result<Val, Bad> 
     let l = add_call(Stmt { kind: Do::Call, fun: i, list, ..Stmt::default() }, result, pos, w);
 
     if has_post && l != 0 {
-        let old = claim::inside(e, KNOWS, Why::Post, pos, w);
+        let old = body::inside(e, KNOWS, Why::Post, pos, w);
         let mut is_known = true;
 
         for k in 0..w.count(params) {
@@ -300,10 +304,10 @@ pub fn inst(i: u32, v: &mut [Val], pos: u32, w: &mut World) -> Result<Val, Bad> 
 
         // What needs a value that the call took is not known.
         if is_known {
-            claim::require_all(attrs, word::POST, w)?;
+            body::require_all(attrs, word::POST, w)?;
         }
 
-        claim::back(old, w);
+        body::leave(old, w);
     }
 
     if l != 0 { load_local(l, pos, w) } else { Ok(Val { o: 0, t: result }) }
@@ -530,7 +534,7 @@ pub fn named(
 ) -> Result<Val, Bad> {
     let (mut d, mut self_, mut args) = (d, self_, args);
     let n = replace(&mut w.g.now.node, 0);
-    let known = learn::known_of(n, w);
+    let known = body::known_of(n, w);
     let want = if known != 0 { known } else { want };
     let first = (object != 0) as usize;
 
@@ -593,14 +597,14 @@ pub fn named(
 
     // What is known of the names in <> by now is known of the object too.
     if self_ != 0 && w.c.learn.is_probing {
-        let now = learn::settled(self_, w);
+        let now = body::settled(self_, w);
 
         self_ = if now != 0 { now } else { self_ };
     }
 
     // In a trial, only the type of the result matters.
     for i in 0..w.count(list) {
-        if !learn::is_clear(w.item(list, i), w) {
+        if !body::is_clear(w.item(list, i), w) {
             let t = result_type(d, self_, list, result, w)?;
             let l = temp(t, pos, w);
 
@@ -631,7 +635,7 @@ pub fn named(
     if x.native != 0 {
         let t = result_type(d, 0, list, result, w)?;
 
-        return native::call(d, if w.count(list) > 0 { w.item(list, 0) } else { 0 }, t, &v, pos, w);
+        return builtin::run(d, if w.count(list) > 0 { w.item(list, 0) } else { 0 }, t, &v, pos, w);
     }
 
     let i = make::inst_of(d, self_, list, w)?;
@@ -739,7 +743,7 @@ pub fn apply(
     let with_args = Given { list, is_named, args: explicit };
 
     if d == 0 {
-        if is_plain && let Some(v) = macros::make_tree(name, list, pos, w)? {
+        if is_plain && let Some(v) = builtin::make_tree(name, list, pos, w)? {
             return Ok(v);
         }
 
@@ -749,7 +753,7 @@ pub fn apply(
         }
 
         // Those of a `#[bare]` enum need none at all.
-        let of = role::bare(name, e.home, w);
+        let of = attr::bare(name, e.home, w);
 
         if of != 0 {
             return construct(of, paths::member(of, name, w), with_args, 0, pos, w);
@@ -818,7 +822,7 @@ fn apply_member(
         return construct(w.t(base).decl, Some(i), from, base, pos, w);
     }
 
-    let of = if t != 0 { t } else { types::named(Kind::Struct, d, 0, w) };
+    let of = if t != 0 { t } else { ty::named(Kind::Struct, d, 0, w) };
     let mut f = impls::member(of, rest, w)?;
 
     // `T::clone` copies a T that is a reference.
@@ -938,7 +942,7 @@ pub fn method(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 
         // An array can do what its slice can.
         if d == 0 && w.kind(t) == Kind::Array {
-            let slice = types::slice(w.t(t).of, w);
+            let slice = ty::slice(w.t(t).of, w);
 
             d = impls::method(slice, name, w)?;
             t = if d != 0 { slice } else { t };
@@ -975,7 +979,7 @@ pub fn method(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
         }
 
         if t == TREE {
-            return macros::ask(p, name, args, pos, w);
+            return builtin::ask(p, name, args, pos, w);
         }
 
         // What native types can do.
@@ -986,8 +990,8 @@ pub fn method(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
         if kind == Kind::Str && name == word::BYTES && is_alone {
             // A text is a slice of bytes, and only its type changes.
             let v = ref_to(p, false, pos, w)?;
-            let bytes = types::slice(U8, w);
-            let to = types::reference(bytes, false, w);
+            let bytes = ty::slice(U8, w);
+            let to = ty::reference(bytes, false, w);
 
             return Ok(lower::moved(cast_to(v, to, pos, w)));
         }

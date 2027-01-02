@@ -4,13 +4,11 @@
 // All tokens of a file are there, so the parser goes back by going to an earlier number. The first
 // error ends the file, so that nothing is guessed.
 
-use alloc::{fmt, Str, Vec};
+use alloc::{Str, Vec, fmt};
 use err::{Bad, Errors};
-use lex::{names::Names, token::Token, word, LARGE, Tokens};
-use tree::{
-    expr, given::Given, pat, Form, ISCONST, ISMACRO, ISPUB, ISUNSAFE, List, Node, SPLICED,
-    Trees,
-};
+use lex::{LARGE, Token, Tokens};
+use tree::{Form, Given, ISCONST, ISMACRO, ISPUB, ISUNSAFE, List, Node, SPLICED, Trees, expr, pat};
+use word::{self, Names};
 
 // Deeper trees could take the whole stack of the compiler.
 const MOST: u32 = 256;

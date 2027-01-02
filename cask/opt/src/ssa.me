@@ -5,9 +5,9 @@
 // find them again.
 
 use alloc::{Map, Vec};
-use mir::{has_place, index_of, kind_of, opnd, Do, End, Go, Mir, Opnd, Stmt, CONST, COPY};
-use types::lay;
-use world::{got, paired, World};
+use lay;
+use mir::{CONST, COPY, Do, End, Go, Mir, Opnd, Stmt, has_place, index_of, kind_of, opnd};
+use world::{World, got, paired};
 
 #[derive(Copy)]
 struct Phi {

@@ -10,5 +10,5 @@ static MEMORY: Bins = Bins {};
 fn main() -> i32 {
     let args = env::args();
 
-    melo::deep(|| melo::cmd::run(&args[1..]))
+    melo::deep(|| melo::cli::run(&args[1..]))
 }

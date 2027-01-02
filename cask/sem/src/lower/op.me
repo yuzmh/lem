@@ -1,22 +1,23 @@
 // Operators, and changes of types.
 
-use alloc::{fmt, Vec};
+use alloc::{Vec, fmt};
+use attr;
 use err::Bad;
+use impls;
+use lay;
 use lower::{
-    add, again, behind, borrow, branch, call, cast_to, claim, copy_of, deref, deref_all,
-    ensure_that, enter,
-    expr, flow, fun, find_name, give, hold, is_below, inplace, is_empty, is_open, is_quiet, is_temp,
-    jump, keep,
-    last, learn, load, load_local, macros, make, moved, number, obj, open_number, operate, pat,
-    place, place_type, quit_early,
-    read_tag, ref_to, step, store, store_local, temp, Val, CHECKS, EMPTY, KNOWS, NOVAL,
+    CHECKS, EMPTY, KNOWS, NOVAL, Val, add, again, behind, body, borrow, branch, builtin, call,
+    cast_to, copy_of, deref, deref_all, ensure_that, enter, expr, find_name, flow, fun, give, hold,
+    inplace, is_below, is_empty, is_open, is_quiet, is_temp, jump, keep, last, load, load_local,
+    make, moved, number, obj, open_number, operate, pat, place, place_type, quit_early, read_tag,
+    ref_to, step, store, store_local, temp,
 };
-use ids::{Kind, Op, SIGNS};
-use item::{impls, paths, role};
-use mir::{index_of, kind_of, CONST, Do, Go, MOVE, OPEN, Stmt, Why};
+use mir::{CONST, Do, Go, MOVE, OPEN, Stmt, Why, index_of, kind_of};
+use paths;
 use tree::{Form, Node};
-use types::{is_unsized, kept, lay, real, text};
-use world::{fail, wrong, BOOL, F64, NEVER, STR, TREE, U32, U8, USIZE, World};
+use ty::{is_unsized, kept, real, text};
+use util::{Kind, Op, SIGNS};
+use world::{BOOL, F64, NEVER, STR, TREE, U32, U8, USIZE, World, fail, wrong};
 
 // Changes of types.
 
@@ -29,7 +30,7 @@ pub fn coerce(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
         return Ok(v);
     }
 
-    if learn::is_alike(v.t, want, w)? {
+    if body::is_alike(v.t, want, w)? {
         return Ok(Val { o: v.o, t: want });
     }
 
@@ -38,14 +39,14 @@ pub fn coerce(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
         let base = lay::base(want, w)?;
 
         if w.kind(base) == Kind::Int {
-            types::set(v.t, base, w);
+            ty::set(v.t, base, w);
             v.t = base;
             return coerce(v, want, pos, w);
         }
     }
 
     if w.t(want).is_open && w.kind(v.t) == Kind::Int {
-        types::set(want, v.t, w);
+        ty::set(want, v.t, w);
         return Ok(v);
     }
 
@@ -61,7 +62,7 @@ pub fn coerce(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
             let l = keep(v, pos, w);
 
             w.g.m.locals[l].t = from.of;
-            claim::refined(v.t, l, KNOWS, pos, w)?;
+            body::refined(v.t, l, KNOWS, pos, w)?;
             v.o = copy_of(l, w).o;
         }
 
@@ -76,7 +77,7 @@ pub fn coerce(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
 
         let l = keep(v, pos, w);
 
-        claim::refined(want, l, CHECKS, pos, w)?;
+        body::refined(want, l, CHECKS, pos, w)?;
         return Ok(Val { o: copy_of(l, w).o, t: want });
     }
 
@@ -89,7 +90,7 @@ pub fn coerce(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
             return ref_to(p, false, pos, w);
         }
 
-        if x.kind == Kind::Array && y.kind == Kind::Slice && learn::is_alike(x.of, y.of, w)? {
+        if x.kind == Kind::Array && y.kind == Kind::Slice && body::is_alike(x.of, y.of, w)? {
             return Ok(moved(cast_to(v, want, pos, w)));
         }
 
@@ -101,7 +102,7 @@ pub fn coerce(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
         if x.kind != Kind::Ref {
             let of = lay::base(from.of, w)?;
 
-            if role::method(of, role::DEREF, w)? != 0 {
+            if attr::method(of, attr::DEREF, w)? != 0 {
                 let p = behind(v, pos, w);
                 let p = place::through(p, pos, w)?;
                 let v = borrow(p, to.is_mut, pos, w)?;
@@ -224,7 +225,7 @@ pub fn binary(op: Op, a: Val, b: Val, pos: u32, w: &mut World) -> Result<Val, Ba
     }
 
     if a.t == TREE && b.t == TREE && op == Op::Add {
-        return Ok(macros::join(a, b, pos, w));
+        return Ok(builtin::join(a, b, pos, w));
     }
 
     let mut a = behind_ref(a, pos, w)?;
@@ -255,7 +256,7 @@ pub fn binary(op: Op, a: Val, b: Val, pos: u32, w: &mut World) -> Result<Val, Ba
     let is_int = t.kind == Kind::Int;
     let is_far = is_shift && is_int && b.t == U32 && a.t != U32;
 
-    if !is_far && !learn::is_alike(a.t, b.t, w)? {
+    if !is_far && !body::is_alike(a.t, b.t, w)? {
         return fail(pos, fmt!("the operands of `{}` are `{}` and `{}`", SIGNS[op as usize],
             text(a.t, w), text(b.t, w)), w);
     }
@@ -274,7 +275,7 @@ pub fn binary(op: Op, a: Val, b: Val, pos: u32, w: &mut World) -> Result<Val, Ba
     }
 
     if op == Op::Cmp {
-        let t = role::ordering(pos, w)?;
+        let t = attr::ordering(pos, w)?;
 
         return Ok(operate(op, a, b, t, pos, w));
     }
@@ -303,7 +304,7 @@ pub fn binary(op: Op, a: Val, b: Val, pos: u32, w: &mut World) -> Result<Val, Ba
     // smaller ones.
     if t.kind == Kind::Float && op == Op::Rem && t.bits <= 64 {
         let mut sides = [cast_to(a, F64, pos, w), cast_to(b, F64, pos, w)];
-        let d = role::need(role::REM, pos, w)?;
+        let d = attr::need(attr::REM, pos, w)?;
         let f = make::inst_of(d, 0, 0, w)?;
         let v = call::inst(f, &mut sides, pos, w)?;
 
@@ -405,10 +406,10 @@ fn operator_of(op: Op, t: u32, w: &mut World) -> Result<u32, Bad> {
     let is_equal = op == Op::Eq || op == Op::Ne;
     let is_order = matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge);
     let r = if is_equal { Op::Eq } else if is_order { Op::Cmp } else { op };
-    let d = role::method(t, r as usize, w)?;
+    let d = attr::method(t, r as usize, w)?;
 
     // Without a function for `==`, that for the order will do.
-    if d == 0 && is_equal { role::method(t, Op::Cmp as usize, w) } else { Ok(d) }
+    if d == 0 && is_equal { attr::method(t, Op::Cmp as usize, w) } else { Ok(d) }
 }
 
 // `op` for what is in `p` and the tree `right`, if a function does this. `right` is 0
@@ -437,7 +438,7 @@ pub fn overloaded(op: Op, p: u32, right: Node, want: u32, pos: u32, w: &mut Worl
 
     if w.count(params) != 1 + (right != 0) as usize {
         return fail(pos, fmt!("`{}` has the wrong number of parameters for an operator",
-            types::path(d, w)), w);
+            ty::path(d, w)), w);
     }
 
     // Comparisons only borrow what they get.
@@ -554,17 +555,17 @@ pub fn negate(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     // The smallest number has no positive one.
     if op == Op::Neg && form == Form::Int {
         let (x, own) = (w.trees.int(of), w.trees.b(of));
-        let mut t = if own != 0 { types::native(own, w) } else { lay::base(want, w)? };
+        let mut t = if own != 0 { ty::native(own, w) } else { lay::base(want, w)? };
 
         if t == 0 || w.kind(t) != Kind::Int {
-            t = types::open(w);
+            t = ty::open(w);
         }
 
         if w.t(t).is_open {
             return Ok(open_number(t, 0 -% x, pos, w));
         }
 
-        if !w.t(t).is_signed || x > types::most(t, w) as u128 + 1 {
+        if !w.t(t).is_signed || x > ty::most(t, w) as u128 + 1 {
             return fail(pos, fmt!("this number is not a `{}`", text(t, w)), w);
         }
 
@@ -629,7 +630,7 @@ pub fn cast(n: Node, w: &mut World) -> Result<Val, Bad> {
 
     // A pointer tells what a number behind a reference is.
     if w.form(of) == Form::Ref && b.kind == Kind::Ptr && w.kind(b.of) == Kind::Int {
-        want = types::reference(b.of, w.trees.op(of) != 0, w);
+        want = ty::reference(b.of, w.trees.op(of) != 0, w);
     }
 
     let mut v = expr::value(of, want, w)?;

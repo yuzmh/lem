@@ -1,21 +1,25 @@
 // Statements, loops and branches.
 
-use alloc::{fmt, Vec};
+use alloc::{Vec, fmt};
+use attr;
 use err::Bad;
+use impls;
+use lay;
 use lower::{
-    add, add_place, again, apart, behind, bind_name, borrow, branch, call, claim, copy_of, deref,
-    enter, expr, hold, inplace, is_empty, is_open, is_quiet, is_temp, is_variant, jump, keep, last,
-    learn, leave_owned, leave_scopes, load, load_local, make, number, op, operate, pat,
-    place, place_of, place_type, quit, quit_with, read_tag, ref_to, step, stop, store, store_local,
-    taken, temp, Loop, Val, CHECKS, EMPTY,
+    CHECKS, EMPTY, Loop, Val, add, add_place, again, apart, behind, bind_name, body, borrow,
+    branch, call, copy_of, deref, enter, expr, hold, inplace, is_empty, is_open, is_quiet, is_temp,
+    is_variant, jump, keep, last, leave_owned, leave_scopes, load, load_local, make, number, op,
+    operate, pat, place, place_of, place_type, quit, quit_with, read_tag, ref_to, step, stop,
+    store, store_local, taken, temp,
 };
-use ids::{Kind, Op};
-use item::{attr, impls, mods, paths, role};
-use lex::word;
-use mir::{index_of, kind_of, opnd, Do, End, Go, Part, Stmt, Why, CONST, COPY, MOVE};
+use mir::{CONST, COPY, Do, End, Go, MOVE, Part, Stmt, Why, index_of, kind_of, opnd};
+use mods;
+use paths;
 use tree::{Form, Node};
-use types::{kept, lay, text};
-use world::{Feat, fail, wrong, World, BOOL, NEVER, UNIT, USIZE};
+use ty::{kept, text};
+use util::{Kind, Op};
+use word;
+use world::{BOOL, Feat, NEVER, UNIT, USIZE, World, fail, wrong};
 
 // What never comes.
 const GONE: Val = Val { o: 0, t: NEVER };
@@ -292,13 +296,13 @@ pub fn block(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
         }
 
         if w.c.learn.is_probing {
-            learn::attempt(s, w);
+            body::attempt(s, w);
             continue;
         }
 
         last = s;
 
-        let before = learn::mark(w);
+        let before = body::mark(w);
 
         match statement(s, w) {
             Ok(v) => {
@@ -309,10 +313,10 @@ pub fn block(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
             // The others can have mistakes of their own. What needs a name from here says nothing.
             Err(_) => {
                 is_wrong = true;
-                learn::back(before, w);
+                body::back(before, w);
 
                 if w.form(s) == Form::Let {
-                    learn::hide(w.trees.a(s), w);
+                    body::hide(w.trees.a(s), w);
                 }
             },
         }
@@ -329,7 +333,7 @@ pub fn block(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     if value != 0 {
         v = if !w.c.learn.is_probing {
             expr::value(value, want, w)?
-        } else if let Some(x) = learn::attempt_value(value, want, w) {
+        } else if let Some(x) = body::attempt_value(value, want, w) {
             x
         } else {
             w.c.learn.is_done = true;
@@ -839,8 +843,8 @@ pub fn for_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
 
     // A type can stand for the slice in it.
     while kind != Kind::None && kind != Kind::Slice && kind != Kind::Array
-        && role::method(t, role::NEXT, w)? == 0
-        && role::method(lay::base(w.t(t).of, w)?, role::DEREF, w)? != 0
+        && attr::method(t, attr::NEXT, w)? == 0
+        && attr::method(lay::base(w.t(t).of, w)?, attr::DEREF, w)? != 0
     {
         let is_mut = w.t(t).is_mut;
         let at = deref(p, w);
@@ -855,8 +859,8 @@ pub fn for_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
     let x = *w.t(t);
 
     if kind == Kind::Slice || kind == Kind::Array {
-        let slice = types::slice(w.t(x.of).of, w);
-        let slice = types::reference(slice, x.is_mut, w);
+        let slice = ty::slice(w.t(x.of).of, w);
+        let slice = ty::reference(slice, x.is_mut, w);
         let v = load(p, pos, w)?;
         let all = op::coerce(v, slice, pos, w)?;
         let l = temp(all.t, pos, w);
@@ -875,7 +879,7 @@ pub fn for_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
 
     // What others go through with one of its functions.
     let of = if x.kind == Kind::Ref { lay::base(x.of, w)? } else { t };
-    let has_next = w.kind(of) == Kind::Gen || role::method(of, role::NEXT, w)? != 0;
+    let has_next = w.kind(of) == Kind::Gen || attr::method(of, attr::NEXT, w)? != 0;
     let each = if has_next { 0 } else {
         impls::method(of, impls::way(x.kind == Kind::Ref, x.is_mut), w)?
     };
@@ -892,7 +896,7 @@ pub fn for_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
     let is_borrowed = x.kind == Kind::Ref && x.is_mut;
     let own = if is_borrowed { x.of } else { t };
     let is_gen = w.kind(own) == Kind::Gen;
-    let d = if is_gen { 0 } else { role::method(own, role::NEXT, w)? };
+    let d = if is_gen { 0 } else { attr::method(own, attr::NEXT, w)? };
 
     if d == 0 && !is_gen {
         return fail(w.trees.pos(values), fmt!("`{}` cannot be the values of a loop", text(t, w)), w);
@@ -938,7 +942,7 @@ pub fn first_yield(pos: u32, w: &mut World) -> Result<(), Bad> {
 
     if lay::borrowing(of, w)? {
         let list = w.list(&[of]);
-        let t = types::tuple(list, w);
+        let t = ty::tuple(list, w);
 
         w.g.m.given = w.g.m.local(t, 0, pos);
     }
@@ -1026,15 +1030,15 @@ pub fn leave_with(v: Val, pos: u32, w: &mut World) -> Result<(), Bad> {
     v = op::coerce(v, t, pos, w)?;
 
     if attr::has(d, word::POST, w) && !is_empty(t) {
-        let old = claim::inside(w.g.env, CHECKS, Why::Post, pos, w);
+        let old = body::inside(w.g.env, CHECKS, Why::Post, pos, w);
 
         call::bind_params(w.trees.c(w.d(d).node), None, w);
 
         let l = keep(v, pos, w);
 
         bind_name(word::RESULT, 0, l, w);
-        claim::require_all(w.d(d).attrs, word::POST, w)?;
-        claim::back(old, w);
+        body::require_all(w.d(d).attrs, word::POST, w)?;
+        body::leave(old, w);
         v = load_local(l, pos, w)?;
     }
 
@@ -1049,14 +1053,14 @@ pub fn leave_with(v: Val, pos: u32, w: &mut World) -> Result<(), Bad> {
 
 // `v`, a part of an error, as a `t`: as it is, or as the trait for this makes one of it.
 fn as_error(v: Val, t: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
-    let trait_ = w.roles[role::FROM];
+    let trait_ = w.roles[attr::FROM];
     let args = w.list(&[v.t]);
 
     if v.t == t || trait_ == 0 || !impls::implements(t, trait_, args, false, w)? {
         return op::coerce(v, t, pos, w);
     }
 
-    let d = impls::method_in(t, trait_, args, role::name(role::FROM, w), w)?;
+    let d = impls::method_in(t, trait_, args, attr::name(attr::FROM, w), w)?;
     let own = impls::args(d, t, w)?;
     let i = make::inst_of(d, t, own, w)?;
 
@@ -1207,7 +1211,7 @@ pub fn set(n: Node, w: &mut World) -> Result<Val, Bad> {
     if code != 0 {
         let op = Op::ALL[code as usize - 1];
         let d = if op as u32 > Op::Shr as u32 { 0 } else {
-            role::method(t, role::ASSIGN + op as usize, w)?
+            attr::method(t, attr::ASSIGN + op as usize, w)?
         };
 
         if d != 0 {
@@ -1226,7 +1230,7 @@ pub fn set(n: Node, w: &mut World) -> Result<Val, Bad> {
 
             place::needs_mut(to, pos, w)?;
             store(p, x, pos, w);
-            claim::guard(to, false, pos, w)?;
+            body::guard(to, false, pos, w)?;
             return Ok(EMPTY);
         }
 
@@ -1273,6 +1277,6 @@ pub fn set(n: Node, w: &mut World) -> Result<Val, Bad> {
     let p = again(to, w);
 
     store(p, v, pos, w);
-    claim::guard(to, false, pos, w)?;
+    body::guard(to, false, pos, w)?;
     Ok(EMPTY)
 }

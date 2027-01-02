@@ -1,14 +1,13 @@
 // Which locals have a value? One that lost it cannot be read, and is not dropped. If this depends
 // on the way that the program took, a flag tells.
 
-use alloc::{fmt, Bits, Str, Vec};
+use alloc::{Bits, Str, Vec, fmt};
 use err::Bad;
+use graph;
+use lay;
 use lower::make;
-use mir::{
-    each_opnd, flow, has_place, index_of, kind_of, opnd, Do, Go, Mir, Opnd, Stmt, COPY, MOVE,
-};
-use types::lay;
-use world::{fail, World, BOOL};
+use mir::{COPY, Do, Go, MOVE, Mir, Opnd, Stmt, each_opnd, has_place, index_of, kind_of, opnd};
+use world::{BOOL, World, fail};
 
 // What can lose its value on its own: a local, or a field that is moved out of one. A struct with
 // such a field has all its fields as parts.
@@ -338,7 +337,7 @@ impl Owner {
         }
 
         // What may be so on any way to a block, may be so there.
-        self.sets = flow::after(m, start, |b, set| {
+        self.sets = graph::after(m, start, |b, set| {
             for s in &b.stmts {
                 self.follow(m, s, set);
             }

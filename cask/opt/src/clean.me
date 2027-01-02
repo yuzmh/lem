@@ -1,0 +1,732 @@
+// Takes out what a function does not need, and makes its blocks simpler.
+
+use alloc::Vec;
+use eval::calc;
+use graph;
+use lay;
+use mir::{
+    Block, CONST, Do, End, Go, Is, Mir, NEVER, Opnd, Stmt, Why, each_opnd, has_place, index_of,
+    kind_of, opnd,
+};
+use util::{Kind, Op};
+use world::{Level, World};
+
+// What a block has at most to be copied, of this only so much that computes, and how many
+// statements and blocks one number is looked for in.
+const COPIED: usize = 64;
+const COMPUTED: u32 = 4;
+const SEARCHED: u32 = 200;
+
+// A place between two statements: before number `k` of block `b`. If `b` has several blocks before
+// it, the program came from `from`, or from any with 0.
+#[derive(Copy)]
+struct Spot {
+    b: u32,
+    k: usize,
+    from: u32,
+}
+
+// The number that `o` always is at `x`. `left` is how much may still be looked at.
+fn known(m: &Mir, x: Spot, o: Opnd, left: &mut u32, w: &World) -> Option<u128> {
+    let (mut x, mut o) = (x, o);
+
+    while *left > 0 {
+        *left -= 1;
+
+        if kind_of(o) == CONST {
+            let c = &m.constants[index_of(o)];
+
+            return if c.is == Is::Bits { Some(c.bits) } else { None };
+        }
+
+        if o == 0 {
+            return None;
+        }
+
+        let (p, b) = (m.at(index_of(o)), &m.blocks[x.b]);
+
+        if p.n > 0 || m.locals[p.local].is_borrowed {
+            return None;
+        }
+
+        let mut set = Stmt::default();
+
+        while x.k > 0 && set.kind == Do::None && *left > 0 {
+            *left -= 1;
+            x.k -= 1;
+
+            let (s, to) = (&b.stmts[x.k], m.at(b.stmts[x.k].dst));
+
+            if s.dst != 0 && to.n == 0 && to.local == p.local {
+                set = *s;
+            }
+        }
+
+        if set.kind == Do::Bin && set.check() == NEVER {
+            let t = lay::below(m.type_of(set.a), w);
+
+            if w.kind(t) != Kind::Int && w.kind(t) != Kind::Bool {
+                return None;
+            }
+
+            let (a, b) = (known(m, x, set.a, left, w)?, known(m, x, set.b, left, w)?);
+
+            return calc::binary(Op::ALL[set.op], t, a, b, false, w);
+        }
+
+        if set.kind == Do::Use {
+            o = set.a;
+        } else if set.kind != Do::None {
+            return None;
+        } else if x.from != 0 || b.from.len() == 1 {
+            x.b = if x.from != 0 { x.from } else { b.from[0] };
+            x.k = m.blocks[x.b].stmts.len();
+            x.from = 0;
+        } else {
+            // All ways have to agree.
+            let mut is = None::<u128>;
+
+            for from in &b.from {
+                let y = Spot { b: *from, k: m.blocks[*from as usize].stmts.len(), from: 0 };
+                let one = known(m, y, o, left, w)?;
+
+                if is.is_some() && is != Some(one) {
+                    return None;
+                }
+
+                is = Some(one);
+            }
+
+            return is;
+        }
+    }
+
+    None
+}
+
+// Whether the block `n` does so little before it chooses between two ways that those before it can
+// do the same.
+fn is_choice(m: &Mir, n: u32) -> bool {
+    let b = &m.blocks[n];
+    let mut computed = 0u32;
+
+    if b.end != End::If || b.from.empty() || b.from.len() * (b.stmts.len() + 1) > COPIED {
+        return false;
+    }
+
+    for s in &b.stmts {
+        match s.kind {
+            _ if s.check() != NEVER => return false,
+            None | Use | Dead => {},
+            Bin | Un | Cast => computed += 1,
+            _ => return false,
+        }
+    }
+
+    computed <= COMPUTED
+}
+
+// Notes that `from` no longer leads to block `n`, which may be gone then.
+fn cut_way(m: &mut Mir, from: u32, n: u32) {
+    let b = &mut m.blocks[n];
+
+    if let Some(i) = b.from.find(&from) {
+        b.from.take(i);
+    }
+
+    if !b.from.empty() || n == 1 || b.end == End::None {
+        return;
+    }
+
+    let (ways, to) = (b.ways(), b.to);
+
+    b.end = End::None;
+
+    for e in 0..ways {
+        cut_way(m, n, to[e]);
+    }
+}
+
+// If all ways to block `n` know how it chooses, lets them go on at once.
+fn pass_by(m: &mut Mir, n: u32, w: &World) -> bool {
+    if !is_choice(m, n) {
+        return false;
+    }
+
+    let b = &m.blocks[n];
+    let (k, cond, to, before) = (b.stmts.len(), b.cond, b.to, b.from.clone());
+    let mut first = Vec::<bool>::with(before.len());
+
+    for from in &before {
+        let x = &m.blocks[*from as usize];
+        let mut left = SEARCHED;
+
+        if *from == n || x.end != End::Goto && (x.end != End::If || x.to[0] == x.to[1]) {
+            return false;
+        }
+
+        match known(m, Spot { b: n, k, from: *from }, cond, &mut left, w) {
+            Some(is) => first.push(is & 1 != 0),
+            None => return false,
+        }
+    }
+
+    let stmts = replace(&mut m.blocks[n].stmts, Vec::new());
+
+    for i in 0..before.len() {
+        let (from, next) = (before[i], if first[i] { to[0] } else { to[1] });
+        let mut at = from;
+
+        // A block with two ways needs a new one between.
+        if m.blocks[from].end == End::If {
+            at = m.block();
+            m.blocks[at].end = End::Goto;
+            m.blocks[at].from.push(from);
+
+            let x = &mut m.blocks[from];
+
+            x.to[(x.to[1] == n) as usize] = at;
+        }
+
+        let x = &mut m.blocks[at];
+
+        x.stmts.extend(&stmts);
+        x.to[0] = next;
+        m.blocks[next].from.push(at);
+    }
+
+    let old = &mut m.blocks[n];
+
+    old.end = End::None;
+    old.from.clear();
+
+    for e in &to {
+        cut_way(m, n, *e);
+    }
+
+    true
+}
+
+// Removes what the phis of block `n` say of blocks that no longer lead to it.
+fn trim(m: &mut Mir, n: u32) {
+    let b = &mut m.blocks[n];
+    let (mut k, mut last) = (0usize, 0usize);
+
+    while k < b.stmts.len() && b.stmts[k].kind == Do::Phi {
+        let s = &mut b.stmts[k];
+        let (at, mut count) = (s.list as usize, 0usize);
+
+        for e in 0..m.lists[at] as usize / 2 {
+            let i = 1 + 2 * e;
+
+            if b.from.has(&m.lists[at + i]) {
+                m.lists[at + count + 1] = m.lists[at + i];
+                m.lists[at + count + 2] = m.lists[at + i + 1];
+                count += 2;
+            }
+        }
+
+        m.lists[at] = count as u32;
+
+        // With one way there is nothing to choose.
+        if count == 2 {
+            s.kind = Do::Use;
+            s.a = m.lists[at + 2];
+            s.list = 0;
+        }
+
+        k += 1;
+    }
+
+    // All others have to stay in front.
+    for i in 0..k {
+        if b.stmts[i].kind == Do::Phi {
+            let s = b.stmts.remove(i);
+
+            b.stmts.insert(last, s);
+            last += 1;
+        }
+    }
+}
+
+// Puts each block that only one goes to behind that one. With `is_trimmed`, some ways are gone.
+pub fn join(m: &mut Mir, is_trimmed: bool) {
+    let mut is_new = false;
+
+    for k in 0.. if is_trimmed { m.order.len() } else { 0 } {
+        let n = m.order[k];
+
+        trim(m, n);
+    }
+
+    for k in 0..m.order.len() {
+        let n = m.order[k];
+
+        while m.blocks[n].end == End::Goto {
+            let to = m.blocks[n].to[0];
+            let x = &mut m.blocks[to];
+
+            if x.from.len() != 1 || to == 1 || to == n {
+                break;
+            }
+
+            // Its end says that it is gone.
+            let stmts = replace(&mut x.stmts, Vec::new());
+            let end = x.bare();
+
+            x.end = End::None;
+            is_new = true;
+
+            let b = &mut m.blocks[n];
+
+            b.stmts.extend(&stmts);
+            b.end = end.end;
+            b.cond = end.cond;
+            b.odds = end.odds;
+            b.state = end.state;
+            b.is_first = end.is_first;
+            b.to = end.to;
+
+            for e in 0..end.ways() {
+                let y = &mut m.blocks[end.to[e]];
+
+                for from in &mut y.from {
+                    if *from == to {
+                        *from = n;
+                    }
+                }
+
+                for s in &y.stmts {
+                    if s.kind != Do::Phi {
+                        break;
+                    }
+
+                    let at = s.list as usize;
+
+                    for e in 0..m.lists[at] as usize / 2 {
+                        if m.lists[at + 1 + 2 * e] == to {
+                            m.lists[at + 1 + 2 * e] = n;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if is_new {
+        graph::order(m);
+    }
+}
+
+pub fn shortcut(m: &mut Mir, w: &World) {
+    let mut is_new = true;
+
+    while is_new {
+        is_new = false;
+        join(m, false);
+
+        for k in 0..m.order.len() {
+            let n = m.order[k];
+
+            is_new |= pass_by(m, n, w);
+        }
+
+        if is_new {
+            graph::order(m);
+        }
+    }
+}
+
+// How often each local is read.
+pub struct Uses {
+    pub of: Vec<u32>,
+}
+
+impl Uses {
+    pub fn new(m: &Mir) -> Self {
+        Self { of: Vec::repeat(0u32, m.locals.len()) }
+    }
+
+    fn change(&mut self, l: u32, by: u32, is_more: bool) {
+        let n = &mut self.of[l];
+
+        *n = if is_more { *n + by } else { *n - by };
+    }
+
+    // `place` is used `by` more or fewer times. To set a local is no use of it, but the way to what
+    // is set is one.
+    pub fn place(&mut self, m: &Mir, place: u32, by: u32, is_read: bool, is_more: bool) {
+        let mut is_read = is_read;
+
+        for x in m.path(place) {
+            is_read |= x.go == Go::Deref;
+
+            if x.go == Go::Index {
+                self.change(x.a, by, is_more);
+            }
+        }
+
+        if is_read {
+            self.change(m.at(place).local, by, is_more);
+        }
+    }
+
+    pub fn opnd(&mut self, m: &Mir, o: Opnd, is_more: bool) {
+        if has_place(o) {
+            self.place(m, index_of(o), 1, true, is_more);
+        }
+    }
+
+    pub fn stmt(&mut self, m: &Mir, s: &Stmt, is_more: bool) {
+        each_opnd(m, s, |o| self.opnd(m, o, is_more));
+
+        if s.place != 0 {
+            self.place(m, s.place, 1, true, is_more);
+        }
+
+        if s.dst != 0 {
+            self.place(m, s.dst, 1, false, is_more);
+        }
+    }
+}
+
+// Whether `s` only sets a local that nothing uses.
+pub fn is_useless(m: &Mir, s: &Stmt, c: &Uses, w: &World) -> bool {
+    if s.dst == 0 || s.check() > NEVER
+        || matches!(s.kind, Do::None | Do::Call | Do::Atomic | Do::Asm | Do::Does)
+    {
+        return false;
+    }
+
+    let l = m.at(s.dst).local;
+    let x = &m.locals[l];
+
+    // A reference to it would be a use. A debugger wants to see it.
+    l != 0 && c.of[l] == 0 && !m.is_outside(s.dst, 0)
+        && (x.is_value || x.name == 0 || !w.make.is_debug)
+}
+
+// Whether statement `k` of `b` compares something for an assumption that follows it.
+fn is_assumed(m: &Mir, b: &Block, k: usize, w: &World) -> bool {
+    let s = &b.stmts[k];
+
+    if w.make.level < Level::Max || s.kind != Do::Bin || s.op < Op::Eq as u8
+        || s.op > Op::Ge as u8
+    {
+        return false;
+    }
+
+    b.stmts[k + 1..b.stmts.len().min(k + 4)].iter().any(|x| {
+        x.kind == Do::Assume && has_place(x.a) && m.at(index_of(x.a)).local == m.at(s.dst).local
+    })
+}
+
+// Whether something else than statement `k` of `b` uses `o`, or it is a number or a simple
+// computation with one.
+fn is_needed(m: &Mir, b: &Block, k: usize, o: Opnd, c: &Uses) -> bool {
+    if kind_of(o) == CONST {
+        return true;
+    }
+
+    let l = m.value_in(o);
+
+    if l == 0 {
+        return false;
+    }
+
+    if c.of[l] > 1 {
+        return true;
+    }
+
+    for i in k.max(4) - 4..k {
+        let s = &b.stmts[i];
+
+        if s.kind == Do::Bin && m.at(s.dst).n == 0 && m.at(s.dst).local == l {
+            return kind_of(s.b) == CONST && is_needed(m, b, i, s.a, c);
+        }
+    }
+
+    false
+}
+
+// Keeps the assumptions that cost no more than a comparison.
+fn assumptions(m: &mut Mir, c: &Uses, w: &World) {
+    for i in 0..m.order.len() {
+        let n = m.order[i] as usize;
+        // The local of the last comparison that is kept.
+        let mut made = 0u32;
+
+        for k in 0..m.blocks[n].stmts.len() {
+            let b = &m.blocks[n];
+            let s = &b.stmts[k];
+            let mut is_good = true;
+
+            if s.kind == Do::Assume {
+                is_good = made != 0 && has_place(s.a) && m.at(index_of(s.a)).local == made;
+            } else if s.dst != 0 && m.at(s.dst).n == 0 && c.of[m.at(s.dst).local] == 0
+                && is_assumed(m, b, k, w)
+            {
+                is_good = is_needed(m, b, k, s.a, c) && is_needed(m, b, k, s.b, c);
+                made = if is_good { m.at(s.dst).local } else { made };
+            }
+
+            if !is_good {
+                m.blocks[n].stmts[k].kind = Do::None;
+            }
+        }
+    }
+}
+
+pub fn sweep(m: &mut Mir, w: &World) {
+    let mut c = Uses::new(m);
+
+    for i in 0..m.order.len() {
+        let n = m.order[i] as usize;
+
+        for k in 0..m.blocks[n].stmts.len() {
+            let mut s = m.blocks[n].stmts[k];
+            let is_proven = s.check() == NEVER;
+
+            // What a contract told or proved is news for LLVM, too.
+            if w.make.level == Level::Max && s.kind == Do::Check && is_proven
+                && matches!(s.why, Why::Refine | Why::Pre | Why::Post | Why::Inv | Why::Assert)
+            {
+                s.kind = Do::Assume;
+            }
+
+            // These only told something to the passes before.
+            if s.kind == Do::Dead || matches!(s.kind, Do::Check | Do::Bound) && is_proven {
+                s.kind = Do::None;
+            }
+
+            if s.kind != Do::None && s.kind != Do::Assume {
+                c.stmt(m, &s, true);
+            }
+
+            m.blocks[n].stmts[k] = s;
+        }
+
+        c.opnd(m, m.blocks[n].cond, true);
+    }
+
+    let mut is_new = true;
+
+    while is_new {
+        is_new = false;
+
+        for i in 0..m.order.len() {
+            let n = m.order[m.order.len() - 1 - i] as usize;
+            let mut k = m.blocks[n].stmts.len();
+
+            while k > 0 {
+                k -= 1;
+
+                let s = m.blocks[n].stmts[k];
+
+                // Whether an assumption needs it is only known at the end.
+                if !is_useless(m, &s, &c, w) || is_assumed(m, &m.blocks[n], k, w) {
+                    continue;
+                }
+
+                c.stmt(m, &s, false);
+                m.blocks[n].stmts[k].kind = Do::None;
+
+                // All else is set before it is used, so this walk still gets there.
+                is_new |= s.kind == Do::Phi;
+            }
+        }
+    }
+
+    assumptions(m, &c, w);
+
+    for n in &m.order {
+        m.blocks[*n as usize].prune();
+    }
+}
+
+// The new numbers of what a function has, or 0 for what nobody needs.
+struct Kept {
+    locals: Vec<u32>,
+    places: Vec<u32>,
+    constants: Vec<u32>,
+    blocks: Vec<u32>,
+}
+
+impl Kept {
+    fn place(&mut self, m: &Mir, p: u32) {
+        if p == 0 || self.places[p] != 0 {
+            return;
+        }
+
+        self.places[p] = 1;
+        self.locals[m.at(p).local] = 1;
+
+        for x in m.path(p) {
+            if x.go == Go::Index {
+                self.locals[x.a] = 1;
+            }
+        }
+    }
+
+    fn opnd(&mut self, m: &Mir, o: Opnd) {
+        if has_place(o) {
+            self.place(m, index_of(o));
+        } else if kind_of(o) == CONST {
+            self.constants[index_of(o)] = 1;
+        }
+    }
+
+    // The new number of `o`.
+    fn moved(&self, o: Opnd) -> Opnd {
+        let all = if kind_of(o) == CONST { &self.constants } else { &self.places };
+
+        if o == 0 { 0 } else { opnd(kind_of(o), all[index_of(o)]) }
+    }
+}
+
+// Moves the items of `all` that are needed to its front, and lets `new` have their places there.
+// The first one stays.
+fn keep<T: Copy>(all: &mut Vec<T>, new: &mut Vec<u32>) {
+    let mut n = 0usize;
+
+    for i in 0..all.len() {
+        if i == 0 || new[i] != 0 {
+            new[i] = n as u32;
+            all[n] = all[i];
+            n += 1;
+        }
+    }
+
+    all.trunc(n);
+    all.shrink();
+}
+
+pub fn tidy(m: &mut Mir, w: &World) {
+    let mut x = Kept {
+        locals: Vec::repeat(0u32, m.locals.len()),
+        places: Vec::repeat(0u32, m.places.len()),
+        constants: Vec::repeat(0u32, m.constants.len()),
+        blocks: Vec::repeat(0u32, m.blocks.len()),
+    };
+
+    for n in &m.order {
+        let b = &m.blocks[*n as usize];
+
+        x.blocks[*n as usize] = 1;
+        x.opnd(m, b.cond);
+
+        for s in &b.stmts {
+            x.place(m, s.dst);
+            x.place(m, s.place);
+
+            for i in 0..m.reads(s) {
+                x.opnd(m, m.read(s, i));
+            }
+        }
+    }
+
+    // Debuggers show variables that the program does not read any more.
+    for (i, l) in m.locals.iter().index() {
+        x.locals[i] |= (l.is_param || w.make.is_debug && l.name != 0) as u32;
+    }
+
+    keep(&mut m.locals, &mut x.locals);
+    keep(&mut m.places, &mut x.places);
+    keep(&mut m.constants, &mut x.constants);
+
+    let mut steps = Vec::<mir::Step>::with(m.steps.len());
+
+    for p in &mut m.places {
+        let first = steps.len() as u32;
+
+        for k in p.first..p.first + p.n {
+            let y = m.steps[k];
+
+            steps.push(mir::Step {
+                a: if y.go == Go::Index { x.locals[y.a] } else { y.a },
+                ..y
+            });
+        }
+
+        p.local = x.locals[p.local];
+        p.first = first;
+    }
+
+    steps.shrink();
+    m.steps = steps;
+
+    let old = replace(&mut m.blocks, Vec::new());
+    let mut lists = Vec::<u32>::with(m.lists.len());
+
+    lists.push(0);
+
+    m.blocks = Vec::with(m.order.len() + 1);
+
+    for (n, b) in old.each().index() {
+        if n > 0 && x.blocks[n] == 0 {
+            continue;
+        }
+
+        x.blocks[n] = m.blocks.len() as u32;
+        m.blocks.push(b);
+    }
+
+    for b in &mut m.blocks {
+        let ways = b.ways();
+
+        b.cond = x.moved(b.cond);
+        b.idom = x.blocks[b.idom];
+
+        for i in 0..2 {
+            b.to[i] = if i < ways { x.blocks[b.to[i]] } else { 0 };
+        }
+
+        for from in &mut b.from {
+            *from = x.blocks[*from as usize];
+        }
+
+        for s in &mut b.stmts {
+            let (at, list) = (s.list as usize, lists.len() as u32);
+
+            *s = Stmt {
+                dst: x.places[s.dst],
+                place: x.places[s.place],
+                a: x.moved(s.a),
+                b: x.moved(s.b),
+                list: if at != 0 { list } else { 0 },
+                ..*s
+            };
+
+            if at == 0 {
+                continue;
+            }
+
+            let (first, by) = mir::stride(s.kind);
+
+            lists.push(m.lists[at]);
+
+            for i in 0..m.lists[at] as usize {
+                let y = m.lists[at + 1 + i];
+                let is_read = i >= first && (i - first) % by == 0;
+
+                lists.push(if is_read {
+                    x.moved(y)
+                } else if s.kind == Do::Phi {
+                    x.blocks[y]
+                } else {
+                    y
+                });
+            }
+        }
+
+        b.stmts.shrink();
+        b.from.shrink();
+    }
+
+    lists.shrink();
+    m.lists = lists;
+
+    for n in &mut m.order {
+        *n = x.blocks[*n as usize];
+    }
+}

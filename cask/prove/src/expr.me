@@ -1,12 +1,18 @@
 // The expressions that values stand for.
 
-use ids::{Kind, Op};
-use item::native::Native;
-use key::mix;
-use mir::{index_of, kind_of, opnd, Do, Is, Mir, Opnd, Stmt, CONST, COPY};
-use { fact::ends, range::{combine, Range, HIGH, LOW}, Prover, TRIES };
-use types::{lay, least, most};
-use world::{got, World, BOOL, UNIT, USIZE};
+use HIGH;
+use LOW;
+use Prover;
+use Range;
+use TRIES;
+use combine;
+use fact::ends;
+use lay;
+use mir::{CONST, COPY, Do, Is, Mir, Opnd, Stmt, index_of, kind_of, opnd};
+use native::Native;
+use ty::{least, most};
+use util::{Kind, Op, mix};
+use world::{BOOL, UNIT, USIZE, World, got};
 
 // Equal expressions have the same number. As nobody changes a value, an expression means the same
 // wherever its parts are known.

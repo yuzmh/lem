@@ -1,16 +1,18 @@
 // What functions may do, and what their attributes promise.
 
-use alloc::{fmt, Vec};
+use alloc::{Vec, fmt};
+use attr;
+use lay;
 use lower::make;
-use ids::Kind;
-use item::{attr, native::Native, paths};
-use lex::word;
 use mir::{
-    each_opnd, has_place, index_of, Do, Mir, Stage, Stmt, CHECKED, E_ALL, E_ALLOC, E_FLOAT, E_OTHER,
-    E_PANIC, E_READ, E_WRITE,
+    CHECKED, Do, E_ALL, E_ALLOC, E_FLOAT, E_OTHER, E_PANIC, E_READ, E_WRITE, Mir, Stage, Stmt,
+    each_opnd, has_place, index_of,
 };
+use native::Native;
+use paths;
 use tree::ISCONST;
-use types::lay;
+use util::Kind;
+use word;
 use world::{Feat, World};
 
 // A call by the function `from`, and the one before it of the same function, or 0.

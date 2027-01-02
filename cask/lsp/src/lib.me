@@ -3,13 +3,12 @@
 // After each change it checks the cask of the file again, and keeps all that it learned. Questions
 // only look there. What is typed is read beside it, so many changes at once are one check.
 
-use alloc::{fmt, Map, Str, Vec};
-use syn::err::Tone;
+use alloc::{Map, Str, Vec, fmt};
 use json::Json;
-use melo::{cask::{git, home, work::Casks}, cmd::{args::{Args, Command}, build, format}};
-use sem::{types, world::{Use, World}};
+use melo::{build, cask, cli::{Args, Command}, dep::{self, Casks}, format};
+use sem::{ty, world::{Use, World}};
 use std::{dir, file, path, sync::Channel, thread};
-use syn::lex::PAD;
+use syn::{err::Tone, lex::PAD};
 
 // What the protocol calls a method that there is not.
 const NO_METHOD: f64 = -32601.0;
@@ -218,7 +217,7 @@ impl Server {
         let mut casks = Casks::new(true);
 
         if let Some(i) = casks.find()? {
-            git::open_lock(&mut casks)?;
+            dep::open_lock(&mut casks)?;
 
             for part in casks.all[i].parts.clone() {
                 let w = build::look(&args, Some((i, part)), self.open.clone(), &mut casks)?;
@@ -353,7 +352,7 @@ impl Server {
         let said = if x.t != 0 {
             let end = all.bytes()[at..].pos(|c| !is_word(*c)).map(|n| at + n).or(all.len());
 
-            fmt!("```melo\n{}: {}\n```", &all[at..end], types::text(x.t, w))
+            fmt!("```melo\n{}: {}\n```", &all[at..end], ty::text(x.t, w))
         } else {
             declared(&all, at)
         };
@@ -426,7 +425,7 @@ impl Server {
                 ("documentFormattingProvider", Json::Bool(true)),
             ])),
             ("serverInfo", object([("name", text("melo")),
-                ("version", text(home::VERSION))])),
+                ("version", text(cask::VERSION))])),
         ])
     }
 

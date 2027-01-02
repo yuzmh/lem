@@ -7,12 +7,11 @@
 // Each format of object files has its own LLD, with its own arguments. What belongs to a system is
 // looked for in the folder that `-r` names, or where the packages of Linux have it.
 
-use alloc::{fmt, Str, Vec};
-use glob::glob;
-use ids::Kind;
+use alloc::{Str, Vec, fmt};
+use lay;
 use std::{env, file, path};
-use target::{Format, EM_386, EM_AARCH64, EM_ARM, EM_MIPS, EM_X86_64};
-use types::lay;
+use target::{EM_386, EM_AARCH64, EM_ARM, EM_MIPS, EM_X86_64, Format};
+use util::{Kind, glob};
 use world::{Level, Lto, Output, World};
 
 // What a build makes, and where.

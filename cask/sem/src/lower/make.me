@@ -1,17 +1,20 @@
 // Functions with known types, and constants.
 
-use alloc::{fmt, Str, Vec};
+use alloc::{Str, Vec, fmt};
+use attr;
 use err::{Bad, Errors, Tone};
-use lower::{expr, fun, learn, macros, once};
-use ids::Kind;
-use kept;
-use world;
-use item::{attr, impls, mods, paths, role};
-use lex::word;
+use impls;
+use lay;
+use lower::{body, builtin, expr, fun, once};
 use mir::{Blob, Body, Inst, Maker, Part, Stage, Summary};
+use mods;
+use paths;
+use saved;
 use tree::{Form, List, Node};
-use types::{is_unsized, lay, most, path, text, wrap};
-use world::{fail, paired, wrong, Env, State, World, BOOL, TREE, U8, UNIT, USIZE};
+use ty::{is_unsized, most, path, text, wrap};
+use util::Kind;
+use word;
+use world::{self, BOOL, Env, State, TREE, U8, UNIT, USIZE, World, fail, paired, wrong};
 
 // The loans of all parameters are in one number.
 const PARAMS: usize = 60;
@@ -59,10 +62,10 @@ fn add(f: Inst, w: &mut World) -> u32 {
 fn generator(i: u32, of: u32, w: &mut World) -> Result<(), Bad> {
     let f = &w.c.insts[i];
     let (d, name) = (f.decl, f.name.clone());
-    let trait_ = role::need(role::NEXT, paths::pos(d, w), w)?;
+    let trait_ = attr::need(attr::NEXT, paths::pos(d, w), w)?;
     let number = w.c.gens.len() as u32;
-    let t = types::generator(of, number, &name, w);
-    let self_ = types::reference(t, true, w);
+    let t = ty::generator(of, number, &name, w);
+    let self_ = ty::reference(t, true, w);
 
     // Its `next` returns what that of the trait does.
     let args = w.list(&[of]);
@@ -132,7 +135,7 @@ fn name_of(d: u32, self_: u32, args: List, w: &mut World) -> Result<Str, Bad> {
     let mut name = if self_ != 0 && x.trait_ != 0 && w.count(w.d(x.trait_).generics) > 0 {
         // As `<u8 as From<bool>>::from`.
         let of = impls::trait_args(d, self_, w)?;
-        let as_ = types::object(x.trait_, of, w);
+        let as_ = ty::object(x.trait_, of, w);
 
         fmt!("<{} as {}>::{own}", text(self_, w), text(as_, w).cut("dyn ").get().1)
     } else if self_ != 0 && x.impl_ != 0 {
@@ -168,7 +171,7 @@ fn declare(i: u32, d: u32, self_: u32, args: List, w: &mut World) -> Result<(), 
 
         // The arguments that are left.
         if w.trees.is(node, tree::ISMACRO) && k == n - 1 && w.kind(t) == Kind::Slice {
-            t = types::reference(t, false, w);
+            t = ty::reference(t, false, w);
         }
 
         if is_unsized(w.kind(t)) || w.kind(t) == Kind::Value {
@@ -278,7 +281,7 @@ pub fn inst_of(d: u32, self_: u32, args: List, w: &mut World) -> Result<u32, Bad
     let mut key = d as u64 << 32 | self_ as u64;
 
     for a in w.trees.of(args) {
-        key = key::mix(key, *a as u64);
+        key = util::mix(key, *a as u64);
     }
 
     let i = world::got(&w.c.known, key);
@@ -309,7 +312,7 @@ pub fn inst_of(d: u32, self_: u32, args: List, w: &mut World) -> Result<u32, Bad
         return Err(bad);
     }
 
-    kept::give(i, d, w);
+    saved::give(i, d, w);
 
     Ok(i)
 }
@@ -354,7 +357,7 @@ pub fn glue_of(t: u32, w: &mut World) -> u32 {
         return old;
     }
 
-    let p = types::pointer(t, true, w);
+    let p = ty::pointer(t, true, w);
     let params = w.list(&[p]);
     let name = fmt!("drop {}", text(t, w));
     let i = add(
@@ -489,10 +492,10 @@ fn bring(i: u32, from: Stage, stage: Stage, w: &mut World) -> Result<(), Bad> {
     if from == Stage::New {
         // That of a closure came with it.
         if f.mir.is_none() {
-            learn::generate(i, w)?;
+            body::generate(i, w)?;
         }
 
-        mir::flow::arrange(i, w);
+        graph::arrange(i, w);
         expect(i, w)?;
 
         let f = &mut w.c.insts[i];
@@ -536,7 +539,7 @@ pub fn blob_of(n: Node, t: u32, e: &Env, w: &mut World) -> Result<u32, Bad> {
 
     ensure(i, Stage::Done, w)?;
 
-    let bytes = mir::run::evaluate(i, &[], x.size, w.trees.pos(n), w)?;
+    let bytes = eval::run::evaluate(i, &[], x.size, w.trees.pos(n), w)?;
 
     w.c.blobs.push(Blob { bytes, size: x.size, align: x.align as u32, t });
     Ok(w.c.blobs.len() as u32 - 1)
@@ -560,7 +563,7 @@ pub fn number(n: Node, t: u32, e: &Env, w: &mut World) -> Result<u64, Bad> {
 
     let b = blob_of(n, t, e, w)?;
 
-    Ok(wrap(base, mir::run::bits_of(&w.c.blobs[b]), w) as u64)
+    Ok(wrap(base, eval::run::bits_of(&w.c.blobs[b]), w) as u64)
 }
 
 // The blob with the value of `d`, a constant or a static.
@@ -608,7 +611,7 @@ fn find_value(d: u32, w: &mut World) -> Result<u32, Bad> {
     }
 
     // All threads see the same one.
-    if x.form == Form::Static && w.trees.op(node) == 0 && w.roles[role::SEND] != 0
+    if x.form == Form::Static && w.trees.op(node) == 0 && w.roles[attr::SEND] != 0
         && let Some(why) = paths::not_sent(t, w)?
     {
         return fail(pos, why, w);
@@ -640,7 +643,7 @@ pub fn gen_pos(i: u32, w: &World) -> u32 {
 // The types of what generator `i` keeps from one step to the next, and whether some of it has to be
 // dropped.
 pub fn gen_fields(i: u32, w: &mut World) -> Result<(List, bool), Bad> {
-    mir::yields::fields(i, w)
+    graph::fields(i, w)
 }
 
 pub fn static_type(d: u32, w: &mut World) -> Result<u32, Bad> {
@@ -801,7 +804,7 @@ pub fn check_decl(d: u32, w: &mut World) -> Result<(), Bad> {
     match x.form {
         Struct | Enum if w.count(x.generics) == 0 => {
             let kind = if x.form == Form::Struct { Kind::Struct } else { Kind::Enum };
-            let t = types::named(kind, d, 0, w);
+            let t = ty::named(kind, d, 0, w);
 
             lay::layout(t, w)?;
         },

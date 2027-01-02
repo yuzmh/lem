@@ -1,0 +1,715 @@
+// Computes with numbers, vectors and floats as the processor of the program does.
+
+use alloc::Vec;
+use err::Bad;
+use eval::run;
+use lay;
+use native::Native;
+use ty::{least, most, wrap};
+use util::{Kind, Op};
+use world::{BOOL, U8, USIZE, World};
+
+// Whether a check fails that `v` still is what it was before it got the size of a `t`.
+fn fits(t: u32, v: u128, is_over: bool, is_checked: bool, w: &World) -> Option<u128> {
+    let to = wrap(t, v, w);
+
+    if is_checked && (is_over || to != v) { None } else { Some(to) }
+}
+
+// What `op` makes of two integers of the type `t`, or None if it has no result.
+fn whole(op: Op, t: u32, a: u128, b: u128, is_checked: bool, w: &World) -> Option<u128> {
+    let x = w.t(t);
+    let (is_signed, bits) = (x.is_signed, x.bits as u128);
+    let (i, j) = (a as i128, b as i128);
+
+    let (v, is_over) = match op {
+        Add | Addw => if is_signed { signed(__add_over(i, j)) } else { __add_over(a, b) },
+        Sub | Subw => if is_signed { signed(__sub_over(i, j)) } else { __sub_over(a, b) },
+        Mul | Mulw => if is_signed { signed(__mul_over(i, j)) } else { __mul_over(a, b) },
+        Div | Rem if b == 0 => return None,
+        Div if is_signed && j == -1 => (0 -% a, i == least(t, w)),
+        Rem if is_signed && j == -1 => (0u128, i == least(t, w)),
+        Div => (if is_signed { (i / j) as u128 } else { a / b }, false),
+        Rem => (if is_signed { (i % j) as u128 } else { a % b }, false),
+        And => (a & b, false),
+        Or => (a | b, false),
+        Xor => (a ^ b, false),
+        Shl | Shr if b >= bits => return None,
+        // What falls out is no mistake.
+        Shl => return Some(wrap(t, a << b as u32, w)),
+        Shr => (if is_signed { (i >> b as u32) as u128 } else { a >> b as u32 }, false),
+        _ => return Some(ordered(op, if is_signed { i <=> j } else { a <=> b })),
+    };
+
+    // `+%` and the like are for what does not fit.
+    let is_wrapping = matches!(op, Op::Addw | Op::Subw | Op::Mulw);
+
+    fits(t, v, is_over, is_checked && !is_wrapping, w)
+}
+
+fn signed(x: (i128, bool)) -> (u128, bool) {
+    (x.0 as u128, x.1)
+}
+
+// What the comparison `op` says of two values in this order.
+fn ordered(op: Op, order: Ordering) -> u128 {
+    let is = match op {
+        Eq => order == Same,
+        Ne => order != Same,
+        Lt => order == Less,
+        Le => order != Greater,
+        Gt => order == Greater,
+        Ge => order != Less,
+        // Less, Same and Greater are 0, 1 and 2.
+        _ => return match order { Less => 0, Same => 1, Greater => 2 },
+    };
+
+    is as u128
+}
+
+// Floats. Those of 32 and 64 bits are computed by the processor, as they are the same everywhere.
+
+fn float(op: Op, size: u8, a: u128, b: u128) -> u128 {
+    let is_number = op as u8 <= Op::Rem as u8;
+
+    if is_number && op != Op::Rem && (size == 32 || size == 64) {
+        if size == 64 {
+            let (x, y) = (__bits::<f64>(a as u64), __bits::<f64>(b as u64));
+
+            return __bits::<u64>(match op {
+                Add => x + y,
+                Sub => x - y,
+                Mul => x * y,
+                _ => x / y,
+            }) as u128;
+        }
+
+        let (x, y) = (__bits::<f32>(a as u32), __bits::<f32>(b as u32));
+
+        return __bits::<u32>(match op {
+            Add => x + y,
+            Sub => x - y,
+            Mul => x * y,
+            _ => x / y,
+        }) as u128;
+    }
+
+    let (x, y) = (Soft::from(a, size), Soft::from(b, size));
+
+    if is_number {
+        return x.by(op, y).bits(size);
+    }
+
+    // Nothing is equal to what is no number, and nothing less.
+    match x.order(y) {
+        Some(order) => ordered(op, order),
+        None if op == Op::Cmp => 2,
+        None => (op == Op::Ne) as u128,
+    }
+}
+
+// What `op` makes of two numbers of the type `t`, or None if that is nothing.
+pub fn binary(op: Op, t: u32, a: u128, b: u128, is_checked: bool, w: &World) -> Option<u128> {
+    let x = w.t(t);
+
+    if x.kind == Kind::Float {
+        return Some(float(op, x.bits, a, b));
+    }
+
+    if x.kind == Kind::Int {
+        return whole(op, t, a, b, is_checked, w);
+    }
+
+    Some(match op {
+        And => a & b,
+        Or => a | b,
+        Xor => a ^ b,
+        _ => ordered(op, a <=> b),
+    })
+}
+
+// The opposite of `a`, or its bits turned around.
+pub fn unary(op: Op, t: u32, a: u128, is_checked: bool, w: &World) -> Option<u128> {
+    let x = w.t(t);
+
+    match x.kind {
+        Float => Some(a ^ 1 << (x.bits - 1) as u32),
+        Bool => Some(a ^ 1),
+        _ if op == Op::Neg => whole(Op::Sub, t, 0, a, is_checked, w),
+        _ => Some(wrap(t, !a, w)),
+    }
+}
+
+// What the function `q` makes of `a` and `b`, which are a `t`.
+pub fn math(q: Native, t: u32, a: u128, b: u128, w: &World) -> u128 {
+    let y = w.t(t);
+
+    if y.kind == Kind::Float {
+        return match q {
+            Abs => a & !(1u128 << (y.bits - 1) as u32),
+            Sign => a & !(1u128 << (y.bits - 1) as u32) | b & 1u128 << (y.bits - 1) as u32,
+            // For an f32, that of an f64 is the same once it is rounded.
+            Sqrt => {
+                let x = __bits::<f64>(Soft::from(a, y.bits).bits(64) as u64);
+
+                Soft::from(__bits::<u64>(x.sqrt()) as u128, 64).bits(y.bits)
+            },
+            Floor | Ceil | Trunc | Round | Even => {
+                Soft::from(a, y.bits).nearest(q).bits(y.bits)
+            },
+            _ => a,
+        };
+    }
+
+    let size = y.bits as u32;
+    let all = !0u128 >> 128 - size;
+    let (x, by, is_signed) = (a & all, (b & all) as u32 % size, y.is_signed);
+    let over = |op: Op| whole(op, t, a, b, true, w);
+    let (low, high) = (least(t, w) as u128, most(t, w) as u128);
+    // Whether they are below 0.
+    let (is_left, is_right) = (is_signed && (a as i128) < 0, is_signed && (b as i128) < 0);
+
+    match q {
+        Clz => (x.clz() - (128 - size)) as u128,
+        Ctz => x.ctz().min(size) as u128,
+        Popcnt => x.popcnt() as u128,
+        Bswap => wrap(t, x.bswap() >> 128 - size, w),
+        Bitrev => wrap(t, x.bitrev() >> 128 - size, w),
+        Rotl => wrap(t, turned(x, by, size), w),
+        Rotr => wrap(t, turned(x, (size - by) % size, size), w),
+        Pext | Pdep => {
+            let (mut v, mut to) = (0u128, 0u32);
+
+            for i in 0..size {
+                if b >> i & 1 != 0 {
+                    v |= if q == Native::Pext { (x >> i & 1) << to } else { (x >> to & 1) << i };
+                    to += 1;
+                }
+            }
+
+            wrap(t, v, w)
+        },
+        Clmul => {
+            let mut v = 0u128;
+
+            for i in 0..size {
+                v ^= if x >> i & 1 != 0 { b << i } else { 0 };
+            }
+
+            wrap(t, v, w)
+        },
+        // Only for up to 64 bits.
+        MulHigh => wrap(
+            t, if is_signed { (a as i128 * b as i128 >> size) as u128 } else { a * b >> size }, w),
+        AddOver => over(Op::Add).is_none() as u128,
+        SubOver => over(Op::Sub).is_none() as u128,
+        MulOver => over(Op::Mul).is_none() as u128,
+        // A sum is too large, or too small if `b` leads there.
+        AddSat => over(Op::Add).or(if is_right { low } else { high }),
+        SubSat => over(Op::Sub).or(if is_right { high } else { low }),
+        MulSat => over(Op::Mul).or(if is_left != is_right { low } else { high }),
+        ShlSat => {
+            let v = wrap(t, x << by, w);
+            let back = if is_signed { (v as i128 >> by) as u128 } else { v >> by };
+
+            if b < size as u128 && back == a { v } else if is_left {
+                low
+            } else if x != 0 {
+                high
+            } else {
+                0
+            }
+        },
+        Abs => wrap(t, if is_left { 0 -% a } else { a }, w),
+        Min | Max => {
+            let is_less = if is_signed { (a as i128) < b as i128 } else { a < b };
+
+            if is_less == (q == Native::Min) { a } else { b }
+        },
+        _ => a,
+    }
+}
+
+// The lower `size` bits of `x`, `by` further to the left in a ring.
+fn turned(x: u128, by: u32, size: u32) -> u128 {
+    if by == 0 { x } else { x << by | x >> size - by }
+}
+
+// The number `a`, which is a `from`, as a `to`. What does not fit becomes the next number that does
+// if it was a float.
+pub fn cast(from: u32, to: u32, a: u128, w: &World) -> u128 {
+    let (x, y) = (w.t(from), w.t(to));
+    let is_float = x.kind == Kind::Float;
+
+    if y.kind == Kind::Float {
+        // Directly, so that it is rounded once.
+        let is_less = !is_float && x.is_signed && (a as i128) < 0;
+        let v = if is_float { Soft::from(a, x.bits) } else {
+            Soft::whole(if is_less { 0 -% a } else { a }, is_less)
+        };
+
+        return v.bits(y.bits);
+    }
+
+    if !is_float {
+        return wrap(to, a, w);
+    }
+
+    let (m, is_less) = Soft::from(a, x.bits).integer();
+
+    if is_less {
+        let low = least(to, w);
+
+        return if m >= 0 -% low as u128 { low as u128 } else { 0 -% m };
+    }
+
+    // The largest u128 has no place in an i128.
+    m.min(if y.bits == 128 && !y.is_signed { !0 } else { most(to, w) as u128 })
+}
+
+// What `q` makes of `a` and `b`, which are a `t`, and whether that fits.
+fn one(q: Native, t: u32, a: u128, b: u128, w: &World) -> (u128, bool) {
+    let (kind, n) = (w.kind(t), q as u32);
+    let is_float = kind == Kind::Float;
+
+    if is_float && matches!(q, Native::Min | Native::Max) {
+        let op = if q == Native::Min { Op::Lt } else { Op::Gt };
+        let is = |op: Op, x: u128, y: u128| binary(op, t, x, y, false, w) == Some(1);
+
+        return (if is(op, a, b) || is(Op::Ne, b, b) { a } else { b }, true);
+    }
+
+    let as_ = if kind == Kind::Bool { U8 } else { t };
+    let is_checked = matches!(q, Add | Sub | Mul | Div | Rem);
+
+    let v = match q {
+        Neg => unary(Op::Neg, t, a, true, w),
+        Not => unary(Op::Not, t, a, false, w),
+        AddWrap => binary(Op::Addw, as_, a, b, false, w),
+        SubWrap => binary(Op::Subw, as_, a, b, false, w),
+        MulWrap => binary(Op::Mulw, as_, a, b, false, w),
+        _ if n >= Native::Add as u32 && n <= Native::Ge as u32 => {
+            binary(Op::ALL[(n - Native::Add as u32) as usize], as_, a, b, is_checked, w)
+        },
+        _ => {
+            let v = math(q, as_, a, b, w);
+
+            return (v, q != Native::Abs || is_float || v as i128 >= 0);
+        },
+    };
+
+    match v {
+        Some(v) => (v, true),
+        None => (0, false),
+    }
+}
+
+// Makes one `t` of `all` with `q`, in pairs: each of the first half with one of the second.
+fn pairs(q: Native, t: u32, all: &mut Vec<u128>, w: &World) -> (u128, bool) {
+    let (mut n, mut is_good) = (all.len(), true);
+
+    while n > 1 {
+        let half = n / 2;
+
+        for i in 0..half {
+            let (v, is) = one(q, t, all[i], all[i + half], w);
+
+            all[i] = v;
+            is_good &= is;
+        }
+
+        if n % 2 != 0 {
+            let (v, is) = one(q, t, all[0], all[n - 1], w);
+
+            all[0] = v;
+            is_good &= is;
+        }
+
+        n = half;
+    }
+
+    (all[0], is_good)
+}
+
+// Makes one number of `all`.
+fn together(q: Native, t: u32, all: &mut Vec<u128>, w: &World) -> (u128, bool) {
+    if q == Native::Sum && w.kind(t) == Kind::Int {
+        let mut v = 0u128;
+
+        for x in all {
+            v = v +% *x;
+        }
+
+        return (v, wrap(t, v, w) == v);
+    }
+
+    let is_bool = w.kind(t) == Kind::Bool;
+
+    pairs(match q {
+        Sum => Native::Add,
+        Product => Native::Mul,
+        Least => if is_bool { Native::And } else { Native::Min },
+        _ => if is_bool { Native::Or } else { Native::Max },
+    }, t, all, w)
+}
+
+// Writes what `q` makes of the values in `from`, whose types are in `types`, to `to`. The last type
+// is that of the result. Returns whether it fits.
+pub fn compute(q: Native, types: [u32; 3], from: [&[u64]; 3], to: u64, w: &mut World)
+    -> Result<bool, Bad>
+{
+    let (n, of) = lay::lanes(types[0], w);
+    let (count, as_) = lay::lanes(types[2], w);
+    let (size, each) = (lay::layout(of, w)?.size, lay::layout(as_, w)?.size);
+    let start = |i: usize| from[i] as *const u64 as usize as u64;
+    let of_b = if q == Native::Shuffle { USIZE } else if q == Native::Pick { as_ } else { of };
+    let is_shift = q == Native::Shl || q == Native::Shr;
+    let mut all = Vec::<u128>::with(n as usize);
+    let mut is_good = true;
+
+    for i in 0..n {
+        all.push(run::number_at(of, start(0) + i * size, w));
+    }
+
+    if q == Native::Mask {
+        let mut v = 0u128;
+
+        for i in 0..n {
+            v |= (all[i as usize] != 0) as u128 << i as u32;
+        }
+
+        run::put_bits(to, lay::layout(types[2], w)?.size, v);
+        return Ok(true);
+    }
+
+    if matches!(q, Sum | Product | Least | Most) {
+        let (v, is) = together(q, of, &mut all, w);
+
+        run::put_bits(to, size, v);
+        return Ok(is);
+    }
+
+    // A shift has one number for all.
+    let by = if is_shift { run::number_at(lay::base(types[1], w)?, start(1), w) } else { 0 };
+    let size_b = if types[1] != 0 { lay::layout(of_b, w)?.size } else { 0 };
+
+    for i in 0..count {
+        let b = if is_shift || types[1] == 0 { by } else {
+            run::number_at(of_b, start(1) + i * size_b, w)
+        };
+
+        let (v, is) = match q {
+            Cast => (cast(of, as_, all[i as usize], w), true),
+            Pick if all[i as usize] != 0 => (b, true),
+            Pick => (run::number_at(as_, start(2) + i * each, w), true),
+            Shuffle => (if b < n as u128 { all[b as usize] } else { 0 }, b < n as u128),
+            _ => one(q, of, all[i as usize], b, w),
+        };
+
+        is_good &= is;
+        run::put_bits(to + i * each, each, v);
+    }
+
+    Ok(is_good)
+}
+
+#[bare]
+#[derive(Copy, Equal)]
+enum Form {
+    Number,
+    Endless,
+    Nothing,
+}
+
+#[derive(Copy)]
+pub struct Soft {
+    form: Form,
+    is_less: bool,
+    // The value is `m` times 2 to the power of `e`.
+    e: i32,
+    m: u128,
+}
+
+const NOTHING: Soft = Soft { form: Form::Nothing, is_less: false, e: 0, m: 0 };
+
+// For a float with `size` bits: how many bits its number has, the largest power as it is written,
+// and where that stands.
+fn shape(size: u8) -> (u32, i32, u32) {
+    match size {
+        16 => (11, 0x1f, 10),
+        32 => (24, 0xff, 23),
+        64 => (53, 0x7ff, 52),
+        // The first bit of its number is written, and that of the others is not.
+        80 => (64, 0x7fff, 64),
+        _ => (113, 0x7fff, 112),
+    }
+}
+
+// What the written power of a float has more than that of the last bit of its number.
+fn bias(size: u8) -> i32 {
+    let (n, top, _) = shape(size);
+
+    top / 2 + n as i32 - 1
+}
+
+// The lower `n` bits of `m`, and the others.
+fn split(m: u128, n: u32) -> (u128, u128) {
+    if n >= 128 { (m, 0) } else { (m & (1u128 << n) - 1, m >> n) }
+}
+
+// How many bits `m` has up to its highest one.
+fn len(m: u128) -> i32 {
+    128 - m.clz() as i32
+}
+
+impl Soft {
+    pub fn from(v: u128, size: u8) -> Self {
+        let (n, top, at) = shape(size);
+        let (low, high) = split(v, at);
+        let (e, is_less) = (high as i32 & top, v >> (size - 1) as u32 & 1 != 0);
+        let first = 1u128 << n - 1;
+
+        if e == top {
+            let form = if low & first - 1 == 0 { Form::Endless } else { Form::Nothing };
+
+            return Self { form, is_less, e: 0, m: 0 };
+        }
+
+        let m = low | if e != 0 { first } else { 0 };
+
+        Self { form: Form::Number, is_less, e: e.max(1) - bias(size), m }
+    }
+
+    // `m`, or the number below 0 that is as large.
+    pub fn whole(m: u128, is_less: bool) -> Self {
+        Self { form: Form::Number, is_less, e: 0, m }
+    }
+
+    // The bits of this as a float with `size` bits, rounded to even.
+    pub fn bits(self, size: u8) -> u128 {
+        let (n, top, at) = shape(size);
+        let (first, sign) = (1u128 << n - 1, (self.is_less as u128) << (size - 1) as u32);
+        let endless = sign | (top as u128) << at | if size == 80 { first } else { 0 };
+
+        if self.form != Form::Number {
+            return if self.form == Form::Endless { endless } else { endless | first >> 1 };
+        }
+
+        if self.m == 0 {
+            return sign;
+        }
+
+        // How many bits are too many. Small numbers have fewer.
+        let over = (len(self.m) - n as i32).max(1 - bias(size) - self.e);
+        let mut m = if over <= 0 { self.m << -over as u32 } else {
+            let (low, high) = split(self.m, over as u32);
+            let half = 1u128 << (over - 1).min(127) as u32;
+
+            high + (over <= 128 && (low > half || low == half && high & 1 != 0)) as u128
+        };
+        let mut e = self.e + over + bias(size);
+
+        if m >> n != 0 {
+            m >>= 1;
+            e += 1;
+        }
+
+        if e >= top {
+            return endless;
+        }
+
+        // Without its first bit, the power is written as 0.
+        let power = if m & first != 0 { (e as u128) << at } else { 0 };
+
+        sign | power | if size == 80 { m } else { m & first - 1 }
+    }
+
+    fn is_zero(&self) -> bool {
+        self.form == Form::Number && self.m == 0
+    }
+
+    fn add(self, other: Self) -> Self {
+        if self.form == Form::Endless {
+            let is_even = other.form == Form::Endless && other.is_less != self.is_less;
+
+            return if is_even { NOTHING } else { self };
+        }
+
+        if other.form == Form::Endless {
+            return other;
+        }
+
+        // The one with the larger power gets room for the other one.
+        let (x, y) = if self.e < other.e { (other, self) } else { (self, other) };
+        let room = (x.e - y.e).min(13);
+        let (low, high) = split(y.m, (x.e - y.e - room) as u32);
+
+        // What is left out only matters if it is there.
+        let (m, n, e) = (x.m << 1 + room as u32, high << 1 | (low != 0) as u128, x.e - room - 1);
+
+        if x.is_less == y.is_less {
+            Self { e, m: m + n, ..x }
+        } else if m == n {
+            Self { is_less: false, e, m: 0, ..x }
+        } else if m > n {
+            Self { e, m: m - n, ..x }
+        } else {
+            Self { e, m: n - m, ..y }
+        }
+    }
+
+    fn mul(self, other: Self) -> Self {
+        let is_less = self.is_less != other.is_less;
+
+        if self.form == Form::Endless || other.form == Form::Endless {
+            return if self.is_zero() || other.is_zero() { NOTHING } else {
+                Self { form: Form::Endless, is_less, e: 0, m: 0 }
+            };
+        }
+
+        // All 256 bits of the product, in two halves.
+        let ((a, b), (c, d)) = (split(self.m, 64), split(other.m, 64));
+        let (low, is_over) = __add_over(a * c, (a * d + b * c) << 64);
+        let high = b * d + (a * d + b * c >> 64) + is_over as u128;
+        let by = len(high) as u32;
+        let (rest, low) = split(low, by);
+        let m = if by == 0 { low } else { high << 128 - by | low | (rest != 0) as u128 };
+
+        Self { form: Form::Number, is_less, e: self.e + other.e + by as i32, m }
+    }
+
+    fn div(self, other: Self) -> Self {
+        let is_less = self.is_less != other.is_less;
+        let (is_end, is_none) = (self.form == Form::Endless, other.is_zero());
+
+        if is_end && other.form == Form::Endless || self.is_zero() && is_none {
+            return NOTHING;
+        }
+
+        if is_end || is_none {
+            return Self { form: Form::Endless, is_less, e: 0, m: 0 };
+        }
+
+        if self.m == 0 || other.form == Form::Endless {
+            return Self { form: Form::Number, is_less, e: 0, m: 0 };
+        }
+
+        // With the first bits in the same place, each step gives one bit of the quotient.
+        let (i, j) = (self.m.clz(), other.m.clz());
+        let (mut left, by, mut m) = (self.m << i >> 1, other.m << j >> 1, 0u128);
+
+        for _ in 0..116 {
+            m <<= 1;
+
+            if left >= by {
+                left -= by;
+                m |= 1;
+            }
+
+            left <<= 1;
+        }
+
+        Self {
+            form: Form::Number,
+            is_less,
+            e: self.e - i as i32 - other.e + j as i32 - 116,
+            m: m << 1 | (left != 0) as u128,
+        }
+    }
+
+    // What is left after the whole times of `other`.
+    fn rem(self, other: Self) -> Self {
+        if self.form == Form::Endless || other.is_zero() {
+            return NOTHING;
+        }
+
+        if other.form == Form::Endless || self.m == 0 {
+            return self;
+        }
+
+        if self.e < other.e {
+            let by = other.e - self.e;
+
+            // The other one is larger if it has no place here.
+            return if by >= other.m.clz() as i32 { self } else {
+                Self { m: self.m % (other.m << by as u32), ..self }
+            };
+        }
+
+        let mut m = self.m % other.m;
+
+        for _ in other.e..self.e {
+            m = (m << 1) % other.m;
+        }
+
+        Self { e: other.e, m, ..self }
+    }
+
+    // What `op` makes of two floats.
+    pub fn by(self, op: Op, other: Self) -> Self {
+        if self.form == Form::Nothing || other.form == Form::Nothing {
+            return NOTHING;
+        }
+
+        match op {
+            Add => self.add(other),
+            Sub => self.add(Self { is_less: !other.is_less, ..other }),
+            Mul => self.mul(other),
+            Div => self.div(other),
+            _ => self.rem(other),
+        }
+    }
+
+    // The order of two floats, or `None` if one is no number.
+    pub fn order(self, other: Self) -> Option<Ordering> {
+        if self.form == Form::Nothing || other.form == Form::Nothing {
+            return None;
+        }
+
+        if self.form == Form::Endless || other.form == Form::Endless {
+            let side = |x: Self| if x.form == Form::Number { 0 } else { 1 - 2 * x.is_less as i32 };
+
+            return Some(side(self) <=> side(other));
+        }
+
+        let x = self.add(Self { is_less: !other.is_less, ..other });
+
+        Some(if x.m == 0 { Same } else if x.is_less { Less } else { Greater })
+    }
+
+    // The whole number next to this that `q` asks for.
+    pub fn nearest(self, q: Native) -> Self {
+        // All others are whole.
+        if self.form != Form::Number || self.e >= 0 {
+            return self;
+        }
+
+        let by = -self.e as u32;
+        let (low, high) = split(self.m, by);
+        let half = if by > 128 { None } else { Some(low <=> 1u128 << by - 1) };
+        let is_more = match q {
+            Floor => self.is_less && low != 0,
+            Ceil => !self.is_less && low != 0,
+            Round => matches!(half, Some(Same | Greater)),
+            Even => matches!(half, Some(Greater)) || matches!(half, Some(Same)) && high & 1 != 0,
+            _ => false,
+        };
+
+        Self { e: 0, m: high + is_more as u128, ..self }
+    }
+
+    // The integer without what is behind the point, as its size and whether it is below 0. What
+    // has no place is the largest one, and what is no number is 0.
+    pub fn integer(self) -> (u128, bool) {
+        let m = match self.form {
+            Nothing => 0u128,
+            Endless => !0,
+            Number if self.m == 0 => 0,
+            Number if self.e < 0 => split(self.m, -self.e as u32).1,
+            Number if self.e > self.m.clz() as i32 => !0,
+            Number => self.m << self.e as u32,
+        };
+
+        (m, self.is_less)
+    }
+}

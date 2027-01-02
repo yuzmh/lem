@@ -1,21 +1,22 @@
 // Constants, names and all other expressions.
 
-use alloc::{fmt, Vec};
+use alloc::{Vec, fmt};
+use attr;
 use err::Bad;
+use impls;
+use lay;
 use lower::{
-    again, behind, borrow, call, constant_of, float, copy_of, deref, early, find_name, flow, fun,
-    give, hold,
-    inplace, is_empty, item_at, item_named, learn, load, load_local, macros, make, named_by, number,
-    op,
-    open_number, pat, place, place_type, ref_to, Val, EMPTY,
+    EMPTY, Val, again, behind, body, borrow, builtin, call, constant_of, copy_of, deref, early,
+    find_name, flow, fun, give, hold, inplace, is_empty, item_at, item_named, load, load_local,
+    make, named_by, number, op, open_number, pat, place, place_type, ref_to,
 };
-use ids::{Kind, Op};
-use item::{attr, impls, paths, role};
-use lex::word;
-use mir::{index_of, kind_of, Blob, Do, Is, Stmt, CONST};
+use mir::{Blob, CONST, Do, Is, Stmt, index_of, kind_of};
+use paths;
 use tree::{Form, List, Node};
-use types::{is_unsized, lay, real, text};
-use world::{fail, wrong, World, BOOL, F64, NEVER, STR, U8, UNIT, USIZE};
+use ty::{is_unsized, real, text};
+use util::{Kind, Op};
+use word;
+use world::{BOOL, F64, NEVER, STR, U8, UNIT, USIZE, World, fail, wrong};
 
 // The constant that is in blob `b`.
 fn constant(b: u32, t: u32, w: &mut World) -> Result<Val, Bad> {
@@ -29,7 +30,7 @@ fn constant(b: u32, t: u32, w: &mut World) -> Result<Val, Bad> {
     w.g.m.has_links |= has_link;
 
     if x.kind == Kind::Ref && x.of == STR {
-        let text = mir::run::text_in(b, w);
+        let text = eval::run::text_in(b, w);
         let name = w.name(&text);
 
         return Ok(constant_of(Is::Text, name, t, w));
@@ -39,13 +40,13 @@ fn constant(b: u32, t: u32, w: &mut World) -> Result<Val, Bad> {
         return Ok(constant_of(Is::Blob, b, t, w));
     }
 
-    let bits = mir::run::bits_of(&w.c.blobs[b]);
+    let bits = eval::run::bits_of(&w.c.blobs[b]);
 
     if x.kind == Kind::Fn {
         return Ok(constant_of(Is::Function, bits as u32, t, w));
     }
 
-    let bits = if x.kind == Kind::Int { types::wrap(base, bits, w) } else { bits };
+    let bits = if x.kind == Kind::Int { ty::wrap(base, bits, w) } else { bits };
 
     Ok(Val { o: w.g.m.bits(t, bits), t })
 }
@@ -90,7 +91,7 @@ pub fn own_const(d: u32, t: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
 
 // The place of the static `d`, which is used at `pos`.
 pub fn static_place(d: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
-    let is_variable = role::is_variable(d, w);
+    let is_variable = attr::is_variable(d, w);
 
     if w.d(d).is_extern {
         place::needs_unsafe(d, "using", pos, w)?;
@@ -101,7 +102,7 @@ pub fn static_place(d: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
     make::value_of(d, w)?;
 
     let of = w.d(d).target;
-    let t = if is_variable { types::pointer(of, true, w) } else { types::reference(of, false, w) };
+    let t = if is_variable { ty::pointer(of, true, w) } else { ty::reference(of, false, w) };
     let has_link = lay::layout(of, w)?.has_link;
 
     w.g.m.has_links |= has_link;
@@ -190,18 +191,18 @@ fn numeral(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let (pos, own) = (w.trees.pos(n), w.trees.b(n));
     let is_int = w.form(n) == Form::Int;
     let kind = if is_int { Kind::Int } else { Kind::Float };
-    let mut t = if own != 0 { types::native(own, w) } else { lay::base(want, w)? };
+    let mut t = if own != 0 { ty::native(own, w) } else { lay::base(want, w)? };
 
     if w.kind(t) != kind {
         if own != 0 {
             return wrong(pos, "there is no such type for a number", w);
         }
 
-        t = if is_int { types::open(w) } else { F64 };
+        t = if is_int { ty::open(w) } else { F64 };
     }
 
     if !is_int {
-        let bits = float::bits(w.text(w.trees.a(n)), w.t(t).bits);
+        let bits = bits(w.text(w.trees.a(n)), w.t(t).bits);
 
         return Ok(Val { o: w.g.m.bits(t, bits), t });
     }
@@ -259,9 +260,9 @@ fn several(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let t = if is_tuple {
         let list = w.list(&types_);
 
-        types::tuple(list, w)
+        ty::tuple(list, w)
     } else {
-        types::array(of, count as u64, w)
+        ty::array(of, count as u64, w)
     };
 
     lay::layout(t, w)?;
@@ -297,12 +298,12 @@ fn is_fixed(n: Node, w: &mut World) -> Result<bool, Bad> {
 // program.
 fn fixed_ref(n: Node, t: u32, w: &mut World) -> Result<Option<Val>, Bad> {
     // A trial can still find another type for it.
-    if t == 0 || w.g.now.mode != 0 || !learn::is_clear(t, w) || !is_fixed(n, w)? {
+    if t == 0 || w.g.now.mode != 0 || !body::is_clear(t, w) || !is_fixed(n, w)? {
         return Ok(None);
     }
 
     let t = if w.kind(t) == Kind::Slice && w.form(n) == Form::Array {
-        types::array(w.t(t).of, w.count(w.trees.a(n)) as u64, w)
+        ty::array(w.t(t).of, w.count(w.trees.a(n)) as u64, w)
     } else {
         t
     };
@@ -319,7 +320,7 @@ fn fixed_ref(n: Node, t: u32, w: &mut World) -> Result<Option<Val>, Bad> {
 
     let e = w.g.env;
     let b = make::blob_of(n, t, &e, w)?;
-    let to = types::reference(t, false, w);
+    let to = ty::reference(t, false, w);
 
     w.g.m.has_links |= x.has_link;
     Ok(Some(constant_of(Is::At, b, to, w)))
@@ -330,13 +331,13 @@ fn bytes(name: u32, w: &mut World) -> Val {
     let size = w.text(name).len();
     let mut all = Vec::repeat(0u64, size / 8 + 1);
 
-    mir::run::bytes_mut(&mut all)[..size].set(w.text(name).bytes());
+    eval::run::bytes_mut(&mut all)[..size].set(w.text(name).bytes());
 
-    let t = types::array(U8, size as u64, w);
+    let t = ty::array(U8, size as u64, w);
 
     w.c.blobs.push(Blob { bytes: all, size: size as u64, align: 1, t });
 
-    let to = types::reference(t, false, w);
+    let to = ty::reference(t, false, w);
 
     constant_of(Is::At, w.c.blobs.len() as u32 - 1, to, w)
 }
@@ -384,9 +385,9 @@ fn reference(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     }
 
     if of != 0 && w.t(t).is_open && w.kind(of) == Kind::Int {
-        types::set(t, of, w);
+        ty::set(t, of, w);
     } else if of != 0 && w.kind(t) == Kind::Later {
-        learn::settle(t, of, w)?;
+        body::settle(t, of, w)?;
     }
 
     borrow(p, is_mut, pos, w)
@@ -407,7 +408,7 @@ fn repeat(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 
         make::number(count, USIZE, &e, w)?
     };
-    let t = types::array(v.t, length, w);
+    let t = ty::array(v.t, length, w);
 
     // A constant is a new value each time that somebody names it.
     if !lay::layout(v.t, w)?.is_copy && kind_of(v.o) != CONST {
@@ -425,7 +426,7 @@ fn repeat(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 // The range `n` as a value.
 fn range(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let pos = w.trees.pos(n);
-    let d = role::need(role::RANGE, pos, w)?;
+    let d = attr::need(attr::RANGE, pos, w)?;
     let of = if want != 0 && w.t(want).decl == d { w.item(w.t(want).args, 0) } else { 0 };
     let (low, high) = flow::bounds(n, of, w)?;
     let high = if w.trees.op(n) != 0 {
@@ -436,7 +437,7 @@ fn range(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
         high
     };
     let args = w.list(&[low.t]);
-    let t = types::named(Kind::Struct, d, args, w);
+    let t = ty::named(Kind::Struct, d, args, w);
 
     call::new_value(t, 0, &[low, high], pos, w)
 }
@@ -465,7 +466,7 @@ fn make_value(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
         Bool => Ok(number(BOOL, a as u128, w)),
         Text if w.trees.op(n) != 0 => Ok(bytes(a, w)),
         Text => {
-            let t = types::reference(STR, false, w);
+            let t = ty::reference(STR, false, w);
 
             Ok(constant_of(Is::Text, a, t, w))
         },
@@ -486,8 +487,8 @@ fn make_value(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 
             fun::closure(n, if w.kind(t) == Kind::Fn { w.t(t).args } else { 0 }, w)
         },
-        Macro => macros::call(n, want, w),
-        Quote => macros::quote(n, w),
+        Macro => builtin::call(n, want, w),
+        Quote => builtin::quote(n, w),
         Field | Index | Deref => {
             let p = place::of(n, w)?;
 
@@ -518,5 +519,184 @@ fn make_value(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
             Ok(Val { o: 0, t: NEVER })
         },
         _ => wrong(pos, "this is not a value", w),
+    }
+}
+
+// The decimal `text` as the bits of a float with this many bits, rounded to even. No number is too
+// long, and the result does not depend on what this computer can compute.
+pub fn bits(text: &str, size: u8) -> u128 {
+    if size == 64 {
+        return __bits::<u64>(text.parse::<f64>().or(0.0)) as u128;
+    }
+
+    if size == 32 {
+        return __bits::<u32>(text.parse::<f32>().or(0.0)) as u128;
+    }
+
+    let (digits, most) = match size {
+        16 => (11i32, 15i32),
+        80 => (64, 16383),
+        _ => (113, 16383),
+    };
+
+    wide(text, digits, most, size == 80)
+}
+
+// The same for a float with `digits` bits of its number, whose largest power of two is `most`. With
+// `is_first`, the first of these bits is there, too.
+fn wide(text: &str, digits: i32, most: i32, is_first: bool) -> u128 {
+    let bytes = text.bytes();
+    let (mut b, mut i, mut exponent) = (Big::new(), 0usize, 0i32);
+    let mut is_behind = false;
+
+    while i < bytes.len() && bytes[i] | 32 != 'e' {
+        if bytes[i] == '.' {
+            is_behind = true;
+        } else {
+            b.times(10, (bytes[i] - '0') as u32);
+            exponent -= is_behind as i32;
+        }
+
+        i += 1;
+    }
+
+    // Far more than what gives infinity, or zero.
+    if i < bytes.len() {
+        let is_less = i + 1 < bytes.len() && bytes[i + 1] == '-';
+        let mut n = 0i32;
+
+        for c in &bytes[i + 1..] {
+            if *c >= '0' && *c <= '9' {
+                n = (n * 10 + (*c - '0') as i32).min(100000);
+            }
+        }
+
+        exponent += if is_less { -n } else { n };
+    }
+
+    if b.words.empty() || exponent + b.words.len() as i32 * 10 < -5000 {
+        return 0;
+    }
+
+    let fraction = digits - 1 + is_first as i32;
+    let infinite = ((2 * most + 1) as u128) << fraction as u32
+        | if is_first { 1u128 << (digits - 1) as u32 } else { 0 };
+
+    if exponent > 5000 {
+        return infinite;
+    }
+
+    for _ in 0..exponent.max(0) {
+        b.times(10, 0);
+    }
+
+    // Divide by ten as often as needed, with room for all bits and more.
+    let mut shift = 0i32;
+    let mut is_lost = false;
+
+    if exponent < 0 {
+        shift = (digits + 34 - exponent * 4) / 32 * 32;
+
+        let mut high = Vec::repeat(0u32, shift as usize / 32);
+
+        high.extend(&b.words);
+        b.words = high;
+
+        for _ in 0..-exponent {
+            is_lost |= b.tenth();
+        }
+    }
+
+    // The first bit is 2 to the power of `top`. Small numbers have fewer.
+    let top = b.bits() - 1 - shift;
+    let mut power = top.max(1 - most);
+    let last = power - digits + 1 + shift;
+    let mut m = 0u128;
+    let mut k = digits - 1;
+
+    while k >= 0 {
+        m = m << 1 | b.bit(last + k) as u128;
+        k -= 1;
+    }
+
+    for k in 0..(last - 1).max(0) {
+        is_lost |= b.bit(k) != 0;
+    }
+
+    if b.bit(last - 1) != 0 && (is_lost || m & 1 != 0) {
+        m += 1;
+    }
+
+    let one = 1u128 << (digits - 1) as u32;
+
+    if m >> digits as u32 != 0 {
+        m >>= 1;
+        power += 1;
+    }
+
+    if power > most {
+        return infinite;
+    }
+
+    let biased = if m & one != 0 { (power + most) as u128 } else { 0 };
+
+    biased << fraction as u32 | if is_first { m } else { m & one - 1 }
+}
+
+// A number of any size: its words, the lowest one first.
+struct Big {
+    words: Vec<u32>,
+}
+
+impl Big {
+    fn new() -> Self {
+        Self { words: Vec::new() }
+    }
+
+    // Multiplies by `m`, and adds `a`.
+    fn times(&mut self, m: u32, a: u32) {
+        let mut carry = a as u64;
+
+        for x in &mut self.words {
+            carry += *x as u64 * m as u64;
+            *x = carry as u32;
+            carry >>= 32;
+        }
+
+        if carry != 0 {
+            self.words.push(carry as u32);
+        }
+    }
+
+    // Divides by ten, and returns whether something is left.
+    fn tenth(&mut self) -> bool {
+        let mut left = 0u64;
+        let mut k = self.words.len();
+
+        while k > 0 {
+            k -= 1;
+            left = left << 32 | self.words[k] as u64;
+            self.words[k] = (left / 10) as u32;
+            left %= 10;
+        }
+
+        while self.words.last() == Some(&0) {
+            self.words.pop();
+        }
+
+        left != 0
+    }
+
+    fn bits(&self) -> i32 {
+        match self.words.last() {
+            Some(x) => self.words.len() as i32 * 32 - x.clz() as i32,
+            None => 0,
+        }
+    }
+
+    fn bit(&self, i: i32) -> u32 {
+        let k = i.max(0) as usize / 32;
+
+        if i < 0 || k >= self.words.len() { 0 } else { self.words[k] >> i as u32 % 32 & 1 }
     }
 }

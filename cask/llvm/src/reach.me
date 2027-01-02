@@ -1,11 +1,13 @@
 // What a program needs: the functions that others call, or that constants lead to.
 
 use alloc::{Str, Vec, fmt};
-use ids::Kind;
+use eval::run::word_at;
+use lay;
 use lower::make;
-use mir::{CHECKED, CONST, Mir, Stage, each_opnd, index_of, kind_of, run::word_at};
+use mir::{CHECKED, CONST, Mir, Stage, each_opnd, index_of, kind_of};
 use prove::reason;
-use types::{array, known_array, lay};
+use ty::{array, known_array};
+use util::Kind;
 use world::{U8, World};
 
 // An address in the bytes of a value: that of a function, or of another value.

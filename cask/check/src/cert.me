@@ -7,13 +7,14 @@
 // References to what has references itself are not in the model. A function with one is only named,
 // with the reason.
 
-use alloc::{fmt, Str, Vec};
-use { loan::{is_in, Borrower, OWN}, own::{Owner, Part} };
-use ids::Kind;
+use alloc::{Str, Vec, fmt};
+use lay;
+use loan::{Borrower, OWN, is_in};
 use mir::{
-    each_opnd, has_place, index_of, kind_of, Do, End, Go, Inst, Mir, Opnd, Stmt, Summary, MOVE,
+    Do, End, Go, Inst, MOVE, Mir, Opnd, Stmt, Summary, each_opnd, has_place, index_of, kind_of,
 };
-use types::lay;
+use own::{Owner, Part};
+use util::Kind;
 use world::World;
 
 // Locals of our own: what a statement makes, what a call gives back or not, and what is only read.

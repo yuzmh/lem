@@ -4,18 +4,18 @@
 // A function that changes it has it as the last parameter, `w`. What stands before that in a call
 // can so look into it first.
 
-use alloc::{fmt, Map, Set, Str, Vec};
-use std::sync::Once;
-use kept::Kept;
+use alloc::{Map, Set, Str, Vec, fmt};
 use err::{Bad, Errors};
+use eval::run::Running;
+use lex::Tokens;
 use lower::{Code, Gen};
-use ids::{Kind, Names};
-use proven::Proven;
-use item::mods;
-use lex::{names, word, Tokens};
-use mir::run::Running;
+use mods;
+use saved::{Kept, Proven};
+use std::sync::Once;
 use target::{Machine, Target};
-use tree::{given::Given, Form, List, Node, Trees};
+use tree::{Form, Given, List, Node, Trees};
+use util::{Kind, Names};
+use word;
 
 // A source. Positions count through all files, and 0 is none.
 #[repr(c)]
@@ -172,7 +172,7 @@ pub struct Decl {
     pub target: u32,
     // The value of a constant.
     pub blob: u32,
-    // Of its path, or 0. Only `types::path_hash` reads it.
+    // Of its path, or 0. Only `ty::path_hash` reads it.
     pub hash: u64,
 }
 
@@ -355,7 +355,7 @@ pub struct Hooks {
 
 pub struct World {
     pub target: Target,
-    pub names: names::Names,
+    pub names: word::Names,
     pub trees: Trees,
     pub errors: Errors,
     pub given: Given,
@@ -544,7 +544,7 @@ impl World {
 
         let mut w = Self {
             target,
-            names: names::Names::new(),
+            names: word::Names::new(),
             trees: Trees::new(),
             errors: Errors::default(),
             given: Given::new(),
@@ -595,7 +595,7 @@ impl World {
         };
 
         w.given.target(&w.target);
-        types::start(&mut w);
+        ty::start(&mut w);
         mods::start(rules, &mut w);
         w
     }

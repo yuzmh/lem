@@ -1,11 +1,8 @@
-use alloc::{fmt, Str, Vec};
-use ids::Op;
+use alloc::{Str, Vec, fmt};
 use check::{all, new_world};
-use sem::{
-    ids, item::{mods::{self, Beside}, native::Native}, mir::{calc, dump},
-    target, types, world,
-};
-use world::{Run, World, I8, U128, U8};
+use sem::{eval::calc, mir, mods::{self, Beside}, native::Native, target, ty, util, world};
+use util::Op;
+use world::{I8, Run, U128, U8, World};
 
 // A world with `core` and the program in `text`, all of which was checked.
 fn checked(text: &str) -> World {
@@ -39,7 +36,7 @@ fn made(text: &str, name: &str) -> Str {
 
     for i in 1..w.c.insts.len() {
         if w.c.insts[i].name == name {
-            return dump::function(i as u32, &w);
+            return mir::function(i as u32, &w);
         }
     }
 

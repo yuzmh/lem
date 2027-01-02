@@ -1,15 +1,18 @@
 // What the names in <> of a call stand for.
 
-use alloc::{fmt, Vec};
+use alloc::{Vec, fmt};
+use attr;
 use err::Bad;
-use lower::{early, fun, hold, hold_far, is_open, learn, make, place_of, temp, Val};
-use ids::Kind;
-use item::{attr, impls, paths, role};
-use lex::word;
-use mir::{opnd, MOVE};
+use impls;
+use lay;
+use lower::{Val, body, early, fun, hold, hold_far, is_open, make, place_of, temp};
+use mir::{MOVE, opnd};
+use paths;
 use tree::{Form, List, Node};
-use types::{kept, lay};
-use world::{fail, wrong, World, NEVER, USIZE};
+use ty::kept;
+use util::Kind;
+use word;
+use world::{NEVER, USIZE, World, fail, wrong};
 
 // Values for parameters, or for the parts of a struct or a variant.
 pub struct Fit {
@@ -125,7 +128,7 @@ pub fn infer(n: Node, t: u32, d: u32, args: &mut [u32], w: &mut World) -> Result
             infer(a, y.of, d, args, w)?;
 
             if w.form(b) == Form::Name {
-                let length = types::value(y.value, USIZE, w);
+                let length = ty::value(y.value, USIZE, w);
 
                 infer(b, length, d, args, w)?;
             }
@@ -215,7 +218,7 @@ fn explicit_one(f: &Fit, a: Node, g: Node, w: &mut World) -> Result<u32, Bad> {
 
     let x = make::number(a, of, &own, w)?;
 
-    Ok(types::value(x, of, w))
+    Ok(ty::value(x, of, w))
 }
 
 // Sets the arguments of the trait whose body `f` has, once its type is known.
@@ -329,7 +332,7 @@ fn fit_sign(f: &mut Fit, sign: Node, t: u32, w: &mut World) -> Result<(), Bad> {
         let known = type_of(w.item(parts, i), f, w)?;
 
         if known != 0 {
-            learn::is_alike(w.item(own, i), known, w)?;
+            body::is_alike(w.item(own, i), known, w)?;
         }
     }
 
@@ -360,10 +363,10 @@ fn hint(n: Node, f: &Fit, value: Node, w: &mut World) -> Result<u32, Bad> {
             let of = type_of(w.item(w.trees.b(b), 0), f, w)?;
 
             if of != 0 && w.kind(lay::base(of, w)?) == Kind::Int {
-                let d = role::need(role::RANGE, w.trees.pos(value), w)?;
+                let d = attr::need(attr::RANGE, w.trees.pos(value), w)?;
                 let args = w.list(&[of]);
 
-                return Ok(types::named(Kind::Struct, d, args, w));
+                return Ok(ty::named(Kind::Struct, d, args, w));
             }
         }
 
@@ -373,7 +376,7 @@ fn hint(n: Node, f: &Fit, value: Node, w: &mut World) -> Result<u32, Bad> {
     if x == Form::Ref && y == Form::Ref {
         let t = hint(w.trees.a(n), f, w.trees.a(value), w)?;
 
-        return Ok(if t != 0 { types::reference(t, w.trees.op(n) != 0, w) } else { 0 });
+        return Ok(if t != 0 { ty::reference(t, w.trees.op(n) != 0, w) } else { 0 });
     }
 
     if x != Form::Repeat || y != Form::Array && y != Form::Repeat {
@@ -382,7 +385,7 @@ fn hint(n: Node, f: &Fit, value: Node, w: &mut World) -> Result<u32, Bad> {
 
     let of = type_of(w.trees.a(n), f, w)?;
 
-    Ok(if of != 0 { types::slice(of, w) } else { 0 })
+    Ok(if of != 0 { ty::slice(of, w) } else { 0 })
 }
 
 // Sets what the type `want` of the result `n` tells. If this owns an object, the function makes an
@@ -417,7 +420,7 @@ pub fn later(f: &mut Fit, n: Node, result: Node, pos: u32, w: &mut World)
 {
     fit_trait(f, w)?;
 
-    if !f.args.has(&0) || n == 0 || w.g.now.mode != 0 || learn::learned(n, w)? != 0
+    if !f.args.has(&0) || n == 0 || w.g.now.mode != 0 || body::learned(n, w)? != 0
         || w.c.learn.is_final
     {
         return Ok(None);
@@ -429,13 +432,13 @@ pub fn later(f: &mut Fit, n: Node, result: Node, pos: u32, w: &mut World)
     for i in 0..f.args.len() {
         if f.args[i] == 0 {
             is_number |= w.trees.c(w.item(w.d(f.d).generics, i)) != 0;
-            f.args[i] = types::later(w);
+            f.args[i] = ty::later(w);
         }
     }
 
     let args = w.list(&f.args);
     let t = if is_number {
-        types::later(w)
+        ty::later(w)
     } else if result != 0 {
         let e = paths::env(f.d, f.self_, args, w)?;
 
@@ -443,10 +446,10 @@ pub fn later(f: &mut Fit, n: Node, result: Node, pos: u32, w: &mut World)
     } else {
         let kind = if w.d(f.d).form == Form::Enum { Kind::Enum } else { Kind::Struct };
 
-        types::named(kind, f.d, args, w)
+        ty::named(kind, f.d, args, w)
     };
 
-    learn::later(n, t, w);
+    body::later(n, t, w);
 
     let l = temp(t, pos, w);
 

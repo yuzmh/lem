@@ -7,18 +7,20 @@
 // Everything that could go wrong at run time becomes a check here, and `prove` removes those that
 // cannot fail.
 
-use alloc::{fmt, Box, Map, Str, Vec};
+use alloc::{Box, Map, Str, Vec, fmt};
+use attr;
 use err::{Bad, Errors};
-use ids::{Kind, Op};
-use item::{attr, paths};
-use lex::word;
+use lay;
 use mir::{
-    has_place, index_of, kind_of, opnd, Asm, Blob, CONST, COPY, Do, End, Go, Inst, Is, MOVE,
-    Maker, Mir, NEVER, OPEN, Opnd, Stmt, Table, Why,
+    Asm, Blob, CONST, COPY, Do, End, Go, Inst, Is, MOVE, Maker, Mir, NEVER, OPEN, Opnd, Stmt,
+    Table, Why, has_place, index_of, kind_of, opnd,
 };
+use paths;
 use tree::{Form, List, Node};
-use types::{is_unsized, lay, real, text};
-use world::{fail, wrong, BOOL, Env, NEVER as NOTHING, UNIT, USIZE, World};
+use ty::{is_unsized, real, text};
+use util::{Kind, Op};
+use word;
+use world::{BOOL, Env, NEVER as NOTHING, UNIT, USIZE, World, fail, wrong};
 
 // An operand with its type. Values without bytes have no operand.
 #[derive(Copy, Default)]
@@ -311,7 +313,7 @@ pub fn is_empty(t: u32) -> bool {
 pub fn number(t: u32, bits: u128, w: &mut World) -> Val {
     // A number without a type is checked when it has one.
     let is_open = w.t(real(t, w)).is_open;
-    let bits = if is_open { bits } else { types::wrap(lay::below(t, w), bits, w) };
+    let bits = if is_open { bits } else { ty::wrap(lay::below(t, w), bits, w) };
 
     Val { o: w.g.m.bits(t, bits), t }
 }
@@ -371,7 +373,7 @@ pub fn moved(v: Val) -> Val {
 // A reference to `place`.
 pub fn ref_to(place: u32, is_mut: bool, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let to = place_type(place, w);
-    let t = types::reference(to, is_mut, w);
+    let t = ty::reference(to, is_mut, w);
     let (mut is_behind, mut is_packed) = (false, false);
     let p = *w.g.m.at(place);
     let mut at = w.g.m.locals[p.local].t;
@@ -403,7 +405,7 @@ pub fn ref_to(place: u32, is_mut: bool, pos: u32, w: &mut World) -> Result<Val, 
 pub fn borrow(place: u32, is_mut: bool, pos: u32, w: &mut World) -> Result<Val, Bad> {
     if is_mut {
         lower::place::needs_mut(place, pos, w)?;
-        lower::claim::guard(place, true, pos, w)?;
+        lower::body::guard(place, true, pos, w)?;
     }
 
     ref_to(place, is_mut, pos, w)

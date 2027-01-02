@@ -9,17 +9,18 @@
 // holds the loans as well. Memory of a parameter belongs to the caller, so for each there is one
 // more holder, which lives until the end, and the caller learns what it got.
 
-use alloc::{fmt, Map, Vec};
-use own::{name_of, place_name};
+use alloc::{Map, Vec, fmt};
 use err::Bad;
+use graph;
+use lay;
 use lower::make;
-use ids::Kind;
 use mir::{
-    each_opnd, flow, has_place, index_of, kind_of, Block, Do, End, Go, Mir, Opnd, Stage, Stmt,
-    Summary, COPY, MOVE,
+    Block, COPY, Do, End, Go, MOVE, Mir, Opnd, Stage, Stmt, Summary, each_opnd, has_place,
+    index_of, kind_of,
 };
-use types::lay;
-use world::{fail, World};
+use own::{name_of, place_name};
+use util::Kind;
+use world::{World, fail};
 
 #[derive(Copy, Default)]
 pub struct Loan {
@@ -703,7 +704,7 @@ impl Borrower {
         for e in 0..b.ways() {
             let to = b.to[e] as usize;
 
-            flow::join(&mut now, &self.live[to * hw..(to + 1) * hw]);
+            graph::join(&mut now, &self.live[to * hw..(to + 1) * hw]);
         }
 
         self.outlive(m, b, &mut now);
@@ -920,7 +921,7 @@ impl Borrower {
 
         let mut done = Ok(());
 
-        flow::solve(m, &mut held, size, false, |n, now| {
+        graph::solve(m, &mut held, size, false, |n, now| {
             let mut loan = self.first[n];
 
             self.rows.all[OWN as usize * lw..].set(now);
@@ -1003,7 +1004,7 @@ impl Borrower {
             // The same backwards, for who is read later.
             let mut live = Vec::repeat(0u64, hw * m.blocks.len());
 
-            flow::solve(m, &mut live, hw, true, |n, now| {
+            graph::solve(m, &mut live, hw, true, |n, now| {
                 let b = &m.blocks[n];
                 let mut j = b.stmts.len();
 

@@ -1,10 +1,11 @@
 // Reads values and blocks.
 
-use alloc::{fmt, Str, Vec};
+use alloc::{Str, Vec, fmt};
 use err::Bad;
-use ids::Op;
-use lex::{token::Token, word};
-use tree::{parse::Parser, pat, Form, List, Node};
+use lex::Token;
+use tree::{Form, List, Node, parse::Parser, pat};
+use util::Op;
+use word;
 
 // Reads values with commas between them, up to the token `end`.
 pub fn values(p: &mut Parser, end: Token, want: &str) -> Result<List, Bad> {

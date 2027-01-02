@@ -5,16 +5,17 @@
 // with the functions below.
 
 use alloc::{Map, Str, Vec, fmt};
-use ids::{Kind, Op};
-use item::{attr, native::Native, role};
-use lex::word;
+use attr;
+use lay;
 use lower::make;
 use mir::{Do, End, Go, Inst};
+use native::Native;
 use os::dll::Dll;
 use reach::{Link, Texts};
 use std::sync::Once;
 use target::{Machine, Target};
-use types::lay;
+use util::{Kind, Op};
+use word;
 use world::{Decl, Level, Lto, Niche, Output, Run, Source, Type, World};
 
 // Takes a piece of a text, for the one that asked.
@@ -118,7 +119,7 @@ fn named(w: &World, name: u32, to: usize, put: Put) {
 }
 
 fn type_text(w: &World, t: u32, to: usize, put: Put) {
-    tell(&types::text(t, w), to, put);
+    tell(&ty::text(t, w), to, put);
 }
 
 fn mangled(kind: u32, name: *const u8, n: usize, to: usize, put: Put) {
@@ -128,7 +129,7 @@ fn mangled(kind: u32, name: *const u8, n: usize, to: usize, put: Put) {
 }
 
 fn path(w: &World, d: u32, to: usize, put: Put) {
-    tell(&types::path(d, w), to, put);
+    tell(&ty::path(d, w), to, put);
 }
 
 fn part_name(w: &World, t: u32, v: u32, i: u32, to: usize, put: Put) {
@@ -203,7 +204,7 @@ fn pos(w: &World, d: u32) -> u32 {
 }
 
 fn is_variable(w: &World, d: u32) -> u32 {
-    role::is_variable(d, w) as u32
+    attr::is_variable(d, w) as u32
 }
 
 fn is_varying(w: &World, i: u32) -> u32 {
@@ -314,7 +315,7 @@ impl Back {
     pub fn show(&self, w: &World) -> Shown {
         let mut texts = Vec::<Str>::new();
         let cpu = cpu_of(&w.target, &w.machine, &mut texts);
-        let panic = w.roles[role::PANIC];
+        let panic = w.roles[attr::PANIC];
         let ends = if panic == 0 { None } else {
             w.c.insts.pos(|f| f.decl == panic && f.is_used)
         };
@@ -338,7 +339,7 @@ impl Back {
             sources: &w.sources,
             lists: &w.trees.lists[..] as *const u32,
             panic: ends.or(0) as u32,
-            args: w.roles[role::ARGS as usize],
+            args: w.roles[attr::ARGS as usize],
             word: named,
             type_text,
             mangled,
@@ -466,7 +467,7 @@ pub fn header() -> Str {
    Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   Made by `melo test -k llvm` from cask/syn/src/ids.me.  Change that one.  */
+   Made by `melo test -k llvm` from cask/syn/src/util.me.  Change that one.  */
 
 #ifndef MELO_IDS_H
 #define MELO_IDS_H
@@ -499,7 +500,7 @@ pub fn header() -> Str {
     }
 
     to += &fmt!("\n\n#define roleids(x) \\\n    x (r_panic, {}) \\\n    x (r_args, {})\n",
-        role::PANIC, role::ARGS);
+        attr::PANIC, attr::ARGS);
     to += "/* clang-format on */\n\n#endif /* MELO_IDS_H */\n";
     to
 }

@@ -1,0 +1,135 @@
+// `melo fmt`, which writes sources in the usual form.
+
+use alloc::{Str, Vec, fmt};
+use err::{Errors, shown};
+use lex::{self, PAD, Tokens};
+use std::{dir, file, sync::Lock, thread};
+use tree::{Given, Trees, parse::Parser, tidy};
+use word::Names;
+
+// What was found in one file.
+enum Found {
+    Good,
+    Other,
+    Wrong(Str),
+}
+
+// The `text` of the file `path` in the usual form, or what is wrong with it.
+pub fn formed(path: &str, text: &str) -> Result<Str, Str> {
+    let mut all = Vec::with(text.len() + PAD);
+
+    all.extend(text.bytes());
+    all.extend(&[0; PAD]);
+
+    let (mut names, mut trees) = (Names::new(), Trees::new());
+    let (mut tokens, mut errors) = (Tokens::default(), Errors::default());
+    let given = Given::new();
+
+    lex::read(&all, &mut names, &mut tokens);
+
+    let is_good = Parser::new(&all, &tokens, 0, &mut trees, &mut names, &mut errors, &given)
+        .file(false).is_ok();
+
+    if !is_good || errors.errors > 0 {
+        let mut said = Str::new();
+
+        for x in &errors.all {
+            said += &shown(path, text.bytes(), x.pos.max(1) as usize - 1, x.tone, &x.text);
+        }
+
+        return Err(said);
+    }
+
+    let ends = lex::ends(&all, &tokens, &mut names);
+
+    Ok(tidy::tidy(&all, &tokens, &ends, &trees))
+}
+
+// Formats the file at `path`, or only looks at it.
+fn one(path: &str, is_look: bool) -> Result<Found, std::Error> {
+    let text = file::text(path)?;
+
+    match formed(path, &text) {
+        Err(said) => return Ok(Found::Wrong(said)),
+        Ok(new) if new == text => return Ok(Found::Good),
+        Ok(new) => if !is_look {
+            file::replace(path, new.bytes())?;
+        },
+    }
+
+    Ok(Found::Other)
+}
+
+// Adds all sources in `folder` to `to`.
+pub fn sources(folder: &str, to: &mut Vec<Str>) {
+    for name in &dir::list(folder).or_default() {
+        // What is built, and what Git and others have, is not ours.
+        if name.starts(".") || *name == "out" {
+            continue;
+        }
+
+        let path = if folder == "." { name.clone() } else { fmt!("{folder}/{name}") };
+
+        if name.ends(".me") {
+            to.push(path);
+        } else if file::info(&path).map(|x| x.kind == file::Kind::Folder).or(false) {
+            sources(&path, to);
+        }
+    }
+}
+
+// Whether the file is in a folder in `test/`.
+fn is_data(path: &str) -> bool {
+    let inner = if path.starts("test/") { Some(&path[5..]) } else {
+        path.cut("/test/").map(|x| x.1)
+    };
+
+    inner.map(|x| x.has("/")).or(false)
+}
+
+// Formats all files, and returns whether all are good. With `is_look`, it only names those that are
+// not in the usual form.
+//
+// What a folder in `test/` has can be there to be wrong, for a test that reads it. So with
+// `is_found`, if nobody named the file, one that cannot be read there stays as it is.
+pub fn all(paths: &[Str], jobs: usize, is_found: bool, is_look: bool, is_quiet: bool)
+    -> Result<bool, Str>
+{
+    let (next, is_good) = (Atomic::<usize>::new(0), Lock::new(true));
+    let done = thread::each(jobs.min(paths.len()), |_: usize| loop {
+        let i = next.add(1, Relaxed);
+
+        if i >= paths.len() {
+            return Ok(());
+        }
+
+        let path = &paths[i];
+        let found = match one(path, is_look) {
+            Ok(x) => x,
+            Err(e) => return Err(fmt!("melo: {path}: {e}\n")),
+        };
+        let mut is_good = is_good.lock();
+
+        match found {
+            Good => {},
+            Other => {
+                if !is_quiet {
+                    println!("{path}");
+                }
+
+                *is_good &= !is_look;
+            },
+            Wrong(_) if is_found && is_data(path) => {},
+            Wrong(text) => {
+                eprint!("{text}");
+                *is_good = false;
+            },
+        }
+    });
+
+    for x in done.each() {
+        x?;
+    }
+
+    Ok(*is_good.lock())
+}

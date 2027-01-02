@@ -7,15 +7,16 @@
 // It also finds how the numbers of a loop stay to one another: one that only counts some of the
 // turns is never above one that counts all.
 
+use Prover;
+use Range;
 use alloc::Vec;
-use ids::{Kind, Op};
-use mir::{kind_of, opnd, Do, End, Mir, Opnd, Stmt, CONST, COPY};
-use {
-    expr::{anywhere, read, result, set_of}, fact::{again, holds, learn, pop, push}, range::Range,
-    Prover,
-};
-use types::{lay, least, most};
-use world::{World, BOOL};
+use expr::{anywhere, read, result, set_of};
+use fact::{again, holds, learn, pop, push};
+use lay;
+use mir::{CONST, COPY, Do, End, Mir, Opnd, Stmt, kind_of, opnd};
+use ty::{least, most};
+use util::{Kind, Op};
+use world::{BOOL, World};
 
 // How many statements a value is followed through, and how many numbers of a loop are compared with
 // one another.

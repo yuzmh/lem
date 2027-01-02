@@ -1,0 +1,378 @@
+// The names and texts of a program, each once.
+//
+// Nearly all names are short. Those of up to 15 bytes are a key of 16 bytes, with the length in the
+// last one, so a search compares one vector and never looks at the text. The key of a longer text
+// is made of its hash, and the text decides.
+
+use alloc::{Str, Table, Vec};
+use lex::{Token, WORDS};
+
+pub type Key = Simd<u8, 16>;
+
+// The most bytes of a text that is its own key.
+pub const SHORT: usize = 15;
+
+pub struct Names {
+    all: Str,
+    // Where each text ends, which is where the next one begins.
+    ends: Vec<u32>,
+    keys: Vec<Key>,
+    places: Table<u32>,
+}
+
+// For each length, which bytes of a key belong to the text, and the key that only has the length.
+const MASKS: [Key; 16] = masks();
+
+const fn masks() -> [Key; 16] {
+    let mut all = [Key::splat(0); 16];
+
+    for n in 0..16usize {
+        let mut one = [0u8; 16];
+
+        for i in 0..n {
+            one[i] = 0xff;
+        }
+
+        all[n] = Key::of(one);
+    }
+
+    all
+}
+
+// The key of the first `n` of these bytes.
+#[inline(always)]
+#[pre(n <= SHORT)]
+fn short(bytes: Key, n: usize) -> Key {
+    (bytes & MASKS[n]).with(15, n as u8)
+}
+
+#[inline(always)]
+fn hash_of(key: Key) -> u64 {
+    let both = key.view::<u64, 2>();
+
+    core::hash::mix(both.get(0), both.get(1) *% 0x9e3779b97f4a7c15)
+}
+
+impl Names {
+    // The empty text is the number 0, which stands for no name in trees. Then come `WORDS`, and
+    // those of `word`.
+    pub fn new() -> Self {
+        let mut to = Self {
+            all: Str::with(1 << 14),
+            ends: Vec::with(1 << 10),
+            keys: Vec::with(1 << 10),
+            places: Table::new(),
+        };
+
+        to.places.reserve(1 << 10, |_| 0);
+
+        to.put("");
+
+        for i in 0..WORDS.len() {
+            to.put(WORDS[i].0);
+        }
+
+        for i in 0..KNOWN.len() {
+            to.put(KNOWN[i]);
+        }
+
+        to
+    }
+
+    pub fn put(&mut self, text: &str) -> u32 {
+        let n = text.len();
+
+        if n > SHORT {
+            return self.long(text);
+        }
+
+        let mut bytes = [0u8; 16];
+
+        for i in 0..n {
+            bytes[i] = text.bytes()[i];
+        }
+
+        self.find(short(Key::of(bytes), n), text)
+    }
+
+    // The name of the first `n` bytes of `from`, which are a text. At least 16 bytes are there.
+    #[inline(always)]
+    #[pre(n <= from.len() && from.len() >= 16)]
+    pub fn take(&mut self, from: &[u8], n: usize) -> u32 {
+        let text = unsafe __text(&from[..n]);
+
+        if n > SHORT {
+            self.long(text)
+        } else {
+            self.find(short(Key::from(from), n), text)
+        }
+    }
+
+    // The name of a short text with this key.
+    #[inline(always)]
+    fn find(&mut self, key: Key, text: &str) -> u32 {
+        let hash = hash_of(key);
+        let keys = &self.keys;
+
+        match self.places.find(hash, |i| keys[*i as usize].same(key).all()) {
+            Some(i) => unsafe *self.places.at(i),
+            None => self.add(key, hash, text),
+        }
+    }
+
+    #[inline(never)]
+    fn long(&mut self, text: &str) -> u32 {
+        let hash = text.hash(0);
+        // No short text has this length.
+        let key = Simd::of([hash, !0u64]).view::<u8, 16>();
+        let hash = hash_of(key);
+        let keys = &self.keys;
+        let found = self.places.find(hash, |i| {
+            keys[*i as usize] == key && self.at(*i as usize) == text
+        });
+
+        match found {
+            Some(i) => unsafe *self.places.at(i),
+            None => self.add(key, hash, text),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn add(&mut self, key: Key, hash: u64, text: &str) -> u32 {
+        let n = self.ends.len();
+
+        // The numbers of names and of bytes have 32 bits.
+        assert!(n < 0xffffffff && text.len() <= 0xffffffff - self.all.len());
+        self.all += text;
+        self.ends.push(self.all.len() as u32);
+        self.keys.push(key);
+
+        let keys = &self.keys;
+
+        self.places.add(hash, n as u32, |i| hash_of(keys[*i as usize]));
+        n as u32
+    }
+
+    pub fn text(&self, name: u32) -> &str {
+        self.at(name as usize)
+    }
+
+    fn at(&self, i: usize) -> &str {
+        let from = if i == 0 { 0 } else { self.ends[i - 1] as usize };
+
+        // Between two ends is a whole text.
+        unsafe __text(&self.all.bytes()[from..self.ends[i]])
+    }
+
+    pub fn len(&self) -> usize {
+        self.ends.len()
+    }
+}
+
+// Makes a constant for the name of each text, and the list `KNOWN` of all of them.
+macro known(all: [Expr]) -> Items {
+    let mut made = quote {};
+    let mut list = quote {};
+
+    for i in 0..all.len() / 2 {
+        list = list + quote { ${all[2 * i + 1]} };
+        made = made + quote {
+            pub const ${all[2 * i]}: u32 = WORDS.len() as u32 + 1 + ${number(i)};
+        };
+    }
+
+    quote {
+        $made
+
+        pub const KNOWN: [&str; ${number(all.len() / 2)}] = [$list];
+    }
+}
+
+known!(
+    LEN, "len",
+    BYTES, "bytes",
+    AT, "at",
+    READ, "read",
+    WRITE, "write",
+    NEXT, "next",
+    ADD, "add",
+    SUB, "sub",
+    AND, "and",
+    OR, "or",
+    XOR, "xor",
+    MIN, "min",
+    MAX, "max",
+    NAME, "name",
+    ISENUM, "isenum",
+    COUNT, "count",
+    FIELD, "field",
+    TEXT, "text",
+    HAS, "has",
+    ISTEXT, "istext",
+    EXPR_TREE, "Expr",
+    TYPE_TREE, "Type",
+    ITEM_TREE, "Item",
+    ITEMS_TREE, "Items",
+    ALIGN, "align",
+    ALLOC, "alloc",
+    ATOMIC, "atomic",
+    ALLOW, "allow",
+    ARGS, "args",
+    BARE, "bare",
+    BENCH, "bench",
+    COLD, "cold",
+    COPY, "copy",
+    DEFAULT, "default",
+    DEPRECATED, "deprecated",
+    DERIVE, "derive",
+    DROP, "drop",
+    DYN, "dyn",
+    ENABLE, "enable",
+    EXPOSE, "expose",
+    FORBID, "forbid",
+    GLOBAL, "global",
+    INLINE, "inline",
+    LATE, "late",
+    INV, "inv",
+    LIKELY, "likely",
+    MUST_USE, "must_use",
+    NO_ALLOC, "no_alloc",
+    NO_PANIC, "no_panic",
+    OP, "op",
+    OPEN, "open",
+    PACKED, "packed",
+    PANIC, "panic",
+    POST, "post",
+    PRE, "pre",
+    PURE, "pure",
+    REM, "rem",
+    REPR, "repr",
+    SECTION, "section",
+    TARGET, "target",
+    TEST, "test",
+    THREAD, "thread",
+    TODO, "todo",
+    TRY, "try",
+    TUPLE, "tuple",
+    UNLIKELY, "unlikely",
+    WEAK, "weak",
+    MUL, "mul",
+    DIV, "div",
+    SHL, "shl",
+    SHR, "shr",
+    EQ, "eq",
+    CMP, "cmp",
+    NOT, "not",
+    NEG, "neg",
+    DEREF, "deref",
+    DEREF_MUT, "deref_mut",
+    ADD_ASSIGN, "add_assign",
+    SUB_ASSIGN, "sub_assign",
+    MUL_ASSIGN, "mul_assign",
+    DIV_ASSIGN, "div_assign",
+    REM_ASSIGN, "rem_assign",
+    AND_ASSIGN, "and_assign",
+    OR_ASSIGN, "or_assign",
+    XOR_ASSIGN, "xor_assign",
+    SHL_ASSIGN, "shl_assign",
+    SHR_ASSIGN, "shr_assign",
+    INDEX, "index",
+    INDEX_MUT, "index_mut",
+    ADD_WRAP, "add_wrap",
+    SUB_WRAP, "sub_wrap",
+    MUL_WRAP, "mul_wrap",
+    FROM, "from",
+    F16, "f16",
+    F80, "f80",
+    F128, "f128",
+    FLOAT, "float",
+    GENERIC, "generic",
+    ASM, "asm",
+    WILD, "_",
+    ALWAYS, "always",
+    ANY, "any",
+    ASSERT, "assert",
+    BIG_C, "C",
+    C, "c",
+    CLOBBER, "clobber",
+    EACH, "each",
+    EMBED, "embed",
+    EMBED_BYTES, "embed_bytes",
+    END, "end",
+    ERROR, "error",
+    GIVEN, "given",
+    IDENT, "ident",
+    INOUT, "inout",
+    INT, "int",
+    LIST, "list",
+    MADE, "made",
+    MAIN, "main",
+    MEMORY, "memory",
+    NEVER, "never",
+    NEW, "new",
+    NUMBER, "number",
+    OUT, "out",
+    QUOTE, "quote",
+    RESULT, "result",
+    SCALAR, "scalar",
+    GEN, "gen",
+    SEND, "send",
+    SELF_TYPE, "Self",
+    SELF, "self",
+    START, "start",
+    UNUSED, "unused",
+    USIZE, "usize",
+    VALUE, "value",
+    WHEN, "when",
+    RANGE, "range",
+    CASK, "cask",
+    CASKS, "casks",
+    WORK, "work",
+    BUILD, "build",
+    DEP, "dep",
+    PROFILE, "profile",
+    VERSION, "version",
+    LINK, "link",
+    DEBUG, "debug",
+    LTO, "lto",
+    ROOT, "root",
+    RUN, "run",
+    SCRIPT, "script",
+    STD, "std",
+    CORE, "core",
+    NONE, "none",
+    OS, "os",
+    PART, "part",
+    ARCH, "arch",
+    ABI, "abi",
+    WORD, "word",
+    CPU, "cpu",
+    UNIX, "unix",
+    APPLE, "apple",
+    LIBC, "libc",
+    BIG, "big",
+    LITTLE, "little",
+    SIMD, "simd",
+);
+
+// Those that are words of the language as well, and names behind a `.` or in `#[]`.
+macro words(all: [Expr]) -> Items {
+    let mut made = quote {};
+
+    for i in 0..all.len() / 2 {
+        made = made + quote {
+            pub const ${all[2 * i]}: u32 =
+                1 + Token::${all[2 * i + 1]} as u32 - Token::As as u32;
+        };
+    }
+
+    made
+}
+
+words!(
+    TYPE, Type,
+    MACRO, Macro,
+    IN, In,
+    UNSAFE, Unsafe,
+);

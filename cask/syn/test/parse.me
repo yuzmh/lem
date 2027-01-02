@@ -1,5 +1,5 @@
-use alloc::{fmt, Str, Vec};
-use syn::{err::Errors, lex::{self, names::Names}, tree::{given::Given, parse::Parser, Trees}};
+use alloc::{Str, Vec, fmt};
+use syn::{err::Errors, lex, tree::{Given, Trees, parse::Parser}, word::Names};
 
 // The first error in a source, or the number of its items.
 fn read(text: &str) -> Str {

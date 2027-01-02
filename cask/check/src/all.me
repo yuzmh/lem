@@ -1,15 +1,18 @@
 // Checks all declarations.
 
-use alloc::{fmt, Map, Str, Vec};
-use { cache, effect };
+use alloc::{Map, Str, Vec, fmt};
+use attr;
+use cache;
+use effect;
 use err::{Bad, Errors};
+use lay;
 use lower::{self, make};
-use item::{attr, mods, role};
-use lex::word;
 use mir::{Body, Stage};
+use mods;
 use tree::{Form, ISMACRO};
-use types::{lay, path, reference};
-use world::{fail, got, wrong, Run, World, I32, NEVER, STR, UNIT};
+use ty::{path, reference};
+use word;
+use world::{I32, NEVER, Run, STR, UNIT, World, fail, got, wrong};
 
 // Warns if nothing uses `d`, which only its own cask could.
 fn check_used(d: u32, w: &mut World) {
@@ -150,7 +153,7 @@ fn check_one(
     // What ends the program, in place of a text and SIGABRT. Tests keep those, as they look at
     // them.
     if run == Run::Main
-        && (d == w.roles[role::PANIC] || w.others.has(&(role::PANIC, d)))
+        && (d == w.roles[attr::PANIC] || w.others.has(&(attr::PANIC, d)))
     {
         let i = make::inst_of(d, 0, 0, w)?;
         let text = reference(STR, false, w);
@@ -215,7 +218,7 @@ pub fn check(first: &[u32], run: Run, filter: &str, w: &mut World) -> Vec<u32> {
     for i in 0.. if w.kept.is_part { 0 } else { w.others.len() } {
         let (r, other) = w.others[i];
         let old = replace(&mut w.roles[r], other);
-        let _ = role::current(other, w);
+        let _ = attr::current(other, w);
 
         w.roles[r] = old;
         w.good_global = 0;

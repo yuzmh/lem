@@ -1,10 +1,15 @@
 // Ranges, and chains of facts.
 
-use ids::Op;
-use {
-    ask::by_z3, expr::{number, Expr, Shape}, range::{combine, plus, Range, HIGH, LOW}, Prover,
-    TRIES,
-};
+use HIGH;
+use LOW;
+use Prover;
+use Range;
+use TRIES;
+use ask::by_z3;
+use combine;
+use expr::{Expr, Shape, number};
+use plus;
+use util::Op;
 use world::World;
 
 // That `a` and `more` `op` b, which is `Lt`, `Le`, `Eq` or `Ne`.

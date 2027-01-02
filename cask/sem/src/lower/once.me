@@ -7,13 +7,16 @@
 //
 // It never guesses. What depends on a type in <> is left for later.
 
-use alloc::{fmt, Vec};
+use alloc::{Vec, fmt};
+use attr;
 use err::Bad;
-use item::{impls, mods, paths, role};
-use lex::word;
+use impls;
+use mods;
+use paths;
 use tree::{Form, List, Node};
-use types::{native, path};
-use world::{fail, Env, World};
+use ty::{native, path};
+use word;
+use world::{Env, World, fail};
 
 // A tree of a type, or 0 if it is not known, and the declaration that its names are for.
 #[derive(Copy, Default)]
@@ -204,7 +207,7 @@ impl Once {
         let d = to.decl;
 
         if d == 0 && to.rest == 0 {
-            let of = role::bare(name, self.e.home, w);
+            let of = attr::bare(name, self.e.home, w);
 
             if of != 0 {
                 return variant(of, name, count, pos, w);

@@ -14,13 +14,15 @@
 // this only ever saves work, and never decides.
 
 use alloc::{Map, Set, Str, Vec};
-use kept::{File, Fun, Kept};
-use item::{attr, mods};
-use key;
-use lex::{self, token::Token, word, PAD};
+use attr;
+use lex::{self, PAD, Token};
 use mir::{Stage, Summary};
-use tree::{Form, Node, ISMACRO};
-use world::{got, Feat, World};
+use mods;
+use saved::{File, Fun, Kept};
+use tree::{Form, ISMACRO, Node};
+use util;
+use word;
+use world::{Feat, World, got};
 
 const SEED: u64 = 0x6d656c6f;
 
@@ -120,7 +122,7 @@ fn read(
             for j in i.. if is_plain { end + 1 } else { i } {
                 let word = token(j);
 
-                body = key::mix(body, hash(word));
+                body = util::mix(body, hash(word));
 
                 if kinds[j] == Token::Name {
                     names.push(short(word));
@@ -137,14 +139,14 @@ fn read(
                 names.dedup();
                 to.push(Fun { body, names, ..Fun::default() });
                 decls.push(bodies[k].1);
-                outside = key::mix(outside, 1);
+                outside = util::mix(outside, 1);
                 count += 1;
                 i = end + 1;
                 continue;
             }
         }
 
-        outside = key::mix(outside, hash(token(i)));
+        outside = util::mix(outside, hash(token(i)));
         i += 1;
     }
 

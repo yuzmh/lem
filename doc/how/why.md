@@ -30,7 +30,7 @@ names `alloc` is enough to have it, and a missing allocator is one clear error.
 **C is one more output, and no second way to build.** `-b c` is for computers without Melo, and for
 the first step of Melo itself: the compiler as C has 10 MB, and GCC needs 20 seconds for it with
 `-O1`. The compiler that comes out writes the same file again, and with `-O2` it needs 18 % more time
-than the one of LLVM. The writer in `cask/llvm/src/c.me` knows no passes and no cache. It relies on
+than the one of LLVM. The writer in `cask/gen/src/c.me` knows no passes and no cache. It relies on
 GCC and Clang for what C does not say, such as sums that wrap.
 
 **Products and sums of floats are rounded apart.** C may compute `a * b + c` with one rounding,
@@ -130,7 +130,7 @@ with one place for key and value, and hashes of words made a check 28 % faster.
 each needs one function only. A check of 135 000 lines takes 117 ms in place of 143 ms. With one
 thread, all is done for a function at once, as its memory is still in the cache then.
 
-**Functions of the compiler are declared as text.** `cask/sem/src/item/native.me` has a line for
+**Functions of the compiler are declared as text.** `cask/sem/src/native.me` has a line for
 each, such as `__clz`, with its types as Melo. The compiler reads these lines like any other file,
 so there is no second way to check a call. LLVM has an instruction or a function of its own for each
 of them.

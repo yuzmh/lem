@@ -14,16 +14,18 @@
 // points to is reached by nothing else, but by what was made of that parameter.
 
 use alloc::{Map, Vec};
-use ids::{Kind, Op};
-use item::native::Native;
+use clean;
+use eval::calc;
+use graph;
+use lay;
 use mir::{
-    calc, flow, has_place, index_of, kind_of, opnd, Constant, Do, End, Go, Is, Mir, Opnd, Place,
-    Stmt, CONST, COPY, NEVER,
+    CONST, COPY, Constant, Do, End, Go, Is, Mir, NEVER, Opnd, Place, Stmt, has_place, index_of,
+    kind_of, opnd,
 };
-use key::mix;
-use cfg;
-use types::{lay, wrap};
-use world::{got, World, USIZE};
+use native::Native;
+use ty::wrap;
+use util::{Kind, Op, mix};
+use world::{USIZE, World, got};
 
 // The most places whose value is known at the same time, and the most parts of a new struct that
 // are.
@@ -952,8 +954,8 @@ pub fn find(m: &mut Mir, w: &World) {
     }
 
     if x.is_new {
-        flow::order(m);
+        graph::order(m);
     }
 
-    cfg::join(m, x.is_new);
+    clean::join(m, x.is_new);
 }

@@ -4,21 +4,22 @@
 // questions about patterns begin with `look`, which tells which of these it is. A pattern for a
 // value also fits a reference to it, and its names are references then.
 
-use alloc::{fmt, Vec};
+use alloc::{Vec, fmt};
 use err::Bad;
+use lay;
 use lower::{
-    add_place, again, apart, bind_name, branch, call, claim, copy_of, count_from, count_next, deref,
-    drop_some, enter, expr, flow, give, hold, is_variant, item_at, jump, keep, load, load_local,
-    number, op, operate, place, place_of, place_type, quit, read_tag, ref_to, step, store,
-    store_local, taken, temp, Val,
+    Val, add_place, again, apart, bind_name, body, branch, call, copy_of, count_from, count_next,
+    deref, drop_some, enter, expr, flow, give, hold, is_variant, item_at, jump, keep, load,
+    load_local, number, op, operate, place, place_of, place_type, quit, read_tag, ref_to, step,
+    store, store_local, taken, temp,
 };
-use ids::{Kind, Op};
-use item::paths;
-use lex::word;
-use mir::{index_of, Do, End, Go, Stmt};
+use mir::{Do, End, Go, Stmt, index_of};
+use paths;
 use tree::{Form, Node};
-use types::{lay, least, most, text};
-use world::{fail, wrong, World, BOOL, USIZE};
+use ty::{least, most, text};
+use util::{Kind, Op};
+use word;
+use world::{BOOL, USIZE, World, fail, wrong};
 
 #[bare]
 #[derive(Copy, Equal, Default)]
@@ -251,7 +252,7 @@ fn look(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
         for k in 0..w.count(fields) {
             let f = w.item(fields, k);
             let (name, at) = (w.trees.a(f), w.trees.pos(f));
-            let Some(i) = item::impls::name_at(names, name, w) else {
+            let Some(i) = impls::name_at(names, name, w) else {
                 return fail(at, fmt!("there is no field `{}`", w.text(name)), w);
             };
 
@@ -560,7 +561,7 @@ fn bind_one(n: Node, at: u32, mode: Mode, w: &mut World) -> Result<(), Bad> {
     let is_mut = mode == Mode::LendMut;
 
     if is_mut {
-        claim::guard(at, true, pos, w)?;
+        body::guard(at, true, pos, w)?;
     }
 
     let v = if mode == Mode::Take { taken(at, w)? } else { ref_to(at, is_mut, pos, w)? };
@@ -575,7 +576,7 @@ fn bind_one(n: Node, at: u32, mode: Mode, w: &mut World) -> Result<(), Bad> {
 // An array of the `n` elements of the one in `at` from `first` on.
 fn rest_of(at: u32, first: u64, n: u64, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let of = w.t(lay::base(place_type(at, w), w)?).of;
-    let t = types::array(of, n, w);
+    let t = ty::array(of, n, w);
 
     if lay::layout(t, w)?.size == 0 {
         return call::new_value(t, 0, &[], pos, w);
@@ -604,7 +605,7 @@ fn bind_rest(l: &Look, at: u32, mode: Mode, w: &mut World) -> Result<(), Bad> {
 
     if mode == Mode::Take {
         let n = x.value - l.inner.len() as u64;
-        let t = types::array(x.of, n, w);
+        let t = ty::array(x.of, n, w);
         let to = temp(t, pos, w);
         let v = rest_of(at, first as u64, n, pos, w)?;
 
@@ -614,7 +615,7 @@ fn bind_rest(l: &Look, at: u32, mode: Mode, w: &mut World) -> Result<(), Bad> {
     }
 
     if is_mut {
-        claim::guard(at, true, pos, w)?;
+        body::guard(at, true, pos, w)?;
     }
 
     let v = number(USIZE, first as u128, w);
@@ -627,8 +628,8 @@ fn bind_rest(l: &Look, at: u32, mode: Mode, w: &mut World) -> Result<(), Bad> {
     let p = step(at, Go::Index, first, x.of, w);
     let from = ref_to(p, is_mut, pos, w)?;
     let len = hold(len, pos, w)?;
-    let t = types::slice(x.of, w);
-    let t = types::reference(t, is_mut, w);
+    let t = ty::slice(x.of, w);
+    let t = ty::reference(t, is_mut, w);
     let v = call::new_value(t, 0, &[from, len], pos, w)?;
     let to = keep(v, pos, w);
 

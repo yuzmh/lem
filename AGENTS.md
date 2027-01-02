@@ -33,7 +33,7 @@ them before you change a pass. This file only adds what these leave out.
   used.
 - `core` needs no library for C, and `std` uses it. `core` takes no memory, and `alloc` only takes
   it from the static with `#[global]`. The compiler knows none of them by name: what it needs of
-  them has an attribute in `cask/sem/src/item/role.me`.
+  them has an attribute in `cask/sem/src/attr.me`.
 - Facts about processors and systems are in `cask/syn/src/target.me`, and nowhere else.
 - The language is not stable before 1.0. Rename or remove things directly: change the tests and
   `doc/`, and leave no old way behind.

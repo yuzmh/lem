@@ -1,7 +1,5 @@
 use alloc::{Str, Vec};
-use syn::{
-    err::Errors, lex::{self, names::Names}, tree::{given::Given, parse::Parser, tidy, Trees},
-};
+use syn::{err::Errors, lex, tree::{Given, Trees, parse::Parser, tidy}, word::Names};
 
 fn tidied(text: &str) -> Str {
     let mut names = Names::new();

@@ -5,17 +5,18 @@
 // as its own goes on to later passes.
 
 use alloc::{Box, Vec};
+use attr::{self, Inlining};
+use clean;
 use err::Bad;
+use graph;
+use lay;
 use lower::make;
-use ids::Kind;
-use item::attr::{self, Inlining};
-use lex::word;
 use mir::{
-    flow, index_of, kind_of, opnd, Body, Do, End, Go, Mir, Opnd, Part, Stage, Stmt, CONST, FAR,
-    MOVE, OPEN,
+    Body, CONST, Do, End, FAR, Go, MOVE, Mir, OPEN, Opnd, Part, Stage, Stmt, index_of, kind_of,
+    opnd,
 };
-use tidy;
-use types::lay;
+use util::Kind;
+use word;
 use world::World;
 
 // What a function has at most to be small, if it has checks, whose proofs need what its callers
@@ -266,13 +267,13 @@ pub fn calls(i: u32, w: &mut World) -> Result<(), Bad> {
     }
 
     if work.len() > first {
-        flow::arrange(i, w);
+        graph::arrange(i, w);
     }
 
     if is_small(i, w)? && let Some(m) = &w.c.insts[i].mir {
         let mut small = m.copy();
 
-        tidy::tidy(&mut small, w);
+        clean::tidy(&mut small, w);
         w.c.insts[i].small = Some(Box::new(small));
     }
 

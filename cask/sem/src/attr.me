@@ -1,0 +1,616 @@
+// What attributes say, and which item has a role that the compiler looks for.
+
+use alloc::{Set, Str, fmt};
+use err::Bad;
+use impls;
+use lay;
+use lex::LARGE;
+use lower::make;
+use mods;
+use paths;
+use tree::{Form, List, Node};
+use ty::path;
+use util::{Kind, Op};
+use word;
+use world::{DEEDS, FEATS, Feat, Output, Rules, State, World, fail, wrong};
+
+// `r` after the attributes `allow`, `enable` and `forbid`.
+pub fn scoped(r: Rules, attrs: List, w: &mut World) -> Result<Rules, Bad> {
+    let mut r = r;
+
+    for i in 0..w.count(attrs) {
+        let a = w.item(attrs, i);
+        let name = w.trees.a(a);
+
+        if name == word::ALLOW {
+            r.is_quiet = true;
+        } else if name == word::FORBID || name == word::ENABLE {
+            let all = w.trees.b(a);
+
+            for k in 0..w.count(all) {
+                let x = w.item(all, k);
+
+                if let Err(why) = r.set(w.text(w.trees.ident(x)), name == word::ENABLE) {
+                    return wrong(w.trees.pos(x), why, w);
+                }
+            }
+        }
+    }
+
+    Ok(r)
+}
+
+// The same in the body of a function, where nobody can say what the whole of it does.
+pub fn scoped_in(r: Rules, attrs: List, pos: u32, w: &mut World) -> Result<Rules, Bad> {
+    let new = scoped(r, attrs, w)?;
+
+    if (new.locked ^ r.locked) & DEEDS != 0 {
+        return wrong(pos, "this stands before a function, a module or a file", w);
+    }
+
+    Ok(new)
+}
+
+// Fails where `x` is forbidden, or not enabled.
+pub fn needs(r: Rules, x: Feat, pos: u32, w: &mut World) -> Result<(), Bad> {
+    if r.has(x) {
+        return Ok(());
+    }
+
+    let name = FEATS[x as usize];
+
+    fail(pos, if r.locked >> x as u32 & 1 != 0 { fmt!("`{name}` is forbidden here") } else {
+        fmt!("`{name}` is not on all processors; `#![enable({name})]` in the file allows it")
+    }, w)
+}
+
+// The attribute `name` of a list, or 0.
+pub fn find(attrs: List, name: u32, w: &World) -> Node {
+    for i in 0..w.count(attrs) {
+        let a = w.item(attrs, i);
+
+        if w.trees.a(a) == name {
+            return a;
+        }
+    }
+
+    0
+}
+
+// Whether the declaration `d` has the attribute `name`.
+pub fn has(d: u32, name: u32, w: &World) -> bool {
+    find(w.d(d).attrs, name, w) != 0
+}
+
+// What `inline` and `cold` say.
+#[bare]
+#[derive(Copy, Equal, Default)]
+pub enum Inlining {
+    #[default]
+    Any,
+    Hint,
+    Always,
+    Never,
+}
+
+pub fn inlining(attrs: List, w: &mut World) -> Result<Inlining, Bad> {
+    let a = find(attrs, word::INLINE, w);
+
+    if a == 0 {
+        return Ok(Inlining::Any);
+    }
+
+    if w.count(w.trees.b(a)) == 0 {
+        return Ok(Inlining::Hint);
+    }
+
+    let x = w.item(w.trees.b(a), 0);
+
+    match w.trees.ident(x) {
+        word::ALWAYS => Ok(Inlining::Always),
+        word::NEVER => Ok(Inlining::Never),
+        _ => wrong(w.trees.pos(x), "write `always` or `never`", w),
+    }
+}
+
+// Where an attribute can stand.
+const FN: u32 = 1;
+const STRUCT: u32 = 2;
+const ENUM: u32 = 4;
+const STATIC: u32 = 8;
+const MEMBER: u32 = 16;
+// A file, a module, or statements in braces.
+const BLOCK: u32 = 32;
+const OTHER: u32 = 64;
+const IF: u32 = 128;
+const LOOP: u32 = 256;
+const EXPR: u32 = 512;
+const IMPL: u32 = 1024;
+const VARIANT: u32 = 2048;
+const TYPE: u32 = STRUCT | ENUM;
+const ITEM: u32 = FN | TYPE | STATIC | BLOCK | OTHER;
+const CODE: u32 = IF | LOOP | EXPR;
+const SCOPE: u32 = ITEM | CODE;
+
+// Where the attribute `name` can stand, and how many arguments it has at least and at most. The
+// first is 0 if there is none.
+fn known(name: u32) -> (u32, usize, usize) {
+    match name {
+        word::ALIGN => (STRUCT | STATIC, 1, 1),
+        word::ATOMIC | word::DYN | word::PACKED | word::RANGE => (STRUCT, 0, 0),
+        word::ALLOC | word::COPY | word::DROP | word::OPEN | word::SEND => (OTHER, 0, 0),
+        word::ALLOW => (SCOPE, 1, 9),
+        word::ARGS | word::GLOBAL | word::THREAD => (STATIC, 0, 0),
+        word::BARE | word::TRY => (ENUM, 0, 0),
+        word::BENCH | word::COLD | word::EACH | word::NO_ALLOC | word::NO_PANIC | word::PANIC | word::PURE
+        | word::PART | word::REM | word::TUPLE => (FN, 0, 0),
+        word::DEFAULT => (VARIANT, 0, 0),
+        word::DEPRECATED => (ITEM, 0, 1),
+        word::DERIVE => (TYPE, 1, 99),
+        word::ENABLE | word::FORBID => (SCOPE, 1, 9),
+        word::EXPOSE | word::WEAK => (FN | STATIC, 0, 0),
+        word::INLINE | word::TEST => (FN, 0, 1),
+        word::INV => (STRUCT, 1, 99),
+        word::LIKELY | word::UNLIKELY => (IF, 0, 0),
+        word::MUST_USE => (FN | TYPE, 0, 0),
+        word::NAME | word::SECTION => (FN | STATIC, 1, 1),
+        word::OP => (OTHER, 1, 1),
+        word::POST | word::PRE | word::TARGET => (FN, 1, 99),
+        word::REPR => (TYPE, 1, 1),
+        _ => (0, 0, 0),
+    }
+}
+
+// Whether `name` is an attribute of Melo.
+pub fn is_attr(name: u32) -> bool {
+    known(name).0 != 0
+}
+
+// Where the tree `n` has its attributes. 0 is a file.
+fn place(n: Node, w: &World) -> u32 {
+    if n == 0 {
+        return BLOCK;
+    }
+
+    match w.form(n) {
+        Fn => FN,
+        Struct => STRUCT,
+        Enum => ENUM,
+        Static => STATIC,
+        Mod => BLOCK,
+        Block => BLOCK | EXPR,
+        Member => MEMBER,
+        Variant => VARIANT,
+        Trait | Type | Const | Use | Extern => OTHER,
+        Impl => OTHER | IMPL,
+        If => IF,
+        While | Loop | For => LOOP,
+        _ => EXPR,
+    }
+}
+
+// Fails if there is an attribute in `attrs` that has no meaning for the tree `n`, or for a file if
+// this is 0.
+pub fn check(attrs: List, n: Node, w: &mut World) -> Result<(), Bad> {
+    let here = place(n, w);
+    let own = find(attrs, word::THREAD, w);
+
+    // A reference to one could outlive its thread, so each use is unsafe.
+    if own != 0 && here == STATIC && w.trees.op(n) == 0 {
+        return wrong(w.trees.pos(own), "`thread` is for a `static mut`", w);
+    }
+
+    for i in 0..w.count(attrs) {
+        let a = w.item(attrs, i);
+        let (name, args, pos) = (w.trees.a(a), w.trees.b(a), w.trees.pos(a));
+        let (can, least, most) = known(name);
+        let n = w.count(args);
+
+        if can == 0 {
+            return fail(pos, fmt!("there is no attribute `{}`", w.text(name)), w);
+        }
+
+        if can & here == 0 {
+            return fail(pos, fmt!("`{}` has no meaning here", w.text(name)), w);
+        }
+
+        if n < least || n > most {
+            let why = if most > 0 { "` needs other arguments" } else { "` has no arguments" };
+
+            return fail(pos, fmt!("`{}{why}", w.text(name)), w);
+        }
+
+        // Only the first of these would count.
+        if (most <= 3 || name == word::TARGET) && find(attrs, name, w) != a {
+            return fail(pos, fmt!("there already is a `{}`", w.text(name)), w);
+        }
+
+        check_one(a, here, w)?;
+    }
+
+    Ok(())
+}
+
+// Fails if the arguments of `a` are not what it needs.
+fn check_one(a: Node, here: u32, w: &mut World) -> Result<(), Bad> {
+    let (name, args, pos) = (w.trees.a(a), w.trees.b(a), w.trees.pos(a));
+    let first = if w.count(args) > 0 { w.item(args, 0) } else { 0 };
+    let at = w.trees.pos(first);
+
+    match name {
+        word::NAME | word::SECTION | word::DEPRECATED if first != 0 => {
+            if w.form(first) != Form::Text {
+                return wrong(at, "a text is expected", w);
+            }
+
+            let text = w.text(w.trees.a(first));
+
+            if name == word::SECTION && w.target.is_macho && !text.has(",") {
+                return wrong(pos, "for this system, write `segment,section`", w);
+            }
+        },
+        word::OP if w.form(first) != Form::Name => {
+            return wrong(pos, "write the name of an operator, such as `add`", w);
+        },
+        word::INLINE => {
+            let all = w.list(&[a]);
+
+            inlining(all, w)?;
+        },
+        // An enum also has numbers, which `tag_of` checks.
+        word::REPR if here == STRUCT && w.trees.ident(first) != word::C => {
+            return wrong(at, "a struct has `repr(c)`; its address is for `align`", w);
+        },
+        word::ALLOW => {
+            for i in 0..w.count(args) {
+                let x = w.item(args, i);
+
+                if w.trees.ident(x) != word::UNUSED {
+                    return wrong(w.trees.pos(x), "the only warning with a name is `unused`", w);
+                }
+            }
+        },
+        _ => {},
+    }
+
+    Ok(())
+}
+
+// The text or the name that is argument `i` of the attribute `a`, or 0.
+pub fn arg(a: Node, i: usize, w: &World) -> u32 {
+    if a == 0 || i >= w.count(w.trees.b(a)) { 0 } else { w.trees.a(w.item(w.trees.b(a), i)) }
+}
+
+// The same for the first argument of the attribute `name`.
+pub fn text(attrs: List, name: u32, w: &World) -> u32 {
+    arg(find(attrs, name, w), 0, w)
+}
+
+// The number that the attribute `a` has, a power of two up to `most`, or 0 if it has none.
+pub fn number(a: Node, most: u32, w: &mut World) -> Result<u32, Bad> {
+    if w.count(w.trees.b(a)) == 0 {
+        return Ok(0);
+    }
+
+    let x = w.item(w.trees.b(a), 0);
+    let n = if w.form(x) == Form::Int { w.trees.a(x) } else { LARGE };
+
+    if n == 0 || n & LARGE != 0 || n > most || n & (n - 1) != 0 {
+        return fail(w.trees.pos(x), fmt!("a power of two up to {most} is expected"), w);
+    }
+
+    Ok(n)
+}
+
+// Remembers that the code at `pos` uses `d`, and warns if it should not.
+pub fn mention(d: u32, pos: u32, w: &mut World) {
+    if d == 0 {
+        return;
+    }
+
+    w.decls[d].is_named = true;
+
+    let old = find(w.d(d).attrs, word::DEPRECATED, w);
+
+    if old != 0 && !w.is_trial {
+        let why = w.text(arg(old, 0, w));
+        let between = if why.empty() { "" } else { ": " };
+        let text = fmt!("`{}` is deprecated{between}{why}", path(d, w));
+
+        w.errors.warn(pos, text);
+    }
+}
+
+// Tells that nobody uses the `what` with this name.
+pub fn unused(f: Rules, pos: u32, what: &str, name: &str, w: &mut World) {
+    if name.starts("_") || f.is_quiet || pos == 0 || w.is_trial {
+        return;
+    }
+
+    w.errors.warn(pos, fmt!("{what} `{name}` is never used"));
+}
+
+// The operators have the numbers of `Op`: `!=` uses `==`, and those for an order use `<=>`.
+pub const ASSIGN: usize = Op::Neg as usize + 1; // `a += b`, and then up to `a >>= b`
+pub const INDEX: usize = ASSIGN + Op::Shr as usize + 1; // a[i], and one that changes
+pub const CHANGE: usize = INDEX + 1;
+pub const DEREF: usize = INDEX + 2; // *x, and one that changes
+pub const DEREF_MUT: usize = INDEX + 3;
+pub const NEXT: usize = INDEX + 4; // the values of a loop
+pub const FROM: usize = INDEX + 5; // what `?` makes of an error of another type
+pub const DROP: usize = INDEX + 6;
+pub const COPY: usize = INDEX + 7;
+pub const SEND: usize = INDEX + 8; // what another thread can have
+pub const RANGE: usize = INDEX + 9; // what `a..b` is as a value
+pub const TUPLE: usize = INDEX + 10; // a macro that makes the impls for tuples
+pub const PANIC: usize = INDEX + 11; // the function that ends the program
+pub const ALLOC: usize = INDEX + 12; // what an allocator can do, and the one of the program
+pub const GLOBAL: usize = INDEX + 13;
+pub const REM: usize = INDEX + 14; // the function for `%` of two floats
+pub const ARGS: usize = INDEX + 15; // the static that gets the arguments of the program
+pub const COUNT: usize = INDEX + 16;
+
+// What has a role: the attribute, its argument or 0, a text for who has no `core`, the kind of the
+// declaration, and how many functions others give for a trait.
+struct Known {
+    role: usize,
+    attr: u32,
+    text: u32,
+    what: &str,
+    form: Form,
+    count: usize,
+}
+
+// Any number of functions.
+const ANY: usize = 255;
+
+const fn op(role: usize, text: u32, what: &str) -> Known {
+    Known { role, attr: word::OP, text, what, form: Form::Trait, count: 1 }
+}
+
+const fn other(role: usize, attr: u32, what: &str, form: Form, count: usize) -> Known {
+    Known { role, attr, text: 0, what, form, count }
+}
+
+const KNOWN: [Known; 44] = [
+    op(Op::Add as usize, word::ADD, "`+`"),
+    op(Op::Sub as usize, word::SUB, "`-`"),
+    op(Op::Mul as usize, word::MUL, "`*`"),
+    op(Op::Div as usize, word::DIV, "`/`"),
+    op(Op::Rem as usize, word::REM, "`%`"),
+    op(Op::And as usize, word::AND, "`&`"),
+    op(Op::Or as usize, word::OR, "`|`"),
+    op(Op::Xor as usize, word::XOR, "`^`"),
+    op(Op::Shl as usize, word::SHL, "`<<`"),
+    op(Op::Shr as usize, word::SHR, "`>>`"),
+    op(Op::Addw as usize, word::ADD_WRAP, "`+%`"),
+    op(Op::Subw as usize, word::SUB_WRAP, "`-%`"),
+    op(Op::Mulw as usize, word::MUL_WRAP, "`*%`"),
+    op(Op::Eq as usize, word::EQ, "`==`"),
+    op(Op::Cmp as usize, word::CMP, "`<=>`"),
+    op(Op::Not as usize, word::NOT, "`!`"),
+    op(Op::Neg as usize, word::NEG, "`-`"),
+    op(ASSIGN + Op::Add as usize, word::ADD_ASSIGN, "`+=`"),
+    op(ASSIGN + Op::Sub as usize, word::SUB_ASSIGN, "`-=`"),
+    op(ASSIGN + Op::Mul as usize, word::MUL_ASSIGN, "`*=`"),
+    op(ASSIGN + Op::Div as usize, word::DIV_ASSIGN, "`/=`"),
+    op(ASSIGN + Op::Rem as usize, word::REM_ASSIGN, "`%=`"),
+    op(ASSIGN + Op::And as usize, word::AND_ASSIGN, "`&=`"),
+    op(ASSIGN + Op::Or as usize, word::OR_ASSIGN, "`|=`"),
+    op(ASSIGN + Op::Xor as usize, word::XOR_ASSIGN, "`^=`"),
+    op(ASSIGN + Op::Shl as usize, word::SHL_ASSIGN, "`<<=`"),
+    op(ASSIGN + Op::Shr as usize, word::SHR_ASSIGN, "`>>=`"),
+    op(INDEX, word::INDEX, "`a[i]`"),
+    op(CHANGE, word::INDEX_MUT, "a change of `a[i]`"),
+    op(DEREF, word::DEREF, "`*`"),
+    op(DEREF_MUT, word::DEREF_MUT, "a change of `*x`"),
+    op(NEXT, word::NEXT, "`for`"),
+    op(FROM, word::FROM, "an error of another type"),
+    other(DROP, word::DROP, "the end of a value", Form::Trait, 1),
+    other(COPY, word::COPY, "a copy", Form::Trait, 0),
+    other(SEND, word::SEND, "other threads", Form::Trait, 0),
+    other(RANGE, word::RANGE, "a range", Form::Struct, 0),
+    other(TUPLE, word::TUPLE, "a tuple", Form::Fn, 0),
+    other(PANIC, word::PANIC, "a failed check", Form::Fn, 0),
+    other(ALLOC, word::ALLOC, "an allocator", Form::Trait, ANY),
+    other(GLOBAL, word::GLOBAL, "all memory", Form::Static, 0),
+    other(REM, word::REM, "`%` of floats", Form::Fn, 0),
+    other(ARGS, word::ARGS, "the arguments", Form::Static, 0),
+    // The end of the list, which nothing finds.
+    other(COUNT, 0, "", Form::None, 0),
+];
+
+// Whether `d`, a static for all memory, is that of the cask with the trait for it.
+fn is_usual(d: u32, w: &World) -> bool {
+    let trait_ = w.roles[ALLOC];
+
+    trait_ != 0 && mods::root(d, w) == mods::root(trait_, w)
+}
+
+// Fails if the trait `d` does not begin with `count` functions that others give, or has more of
+// them. With these, it can also have some with a body.
+fn check_count(d: u32, count: usize, pos: u32, w: &mut World) -> Result<(), Bad> {
+    let all = w.trees.c(w.d(d).node);
+    let n = w.count(all);
+    let mut good = if count > 0 { n >= count } else { n == 0 };
+
+    for i in 0..n {
+        good &= impls::is_bare(w.item(all, i), w) == (i < count);
+    }
+
+    if good {
+        return Ok(());
+    }
+
+    fail(pos, fmt!("this trait has to have {}", if count > 0 {
+        "one function without a body, which is the first"
+    } else {
+        "no functions"
+    }), w)
+}
+
+// Lets the compiler use `d` for what its attributes say.
+pub fn add(d: u32, w: &mut World) -> Result<(), Bad> {
+    for i in 0..w.count(w.d(d).attrs) {
+        let a = w.item(w.d(d).attrs, i);
+        let (name, pos) = (w.trees.a(a), w.trees.pos(a));
+        let text = attr::arg(a, 0, w);
+
+        if name == word::BARE {
+            w.bares.push(d);
+        }
+
+        let Some(k) = KNOWN.iter().find(|x| {
+            x.attr == name && (x.text == 0 || x.text == text) && x.what != ""
+        }) else {
+            if name == word::OP {
+                return fail(pos, fmt!("there is no operator `{}` for a trait", w.text(text)), w);
+            }
+
+            continue;
+        };
+        let r = k.role;
+
+        if w.d(d).form != k.form {
+            return fail(pos, fmt!("`{}` has no meaning here", w.text(name)), w);
+        }
+
+        if r == ARGS && !attr::has(d, word::NAME, w) {
+            return wrong(pos, "`args` also needs a `name`", w);
+        }
+
+        if k.form == Form::Trait && k.count != ANY {
+            check_count(d, k.count, pos, w)?;
+        }
+
+        // The one in the cask of the trait is only there until the program has its own.
+        if r == GLOBAL && w.roles[r] != 0 {
+            if mods::is_ours(d, w) && is_usual(w.roles[r], w) {
+                w.roles[r] = 0;
+            } else if is_usual(d, w) {
+                continue;
+            }
+        }
+
+        // Several programs are only looked at together, and each has its own.
+        if w.roles[r] != 0 && w.make.output == Output::Nothing && mods::is_ours(d, w)
+            && mods::is_ours(w.roles[r], w) && mods::root(d, w) != mods::root(w.roles[r], w)
+        {
+            w.others.push((r, d));
+            w.decls[d].is_named = true;
+            continue;
+        }
+
+        if w.roles[r] != 0 {
+            return fail(pos, fmt!("`{}` is for {k.what} already", path(w.roles[r], w)), w);
+        }
+
+        w.roles[r] = d;
+        w.decls[d].is_named = true;
+    }
+
+    Ok(())
+}
+
+// `d`, or the static of the program in place of one with `global`.
+pub fn current(d: u32, w: &mut World) -> Result<u32, Bad> {
+    if d == 0 || w.d(d).form != Form::Static || !attr::has(d, word::GLOBAL, w) {
+        return Ok(d);
+    }
+
+    let own = w.roles[GLOBAL];
+    let trait_ = w.roles[ALLOC];
+
+    if own != w.good_global && trait_ != 0 {
+        let t = make::static_type(own, w)?;
+
+        if !impls::implements(t, trait_, 0, false, w)? {
+            return fail(w.trees.pos(w.d(own).node), fmt!("`{}` has no impl of `{}`, so it gives no \
+                memory; the program needs a static with `#[global]` that has \
+                one", ty::text(t, w), path(trait_, w)), w);
+        }
+    }
+
+    w.good_global = own;
+    Ok(own)
+}
+
+// The declaration for a role. Fails if there is none.
+pub fn need(r: usize, pos: u32, w: &mut World) -> Result<u32, Bad> {
+    if w.roles[r] != 0 {
+        return Ok(w.roles[r]);
+    }
+
+    let Some(k) = KNOWN.iter().find(|x| x.role == r) else {
+        return wrong(pos, "nothing is there for this", w);
+    };
+    let text = if k.text != 0 { fmt!("({})", w.text(k.text)) } else { Str::new() };
+
+    fail(pos, fmt!("nothing is there for {k.what}; `core` has it with `#[{}{text}]`",
+        w.text(k.attr)), w)
+}
+
+// The name of the function in the trait for `r`, or 0.
+pub fn name(r: usize, w: &World) -> u32 {
+    if w.roles[r] == 0 {
+        return 0;
+    }
+
+    w.trees.a(w.item(w.trees.c(w.d(w.roles[r]).node), 0))
+}
+
+// The function that the trait for `r` gives a `t`, or 0.
+pub fn method(t: u32, r: usize, w: &mut World) -> Result<u32, Bad> {
+    if w.roles[r] == 0 {
+        return Ok(0);
+    }
+
+    let d = impls::method(t, name(r, w), w)?;
+
+    Ok(if d != 0 && w.d(d).trait_ == w.roles[r] { d } else { 0 })
+}
+
+// The type of `a <=> b`.
+pub fn ordering(pos: u32, w: &mut World) -> Result<u32, Bad> {
+    let trait_ = need(Op::Cmp as usize, pos, w)?;
+    let node = w.d(trait_).node;
+    let f = w.item(w.trees.c(node), 0);
+    let of = w.item(w.trees.d(f), 0);
+
+    if of != 0 {
+        let e = paths::trait_env(trait_, 0, 0, w);
+        let t = paths::resolve(of, &e, w)?;
+        let x = *lay::layout(t, w)?;
+
+        if x.kind == Kind::Enum && w.count(x.fields) == 3 && x.size == 1 {
+            return Ok(t);
+        }
+    }
+
+    wrong(w.trees.pos(node),
+        "`<=>` gives an enum with three variants for less, the same and greater", w)
+}
+
+// The enum with a variant `name` that the module `home` can use without a path, or 0.
+pub fn bare(name: u32, home: u32, w: &World) -> u32 {
+    for d in &w.bares {
+        if paths::member(*d, name, w).is_some()
+            && (mods::is_core(*d, w) || mods::root(*d, w) == mods::root(home, w))
+        {
+            return *d;
+        }
+    }
+
+    0
+}
+
+// Whether the static `d` can change at any time, and is used through a pointer: with `mut`, or as
+// one of another language.
+pub fn is_variable(d: u32, w: &World) -> bool {
+    w.d(d).is_extern || w.trees.op(w.d(d).node) != 0
+}
+
+// Whether the constant `d` is known.
+pub fn is_known(d: u32, w: &World) -> bool {
+    w.d(d).state == State::Known
+}

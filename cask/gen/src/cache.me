@@ -5,10 +5,16 @@
 // new time. Once an hour, those go that nobody has used for two weeks, and the oldest if all are
 // too large.
 
-use alloc::{fmt, Map, Set, Str, Vec};
+use alloc::{Map, Set, Str, Vec, fmt};
+use attr;
 use core::utf8;
-use key::Key;
-use std::{dir, file, path, time, Error};
+use eval::run::bytes_at;
+use lay;
+use mir::{Mir, step_type};
+use std::{Error, dir, file, path, time};
+use util::{Key, Kind, mix};
+use word;
+use world::World;
 
 // The folders of the cache.
 #[bare]
@@ -279,5 +285,291 @@ impl Made {
     pub fn is_same(bytes: &[u8], key: Key, program: &[u8]) -> bool {
         bytes.len() > Self::HEAD
             && bytes[..Self::HEAD] == Self::write(key, program, "", &[])[..]
+    }
+}
+
+pub struct Hasher {
+    // For each type, its layout as the code uses it, and for each function, what a caller sees.
+    layouts: Vec<u64>,
+    heads: Vec<Key>,
+}
+
+// The hash of the text `name`.
+fn word_hash(name: u32, h: u64, w: &World) -> u64 {
+    w.text(name).hash(h)
+}
+
+fn layout_hash(t: u32, w: &World) -> u64 {
+    let x = w.t(t);
+    let mut h = mix(mix(x.hash, x.size), (x.tag_at as u64) << 16 | x.align as u64);
+
+    for list in &[x.places, x.numbers] {
+        for n in w.trees.of(*list) {
+            h = mix(h, *n as u64);
+        }
+    }
+
+    if x.niche != 0 {
+        let s = w.niches[x.niche];
+
+        h = mix(mix(h, w.t(s.as_).hash), mix(s.big as u64, s.first));
+    }
+
+    h
+}
+
+// What a caller of the function `i` sees.
+fn head_of(i: u32, layouts: &[u64], w: &World) -> Key {
+    let f = &w.c.insts[i];
+    let (mut key, mut flags) = (Key::new(), f.effects as u64 | (f.inlining as u64) << 8);
+
+    key.bytes(f.name.bytes());
+
+    if f.decl != 0 {
+        let attrs = w.d(f.decl).attrs;
+        let own = attr::find(attrs, word::TARGET, w);
+
+        flags |= ((attr::find(attrs, word::COLD, w) != 0) as u64) << 16;
+        key.add(word_hash(attr::text(attrs, word::SECTION, w), 0, w));
+
+        for i in 0.. if own != 0 { w.count(w.trees.b(own)) } else { 0 } {
+            key.add(word_hash(attr::arg(own, i, w), 1, w));
+        }
+    }
+
+    for (k, is) in [f.is_extern, f.is_taken, f.is_named, f.is_weak].iter().index() {
+        flags |= (*is as u64) << (17 + k as u32);
+    }
+
+    key.add(flags);
+    key.add(layouts[f.result]);
+
+    for t in w.trees.of(f.params) {
+        key.add(layouts[*t as usize]);
+
+        // LLVM is told how much there is behind a reference.
+        if w.kind(*t) == Kind::Ref && !lay::is_fat(*t, w) {
+            key.add(layouts[w.t(*t).of]);
+        }
+    }
+
+    key
+}
+
+impl Hasher {
+    // All types and functions have to be known.
+    pub fn new(w: &World) -> Self {
+        let layouts = Vec::from((0..w.types.len()).map(|t| layout_hash(t as u32, w)));
+        let heads = Vec::from((0..w.c.insts.len()).map(|i| {
+            if w.c.insts[i].is_used { head_of(i as u32, &layouts, w) } else { Key::new() }
+        }));
+
+        Self { layouts, heads }
+    }
+
+    // Adds what a caller of the function `i` sees.
+    pub fn head(&self, key: &mut Key, i: u32) {
+        key.add(self.heads[i].a);
+        key.add(self.heads[i].b);
+    }
+
+    fn table(&self, key: &mut Key, i: u32, w: &World) {
+        let x = w.c.tables[i];
+
+        key.add(self.layouts[x.t]);
+
+        for f in w.trees.of(x.all) {
+            if *f != 0 {
+                self.head(key, *f);
+            }
+        }
+
+        if x.end != 0 {
+            self.head(key, x.end);
+        }
+    }
+
+    // Adds the `t` at `at`, with all that it leads to. An address is not the same in each run.
+    fn bytes(&self, key: &mut Key, t: u32, at: u64, w: &World) {
+        let (mut done, size) = (0u64, w.t(t).size);
+
+        for link in &reach::links(t, at, w) {
+            key.bytes(bytes_at(at + done, link.at - done));
+            done = link.at + w.target.word as u64;
+
+            if link.fun != 0 {
+                self.head(key, link.fun);
+                continue;
+            }
+
+            self.bytes(key, link.t, link.to, w);
+
+            if link.table != 0 {
+                self.table(key, link.table, w);
+                done += w.target.word as u64;
+            }
+        }
+
+        key.bytes(bytes_at(at + done, size - done));
+    }
+
+    fn static_(&self, key: &mut Key, d: u32, of: u32, w: &World) {
+        let x = w.d(d);
+
+        key.add(x.hash);
+        key.add(attr::is_variable(d, w) as u64);
+
+        for a in w.trees.of(x.attrs) {
+            key.add(word_hash(w.trees.a(*a), 0, w));
+
+            if w.count(w.trees.b(*a)) > 0 {
+                key.add(word_hash(attr::arg(*a, 0, w), 1, w));
+            }
+        }
+
+        if !x.is_extern {
+            key.add(w.c.blobs[x.blob].align as u64);
+            self.bytes(key, of, reach::blob_at(x.blob, w), w);
+        }
+    }
+
+    fn assembly(&self, key: &mut Key, i: u32, w: &World) {
+        let x = &w.c.asms[i];
+
+        key.add(word_hash(x.text, 0, w));
+
+        for all in &[&x.ties, &x.order] {
+            key.add(all.len() as u64);
+
+            for n in all.iter() {
+                key.add(*n as u64);
+            }
+        }
+
+        for all in &[&x.in_[..], &x.out[..], w.trees.of(x.clobbers)] {
+            key.add(all.len() as u64);
+
+            for name in all.iter() {
+                key.add(word_hash(*name, 0, w));
+            }
+        }
+    }
+
+    // All that LLVM sees of the function `i`, which has a body.
+    pub fn function(&self, i: u32, w: &World) -> Key {
+        let f = &w.c.insts[i];
+        let m = f.mir.as_ref().get();
+        let mut key = self.heads[i];
+
+        key.add(f.is_shared as u64);
+
+        for l in &m.locals {
+            key.add(self.layouts[l.t] ^ l.is_value as u64);
+        }
+
+        // The steps of a place go through types whose layouts matter as well.
+        for p in &m.places {
+            key.add((p.local as u64) << 32 | p.n as u64);
+            key.add(self.layouts[p.t]);
+
+            let mut t = m.locals[p.local].t;
+
+            for x in &m.steps[p.first..(p.first + p.n) as usize] {
+                key.add((x.a as u64) << 8 | x.go as u64);
+                key.add(self.layouts[lay::below(t, w)]);
+                t = step_type(t, *x, w);
+            }
+        }
+
+        for n in &m.lists {
+            key.add(*n as u64);
+        }
+
+        for n in &m.order {
+            let b = &m.blocks[*n as usize];
+
+            key.add((*n as u64) << 32 | b.stmts.len() as u64);
+
+            for s in &b.stmts {
+                key.add(s.kind as u64 | (s.op as u64) << 8 | (s.why as u64) << 16
+                    | (s.bits as u64) << 24 | (s.dst as u64) << 32);
+                key.add((s.place as u64) << 32 | s.list as u64);
+                key.add((s.a as u64) << 32 | s.b as u64);
+
+                if s.fun != 0 {
+                    self.head(&mut key, s.fun);
+                }
+            }
+
+            key.add(b.end as u64 | (b.odds as u64) << 8 | (b.cond as u64) << 32);
+            key.add((b.to[0] as u64) << 32 | b.to[1] as u64);
+        }
+
+        for c in &m.constants {
+            let of = w.t(lay::below(c.t, w)).of;
+
+            key.add(self.layouts[c.t] ^ c.is as u64);
+
+            match c.is {
+                Bits => {
+                    key.add(c.bits as u64);
+                    key.add((c.bits >> 64) as u64);
+                },
+                Text => key.add(word_hash(c.a, 0, w)),
+                Function => self.head(&mut key, c.a),
+                Table => self.table(&mut key, c.a, w),
+                Blob => self.bytes(&mut key, c.t, reach::blob_at(c.a, w), w),
+                At => self.bytes(&mut key, of, reach::blob_at(c.a, w), w),
+                Static => self.static_(&mut key, c.a, of, w),
+                Asm => self.assembly(&mut key, c.a, w),
+            }
+        }
+
+        if w.make.is_debug {
+            self.debug(&mut key, m, w);
+        }
+
+        key
+    }
+
+    // Adds what debuggers read: names, and the place of everything.
+    fn debug(&self, key: &mut Key, m: &Mir, w: &World) {
+        let place = |key: &mut Key, pos: u32| {
+            let (i, line, column) = w.place(pos);
+
+            key.add(w.sources[i].path.hash(0));
+            key.add((line as u64) << 32 | column as u64);
+        };
+
+        for l in &m.locals {
+            if l.name != 0 {
+                key.add(word_hash(l.name, 0, w));
+                place(key, l.pos);
+                self.parts(key, l.t, w);
+            }
+        }
+
+        for n in &m.order {
+            for s in &m.blocks[*n as usize].stmts {
+                if s.pos != 0 {
+                    place(key, s.pos);
+                }
+            }
+        }
+    }
+
+    // Adds the names of the parts of a `t`.
+    fn parts(&self, key: &mut Key, t: u32, w: &World) {
+        let mut t = lay::below(t, w);
+
+        while matches!(w.kind(t), Kind::Ref | Kind::Ptr | Kind::Array) {
+            t = lay::below(w.t(t).of, w);
+        }
+
+        if w.kind(t) == Kind::Struct {
+            for i in 0..w.count(w.t(t).fields) {
+                key.bytes(lay::part_name(t, i as u32, w).bytes());
+            }
+        }
     }
 }

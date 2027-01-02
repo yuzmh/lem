@@ -1,0 +1,985 @@
+// Where the parts of a type are in memory. Layouts are found when somebody asks, as a struct may
+// contain a pointer to itself.
+
+use alloc::{Set, Str, Vec, fmt};
+use attr;
+use err::Bad;
+use eval::run::bits_at;
+use impls;
+use lower::make;
+use paths;
+use tree::{Form, List, Node};
+use ty::{is_unsized, least, most, real, text, wrap};
+use util::{Kind, Op};
+use word;
+use world::{Env, Niche, STR, State, Type, U16, U32, U8, USIZE, World, fail, wrong};
+
+// The type with its layout.
+#[inline]
+pub fn layout(t: u32, w: &mut World) -> Result<&Type, Bad> {
+    if w.t(t).state != State::Known {
+        arrange(t, w)?;
+    }
+
+    Ok(w.t(t))
+}
+
+// Finds the layouts of `t` and of all that is in it, so that who only reads the world has them.
+// What cannot have one was never needed.
+pub fn know(t: u32, w: &mut World) -> Result<(), Bad> {
+    let t = real(t, w);
+
+    if w.t(t).is_ready {
+        return Ok(());
+    }
+
+    let was_trial = replace(&mut w.is_trial, true);
+    let _ = layout(t, w);
+
+    w.is_trial = was_trial;
+    w.types[t].is_ready = true;
+
+    if w.kind(t) == Kind::Enum {
+        tag_of(t, w)?;
+    }
+
+    if w.kind(t) == Kind::Refine || w.kind(t) == Kind::Array {
+        know(w.t(t).of, w)?;
+    }
+
+    for i in 0..w.count(w.t(t).fields) {
+        know(w.item(w.t(t).fields, i), w)?;
+    }
+
+    Ok(())
+}
+
+// The type below refinements.
+#[inline]
+pub fn base(t: u32, w: &mut World) -> Result<u32, Bad> {
+    let mut t = real(t, w);
+
+    while w.kind(t) == Kind::Refine {
+        t = w.t(t).of;
+    }
+
+    Ok(t)
+}
+
+// The same where nothing changes.
+#[inline]
+pub fn below(t: u32, w: &World) -> u32 {
+    let mut t = real(t, w);
+
+    while w.kind(t) == Kind::Refine {
+        t = w.t(t).of;
+    }
+
+    t
+}
+
+fn up(n: u64, to: u64) -> u64 {
+    (n + to - 1) / to * to
+}
+
+// Adds what a part `x` means for all of `t`.
+fn include(t: &mut Type, x: &Type) {
+    t.is_copy &= x.is_copy;
+    t.is_drop |= x.is_drop;
+    t.has_ref |= x.has_ref;
+    t.has_link |= x.has_link;
+    t.has_atomic |= x.has_atomic;
+    t.align = t.align.max(x.align);
+}
+
+// Places the fields of `t` one after another. Unless they are `is_kept` in this order, those with a
+// larger alignment come first, so that there are no gaps.
+fn place(t: &mut Type, fields: List, is_kept: bool, w: &mut World) -> Result<(), Bad> {
+    let n = w.count(fields);
+    let mut offsets = Vec::repeat(0u32, n);
+
+    for i in 0..n {
+        include(t, layout(w.item(fields, i), w)?);
+    }
+
+    if t.is_packed {
+        t.align = 1;
+    }
+
+    let is_one = is_kept || t.is_packed;
+    let mut align = if is_one { 1u16 } else { 16 };
+
+    while align > 0 {
+        for i in 0..n {
+            let x = w.t(w.item(fields, i));
+
+            if !is_one && x.align != align {
+                continue;
+            }
+
+            if !t.is_packed {
+                t.size = up(t.size, x.align as u64);
+            }
+
+            offsets[i] = t.size as u32;
+
+            if x.size > 0x7fffffff - t.size {
+                return wrong(0, "a type has more than 2 GB", w);
+            }
+
+            t.size += x.size;
+        }
+
+        align /= 2;
+    }
+
+    t.fields = fields;
+    t.places = w.list(&offsets);
+    Ok(())
+}
+
+// Values that a type never has: an `as_` at `at` is never one of `count` from `first` on.
+struct Spare {
+    as_: u32,
+    first: u64,
+    count: u64,
+    at: u64,
+}
+
+fn spare(as_: u32, first: u64, count: u64, at: u64, need: u64) -> Option<Spare> {
+    if count >= need { Some(Spare { as_, first, count, at }) } else { None }
+}
+
+// Looks in `t` for `need` values that a part of it never has.
+fn sparein(t: u32, need: u64, w: &mut World) -> Result<Option<Spare>, Bad> {
+    let x = *layout(t, w)?;
+
+    if x.is_packed || x.size == 0 {
+        return Ok(None);
+    }
+
+    Ok(match x.kind {
+        Bool => spare(U8, 2, 254, 0, need),
+        Ref if need == 1 => spare(t, 0, 1, 0, 1),
+        Ref if is_fat(t, w) && w.kind(x.of) != Kind::Dyn => {
+            // No length is above half of all numbers.
+            let most = most_size(w);
+
+            spare(USIZE, most + 1, most, w.target.word as u64, need)
+        },
+        Fn => spare(t, 0, 1, 0, need),
+        Refine => {
+            let base = base(t, w)?;
+
+            if w.kind(base) != Kind::Int || w.t(base).bits > 64 {
+                return sparein(x.of, need, w);
+            }
+
+            let (low, high) = limits(t, w);
+            let (first, last) = (least(base, w), most(base, w));
+            let above = spare(base, (high + 1) as u64, (last - high) as u64, 0, need);
+
+            if above.is_some() {
+                above
+            } else {
+                spare(base, first as u64, (low - first) as u64, 0, need)
+            }
+        },
+        Enum if x.niche != 0 => {
+            let y = w.niches[x.niche];
+            let used = w.count(x.fields) as u64 - 1;
+
+            spare(y.as_, y.first + used, y.count - used, x.tag_at as u64, need)
+        },
+        Enum => {
+            let last = largest(x.numbers, w) as u64;
+            let tag = tag_of(t, w)?;
+
+            spare(tag, last + 1, most(tag, w) as u64 - last, x.tag_at as u64, need)
+        },
+        Array if x.value > 0 => return sparein(x.of, need, w),
+        // Another thread may change it at any time.
+        Struct if attr::has(x.decl, word::ATOMIC, w) => None,
+        Struct | Tuple | Closure => {
+            for i in 0..w.count(x.fields) {
+                if let Some(s) = sparein(w.item(x.fields, i), need, w)? {
+                    let at = s.at + w.item(x.places, i) as u64;
+
+                    return Ok(spare(s.as_, s.first, s.count, at, need));
+                }
+            }
+
+            None
+        },
+        _ => None,
+    })
+}
+
+// The largest size of anything: half of all numbers.
+pub fn most_size(w: &World) -> u64 {
+    !0u64 >> (65 - w.target.word as u32 * 8)
+}
+
+// The same for what is in memory: no processor has addresses for more.
+pub fn most_memory(w: &World) -> u64 {
+    if w.target.word == 8 { 1u64 << 56 } else { most_size(w) }
+}
+
+fn largest(list: List, w: &World) -> u32 {
+    *w.trees.of(list).max().or(&0)
+}
+
+// How many bytes the fields of `t` reach, without those behind them that only make its size a
+// multiple of its alignment.
+fn reach(t: u32, w: &World) -> u64 {
+    let x = w.t(t);
+    let mut most = 0u64;
+
+    for i in 0..w.count(x.fields) {
+        let size = w.t(w.item(x.fields, i)).size;
+
+        if size > 0 {
+            most = most.max(w.item(x.places, i) as u64 + size);
+        }
+    }
+
+    most
+}
+
+// Leaves out the tag of the enum `t`, whose variants are `parts`, if a part of the largest one can
+// tell which it is. Returns whether this is so, and it makes `t` smaller than `size`.
+fn narrow(t: &mut Type, parts: List, size: u64, w: &mut World) -> Result<bool, Bad> {
+    let n = w.count(parts);
+    let mut big = 0usize;
+    let mut offsets = Vec::<u32>::new();
+
+    for i in 0..n {
+        if reach(w.item(parts, i), w) > reach(w.item(parts, big), w) {
+            big = i;
+        }
+
+        // Other numbers than 0, 1, 2 would need a table.
+        if n > 2 && w.item(t.numbers, i) as usize != i {
+            return Ok(false);
+        }
+    }
+
+    if n < 2 {
+        return Ok(false);
+    }
+
+    let own = w.item(parts, big);
+    let all = up(reach(own, w), t.align as u64);
+
+    if all >= size {
+        return Ok(false);
+    }
+
+    let Some(s) = sparein(own, n as u64 - 1, w)? else {
+        return Ok(false);
+    };
+    let wide =
+        if w.kind(s.as_) == Kind::Ref { w.target.word as u64 } else { layout(s.as_, w)?.size };
+    let end = s.at + wide;
+
+    for i in 0..n {
+        let p = w.item(parts, i);
+        let behind = up(end, w.t(p).align as u64);
+
+        offsets.push(if i == big || reach(p, w) <= s.at {
+            0
+        } else if behind + reach(p, w) <= all {
+            behind as u32
+        } else {
+            return Ok(false);
+        });
+    }
+
+    t.niche = w.niches.len() as u32;
+    w.niches.push(Niche { as_: s.as_, big: big as u32, first: s.first, count: s.count });
+    t.tag_at = s.at as u32;
+    t.size = all;
+    t.places = w.list(&offsets);
+    Ok(true)
+}
+
+// The type that carries the number of the variants of `t`.
+pub fn tag_of(t: u32, w: &mut World) -> Result<u32, Bad> {
+    if w.t(t).tag == 0 {
+        let tag = find_tag(t, w)?;
+
+        w.types[t].tag = tag as u8;
+    }
+
+    Ok(w.t(t).tag as u32)
+}
+
+fn find_tag(t: u32, w: &mut World) -> Result<u32, Bad> {
+    let x = *w.t(t);
+    let repr = attr::find(w.d(x.decl).attrs, word::REPR, w);
+
+    // An enum of C is an int, and others can have a type that they name.
+    if repr != 0 {
+        let arg = w.item(w.trees.b(repr), 0);
+        let name = w.trees.ident(arg);
+        let to = if name != 0 { ty::native(name, w) } else { 0 };
+
+        if to == U8 || to == U16 || to == U32 {
+            return Ok(to);
+        }
+
+        if name != word::C {
+            return wrong(w.trees.pos(arg),
+                "`repr` has `c`, or u8, u16 or u32 for an enum", w);
+        }
+
+        return Ok(U32);
+    }
+
+    let most = largest(x.numbers, w);
+
+    Ok(if most < 256 { U8 } else if most < 65536 { U16 } else { U32 })
+}
+
+// The size of what tells the variant of a `t`, whose layout is known.
+pub fn tag_size(t: u32, w: &mut World) -> Result<u32, Bad> {
+    let x = *w.t(t);
+    let of = if x.niche != 0 { w.niches[x.niche].as_ } else { tag_of(t, w)? };
+
+    Ok(if w.kind(of) == Kind::Int { w.t(of).bits as u32 / 8 } else { w.target.word })
+}
+
+// Which variant the `t` at `at` is, as the compiler has it in memory.
+pub fn variant_at(t: u32, at: u64, w: &World) -> usize {
+    let x = w.t(t);
+    let of = if x.niche != 0 { w.niches[x.niche].as_ } else { x.tag as u32 };
+    let size = w.t(of).size;
+    let most = if size < 8 { (1u64 << 8 * size as u32) - 1 } else { !0 };
+    let is = bits_at(at + x.tag_at as u64, size) as u64;
+    let same = |v: usize| tag_for(t, v as u32, w).map(|tag| tag & most) == Some(is);
+
+    // What no tag stands for is the variant that has a field there.
+    (0..w.count(x.numbers)).find(|v| same(*v)).or(w.niches[x.niche].big as usize)
+}
+
+// The number of the variant whose tag is `is`.
+pub fn untag(t: u32, is: u64, w: &mut World) -> Result<u32, Bad> {
+    let x = *w.t(t);
+
+    if x.niche == 0 {
+        return Ok(is as u32);
+    }
+
+    let s = w.niches[x.niche];
+    let size = tag_size(t, w)?;
+    let mut k = is -% s.first;
+
+    if size < 8 {
+        k &= (1u64 << 8 * size) - 1;
+    }
+
+    let v = if k < w.count(x.fields) as u64 - 1 {
+        k as u32 + (k >= s.big as u64) as u32
+    } else {
+        s.big
+    };
+
+    Ok(w.item(x.numbers, v as usize))
+}
+
+// The tag of variant `v` of the enum `t`, or `None` if its own field says it.
+pub fn tag_for(t: u32, v: u32, w: &World) -> Option<u64> {
+    let x = w.t(t);
+
+    if x.niche == 0 {
+        return Some(w.item(x.numbers, v as usize) as u64);
+    }
+
+    let s = &w.niches[x.niche];
+
+    if v == s.big { None } else { Some(s.first +% (v - (v > s.big) as u32) as u64) }
+}
+
+// Whether the eight bytes at `at` in a `t` are a pointer.
+pub fn has_pointer(t: u32, at: u64, w: &mut World) -> Result<bool, Bad> {
+    let x = *layout(t, w)?;
+
+    if at >= x.size {
+        return Ok(false);
+    }
+
+    match x.kind {
+        Ref | Ptr => {
+            return Ok(at == 0 || at == w.target.word as u64 && w.kind(x.of) == Kind::Dyn);
+        },
+        Fn => return Ok(true),
+        Refine => return has_pointer(x.of, at, w),
+        Array => {
+            let size = layout(x.of, w)?.size;
+
+            return has_pointer(x.of, at % size, w);
+        },
+        _ => {},
+    }
+
+    for i in 0..w.count(x.fields) {
+        let from = w.item(x.places, i) as u64;
+
+        if at >= from && has_pointer(w.item(x.fields, i), at - from, w)? {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+// Fails unless the only field of `t` is what a processor changes at once.
+fn check_atomic(t: &mut Type, w: &mut World) -> Result<(), Bad> {
+    let of = if w.count(t.fields) == 1 { w.item(t.fields, 0) } else { 0 };
+    let x = *w.t(below(of, w));
+    let good = match x.kind {
+        Int => x.bits <= 64,
+        Bool => true,
+        Ptr => !is_fat(of, w),
+        _ => false,
+    };
+
+    if !good {
+        return wrong(0, "an atomic is an integer of up to 64 bits, a bool or a pointer", w);
+    }
+
+    if t.size > w.target.atomic as u64 {
+        return fail(0, fmt!("{w.target.name} has no atomics of {} bits", t.size * 8), w);
+    }
+
+    t.align = t.size as u16;
+    t.is_copy = false;
+    t.has_atomic = true;
+    Ok(())
+}
+
+// Sets the layout of an enum whose variants are `parts`.
+fn place_enum(t: &mut Type, number: u32, parts: List, is_repr: bool, w: &mut World)
+    -> Result<(), Bad>
+{
+    let n = w.count(parts);
+    let numbers = numbers_of(number, w)?;
+
+    t.numbers = numbers;
+    w.types[number].numbers = numbers;
+
+    let tag_kind = tag_of(number, w)?;
+    let tag = w.t(tag_kind).bits as u64 / 8;
+    let mut first = tag;
+    let mut end = 0u64;
+    let mut offsets = Vec::repeat(0u32, n);
+
+    t.align = 1;
+    t.fields = parts;
+
+    for i in 0..n {
+        let p = w.item(parts, i);
+
+        include(t, layout(p, w)?);
+        end = end.max(reach(p, w));
+    }
+
+    if is_repr {
+        // In C, the values are a union behind the tag.
+        first = first.max(t.align as u64);
+
+        for i in 0..n {
+            offsets[i] = first as u32;
+            t.size = t.size.max(first + w.t(w.item(parts, i)).size);
+        }
+
+        if end == 0 {
+            t.size = tag;
+        }
+    } else {
+        // Behind all fields, the tag often takes bytes that are free.
+        t.tag_at = up(end, tag) as u32;
+        t.size = t.tag_at as u64 + tag;
+    }
+
+    t.places = w.list(&offsets);
+
+    let all = (t.align as u64).max(tag);
+
+    let size = up(t.size, all);
+
+    if is_repr || !narrow(t, parts, size, w)? {
+        t.align = all as u16;
+    }
+
+    Ok(())
+}
+
+fn numbers_of(t: u32, w: &mut World) -> Result<List, Bad> {
+    paths::numbers_of(t, w)
+}
+
+// Sets the layout of the struct or enum `t`.
+fn place_named(t: &mut Type, number: u32, w: &mut World) -> Result<(), Bad> {
+    let d = *w.d(t.decl);
+    let parts = paths::parts_of(number, w)?;
+    let align = attr::find(d.attrs, word::ALIGN, w);
+    let repr = attr::find(d.attrs, word::REPR, w);
+
+    t.is_own = impls::drop_of(number, w) != 0;
+    t.is_packed = attr::find(d.attrs, word::PACKED, w) != 0;
+
+    if t.kind == Kind::Struct {
+        place(t, parts, repr != 0, w)?;
+
+        if attr::find(d.attrs, word::ATOMIC, w) != 0 {
+            check_atomic(t, w)?;
+        }
+    } else {
+        place_enum(t, number, parts, repr != 0, w)?;
+    }
+
+    if align != 0 {
+        t.align = t.align.max(attr::number(align, 4096, w)? as u16);
+    }
+
+    if !d.is_copy {
+        t.is_copy = false;
+    } else if !t.is_copy && w.count(t.args) == 0 || t.is_own {
+        let why = if t.is_own { "it has a function `drop`" } else { "one of its fields is not" };
+
+        return fail(w.trees.pos(d.node), fmt!("`{}` cannot be Copy, because \
+            {why}", text(number, w)), w);
+    }
+
+    t.is_drop |= t.is_own;
+
+    if t.is_packed && t.is_drop {
+        return wrong(w.trees.pos(d.node),
+            "a packed struct cannot have fields that are dropped", w);
+    }
+
+    Ok(())
+}
+
+// Adds `t` and all types that are in it to `all`, with `is_far` also those behind references.
+fn collect(t: u32, is_far: bool, all: &mut Vec<u32>, seen: &mut Set<u32>, w: &mut World)
+    -> Result<(), Bad>
+{
+    if !seen.add(t) {
+        return Ok(());
+    }
+
+    let x = *layout(t, w)?;
+
+    all.push(t);
+
+    match x.kind {
+        Ptr | Array | Slice | Refine => collect(x.of, is_far, all, seen, w)?,
+        Ref if is_far => collect(x.of, is_far, all, seen, w)?,
+        _ => {},
+    }
+
+    for i in 0..w.count(x.fields) {
+        collect(w.item(x.fields, i), is_far, all, seen, w)?;
+    }
+
+    // Its memory may have them without a field that says so.
+    if x.kind == Kind::Struct || x.kind == Kind::Enum {
+        for i in 0..w.count(x.args) {
+            if w.kind(w.item(x.args, i)) != Kind::Value {
+                collect(w.item(x.args, i), is_far, all, seen, w)?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn inside(t: u32, is_far: bool, w: &mut World) -> Result<Vec<u32>, Bad> {
+    let mut all = Vec::<u32>::new();
+    let mut seen = Set::<u32>::new();
+
+    collect(t, is_far, &mut all, &mut seen, w)?;
+    Ok(all)
+}
+
+// Whether a `t` can have references in it, or behind pointers in it.
+pub fn borrowing(t: u32, w: &mut World) -> Result<bool, Bad> {
+    if w.t(t).borrows == 0 {
+        let all = inside(t, false, w)?;
+        let is = all.iter().any(|x| w.t(*x).has_ref || w.kind(*x) == Kind::Dyn);
+
+        w.types[t].borrows = 1 + is as u8;
+    }
+
+    Ok(w.t(t).borrows == 2)
+}
+
+// Whether the struct `t` has a pointer in a field, and an argument that borrows, which may be what
+// the pointer leads to.
+fn is_hiding(t: &Type, w: &mut World) -> Result<bool, Bad> {
+    let mut is_pointing = false;
+
+    if t.kind != Kind::Struct {
+        return Ok(false);
+    }
+
+    for i in 0..w.count(t.fields) {
+        is_pointing |= w.kind(w.item(t.fields, i)) == Kind::Ptr;
+    }
+
+    for i in 0.. if is_pointing { w.count(t.args) } else { 0 } {
+        let a = w.item(t.args, i);
+
+        if w.kind(a) != Kind::Value && borrowing(a, w)? {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+// Whether whoever has a `t` can store a value that borrows behind it.
+pub fn can_store(t: u32, w: &mut World) -> Result<bool, Bad> {
+    if w.t(t).stores == 0 {
+        let is = find_store(t, w)?;
+
+        w.types[t].stores = 1 + is as u8;
+    }
+
+    Ok(w.t(t).stores == 2)
+}
+
+fn find_store(t: u32, w: &mut World) -> Result<bool, Bad> {
+    let x = *w.t(t);
+
+    // Whoever has only a pointer looks after it. And with a `&` to an object, one can only call
+    // functions with `&self`, for which `obj::check` has looked at all types that can be one.
+    if w.kind(base(t, w)?) == Kind::Ptr || !borrowing(t, w)?
+        || x.kind == Kind::Ref && !x.is_mut && w.kind(x.of) == Kind::Dyn
+    {
+        return Ok(false);
+    }
+
+    let all = inside(t, true, w)?;
+
+    for i in 0..all.len() {
+        let x = *w.t(all[i]);
+        let is_link = x.kind == Kind::Ptr || x.kind == Kind::Ref && x.is_mut;
+
+        // What a raw pointer leads to can change behind a `&`, too.
+        if x.kind == Kind::Dyn || x.has_atomic && borrowing(all[i], w)?
+            || is_link && borrowing(x.of, w)? || is_hiding(&x, w)?
+        {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+// Whether something that a `t` refers to can have references in it.
+pub fn borrows_deep(t: u32, w: &mut World) -> Result<bool, Bad> {
+    let all = inside(t, false, w)?;
+
+    for i in 0..all.len() {
+        let x = *w.t(all[i]);
+
+        if x.kind == Kind::Dyn || x.kind == Kind::Ref && borrowing(x.of, w)? {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+// Whether a reference in a `t` can be one to a part of this `t`.
+pub fn keeps_own(t: u32, w: &mut World) -> Result<bool, Bad> {
+    if w.t(t).keeps == 0 {
+        let own = inside(t, false, w)?;
+        let all = inside(t, true, w)?;
+        let mut is = false;
+
+        for i in 0..all.len() {
+            let x = *w.t(all[i]);
+            let mut to = if x.kind == Kind::Ref { x.of } else { 0 };
+
+            while to != 0 && matches!(w.kind(to), Kind::Slice | Kind::Array) {
+                to = w.t(to).of;
+            }
+
+            to = if to == STR { U8 } else { to };
+            is |= x.kind == Kind::Dyn || to != 0 && own.has(&to);
+        }
+
+        w.types[t].keeps = 1 + is as u8;
+    }
+
+    Ok(w.t(t).keeps == 2)
+}
+
+// The comparison that is the same with its sides changed.
+fn turned(op: Op) -> Op {
+    match op {
+        Lt => Gt,
+        Le => Ge,
+        Gt => Lt,
+        Ge => Le,
+        _ => op,
+    }
+}
+
+// Narrows the limits `x` by the condition `n`, whose names mean what `e` says.
+fn bound(x: &mut (i128, i128), n: Node, t: u32, e: &Env, w: &mut World) -> Result<(), Bad> {
+    if w.form(n) != Form::Bin {
+        return Ok(());
+    }
+
+    let (op, a, b) = (w.trees.op(n), w.trees.a(n), w.trees.b(n));
+
+    if op == Op::Both as u32 {
+        bound(x, a, t, e, w)?;
+        return bound(x, b, t, e, w);
+    }
+
+    if op < Op::Eq as u32 || op > Op::Ge as u32 {
+        return Ok(());
+    }
+
+    let is_left = w.trees.ident(a) == word::SELF;
+    let (to, other) = if is_left { (b, a) } else { (a, b) };
+    let is_plain = w.form(to) == Form::Int || w.trees.is_ident(to);
+
+    // Only what surely is a constant.
+    if w.trees.ident(other) != word::SELF || w.trees.ident(to) == word::SELF || !is_plain {
+        return Ok(());
+    }
+
+    let v = wrap(t, make::number(to, t, e, w)? as u128, w) as i128;
+    let (low, high) = *x;
+
+    // `5 < self` is `self > 5`.
+    match if is_left { Op::ALL[op] } else { turned(Op::ALL[op]) } {
+        Eq => *x = (low.max(v), high.min(v)),
+        Lt => x.1 = high.min(v - 1),
+        Le => x.1 = high.min(v),
+        Gt => x.0 = low.max(v + 1),
+        Ge => x.0 = low.max(v),
+        // Not one of both ends.
+        _ => *x = (low + (v == low) as i128, high - (v == high) as i128),
+    }
+
+    Ok(())
+}
+
+// The smallest and the largest number that a `t`, an integer type, can have, as far as its
+// conditions compare it with numbers.
+pub fn limits(t: u32, w: &World) -> (i128, i128) {
+    let x = w.t(t);
+
+    if x.kind == Kind::Refine && x.value > 0 {
+        return w.limits[x.value as usize - 1];
+    }
+
+    let t = below(t, w);
+
+    if w.kind(t) == Kind::Bool { (0, 1) } else { (least(t, w), most(t, w)) }
+}
+
+// Fails, as the layout of `t` needs itself.
+fn endless(t: u32, w: &mut World) -> Result<(), Bad> {
+    // An error in it left it in this state, and is all there is to say.
+    if !w.begun.iter().any(|x| x.0 == t && x.1 == w.errors.errors) {
+        return Err(Bad {});
+    }
+
+    if w.kind(t) == Kind::Gen {
+        return wrong(make::gen_pos(w.t(t).value as u32, w),
+            "a generator cannot contain itself", w);
+    }
+
+    fail(paths::pos(w.t(t).decl, w), fmt!("`{}` contains itself; use a pointer", text(t, w)), w)
+}
+
+// Finds the layout of a type.
+fn arrange(number: u32, w: &mut World) -> Result<(), Bad> {
+    if w.t(number).state == State::Working {
+        return endless(number, w);
+    }
+
+    let level = w.begun.len();
+    let mut t = *w.t(number);
+
+    w.begun.push((number, w.errors.errors));
+    w.types[number].state = State::Working;
+    t.align = 1;
+    t.is_copy = true;
+    t.size = 0;
+
+    let done = find(&mut t, number, w);
+
+    w.begun.trunc(level);
+
+    if let Err(x) = done {
+        // The body of a generator may have an error, which nothing here is about.
+        if t.kind == Kind::Gen {
+            w.types[number].state = State::Unknown;
+        }
+
+        return Err(x);
+    }
+
+    t.size = up(t.size, t.align as u64);
+    t.state = State::Known;
+    // What others found out on the way stays.
+    t.borrows = w.t(number).borrows;
+    t.stores = w.t(number).stores;
+    t.tag = w.t(number).tag;
+    t.keeps = w.t(number).keeps;
+    w.types[number] = t;
+    Ok(())
+}
+
+fn find(t: &mut Type, number: u32, w: &mut World) -> Result<(), Bad> {
+    let size = w.target.word as u64;
+    let (of, args) = (t.of, t.args);
+
+    match t.kind {
+        Bool => t.size = 1,
+        Tree | Int | Float => {
+            t.size = if t.bits == 80 { 16 } else { t.bits as u64 / 8 };
+            t.align = t.size as u16;
+        },
+        Ref | Ptr => {
+            t.size = size * (1 + is_fat(number, w) as u64);
+            t.align = size as u16;
+            t.is_copy = t.kind == Kind::Ptr || !t.is_mut;
+            t.has_ref = t.kind == Kind::Ref;
+            t.has_link = t.has_ref;
+        },
+        Fn => {
+            t.size = size;
+            t.align = size as u16;
+            t.has_link = true;
+        },
+        Dyn => {
+            t.is_copy = false;
+            t.is_drop = true;
+            t.has_atomic = true;
+        },
+        Array => {
+            let x = layout(t.of, w)?;
+
+            include(t, x);
+
+            if x.size > 0 && t.value > 0x7fffffff / x.size {
+                return fail(0, fmt!("`{}` has more than 2 GB", text(number, w)), w);
+            }
+
+            t.size = x.size * t.value;
+        },
+        Slice => include(t, layout(of, w)?),
+        Tuple | Closure => place(t, args, false, w)?,
+        Gen => {
+            let (fields, is_drop) = make::gen_fields(t.value as u32, w)?;
+
+            place(t, fields, false, w)?;
+            t.is_drop = is_drop;
+            t.is_copy = false;
+        },
+        Struct | Enum => place_named(t, number, w)?,
+        Refine => {
+            let x = *layout(t.of, w)?;
+
+            include(t, &x);
+            t.size = x.size;
+            t.value = refined(t, number, w)?;
+        },
+        _ => {},
+    }
+
+    Ok(())
+}
+
+// The number of the limits of the refinement `t`, or 0.
+fn refined(t: &Type, number: u32, w: &mut World) -> Result<u64, Bad> {
+    let of = base(number, w)?;
+    let cond = w.trees.d(w.d(t.decl).node);
+
+    if w.kind(of) != Kind::Int || w.t(of).bits > 64 {
+        return Ok(0);
+    }
+
+    // The numbers of its condition may need the type.
+    let now = Type { align: t.align, size: t.size, state: State::Known, is_copy: true, ..*t };
+
+    w.types[number] = now;
+
+    let e = paths::env(t.decl, 0, t.args, w)?;
+    let mut x = limits(t.of, w);
+
+    if cond != 0 {
+        bound(&mut x, cond, of, &e, w)?;
+    }
+
+    if x.0 > x.1 {
+        return Ok(0);
+    }
+
+    w.limits.push(x);
+    Ok(w.limits.len() as u64)
+}
+
+// What `t` is below its refinements, if its layout is known.
+#[inline(always)]
+pub fn at(t: u32, w: &World) -> &Type {
+    w.t(below(t, w))
+}
+
+// Whether a `t` is a pointer with a length or a table behind it.
+pub fn is_fat(t: u32, w: &World) -> bool {
+    let x = w.t(below(t, w));
+
+    matches!(x.kind, Kind::Ref | Kind::Ptr) && is_unsized(w.kind(x.of))
+}
+
+// Whether values of `t` are kept in registers.
+#[inline]
+pub fn is_scalar(t: u32, w: &World) -> bool {
+    let kind = w.kind(below(t, w)) as u32;
+
+    kind >= Kind::Bool as u32 && kind <= Kind::Fn as u32
+}
+
+// How many numbers a `t` has, an array of them or of such arrays, and their type. It is 0 if it is
+// none, or too long for what a processor computes at once.
+pub fn lanes(t: u32, w: &World) -> (u64, u32) {
+    let mut n = 1u64;
+    let mut t = t;
+
+    while w.kind(t) == Kind::Array && n > 0 && n <= LANES {
+        n = if w.t(t).value > LANES { 0 } else { n * w.t(t).value };
+        t = w.t(t).of;
+    }
+
+    let x = w.t(t);
+    let is_number = x.kind == Kind::Bool || x.kind == Kind::Int || x.kind == Kind::Float;
+
+    (if is_number && x.bits <= 64 && n <= LANES { n } else { 0 }, t)
+}
+
+pub const LANES: u64 = 128;
+
+// The name of the field `i` of a `t`, or its number.
+pub fn part_name(t: u32, i: u32, w: &World) -> Str {
+    let d = w.t(t).decl;
+
+    if w.kind(t) != Kind::Struct || d == 0 {
+        return fmt!("{i}");
+    }
+
+    let name = w.trees.a(w.item(w.trees.c(w.d(d).node), i as usize));
+
+    if name != 0 { Str::from(w.text(name)) } else { fmt!("{i}") }
+}
