@@ -5,6 +5,7 @@ use cask::{self, Cask, Part, Profile, Said, joined};
 use check::{self, all, cache as reuse};
 use cli::{Args, Command};
 use dep::{self, Casks};
+use docs;
 use err::{Tone, cannot, plain, shown};
 use exec;
 use gen::{cache::{self, Cache}, took};
@@ -730,7 +731,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
         is_host: job.is_host(),
         is_windows: job.target.is_windows,
     };
-    let is_kept = is_check && !args.is_mir && !args.is_checks && args.proof == ""
+    let is_kept = is_check && !args.is_docs && !args.is_mir && !args.is_checks && args.proof == ""
         || matches!(c, Command::Build | Command::Run | Command::Install)
         && job.make.output <= Output::Obj;
     let is_run = job.make.run != Run::Main && job.cask.is_some() && job.make.output == Output::Exe
@@ -808,6 +809,10 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
     let text = told(&w);
 
     eprint!("{text}");
+
+    if args.is_docs && w.errors.errors == 0 {
+        docs::write(&w);
+    }
 
     if args.is_mir {
         for i in 1..w.c.insts.len() {

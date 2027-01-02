@@ -871,7 +871,8 @@ fn behind(p: &mut Parser, first: Node, level: u32) -> Result<Node, Bad> {
 // Whether a value for `n` is taken apart.
 fn is_apart(p: &Parser, n: Node) -> bool {
     match p.trees.form(n) {
-        Tuple | Array | New | Call => true,
+        Tuple | Array | New => true,
+        Call => p.trees.form(p.trees.a(n)) == Form::Name,
         _ => false,
     }
 }

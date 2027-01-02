@@ -4,3 +4,22 @@
 pub use check::{dbg, differ, same};
 pub use os::Error;
 pub use out::{eprint, eprintln, flush, input, print, println};
+
+impl str {
+    // A copy with each non-overlapping occurrence replaced, from left to right.
+    #[pre(old.len() > 0)]
+    pub fn replace(&self, old: &str, new: &str) -> alloc::Str {
+        alloc::Str::replaced(self, old, new)
+    }
+}
+
+impl gen<T> {
+    // Buffers a finite generator before giving its values in reverse order.
+    pub fn rev(self) -> impl Iter<T> {
+        let mut all = alloc::Vec::from(self);
+
+        while let Some(x) = all.pop() {
+            yield x;
+        }
+    }
+}

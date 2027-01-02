@@ -1,0 +1,42 @@
+// What a call through a function value can borrow.
+
+use mir::{CONST, Do, Is, Mir, Stmt, has_place, index_of, kind_of};
+
+// A local with one constant definition and no address always calls the same function.
+// Keep the call indirect in MIR so its operands and calling convention stay unchanged.
+pub fn of(m: &Mir, call: &Stmt) -> u32 {
+    if call.fun != 0 || call.op != 0 || !has_place(call.a) {
+        return call.fun;
+    }
+
+    let p = m.at(index_of(call.a));
+    let local = m.locs[p.loc];
+
+    if p.n != 0 || p.loc == 0 || local.is_param || local.is_mut || local.is_borrowed {
+        return 0;
+    }
+
+    let mut found = 0u32;
+
+    for n in &m.order {
+        for s in &m.blocks[*n as usize].stmts {
+            if s.dst == 0 || m.at(s.dst).loc != p.loc {
+                continue;
+            }
+
+            if found != 0 || m.at(s.dst).n != 0 || s.kind != Do::Use || kind_of(s.a) != CONST {
+                return 0;
+            }
+
+            let c = m.csts[index_of(s.a)];
+
+            if c.is != Is::Function || c.t != local.t {
+                return 0;
+            }
+
+            found = c.a;
+        }
+    }
+
+    found
+}

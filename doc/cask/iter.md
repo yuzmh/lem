@@ -15,6 +15,22 @@ fn chained() {
 }
 ```
 
+`Option<T>.iter()` gives a reference to the value once for `Some` and nothing for `None`.
+A range can run backwards without allocating. With `std`, a finite generator also has `rev()`.
+It collects all remaining values into a vector on the first call of `next()`.
+
+```rust
+#[test]
+fn backwards() {
+    let a = [1, 2, 3];
+    let b = Some(7);
+
+    same!(*a.iter().rev().next().get(), 3);
+    same!((1..4).rev().next(), Some(3));
+    same!(b.iter().count(), 1);
+}
+```
+
 These give a new generator. They compute nothing until someone asks, and take no memory:
 
 | Function       | The values it gives                                   |

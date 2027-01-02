@@ -155,6 +155,7 @@ nav:
       - Math: cask/math.md
       - Floats: cask/floats.md
       - os: cask/os.md
+      - CSV: cask/csv.md
       - json: cask/json.md
       - Vec: cask/vec.md
       - Str: cask/str.md

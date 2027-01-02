@@ -90,12 +90,16 @@ Thu 31/12/2026, day 365
 The pattern knows `%Y %m %d %H %M %S` (with leading zeros), `%j` the day of the year, `%a` the
 first three letters of the weekday and `%%`. Other signs stay.
 
-`parse` takes only UTC, with `T` and `Z`, and up to 9 digits of a second. `unix()` and `add_days`
+`parse` accepts `Z` or a numeric offset such as `+05:30` and up to 9 digits of a second.
+It converts the time to UTC. For display, `date.shifted(330)` moves the clock ahead by 330
+minutes. Use an offset strictly between -1440 and 1440 minutes.
+
+`unix()` and `add_days`
 give `None` for a date that does not exist, for one before 1970 and for one after the year 2554,
 which 64 bits cannot count.
 
 ## What there is not
 
-No time zones, no leap seconds and no local time.
+There is no database of named time zones and no support for leap seconds.
 
 Next: [Random numbers](rand.md).

@@ -43,6 +43,9 @@ These belong to one command:
 `list` shows what there is for `-x`, `-a`, `-i` and `-s`, such as `melo build -x list`. A flag wins
 over `cask.melo`, and `cask.melo` over what a profile says.
 
+With `check`, `-g` prints
+[Markdown for public declarations](../tool/index.md#generating-documentation).
+
 ## What to build
 
 | Kind      | Result                                                |

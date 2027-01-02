@@ -203,3 +203,34 @@ fn all() {
     reassign::f();
     moved_back::f();
 }
+
+#[borrow(a, b)]
+pub fn select(a: &i32, b: &i32, cond: bool) -> &i32 {
+    if cond {
+        return a;
+    }
+
+    return b;
+}
+
+#[test]
+fn explicit_sources() {
+    assert!(*select(&1, &2, true) == 1);
+    assert!(*select(&1, &2, false) == 2);
+}
+
+// A function stored in an immutable local still has a known body.
+fn from_first(a: &i32, b: &mut i32) -> &i32 {
+    *b += 1;
+    a
+}
+
+#[test]
+fn known_value() {
+    let f = from_first;
+    let mut b = 0;
+    let r = f(&42, &mut b);
+
+    b += 1;
+    assert!(*r == 42 && b == 2);
+}

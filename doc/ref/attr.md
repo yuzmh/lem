@@ -20,6 +20,9 @@ fn squares() {
 
 ## Conditions and promises
 
+On a function with a body, [`#[borrow(a, b)]`](../tour/returns.md#declared-sources) lists the
+parameters the result may borrow from.
+
 | Attribute     | On                      | Meaning                                                          |
 | ------------- | ----------------------- | ---------------------------------------------------------------- |
 | `pre(c)`      | functions               | has to hold at each call; see [Conditions](../tour/contracts.md) |

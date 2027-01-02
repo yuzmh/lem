@@ -634,7 +634,7 @@ fn pat(n: Node, w: &mut World) -> Node {
     match form {
         Name if w.trees.is_ident(n) => w.trees.add(Form::Bind, 0, pos, [a, 0, 0, w.trees.d(n)]),
         Name => w.trees.add(Form::Part, 0, pos, [n]),
-        Call => {
+        Call if w.form(a) == Form::Name => {
             let all = pats(w.trees.b(n), w);
 
             w.trees.add(Form::Part, 0, pos, [a, all])

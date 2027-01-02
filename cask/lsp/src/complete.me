@@ -315,3 +315,117 @@ pub fn visible(text: &str, at: usize, home: u32, to: &mut Found, w: &World) {
         to.add(*word, KEYWORD, Str::new());
     }
 }
+
+// A parameter of a generic function has no concrete receiver until the function is called.
+// Read the methods of its bounds directly from the declaration.
+pub fn bounded(before: &str, pos: u32, to: &mut Found, w: &mut World) {
+    let name = &before[word_start(before.bytes(), before.len())..];
+    let (mut best, mut start) = (0u32, 0u32);
+
+    for d in 1..w.decls.len() as u32 {
+        let f = w.d(d);
+
+        if f.form == Form::Fn && f.node != 0 {
+            let at = w.trees.pos(f.node);
+
+            if at > start && at < pos && w.place(at).0 == w.place(pos).0 {
+                best = d;
+                start = at;
+            }
+        }
+    }
+
+    if best == 0 {
+        return;
+    }
+
+    let f = *w.d(best);
+    let params = w.trees.c(f.node);
+    let mut param = 0u32;
+
+    for p in w.trees.of(params) {
+        if w.text(w.trees.a(*p)) == name {
+            let mut t = w.trees.b(*p);
+
+            while w.form(t) == Form::Ref {
+                t = w.trees.a(t);
+            }
+
+            param = w.trees.ident(t);
+        }
+    }
+
+    for i in 0..w.count(f.generics) {
+        let g = w.item(f.generics, i);
+
+        if param == 0 || w.trees.a(g) != param {
+            continue;
+        }
+
+        let bounds = w.trees.b(g);
+
+        for j in 0..w.count(bounds) {
+            let b = w.item(bounds, j);
+            let e = paths::home_env(f.home, w);
+            let d = paths::item(b, &e, w).or(0);
+
+            if d == 0 || w.d(d).form != Form::Trait {
+                continue;
+            }
+
+            for m in w.trees.of(w.trees.c(w.d(d).node)) {
+                if w.form(*m) != Form::Fn {
+                    continue;
+                }
+
+                let args = w.trees.c(*m);
+
+                if w.count(args) > 0 && w.text(w.trees.a(w.item(args, 0))) == "self" {
+                    to.add(w.text(w.trees.a(*m)), METHOD, ty::path(d, w));
+                }
+            }
+        }
+    }
+}
+
+// Public items in other modules of this program. The path starts at the root module.
+pub fn imports(prefix: &str, home: u32, w: &World) -> Vec<(Str, Str, u32)> {
+    let mut all = Vec::new();
+
+    if prefix.empty() || home == 0 {
+        return all;
+    }
+
+    let root = mods::root(home, w);
+
+    for d in 1..w.decls.len() as u32 {
+        let x = w.d(d);
+
+        if !x.is_pub || x.impl_ != 0 || x.home == home || x.home == root || x.home == 0
+            || x.form == Form::Use || x.form == Form::Mod || kind_of(x.form) == 0
+            || !w.text(x.name).starts(prefix) || mods::root(d, w) != root
+        {
+            continue;
+        }
+
+        let mut path = Str::from(w.text(x.name));
+        let mut parent = x.home;
+
+        while parent != root {
+            let m = w.d(parent);
+
+            if m.is_block || m.name == 0 || !m.is_pub && !mods::sees(home, m.home, w) {
+                break;
+            }
+
+            path = fmt!("{}::{path}", w.text(m.name));
+            parent = m.home;
+        }
+
+        if parent == root {
+            all.push((Str::from(w.text(x.name)), path, kind_of(x.form)));
+        }
+    }
+
+    all
+}

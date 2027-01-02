@@ -1,0 +1,102 @@
+// Markdown for public declarations in the sources that were checked.
+
+use alloc::{Str, Vec};
+use lex::{self, PAD, Token, Tokens};
+use sem::ty;
+use tree::Form;
+use word::Names;
+use world::World;
+
+// The comments immediately above an item, including those above its attributes.
+fn comment(text: &str, start: usize) -> Str {
+    let mut before = &text[..start];
+    let mut lines = Vec::new();
+
+    while !before.empty() {
+        let line = before.strip_end("\n").or(before);
+        let at = line.rfind("\n").map(|x| x + 1).or(0);
+        let part = line[at..].trim();
+
+        if let Some(words) = part.strip_start("//") {
+            lines.push(words.strip_start("/").or(words).trim_start());
+        } else if !part.starts("#[") {
+            break;
+        }
+
+        before = &line[..at];
+    }
+
+    lines.rev();
+    Str::join(lines.each(), "\n")
+}
+
+// Prints a heading and the head of each public item. Tokens skip braces in comments and texts.
+pub fn write(w: &World) {
+    for (i, source) in w.sources.iter().index() {
+        if source.is_extern {
+            continue;
+        }
+
+        let mut items = Vec::new();
+
+        for d in 1..w.decls.len() as u32 {
+            let x = w.d(d);
+
+            if x.node == 0 || !x.is_pub || x.name == 0 || !matches!(x.form, Form::Fn
+                | Form::Struct | Form::Enum | Form::Trait | Form::Type | Form::Const | Form::Static)
+            {
+                continue;
+            }
+
+            let pos = w.trees.pos(x.node);
+
+            if w.place(pos).0 == i {
+                items.push(((pos - source.base) as usize, d));
+            }
+        }
+
+        if items.empty() {
+            continue;
+        }
+
+        items.sort();
+
+        let mut tokens = Tokens::default();
+        let text = Str::lossy(&source.text[..source.text.len() - PAD]);
+        let mut k = 0usize;
+
+        lex::read(&source.text, &mut Names::new(), &mut tokens);
+        println!("# `{source.path}`\n");
+
+        for (at, d) in items.each() {
+            while k < tokens.rest.len() && (tokens.rest[k].0 as usize) < at {
+                k += 1;
+            }
+
+            let mut j = k;
+
+            while j < tokens.rest.len() && !matches!(tokens.kinds[j], Token::Begin
+                | Token::Semi | Token::End)
+            {
+                j += 1;
+            }
+
+            if j == tokens.rest.len() || j == k {
+                continue;
+            }
+
+            let line = text[..at].rfind("\n").map(|n| n + 1).or(0);
+            let start = if text[line..at].trim().starts("pub") { line } else { at };
+            let head = text[start..tokens.rest[j].0 as usize].trim();
+            let words = comment(&text, line);
+
+            println!("## `{}`\n", ty::path(d, w));
+
+            if !words.empty() {
+                println!("{words}\n");
+            }
+
+            println!("```melo\n{head}\n```\n");
+        }
+    }
+}

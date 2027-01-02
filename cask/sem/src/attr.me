@@ -82,6 +82,38 @@ pub fn has(d: u32, name: u32, w: &World) -> bool {
     find(w.d(d).attrs, name, w) != 0
 }
 
+// The parameters from which a result may borrow, or zero to infer them from the body.
+pub fn borrowed(a: Node, params: List, w: &mut World) -> Result<u64, Bad> {
+    let args = w.trees.b(a);
+    let mut mask = 0u64;
+
+    for i in 0..w.count(args) {
+        let x = w.item(args, i);
+        let pos = w.trees.pos(x);
+        let mut bit = 0u64;
+
+        if w.trees.is_ident(x) {
+            for j in 0..w.count(params) {
+                if w.trees.a(w.item(params, j)) == w.trees.a(x) {
+                    bit = 1u64 << j as u32;
+                }
+            }
+        }
+
+        if bit == 0 {
+            return wrong(pos, "write the name of a parameter in `borrow`", w);
+        }
+
+        if mask & bit != 0 {
+            return wrong(pos, "this parameter is already in `borrow`", w);
+        }
+
+        mask |= bit;
+    }
+
+    Ok(mask)
+}
+
 // What `inline` and `cold` say.
 #[bare]
 #[derive(Copy, Equal, Default)]
@@ -144,6 +176,7 @@ fn known(name: u32) -> (u32, usize, usize) {
         word::BARE | word::TRY => (ENUM, 0, 0),
         word::BENCH | word::COLD | word::EACH | word::NO_ALLOC | word::NO_PANIC | word::PANIC | word::PURE
         | word::PART | word::REM | word::TUPLE => (FN, 0, 0),
+        word::BORROW => (FN, 1, 60),
         word::DEFAULT => (VARIANT, 0, 0),
         word::DEPRECATED => (ITEM, 0, 1),
         word::DERIVE => (TYPE, 1, 99),
@@ -221,7 +254,7 @@ pub fn check(attrs: List, n: Node, w: &mut World) -> Result<(), Bad> {
         }
 
         // Only the first of these would count.
-        if (most <= 3 || name == word::TARGET) && find(attrs, name, w) != a {
+        if (most <= 3 || name == word::TARGET || name == word::BORROW) && find(attrs, name, w) != a {
             return fail(pos, fmt!("there already is a `{}`", w.text(name)), w);
         }
 

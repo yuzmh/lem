@@ -43,13 +43,41 @@ fn only_b() {
 
 `a` can change while `r` lives, because `r` cannot point to it.
 
+## Declared sources
+
+Use `#[borrow(a, b)]` to say which parameters the result may borrow from. At a call both stay
+borrowed while the result is in use, even if the body currently returns only `a`. Returning a
+reference from a third parameter is an error in the function itself.
+
+```rust
+#[borrow(a, b)]
+pub fn select(a: &i32, b: &i32, cond: bool) -> &i32 {
+    if cond {
+        return a;
+    }
+
+    return b;
+}
+
+#[test]
+fn either() {
+    assert!(*select(&1, &2, true) == 1);
+    assert!(*select(&1, &2, false) == 2);
+}
+```
+
+Name each source once. The attribute describes the result. The compiler still checks local
+references and infers what the function stores through a mutable reference.
+
 ## The price
 
-The body of a function is now part of its interface. If `second` returned `a` in some case, the line
+Without the attribute the body is part of the interface.
+If `second` returned `a` in some case, the line
 `a = 3` above would become an error, at a place that did not change. Read such an error as: "the
 function you call may borrow this now".
 
-A body that is not written yet tells nothing. So with `todo!()` in it, the result borrows all
+Without `borrow`, a body that is not written yet tells nothing.
+So with `todo!()` in it, the result borrows all
 parameters that it could, and the callers stay right when you write the rest:
 
 ```melo
@@ -123,7 +151,9 @@ With `&dyn Trait`, nobody knows the `impl` at the call. The compiler takes this 
   be a `dyn Trait`, which is an error where you make one.
 
 The same holds for `&dyn fn` and `&mut dyn mut fn`. A call of a plain [function
-value](closures.md) can also return and store what it gets.
+value](closures.md) can also return and store what it gets. For an immutable local assigned a
+single named function whose address as a local is never taken, the compiler uses that function's
+borrow information.
 
 ## Returning a local
 

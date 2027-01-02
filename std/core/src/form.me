@@ -218,8 +218,15 @@ const fn variable(s: &str) -> Expr {
                 the text");
         }
 
-        x = quote { $x.${ident(&s[i + 1..end])} };
-        i = end;
+        let member = ident(&s[i + 1..end]);
+
+        if end + 2 <= s.len() && s.bytes()[end] == '(' && s.bytes()[end + 1] == ')' {
+            x = quote { $x.$member() };
+            i = end + 2;
+        } else {
+            x = quote { $x.$member };
+            i = end;
+        }
     }
 
     x

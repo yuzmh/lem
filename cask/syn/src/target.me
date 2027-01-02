@@ -588,11 +588,20 @@ fn known(name: &str, machine: &Machine) -> Option<Target> {
 
 // The names of all targets.
 pub fn all() -> impl Iter<Str> {
+    // Several systems give the same architecture different defaults.
+    let mut names = Vec::<&str>::new();
+
+    for a in &ARCHS {
+        if names.find(&a.0).is_none() {
+            names.push(a.0);
+        }
+    }
+
     for x in &SYSTEMS {
-        for a in &ARCHS {
-            if arch_of(x, a.0).is_none() {
+        for i in 0..names.len() {
+            let Some(a) = arch_of(x, names[i]) else {
                 continue;
-            }
+            };
 
             for abi in x.3.split(" ") {
                 if abi_of(x, a, abi).is_some() {

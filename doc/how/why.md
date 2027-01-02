@@ -5,8 +5,8 @@ threads, Linux, and LLVM 23.1.7.
 
 ## The language
 
-**Borrowing is inferred from bodies.** This removes lifetimes from the language. The price is that a
-body is a part of the interface.
+**Borrowing is inferred by default.** A body can change what its callers may do. An explicit
+`#[borrow(a, b)]` sets the sources of a result for callers, and the body must stay within them.
 
 **Checks stay in fast builds.** They are the definition of `+` and `a[i]`. `+%` is there for those
 who want to wrap, and `#[no_panic]` for those who want a proof.

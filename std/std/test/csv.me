@@ -1,0 +1,27 @@
+use std::csv;
+
+#[test]
+fn fields() {
+    let row = csv::row(&["", "a,b", "x\"y", "two\nlines", "caf\u{e9}"]);
+    let rows = csv::read(&row).get();
+
+    same!(rows.len(), 1);
+    same!(rows[0].len(), 5);
+    same!(rows[0][0], "");
+    same!(rows[0][1], "a,b");
+    same!(rows[0][2], "x\"y");
+    same!(rows[0][3], "two\nlines");
+    same!(rows[0][4], "caf\u{e9}");
+
+    let rows = csv::read("a,b,\n,\r\nlast,").get();
+
+    same!(rows.len(), 3);
+    same!(rows[0].len(), 3);
+    same!(rows[1].len(), 2);
+    same!(rows[2][1], "");
+    assert!(csv::read("").get().empty());
+
+    for bad in &["a\"b", "\"abc", "\"a\"b", "a\rb"] {
+        assert!(csv::read(bad).is_err());
+    }
+}

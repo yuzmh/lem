@@ -10,6 +10,9 @@
 // more holder, which lives until the end, and the caller learns what it got.
 
 use alloc::{Map, Vec, fmt};
+use attr;
+use callee;
+use word;
 use err::Bad;
 use graph;
 use lay;
@@ -248,8 +251,8 @@ fn has_ref(m: &Mir, place: u32, w: &World) -> bool {
     w.t(m.at(place).t).borrows == 2
 }
 
-// Whether callers know what `f` does with loans. Nobody knows it of a function that comes as a
-// value, which may do all that its types allow.
+// Whether callers know what `f` does with loans. An unknown function value may do all that its
+// types allow.
 #[inline(always)]
 fn is_known(f: u32, w: &World) -> bool {
     let x = &w.c.insts[f];
@@ -507,8 +510,9 @@ impl Borrower {
     // Follows the loans through the call `s`, and adds those of the result to the new ones.
     fn follow_call(&mut self, m: &Mir, s: &Stmt, w: &mut World) -> Result<(), Bad> {
         let list = m.of(s.list);
-        let is_known = is_known(s.fun, w);
-        let f = &w.c.insts[s.fun];
+        let target = callee::of(m, s);
+        let is_known = is_known(target, w);
+        let f = &w.c.insts[target];
         let (stores, lends) = (f.stores, if is_known { f.lends } else { [!0, 0] });
 
         for i in 0.. if is_known { w.count(stores) / 5 } else { list.len() } {
@@ -949,10 +953,21 @@ impl Borrower {
             let row = self.holder[0];
             let is_given = self.rows.has(row, 0) && make::only_given(i, w)?;
             let from = self.sources(m, row, is_given, w);
-            let f = &mut w.c.insts[i];
+            let f = &w.c.insts[i];
 
-            f.lends[0] |= from[0];
-            f.lends[1] |= from[1];
+            // A declared set already includes everything behind each named parameter.
+            if f.decl != 0 && attr::has(f.decl, word::BORROW, w) {
+                if (from[0] | from[1]) & !f.lends[0] != 0 {
+                    let a = attr::find(w.d(f.decl).attrs, word::BORROW, w);
+
+                    return fail(w.trees.pos(a), fmt!("the result borrows outside `borrow`"), w);
+                }
+            } else {
+                let f = &mut w.c.insts[i];
+
+                f.lends[0] |= from[0];
+                f.lends[1] |= from[1];
+            }
         }
 
         if !self.is_storing {
@@ -1181,8 +1196,12 @@ fn called(i: u32, w: &World) -> Vec<u32> {
     if let Some(m) = &w.c.insts[i].mir {
         for n in &m.order {
             for s in &m.blocks[*n as usize].stmts {
-                if s.kind == Do::Call && s.fun != 0 && !all.has(&s.fun) {
-                    all.push(s.fun);
+                if s.kind == Do::Call {
+                    let target = callee::of(m, s);
+
+                    if target != 0 && !all.has(&target) {
+                        all.push(target);
+                    }
                 }
             }
         }

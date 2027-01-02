@@ -219,19 +219,75 @@ impl Date {
         days[((self.days() % 7 + 10) % 7) as usize]
     }
 
-    // Whether the month and the day exist, and the time is one of a day.
-    pub fn valid(&self) -> bool {
+    // Number of days in this month.
+    fn month_days(&self) -> u8 {
         let leap = self.year % 4 == 0 && (self.year % 100 != 0 || self.year % 400 == 0);
-        let days = match self.month {
+
+        match self.month {
             2 => 28 + leap as u8,
             4 | 6 | 9 | 11 => 30,
             _ => 31,
-        };
+        }
+    }
 
+    // Shifts a clock by less than a day, including dates outside the range of Unix time.
+    pub fn shifted(&self, minutes: i32) -> Option<Date> {
+        if !self.valid() || minutes <= -1440 || minutes >= 1440 {
+            return None;
+        }
+
+        let mut d = *self;
+        let clock = d.hour as i32 * 60 + d.minute as i32 + minutes;
+        let within = (clock + 1440) % 1440;
+
+        d.hour = (within / 60) as u8;
+        d.minute = (within % 60) as u8;
+
+        if clock < 0 {
+            if d.day == 1 {
+                if d.month == 1 {
+                    if d.year == 0 {
+                        return None;
+                    }
+
+                    d.year -= 1;
+                    d.month = 12;
+                } else {
+                    d.month -= 1;
+                }
+
+                d.day = d.month_days();
+            } else {
+                d.day -= 1;
+            }
+        } else if clock >= 1440 {
+            if d.day == d.month_days() {
+                if d.month == 12 {
+                    if d.year == u32::MAX {
+                        return None;
+                    }
+
+                    d.year += 1;
+                    d.month = 1;
+                } else {
+                    d.month += 1;
+                }
+
+                d.day = 1;
+            } else {
+                d.day += 1;
+            }
+        }
+
+        Some(d)
+    }
+
+    // Whether the month and the day exist, and the time is one of a day.
+    pub fn valid(&self) -> bool {
         self.month >= 1
             && self.month <= 12
             && self.day >= 1
-            && self.day <= days
+            && self.day <= self.month_days()
             && self.hour < 24
             && self.minute < 60
             && self.second < 60
@@ -315,9 +371,31 @@ impl Debug for Date {
 impl Parse for Date {
     fn parse(text: &str) -> Option<Date> {
         let all = text.bytes();
-        let len = all.len();
+        let mut len = all.len();
+        let mut offset = 0i32;
 
-        if len < 20 || len > 30 || all[len - 1] != 'Z' || all[4] != '-' || all[7] != '-' {
+        if len >= 25 && all[len - 1] != 'Z' {
+            let at = len - 6;
+            let sign = all[at];
+
+            if sign != '+' && sign != '-' || all[at + 3] != ':' {
+                return None;
+            }
+
+            let hours = number(&all[at + 1..at + 3])?;
+            let minutes = number(&all[at + 4..])?;
+
+            if hours > 23 || minutes > 59 {
+                return None;
+            }
+
+            offset = (hours * 60 + minutes) as i32 * if sign == '-' { -1 } else { 1 };
+            len = at + 1;
+        } else if len == 0 || all[len - 1] != 'Z' {
+            return None;
+        }
+
+        if len < 20 || len > 30 || all[4] != '-' || all[7] != '-' {
             return None;
         }
 
@@ -349,6 +427,6 @@ impl Parse for Date {
             nanos,
         };
 
-        if date.valid() { Some(date) } else { None }
+        date.shifted(-offset)
     }
 }

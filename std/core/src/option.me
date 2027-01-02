@@ -11,6 +11,13 @@ pub enum Option<T> {
 }
 
 impl Option<T> {
+    // Visits the value once if there is one.
+    pub fn iter(&self) -> impl Iter<&T> {
+        if let Some(x) = self {
+            yield x;
+        }
+    }
+
     pub const fn is_some(&self) -> bool {
         __tag(self) == 0
     }

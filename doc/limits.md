@@ -7,9 +7,9 @@ version 0.1.0, the first one. What it can do is shown in the [tour](tour/index.m
 
 - **It may still change.** Before 1.0, a new version may stop accepting an old program, and there is
   no switch that keeps the old meaning.
-- **No lifetimes to write means a price.** What the result of a function borrows follows from its
-  body, so a change there can break its callers. A call through a function value or a trait object
-  may borrow from all parameters. See [What functions return](tour/returns.md#the-price).
+- **Inferred borrows can change.** Without [`#[borrow(a, b)]`](tour/returns.md#declared-sources),
+  changing a body can break callers. An unknown function value or a trait object can still borrow
+  from all parameters.
 - **No `async` or `await`.** [Tasks](tour/tasks.md) are generators, and there is no executor.
 - **No unions.** An `enum` or [`__bits`](ref/native.md) does most of what they are used for.
 - **A macro sees trees, not types.** See [what macros cannot
@@ -19,10 +19,10 @@ version 0.1.0, the first one. What it can do is shown in the [tour](tour/index.m
 
 The [standard casks](cask/index.md) are small. There is nothing for:
 
-- threads that go on by themselves, and channels of a fixed size;
+- threads that go on by themselves (for bounded channels see [Sharing](cask/sync.md#channel)),
 - sockets on WASI, encryption, and HTTP;
-- time zones;
-- formats other than JSON.
+- named time zones and daylight saving rules,
+- structured text formats beyond JSON and [CSV](cask/csv.md).
 
 Take these from C; see [Calling C](tour/ffi.md). Such code needs `unsafe`. `std` is for
 systems like Unix, Windows and WASI. [os](cask/os.md#systems) lists what
@@ -40,8 +40,9 @@ a program that uses files, folders, the environment or other programs does not l
 - **OpenBSD** limits the memory of a process, and `melo` asks for much of it at once. Raise the
   limit with `ulimit -d` if it says that there are no addresses for a table.
 - **No registry of casks.** A dependency is a folder or a Git repository.
-- **No generator of documentation.**
-- **The [language server](tool/editor.md)** does not complete names.
+- **[Generated documentation](tool/index.md)** lists public items without links between them.
+- **The [language server](tool/editor.md)** completes names, paths and members. It still
+  checks the whole cask on edits and offers imports only from the same cask.
 - **Debuggers do not know Melo.** They read it as Rust; see [Debugging](tool/debug.md).
 
 ## Fixed limits

@@ -8,6 +8,17 @@ the old names.
 
 ### The language
 
+- `#[borrow(a, b)]` declares the parameters a result can borrow from. Calls through an immutable
+  local holding a single known function use its borrow information.
+- Assigning to a nested call gives an error without crashing the compiler.
+- Format strings accept method calls without arguments, such as `{a.len()}`.
+- `Option` has `iter()` and ranges have `rev()`. With `std`, generators have `rev()` and borrowed
+  text has `replace`. `std::csv` reads and writes CSV. Dates accept numeric offsets.
+- `melo check -g` prints Markdown for public declarations. `-x list` lists each target once,
+  avoiding simultaneous writes to the same file in the tests.
+- `melsp` offers rename, signature help, document symbols, semantic tokens and import fixes.
+  It reuses checked names and suggests methods from trait bounds on function parameters.
+
 - `make install` no longer stops halfway, without the standard casks, while `melsp` runs.
 - `melsp` completes what is typed: the members of a value behind `.`, what a type or a module has
   behind `::`, and else the names that the function sees.

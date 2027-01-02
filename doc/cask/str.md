@@ -63,6 +63,9 @@ a/b/c
 
 ## Copies
 
+With `std`, borrowed text also has `replace`. For example, `"apple".replace("p", "b")` makes
+a new `Str` containing `abble`. The text to look for must have at least one byte.
+
 | Function             | What it returns                          |
 | -------------------- | ---------------------------------------- |
 | `replace(old, new)`  | with `new` in place of each `old`        |

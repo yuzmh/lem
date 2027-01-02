@@ -365,6 +365,28 @@ impl Server {
             return Some(Json::List(Vec::new()));
         }
 
+        // A bare name only needs the declarations and the text already checked.
+        if !is_member && parts.empty() && let Some((source, w)) = self.source(params) {
+            let home = module_of(source, w);
+
+            if home != 0 {
+                let mut found = complete::Found::default();
+
+                complete::visible(&old, cursor, home, &mut found, w);
+                let mut items = labels(&found);
+
+                for (name, path, kind) in complete::imports(&old[start..cursor], home, w).each() {
+                    if !found.all.iter().any(|x| x.name == name) && !old.starts("#!") {
+                        items.push(object([("label", text(&name)), ("kind", number(kind as usize)),
+                            ("detail", text(&path)), ("additionalTextEdits",
+                                Json::List(Vec::of([self.import(&path)])))]));
+                    }
+                }
+
+                return Some(Json::List(items));
+            }
+        }
+
         // The compiler gets a whole name in place of what is typed, and reads on.
         let mut end = cursor;
 
@@ -376,12 +398,14 @@ impl Server {
         let close = if rest.trim().empty() { ";" } else { "" };
         let patched = fmt!("{}{}{close}{}", &old[..start], complete::MARK, &old[end..]);
 
-        self.open.put(path.clone(), patched);
+        let previous = self.open.put(path.clone(), patched);
 
         let w = self.check(&path);
 
-        if self.open.has(&path) {
-            self.open.put(path.clone(), old.clone());
+        if let Some(previous) = previous {
+            self.open.put(path.clone(), previous);
+        } else {
+            self.open.remove(&path);
         }
 
         let mut w = w.value()?;
@@ -393,17 +417,55 @@ impl Server {
             let t = w.editor.receiver;
 
             complete::members(t, &mut found, &mut w);
+
+            if t == 0 {
+                let pos = w.sources[source].base + start as u32;
+
+                complete::bounded(&old[..start - 1], pos, &mut found, &mut w);
+            }
         } else if !parts.empty() {
             complete::behind_path(&parts, home, &mut found, &mut w);
         } else {
             complete::visible(&old, cursor, home, &mut found, &w);
         }
 
-        Some(Json::List(Vec::from(found.all.iter().map(|x| object([
-            ("label", text(&x.name)),
-            ("kind", number(x.kind as usize)),
-            ("detail", text(&x.detail)),
-        ])))))
+        Some(Json::List(labels(&found)))
+    }
+
+    // Adds a use before the first declaration.
+    fn import(&self, path: &str) -> Json {
+        object([("range", self.range(&[], 0, 0)), ("newText", text(&fmt!("use {path};\n")))])
+    }
+
+    // Imports that would bring the unknown name at a diagnostic into scope.
+    fn actions(&self, params: &Json) -> Option<Json> {
+        let (i, w) = self.source(params)?;
+        let uri = params.get("textDocument")?.get("uri")?.text()?;
+        let source = &w.sources[i];
+        let mut all = Vec::new();
+
+        if !source.text.starts(b"#!") {
+            for diag in params.get("context")?.get("diagnostics")?.list()? {
+                if !diag.get("message")?.text()?.starts("there is no ") {
+                    continue;
+                }
+
+                let at = self.offset(&source.text[..source.text.len() - PAD],
+                    diag.get("range")?.get("start")?)?;
+                let name = names::spelling(source.base + at as u32, w);
+
+                for (item, path, _) in complete::imports(&name, module_of(i, w), w).each() {
+                    if item == name {
+                        let edits = object([(uri, Json::List(Vec::of([self.import(&path)])))]);
+
+                        all.push(object([("title", text(&fmt!("use {path}"))), ("kind", text("quickfix")),
+                            ("edit", object([("changes", edits)]))]));
+                    }
+                }
+            }
+        }
+
+        Some(Json::List(all))
     }
 
     // The place in `all` of the position that the protocol has.
@@ -428,12 +490,191 @@ impl Server {
     // Where the name is used, and where it is declared.
     fn uses(&self, params: &Json) -> Option<Json> {
         let (x, w) = self.asked(params)?;
-        let mut all = Vec::from(w.editor.uses.iter().filter(|u| u.at == x.at).map(|u| u.pos));
+        let all = names::occurrences(x.at, w);
 
-        all.push(x.at);
-        all.sort();
-        all.dedup();
         Some(Json::List(Vec::from(all.iter().map(|pos| self.place(*pos, w)))))
+    }
+
+    // The source of a request in the last check.
+    fn source(&self, params: &Json) -> Option<(usize, &World)> {
+        let path = path_of(params.get("textDocument")?.get("uri")?.text()?)?;
+
+        Some((self.places.pos(|p| *p == path)?, self.w.as_ref()?))
+    }
+
+    // One edit per occurrence, grouped by source for WorkspaceEdit.
+    fn rename(&self, params: &Json) -> Option<Json> {
+        let new = params.get("newName")?.text()?;
+        let (x, w) = self.asked(params)?;
+        let old = names::spelling(x.at, w);
+
+        if !names::valid(new) || old.empty() {
+            return None;
+        }
+
+        let mut files = Vec::<(Str, Json)>::new();
+        let mut edits = Vec::new();
+        let mut last = Str::new();
+
+        for pos in names::occurrences(x.at, w).each() {
+            // Generated code and aliases can have a different spelling.
+            if names::spelling(pos, w) != old {
+                return None;
+            }
+
+            let place = self.place(pos, w);
+            let uri = place.get("uri")?.text()?;
+
+            if last != uri {
+                if !edits.empty() {
+                    files.push((last, Json::List(replace(&mut edits, Vec::new()))));
+                }
+
+                last = Str::from(uri);
+            }
+
+            edits.push(object([("range", place.get("range")?.clone()), ("newText", text(new))]));
+        }
+
+        files.push((last, Json::List(edits)));
+        Some(object([("changes", Json::Object(files))]))
+    }
+
+    // Named declarations of this file, in the flat form of SymbolInformation.
+    fn symbols(&self, params: &Json) -> Option<Json> {
+        let (i, w) = self.source(params)?;
+        let mut all = Vec::new();
+
+        for d in 1..w.decls.len() as u32 {
+            let x = w.d(d);
+            let kind = names::kind(x.form);
+
+            if kind == 0 || x.node == 0 || w.place(w.trees.pos(x.node)).0 != i {
+                continue;
+            }
+
+            let pos = name_of(w.trees.pos(x.node), w);
+            let name = w.text(x.name);
+
+            if names::spelling(pos, w) == name {
+                all.push(object([("name", text(name)), ("kind", number(kind)),
+                    ("location", self.place(pos, w))]));
+            }
+        }
+
+        Some(Json::List(all))
+    }
+
+    // The declaration of a resolved call and the argument under the cursor.
+    fn signature(&self, params: &Json) -> Option<Json> {
+        let (i, w) = self.source(params)?;
+        let source = &w.sources[i];
+        let at = self.offset(&source.text[..source.text.len() - PAD], params.get("position")?)?;
+        let (start, arg) = names::call(&source.text, at)?;
+        let pos = source.base + start as u32;
+        let x = w.editor.uses.iter().find(|x| x.pos == pos && x.t == 0)?;
+        let (file, _, _) = w.place(x.at);
+        let source = &w.sources[file];
+        let all = Str::lossy(&source.text[..source.text.len() - PAD]);
+        let start = (x.at - source.base) as usize;
+        let end = all.bytes()[start..].pos(|c| *c == '{' || *c == ';')? + start;
+        let label = all[start..end].trim();
+        let mut args = Vec::new();
+
+        for d in 1..w.decls.len() as u32 {
+            let f = w.d(d);
+
+            if f.form != tree::Form::Fn || f.node == 0 || name_of(w.trees.pos(f.node), w) != x.at {
+                continue;
+            }
+
+            for p in w.trees.of(w.trees.c(f.node)) {
+                let name = w.text(w.trees.a(*p));
+
+                if name != "self" {
+                    args.push(object([("label", text(name))]));
+                }
+            }
+
+            let item = object([("label", text(label)), ("parameters", Json::List(args))]);
+
+            return Some(object([("signatures", Json::List(Vec::of([item]))),
+                ("activeSignature", number(0)), ("activeParameter", number(arg))]));
+        }
+
+        None
+    }
+
+    // Resolved names in source order. The protocol counts from the previous token.
+    fn tokens(&self, params: &Json) -> Option<Json> {
+        let (i, w) = self.source(params)?;
+        let source = &w.sources[i];
+        let mut kinds = Map::new();
+        let mut places = Vec::new();
+
+        for d in 1..w.decls.len() as u32 {
+            let x = w.d(d);
+            let kind = match names::kind(x.form) {
+                12 => 1usize,
+                23 | 10 | 11 | 5 => 2,
+                14 | 13 => 0,
+                _ => continue,
+            };
+
+            if x.node != 0 {
+                let pos = name_of(w.trees.pos(x.node), w);
+
+                kinds.put(pos, kind);
+
+                if w.place(pos).0 == i {
+                    places.push((pos, kind));
+                }
+            }
+        }
+
+        for x in &w.editor.uses {
+            let kind = kinds.get(&x.at).map(|k| *k).or(0);
+
+            for pos in &[x.at, x.pos] {
+                if w.place(*pos).0 == i {
+                    places.push((*pos, kind));
+                }
+            }
+        }
+
+        places.sort();
+
+        let mut data = Vec::new();
+        let (mut prev, mut end) = (0usize, 0usize);
+
+        for (pos, kind) in &places {
+            let at = (*pos - source.base) as usize;
+
+            if at < end {
+                continue;
+            }
+
+            let name = names::spelling(*pos, w);
+
+            if name.empty() {
+                continue;
+            }
+
+            let between = &source.text[prev..at];
+            let lines = between.iter().filter(|c| **c == '\n').count();
+            let start = between.rpos(|c| *c == '\n').map(|n| n + 1).or(0);
+
+            let column = self.width(&between[start..]);
+            data.push(number(lines));
+            data.push(number(column));
+            data.push(number(self.width(name.bytes())));
+            data.push(number(*kind));
+            data.push(number(0));
+            prev = at;
+            end = at + name.len();
+        }
+
+        Some(object([("data", Json::List(data))]))
     }
 
     // The text in the usual form, as one change of all of it.
@@ -486,6 +727,14 @@ impl Server {
                     ("change", number(1)), ("save", Json::Bool(true))])),
                 ("hoverProvider", Json::Bool(true)),
                 ("definitionProvider", Json::Bool(true)),
+                ("codeActionProvider", Json::Bool(true)),
+                ("renameProvider", Json::Bool(true)),
+                ("documentSymbolProvider", Json::Bool(true)),
+                ("signatureHelpProvider", object([("triggerCharacters",
+                    Json::List(Vec::of([text("("), text(",")])))])),
+                ("semanticTokensProvider", object([("full", Json::Bool(true)), ("legend",
+                    object([("tokenTypes", Json::List(Vec::of([text("variable"), text("function"),
+                        text("type")]))), ("tokenModifiers", Json::List(Vec::new()))]))])),
                 ("referencesProvider", Json::Bool(true)),
                 ("documentFormattingProvider", Json::Bool(true)),
                 ("completionProvider", object([("triggerCharacters",
@@ -518,6 +767,11 @@ impl Server {
             "textDocument/completion" => self.complete(params),
             "textDocument/definition" =>
                 self.asked(params).map(|x| self.place(x.0.at, x.1)),
+            "textDocument/codeAction" => self.actions(params),
+            "textDocument/rename" => self.rename(params),
+            "textDocument/documentSymbol" => self.symbols(params),
+            "textDocument/signatureHelp" => self.signature(params),
+            "textDocument/semanticTokens/full" => self.tokens(params),
             "textDocument/references" => self.uses(params),
             "textDocument/formatting" => self.tidy(params),
             "shutdown" => None,
@@ -533,6 +787,13 @@ impl Server {
         self.out.push(object([("jsonrpc", text("2.0")), ("id", id.clone()),
             ("result", found.or(Json::Null))]));
     }
+}
+
+// Completion items for names already visible.
+fn labels(found: &complete::Found) -> Vec<Json> {
+    Vec::from(found.all.iter().map(|x| object([
+        ("label", text(&x.name)), ("kind", number(x.kind as usize)), ("detail", text(&x.detail)),
+    ])))
 }
 
 // The module that the source number `source` declares its items in, or 0.

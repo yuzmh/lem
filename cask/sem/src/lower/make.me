@@ -219,6 +219,16 @@ fn declare(i: u32, d: u32, self_: u32, args: List, w: &mut World) -> Result<(), 
 
     let (mut effects, mut lends) = (0u8, [0u64; 2]);
 
+    let contract = attr::find(x.attrs, word::BORROW, w);
+
+    if contract != 0 {
+        if x.is_extern || w.item(rest, 1) == 0 {
+            return wrong(w.trees.pos(contract), "`borrow` needs a function body", w);
+        }
+
+        lends[0] = attr::borrowed(contract, all, w)?;
+    }
+
     if x.is_extern {
         params.push(t);
 
@@ -468,7 +478,7 @@ fn expect(i: u32, w: &mut World) -> Result<(), Bad> {
     let f = &w.c.insts[i];
     let (params, result) = (f.params, f.result);
 
-    if !f.mir.as_ref().map(|m| m.is_todo).or(false) || !lay::borrowing(result, w)? {
+    if f.decl != 0 && attr::has(f.decl, word::BORROW, w) || !f.mir.as_ref().map(|m| m.is_todo).or(false) || !lay::borrowing(result, w)? {
         return Ok(());
     }
 

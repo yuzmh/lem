@@ -7,6 +7,16 @@ pub struct Range<T> {
 }
 
 impl Range<T> {
+    // Visits the integers from the last to the first, without a buffer.
+    pub fn rev(self) -> impl Iter<T> {
+        let mut end = self.end;
+
+        while end > self.start {
+            end -= 1;
+            yield end;
+        }
+    }
+
     #[inline]
     pub const fn len(&self) -> usize {
         if self.start < self.end {

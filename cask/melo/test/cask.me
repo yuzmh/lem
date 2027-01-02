@@ -929,3 +929,18 @@ fn debug_places() {
         sum!(u8);\n    sum!(u64);\n    assert!(c == 1);\n}\n");
     w.melo(".", 0, "run -g one.me");
 }
+
+// Documentation follows the checked declarations, including on a second run.
+#[test]
+fn docs() {
+    let mut w = Work::new("docs");
+
+    w.write("main.me", "// Adds one.\npub fn next(n: u32) -> u32 { n + 1 }\nfn hidden() {}\nfn main() { hidden(); }\n");
+
+    for _ in 0..2 {
+        w.melo(".", 0, "check -g main.me");
+        w.has(&["Adds one.", "pub fn next(n: u32) -> u32"]);
+        w.lacks("fn hidden()");
+        w.lacks("n + 1");
+    }
+}

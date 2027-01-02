@@ -13,10 +13,17 @@ itself, so it shows the same mistakes as `melo check`, while you type and before
 | Go to definition | where a variable, a field or an item is declared                |
 | Find references  | all places that name it                                         |
 | Format           | the file as `melo fmt` writes it                                |
+| Rename           | edits for the declaration and resolved uses in the checked cask |
+| Signature help   | the head and current argument of a resolved call                |
+| Document symbols | named declarations in this file                                 |
+| Semantic tokens  | variables, functions and types                                  |
+| Quick fixes      | imports for unknown names from other modules of this cask       |
 
-Completion reads the cask again with what you have typed, so the first list takes as long as
-`melo check`. It knows no members of a value whose type is a name in `<>`, and does not offer what
-`use` would have to bring in.
+After an edit the server checks the cask. Completion of a bare name reuses that check when the
+module is known. Member and path completion still check a copy with a name at the cursor.
+For a parameter such as `a: &T` with `T: Show`, `a.` can offer methods of `Show`.
+Import suggestions cover public items of the same cask. Review renames before applying them,
+especially across casks or where names can hide one another.
 
 ## Build it
 

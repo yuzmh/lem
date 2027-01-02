@@ -1,0 +1,105 @@
+// Comma-separated fields. A quoted field can span lines and doubles each quote inside it.
+
+use alloc::{Str, Vec};
+
+// Reads all rows, or gives the byte offset of the first invalid field or missing quote.
+pub fn read(text: &str) -> Result<Vec<Vec<Str>>, usize> {
+    let bytes = text.bytes();
+    let mut rows = Vec::new();
+    let mut i = 0usize;
+
+    while i < bytes.len() {
+        let mut row = Vec::new();
+
+        loop {
+            let mut field = Str::new();
+
+            if i < bytes.len() && bytes[i] == '"' {
+                i += 1;
+
+                loop {
+                    let start = i;
+
+                    while i < bytes.len() && bytes[i] != '"' {
+                        i += 1;
+                    }
+
+                    if i == bytes.len() {
+                        return Err(i);
+                    }
+
+                    field += &text[start..i];
+                    i += 1;
+
+                    if i == bytes.len() || bytes[i] != '"' {
+                        break;
+                    }
+
+                    field.push('"');
+                    i += 1;
+                }
+            } else {
+                let start = i;
+
+                while i < bytes.len() && !matches!(bytes[i], ',' | '\r' | '\n' | '"') {
+                    i += 1;
+                }
+
+                field += &text[start..i];
+            }
+
+            row.push(field);
+
+            if i == bytes.len() {
+                break;
+            }
+
+            let separator = bytes[i];
+
+            i += 1;
+
+            if separator == '\r' && i < bytes.len() && bytes[i] == '\n' {
+                i += 1;
+                break;
+            }
+
+            if separator == '\n' {
+                break;
+            }
+
+            if separator != ',' {
+                return Err(i - 1);
+            }
+        }
+
+        rows.push(row);
+    }
+
+    Ok(rows)
+}
+
+// Writes one row with a final CRLF. Each field is quoted, even an empty one.
+pub fn row(fields: &[&str]) -> Str {
+    let mut text = Str::new();
+
+    for i in 0..fields.len() {
+        if i != 0 {
+            text.push(',');
+        }
+
+        text.push('"');
+
+        for c in fields[i].chars() {
+            if c == '"' {
+                text.push('"');
+            }
+
+            text.push(c);
+        }
+
+        text.push('"');
+    }
+
+    text += "\r\n";
+    text
+}

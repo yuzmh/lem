@@ -95,6 +95,7 @@ enum What {
     Setting,
     Root,
     Runner,
+    Docs,
     Checks,
     Mir,
     Proof,
@@ -110,7 +111,7 @@ const KINDS: [&str; 8] = ["exe", "dyn", "lib", "obj", "asm", "llvm", "c", "mir"]
 type Flag = (&str, u8, What, u32, &str, &str);
 
 // The group in the help, the letter, and the value, or "" for none.
-const FLAGS: [Flag; 31] = [
+const FLAGS: [Flag; 32] = [
     ("Flags", 'l', What::Library, NEW, "", "a library, and not a program"),
     ("Flags", 'w', What::Work, NEW, "", "a workspace, for several casks"),
     ("Flags", 'l', What::List, UPDATE, "", "only list the casks, and change nothing"),
@@ -139,6 +140,7 @@ const FLAGS: [Flag; 31] = [
     ("Target", 'r', What::Root, MAKE, "FOLDER", "where the system of the target is"),
     ("Target", 'e', What::Runner, set(&[Command::Run]) | TESTS, "PROGRAM",
         "what runs programs of the target"),
+    ("Output", 'g', What::Docs, CHECK, "", "generate Markdown for public items"),
     ("Output", 'c', What::Checks, CHECK, "", "show the checks that stay for run time"),
     ("Output", 'm', What::Mir, CHECK, "", "print MIR before its passes"),
     ("Output", 'p', What::Proof, CHECK, "FILE", "write why moves and borrows are right"),
@@ -188,6 +190,7 @@ pub struct Args {
     pub is_again: bool,
     pub is_debug: bool,
     pub is_alone: bool,
+    pub is_docs: bool,
     pub is_checks: bool,
     pub is_mir: bool,
     pub is_timed: bool,
@@ -348,6 +351,7 @@ impl Args {
             Again => self.is_again = true,
             Debug => self.is_debug = true,
             Alone => self.is_alone = true,
+            Docs => self.is_docs = true,
             Checks => self.is_checks = true,
             Mir => self.is_mir = true,
             Timed => self.is_timed = true,

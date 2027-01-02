@@ -48,7 +48,8 @@ fn main() {
 }
 ```
 
-Only names fit into a hole. Any other value stands behind the text: `println!("{}", a + b)`.
+A hole can also call methods without arguments, as in `println!("{a.len()}")`. For an expression
+such as `a + b`, write `println!("{}", a + b)`.
 
 ## Where they work
 

@@ -81,9 +81,13 @@ fn objects() {
 
     w.melo(".", 0, "build -x list");
 
-    let all = Vec::from(w.out.words().filter(|x| x.find("/").is_some()).map(|x| Str::from(x)));
+    let mut all = Vec::from(w.out.words().filter(|x| x.find("/").is_some()).map(|x| Str::from(x)));
 
-    assert!(all.len() >= 200);
+    let count = all.len();
+
+    all.sort();
+    all.dedup();
+    assert!(all.len() == count && count >= 200);
 
     each(&all, |x: &str| {
         let mut w = Work {

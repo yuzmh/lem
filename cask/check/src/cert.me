@@ -8,6 +8,7 @@
 // with the reason.
 
 use alloc::{Str, Vec, fmt};
+use callee;
 use lay;
 use loan::{Borrower, OWN, is_in};
 use mir::{
@@ -248,8 +249,9 @@ impl Writer {
 
     // The call `s` gives what it got to a function, and takes what this lends.
     fn calling(&mut self, s: &Stmt) {
-        let f = &self.w.c.insts[s.fun];
-        let is_known = s.fun != 0 && f.summary == Summary::Known;
+        let target = callee::of(self.m, s);
+        let f = &self.w.c.insts[target];
+        let is_known = target != 0 && f.summary == Summary::Known;
         let lends = if is_known { f.lends[0] } else { u64::MAX };
 
         if is_known && (self.w.count(f.stores) > 0 || f.lends[1] != 0) {

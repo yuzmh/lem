@@ -33,6 +33,16 @@ melo run tool.me -- first second
 A single file needs no cask. It is a program with its own `main`, and can use the files next to it
 as [modules](../tour/modules.md).
 
+## Generating documentation
+
+`melo check -g FILE` prints Markdown for the public items in a checked file. Leave out `FILE`
+to check a cask, or use `-k` to choose one in a workspace. Each item has its path, the comments
+above it and the head of its declaration. Diagnostics go to standard error.
+
+```sh
+melo check -g -k syn > syn.md
+```
+
 ## Errors
 
 An error shows the place and its line. A note under it shows another place that belongs to it:

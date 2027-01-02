@@ -67,6 +67,23 @@ fn editor() {
     has(&all, place);
     has(&all, "\"start\":{\"line\":6,\"character\":13}");
 
+    let rename = fmt!("{{{doc},\"position\":{{\"line\":6,\"character\":13}},\"newName\":\"double\"}}");
+    let changes = say(&mut s, "textDocument/rename", &rename, true);
+
+    has(&changes, place);
+    has(&changes, "\"newText\":\"double\"");
+    has(&say(&mut s, "textDocument/rename", &rename.replace("double", "let"), true),
+        "\"result\":null");
+
+    let file = fmt!("{{{doc}}}");
+
+    has(&say(&mut s, "textDocument/documentSymbol", &file, true), "\"name\":\"twice\"");
+    has(&say(&mut s, "textDocument/semanticTokens/full", &file, true), "\"data\":[1,3,5,1,0");
+
+    let call = fmt!("{{{doc},\"position\":{{\"line\":6,\"character\":19}}}}");
+
+    has(&say(&mut s, "textDocument/signatureHelp", &call, true), "\"label\":\"twice(x: u32) -> u32\"");
+
     let at = fmt!("{{{doc},\"position\":{{\"line\":2,\"character\":4}}}}");
 
     has(&say(&mut s, "textDocument/hover", &at, true), "x: u32");
@@ -139,6 +156,28 @@ fn completion() {
 
     has(&said, "\"label\":\"help\"");
     has(&said, "\"label\":\"Box1\"");
+
+    let imported = offered(&mut s, &uri, "hel");
+
+    has(&imported, "\"additionalTextEdits\"");
+    has(&imported, "use tools::help;");
+
+    offered(&mut s, &uri, "help");
+    let line = SHAPES[..SHAPES.find("HERE").get()].bytes().iter().filter(|c| **c == '\n').count();
+    let action = fmt!("{{\"textDocument\":{{\"uri\":\"{uri}\"}},\"context\":{{\"diagnostics\":[{{\
+        \"message\":\"there is no `help` here\",\"range\":{{\"start\":{{\"line\":{line},\"character\":4}}}}}}]}}}}");
+
+    has(&say(&mut s, "textDocument/codeAction", &action, true), "use tools::help;");
+
+    let source = "trait Show { fn show(&self); }\nfn print<T: Show>(a: &T) { a. }\n";
+    let open = fmt!("{{\"textDocument\":{{\"uri\":\"{uri}\",\"text\":{}}}}}",
+        Json::Text(Str::from(source)));
+
+    say(&mut s, "textDocument/didOpen", &open, false);
+
+    let query = fmt!("{{\"textDocument\":{{\"uri\":\"{uri}\"}},\"position\":{{\"line\":1,\"character\":29}}}}");
+
+    has(&say(&mut s, "textDocument/completion", &query, true), "\"label\":\"show\"");
 
     // The names that `main` sees.
     let said = offered(&mut s, &uri, "fi");

@@ -1,0 +1,56 @@
+// A result must respect the declared sources, and callers rely on all of them.
+
+#[borrow(a)] //! the result borrows outside
+fn outside(a: &i32, b: &i32) -> &i32 {
+    b
+}
+
+#[borrow(missing)] //! write the name of a parameter
+fn unknown_source(a: &i32) -> &i32 {
+    a
+}
+
+#[borrow(a, a)] //! already in
+fn repeated_source(a: &i32) -> &i32 {
+    a
+}
+
+#[borrow(a, b)]
+fn first_source(a: &i32, b: &i32) -> &i32 {
+    a
+}
+
+fn promised_sources() {
+    let mut b = 2;
+    let r = first_source(&1, &b);
+
+    b = 3; //! cannot change
+    println!("{r}");
+}
+
+// An argument can be any function with this signature.
+fn unknown_value(f: fn(&i32, &mut i32) -> &i32) {
+    let mut b = 0;
+    let r = f(&42, &mut b);
+
+    b = 1; //! cannot change
+    println!("{r}");
+}
+
+#[borrow(a, b)]
+#[borrow(a)] //! there already is a `borrow`
+fn repeated_attr(a: &i32, b: &i32) -> &i32 {
+    a
+}
+
+#[borrow(a)]
+fn through(a: &i32, b: &i32) -> &i32 {
+    a
+}
+
+#[borrow(b)] //! the result borrows outside
+fn transitive(a: &i32, b: &i32) -> &i32 {
+    through(a, b)
+}
+
+fn main() {}

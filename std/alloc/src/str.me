@@ -139,8 +139,14 @@ impl Str {
     // A copy with `new` in place of each `old`, from the start on. `old` has to have some text.
     #[pre(old.len() > 0)]
     pub fn replace(&self, old: &str, new: &str) -> Str {
-        let mut all = Str::with(self.len());
-        let mut rest: &str = self;
+        Self::replaced(self, old, new)
+    }
+
+    // The same for borrowed text, also used by `str.replace` in std.
+    #[pre(old.len() > 0)]
+    pub fn replaced(text: &str, old: &str, new: &str) -> Str {
+        let mut all = Str::with(text.len());
+        let mut rest = text;
 
         while let Some((before, behind)) = rest.cut(old) {
             all += before;
