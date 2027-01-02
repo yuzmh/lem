@@ -109,10 +109,15 @@ impl Str {
         Some(self.remove(at))
     }
 
+    // Replaces whole characters between two byte offsets, moving the suffix at most once.
+    pub fn replace_range(&mut self, from: usize, to: usize, text: &str) {
+        assert!(from <= to && self.boundary(from) && self.boundary(to));
+        self.all.replace_range(from, to, text.bytes());
+    }
+
     // Puts `text` before the byte `at`, which has to be between two characters.
     pub fn insert(&mut self, at: usize, text: &str) {
-        assert!(self.boundary(at));
-        self.all.splice(at, at, text.bytes());
+        self.replace_range(at, at, text);
     }
 
     // Takes the character that begins at the byte `at` out.
@@ -120,12 +125,8 @@ impl Str {
         assert!(at < self.len() && self.boundary(at));
 
         let (c, size) = utf8::decode(&self.all, at).get();
-        let n = self.len();
-        let all = &mut self.all[..] as *mut u8;
 
-        // What comes behind moves down, and no memory is taken, as `drain` would.
-        unsafe __copy(all.at(at + size), all.at(at), n - at - size);
-        self.all.trunc(n - size);
+        self.replace_range(at, at + size, "");
         c
     }
 

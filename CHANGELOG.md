@@ -6,6 +6,18 @@ The language is now called Melo, and was LEM before. The command is `melo`, sour
 a cask has the file `cask.melo`, variables begin with `MELO_`, and symbols with `_M`. Nothing reads
 the old names.
 
+### Compiler and editor
+
+- The formatter and incremental checker keep token boundaries from the first read. Documentation
+  and signature help use the tokens of the checked source.
+- The object cache uses both halves of each key. Proof answers are sorted and stored together in
+  one file per compiler in the cask cache.
+- `melsp` reads cached proof answers and can reuse the last command line check for diagnostics.
+  It accepts incremental edits in UTF-8 and UTF-16, ignores stale versions and reuses completions
+  until the text changes. It also offers highlights, rename preparation and symbol search in the
+  current cask.
+- `Vec<T>` for `T: Copy` and `Str` have `replace_range` to replace a span in place.
+
 ### The language
 
 - `#[borrow(a, b)]` declares the parameters a result can borrow from. Calls through an immutable

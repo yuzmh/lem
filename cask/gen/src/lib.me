@@ -7,7 +7,7 @@ pub use syn::{target, util, word};
 
 use alloc::{Map, Set, Str, Vec, fmt};
 use attr::Inlining;
-use cache::{Cache, Hasher, Made, Part};
+use cache::{Cache, Hasher, Made};
 use link::Plan;
 use mir::{Body, E_PANIC, Inst, Mir};
 use std::{file, pages::View, sync::Lock, thread, time::{self, Timer}};
@@ -349,7 +349,7 @@ fn compile(
     let has_main = w.target.has_libc && is_program(&plan.roots, w)
         && (w.make.output == Output::Exe || w.make.output > Output::Obj);
     let mut paths = Vec::from(keys.iter().map(|key| {
-        if is_kept { cache.load(*key, Part::Obj).map(|x| x.1).or_default() } else { Str::new() }
+        if is_kept { cache.load(*key).map(|x| x.1).or_default() } else { Str::new() }
     }));
     let left = Vec::from((0..units.len()).filter(|i| paths[*i] == ""));
 
@@ -386,7 +386,7 @@ fn compile(
 
             report.done(x, w);
 
-            all.push((i, if is_kept { cache.save(keys[i], Part::Obj, &bytes) } else {
+            all.push((i, if is_kept { cache.save(keys[i], &bytes) } else {
                 write(&plan.path, &bytes).map(|_| plan.path.clone())
             }));
         }
@@ -532,14 +532,14 @@ fn texts_file(texts: &reach::Texts, stamp: Key, cache: &mut Cache, back: &Back, 
         key.add((mark.at as u64) << 32 | mark.n as u64);
     }
 
-    if let Some((_, path)) = cache.load(key, Part::Obj) {
+    if let Some((_, path)) = cache.load(key) {
         return Ok(path);
     }
 
     let shown = back.show(w);
     let bytes = back.write(texts);
 
-    cache.save(key, Part::Obj, &bytes).map_err(|e| fmt!("cannot write the texts: {e}"))
+    cache.save(key, &bytes).map_err(|e| fmt!("cannot write the texts: {e}"))
 }
 
 // Links `files`. A program that runs keeps its old file.

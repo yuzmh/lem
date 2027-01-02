@@ -114,7 +114,7 @@ pub fn add_source(path: Str, text: Vec<u8>, is_extern: bool, w: &mut World) -> u
     let mut source = Source { path, text, tokens: Tokens::default(), base, is_extern, lines };
 
     source.text.extend(&[0; PAD]);
-    lex::read(&source.text, &mut w.names, &mut source.tokens);
+    lex::read(&source.text, &mut w.names, &mut source.tokens, w.kept.is_on && !is_extern);
     w.sources.push(source);
     w.sources.len() - 1
 }
@@ -166,7 +166,7 @@ fn text_of(path: &str, w: &World) -> Option<Vec<u8>> {
     if !w.editor.open.empty() && let Ok(full) = std::path::full(path)
         && let Some(text) = w.editor.open.get(&full)
     {
-        return Some(Vec::from(text.bytes().iter().map(|c| *c)));
+        return Some(Vec::copy(text.bytes()));
     }
 
     file::read(path).value()

@@ -67,6 +67,14 @@ fn editor() {
     has(&all, place);
     has(&all, "\"start\":{\"line\":6,\"character\":13}");
 
+    let just_uses = fmt!("{{{doc},\"position\":{{\"line\":6,\"character\":13}},\
+        \"context\":{{\"includeDeclaration\":false}}}}");
+
+    assert!(!say(&mut s, "textDocument/references", &just_uses, true).has(place));
+    has(&say(&mut s, "textDocument/documentHighlight", &at, true), place);
+    has(&say(&mut s, "textDocument/prepareRename", &at, true), "\"placeholder\":\"twice\"");
+    has(&say(&mut s, "workspace/symbol", "{\"query\":\"twic\"}", true), "\"name\":\"twice\"");
+
     let rename = fmt!("{{{doc},\"position\":{{\"line\":6,\"character\":13}},\"newName\":\"double\"}}");
     let changes = say(&mut s, "textDocument/rename", &rename, true);
 
@@ -88,6 +96,24 @@ fn editor() {
 
     has(&say(&mut s, "textDocument/hover", &at, true), "x: u32");
 
+    // The positions of the second change refer to the first result.
+    let change = |version: usize, edits: &str| fmt!("{{\"textDocument\":{{\"uri\":\"{uri}\",\
+        \"version\":{version}}},\"contentChanges\":[{edits}]}}");
+    let edit = |a: usize, b: usize, part: &str| fmt!("{{\"range\":{{\
+        \"start\":{{\"line\":6,\"character\":{a}}},\"end\":{{\"line\":6,\"character\":{b}}}}},\
+        \"text\":\"{part}\"}}");
+    let edits = fmt!("{},{}", edit(7, 9, "a"), edit(18, 19, "true"));
+
+    has(&say(&mut s, "textDocument/didChange", &change(3, &edits), false), "expected `u32`");
+    assert!(say(&mut s, "textDocument/didChange", &change(2, &edits), false).empty());
+    has(&say(&mut s, "textDocument/didOpen", &open(SOURCE), false), "\"diagnostics\":[]");
+
+    // A column in the middle of the lemon invalidates the batch, including the first edit.
+    let invalid = fmt!("{},{}", edit(19, 20, "true"), edit(8, 9, "x"));
+
+    assert!(say(&mut s, "textDocument/didChange", &change(4, &invalid), false).empty());
+    has(&say(&mut s, "textDocument/hover", &at, true), "x: u32");
+
     // A mistake is shown where it is, and goes away with it.
     let bad = open(&Str::from(SOURCE).replace("twice(3)", "twice(true)"));
 
@@ -98,6 +124,8 @@ fn editor() {
     has(&say(&mut s, "textDocument/formatting", &fmt!("{{{doc}}}"), true),
         "\"newText\":\"fn main() {}\\n\"");
     has(&say(&mut s, "what/else", "{}", true), "-32601");
+    has(&say(&mut s, "shutdown", "{}", true), "\"result\":null");
+    has(&say(&mut s, "textDocument/hover", &at, true), "-32600");
 }
 
 const SHAPES: &str = "use alloc::Vec;\n\nmod tools {\n    pub fn help() {}\n\n    pub struct Box1;\n}\n\n\
@@ -185,4 +213,18 @@ fn completion() {
     for name in &["first", "all", "Point", "Side", "tools", "main", "let", "alloc"] {
         has(&said, &fmt!("\"label\":\"{name}\""));
     }
+}
+
+// A column may end at a character boundary or past the line, never inside a character.
+#[test]
+fn positions() {
+    let line = "a\u{1f34b}b\r\nnext".bytes();
+
+    same!(lsp::protocol::offset(line, 3, false), Some(5));
+    same!(lsp::protocol::offset(line, 2, false), None);
+    same!(lsp::protocol::offset(line, 5, true), Some(5));
+    same!(lsp::protocol::offset(line, 4, true), None);
+    same!(lsp::protocol::offset(line, 100, true), Some(6));
+    assert!(lsp::protocol::path_of("file:///bad%xx").is_none());
+    assert!(lsp::protocol::path_of("file:///bad%00").is_none());
 }

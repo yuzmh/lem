@@ -27,8 +27,8 @@ pub struct Tokens {
     pub rest: Vec<(u32, u32)>,
     pub numbers: Vec<Number>,
     pub floats: Vec<Decimal>,
-    // The `{` that have no `}` yet. The value of each is the number of the token that closes it.
-    open: Vec<u32>,
+    // Only the formatter and the incremental checker need the end of each token.
+    pub ends: Vec<u32>,
 }
 
 impl Tokens {
@@ -43,7 +43,7 @@ impl Tokens {
         self.rest.clear();
         self.numbers.clear();
         self.floats.clear();
-        self.open.clear();
+        self.ends.clear();
     }
 }
 
@@ -70,6 +70,8 @@ fn blank(all: Row) -> usize {
 }
 
 struct Lexer {
+    // Opening braces still waiting for a closing token.
+    open: Vec<u32>,
     all: &[u8],
     at: usize,
     names: &mut Names,
@@ -85,7 +87,7 @@ pub fn is_capital(name: &str) -> bool {
 
 // Adds the tokens of `text` to `to`. Its last `PAD` bytes have to be 0.
 #[pre(text.len() >= PAD && text.len() < 0x80000000)]
-pub fn read(text: &[u8], names: &mut Names, to: &mut Tokens) {
+pub fn read(text: &[u8], names: &mut Names, to: &mut Tokens, with_ends: bool) {
     assert!(text[text.len() - PAD..].iter().all(|c| *c == 0));
 
     // Most sources have a token for 4 bytes or more.
@@ -94,9 +96,27 @@ pub fn read(text: &[u8], names: &mut Names, to: &mut Tokens) {
     to.kinds.reserve(many);
     to.rest.reserve(many);
 
-    let mut l = Lexer { all: text, at: 0, names, to, buf: Str::new() };
+    let mut l = Lexer { open: Vec::new(), all: text, at: 0, names, to, buf: Str::new() };
 
-    while l.token() {}
+    if !with_ends {
+        while l.token() {}
+
+        return;
+    }
+
+    l.to.ends.reserve(many);
+
+    loop {
+        let more = l.token();
+
+        if l.to.ends.len() < l.to.kinds.len() {
+            l.to.ends.push(l.at as u32);
+        }
+
+        if !more {
+            break;
+        }
+    }
 }
 
 impl Lexer {
@@ -232,11 +252,11 @@ impl Lexer {
             '[' => Token::Left,
             ']' => Token::Right,
             '{' => {
-                self.to.open.push(self.to.kinds.len() as u32);
+                self.open.push(self.to.kinds.len() as u32);
                 Token::Begin
             },
             '}' => {
-                if let Some(i) = self.to.open.pop() {
+                if let Some(i) = self.open.pop() {
                     self.to.rest[i].1 = self.to.kinds.len() as u32;
                 }
 
@@ -716,27 +736,11 @@ impl Lexer {
     }
 }
 
-// Where each token of `text` ends.
-pub fn ends(text: &[u8], tokens: &Tokens, names: &mut Names) -> Vec<u32> {
-    let mut all = Vec::with(tokens.kinds.len());
-    let mut to = Tokens::default();
-    let mut l = Lexer { all: text, at: 0, names, to: &mut to, buf: Str::new() };
-
-    for x in &tokens.rest {
-        l.at = x.0 as usize;
-        l.token();
-        l.to.clear();
-        all.push(l.at as u32);
-    }
-
-    all
-}
-
 // Where the token that begins at `start` ends, for what an error shows of it.
 #[cold]
 pub fn end(text: &[u8], start: usize, names: &mut Names) -> usize {
     let mut to = Tokens::default();
-    let mut l = Lexer { all: text, at: start, names, to: &mut to, buf: Str::new() };
+    let mut l = Lexer { open: Vec::new(), all: text, at: start, names, to: &mut to, buf: Str::new() };
 
     l.token();
     l.at

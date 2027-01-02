@@ -25,7 +25,7 @@ pub fn formed(path: &str, text: &str) -> Result<Str, Str> {
     let (mut tokens, mut errors) = (Tokens::default(), Errors::default());
     let given = Given::new();
 
-    lex::read(&all, &mut names, &mut tokens);
+    lex::read(&all, &mut names, &mut tokens, true);
 
     let is_good = Parser::new(&all, &tokens, 0, &mut trees, &mut names, &mut errors, &given)
         .file(false).is_ok();
@@ -40,9 +40,7 @@ pub fn formed(path: &str, text: &str) -> Result<Str, Str> {
         return Err(said);
     }
 
-    let ends = lex::ends(&all, &tokens, &mut names);
-
-    Ok(tidy::tidy(&all, &tokens, &ends, &trees))
+    Ok(tidy::tidy(&all, &tokens, &tokens.ends, &trees))
 }
 
 // Formats the file at `path`, or only looks at it.

@@ -56,6 +56,7 @@ a/b/c
 | --------------------- | ------------------------------------------- |
 | `s += text`           | adds a text                                 |
 | `push(c)`, `pop()`    | adds a character, or takes the last         |
+| `replace_range(i, j, text)` | replaces bytes `i..j` at character boundaries |
 | `insert(at, text)`    | puts a text before the byte `at`            |
 | `remove(at)`          | takes the character that begins at `at`     |
 | `drain(from, to)`     | takes a part out, and returns it as a `Str` |

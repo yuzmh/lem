@@ -1,10 +1,9 @@
 // Markdown for public declarations in the sources that were checked.
 
 use alloc::{Str, Vec};
-use lex::{self, PAD, Token, Tokens};
+use lex::{PAD, Token};
 use sem::ty;
 use tree::Form;
-use word::Names;
 use world::World;
 
 // The comments immediately above an item, including those above its attributes.
@@ -61,11 +60,10 @@ pub fn write(w: &World) {
 
         items.sort();
 
-        let mut tokens = Tokens::default();
+        let tokens = &source.tokens;
         let text = Str::lossy(&source.text[..source.text.len() - PAD]);
         let mut k = 0usize;
 
-        lex::read(&source.text, &mut Names::new(), &mut tokens);
         println!("# `{source.path}`\n");
 
         for (at, d) in items.each() {

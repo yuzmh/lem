@@ -1,0 +1,46 @@
+// What a second invocation can read back from disk.
+
+use alloc::Vec;
+use gen::cache::{self, Cache};
+use sem::saved::Asked;
+use std::{dir, file};
+use syn::util::Key;
+use tool::Work;
+
+#[test]
+fn objects() {
+    let w = Work::new("objectkeys");
+    let a = Key { a: 12, b: 34 };
+    let b = Key { a: 12, b: 35 };
+    let mut store = Cache::open(&w.folder).get();
+
+    store.save(a, b"one").get();
+    store.save(b, b"two").get();
+    assert!(store.load(a).get().0[..] == b"one"[..]);
+    assert!(store.load(b).get().0[..] == b"two"[..]);
+}
+
+#[test]
+fn answers() {
+    let w = Work::new("answers");
+    let key = Key::new();
+    let mut first = Asked::default();
+    let mut second = Asked::default();
+
+    Cache::open(&w.folder).get();
+    first.answers.put(5, 1);
+    cache::save_answers(&w.folder, key, first.write());
+    first.answers.put(3, 2);
+    second.answers.put(3, 2);
+    second.answers.put(5, 1);
+    assert!(first.write() == second.write());
+
+    cache::save_answers(&w.folder, key, first.write());
+    assert!(cache::answers(&w.folder, key) == second.write());
+
+    let files = dir::list(&w.at("proof")).get();
+
+    same!(files.len(), 1);
+    file::write(&std::path::join(&w.at("proof"), &files[0]), &Vec::repeat(0u8, 20)).get();
+    assert!(cache::answers(&w.folder, key).empty());
+}

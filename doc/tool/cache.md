@@ -16,6 +16,10 @@ On this page: what `melo` keeps between builds, and how to remove it.
 The folder can be deleted at any time, and `melo clean` removes all of `out/`. The next build is
 slower then, and makes the same programs.
 
+The object index uses the full key and checks the file contents before reuse. A compiler keeps
+one file of proof answers per cache, sorted by key. Both `melo` and `melsp` read that file.
+A partial write or a damaged checksum causes a fresh check.
+
 ## Make it smaller
 
 `melo prune` removes only what is of no use any more, and says how much that was:

@@ -8,10 +8,10 @@ fn read(text: &str) -> Str {
     let mut errors = Errors::default();
     let mut tokens = lex::Tokens::default();
     let given = Given::new();
-    let mut source = Vec::from(text.bytes().iter().map(|c| *c));
+    let mut source = Vec::copy(text.bytes());
 
     source.extend(&[0; lex::PAD]);
-    lex::read(&source, &mut names, &mut tokens);
+    lex::read(&source, &mut names, &mut tokens, false);
 
     let items = {
         let mut p = Parser::new(

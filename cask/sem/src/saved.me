@@ -95,7 +95,13 @@ impl Asked {
     pub fn write(&self) -> Vec<u8> {
         let mut to = Vec::with(self.answers.len() * 12);
 
-        for (key, answer) in self.answers.iter() {
+        let mut keys = Vec::from(self.answers.keys().map(|x| *x));
+
+        keys.sort();
+
+        for key in &keys {
+            let answer = self.answers.get(key).get();
+
             for i in 0..8 {
                 to.push((*key >> (8 * i)) as u8);
             }

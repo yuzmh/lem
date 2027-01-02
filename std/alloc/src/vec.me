@@ -178,6 +178,27 @@ impl Vec<T> {
         out
     }
 
+    // Replaces a range of plain values without copying the removed part into another list.
+    #[pre(from <= to && to <= self.len)]
+    pub fn replace_range(&mut self, from: usize, to: usize, more: &[T]) where T: Copy {
+        let n = more.len();
+        let old = to - from;
+
+        if n > old {
+            self.reserve(n - old);
+        }
+
+        unsafe {
+            if n != old {
+                __copy(self.at.at(to), self.at.at(from + n), self.len - to);
+            }
+
+            __copy(more as *const T, self.at.at(from), n);
+        }
+
+        self.len = self.len - old + n;
+    }
+
     // Puts copies of `more` where the values from `from` to before `to` were, and returns those.
     #[pre(from <= to && to <= self.len)]
     pub fn splice(&mut self, from: usize, to: usize, more: &[T]) -> Vec<T> {

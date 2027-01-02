@@ -6,10 +6,10 @@ fn shown(text: &str) -> Str {
     let mut names = Names::new();
     let mut all = Tokens::default();
     let mut to = Str::new();
-    let mut source = Vec::from(text.bytes().iter().map(|c| *c));
+    let mut source = Vec::copy(text.bytes());
 
     source.extend(&[0; lex::PAD]);
-    lex::read(&source, &mut names, &mut all);
+    lex::read(&source, &mut names, &mut all, false);
 
     for i in 0..all.kinds.len() {
         let val = all.rest[i].1;
@@ -95,10 +95,10 @@ fn comments() {
 fn braces_know_their_ends() {
     let mut names = Names::new();
     let mut all = Tokens::default();
-    let mut source = Vec::from("{ a { } } {".bytes().iter().map(|c| *c));
+    let mut source = Vec::copy("{ a { } } {".bytes());
 
     source.extend(&[0; lex::PAD]);
-    lex::read(&source, &mut names, &mut all);
+    lex::read(&source, &mut names, &mut all, false);
     same!((all.rest[0].1, all.rest[2].1, all.rest[5].1), (4, 3, 0));
 }
 

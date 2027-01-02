@@ -16,15 +16,6 @@ use util::{Key, Kind, mix};
 use word;
 use world::World;
 
-// The folders of the cache.
-#[bare]
-#[derive(Copy, Equal)]
-pub enum Part {
-    Obj,
-    Proof,
-    Lib,
-}
-
 const PARTS: [&str; 3] = ["obj", "proof", "lib"];
 
 // How many seconds a file stays without use, how many are between two looks, and by how many the
@@ -40,8 +31,8 @@ const SECOND: u64 = 1000000000;
 
 pub struct Cache {
     folder: Str,
-    // For each part, the names of its files by the first half of their keys, once it was read.
-    names: [Option<Map<u64, Str>>; 3],
+    // The full object key maps to the checksum in the last part of the file name.
+    objects: Option<Map<(u64, u64), u64>>,
 }
 
 // The hash that the name of a file with these bytes ends with.
@@ -60,7 +51,49 @@ fn part_name(name: &str) -> Option<(u64, u64, u64)> {
     Some((number(0)?, number(16)?, number(32)?))
 }
 
+// A compiler has one growing set of answers, independent of the order of directory entries.
+fn proof_name(key: Key) -> Str {
+    fmt!("{key.a:016x}{key.b:016x}")
+}
+
+// Reads a complete snapshot, or ignores it if it was damaged.
+pub fn answers(folder: &str, key: Key) -> Vec<u8> {
+    let path = fmt!("{folder}/proof/{}", proof_name(key));
+    let mut bytes = file::read(&path).or_default();
+
+    if bytes.len() < 8 {
+        return Vec::new();
+    }
+
+    let n = bytes.len() - 8;
+    let sum = sum_of(&bytes[..n]);
+
+    if n % 12 != 0 || (0..8u64).any(|i| bytes[n + i as usize] != (sum >> (8 * i)) as u8) {
+        return Vec::new();
+    }
+
+    bytes.trunc(n);
+    bytes
+}
+
+// Replaces the previous snapshot atomically. A reader never has to choose between versions.
+pub fn save_answers(folder: &str, key: Key, mut bytes: Vec<u8>) {
+    let path = fmt!("{folder}/proof/{}", proof_name(key));
+    let sum = sum_of(&bytes);
+
+    for i in 0..8 {
+        bytes.push((sum >> (8 * i)) as u8);
+    }
+
+    let _ = file::replace(&path, &bytes);
+}
+
 impl Cache {
+    // A reader needs no permission to create folders.
+    pub fn at(folder: &str) -> Self {
+        Self { folder: Str::from(folder), objects: None }
+    }
+
     // That in `folder`, which is made if it is not there.
     pub fn open(folder: &str) -> Result<Self, Error> {
         for part in &PARTS {
@@ -68,35 +101,27 @@ impl Cache {
         }
 
         dir::make(&fmt!("{folder}/last"))?;
-        Ok(Self { folder: Str::from(folder), names: [None, None, None] })
+        Ok(Self::at(folder))
     }
 
-    // The path of the file with `key` if there is one, without a look at its bytes.
-    fn path(&mut self, key: Key, part: Part) -> Option<(Str, u64)> {
-        let i = part as usize;
-        let folder = fmt!("{self.folder}/{}/", PARTS[i]);
-
-        if self.names[i].is_none() {
+    // The bytes and path of an immutable object. A bad checksum is a cache miss.
+    pub fn load(&mut self, key: Key) -> Option<(Vec<u8>, Str)> {
+        if self.objects.is_none() {
             let mut all = Map::new();
 
-            for name in &dir::list(&folder).or_default() {
-                if let Some((a, _, _)) = part_name(name) {
-                    all.put(a, name.clone());
+            for name in &dir::list(&fmt!("{self.folder}/obj")).or_default() {
+                if let Some((a, b, sum)) = part_name(name) {
+                    let old = all.or_put((a, b), sum);
+
+                    *old = sum.min(*old);
                 }
             }
 
-            self.names[i] = Some(all);
+            self.objects = Some(all);
         }
 
-        let name = self.names[i].as_ref()?.get(&key.a)?;
-        let (_, b, sum) = part_name(name)?;
-
-        if b == key.b { Some((fmt!("{folder}{name}"), sum)) } else { None }
-    }
-
-    // The bytes of the file with `key`, and its path.
-    pub fn load(&mut self, key: Key, part: Part) -> Option<(Vec<u8>, Str)> {
-        let (path, sum) = self.path(key, part)?;
+        let sum = *self.objects.as_ref()?.get(&(key.a, key.b))?;
+        let path = self.object(key, sum);
         let bytes = file::read(&path).value()?;
 
         if sum_of(&bytes) != sum {
@@ -111,11 +136,14 @@ impl Cache {
         Some((bytes, path))
     }
 
-    // Writes a file with these bytes, and returns its path. Several threads can do this at once.
-    pub fn save(&self, key: Key, part: Part, bytes: &[u8]) -> Result<Str, Error> {
-        let sum = sum_of(bytes);
-        let name = fmt!("{key.a:016x}{key.b:016x}{sum:016x}");
-        let path = fmt!("{self.folder}/{}/{name}", PARTS[part as usize]);
+    // One file for each object and checksum.
+    fn object(&self, key: Key, sum: u64) -> Str {
+        fmt!("{self.folder}/obj/{key.a:016x}{key.b:016x}{sum:016x}")
+    }
+
+    // Publishes an object after all its bytes have been written.
+    pub fn save(&self, key: Key, bytes: &[u8]) -> Result<Str, Error> {
+        let path = self.object(key, sum_of(bytes));
 
         file::replace(&path, bytes)?;
         Ok(path)
@@ -193,9 +221,7 @@ impl Cache {
             }
         }
 
-        if let Some((path, _)) = self.path(proof, Part::Proof) {
-            kept.add(Str::from(path::name(&path)));
-        }
+        kept.add(proof_name(proof));
 
         gone.others(&states, &kept)?;
 

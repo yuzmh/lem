@@ -13,97 +13,7 @@ use syn::{err::Tone, lex::PAD, tree};
 // What the protocol calls a method that there is not.
 const NO_METHOD: f64 = -32601.0;
 
-fn object<N: usize>(all: [(&str, Json); N]) -> Json {
-    let mut to = Vec::with(N);
-
-    for (name, x) in all {
-        to.push((Str::from(name), x));
-    }
-
-    Json::Object(to)
-}
-
-fn text(x: &str) -> Json {
-    Json::Text(Str::from(x))
-}
-
-fn number(x: usize) -> Json {
-    Json::Number(x as f64)
-}
-
-fn send(all: &Json) {
-    let all = fmt!("{all}");
-    let mut out = file::File::output();
-
-    // Who cannot send leaves soon, as nothing more comes in.
-    let _ = out.put(fmt!("Content-Length: {}\r\n\r\n{all}", all.len()).bytes());
-    let _ = out.flush();
-}
-
-// The next message, or `None` at the end. One that is no JSON is `null`.
-fn read(from: &mut file::File) -> Option<Json> {
-    let mut size = 0usize;
-
-    loop {
-        let line = from.line().value()??;
-
-        if line.empty() {
-            break;
-        }
-
-        if let Some(n) = line.strip_start("Content-Length:") {
-            size = n.trim().parse::<usize>()?;
-        }
-    }
-
-    let mut all = Vec::repeat(0u8, size);
-
-    if from.fill(&mut all).value()? != size {
-        return None;
-    }
-
-    Some(Json::read(&Str::lossy(&all)).value().or(Json::Null))
-}
-
-// The path of an address such as `file:///home/a%20b`.
-fn path_of(uri: &str) -> Option<Str> {
-    let all = uri.strip_start("file://")?.bytes();
-    let (mut to, mut i) = (Vec::<u8>::new(), 0usize);
-
-    while i < all.len() {
-        if all[i] == b'%' && i + 2 < all.len()
-            && let Ok(code) = Str::check(Vec::from(all[i + 1..i + 3].iter().map(|c| *c))).ok_or(())
-            && let Some(c) = u8::parse_base(&code, 16)
-        {
-            to.push(c);
-            i += 3;
-        } else {
-            to.push(all[i]);
-            i += 1;
-        }
-    }
-
-    let path = Str::lossy(&to);
-
-    // `/c:/x` of Windows has no `/` before its letter.
-    let path = if path.bytes().get(2) == Some(&b':') { Str::from(&path[1..]) } else { path };
-
-    Some(path::full(&path).or(path))
-}
-
-fn uri_of(path: &str) -> Str {
-    let mut to = Str::from(if path.starts("/") { "file://" } else { "file:///" });
-
-    for c in path.bytes() {
-        if (*c).alnum() || "/-_.~".bytes().has(c) {
-            to.push(*c as u32);
-        } else {
-            to += &fmt!("%{:02x}", *c);
-        }
-    }
-
-    to
-}
+use protocol::{number, object, path_of, read, send, text, uri_of};
 
 fn is_word(c: u8) -> bool {
     c.alnum() || c == b'_' || c >= 128
@@ -133,6 +43,10 @@ pub struct Server {
     open: Map<Str, Str>,
     // The file that changed since the last check.
     changed: Option<Str>,
+    versions: Map<Str, f64>,
+    stopped: bool,
+    // At most one completion, valid until the next document event.
+    last: Option<(Str, usize, Json)>,
     w: Option<World>,
     // The full path of each source in `w`.
     places: Vec<Str>,
@@ -148,6 +62,9 @@ impl Server {
             out: Vec::new(),
             open: Map::new(),
             changed: None,
+            versions: Map::new(),
+            stopped: false,
+            last: None,
             w: None,
             places: Vec::new(),
             told: Vec::new(),
@@ -192,12 +109,19 @@ impl Server {
 
     // The word at the position `pos` of all sources, with its file.
     fn place(&self, pos: u32, w: &World) -> Json {
-        let (i, _, _) = w.place(pos);
+        let (i, line, _) = w.place(pos);
         let all = &w.sources[i].text[..w.sources[i].text.len() - PAD];
         let at = ((pos - w.sources[i].base) as usize).min(all.len());
         let end = all[at..].pos(|c| !is_word(*c)).map(|n| at + n).or(all.len());
 
-        object([("uri", text(&uri_of(&self.places[i]))), ("range", self.range(all, at, end))])
+        let line = line as usize - 1;
+        let start = w.sources[i].lines[line] as usize;
+        let column = self.width(&all[start..at]);
+        let position = |n: usize| object([("line", number(line)), ("character", number(n))]);
+        let range = object([("start", position(column)),
+            ("end", position(column + self.width(&all[at..end])))]);
+
+        object([("uri", text(&uri_of(&self.places[i]))), ("range", range)])
     }
 
     fn range(&self, all: &[u8], from: usize, to: usize) -> Json {
@@ -205,8 +129,8 @@ impl Server {
     }
 
     // Checks the cask that has the file `path`, or this alone if none has it.
-    fn check(&self, path: &str) -> Result<World, Str> {
-        let _ = dir::go(path::parent(path));
+    fn check(&self, path: &str, diagnostics: bool) -> Result<World, Str> {
+        dir::go(path::parent(path)).map_err(|e| fmt!("cannot open {path}: {e}"))?;
 
         let mut args = Args {
             command: Command::Check,
@@ -220,7 +144,7 @@ impl Server {
             dep::open_lock(&mut casks)?;
 
             for part in casks.all[i].parts.clone() {
-                let w = build::look(&args, Some((i, part)), self.open.clone(), &mut casks)?;
+                let w = build::look(&args, Some((i, part)), &self.open, &mut casks, diagnostics)?;
 
                 if w.sources.iter().any(|x| path::full(&x.path).value() == Some(Str::from(path))) {
                     return Ok(w);
@@ -229,15 +153,25 @@ impl Server {
         }
 
         args.file = Str::from(path);
-        build::look(&args, None, self.open.clone(), &mut Casks::new(true))
+        build::look(&args, None, &self.open, &mut Casks::new(true), false)
     }
 
     // Checks again if something has changed, and tells the editor what is wrong.
     pub fn look(&mut self) {
+        self.refresh(true);
+    }
+
+    // On a request, collect references even in bodies skipped by the last diagnostic check.
+    fn refresh(&mut self, diagnostics: bool) {
         let Some(path) = self.changed.take() else {
             return;
         };
-        let mut w = match self.check(&path) {
+        // Release the previous analysis before allocating the next one.
+        self.last = None;
+        self.w = None;
+        self.places.clear();
+
+        let mut w = match self.check(&path, diagnostics) {
             Ok(w) => w,
             Err(what) => {
                 let what = what.trim();
@@ -355,6 +289,10 @@ impl Server {
             None => file::text(&path).value()?,
         };
         let cursor = self.offset(old.bytes(), params.get("position")?)?;
+        if let Some((file, at, result)) = &self.last && *file == path && *at == cursor {
+            return Some(result.clone());
+        }
+
         let start = complete::word_start(old.bytes(), cursor);
         let bytes = old.bytes();
         let is_member = start > 0 && bytes[start - 1] == b'.' && (start < 2 || bytes[start - 2] != b'.');
@@ -387,6 +325,30 @@ impl Server {
             }
         }
 
+        // The checked receiver of a simple local is enough, even with a partial member.
+        if is_member && let Some(i) = self.places.pos(|p| *p == path)
+            && let Some(w) = self.w.as_mut()
+        {
+            let from = complete::word_start(bytes, start - 1);
+            let pos = w.sources[i].base + from as u32;
+
+            if from < start - 1 && (from == 0 || bytes[from - 1] != b'.')
+                && let Some(n) = w.editor.uses.rpos(|x| x.pos == pos && x.t != 0)
+            {
+                let t = w.editor.uses[n].t;
+                let mut found = complete::Found::default();
+
+                complete::members(t, &mut found, w);
+
+                if !found.all.empty() {
+                    let result = Json::List(labels(&found));
+
+                    self.last = Some((path, cursor, result.clone()));
+                    return Some(result);
+                }
+            }
+        }
+
         // The compiler gets a whole name in place of what is typed, and reads on.
         let mut end = cursor;
 
@@ -400,7 +362,7 @@ impl Server {
 
         let previous = self.open.put(path.clone(), patched);
 
-        let w = self.check(&path);
+        let w = self.check(&path, false);
 
         if let Some(previous) = previous {
             self.open.put(path.clone(), previous);
@@ -429,7 +391,10 @@ impl Server {
             complete::visible(&old, cursor, home, &mut found, &w);
         }
 
-        Some(Json::List(labels(&found)))
+        let result = Json::List(labels(&found));
+
+        self.last = Some((path, cursor, result.clone()));
+        Some(result)
     }
 
     // Adds a use before the first declaration.
@@ -468,31 +433,42 @@ impl Server {
         Some(Json::List(all))
     }
 
-    // The place in `all` of the position that the protocol has.
+    // Converts a position to a byte boundary without crossing the end of its line.
     fn offset(&self, all: &[u8], place: &Json) -> Option<usize> {
-        let (line, column) =
-            (place.get("line")?.number()? as usize, place.get("character")?.number()? as usize);
-        let mut at = 0usize;
+        let line = protocol::index(place.get("line")?)?;
+        let column = protocol::index(place.get("character")?)?;
+        let mut start = 0usize;
 
         for _ in 0..line {
-            at += all[at..].pos(|c| *c == '\n')? + 1;
+            start += all[start..].pos(|c| *c == '\n')? + 1;
         }
 
-        let start = at;
-
-        while at < all.len() && all[at] != '\n' && self.width(&all[start..at]) < column {
-            at += 1;
-        }
-
-        Some(at)
+        protocol::offset(&all[start..], column, self.is_bytes).map(|n| start + n)
     }
 
     // Where the name is used, and where it is declared.
-    fn uses(&self, params: &Json) -> Option<Json> {
+    fn uses(&self, params: &Json, local: bool) -> Option<Json> {
         let (x, w) = self.asked(params)?;
-        let all = names::occurrences(x.at, w);
+        let include = local || params.get("context").and_then(|x| x.get("includeDeclaration"))
+            .and_then(|x| x.bool()).or(true);
+        let source = self.source(params)?.0;
+        let mut all = Vec::new();
 
-        Some(Json::List(Vec::from(all.iter().map(|pos| self.place(*pos, w)))))
+        for pos in names::occurrences(x.at, w).each() {
+            if !include && pos == x.at || local && w.place(pos).0 != source {
+                continue;
+            }
+
+            let place = self.place(pos, w);
+
+            if local {
+                all.push(object([("range", place.get("range")?.clone())]));
+            } else {
+                all.push(place);
+            }
+        }
+
+        Some(Json::List(all))
     }
 
     // The source of a request in the last check.
@@ -502,13 +478,34 @@ impl Server {
         Some((self.places.pos(|p| *p == path)?, self.w.as_ref()?))
     }
 
+    // A rename must start on a source name in this cask.
+    fn prepare_rename(&self, params: &Json) -> Option<Json> {
+        let (x, w) = self.asked(params)?;
+        let (i, _) = self.source(params)?;
+        let old = names::spelling(x.at, w);
+
+        if w.sources[w.place(x.at).0].is_extern || !names::valid(&old) {
+            return None;
+        }
+
+        let all = &w.sources[i];
+        let at = self.offset(&all.text[..all.text.len() - PAD], params.get("position")?)?;
+        let pos = all.base + complete::word_start(&all.text, at) as u32;
+
+        if names::spelling(pos, w) != old {
+            return None;
+        }
+
+        Some(object([("range", self.place(pos, w).get("range")?.clone()), ("placeholder", text(&old))]))
+    }
+
     // One edit per occurrence, grouped by source for WorkspaceEdit.
     fn rename(&self, params: &Json) -> Option<Json> {
         let new = params.get("newName")?.text()?;
         let (x, w) = self.asked(params)?;
         let old = names::spelling(x.at, w);
 
-        if !names::valid(new) || old.empty() {
+        if !names::valid(new) || self.prepare_rename(params).is_none() {
             return None;
         }
 
@@ -540,16 +537,24 @@ impl Server {
         Some(object([("changes", Json::Object(files))]))
     }
 
-    // Named declarations of this file, in the flat form of SymbolInformation.
-    fn symbols(&self, params: &Json) -> Option<Json> {
-        let (i, w) = self.source(params)?;
+    // Named declarations of one file or of the current cask, as SymbolInformation.
+    fn symbols(&self, params: &Json, workspace: bool) -> Option<Json> {
+        let w = self.w.as_ref()?;
+        let i = if workspace { 0 } else { self.source(params)?.0 };
+        let query = if workspace { params.get("query")?.text()? } else { "" };
         let mut all = Vec::new();
 
         for d in 1..w.decls.len() as u32 {
             let x = w.d(d);
             let kind = names::kind(x.form);
 
-            if kind == 0 || x.node == 0 || w.place(w.trees.pos(x.node)).0 != i {
+            if kind == 0 || x.node == 0 || !w.text(x.name).has(query) {
+                continue;
+            }
+
+            let file = w.place(w.trees.pos(x.node)).0;
+
+            if workspace && w.sources[file].is_extern || !workspace && file != i {
                 continue;
             }
 
@@ -570,7 +575,7 @@ impl Server {
         let (i, w) = self.source(params)?;
         let source = &w.sources[i];
         let at = self.offset(&source.text[..source.text.len() - PAD], params.get("position")?)?;
-        let (start, arg) = names::call(&source.text, at)?;
+        let (start, arg) = names::call(&source.tokens, at)?;
         let pos = source.base + start as u32;
         let x = w.editor.uses.iter().find(|x| x.pos == pos && x.t == 0)?;
         let (file, _, _) = w.place(x.at);
@@ -692,20 +697,64 @@ impl Server {
         let file = params.get("textDocument")?;
         let path = path_of(file.get("uri")?.text()?)?;
 
+        let version = file.get("version").and_then(|v| v.number());
+
         match method {
             "textDocument/didOpen" => {
                 self.open.put(path.clone(), Str::from(file.get("text")?.text()?));
+                self.versions.remove(&path);
             },
             "textDocument/didChange" => {
-                let new = params.get("contentChanges")?.list()?.last()?.get("text")?.text()?;
+                if let Some(v) = version && let Some(old) = self.versions.get(&path) && v <= *old {
+                    return None;
+                }
 
-                self.open.put(path.clone(), Str::from(new));
+                // Each range belongs to the result of the preceding edit. Only publish a whole batch.
+                let old = self.open.get(&path)?;
+                let changes = params.get("contentChanges")?.list()?;
+                let mut new = if changes.first()?.get("range").is_none() {
+                    Str::new()
+                } else {
+                    old.clone()
+                };
+
+                for change in changes {
+                    let part = change.get("text")?.text()?;
+
+                    if let Some(range) = change.get("range") {
+                        let from = self.offset(new.bytes(), range.get("start")?)?;
+                        let to = self.offset(new.bytes(), range.get("end")?)?;
+
+                        if from > to {
+                            return None;
+                        }
+
+                        new.replace_range(from, to, part);
+                    } else {
+                        new = Str::from(part);
+                    }
+                }
+
+                if let Some(v) = version {
+                    self.versions.put(path.clone(), v);
+                }
+
+                if new == *old {
+                    return Some(());
+                }
+
+                self.open.put(path.clone(), new);
             },
             "textDocument/didClose" => {
                 self.open.remove(&path);
+                self.versions.remove(&path);
             },
             "textDocument/didSave" => {},
             _ => return None,
+        }
+
+        if method == "textDocument/didOpen" && let Some(v) = version {
+            self.versions.put(path.clone(), v);
         }
 
         self.changed = Some(path);
@@ -722,13 +771,14 @@ impl Server {
         object([
             ("capabilities", object([
                 ("positionEncoding", text(if self.is_bytes { "utf-8" } else { "utf-16" })),
-                // The whole text comes with each change.
                 ("textDocumentSync", object([("openClose", Json::Bool(true)),
-                    ("change", number(1)), ("save", Json::Bool(true))])),
+                    ("change", number(2)), ("save", Json::Bool(true))])),
                 ("hoverProvider", Json::Bool(true)),
                 ("definitionProvider", Json::Bool(true)),
                 ("codeActionProvider", Json::Bool(true)),
-                ("renameProvider", Json::Bool(true)),
+                ("renameProvider", object([("prepareProvider", Json::Bool(true))])),
+                ("documentHighlightProvider", Json::Bool(true)),
+                ("workspaceSymbolProvider", Json::Bool(true)),
                 ("documentSymbolProvider", Json::Bool(true)),
                 ("signatureHelpProvider", object([("triggerCharacters",
                     Json::List(Vec::of([text("("), text(",")])))])),
@@ -745,21 +795,56 @@ impl Server {
         ])
     }
 
+    // Returns a JSON-RPC error with the original id.
+    fn error(&mut self, id: &Json, code: f64, why: &str) {
+        let what = object([("code", Json::Number(code)), ("message", text(why))]);
+
+        self.out.push(object([("jsonrpc", text("2.0")), ("id", id.clone()), ("error", what)]));
+    }
+
     // Takes one message, and answers if it is a question.
     pub fn answer(&mut self, message: &Json) {
-        let method = message.get("method").and_then(|x| x.text()).or("");
+        let Some(method) = message.get("method").and_then(|x| x.text()) else {
+            if matches!(message, Json::Null) {
+                return self.error(&Json::Null, -32700.0, "cannot parse JSON");
+            }
+
+            return self.error(message.get("id").or(&Json::Null), -32600.0, "invalid request");
+        };
         let params = message.get("params").or(&Json::Null);
         let Some(id) = message.get("id") else {
             if method == "exit" {
-                std::proc::exit(0);
+                std::proc::exit(if self.stopped { 0 } else { 1 });
             }
 
-            self.change(method, params);
+            if !self.stopped {
+                self.change(method, params);
+            }
             return;
         };
 
-        // A question is about the text as it is now.
-        self.look();
+        if self.stopped {
+            return self.error(id, -32600.0, "the server has shut down");
+        }
+
+        // A partial check has diagnostics, but no references for unchanged bodies.
+        if method.starts("textDocument/") && method != "textDocument/formatting" {
+            if let Some(path) = params.get("textDocument").and_then(|d| d.get("uri"))
+                .and_then(|u| u.text()).and_then(|u| path_of(u))
+            {
+                if self.changed.is_none() && (self.w.as_ref().map(|w| w.kept.is_part).or(true)
+                    || !self.places.has(&path)) && self.open.has(&path)
+                {
+                    self.changed = Some(path);
+                }
+            }
+
+            self.refresh(false);
+        }
+
+        if method == "workspace/symbol" {
+            self.refresh(false);
+        }
 
         let found = match method {
             "initialize" => Some(self.begin(params)),
@@ -768,20 +853,21 @@ impl Server {
             "textDocument/definition" =>
                 self.asked(params).map(|x| self.place(x.0.at, x.1)),
             "textDocument/codeAction" => self.actions(params),
+            "textDocument/prepareRename" => self.prepare_rename(params),
             "textDocument/rename" => self.rename(params),
-            "textDocument/documentSymbol" => self.symbols(params),
+            "textDocument/documentSymbol" => self.symbols(params, false),
+            "workspace/symbol" => self.symbols(params, true),
             "textDocument/signatureHelp" => self.signature(params),
             "textDocument/semanticTokens/full" => self.tokens(params),
-            "textDocument/references" => self.uses(params),
+            "textDocument/documentHighlight" => self.uses(params, true),
+            "textDocument/references" => self.uses(params, false),
             "textDocument/formatting" => self.tidy(params),
-            "shutdown" => None,
-            _ => {
-                let what = object([("code", Json::Number(NO_METHOD)),
-                    ("message", text("there is no such method"))]);
-
-                return self.out.push(object([("jsonrpc", text("2.0")), ("id", id.clone()),
-                    ("error", what)]));
+            "shutdown" => {
+                self.stopped = true;
+                self.changed = None;
+                None
             },
+            _ => return self.error(id, NO_METHOD, "there is no such method"),
         };
 
         self.out.push(object([("jsonrpc", text("2.0")), ("id", id.clone()),
@@ -844,7 +930,7 @@ fn declared(all: &str, at: usize) -> Str {
 
 // Answers until the editor leaves.
 pub fn serve() {
-    let mail = Channel::<Json>::new();
+    let mail = Channel::<Json>::bounded(64);
 
     thread::both(|| {
         let mut input = file::File::input();
@@ -860,7 +946,7 @@ pub fn serve() {
         while let Some(x) = mail.recv() {
             s.answer(&x);
 
-            while let Some(x) = mail.try_recv() {
+            while s.out.empty() && let Some(x) = mail.try_recv() {
                 s.answer(&x);
             }
 

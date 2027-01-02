@@ -1,7 +1,8 @@
 # From source to a program
 
-A program passes through these stages. The _front end_ is all before LLVM. It runs as a whole each
-time, as it takes little of it. Only the results of LLVM are [kept](../tool/cache.md).
+A program passes through these stages. The _front end_ is all before LLVM. The
+[cache](../tool/cache.md) keeps the results of checks and proofs as well as object files.
+The formatter and incremental checker collect token ends while the lexer reads the source.
 
 ```text
 file.me

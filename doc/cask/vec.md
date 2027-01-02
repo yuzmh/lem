@@ -49,6 +49,7 @@ the page of [slices](slices.md) work on it.
 | `keep(f)`                | keeps what `f` is true for                                |
 | `dedup()`, `dedup_by(f)` | removes values equal to the one before                    |
 | `drain(from, to)`        | takes a range out, and returns it                         |
+| `replace_range(i, j, &s)` | copies over a range for `T: Copy`, discarding the old part |
 | `splice(from, to, &s)`   | puts clones of `s` in place of a range, returns the old   |
 
 An index outside the list ends the program.

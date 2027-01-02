@@ -1,10 +1,6 @@
 // `melsp`, which an editor starts to know what the compiler knows.
 
-use alloc::Bins;
-
-#[global]
-static MEMORY: Bins = Bins {};
-
+// The system allocator reclaims memory after each group of worker threads exits.
 fn main() {
     melo::deep(|| lsp::serve());
 }

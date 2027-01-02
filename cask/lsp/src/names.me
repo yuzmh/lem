@@ -12,7 +12,7 @@ pub fn valid(name: &str) -> bool {
 
     bytes.extend(name.bytes());
     bytes.resize(bytes.len() + PAD, 0);
-    lex::read(&bytes, &mut words, &mut tokens);
+    lex::read(&bytes, &mut words, &mut tokens, false);
     tokens.kinds.len() == 2 && tokens.kinds[0] == Token::Name
         && words.text(tokens.rest[0].1) == name && name != "_"
 }
@@ -42,11 +42,7 @@ pub fn occurrences(at: u32, w: &World) -> Vec<u32> {
 }
 
 // The start of the call around the cursor, and the argument being written.
-pub fn call(bytes: &[u8], cursor: usize) -> Option<(usize, usize)> {
-    let mut tokens = Tokens::default();
-
-    lex::read(bytes, &mut Names::new(), &mut tokens);
-
+pub fn call(tokens: &Tokens, cursor: usize) -> Option<(usize, usize)> {
     let mut i = tokens.rest.pos(|x| x.0 as usize >= cursor).or(tokens.rest.len());
     let (mut depth, mut arg) = (0usize, 0usize);
 

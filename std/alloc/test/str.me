@@ -85,3 +85,17 @@ fn characters_taken_out() {
     same!(s.remove(0), 'a' as u32);
     same!(*s, *"b");
 }
+
+#[test]
+fn replace_range() {
+    let mut s = Str::from("a\u{1f34b}b");
+
+    s.replace_range(1, 5, "12");
+    same!(s, "a12b");
+    s.replace_range(1, 3, "longer");
+    same!(s, "alongerb");
+    s.replace_range(1, 7, "");
+    same!(s, "ab");
+    s.replace_range(2, 2, "c");
+    same!(s, "abc");
+}

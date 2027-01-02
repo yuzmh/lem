@@ -15,7 +15,7 @@
 
 use alloc::{Map, Set, Str, Vec};
 use attr;
-use lex::{self, PAD, Token};
+use lex::Token;
 use mir::{Stage, Summary};
 use mods;
 use saved::{File, Fun, Kept};
@@ -103,9 +103,9 @@ fn read(
     decls: &mut Vec<u32>,
     w: &mut World,
 ) -> File {
+    let ends = replace(&mut w.sources[s].tokens.ends, Vec::new());
     let x = &w.sources[s];
     let text = &x.text[..];
-    let ends = lex::ends(text, &x.tokens, &mut w.names);
     let (kinds, rest) = (&x.tokens.kinds, &x.tokens.rest);
     let token = |i: usize| &text[rest[i].0 as usize..ends[i] as usize];
     let (mut outside, mut i, mut k, mut count) = (SEED, 0usize, 0usize, 0u32);
@@ -208,7 +208,7 @@ pub fn begin(w: &mut World) {
     }
 
     let k = &mut w.kept;
-    let old = replace(&mut k.funs, Vec::new());
+    let mut old = replace(&mut k.funs, Vec::new());
     let mut is_part = files.len() == k.files.len() && funs.len() == old.len()
         && (0..files.len()).all(|i| files[i].path == k.files[i].path
             && files[i].outside == k.files[i].outside && files[i].count == k.files[i].count);
@@ -228,10 +228,10 @@ pub fn begin(w: &mut World) {
     if is_part {
         // What the old ones did stays there for `end`.
         for i in 0..funs.len() {
-            let new = replace(&mut funs[i], old[i].clone());
-
-            funs[i].body = new.body;
-            funs[i].names = new.names;
+            funs[i].lends = old[i].lends;
+            funs[i].effects = old[i].effects;
+            funs[i].is_open = old[i].is_open;
+            funs[i].stores = replace(&mut old[i].stores, Vec::new());
         }
     }
 

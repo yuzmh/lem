@@ -16,11 +16,22 @@ itself, so it shows the same mistakes as `melo check`, while you type and before
 | Rename           | edits for the declaration and resolved uses in the checked cask |
 | Signature help   | the head and current argument of a resolved call                |
 | Document symbols | named declarations in this file                                 |
+| Workspace search | named declarations in the current cask matching the query       |
+| Highlights       | the declaration and uses in the current file                    |
 | Semantic tokens  | variables, functions and types                                  |
 | Quick fixes      | imports for unknown names from other modules of this cask       |
 
-After an edit the server checks the cask. Completion of a bare name reuses that check when the
-module is known. Member and path completion still check a copy with a name at the cursor.
+The server accepts full texts or a sequence of edits. Each range refers to the result of the
+preceding edit. Positions count UTF-16 units unless the editor offers UTF-8. An old document
+version or a range that splits a character leaves the previous text intact.
+
+For diagnostics the server can reuse a [cached check](cache.md) of the same cask when only one
+source is open. If a change affects other functions, it checks the cask again. A request that
+needs references in skipped bodies gets a complete analysis. Unsaved text stays in the server.
+
+Completion reuses visible names and the known types of local variables. For other receivers and
+paths the server can check a copy with a name at the cursor. It keeps the last list for repeated
+member requests until the next document event.
 For a parameter such as `a: &T` with `T: Show`, `a.` can offer methods of `Show`.
 Import suggestions cover public items of the same cask. Review renames before applying them,
 especially across casks or where names can hide one another.

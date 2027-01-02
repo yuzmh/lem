@@ -1,0 +1,140 @@
+// JSON messages and the paths of local files.
+
+use alloc::{Str, Vec, fmt};
+use json::Json;
+use std::{file, path};
+
+pub fn object<N: usize>(all: [(&str, Json); N]) -> Json {
+    let mut to = Vec::with(N);
+
+    for (name, x) in all {
+        to.push((Str::from(name), x));
+    }
+
+    Json::Object(to)
+}
+
+pub fn text(x: &str) -> Json {
+    Json::Text(Str::from(x))
+}
+
+pub fn number(x: usize) -> Json {
+    Json::Number(x as f64)
+}
+
+pub fn send(all: &Json) {
+    let all = fmt!("{all}");
+    let mut out = file::File::output();
+
+    // Who cannot send leaves soon, as nothing more comes in.
+    let _ = out.put(fmt!("Content-Length: {}\r\n\r\n", all.len()).bytes());
+    let _ = out.put(all.bytes());
+    let _ = out.flush();
+}
+
+// The next message, or `None` at the end. One that is no JSON is `null`.
+pub fn read(from: &mut file::File) -> Option<Json> {
+    let mut size = None;
+
+    loop {
+        let line = from.line().value()??;
+
+        if line.empty() {
+            break;
+        }
+
+        let (key, value) = line.cut(":")?;
+
+        if key.len() == 14 && key.bytes().iter().zip(b"content-length".iter()).all(|x|
+            x.0.lc() == *x.1)
+        {
+            if size.is_some() {
+                return None;
+            }
+
+            size = Some(value.trim().parse::<usize>()?);
+        }
+    }
+
+    let size = size?;
+    let mut all = Vec::new();
+    let mut part = [0u8; 8192];
+
+    // Never allocate the declared size before those bytes have arrived.
+    while all.len() < size {
+        let n = (size - all.len()).min(part.len());
+
+        if from.fill(&mut part[..n]).value()? != n {
+            return None;
+        }
+
+        all.extend(&part[..n]);
+    }
+
+    Some(Str::check(all).and_then(|s| Json::read(&s).value()).or(Json::Null))
+}
+
+// The path of an address such as `file:///home/a%20b`.
+pub fn path_of(uri: &str) -> Option<Str> {
+    let all = uri.strip_start("file://")?.bytes();
+    let (mut to, mut i) = (Vec::<u8>::new(), 0usize);
+
+    while i < all.len() {
+        if all[i] == b'%' {
+            let high = all.get(i + 1)?.val(16)?;
+            let low = all.get(i + 2)?.val(16)?;
+
+            to.push((high * 16 + low) as u8);
+            i += 3;
+        } else {
+            to.push(all[i]);
+            i += 1;
+        }
+    }
+
+    let path = Str::check(to)?;
+
+    if !path.starts("/") || path.bytes().has(&0) {
+        return None;
+    }
+
+    // `/c:/x` of Windows has no `/` before its letter.
+    let path = if path.bytes().get(2) == Some(&b':') { Str::from(&path[1..]) } else { path };
+
+    Some(path::full(&path).or(path))
+}
+
+pub fn uri_of(path: &str) -> Str {
+    let mut to = Str::from(if path.starts("/") { "file://" } else { "file:///" });
+
+    for c in path.bytes() {
+        if (*c).alnum() || "/-_.~".bytes().has(c) {
+            to.push(*c as u32);
+        } else {
+            to += &fmt!("%{:02x}", *c);
+        }
+    }
+
+    to
+}
+
+// A line or column is an unsigned integer in the protocol.
+pub fn index(value: &Json) -> Option<usize> {
+    let n = value.number()?;
+
+    if n < 0.0 || n > 2147483647.0 || (n as usize) as f64 != n { None } else { Some(n as usize) }
+}
+
+// A column counts bytes or UTF-16 units. Past the end means the end of this line.
+pub fn offset(line: &[u8], column: usize, is_bytes: bool) -> Option<usize> {
+    let (mut at, mut units) = (0usize, 0usize);
+
+    while units < column && at < line.len() && line[at] != '\n' && line[at] != '\r' {
+        let (_, n) = core::utf8::decode(line, at)?;
+
+        units += if is_bytes { n } else if n == 4 { 2 } else { 1 };
+        at += n;
+    }
+
+    if units > column { None } else { Some(at) }
+}

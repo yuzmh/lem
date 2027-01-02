@@ -7,12 +7,14 @@
 // time could lie. Of one that is not there, it keeps the folder, which has another time when
 // something new is in it.
 
-use alloc::{Str, Vec, fmt};
+use alloc::{Map, Set, Str, Vec, fmt};
+use check::cache as reuse;
+use saved::Kept;
 use gen::cache::Cache;
 use lex::PAD;
 use std::{dir, file, path, time};
 use util::Key;
-use world::Source;
+use world::{Source, World};
 
 // A time is only sure when it is older than this.
 const UNSURE: u64 = 20 * time::MS;
@@ -82,14 +84,18 @@ fn same(text: &str) -> Option<(bool, Str)> {
             return None;
         }
 
-        if (new != old || old.time + UNSURE >= when) && new.size < FOLDER
+        if (new != old || old.time >= when || when - old.time <= UNSURE) && new.size < FOLDER
             && hash_of(name) != old_hash
         {
             return None;
         }
     }
 
-    Some((said.starts("+"), Str::from(&said[1..])))
+    if let Some(text) = said.strip_start("+") {
+        return Some((true, Str::from(text)));
+    }
+
+    Some((false, Str::from(said.strip_start("-")?)))
 }
 
 // Adds all that is in `folder` to `to`, but what is built or hidden: tests can read it, and nobody
@@ -133,7 +139,7 @@ pub fn last(name: &str, key: Key, cache: &Cache) -> Option<(bool, Str)> {
     let text = file::text(&cache.state(name, true)).value()?;
     let (first, rest) = text.cut("\n")?;
 
-    if *first == *fmt!("{key.a:x}{key.b:x}") { same(rest) } else { None }
+    if *first == *fmt!("{key.a:016x}{key.b:016x}") { same(rest) } else { None }
 }
 
 // Keeps what the work called `name` said, and what it was done with: the files in `probes`.
@@ -145,19 +151,28 @@ pub fn save(
     sources: &[Source],
     said: (bool, &str),
 ) {
-    let mut text = fmt!("{key.a:x}{key.b:x}\n{:x}\n", time::unix());
+    let mut text = fmt!("{key.a:016x}{key.b:016x}\n{:x}\n", time::unix());
 
     probes.sort();
     probes.dedup();
 
+    let mut by_path = Map::with(sources.len());
+
+    for (i, source) in sources.iter().index() {
+        by_path.put(&*source.path, i);
+    }
+
     for name in probes.iter() {
-        let (seen, now) = (look(name), hash_of(name));
+        let seen = look(name);
+        let now = if seen.size < FOLDER { hash_of(name) } else { 0 };
 
         // It can have changed since it was read.
-        if let Some(x) = sources.iter().find(|x| x.path == *name)
-            && hash(&x.text[..x.text.len() - PAD]) != now
-        {
-            return;
+        if let Some(i) = by_path.get(&**name) {
+            let x = &sources[*i];
+
+            if hash(&x.text[..x.text.len() - PAD]) != now {
+                return;
+            }
         }
 
         text += &fmt!("{seen.size:x} {seen.time:x} {seen.number:x} {now:x} {name}\n");
@@ -167,4 +182,37 @@ pub fn save(
     text += said.1;
 
     let _ = file::replace(&cache.state(name, true), text.bytes());
+}
+
+// What the last check called `name` found out about each function, if nothing has changed but
+// sources of ours. Without it, all is checked.
+pub fn load_kept(name: &str, key: Key, cache: &Cache) -> Kept {
+    let Some((_, sum)) = last(name, key, cache) else {
+        return reuse::new();
+    };
+
+    match file::read(&cache.state(name, false)) {
+        Ok(bytes) if fmt!("{:x}", core::hash::bytes(&bytes, 1)) == sum =>
+            reuse::decode(&bytes).or_else(|| reuse::new()),
+        _ => reuse::new(),
+    }
+}
+
+// Keeps that for the next one.
+pub fn save_kept(
+    name: &str, key: Key, cache: &Cache, folders: &[Str], inputs: &[Str], w: &World,
+) {
+    let bytes = reuse::encode(&w.kept);
+    let ours = Set::from(w.sources.iter().filter(|x| !x.is_extern).map(|x| x.path.clone()));
+
+    // The next check reads our sources again, and looks for new ones itself.
+    let is_read = |x: &Str| ours.has(x) || !file::info(x).map(|x| x.kind == file::Kind::File)
+        .or(false) && folders.iter().any(|f| *f == "." || x.starts(&fmt!("{f}/")));
+    let mut probes = Vec::from(w.probes.iter().chain(inputs.iter()).filter(|x| !is_read(x))
+        .map(|x| x.clone()));
+
+    if file::replace(&cache.state(name, false), &bytes).is_ok() {
+        save(name, key, &mut probes, cache, &[],
+            (true, &fmt!("{:x}", core::hash::bytes(&bytes, 1))));
+    }
 }
