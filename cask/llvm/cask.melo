@@ -3,6 +3,5 @@ name = llvm
 version = work
 
 [dep]
-base = work
-syntax = work
+syn = work
 sem = work

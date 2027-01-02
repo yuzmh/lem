@@ -3,7 +3,6 @@ name = melo
 version = work
 
 [dep]
-base = work
-syntax = work
+syn = work
 sem = work
 llvm = work

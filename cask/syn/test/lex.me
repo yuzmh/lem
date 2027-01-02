@@ -1,5 +1,5 @@
 use alloc::{fmt, vec, Str, Vec};
-use syntax::lex::{self, names::Names, token::{Token, WORDS}, Tokens};
+use syn::lex::{self, names::Names, token::{Token, WORDS}, Tokens};
 
 // The tokens of a text, shown as in `Name(a) Set Int(1)`.
 fn shown(text: &str) -> Str {

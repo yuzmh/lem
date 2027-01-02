@@ -188,8 +188,7 @@ each function, and none follows from another.
 
 | Place          | What it has                                                            |
 | -------------- | ---------------------------------------------------------------------- |
-| `cask/base/`   | what all parts share: errors, keys of work, targets                    |
-| `cask/syntax/` | `lex`: tokens and names; `tree`: trees, and the usual form of a source |
+| `cask/syn/`    | tokens, trees, the usual form of a source, and errors and targets      |
 | `cask/sem/`    | what a program means, from names to MIR that is checked and proven     |
 | `cask/llvm/`   | units, the cache, the linker, in `cpp/` what calls LLVM, and `c.me`    |
 | `cask/melo/`   | the commands, and the casks that they build                            |

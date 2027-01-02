@@ -1,6 +1,0 @@
-# From the text of a program to trees.
-name = syntax
-version = work
-
-[dep]
-base = work

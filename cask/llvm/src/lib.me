@@ -1,7 +1,6 @@
 // Divides functions into units, which LLVM makes object files of.
 
-pub use base::{glob, ids, key, target};
-pub use syntax::{lex, tree};
+pub use syn::{glob, ids, key, target, lex, tree};
 pub use sem::{lower, item, mir, prove, types, world};
 
 use alloc::{Set, Str, Vec};

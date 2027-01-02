@@ -3,7 +3,7 @@
    Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT
 
-   Made by `melo test -k llvm` from cask/base/src/ids.me.  Change that one.  */
+   Made by `melo test -k llvm` from cask/syn/src/ids.me.  Change that one.  */
 
 #ifndef MELO_IDS_H
 #define MELO_IDS_H

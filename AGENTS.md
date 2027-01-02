@@ -34,7 +34,7 @@ them before you change a pass. This file only adds what these leave out.
 - `core` needs no library for C, and `std` uses it. `core` takes no memory, and `alloc` only takes
   it from the static with `#[global]`. The compiler knows none of them by name: what it needs of
   them has an attribute in `cask/sem/src/item/role.me`.
-- Facts about processors and systems are in `cask/base/src/target.me`, and nowhere else.
+- Facts about processors and systems are in `cask/syn/src/target.me`, and nowhere else.
 - The language is not stable before 1.0. Rename or remove things directly: change the tests and
   `doc/`, and leave no old way behind.
 - Fix the cause of a problem where it arises, not its symptom in a later stage.

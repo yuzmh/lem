@@ -236,7 +236,7 @@ for this processor and with full LTO. That is a choice of its own, which `-a` an
 ## Targets
 
 **A name is `os/arch-abi`.** The system decides most of the rest, so it comes first. The vendor in
-the names of LLVM says nothing. One table in `cask/base/src/target.me` has all facts about
+the names of LLVM says nothing. One table in `cask/syn/src/target.me` has all facts about
 processors, and another one those about systems.
 
 **Features are not a part of the name.** They belong to one processor, and there are hundreds. LLVM

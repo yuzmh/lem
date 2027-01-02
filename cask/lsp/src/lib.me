@@ -4,12 +4,12 @@
 // only look there. What is typed is read beside it, so many changes at once are one check.
 
 use alloc::{fmt, Map, Str, Vec};
-use base::err::Tone;
+use syn::err::Tone;
 use json::Json;
 use melo::{cask::{git, home, work::Casks}, cmd::{args::{Args, Command}, build, format}};
 use sem::{types, world::{Use, World}};
 use std::{dir, file, path, sync::Channel, thread};
-use syntax::lex::PAD;
+use syn::lex::PAD;
 
 // What the protocol calls a method that there is not.
 const NO_METHOD: f64 = -32601.0;
