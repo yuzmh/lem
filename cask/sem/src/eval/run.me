@@ -10,7 +10,7 @@ use eval::{calc, code::{self, Act, Code, HEAD, MOST, Program}, quote};
 use lay;
 use lower::make;
 use mir::{
-    Ask, Blob, CONST, Constant, Do, Go, Is, Mir, NEVER, Opnd, Stage, Stmt, TABLEHEAD, index_of,
+    Ask, Blob, CONST, Cst, Do, Go, Is, Mir, NEVER, Opnd, Stage, Stmt, TABLEHEAD, index_of,
     kind_of,
 };
 use native::Native;
@@ -204,14 +204,14 @@ struct Frame {
 }
 
 impl Frame {
-    fn local(&self, l: u32) -> u64 {
+    fn loc(&self, l: u32) -> u64 {
         self.at + self.p.slots[l] as u64
     }
 
     // The address of `place`.
     fn place(&self, place: u32, w: &mut World) -> Result<u64, Bad> {
         let p = self.m.at(place);
-        let (mut t, mut at) = (self.m.locals[p.local].t, self.local(p.local));
+        let (mut t, mut at) = (self.m.locs[p.loc].t, self.loc(p.loc));
 
         for x in self.m.path(place) {
             let y = *lay::layout(lay::base(t, w)?, w)?;
@@ -222,7 +222,7 @@ impl Frame {
                     t = y.of;
                 },
                 Index => {
-                    at += word_at(self.local(x.a), w) * lay::layout(y.of, w)?.size;
+                    at += word_at(self.loc(x.a), w) * lay::layout(y.of, w)?.size;
                     t = y.of;
                 },
                 _ => {
@@ -238,18 +238,18 @@ impl Frame {
     // Writes `o` to `to`.
     fn load(&self, o: Opnd, to: u64, w: &mut World) -> Result<(), Bad> {
         if kind_of(o) == CONST {
-            return put_constant(&self.m.constants[index_of(o)], to, w);
+            return put_cst(&self.m.csts[index_of(o)], to, w);
         }
 
-        let (from, size) = (self.place(index_of(o), w)?, lay::layout(self.m.type_of(o), w)?.size);
+        let (from, size) = (self.place(index_of(o), w)?, lay::layout(self.m.ty_of(o), w)?.size);
 
         copy(to, from, size);
         Ok(())
     }
 
     // The type below all conditions of `o`.
-    fn type_of(&self, o: Opnd, w: &mut World) -> Result<u32, Bad> {
-        lay::base(self.m.type_of(o), w)
+    fn ty_of(&self, o: Opnd, w: &mut World) -> Result<u32, Bad> {
+        lay::base(self.m.ty_of(o), w)
     }
 
     // The value of `o`, which has at most 16 bytes.
@@ -258,7 +258,7 @@ impl Frame {
             return Ok(0);
         }
 
-        let (mut v, t) = (0u128, self.type_of(o, w)?);
+        let (mut v, t) = (0u128, self.ty_of(o, w)?);
 
         self.load(o, &mut v as *mut u128 as usize as u64, w)?;
         Ok(if w.kind(t) == Kind::Int { wrap(t, v, w) } else { v })
@@ -288,7 +288,7 @@ impl Frame {
 
     // Runs `s`, a cast.
     fn cast(&self, s: &Stmt, to: u64, w: &mut World) -> Result<(), Bad> {
-        let (from, t) = (self.type_of(s.a, w)?, lay::base(self.m.at(s.dst).t, w)?);
+        let (from, t) = (self.ty_of(s.a, w)?, lay::base(self.m.at(s.dst).t, w)?);
         let (a, b) = (w.kind(from), w.kind(t));
         let size = lay::layout(t, w)?.size;
 
@@ -308,7 +308,7 @@ impl Frame {
 
         if lay::is_fat(t, w) {
             let n = if lay::is_fat(from, w) { self.word(s.a, 1, w)? } else {
-                w.t(w.t(from).of).value
+                w.t(w.t(from).of).val
             };
 
             put_word(to + w.target.word as u64, n, w)?;
@@ -405,7 +405,7 @@ impl Frame {
         let v = match s.kind {
             Bin => {
                 let (of, a, b) =
-                    (self.type_of(s.a, w)?, self.number(s.a, w)?, self.number(s.b, w)?);
+                    (self.ty_of(s.a, w)?, self.number(s.a, w)?, self.number(s.b, w)?);
 
                 calc::binary(Op::ALL[s.op], of, a, b, is_checked, w)
             },
@@ -416,17 +416,17 @@ impl Frame {
             },
             Math => {
                 let (of, a, b) =
-                    (self.type_of(s.a, w)?, self.number(s.a, w)?, self.number(s.b, w)?);
+                    (self.ty_of(s.a, w)?, self.number(s.a, w)?, self.number(s.b, w)?);
 
                 Some(calc::math(Native::ALL[s.op], of, a, b, w))
             },
             Lanes => {
-                let (from, n) = (self.type_of(s.a, w)?, lay::layout(self.m.type_of(s.a), w)?.size);
+                let (from, n) = (self.ty_of(s.a, w)?, lay::layout(self.m.ty_of(s.a), w)?.size);
                 let mut a = Vec::<u64>::repeat(0, n as usize / 8 + 1);
 
                 self.load(s.a, &mut a[..] as *mut u64 as usize as u64, w)?;
 
-                let of = if s.b != 0 { self.type_of(s.b, w)? } else { 0 };
+                let of = if s.b != 0 { self.ty_of(s.b, w)? } else { 0 };
                 let n = if of != 0 { lay::layout(of, w)?.size } else { 0 };
                 let mut b = Vec::<u64>::repeat(0, n as usize / 8 + 2);
 
@@ -455,7 +455,7 @@ impl Frame {
                     "what is in an object is only known when the program runs", w);
             },
             Fill => {
-                let (each, n) = (lay::layout(w.t(t).of, w)?.size, w.t(t).value);
+                let (each, n) = (lay::layout(w.t(t).of, w)?.size, w.t(t).val);
 
                 for i in 0.. if s.a != 0 { n } else { 0 } {
                     self.load(s.a, to + i * each, w)?;
@@ -490,7 +490,7 @@ impl Frame {
                 if s.op != 0 {
                     bytes_at(at, n).fill(self.number(s.a, w)? as u8);
                 } else {
-                    let each = lay::layout(w.t(self.type_of(s.a, w)?).of, w)?.size;
+                    let each = lay::layout(w.t(self.ty_of(s.a, w)?).of, w)?.size;
 
                     copy(at, self.word(s.a, 0, w)?, n * each);
                 }
@@ -553,7 +553,7 @@ impl Frame {
     // Fails because the check `s` does.
     fn stopped<T>(&self, s: &Stmt, w: &mut World) -> Result<T, Bad> {
         if s.kind == Do::Check && s.b != 0 {
-            let said = Str::from(w.text(self.m.constants[index_of(s.b)].a));
+            let said = Str::from(w.text(self.m.csts[index_of(s.b)].a));
 
             return fail(s.pos, said, w);
         }
@@ -563,7 +563,7 @@ impl Frame {
 }
 
 // Writes a constant to `to`.
-fn put_constant(c: &Constant, to: u64, w: &mut World) -> Result<(), Bad> {
+fn put_cst(c: &Cst, to: u64, w: &mut World) -> Result<(), Bad> {
     let blob = match c.is {
         Bits => {
             put_bits(to, lay::layout(c.t, w)?.size, c.bits);
@@ -589,7 +589,7 @@ fn put_constant(c: &Constant, to: u64, w: &mut World) -> Result<(), Bad> {
                     fmt!("`{}` has no value while compiling", path(c.a, w)), w);
             }
 
-            make::value_of(c.a, w)?
+            make::val_of(c.a, w)?
         },
     };
 
@@ -888,7 +888,7 @@ unsafe fn go(f: u64, result: u64, w: &mut World) -> Result<(), Bad> {
                                     w.run.pos = (*s).pos;
                                 }
 
-                                put_constant(&own.m.constants[x.n], to, w)?;
+                                put_cst(&own.m.csts[x.n], to, w)?;
                             }
                         },
                     }

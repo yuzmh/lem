@@ -92,7 +92,7 @@ impl Tidy {
             } else if self.tokens.kinds[i] == Token::Or {
                 self.roles[i] = Role::First;
 
-                let end = self.parameters(i + 1);
+                let end = self.params(i + 1);
 
                 self.roles[end] = Role::Last;
             }
@@ -100,7 +100,7 @@ impl Tidy {
     }
 
     // The `|` behind the parameters that begin at the token `i`.
-    fn parameters(&self, from: usize) -> usize {
+    fn params(&self, from: usize) -> usize {
         let mut depth = 0u32;
         let mut i = from;
 

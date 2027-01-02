@@ -345,9 +345,9 @@ impl Machine {
 
     // Takes what `other` says, where nothing did before.
     pub fn fill(&mut self, other: &Machine) {
-        for (i, value) in &other.all {
+        for (i, val) in &other.all {
             if self.at(*i) == "" {
-                self.all.push((*i, value.clone()));
+                self.all.push((*i, val.clone()));
             }
         }
     }
@@ -360,20 +360,20 @@ impl Machine {
     }
 
     // Gives a setting its value. Returns what is wrong with that.
-    pub fn set(&mut self, key: &str, value: &str) -> Option<Str> {
+    pub fn set(&mut self, key: &str, val: &str) -> Option<Str> {
         let Some(i) = SETTINGS.pos(|x| x.0 == key) else {
             return Some(fmt!("there is no setting `{key}`"));
         };
         let choices = SETTINGS[i].1;
 
-        if value == "" || choices != "" && !word(choices, value) {
+        if val == "" || choices != "" && !word(choices, val) {
             let all = if choices == "" { "any text" } else { choices };
 
             return Some(fmt!("`{key}` is one of: {all}"));
         }
 
         self.unset(key);
-        self.all.push((i, Str::from(value)));
+        self.all.push((i, Str::from(val)));
         None
     }
 }

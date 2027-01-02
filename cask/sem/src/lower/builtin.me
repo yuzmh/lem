@@ -5,9 +5,9 @@ use attr;
 use err::Bad;
 use lay;
 use lower::{
-    EMPTY, KNOWS, Val, add, add_call, add_place, behind, call as calls, cast_to, constant_of,
+    EMPTY, KNOWS, Val, add, add_call, add_place, behind, call as calls, cast_to, cst_of,
     ensure_that, expr, give, hold, inplace, keep, load, make, moved, number, obj, op, operands,
-    operate, place, place_type, read_tag, stop,
+    operate, place, place_ty, read_tag, stop,
 };
 use mir::{Ask, CHECKED, Do, End, Is, NEVER, Opnd, Stmt, Why};
 use mods;
@@ -76,7 +76,7 @@ fn bits_of(v: Val, to: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
 // The size of what the reference `v` leads to, or its alignment.
 fn extent(v: Val, is_size: bool, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let p = behind(v, pos, w);
-    let x = *lay::layout(place_type(p, w), w)?;
+    let x = *lay::layout(place_ty(p, w), w)?;
 
     if x.kind == Kind::Dyn {
         return obj::word_of(p, if is_size { 1 } else { 2 }, pos, w);
@@ -99,7 +99,7 @@ fn extent(v: Val, is_size: bool, pos: u32, w: &mut World) -> Result<Val, Bad> {
 fn texted(said: &str, w: &mut World) -> Val {
     let (name, t) = (w.name(said), ty::reference(STR, false, w));
 
-    constant_of(Is::Text, name, t, w)
+    cst_of(Is::Text, name, t, w)
 }
 
 // The name of the function in work, for errors.
@@ -218,9 +218,9 @@ fn math(q: Native, t: u32, result: u32, v: &[Val], pos: u32, w: &mut World) -> R
     // First whether it fits: then the back end has both from one instruction.
     let (a, b) = (hold(v[0], pos, w)?, hold(v[1], pos, w)?);
     let is_over = give(Stmt { a: a.o, b: b.o, ..s }, BOOL, pos, w);
-    let value = operate(op, a, b, t, pos, w);
+    let val = operate(op, a, b, t, pos, w);
 
-    calls::new_value(result, 0, &[value, is_over], pos, w)
+    calls::new_val(result, 0, &[val, is_over], pos, w)
 }
 
 // Fails if `q` is not for arrays of `of`.
@@ -380,7 +380,7 @@ pub fn run(d: u32, of: u32, result: u32, v: &[Val], pos: u32, w: &mut World)
 
             Ok(moved(give(Stmt { kind: Do::Fill, op: 1, ..Stmt::default() }, of, pos, w)))
         },
-        Slice | SliceMut => calls::new_value(result, 0, &v[..2], pos, w),
+        Slice | SliceMut => calls::new_val(result, 0, &v[..2], pos, w),
         // A text is a slice of bytes, and only its type changes.
         Text => Ok(moved(cast_to(v[0], result, pos, w))),
         Drop => {
@@ -489,13 +489,13 @@ pub fn quote(n: Node, w: &mut World) -> Result<Val, Bad> {
 }
 
 // What `ask` makes of `a` and `b`, which is a `t`.
-fn tree_value(ask: Ask, a: Opnd, b: Opnd, t: u32, pos: u32, w: &mut World) -> Val {
+fn tree_val(ask: Ask, a: Opnd, b: Opnd, t: u32, pos: u32, w: &mut World) -> Val {
     give(Stmt { kind: Do::Tree, op: ask as u8, a, b, ..Stmt::default() }, t, pos, w)
 }
 
 // The items of `a`, and then those of `b`.
 pub fn join(a: Val, b: Val, pos: u32, w: &mut World) -> Val {
-    tree_value(Ask::Add, a.o, b.o, TREE, pos, w)
+    tree_val(Ask::Add, a.o, b.o, TREE, pos, w)
 }
 
 // The value of a function that only macros have, if `name` is one: `ident`, `text`, `number` or
@@ -538,7 +538,7 @@ pub fn make_tree(name: u32, args: List, pos: u32, w: &mut World) -> Result<Optio
         b = hold(more, pos, w)?.o;
     }
 
-    Ok(Some(tree_value(ask, v.o, b, TREE, pos, w)))
+    Ok(Some(tree_val(ask, v.o, b, TREE, pos, w)))
 }
 
 // Calls the method `name` of the tree in the place `at`.
@@ -563,28 +563,28 @@ pub fn ask(at: u32, name: u32, args: List, pos: u32, w: &mut World) -> Result<Va
         b = op::expr_to(w.item(args, 0), if ask == Ask::Has { text } else { USIZE }, w)?.o;
     }
 
-    Ok(tree_value(ask, a, b, t, pos, w))
+    Ok(tree_val(ask, a, b, t, pos, w))
 }
 
 // The type that the expression `n` looks like, such as `[u8; 4]`.
-fn as_type(n: Node, w: &mut World) -> Result<Node, Bad> {
+fn as_ty(n: Node, w: &mut World) -> Result<Node, Bad> {
     let (a, b, _) = w.trees.head(n);
     let pos = w.trees.pos(n);
 
     match w.form(n) {
         Name | Slice | Ptr | Sign | Dyn => return Ok(n),
         Ref => {
-            let of = as_type(a, w)?;
+            let of = as_ty(a, w)?;
 
             return Ok(w.trees.add(Form::Ref, w.trees.op(n), pos, [of]));
         },
         Array if w.count(a) == 1 => {
-            let of = as_type(w.item(a, 0), w)?;
+            let of = as_ty(w.item(a, 0), w)?;
 
             return Ok(w.trees.add(Form::Slice, 0, pos, [of]));
         },
         Repeat => {
-            let of = as_type(a, w)?;
+            let of = as_ty(a, w)?;
 
             return Ok(w.trees.add(Form::Repeat, 0, pos, [of, b]));
         },
@@ -592,7 +592,7 @@ fn as_type(n: Node, w: &mut World) -> Result<Node, Bad> {
             let mut all = Vec::<Node>::with(w.count(a));
 
             for i in 0..w.count(a) {
-                all.push(as_type(w.item(a, i), w)?);
+                all.push(as_ty(w.item(a, i), w)?);
             }
 
             let list = w.list(&all);
@@ -607,7 +607,7 @@ fn as_type(n: Node, w: &mut World) -> Result<Node, Bad> {
 
 // The trees `args` as the macro `d` takes them, or a failure. The kind of its first parameter has
 // to be `first`, if this is not 0. It makes items if `result` is 4.
-pub fn arguments(d: u32, args: List, pos: u32, first: u32, result: u32, w: &mut World)
+pub fn fill_args(d: u32, args: List, pos: u32, first: u32, result: u32, w: &mut World)
     -> Result<List, Bad>
 {
     let (node, name) = (w.d(d).node, w.d(d).name);
@@ -647,7 +647,7 @@ pub fn arguments(d: u32, args: List, pos: u32, first: u32, result: u32, w: &mut 
                 w.text(name)), w);
         }
 
-        all.push(if kind == 2 { as_type(a, w)? } else { a });
+        all.push(if kind == 2 { as_ty(a, w)? } else { a });
     }
 
     Ok(w.list(&all))
@@ -668,7 +668,7 @@ fn saying(args: List, i: usize, w: &mut World) -> Result<Option<Opnd>, Bad> {
         return Ok(None);
     }
 
-    Ok(Some(expr::value(n, 0, w)?.o))
+    Ok(Some(expr::val(n, 0, w)?.o))
 }
 
 // What is in the file that `args` names from beside the source, as a text or as bytes.
@@ -706,7 +706,7 @@ fn embed(args: List, is_bytes: bool, pos: u32, w: &mut World) -> Result<Val, Bad
     let a = w.name(&text);
     let made = w.trees.add(Form::Text, is_bytes as u32, pos, [a]);
 
-    expr::value(made, 0, w)
+    expr::val(made, 0, w)
 }
 
 // The value of the call `n` of a macro.
@@ -766,7 +766,7 @@ fn made_by(n: Node, d: u32, want: u32, w: &mut World) -> Result<Val, Bad> {
     let (made, own) = match w.c.made.get(&n) {
         Some(x) => *x,
         None => {
-            let args = arguments(d, w.trees.b(n), pos, 0, 1, w)?;
+            let args = fill_args(d, w.trees.b(n), pos, 0, 1, w)?;
             let (own, mark) = (w.expansions.len() as u32, w.trees.d(w.trees.a(n)));
             let i = make::inst_of(d, 0, 0, w)?;
             let made = eval::quote::expand(i, args, pos, mark, false, w)?;
@@ -784,7 +784,7 @@ fn made_by(n: Node, d: u32, want: u32, w: &mut World) -> Result<Val, Bad> {
 
     w.g.now.made = own;
 
-    let v = expr::value(made, want, w)?;
+    let v = expr::val(made, want, w)?;
 
     w.g.now.made = before;
     w.g.now.at = at;

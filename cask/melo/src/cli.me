@@ -286,7 +286,7 @@ fn help(c: Option<Command>) -> Other {
     let (_, name, _, what) = COMMANDS[c as usize];
     let (mut to, mut group) = (fmt!("melo {name}: {what}\n\n{}", usage(Some(c))), "");
 
-    for (own, letter, _, commands, value, what) in &FLAGS {
+    for (own, letter, _, commands, val, what) in &FLAGS {
         if *commands >> c as u32 & 1 == 0 {
             continue;
         }
@@ -300,8 +300,8 @@ fn help(c: Option<Command>) -> Other {
 
         flag.push(*letter as u32);
 
-        if *value != "" {
-            flag += &fmt!(" {value}");
+        if *val != "" {
+            flag += &fmt!(" {val}");
         }
 
         to += &line(&flag, *what);
@@ -315,8 +315,8 @@ fn help(c: Option<Command>) -> Other {
 }
 
 // The place of `value` in `names`, for the flag `letter`.
-fn choice(c: Command, letter: u8, value: &str, names: &[&str]) -> Result<usize, Other> {
-    if let Some(i) = names.pos(|x| *x == value) {
+fn choice(c: Command, letter: u8, val: &str, names: &[&str]) -> Result<usize, Other> {
+    if let Some(i) = names.pos(|x| *x == val) {
         return Ok(i);
     }
 
@@ -330,14 +330,14 @@ fn choice(c: Command, letter: u8, value: &str, names: &[&str]) -> Result<usize, 
     let mut flag = Str::from("-");
 
     flag.push(letter as u32);
-    Err(wrong(Some(c), fmt!("{flag} has no `{value}`; it takes {all}")))
+    Err(wrong(Some(c), fmt!("{flag} has no `{val}`; it takes {all}")))
 }
 
 impl Args {
     // Does what the flag asks for with `value`.
-    fn take(&mut self, what: What, letter: u8, value: &str) -> Result<(), Other> {
-        let (c, own) = (self.command, Str::from(value));
-        let is_list = value == "list";
+    fn take(&mut self, what: What, letter: u8, val: &str) -> Result<(), Other> {
+        let (c, own) = (self.command, Str::from(val));
+        let is_list = val == "list";
 
         match what {
             Library => self.is_library = true,
@@ -361,31 +361,31 @@ impl Args {
             Root => self.root = own,
             Runner => self.runner = own,
             Proof => self.proof = own,
-            Level => self.level = Some(Level::ALL[choice(c, letter, value, &LEVELS)?]),
-            Lto => self.lto = Some(Lto::ALL[choice(c, letter, value, &LTOS)?]),
-            Output => self.output = Some(Output::ALL[choice(c, letter, value, &KINDS)?]),
+            Level => self.level = Some(Level::ALL[choice(c, letter, val, &LEVELS)?]),
+            Lto => self.lto = Some(Lto::ALL[choice(c, letter, val, &LTOS)?]),
+            Output => self.output = Some(Output::ALL[choice(c, letter, val, &KINDS)?]),
             Target if is_list => self.listed = Some(Listed::Targets),
             Target => self.target = own,
             Cpu if is_list => self.listed = Some(Listed::Cpus),
             With | Without if is_list => self.listed = Some(Listed::Features),
             Setting if is_list => self.listed = Some(Listed::Settings),
-            Cpu => self.setting("cpu", value)?,
-            With => self.setting("with", value)?,
-            Without => self.setting("without", value)?,
+            Cpu => self.setting("cpu", val)?,
+            With => self.setting("with", val)?,
+            Without => self.setting("without", val)?,
             Setting => {
-                let Some((key, value)) = value.cut("=") else {
-                    return Err(wrong(Some(c), fmt!("-s has no setting `{value}`; `-s list` shows \
+                let Some((key, val)) = val.cut("=") else {
+                    return Err(wrong(Some(c), fmt!("-s has no setting `{val}`; `-s list` shows \
                         them")));
                 };
 
-                self.setting(key, value)?;
+                self.setting(key, val)?;
             },
             Define => {
-                let (name, value) = value.cut("=").or((value, "true"));
+                let (name, val) = val.cut("=").or((val, "true"));
 
-                self.defines.push((Str::from(name), Str::from(value)));
+                self.defines.push((Str::from(name), Str::from(val)));
             },
-            Jobs => match usize::parse(value) {
+            Jobs => match usize::parse(val) {
                 Some(n) if n >= 1 && n <= 256 => self.jobs = n,
                 _ => return Err(wrong(Some(c), Str::from("-j takes a number from 1 to 256"))),
             },
@@ -394,13 +394,13 @@ impl Args {
         Ok(())
     }
 
-    fn setting(&mut self, key: &str, value: &str) -> Result<(), Other> {
+    fn setting(&mut self, key: &str, val: &str) -> Result<(), Other> {
         if !target::SETTINGS.iter().any(|x| x.0 == key) {
             return Err(wrong(Some(self.command), fmt!("-s has no setting `{key}`; `-s list` shows \
                 them")));
         }
 
-        match self.machine.set(key, value) {
+        match self.machine.set(key, val) {
             Some(what) => Err(Other::Wrong(fmt!("melo: {what}\n"))),
             None => Ok(()),
         }

@@ -43,14 +43,14 @@ pub fn env(d: u32, self_: u32, args: List, w: &mut World) -> Result<Env, Bad> {
         home: x.home, self_, names: x.generics, args, rules: x.rules, of: x.of };
 
     if self_ == 0 && x.impl_ != 0 {
-        e.self_ = head_type(d, args, w)?;
+        e.self_ = head_ty(d, args, w)?;
     }
 
     Ok(e)
 }
 
 // The type that the impl around `d` is for, with these arguments, or 0 if it needs them.
-fn head_type(d: u32, args: List, w: &mut World) -> Result<u32, Bad> {
+fn head_ty(d: u32, args: List, w: &mut World) -> Result<u32, Bad> {
     let x = *w.d(d);
     let head = w.trees.a(x.impl_);
     let n = x.nimpl as usize;
@@ -58,7 +58,7 @@ fn head_type(d: u32, args: List, w: &mut World) -> Result<u32, Bad> {
 
     match w.form(head) {
         Repeat if is_known => {
-            let length = w.t(w.item(args, 1)).value;
+            let length = w.t(w.item(args, 1)).val;
 
             return Ok(ty::array(w.item(args, 0), length, w));
         },
@@ -303,7 +303,7 @@ pub fn argfor(n: Node, g: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
     let t = resolve(of, e, w)?;
     let x = make::number(n, t, e, w)?;
 
-    Ok(ty::value(x, t, w))
+    Ok(ty::val(x, t, w))
 }
 
 // Whether the bound `b` is that of what a loop can go through: `Iter<T>`.
@@ -431,7 +431,7 @@ pub fn misfit(t: u32, b: Node, e: &Env, w: &mut World) -> Result<Option<Str>, Ba
                 w.text(name)), w);
         }
 
-        let is = member_type(d, t, w)?;
+        let is = member_ty(d, t, w)?;
 
         if is != want {
             return Ok(Some(fmt!("the type `{}` of `{}` is `{}`, and not `{}`", w.text(name),
@@ -575,7 +575,7 @@ fn behind(d: u32, e: &Env, w: &mut World) -> Result<u32, Bad> {
 }
 
 // The type that `d`, a type in an impl, is for the type `t`.
-pub fn member_type(d: u32, t: u32, w: &mut World) -> Result<u32, Bad> {
+pub fn member_ty(d: u32, t: u32, w: &mut World) -> Result<u32, Bad> {
     let args = impls::args(d, t, w)?;
     let e = env(d, t, args, w)?;
 
@@ -630,7 +630,7 @@ fn named(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
 
         let own = meant(own, of, e, pos, w)?;
 
-        return member_type(own, of, w);
+        return member_ty(own, of, w);
     }
 
     if d == 0 {
@@ -682,7 +682,7 @@ fn named(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
 
     let t = ty::named(Kind::Refine, d, list, w);
 
-    w.types[t].of = of;
+    w.tys[t].of = of;
     Ok(t)
 }
 
@@ -713,7 +713,7 @@ pub fn resolve(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
 
             // A name in <> already is a number.
             let length = match impls::name_at(e.names, w.trees.ident(many), w) {
-                Some(i) if e.args != 0 => w.t(w.item(e.args, i)).value,
+                Some(i) if e.args != 0 => w.t(w.item(e.args, i)).val,
                 _ => make::number(many, USIZE, e, w)?,
             };
 
@@ -736,7 +736,7 @@ pub fn resolve(n: Node, e: &Env, w: &mut World) -> Result<u32, Bad> {
 
             let list = w.list(&parts);
 
-            if w.form(n) == Form::Tuple { ty::tuple(list, w) } else { ty::function(list, w) }
+            if w.form(n) == Form::Tuple { ty::tuple(list, w) } else { ty::func(list, w) }
         },
         Some => return wrong(pos, "`impl` is only for the result of a function", w),
         Dyn => {

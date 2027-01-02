@@ -10,8 +10,8 @@ use lay;
 use lower::{
     Val, add_place, again, apart, bind_name, body, branch, call, copy_of, count_from, count_next,
     deref, drop_some, enter, expr, flow, give, hold, is_variant, item_at, jump, keep, load,
-    load_local, number, op, operate, place, place_of, place_type, quit, read_tag, ref_to, step,
-    store, store_local, taken, temp,
+    load_loc, number, op, operate, place, place_of, place_ty, quit, read_tag, ref_to, step,
+    store, store_loc, taken, temp,
 };
 use mir::{Do, End, Go, Stmt, index_of};
 use paths;
@@ -47,10 +47,10 @@ struct Look {
     // types.
     of: u32,
     inner: Vec<Node>,
-    types: Vec<u32>,
+    tys: Vec<u32>,
     // Of a list: how many are before the `..`, the list, and the name of its rest.
     rest: Option<usize>,
-    pattern: Node,
+    pat: Node,
     name: Node,
     // The first and the last number that fits, or none between them if they are not known.
     low: i128,
@@ -83,7 +83,7 @@ fn misfit<T>(n: Node, t: u32, w: &mut World) -> Result<T, Bad> {
 // The elements of a `t` that the list `n` is for.
 fn look_list(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
     let x = *w.t(t);
-    let mut l = Look { shape: Shape::Listed, of: t, pattern: n, ..Look::default() };
+    let mut l = Look { shape: Shape::Listed, of: t, pat: n, ..Look::default() };
 
     if x.kind != Kind::Array && x.kind != Kind::Slice {
         return misfit(n, t, w);
@@ -94,7 +94,7 @@ fn look_list(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
 
         if w.form(e) != Form::Any || w.trees.op(e) == 0 {
             l.inner.push(*y);
-            l.types.push(x.of);
+            l.tys.push(x.of);
             continue;
         }
 
@@ -106,7 +106,7 @@ fn look_list(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
         l.name = if w.form(*y) == Form::Bind { *y } else { 0 };
     }
 
-    if x.kind == Kind::Array && !l.is_for(x.value as usize) {
+    if x.kind == Kind::Array && !l.is_for(x.val as usize) {
         return misfit(n, t, w);
     }
 
@@ -185,7 +185,7 @@ fn look(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
 
         // A name alone is a variant or a constant if there is one.
         if w.trees.op(n) != 0
-            || call::variant_of(as_name(n, w), inner, w)?.is_none() && constant_of(n, w)? == 0
+            || call::variant_of(as_name(n, w), inner, w)?.is_none() && cst_of(n, w)? == 0
         {
             return Ok(Look::default());
         }
@@ -237,7 +237,7 @@ fn look(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
         _ => return look_number(n, t, w),
     };
 
-    l.types = Vec::copy(w.trees.of(list));
+    l.tys = Vec::copy(w.trees.of(list));
 
     if form == Form::Fields {
         let all = w.trees.c(w.d(y.decl).node);
@@ -247,7 +247,7 @@ fn look(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
         };
         let fields = w.trees.b(n);
 
-        l.inner = Vec::repeat(0u32, l.types.len());
+        l.inner = Vec::repeat(0u32, l.tys.len());
 
         for k in 0..w.count(fields) {
             let f = w.item(fields, k);
@@ -263,7 +263,7 @@ fn look(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
             l.inner[i] = w.trees.b(f);
         }
 
-        if w.count(fields) < l.types.len() && w.trees.op(n) == 0 {
+        if w.count(fields) < l.tys.len() && w.trees.op(n) == 0 {
             return wrong(pos, "some fields are missing; end with `..` to leave them out", w);
         }
 
@@ -276,9 +276,9 @@ fn look(n: Node, t: u32, w: &mut World) -> Result<Look, Bad> {
         _ => 0,
     };
 
-    if w.count(from) != l.types.len() {
+    if w.count(from) != l.tys.len() {
         return fail(pos, fmt!("there are {} values here, and not \
-            {}", l.types.len(), w.count(from)), w);
+            {}", l.tys.len(), w.count(from)), w);
     }
 
     l.inner = Vec::copy(w.trees.of(from));
@@ -298,7 +298,7 @@ fn as_name(n: Node, w: &mut World) -> Node {
 }
 
 // The constant that the pattern `n` names, or 0.
-fn constant_of(n: Node, w: &mut World) -> Result<u32, Bad> {
+fn cst_of(n: Node, w: &mut World) -> Result<u32, Bad> {
     let name = as_name(n, w);
 
     item_at(name, Form::Const, w)
@@ -306,7 +306,7 @@ fn constant_of(n: Node, w: &mut World) -> Result<u32, Bad> {
 
 // A local with the index of part `i` of the list in `at`. Those behind the `..` count from its end.
 fn index_in(l: &Look, at: u32, i: usize, w: &mut World) -> u32 {
-    let pos = w.trees.pos(l.pattern);
+    let pos = w.trees.pos(l.pat);
     let mut v = number(USIZE, i as u128, w);
 
     if l.rest.is_some() && i >= l.rest.or(0) {
@@ -318,13 +318,13 @@ fn index_in(l: &Look, at: u32, i: usize, w: &mut World) -> u32 {
 
     let to = keep(v, pos, w);
 
-    w.g.m.locals[to].list = l.pattern;
+    w.g.m.locs[to].list = l.pat;
     to
 }
 
 // The part `i` of the value in `at`.
 fn part(l: &Look, at: u32, i: usize, w: &mut World) -> u32 {
-    let t = l.types[i];
+    let t = l.tys[i];
 
     if l.shape == Shape::Listed {
         let index = index_in(l, at, i, w);
@@ -361,9 +361,9 @@ fn tag_in(at: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
     }
 
     let from = again(at, w);
-    let t = lay::base(place_type(at, w), w)?;
+    let t = lay::base(place_ty(at, w), w)?;
     let v = read_tag(from, t, pos, w)?;
-    let tag = w.g.m.at(index_of(v.o)).local;
+    let tag = w.g.m.at(index_of(v.o)).loc;
     let now = &mut w.g.now;
 
     // What is read here is there in all arms.
@@ -382,7 +382,7 @@ fn compare(at: u32, op: Op, n: Node, no: u32, pos: u32, w: &mut World) -> Result
     }
 
     // Texts and what else has a trait for this are only borrowed.
-    let of = lay::base(place_type(at, w), w)?;
+    let of = lay::base(place_ty(at, w), w)?;
     let p = again(at, w);
     let v = match op::overloaded(op, p, n, 0, pos, w)? {
         Some(v) => v,
@@ -399,7 +399,7 @@ fn compare(at: u32, op: Op, n: Node, no: u32, pos: u32, w: &mut World) -> Result
 
 // Goes to `no` unless the value in `at` fits the pattern `n`.
 pub fn test(n: Node, at: u32, no: u32, w: &mut World) -> Result<(), Bad> {
-    let t = place_type(at, w);
+    let t = place_ty(at, w);
     let l = look(n, t, w)?;
     let n = unnamed(n, w);
     let pos = w.trees.pos(n);
@@ -470,7 +470,7 @@ pub fn test(n: Node, at: u32, no: u32, w: &mut World) -> Result<(), Bad> {
     }
 
     for i in 0..l.inner.len() {
-        if look(l.inner[i], l.types[i], w)?.shape != Shape::Whole {
+        if look(l.inner[i], l.tys[i], w)?.shape != Shape::Whole {
             let p = again(at, w);
             let p = part(&l, p, i, w);
 
@@ -516,7 +516,7 @@ fn has_names(n: Node, t: u32, is_moving: bool, w: &mut World) -> Result<bool, Ba
     }
 
     for i in 0..l.inner.len() {
-        if has_names(l.inner[i], l.types[i], is_moving, w)? {
+        if has_names(l.inner[i], l.tys[i], is_moving, w)? {
             return Ok(true);
         }
     }
@@ -546,7 +546,7 @@ enum Mode {
 fn name_one(n: Node, l: u32, w: &mut World) {
     let (name, mark) = (w.trees.a(n), w.trees.d(n));
     let is_mut = w.trees.op(n) != 0;
-    let x = &mut w.g.m.locals[l];
+    let x = &mut w.g.m.locs[l];
 
     x.name = name;
     x.is_mut = is_mut;
@@ -555,7 +555,7 @@ fn name_one(n: Node, l: u32, w: &mut World) {
 
 // Lets the name in `n` stand for the value in `at`, or for a reference to it as `mode` says.
 fn bind_one(n: Node, at: u32, mode: Mode, w: &mut World) -> Result<(), Bad> {
-    let (t, pos) = (place_type(at, w), w.trees.pos(n));
+    let (t, pos) = (place_ty(at, w), w.trees.pos(n));
     let is_copied = mode == Mode::Alias && lay::layout(t, w)?.is_copy;
     let mode = if is_copied { Mode::Take } else { mode };
     let is_mut = mode == Mode::LendMut;
@@ -567,19 +567,19 @@ fn bind_one(n: Node, at: u32, mode: Mode, w: &mut World) -> Result<(), Bad> {
     let v = if mode == Mode::Take { taken(at, w)? } else { ref_to(at, is_mut, pos, w)? };
     let to = temp(v.t, pos, w);
 
-    store_local(to, v, pos, w);
+    store_loc(to, v, pos, w);
     name_one(n, to, w);
-    w.g.m.locals[to].is_alias = mode == Mode::Alias;
+    w.g.m.locs[to].is_alias = mode == Mode::Alias;
     Ok(())
 }
 
 // An array of the `n` elements of the one in `at` from `first` on.
 fn rest_of(at: u32, first: u64, n: u64, pos: u32, w: &mut World) -> Result<Val, Bad> {
-    let of = w.t(lay::base(place_type(at, w), w)?).of;
+    let of = w.t(lay::base(place_ty(at, w), w)?).of;
     let t = ty::array(of, n, w);
 
     if lay::layout(t, w)?.size == 0 {
-        return call::new_value(t, 0, &[], pos, w);
+        return call::new_val(t, 0, &[], pos, w);
     }
 
     let all = index_of(give(Stmt { kind: Do::Fill, op: 1, ..Stmt::default() }, t, pos, w).o);
@@ -604,12 +604,12 @@ fn bind_rest(l: &Look, at: u32, mode: Mode, w: &mut World) -> Result<(), Bad> {
     let is_mut = mode == Mode::LendMut;
 
     if mode == Mode::Take {
-        let n = x.value - l.inner.len() as u64;
+        let n = x.val - l.inner.len() as u64;
         let t = ty::array(x.of, n, w);
         let to = temp(t, pos, w);
         let v = rest_of(at, first as u64, n, pos, w)?;
 
-        store_local(to, v, pos, w);
+        store_loc(to, v, pos, w);
         name_one(l.name, to, w);
         return Ok(());
     }
@@ -623,14 +623,14 @@ fn bind_rest(l: &Look, at: u32, mode: Mode, w: &mut World) -> Result<(), Bad> {
     let (len, own) = (place::length(at, pos, w), number(USIZE, l.inner.len() as u128, w));
     let len = operate(Op::Sub, len, own, USIZE, pos, w);
 
-    w.g.m.locals[first].list = l.pattern;
+    w.g.m.locs[first].list = l.pat;
 
     let p = step(at, Go::Index, first, x.of, w);
     let from = ref_to(p, is_mut, pos, w)?;
     let len = hold(len, pos, w)?;
     let t = ty::slice(x.of, w);
     let t = ty::reference(t, is_mut, w);
-    let v = call::new_value(t, 0, &[from, len], pos, w)?;
+    let v = call::new_val(t, 0, &[from, len], pos, w)?;
     let to = keep(v, pos, w);
 
     name_one(l.name, to, w);
@@ -668,18 +668,18 @@ fn bind_some(n: Node, at: u32, is_moved: bool, mode: Mode, w: &mut World) -> Res
             let new = w.g.vars[k];
             let old = w.g.vars[first..last].pos(|x| x.name == new.name && x.mark == new.mark);
             let to = match old {
-                Some(j) => w.g.vars[first + j].local,
+                Some(j) => w.g.vars[first + j].loc,
                 None => 0,
             };
 
-            if to == 0 || w.g.m.locals[to].t != w.g.m.locals[new.local].t {
+            if to == 0 || w.g.m.locs[to].t != w.g.m.locs[new.loc].t {
                 return fail(w.trees.pos(y), fmt!("`{}` is not the same in all patterns with `|`",
                     w.text(new.name)), w);
             }
 
-            let v = load_local(new.local, pos, w)?;
+            let v = load_loc(new.loc, pos, w)?;
 
-            store_local(to, v, pos, w);
+            store_loc(to, v, pos, w);
         }
 
         w.g.vars.trunc(last);
@@ -692,7 +692,7 @@ fn bind_some(n: Node, at: u32, is_moved: bool, mode: Mode, w: &mut World) -> Res
 
 // Sets the names in `n` as `mode` says.
 fn bind_to(n: Node, at: u32, is_moved: bool, mode: Mode, w: &mut World) -> Result<(), Bad> {
-    let (t, inner, pos) = (place_type(at, w), unnamed(n, w), w.trees.pos(n));
+    let (t, inner, pos) = (place_ty(at, w), unnamed(n, w), w.trees.pos(n));
     let x = *lay::layout(t, w)?;
     let is_drop = is_moved && x.is_drop;
 
@@ -747,7 +747,7 @@ fn bind_to(n: Node, at: u32, is_moved: bool, mode: Mode, w: &mut World) -> Resul
             let is_moved = is_moved && !is_drop;
 
             for i in 0..l.inner.len() {
-                if is_moved || has_names(l.inner[i], l.types[i], false, w)? {
+                if is_moved || has_names(l.inner[i], l.tys[i], false, w)? {
                     let p = again(at, w);
                     let p = part(&l, p, i, w);
 
@@ -762,7 +762,7 @@ fn bind_to(n: Node, at: u32, is_moved: bool, mode: Mode, w: &mut World) -> Resul
             } else if is_moved && x.is_drop && let Some(rest) = l.rest {
                 // What `..` leaves out.
                 let (p, behind) = (again(at, w), l.inner.len() - rest);
-                let count = w.t(l.of).value;
+                let count = w.t(l.of).val;
 
                 drop_some(p, rest as u64, count - behind as u64, pos, w);
             }
@@ -793,7 +793,7 @@ pub fn bind_all(n: Node, at: u32, is_moved: bool, w: &mut World) -> Result<(), B
         let x = w.g.vars[i];
 
         if lex::is_capital(w.text(x.name)) && w.g.vars[from..i].iter().any(|y| y.name == x.name) {
-            let pos = w.g.m.locals[x.local].pos;
+            let pos = w.g.m.locs[x.loc].pos;
 
             return fail(pos, fmt!("there already is a `{}` here", w.text(x.name)), w);
         }
@@ -804,7 +804,7 @@ pub fn bind_all(n: Node, at: u32, is_moved: bool, w: &mut World) -> Result<(), B
 
 // The same, and finds out whether it is taken apart.
 pub fn take_apart(n: Node, at: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
-    let is_moved = is_moving(n, place_type(at, w), w)?;
+    let is_moved = is_moving(n, place_ty(at, w), w)?;
     let at = if is_moved { apart(at, pos, w)? } else { at };
 
     bind_all(n, at, is_moved, w)
@@ -926,7 +926,7 @@ fn covers_lists(r: &Rows, looks: &[Look], of: &[u32], t: u32, w: &mut World) -> 
     most = most.max(before + behind);
 
     if is_array {
-        most = most.min(x.value as usize);
+        most = most.min(x.val as usize);
         from = most;
     }
 
@@ -1070,12 +1070,12 @@ fn whether(arm: Node, at: u32, is_moved: bool, no: u32, w: &mut World) -> Result
 // Moves the value in `at`, a `t`, to the arm `arm`, which takes it apart.
 fn take_arm(arm: Node, at: u32, t: u32, w: &mut World) -> Result<(), Bad> {
     let (pos, n) = (w.trees.pos(arm), w.g.vars.len());
-    let whole = w.g.m.local(t, 0, pos);
+    let whole = w.g.m.loc(t, 0, pos);
     let p = again(at, w);
     let v = load(p, pos, w)?;
 
-    store_local(whole, v, pos, w);
-    w.g.m.locals[whole].is_apart = true;
+    store_loc(whole, v, pos, w);
+    w.g.m.locs[whole].is_apart = true;
 
     let p = place_of(whole, w);
 
@@ -1085,10 +1085,10 @@ fn take_arm(arm: Node, at: u32, t: u32, w: &mut World) -> Result<(), Bad> {
     let count = w.g.vars.len() - n;
 
     for i in n.. if w.trees.b(arm) != 0 { w.g.vars.len() } else { n } {
-        let (new, old) = (w.g.vars[i].local as usize, w.g.vars[i - count].local as usize);
+        let (new, old) = (w.g.vars[i].loc as usize, w.g.vars[i - count].loc as usize);
 
-        w.g.m.locals[new].is_read |= w.g.m.locals[old].is_read;
-        w.g.m.locals[old].is_read = true;
+        w.g.m.locs[new].is_read |= w.g.m.locs[old].is_read;
+        w.g.m.locs[old].is_read = true;
     }
 
     Ok(())
@@ -1104,12 +1104,12 @@ pub fn match_(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     enter(w);
 
     let at = place::of(w.trees.a(n), w)?;
-    let of = place_type(at, w);
+    let of = place_ty(at, w);
     let first = w.g.now.cur;
 
     for i in 0..w.count(arms) {
         let arm = w.item(arms, i);
-        let (pattern, cond, value) = (w.trees.a(arm), w.trees.b(arm), w.trees.c(arm));
+        let (pat, cond, val) = (w.trees.a(arm), w.trees.b(arm), w.trees.c(arm));
 
         // What comes to the last one fits, as all together cover all.
         let is_last = i + 1 == w.count(arms) && cond == 0;
@@ -1122,13 +1122,13 @@ pub fn match_(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 
         let p = again(at, w);
 
-        test(pattern, p, next, w)?;
+        test(pat, p, next, w)?;
         tag = w.g.now.tag;
         tag_of = w.g.now.tag_of;
         w.g.now.tag = 0;
         w.g.now.start = 0;
 
-        let is_moved = is_moving(pattern, of, w)?;
+        let is_moved = is_moving(pat, of, w)?;
 
         if cond != 0 {
             whether(arm, at, is_moved, next, w)?;
@@ -1136,19 +1136,19 @@ pub fn match_(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
             if !is_moved {
                 let p = again(at, w);
 
-                bind_all(pattern, p, false, w)?;
+                bind_all(pat, p, false, w)?;
             }
 
-            rows.add(&[pattern], &[pattern]);
+            rows.add(&[pat], &[pat]);
         }
 
         if is_moved {
             take_arm(arm, at, of, w)?;
         }
 
-        let v = expr::value(value, met.t, w)?;
+        let v = expr::val(val, met.t, w)?;
 
-        met.add(v, pos, w.trees.pos(value), w)?;
+        met.add(v, pos, w.trees.pos(val), w)?;
         quit(w.trees.pos(arm), w)?;
         jump(end, w);
         w.g.now.cur = if next != 0 { next } else { end };
@@ -1164,5 +1164,5 @@ pub fn match_(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 
     w.g.now.cur = end;
     quit(pos, w)?;
-    met.value(pos, w)
+    met.val(pos, w)
 }

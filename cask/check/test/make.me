@@ -36,7 +36,7 @@ fn made(text: &str, name: &str) -> Str {
 
     for i in 1..w.c.insts.len() {
         if w.c.insts[i].name == name {
-            return mir::function(i as u32, &w);
+            return mir::func(i as u32, &w);
         }
     }
 
@@ -44,7 +44,7 @@ fn made(text: &str, name: &str) -> Str {
 }
 
 #[test]
-fn functions() {
+fn funcs() {
     same!(made("fn add(a: u32, b: u32) -> u32 { a + b }", "add"),
         "fn add -> u32\n  1:\n    _3: u32 = bin `+` a.1, b.2  [checked]\n    return _3\n");
     same!(made("fn f(x: u32) -> u32 { x + true }", "f"),
@@ -53,7 +53,7 @@ fn functions() {
 
 // What the compiler computes with its own interpreter.
 #[test]
-fn constants() {
+fn csts() {
     let known = "
         const fn fib(n: usize) -> usize { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }
         const fn sum(all: &[i8])

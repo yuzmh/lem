@@ -57,7 +57,7 @@ fn attrs(n: Node, w: &World) -> List {
 }
 
 // What the tree `n` has in its place for a type.
-fn type_in(n: Node, w: &mut World) -> Result<Node, Bad> {
+fn ty_in(n: Node, w: &mut World) -> Result<Node, Bad> {
     match w.form(n) {
         Member | Param => Ok(w.trees.b(n)),
         Struct | Enum => {
@@ -119,7 +119,7 @@ pub fn ask(ask: Ask, n: u128, k: Option<u128>, text: &str, more: &str, w: &mut W
         },
         Number => {
             let x = if number < LARGE as u128 { number as u32 } else {
-                w.trees.numbers.push(Number { value: number, kind: 0 });
+                w.trees.numbers.push(Number { val: number, kind: 0 });
                 (w.trees.numbers.len() as u32 - 1) | LARGE
             };
 
@@ -170,7 +170,7 @@ pub fn ask(ask: Ask, n: u128, k: Option<u128>, text: &str, more: &str, w: &mut W
 
             Answer::Tree(w.item(all, i as usize))
         },
-        Type => Answer::Tree(type_in(n, w)?),
+        Type => Answer::Tree(ty_in(n, w)?),
         _ => {
             let name = w.name(more);
 
@@ -184,8 +184,8 @@ pub fn expand(i: u32, args: List, pos: u32, mark: u32, is_item: bool, w: &mut Wo
     -> Result<Node, Bad>
 {
     let f = &w.c.insts[i];
-    let (d, types, result) = (f.decl, f.params, f.result);
-    let (node, n, count) = (w.d(d).node, w.count(types), w.count(args));
+    let (d, tys, result) = (f.decl, f.params, f.result);
+    let (node, n, count) = (w.d(d).node, w.count(tys), w.count(args));
     let params = w.trees.c(node);
 
     if result != TREE {
@@ -206,7 +206,7 @@ pub fn expand(i: u32, args: List, pos: u32, mark: u32, is_item: bool, w: &mut Wo
     let mut all = Vec::<u64>::with(n);
 
     for k in 0..n {
-        let (t, at) = (w.item(types, k), first + 4 * k as u64);
+        let (t, at) = (w.item(tys, k), first + 4 * k as u64);
 
         if t == TREE {
             all.push(at);

@@ -130,9 +130,9 @@ impl Link {
     }
 
     // Adds a flag and its value.
-    fn pair(&mut self, flag: &str, value: &str) {
+    fn pair(&mut self, flag: &str, val: &str) {
         self.add(flag);
-        self.add(value);
+        self.add(val);
     }
 
     fn fail(&mut self, text: Str) {
@@ -143,9 +143,9 @@ impl Link {
 
     // The value of a setting of the machine, or what is usual.
     fn given(&self, key: &str, usual: &str) -> Str {
-        let value = self.w.machine.get(key);
+        let val = self.w.machine.get(key);
 
-        Str::from(if value != "" { value } else { usual })
+        Str::from(if val != "" { val } else { usual })
     }
 
     // What GCC and the packages of Linux call the target.
@@ -372,10 +372,10 @@ impl Link {
             ("script", "-T", ""), ("entry", "-e", ""), ("stack", "-z", "stack-size="),
             ("soname", "-soname", ""), ("rpath", "-rpath", ""),
         ] {
-            let value = w.machine.get(*key);
+            let val = w.machine.get(*key);
 
-            if value != "" {
-                self.pair(*flag, &fmt!("{more}{value}"));
+            if val != "" {
+                self.pair(*flag, &fmt!("{more}{val}"));
             }
         }
 

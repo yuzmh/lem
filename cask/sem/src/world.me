@@ -179,7 +179,7 @@ pub struct Decl {
 // A type. Equal types have the same number, so comparing two is comparing numbers.
 #[repr(c)]
 #[derive(Copy)]
-pub struct Type {
+pub struct Ty {
     pub kind: Kind,
     // Of the layout.
     pub state: State,
@@ -215,7 +215,7 @@ pub struct Type {
     // The element, or what a reference points to.
     pub of: u32,
     // The length of an array, or a value. For a refinement, the number of its limits, or 0.
-    pub value: u64,
+    pub val: u64,
     pub size: u64,
     // The same in all runs.
     pub hash: u64,
@@ -398,7 +398,7 @@ pub struct World {
     // The files that were read or looked for, to know when to build again.
     pub probes: Vec<Str>,
 
-    pub types: Vec<Type>,
+    pub tys: Vec<Ty>,
     pub known: Map<u64, u32>,
     pub natives: Map<u32, u32>,
     pub niches: Vec<Niche>,
@@ -572,7 +572,7 @@ impl World {
             making: 0,
             expansions: Vec::new(),
             probes: Vec::new(),
-            types: Vec::new(),
+            tys: Vec::new(),
             known: Map::new(),
             natives: Map::new(),
             // 0 is none.
@@ -601,13 +601,13 @@ impl World {
     }
 
     #[inline(always)]
-    pub fn t(&self, t: u32) -> &Type {
-        &self.types[t]
+    pub fn t(&self, t: u32) -> &Ty {
+        &self.tys[t]
     }
 
     #[inline(always)]
     pub fn kind(&self, t: u32) -> Kind {
-        self.types[t].kind
+        self.tys[t].kind
     }
 
     #[inline(always)]

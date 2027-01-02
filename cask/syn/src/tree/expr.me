@@ -8,7 +8,7 @@ use util::Op;
 use word;
 
 // Reads values with commas between them, up to the token `end`.
-pub fn values(p: &mut Parser, end: Token, want: &str) -> Result<List, Bad> {
+pub fn vals(p: &mut Parser, end: Token, want: &str) -> Result<List, Bad> {
     let (start, no_new, is_asm) = (p.stack.len(), p.no_new, p.is_asm);
 
     p.no_new = false;
@@ -20,7 +20,7 @@ pub fn values(p: &mut Parser, end: Token, want: &str) -> Result<List, Bad> {
         if p.now == Token::Hash {
             let attrs = p.attrs(false)?;
             let is_off = p.is_off;
-            let mut n = value(p)?;
+            let mut n = val(p)?;
 
             if p.trees.count(attrs) > 0 {
                 n = p.add(Form::With, 0, pos, [attrs, n]);
@@ -41,11 +41,11 @@ pub fn values(p: &mut Parser, end: Token, want: &str) -> Result<List, Bad> {
 
                 behind(p, n, 0)?
             } else {
-                value(p)?
+                val(p)?
             };
 
             if is_asm && p.now != Token::Comma && p.now != end {
-                let x = value(p)?;
+                let x = val(p)?;
 
                 n = p.add(Form::Reg, 0, pos, [n, x]);
             }
@@ -135,7 +135,7 @@ fn arm(p: &mut Parser) -> Result<Node, Bad> {
 
     p.expect(Token::Then, "`=>`")?;
 
-    let result = if p.now == Token::Begin { block(p)? } else { value(p)? };
+    let result = if p.now == Token::Begin { block(p)? } else { val(p)? };
     let n = p.add(Form::Arm, 0, pos, [x, cond, result]);
 
     Ok(if is_off { 0 } else { n })
@@ -299,7 +299,7 @@ pub fn trees(p: &mut Parser) -> Result<List, Bad> {
     let start = p.stack.len();
     let no_new = replace(&mut p.no_new, false);
 
-    p.seq(Token::Close, "`)`", |p| if is_kind(p) { pat::kind(p) } else { value(p) })?;
+    p.seq(Token::Close, "`)`", |p| if is_kind(p) { pat::kind(p) } else { val(p) })?;
     p.no_new = no_new;
     Ok(p.since(start))
 }
@@ -440,7 +440,7 @@ fn closure(p: &mut Parser) -> Result<Node, Bad> {
 
     let t = if p.accept(Token::Arrow) { pat::kind(p)? } else { 0 };
     // With a type, the result needs braces, as the type has no end.
-    let body = if t != 0 { block(p)? } else { value(p)? };
+    let body = if t != 0 { block(p)? } else { val(p)? };
 
     Ok(p.add(Form::Closure, 0, pos, [params, t, body]))
 }
@@ -478,7 +478,7 @@ fn repeated(p: &mut Parser, label: u32) -> Result<Node, Bad> {
             p.expect(Token::In, "`in`")?;
 
             let no_new = replace(&mut p.no_new, true);
-            let from = value(p)?;
+            let from = val(p)?;
 
             p.no_new = no_new;
 
@@ -492,7 +492,7 @@ fn repeated(p: &mut Parser, label: u32) -> Result<Node, Bad> {
 
 // The label here, or 0.
 fn label(p: &mut Parser) -> u32 {
-    let s = p.value();
+    let s = p.val();
 
     if p.accept(Token::Label) { s } else { 0 }
 }
@@ -506,7 +506,7 @@ fn behind_name(p: &mut Parser, n: Node, pos: u32) -> Result<Node, Bad> {
 
         let name = p.trees.ident(n);
         let was_asm = replace(&mut p.is_asm, name == word::ASM);
-        let args = if p.is_asm { values(p, Token::Close, "`)`")? } else { trees(p)? };
+        let args = if p.is_asm { vals(p, Token::Close, "`)`")? } else { trees(p)? };
 
         p.is_asm = was_asm;
 
@@ -546,7 +546,7 @@ fn primary(p: &mut Parser) -> Result<Node, Bad> {
             p.next();
             p.no_new = false;
 
-            let is_comma = p.seq(Token::Close, "`)`", |p| value(p))?;
+            let is_comma = p.seq(Token::Close, "`)`", |p| val(p))?;
 
             p.no_new = no_new;
 
@@ -567,9 +567,9 @@ fn primary(p: &mut Parser) -> Result<Node, Bad> {
 
             p.no_new = false;
 
-            let first = value(p)?;
+            let first = val(p)?;
             let n = if p.accept(Token::Semi) {
-                let many = value(p)?;
+                let many = val(p)?;
 
                 p.expect(Token::Right, "`]`")?;
                 p.add(Form::Repeat, 0, pos, [first, many])
@@ -577,7 +577,7 @@ fn primary(p: &mut Parser) -> Result<Node, Bad> {
                 p.stack.push(first);
 
                 while p.accept(Token::Comma) && p.now != Token::Right {
-                    let x = value(p)?;
+                    let x = val(p)?;
 
                     p.stack.push(x);
                 }
@@ -601,7 +601,7 @@ fn primary(p: &mut Parser) -> Result<Node, Bad> {
                     "a value has to be there; use `if when!(...)`")));
             }
 
-            let n = value(p)?;
+            let n = val(p)?;
 
             Ok(p.add(Form::With, 0, pos, [attrs, n]))
         },
@@ -609,7 +609,7 @@ fn primary(p: &mut Parser) -> Result<Node, Bad> {
             p.next();
 
             // What ends with a brace is complete, and anything else goes as far as a value does.
-            let n = if is_brace(p.now) { primary(p)? } else { value(p)? };
+            let n = if is_brace(p.now) { primary(p)? } else { val(p)? };
 
             Ok(p.add(Form::With, 1, pos, [0, n]))
         },
@@ -625,7 +625,7 @@ fn primary(p: &mut Parser) -> Result<Node, Bad> {
             p.next();
             p.no_new = true;
 
-            let n = value(p)?;
+            let n = val(p)?;
 
             p.no_new = no_new;
             arms(p, pos, n)
@@ -638,7 +638,7 @@ fn primary(p: &mut Parser) -> Result<Node, Bad> {
             let s = if is_break { label(p) } else { 0 };
             let n = match p.now {
                 Semi | Finish | Comma | Close => 0,
-                _ => value(p)?,
+                _ => val(p)?,
             };
 
             if is_break {
@@ -660,7 +660,7 @@ fn primary(p: &mut Parser) -> Result<Node, Bad> {
             }
 
             let is_bare = p.now == Token::Semi || p.now == Token::Finish;
-            let n = if is_bare { 0 } else { value(p)? };
+            let n = if is_bare { 0 } else { val(p)? };
 
             Ok(p.add(Form::Yield, is_each as u32, pos, [n]))
         },
@@ -693,7 +693,7 @@ fn primary(p: &mut Parser) -> Result<Node, Bad> {
 fn index(p: &mut Parser) -> Result<Node, Bad> {
     let pos = p.pos;
     let is_upto = p.now == Token::Upto;
-    let low = if is_upto || p.now == Token::To { 0 } else { value(p)? };
+    let low = if is_upto || p.now == Token::To { 0 } else { val(p)? };
 
     if !is_upto && p.now != Token::To {
         return Ok(low);
@@ -717,7 +717,7 @@ fn postfix(p: &mut Parser, first: Node) -> Result<Node, Bad> {
             Open => {
                 p.next();
 
-                let args = values(p, Token::Close, "`)`")?;
+                let args = vals(p, Token::Close, "`)`")?;
 
                 n = p.add(Form::Call, 0, pos, [n, args]);
             },
@@ -751,7 +751,7 @@ fn member(p: &mut Parser, n: Node) -> Result<Node, Bad> {
 
     // A part of a tuple.
     if p.now == Token::Int {
-        let s = p.names.put(&fmt!("{}", p.value()));
+        let s = p.names.put(&fmt!("{}", p.val()));
 
         p.next();
         return Ok(p.add(Form::Field, 0, pos, [n, s]));
@@ -774,7 +774,7 @@ fn member(p: &mut Parser, n: Node) -> Result<Node, Bad> {
         return Ok(p.add(Form::Field, 0, pos, [n, s]));
     }
 
-    let all = values(p, Token::Close, "`)`")?;
+    let all = vals(p, Token::Close, "`)`")?;
 
     Ok(p.add(Form::Method, 0, pos, [n, s, all, args]))
 }
@@ -951,7 +951,7 @@ fn name_all(p: &mut Parser, n: Node, from: Node) {
 }
 
 // Reads any value, also a range and one that sets a place.
-pub fn value(p: &mut Parser) -> Result<Node, Bad> {
+pub fn val(p: &mut Parser) -> Result<Node, Bad> {
     p.deeper()?;
 
     let mut n = binary(p, 0)?;
@@ -969,7 +969,7 @@ pub fn value(p: &mut Parser) -> Result<Node, Bad> {
 
         n = p.add(Form::Range, is_upto as u32, pos, [n, high]);
     } else if p.accept(Token::Set) {
-        let from = value(p)?;
+        let from = val(p)?;
 
         if is_apart(p, n) {
             // This block has no end, unlike one of the program.
@@ -994,7 +994,7 @@ pub fn value(p: &mut Parser) -> Result<Node, Bad> {
 
         p.next();
 
-        let from = value(p)?;
+        let from = val(p)?;
 
         n = p.add(Form::Set, op, pos, [n, from]);
     }
@@ -1022,7 +1022,7 @@ fn is_closed(p: &Parser, n: Node) -> bool {
 }
 
 // Reads a statement. The second part of the result is whether the block ends with it as its value.
-fn statement(p: &mut Parser) -> Result<(Node, bool), Bad> {
+fn stmt(p: &mut Parser) -> Result<(Node, bool), Bad> {
     let pos = p.pos;
 
     if p.now == Token::Hash {
@@ -1034,7 +1034,7 @@ fn statement(p: &mut Parser) -> Result<(Node, bool), Bad> {
         let (n, is_last) = if is_own {
             (p.item_with(attrs, Token::End)?, false)
         } else {
-            statement(p)?
+            stmt(p)?
         };
 
         p.higher();
@@ -1058,7 +1058,7 @@ fn statement(p: &mut Parser) -> Result<(Node, bool), Bad> {
     if p.accept(Token::Let) {
         let x = pat::whole(p)?;
         let t = if p.accept(Token::Colon) { pat::kind(p)? } else { 0 };
-        let from = if p.accept(Token::Set) { value(p)? } else { 0 };
+        let from = if p.accept(Token::Set) { val(p)? } else { 0 };
         let other = if from != 0 && p.accept(Token::Else) { block(p)? } else { 0 };
 
         p.expect(Token::Semi, "`;`")?;
@@ -1067,7 +1067,7 @@ fn statement(p: &mut Parser) -> Result<(Node, bool), Bad> {
 
     // A statement that ends with a brace is complete: `if a {} *b = 1`.
     let is_brace = is_brace(p.now) || p.now == Token::Unsafe && is_brace(p.then());
-    let mut n = if is_brace { primary(p)? } else { value(p)? };
+    let mut n = if is_brace { primary(p)? } else { val(p)? };
 
     if is_brace && p.now == Token::Dot {
         n = postfix(p, n)?;
@@ -1101,7 +1101,7 @@ pub fn block(p: &mut Parser) -> Result<Node, Bad> {
             continue;
         }
 
-        let (n, is_last) = statement(p)?;
+        let (n, is_last) = stmt(p)?;
 
         if is_last {
             last = n;

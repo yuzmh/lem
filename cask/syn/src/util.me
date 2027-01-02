@@ -7,17 +7,17 @@ use std::{dir, file};
 // The names of the variants of an enum, and all of them in order.
 pub macro Names(item: Item) -> Items {
     let mut all = quote {};
-    let mut values = quote {};
+    let mut vals = quote {};
 
     for i in 0..item.count() {
         all = all + quote { ${text(item.field(i).name())} };
-        values = values + quote { ${item.type()}::${ident(item.field(i).name())} };
+        vals = vals + quote { ${item.type()}::${ident(item.field(i).name())} };
     }
 
     quote {
         impl ${item.type()} {
             pub const NAMES: [&str; ${number(item.count())}] = [$all];
-            pub const ALL: [Self; ${number(item.count())}] = [$values];
+            pub const ALL: [Self; ${number(item.count())}] = [$vals];
         }
     }
 }
@@ -86,9 +86,9 @@ pub enum Kind {
 }
 
 // Whether `name` is like `pattern`, where `*` is any text.
-fn is_like(name: &str, pattern: &str) -> bool {
-    let Some((first, rest)) = pattern.cut("*") else {
-        return name == pattern;
+fn is_like(name: &str, pat: &str) -> bool {
+    let Some((first, rest)) = pat.cut("*") else {
+        return name == pat;
     };
 
     name.starts(first) && (first.len()..name.len() + 1).any(|i| {
@@ -97,11 +97,11 @@ fn is_like(name: &str, pattern: &str) -> bool {
 }
 
 // All files and folders that `pattern` fits, in order.
-pub fn glob(pattern: &str) -> Vec<Str> {
+pub fn glob(pat: &str) -> Vec<Str> {
     let mut all = Vec::<Str>::new();
-    let Some((before, rest)) = pattern.cut("*") else {
-        if file::exists(pattern) {
-            all.push(Str::from(pattern));
+    let Some((before, rest)) = pat.cut("*") else {
+        if file::exists(pat) {
+            all.push(Str::from(pat));
         }
 
         return all;

@@ -522,7 +522,7 @@ pub fn current(d: u32, w: &mut World) -> Result<u32, Bad> {
     let trait_ = w.roles[ALLOC];
 
     if own != w.good_global && trait_ != 0 {
-        let t = make::static_type(own, w)?;
+        let t = make::static_ty(own, w)?;
 
         if !impls::implements(t, trait_, 0, false, w)? {
             return fail(w.trees.pos(w.d(own).node), fmt!("`{}` has no impl of `{}`, so it gives no \

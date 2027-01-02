@@ -7,7 +7,7 @@ use word::Names;
 
 // A number that the value of a token has no room for, or one with a type behind it.
 pub struct Number {
-    pub value: u128,
+    pub val: u128,
     pub kind: u32,
 }
 
@@ -33,9 +33,9 @@ pub struct Tokens {
 
 impl Tokens {
     #[inline]
-    fn add(&mut self, kind: Token, start: usize, value: u32) {
+    fn add(&mut self, kind: Token, start: usize, val: u32) {
         self.kinds.push(kind);
-        self.rest.push((start as u32, value));
+        self.rest.push((start as u32, val));
     }
 
     pub fn clear(&mut self) {
@@ -554,7 +554,7 @@ impl Lexer {
 
         if let Some(c) = code {
             self.to.add(Token::Int, start, self.to.numbers.len() as u32 | LARGE);
-            self.to.numbers.push(Number { value: c as u128, kind: self.names.put("u8") });
+            self.to.numbers.push(Number { val: c as u128, kind: self.names.put("u8") });
         } else {
             self.to.add(Token::Bad, start, 0);
         }
@@ -662,7 +662,7 @@ impl Lexer {
 
     // Reads the integer whose digits begin at `from`.
     fn integer(&mut self, from: usize, start: usize, base: u32) {
-        let mut value = 0u128;
+        let mut val = 0u128;
         let mut good = false;
         let mut kind = 0u32;
 
@@ -680,11 +680,11 @@ impl Lexer {
                 Some(x) => x,
                 None => break,
             };
-            let (wide, over) = __mul_over(value, base as u128);
+            let (wide, over) = __mul_over(val, base as u128);
             let (next, more) = __add_over(wide, digit as u128);
 
-            good = digit < base && !over && !more && (good || value == 0);
-            value = next;
+            good = digit < base && !over && !more && (good || val == 0);
+            val = next;
             self.at += 1;
 
             if !good {
@@ -704,14 +704,14 @@ impl Lexer {
             return;
         }
 
-        if kind == 0 && value < LARGE as u128 {
-            self.to.add(Token::Int, start, value as u32);
+        if kind == 0 && val < LARGE as u128 {
+            self.to.add(Token::Int, start, val as u32);
             return;
         }
 
         let place = self.to.numbers.len() as u32 | LARGE;
 
-        self.to.numbers.push(Number { value, kind });
+        self.to.numbers.push(Number { val, kind });
         self.to.add(Token::Int, start, place);
     }
 }

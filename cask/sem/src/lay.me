@@ -12,11 +12,11 @@ use tree::{Form, List, Node};
 use ty::{is_unsized, least, most, real, text, wrap};
 use util::{Kind, Op};
 use word;
-use world::{Env, Niche, STR, State, Type, U16, U32, U8, USIZE, World, fail, wrong};
+use world::{Env, Niche, STR, State, Ty, U16, U32, U8, USIZE, World, fail, wrong};
 
 // The type with its layout.
 #[inline]
-pub fn layout(t: u32, w: &mut World) -> Result<&Type, Bad> {
+pub fn layout(t: u32, w: &mut World) -> Result<&Ty, Bad> {
     if w.t(t).state != State::Known {
         arrange(t, w)?;
     }
@@ -37,7 +37,7 @@ pub fn know(t: u32, w: &mut World) -> Result<(), Bad> {
     let _ = layout(t, w);
 
     w.is_trial = was_trial;
-    w.types[t].is_ready = true;
+    w.tys[t].is_ready = true;
 
     if w.kind(t) == Kind::Enum {
         tag_of(t, w)?;
@@ -83,7 +83,7 @@ fn up(n: u64, to: u64) -> u64 {
 }
 
 // Adds what a part `x` means for all of `t`.
-fn include(t: &mut Type, x: &Type) {
+fn include(t: &mut Ty, x: &Ty) {
     t.is_copy &= x.is_copy;
     t.is_drop |= x.is_drop;
     t.has_ref |= x.has_ref;
@@ -94,7 +94,7 @@ fn include(t: &mut Type, x: &Type) {
 
 // Places the fields of `t` one after another. Unless they are `is_kept` in this order, those with a
 // larger alignment come first, so that there are no gaps.
-fn place(t: &mut Type, fields: List, is_kept: bool, w: &mut World) -> Result<(), Bad> {
+fn place(t: &mut Ty, fields: List, is_kept: bool, w: &mut World) -> Result<(), Bad> {
     let n = w.count(fields);
     let mut offsets = Vec::repeat(0u32, n);
 
@@ -197,7 +197,7 @@ fn sparein(t: u32, need: u64, w: &mut World) -> Result<Option<Spare>, Bad> {
 
             spare(tag, last + 1, most(tag, w) as u64 - last, x.tag_at as u64, need)
         },
-        Array if x.value > 0 => return sparein(x.of, need, w),
+        Array if x.val > 0 => return sparein(x.of, need, w),
         // Another thread may change it at any time.
         Struct if attr::has(x.decl, word::ATOMIC, w) => None,
         Struct | Tuple | Closure => {
@@ -248,7 +248,7 @@ fn reach(t: u32, w: &World) -> u64 {
 
 // Leaves out the tag of the enum `t`, whose variants are `parts`, if a part of the largest one can
 // tell which it is. Returns whether this is so, and it makes `t` smaller than `size`.
-fn narrow(t: &mut Type, parts: List, size: u64, w: &mut World) -> Result<bool, Bad> {
+fn narrow(t: &mut Ty, parts: List, size: u64, w: &mut World) -> Result<bool, Bad> {
     let n = w.count(parts);
     let mut big = 0usize;
     let mut offsets = Vec::<u32>::new();
@@ -308,7 +308,7 @@ pub fn tag_of(t: u32, w: &mut World) -> Result<u32, Bad> {
     if w.t(t).tag == 0 {
         let tag = find_tag(t, w)?;
 
-        w.types[t].tag = tag as u8;
+        w.tys[t].tag = tag as u8;
     }
 
     Ok(w.t(t).tag as u32)
@@ -434,7 +434,7 @@ pub fn has_pointer(t: u32, at: u64, w: &mut World) -> Result<bool, Bad> {
 }
 
 // Fails unless the only field of `t` is what a processor changes at once.
-fn check_atomic(t: &mut Type, w: &mut World) -> Result<(), Bad> {
+fn check_atomic(t: &mut Ty, w: &mut World) -> Result<(), Bad> {
     let of = if w.count(t.fields) == 1 { w.item(t.fields, 0) } else { 0 };
     let x = *w.t(below(of, w));
     let good = match x.kind {
@@ -459,14 +459,14 @@ fn check_atomic(t: &mut Type, w: &mut World) -> Result<(), Bad> {
 }
 
 // Sets the layout of an enum whose variants are `parts`.
-fn place_enum(t: &mut Type, number: u32, parts: List, is_repr: bool, w: &mut World)
+fn place_enum(t: &mut Ty, number: u32, parts: List, is_repr: bool, w: &mut World)
     -> Result<(), Bad>
 {
     let n = w.count(parts);
     let numbers = numbers_of(number, w)?;
 
     t.numbers = numbers;
-    w.types[number].numbers = numbers;
+    w.tys[number].numbers = numbers;
 
     let tag_kind = tag_of(number, w)?;
     let tag = w.t(tag_kind).bits as u64 / 8;
@@ -520,7 +520,7 @@ fn numbers_of(t: u32, w: &mut World) -> Result<List, Bad> {
 }
 
 // Sets the layout of the struct or enum `t`.
-fn place_named(t: &mut Type, number: u32, w: &mut World) -> Result<(), Bad> {
+fn place_named(t: &mut Ty, number: u32, w: &mut World) -> Result<(), Bad> {
     let d = *w.d(t.decl);
     let parts = paths::parts_of(number, w)?;
     let align = attr::find(d.attrs, word::ALIGN, w);
@@ -610,7 +610,7 @@ pub fn borrowing(t: u32, w: &mut World) -> Result<bool, Bad> {
         let all = inside(t, false, w)?;
         let is = all.iter().any(|x| w.t(*x).has_ref || w.kind(*x) == Kind::Dyn);
 
-        w.types[t].borrows = 1 + is as u8;
+        w.tys[t].borrows = 1 + is as u8;
     }
 
     Ok(w.t(t).borrows == 2)
@@ -618,7 +618,7 @@ pub fn borrowing(t: u32, w: &mut World) -> Result<bool, Bad> {
 
 // Whether the struct `t` has a pointer in a field, and an argument that borrows, which may be what
 // the pointer leads to.
-fn is_hiding(t: &Type, w: &mut World) -> Result<bool, Bad> {
+fn is_hiding(t: &Ty, w: &mut World) -> Result<bool, Bad> {
     let mut is_pointing = false;
 
     if t.kind != Kind::Struct {
@@ -645,7 +645,7 @@ pub fn can_store(t: u32, w: &mut World) -> Result<bool, Bad> {
     if w.t(t).stores == 0 {
         let is = find_store(t, w)?;
 
-        w.types[t].stores = 1 + is as u8;
+        w.tys[t].stores = 1 + is as u8;
     }
 
     Ok(w.t(t).stores == 2)
@@ -713,7 +713,7 @@ pub fn keeps_own(t: u32, w: &mut World) -> Result<bool, Bad> {
             is |= x.kind == Kind::Dyn || to != 0 && own.has(&to);
         }
 
-        w.types[t].keeps = 1 + is as u8;
+        w.tys[t].keeps = 1 + is as u8;
     }
 
     Ok(w.t(t).keeps == 2)
@@ -778,8 +778,8 @@ fn bound(x: &mut (i128, i128), n: Node, t: u32, e: &Env, w: &mut World) -> Resul
 pub fn limits(t: u32, w: &World) -> (i128, i128) {
     let x = w.t(t);
 
-    if x.kind == Kind::Refine && x.value > 0 {
-        return w.limits[x.value as usize - 1];
+    if x.kind == Kind::Refine && x.val > 0 {
+        return w.limits[x.val as usize - 1];
     }
 
     let t = below(t, w);
@@ -795,7 +795,7 @@ fn endless(t: u32, w: &mut World) -> Result<(), Bad> {
     }
 
     if w.kind(t) == Kind::Gen {
-        return wrong(make::gen_pos(w.t(t).value as u32, w),
+        return wrong(make::gen_pos(w.t(t).val as u32, w),
             "a generator cannot contain itself", w);
     }
 
@@ -812,7 +812,7 @@ fn arrange(number: u32, w: &mut World) -> Result<(), Bad> {
     let mut t = *w.t(number);
 
     w.begun.push((number, w.errors.errors));
-    w.types[number].state = State::Working;
+    w.tys[number].state = State::Working;
     t.align = 1;
     t.is_copy = true;
     t.size = 0;
@@ -824,7 +824,7 @@ fn arrange(number: u32, w: &mut World) -> Result<(), Bad> {
     if let Err(x) = done {
         // The body of a generator may have an error, which nothing here is about.
         if t.kind == Kind::Gen {
-            w.types[number].state = State::Unknown;
+            w.tys[number].state = State::Unknown;
         }
 
         return Err(x);
@@ -837,11 +837,11 @@ fn arrange(number: u32, w: &mut World) -> Result<(), Bad> {
     t.stores = w.t(number).stores;
     t.tag = w.t(number).tag;
     t.keeps = w.t(number).keeps;
-    w.types[number] = t;
+    w.tys[number] = t;
     Ok(())
 }
 
-fn find(t: &mut Type, number: u32, w: &mut World) -> Result<(), Bad> {
+fn find(t: &mut Ty, number: u32, w: &mut World) -> Result<(), Bad> {
     let size = w.target.word as u64;
     let (of, args) = (t.of, t.args);
 
@@ -873,16 +873,16 @@ fn find(t: &mut Type, number: u32, w: &mut World) -> Result<(), Bad> {
 
             include(t, x);
 
-            if x.size > 0 && t.value > 0x7fffffff / x.size {
+            if x.size > 0 && t.val > 0x7fffffff / x.size {
                 return fail(0, fmt!("`{}` has more than 2 GB", text(number, w)), w);
             }
 
-            t.size = x.size * t.value;
+            t.size = x.size * t.val;
         },
         Slice => include(t, layout(of, w)?),
         Tuple | Closure => place(t, args, false, w)?,
         Gen => {
-            let (fields, is_drop) = make::gen_fields(t.value as u32, w)?;
+            let (fields, is_drop) = make::gen_fields(t.val as u32, w)?;
 
             place(t, fields, false, w)?;
             t.is_drop = is_drop;
@@ -894,7 +894,7 @@ fn find(t: &mut Type, number: u32, w: &mut World) -> Result<(), Bad> {
 
             include(t, &x);
             t.size = x.size;
-            t.value = refined(t, number, w)?;
+            t.val = refined(t, number, w)?;
         },
         _ => {},
     }
@@ -903,7 +903,7 @@ fn find(t: &mut Type, number: u32, w: &mut World) -> Result<(), Bad> {
 }
 
 // The number of the limits of the refinement `t`, or 0.
-fn refined(t: &Type, number: u32, w: &mut World) -> Result<u64, Bad> {
+fn refined(t: &Ty, number: u32, w: &mut World) -> Result<u64, Bad> {
     let of = base(number, w)?;
     let cond = w.trees.d(w.d(t.decl).node);
 
@@ -912,9 +912,9 @@ fn refined(t: &Type, number: u32, w: &mut World) -> Result<u64, Bad> {
     }
 
     // The numbers of its condition may need the type.
-    let now = Type { align: t.align, size: t.size, state: State::Known, is_copy: true, ..*t };
+    let now = Ty { align: t.align, size: t.size, state: State::Known, is_copy: true, ..*t };
 
-    w.types[number] = now;
+    w.tys[number] = now;
 
     let e = paths::env(t.decl, 0, t.args, w)?;
     let mut x = limits(t.of, w);
@@ -933,7 +933,7 @@ fn refined(t: &Type, number: u32, w: &mut World) -> Result<u64, Bad> {
 
 // What `t` is below its refinements, if its layout is known.
 #[inline(always)]
-pub fn at(t: u32, w: &World) -> &Type {
+pub fn at(t: u32, w: &World) -> &Ty {
     w.t(below(t, w))
 }
 
@@ -959,7 +959,7 @@ pub fn lanes(t: u32, w: &World) -> (u64, u32) {
     let mut t = t;
 
     while w.kind(t) == Kind::Array && n > 0 && n <= LANES {
-        n = if w.t(t).value > LANES { 0 } else { n * w.t(t).value };
+        n = if w.t(t).val > LANES { 0 } else { n * w.t(t).val };
         t = w.t(t).of;
     }
 

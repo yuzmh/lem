@@ -4,9 +4,9 @@ use alloc::{Str, fmt};
 use lower::make;
 use tree::List;
 use util::{Kind, mix};
-use world::{I32, State, Type, UNIT, USIZE, World, got};
+use world::{I32, State, Ty, UNIT, USIZE, World, got};
 
-pub const NONE: Type = Type {
+pub const NONE: Ty = Ty {
     kind: Kind::None,
     state: State::Unknown,
     bits: 0,
@@ -28,7 +28,7 @@ pub const NONE: Type = Type {
     is_ready: false,
     align: 0,
     of: 0,
-    value: 0,
+    val: 0,
     size: 0,
     hash: 0,
     numbers: 0,
@@ -46,9 +46,9 @@ pub fn is_unsized(kind: Kind) -> bool {
 }
 
 // Adds `n` as a type that no other one is equal to.
-fn addown(n: Type, w: &mut World) -> u32 {
+fn addown(n: Ty, w: &mut World) -> u32 {
     let mut most = if n.of != 0 && n.kind != Kind::Closure { w.t(n.of).depth } else { 0 };
-    let t = w.types.len() as u32;
+    let t = w.tys.len() as u32;
     let mut own = n;
 
     for i in 0..w.count(n.args) {
@@ -56,20 +56,20 @@ fn addown(n: Type, w: &mut World) -> u32 {
     }
 
     own.depth = most + (most < 255) as u8;
-    w.types.push(own);
+    w.tys.push(own);
     t
 }
 
 // The hash of `n` without its declaration and its arguments.
-fn head_hash(n: &Type, w: &World) -> u64 {
+fn head_hash(n: &Ty, w: &World) -> u64 {
     let h = mix(n.kind as u64, n.is_mut as u64 | (n.is_signed as u64) << 1 | (n.bits as u64) << 8);
-    let h = mix(h, n.value);
+    let h = mix(h, n.val);
 
     if n.of != 0 { mix(h, w.t(n.of).hash) } else { h }
 }
 
 // The number of the type like `n`.
-fn add(n: Type, w: &mut World) -> u32 {
+fn add(n: Ty, w: &mut World) -> u32 {
     let mut own = n;
     let mut h = head_hash(&n, w);
 
@@ -97,7 +97,7 @@ fn add(n: Type, w: &mut World) -> u32 {
 
 // Makes the types with fixed numbers.
 pub fn start(w: &mut World) {
-    w.types.push(NONE);
+    w.tys.push(NONE);
 
     for (name, kind, bits) in [
         ("never", Kind::Never, 0u8),
@@ -129,7 +129,7 @@ pub fn start(w: &mut World) {
         n.kind = *kind;
         n.bits = *bits;
         n.is_signed = *kind == Kind::Float || *kind == Kind::Int && first == 'i';
-        n.value = (*kind == Kind::Int && name.ends("size")) as u64;
+        n.val = (*kind == Kind::Int && name.ends("size")) as u64;
 
         let t = add(n, w);
 
@@ -143,8 +143,8 @@ pub fn start(w: &mut World) {
 
     let bits = (w.target.word * 8) as u8;
 
-    w.types[USIZE].bits = bits;
-    w.types[world::ISIZE].bits = bits;
+    w.tys[USIZE].bits = bits;
+    w.tys[world::ISIZE].bits = bits;
 }
 
 // The native type with this name, or 0.
@@ -154,11 +154,11 @@ pub fn native(name: u32, w: &World) -> u32 {
 
 // A new type whose uses tell what it is. Its hash is its own, so no type that is made of it is that
 // of another one.
-fn add_open(n: Type, w: &mut World) -> u32 {
+fn add_open(n: Ty, w: &mut World) -> u32 {
     let mut own = n;
 
     own.is_open = true;
-    own.hash = mix(w.types.len() as u64, Kind::Later as u64);
+    own.hash = mix(w.tys.len() as u64, Kind::Later as u64);
     addown(own, w)
 }
 
@@ -196,7 +196,7 @@ pub fn set(t: u32, to: u32, w: &mut World) {
     let (a, b) = (real(t, w), real(to, w));
 
     if a != b {
-        w.types[a].of = b;
+        w.tys[a].of = b;
     }
 }
 
@@ -205,7 +205,7 @@ pub fn fixed(t: u32, w: &mut World) -> u32 {
     let t = real(t, w);
 
     if w.t(t).is_open && w.kind(t) != Kind::Later {
-        w.types[t].of = I32;
+        w.tys[t].of = I32;
         return I32;
     }
 
@@ -226,13 +226,13 @@ fn fix_all(list: List, w: &mut World) {
     }
 }
 
-fn around(kind: Kind, of: u32, is_mut: bool, value: u64, w: &mut World) -> u32 {
+fn around(kind: Kind, of: u32, is_mut: bool, val: u64, w: &mut World) -> u32 {
     let mut n = NONE;
 
     n.kind = kind;
     n.of = kept(of, w);
     n.is_mut = is_mut;
-    n.value = value;
+    n.val = val;
     add(n, w)
 }
 
@@ -260,7 +260,7 @@ pub fn array(of: u32, n: u64, w: &mut World) -> u32 {
 
 // The same if it is there already, or 0.
 pub fn known_array(of: u32, n: u64, w: &World) -> u32 {
-    got(&w.known, head_hash(&Type { kind: Kind::Array, of, value: n, ..NONE }, w))
+    got(&w.known, head_hash(&Ty { kind: Kind::Array, of, val: n, ..NONE }, w))
 }
 
 pub fn slice(of: u32, w: &mut World) -> u32 {
@@ -272,7 +272,7 @@ pub fn tuple(parts: List, w: &mut World) -> u32 {
 }
 
 // The type of a function, whose result is the last one in `sign`.
-pub fn function(sign: List, w: &mut World) -> u32 {
+pub fn func(sign: List, w: &mut World) -> u32 {
     for i in 0..w.count(sign) {
         let t = fixed(w.item(sign, i), w);
 
@@ -302,11 +302,11 @@ pub fn named(kind: Kind, d: u32, args: List, w: &mut World) -> u32 {
 }
 
 // A number as an argument in <>.
-pub fn value(x: u64, of: u32, w: &mut World) -> u32 {
+pub fn val(x: u64, of: u32, w: &mut World) -> u32 {
     let mut n = NONE;
 
     n.kind = Kind::Value;
-    n.value = x;
+    n.val = x;
     n.of = of;
     n.is_signed = w.t(of).is_signed;
     add(n, w)
@@ -318,7 +318,7 @@ pub fn generator(of: u32, i: u32, name: &str, w: &mut World) -> u32 {
 
     n.kind = Kind::Gen;
     n.of = of;
-    n.value = i as u64;
+    n.val = i as u64;
     n.hash = name.hash(Kind::Gen as u64);
     addown(n, w)
 }
@@ -337,9 +337,9 @@ pub fn closure(name: u32, i: u32, parts: List, old: u32, w: &mut World) -> u32 {
     }
 
     if is_same {
-        let x = &mut w.types[old];
+        let x = &mut w.tys[old];
 
-        x.value = i as u64;
+        x.val = i as u64;
         x.of = name;
         x.hash = h;
         return old;
@@ -349,7 +349,7 @@ pub fn closure(name: u32, i: u32, parts: List, old: u32, w: &mut World) -> u32 {
 
     n.kind = Kind::Closure;
     n.args = parts;
-    n.value = i as u64;
+    n.val = i as u64;
     n.of = name;
     n.hash = h;
     addown(n, w)
@@ -413,12 +413,12 @@ pub fn text(t: u32, w: &World) -> Str {
         Bool => Str::from("bool"),
         Tree => Str::from("Expr"),
         Str => Str::from("str"),
-        Int if x.value != 0 => Str::from(if x.is_signed { "isize" } else { "usize" }),
+        Int if x.val != 0 => Str::from(if x.is_signed { "isize" } else { "usize" }),
         Int => fmt!("{}{x.bits}", if x.is_signed { "i" } else { "u" }),
         Float => fmt!("f{x.bits}"),
         Ref => fmt!("&{more}{}", text(x.of, w)),
         Ptr => fmt!("{}{}", if x.is_mut { "*mut " } else { "*const " }, text(x.of, w)),
-        Array => fmt!("[{}; {x.value}]", text(x.of, w)),
+        Array => fmt!("[{}; {x.val}]", text(x.of, w)),
         Slice => fmt!("[{}]", text(x.of, w)),
         Fn => {
             let result = w.item(x.args, n - 1);
@@ -432,13 +432,13 @@ pub fn text(t: u32, w: &World) -> Str {
         },
         Dyn if x.of != 0 => fmt!("dyn {more}{}", text(x.of, w)),
         Dyn => fmt!("dyn {}", with_args(t, w)),
-        Gen => fmt!("gen of {}", make::gen_name(x.value as u32, w)),
+        Gen => fmt!("gen of {}", make::gen_name(x.val as u32, w)),
         Closure => Str::from(w.text(x.of)),
         Tuple if n == 1 => fmt!("({},)", list_text(x.args, n, w)),
         Tuple => fmt!("({})", list_text(x.args, n, w)),
-        Value if x.of == world::BOOL => Str::from(if x.value != 0 { "true" } else { "false" }),
-        Value if x.is_signed => fmt!("{}", x.value as i64),
-        Value => fmt!("{x.value}"),
+        Value if x.of == world::BOOL => Str::from(if x.val != 0 { "true" } else { "false" }),
+        Value if x.is_signed => fmt!("{}", x.val as i64),
+        Value => fmt!("{x.val}"),
         _ => with_args(t, w),
     }
 }

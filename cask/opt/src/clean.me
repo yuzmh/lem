@@ -34,7 +34,7 @@ fn known(m: &Mir, x: Spot, o: Opnd, left: &mut u32, w: &World) -> Option<u128> {
         *left -= 1;
 
         if kind_of(o) == CONST {
-            let c = &m.constants[index_of(o)];
+            let c = &m.csts[index_of(o)];
 
             return if c.is == Is::Bits { Some(c.bits) } else { None };
         }
@@ -45,7 +45,7 @@ fn known(m: &Mir, x: Spot, o: Opnd, left: &mut u32, w: &World) -> Option<u128> {
 
         let (p, b) = (m.at(index_of(o)), &m.blocks[x.b]);
 
-        if p.n > 0 || m.locals[p.local].is_borrowed {
+        if p.n > 0 || m.locs[p.loc].is_borrowed {
             return None;
         }
 
@@ -57,13 +57,13 @@ fn known(m: &Mir, x: Spot, o: Opnd, left: &mut u32, w: &World) -> Option<u128> {
 
             let (s, to) = (&b.stmts[x.k], m.at(b.stmts[x.k].dst));
 
-            if s.dst != 0 && to.n == 0 && to.local == p.local {
+            if s.dst != 0 && to.n == 0 && to.loc == p.loc {
                 set = *s;
             }
         }
 
         if set.kind == Do::Bin && set.check() == NEVER {
-            let t = lay::below(m.type_of(set.a), w);
+            let t = lay::below(m.ty_of(set.a), w);
 
             if w.kind(t) != Kind::Int && w.kind(t) != Kind::Bool {
                 return None;
@@ -344,7 +344,7 @@ pub struct Uses {
 
 impl Uses {
     pub fn new(m: &Mir) -> Self {
-        Self { of: Vec::repeat(0u32, m.locals.len()) }
+        Self { of: Vec::repeat(0u32, m.locs.len()) }
     }
 
     fn change(&mut self, l: u32, by: u32, is_more: bool) {
@@ -367,7 +367,7 @@ impl Uses {
         }
 
         if is_read {
-            self.change(m.at(place).local, by, is_more);
+            self.change(m.at(place).loc, by, is_more);
         }
     }
 
@@ -398,12 +398,12 @@ pub fn is_useless(m: &Mir, s: &Stmt, c: &Uses, w: &World) -> bool {
         return false;
     }
 
-    let l = m.at(s.dst).local;
-    let x = &m.locals[l];
+    let l = m.at(s.dst).loc;
+    let x = &m.locs[l];
 
     // A reference to it would be a use. A debugger wants to see it.
     l != 0 && c.of[l] == 0 && !m.is_outside(s.dst, 0)
-        && (x.is_value || x.name == 0 || !w.make.is_debug)
+        && (x.is_val || x.name == 0 || !w.make.is_debug)
 }
 
 // Whether statement `k` of `b` compares something for an assumption that follows it.
@@ -417,7 +417,7 @@ fn is_assumed(m: &Mir, b: &Block, k: usize, w: &World) -> bool {
     }
 
     b.stmts[k + 1..b.stmts.len().min(k + 4)].iter().any(|x| {
-        x.kind == Do::Assume && has_place(x.a) && m.at(index_of(x.a)).local == m.at(s.dst).local
+        x.kind == Do::Assume && has_place(x.a) && m.at(index_of(x.a)).loc == m.at(s.dst).loc
     })
 }
 
@@ -428,7 +428,7 @@ fn is_needed(m: &Mir, b: &Block, k: usize, o: Opnd, c: &Uses) -> bool {
         return true;
     }
 
-    let l = m.value_in(o);
+    let l = m.val_in(o);
 
     if l == 0 {
         return false;
@@ -441,7 +441,7 @@ fn is_needed(m: &Mir, b: &Block, k: usize, o: Opnd, c: &Uses) -> bool {
     for i in k.max(4) - 4..k {
         let s = &b.stmts[i];
 
-        if s.kind == Do::Bin && m.at(s.dst).n == 0 && m.at(s.dst).local == l {
+        if s.kind == Do::Bin && m.at(s.dst).n == 0 && m.at(s.dst).loc == l {
             return kind_of(s.b) == CONST && is_needed(m, b, i, s.a, c);
         }
     }
@@ -462,12 +462,12 @@ fn assumptions(m: &mut Mir, c: &Uses, w: &World) {
             let mut is_good = true;
 
             if s.kind == Do::Assume {
-                is_good = made != 0 && has_place(s.a) && m.at(index_of(s.a)).local == made;
-            } else if s.dst != 0 && m.at(s.dst).n == 0 && c.of[m.at(s.dst).local] == 0
+                is_good = made != 0 && has_place(s.a) && m.at(index_of(s.a)).loc == made;
+            } else if s.dst != 0 && m.at(s.dst).n == 0 && c.of[m.at(s.dst).loc] == 0
                 && is_assumed(m, b, k, w)
             {
                 is_good = is_needed(m, b, k, s.a, c) && is_needed(m, b, k, s.b, c);
-                made = if is_good { m.at(s.dst).local } else { made };
+                made = if is_good { m.at(s.dst).loc } else { made };
             }
 
             if !is_good {
@@ -546,9 +546,9 @@ pub fn sweep(m: &mut Mir, w: &World) {
 
 // The new numbers of what a function has, or 0 for what nobody needs.
 struct Kept {
-    locals: Vec<u32>,
+    locs: Vec<u32>,
     places: Vec<u32>,
-    constants: Vec<u32>,
+    csts: Vec<u32>,
     blocks: Vec<u32>,
 }
 
@@ -559,11 +559,11 @@ impl Kept {
         }
 
         self.places[p] = 1;
-        self.locals[m.at(p).local] = 1;
+        self.locs[m.at(p).loc] = 1;
 
         for x in m.path(p) {
             if x.go == Go::Index {
-                self.locals[x.a] = 1;
+                self.locs[x.a] = 1;
             }
         }
     }
@@ -572,13 +572,13 @@ impl Kept {
         if has_place(o) {
             self.place(m, index_of(o));
         } else if kind_of(o) == CONST {
-            self.constants[index_of(o)] = 1;
+            self.csts[index_of(o)] = 1;
         }
     }
 
     // The new number of `o`.
     fn moved(&self, o: Opnd) -> Opnd {
-        let all = if kind_of(o) == CONST { &self.constants } else { &self.places };
+        let all = if kind_of(o) == CONST { &self.csts } else { &self.places };
 
         if o == 0 { 0 } else { opnd(kind_of(o), all[index_of(o)]) }
     }
@@ -603,9 +603,9 @@ fn keep<T: Copy>(all: &mut Vec<T>, new: &mut Vec<u32>) {
 
 pub fn tidy(m: &mut Mir, w: &World) {
     let mut x = Kept {
-        locals: Vec::repeat(0u32, m.locals.len()),
+        locs: Vec::repeat(0u32, m.locs.len()),
         places: Vec::repeat(0u32, m.places.len()),
-        constants: Vec::repeat(0u32, m.constants.len()),
+        csts: Vec::repeat(0u32, m.csts.len()),
         blocks: Vec::repeat(0u32, m.blocks.len()),
     };
 
@@ -626,13 +626,13 @@ pub fn tidy(m: &mut Mir, w: &World) {
     }
 
     // Debuggers show variables that the program does not read any more.
-    for (i, l) in m.locals.iter().index() {
-        x.locals[i] |= (l.is_param || w.make.is_debug && l.name != 0) as u32;
+    for (i, l) in m.locs.iter().index() {
+        x.locs[i] |= (l.is_param || w.make.is_debug && l.name != 0) as u32;
     }
 
-    keep(&mut m.locals, &mut x.locals);
+    keep(&mut m.locs, &mut x.locs);
     keep(&mut m.places, &mut x.places);
-    keep(&mut m.constants, &mut x.constants);
+    keep(&mut m.csts, &mut x.csts);
 
     let mut steps = Vec::<mir::Step>::with(m.steps.len());
 
@@ -643,12 +643,12 @@ pub fn tidy(m: &mut Mir, w: &World) {
             let y = m.steps[k];
 
             steps.push(mir::Step {
-                a: if y.go == Go::Index { x.locals[y.a] } else { y.a },
+                a: if y.go == Go::Index { x.locs[y.a] } else { y.a },
                 ..y
             });
         }
 
-        p.local = x.locals[p.local];
+        p.loc = x.locs[p.loc];
         p.first = first;
     }
 

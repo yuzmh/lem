@@ -40,7 +40,7 @@ pub const EMPTY: Val = Val { o: 0, t: UNIT };
 pub struct Var {
     pub name: u32,
     pub mark: u32,
-    pub local: u32,
+    pub loc: u32,
 }
 
 #[derive(Copy)]
@@ -64,7 +64,7 @@ pub struct Loop {
 #[derive(Copy)]
 pub struct Indexed {
     // It has the result.
-    pub local: u32,
+    pub loc: u32,
     pub block: u32,
     // The first statement of the call.
     pub first: u32,
@@ -261,7 +261,7 @@ pub fn add_place(kind: Do, place: u32, pos: u32, w: &mut World) {
 // A new local that ends with the scope.
 #[inline]
 pub fn temp(t: u32, pos: u32, w: &mut World) -> u32 {
-    let l = w.g.m.local(t, 0, pos);
+    let l = w.g.m.loc(t, 0, pos);
 
     w.g.owned.push(l);
     l
@@ -269,15 +269,15 @@ pub fn temp(t: u32, pos: u32, w: &mut World) -> u32 {
 
 // Adds a parameter without a name.
 pub fn add_param(t: u32, w: &mut World) {
-    let l = w.g.m.local(t, 0, 0);
+    let l = w.g.m.loc(t, 0, 0);
 
-    w.g.m.locals[l].is_param = true;
+    w.g.m.locs[l].is_param = true;
 }
 
 // The place of a local.
 #[inline(always)]
-pub fn place_of(local: u32, w: &mut World) -> u32 {
-    w.g.m.place(local)
+pub fn place_of(loc: u32, w: &mut World) -> u32 {
+    w.g.m.place(loc)
 }
 
 #[inline(always)]
@@ -292,16 +292,16 @@ pub fn again(place: u32, w: &mut World) -> u32 {
 }
 
 #[inline(always)]
-pub fn place_type(place: u32, w: &World) -> u32 {
+pub fn place_ty(place: u32, w: &World) -> u32 {
     real(w.g.m.at(place).t, w)
 }
 
 // Whether nobody can name `place` later: it is a value in work.
 pub fn is_temp(place: u32, w: &World) -> bool {
     let p = w.g.m.at(place);
-    let l = &w.g.m.locals[p.local];
+    let l = &w.g.m.locs[p.loc];
 
-    p.n == 0 && p.local != 0 && l.name == 0 && !l.is_param
+    p.n == 0 && p.loc != 0 && l.name == 0 && !l.is_param
 }
 
 // Whether `t` has no bytes that a statement would have to move.
@@ -319,8 +319,8 @@ pub fn number(t: u32, bits: u128, w: &mut World) -> Val {
 }
 
 // The constant `a` of this kind, which is a `t`.
-pub fn constant_of(is: Is, a: u32, t: u32, w: &mut World) -> Val {
-    Val { o: w.g.m.constant(is, a, a as u128, t), t }
+pub fn cst_of(is: Is, a: u32, t: u32, w: &mut World) -> Val {
+    Val { o: w.g.m.cst(is, a, a as u128, t), t }
 }
 
 // Whether `v` is a constant number below `end`.
@@ -329,14 +329,14 @@ pub fn is_below(v: Val, end: u64, w: &World) -> bool {
         return false;
     }
 
-    let c = &w.g.m.constants[index_of(v.o)];
+    let c = &w.g.m.csts[index_of(v.o)];
 
     c.is == Is::Bits && c.bits < end as u128
 }
 
 // A number at `pos` whose type is not known yet.
 pub fn open_number(t: u32, bits: u128, pos: u32, w: &mut World) -> Val {
-    Val { o: w.g.m.constant(Is::Bits, pos, bits, t), t }
+    Val { o: w.g.m.cst(Is::Bits, pos, bits, t), t }
 }
 
 // `place` behind the reference that it has.
@@ -350,7 +350,7 @@ pub fn deref(place: u32, w: &mut World) -> u32 {
 pub fn deref_all(place: u32, w: &mut World) -> u32 {
     let mut place = place;
 
-    while w.kind(lay::below(place_type(place, w), w)) == Kind::Ref {
+    while w.kind(lay::below(place_ty(place, w), w)) == Kind::Ref {
         place = deref(place, w);
     }
 
@@ -361,7 +361,7 @@ pub fn deref_all(place: u32, w: &mut World) -> u32 {
 pub fn named_by(l: u32, w: &mut World) -> u32 {
     let p = place_of(l, w);
 
-    if w.g.m.locals[l].is_alias { deref(p, w) } else { p }
+    if w.g.m.locs[l].is_alias { deref(p, w) } else { p }
 }
 
 // A value that is given away.
@@ -372,11 +372,11 @@ pub fn moved(v: Val) -> Val {
 
 // A reference to `place`.
 pub fn ref_to(place: u32, is_mut: bool, pos: u32, w: &mut World) -> Result<Val, Bad> {
-    let to = place_type(place, w);
+    let to = place_ty(place, w);
     let t = ty::reference(to, is_mut, w);
     let (mut is_behind, mut is_packed) = (false, false);
     let p = *w.g.m.at(place);
-    let mut at = w.g.m.locals[p.local].t;
+    let mut at = w.g.m.locs[p.loc].t;
 
     for i in p.first..p.first + p.n {
         let x = w.g.m.steps[i];
@@ -384,7 +384,7 @@ pub fn ref_to(place: u32, is_mut: bool, pos: u32, w: &mut World) -> Result<Val, 
 
         is_behind |= is_deref;
         is_packed = !is_deref && (is_packed || w.t(lay::below(at, w)).is_packed);
-        at = mir::step_type(at, x, w);
+        at = mir::step_ty(at, x, w);
     }
 
     if is_packed && lay::layout(to, w)?.align > 1 {
@@ -393,7 +393,7 @@ pub fn ref_to(place: u32, is_mut: bool, pos: u32, w: &mut World) -> Result<Val, 
     }
 
     if !is_behind {
-        w.g.m.locals[p.local].is_borrowed = true;
+        w.g.m.locs[p.loc].is_borrowed = true;
     }
 
     let s = Stmt { kind: Do::Ref, op: is_mut as u8, place, ..Stmt::default() };
@@ -414,9 +414,9 @@ pub fn borrow(place: u32, is_mut: bool, pos: u32, w: &mut World) -> Result<Val, 
 // Lets `place` be moved out of the local that it is a part of, or fails.
 fn splits(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
     let p = *w.g.m.at(place);
-    let mut at = w.g.m.locals[p.local].t;
+    let mut at = w.g.m.locs[p.loc].t;
 
-    if w.g.m.locals[p.local].is_apart {
+    if w.g.m.locs[p.loc].is_apart {
         return Ok(());
     }
 
@@ -425,7 +425,7 @@ fn splits(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
 
         if x.go != Go::Field {
             return fail(pos, fmt!("a `{}` cannot be moved out of what contains it; take it apart \
-                with a pattern, or borrow it", text(place_type(place, w), w)), w);
+                with a pattern, or borrow it", text(place_ty(place, w), w)), w);
         }
 
         let own = lay::below(at, w);
@@ -435,7 +435,7 @@ fn splits(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
                 text(at, w)), w);
         }
 
-        at = mir::step_type(at, x, w);
+        at = mir::step_ty(at, x, w);
     }
 
     w.g.m.is_split = true;
@@ -444,7 +444,7 @@ fn splits(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
 
 // The value in `place`. It is moved unless its type can be copied.
 pub fn load(place: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
-    let t = place_type(place, w);
+    let t = place_ty(place, w);
 
     if t == 0 {
         return fail(pos, fmt!("`{}` has no value here", w.text(w.g.m.in_(place).name)), w);
@@ -484,7 +484,7 @@ pub fn load(place: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
 }
 
 // The value in the local `l`, or nothing.
-pub fn load_local(l: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
+pub fn load_loc(l: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let p = place_of(l, w);
 
     load(p, pos, w)
@@ -492,7 +492,7 @@ pub fn load_local(l: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
 
 // The value in `place`, which has no other use from then on.
 pub fn taken(place: u32, w: &mut World) -> Result<Val, Bad> {
-    let t = place_type(place, w);
+    let t = place_ty(place, w);
     let kind = if lay::layout(t, w)?.is_copy { COPY } else { MOVE };
 
     Ok(Val { o: if is_empty(t) { 0 } else { opnd(kind, place) }, t })
@@ -514,28 +514,28 @@ fn writes_to(place: u32, v: Val, w: &mut World) -> bool {
     // The place that `give` returns is the next one after that it writes to. Any other may be of a
     // local that has a name for a condition.
     if dst == 0 || from != dst + 1 || !is_temp(from, w)
-        || w.g.m.at(dst).local != w.g.m.at(from).local
+        || w.g.m.at(dst).loc != w.g.m.at(from).loc
     {
         return false;
     }
 
-    let t = place_type(place, w);
+    let t = place_ty(place, w);
     let l = w.g.m.in_(place);
     let is_number = matches!(w.kind(t), Kind::Int | Kind::Float | Kind::Bool);
 
     // A larger value can be made of what is in the variable before, and what has a reference to it
     // is wrong where it changes.
-    if w.g.m.at(place).n > 0 || t != place_type(from, w) || l.is_borrowed
+    if w.g.m.at(place).n > 0 || t != place_ty(from, w) || l.is_borrowed
         || l.name != 0 && !is_number
     {
         return false;
     }
 
     // Nothing is left there that would have to be dropped.
-    let old = w.g.m.at(from).local as usize;
+    let old = w.g.m.at(from).loc as usize;
     let i = w.g.m.blocks[cur].stmts.len() - 1;
 
-    w.g.m.locals[old].t = UNIT;
+    w.g.m.locs[old].t = UNIT;
     w.g.m.blocks[cur].stmts[i].dst = place;
     true
 }
@@ -547,7 +547,7 @@ pub fn store(place: u32, v: Val, pos: u32, w: &mut World) {
     }
 }
 
-pub fn store_local(l: u32, v: Val, pos: u32, w: &mut World) {
+pub fn store_loc(l: u32, v: Val, pos: u32, w: &mut World) {
     let p = place_of(l, w);
 
     store(p, v, pos, w);
@@ -641,12 +641,12 @@ pub fn early(at: &[u32], w: &World) -> usize {
 // A new local with `v`.
 pub fn keep(v: Val, pos: u32, w: &mut World) -> u32 {
     if kind_of(v.o) == MOVE && is_temp(index_of(v.o), w) {
-        return w.g.m.at(index_of(v.o)).local;
+        return w.g.m.at(index_of(v.o)).loc;
     }
 
     let l = temp(v.t, pos, w);
 
-    store_local(l, v, pos, w);
+    store_loc(l, v, pos, w);
     l
 }
 
@@ -666,7 +666,7 @@ pub fn behind(v: Val, pos: u32, w: &mut World) -> u32 {
 
 // The value of the local `l`, which can be copied.
 pub fn copy_of(l: u32, w: &mut World) -> Val {
-    Val { o: opnd(COPY, place_of(l, w)), t: w.g.m.locals[l].t }
+    Val { o: opnd(COPY, place_of(l, w)), t: w.g.m.locs[l].t }
 }
 
 // Moves the value in `place` to a new one that is taken apart, so what is left of it is dropped in
@@ -675,7 +675,7 @@ pub fn apart(place: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
     let v = load(place, pos, w)?;
     let l = keep(v, pos, w);
 
-    w.g.m.locals[l].is_apart = true;
+    w.g.m.locs[l].is_apart = true;
     Ok(place_of(l, w))
 }
 
@@ -769,7 +769,7 @@ pub fn leave_owned(first: usize, pos: u32, w: &mut World) -> Result<(), Bad> {
         i -= 1;
 
         let l = w.g.owned[i];
-        let x = w.g.m.locals[l];
+        let x = w.g.m.locs[l];
 
         if x.t != 0 && !x.is_apart && lay::layout(x.t, w)?.is_drop {
             let p = place_of(l, w);
@@ -808,7 +808,7 @@ pub fn quit(pos: u32, w: &mut World) -> Result<(), Bad> {
     // What the program names should have a use.
     for i in vars as usize..w.g.vars.len() {
         let v = w.g.vars[i];
-        let l = w.g.m.locals[v.local];
+        let l = w.g.m.locs[v.loc];
 
         // One that is dropped may be there for this.
         if !l.is_read && l.name != 0 && v.mark == 0 && w.g.now.mode == 0
@@ -834,18 +834,18 @@ pub fn quit_with(v: Val, pos: u32, end: u32, w: &mut World) -> Result<Val, Bad> 
     }
 
     // The result belongs to the scope outside.
-    let l = w.g.m.local(v.t, 0, pos);
+    let l = w.g.m.loc(v.t, 0, pos);
 
-    store_local(l, v, pos, w);
+    store_loc(l, v, pos, w);
     quit(end, w)?;
     w.g.owned.push(l);
-    load_local(l, pos, w)
+    load_loc(l, pos, w)
 }
 
 // Ends the scope, but keeps `v`. Without anything to drop, what it has belongs to the one outside.
 pub fn quit_early(v: Val, pos: u32, w: &mut World) -> Result<Val, Bad> {
     for i in w.g.scopes.last().get().0 as usize..w.g.owned.len() {
-        let x = w.g.m.locals[w.g.owned[i]];
+        let x = w.g.m.locs[w.g.owned[i]];
 
         if x.t != 0 && !x.is_apart && lay::layout(x.t, w)?.is_drop {
             return quit_with(v, pos, pos, w);
@@ -857,8 +857,8 @@ pub fn quit_early(v: Val, pos: u32, w: &mut World) -> Result<Val, Bad> {
 }
 
 // Makes `name` stand for `local`.
-pub fn bind_name(name: u32, mark: u32, local: u32, w: &mut World) {
-    w.g.vars.push(Var { name, mark, local });
+pub fn bind_name(name: u32, mark: u32, loc: u32, w: &mut World) {
+    w.g.vars.push(Var { name, mark, loc });
 }
 
 // The local for the name `n`, or 0.
@@ -877,17 +877,17 @@ pub fn find_name(n: Node, w: &mut World) -> Result<u32, Bad> {
 
         if v.name == name && v.mark == mark {
             // What should have made it failed, which was told there.
-            if v.local == 0 {
+            if v.loc == 0 {
                 return Err(Bad {});
             }
 
-            w.g.m.locals[v.local].is_read = true;
+            w.g.m.locs[v.loc].is_read = true;
 
             if w.editor.is_on {
-                w.g.uses.push((w.trees.pos(n), v.local));
+                w.g.uses.push((w.trees.pos(n), v.loc));
             }
 
-            return Ok(v.local);
+            return Ok(v.loc);
         }
     }
 
@@ -899,7 +899,7 @@ pub fn find_name(n: Node, w: &mut World) -> Result<u32, Bad> {
             i -= 1;
 
             if w.g.vars[i].mark == 0 && w.g.vars[i].name == name {
-                return Ok(w.g.vars[i].local);
+                return Ok(w.g.vars[i].loc);
             }
         }
     }
@@ -939,8 +939,8 @@ pub fn begin(i: u32, env: Env, t: u32, w: &mut World) {
 pub fn finish(w: &mut World) -> Mir {
     let before = w.c.works.pop().get();
 
-    for (pos, local) in &w.g.uses {
-        let x = &w.g.m.locals[*local];
+    for (pos, loc) in &w.g.uses {
+        let x = &w.g.m.locs[*loc];
 
         w.editor.note(*pos, x.pos, x.t);
     }
@@ -970,7 +970,7 @@ pub fn count_from(from: u64, to: u64, pos: u32, w: &mut World) -> Count {
     let body = w.g.m.block();
     let first = number(USIZE, from as u128, w);
 
-    store_local(c.at, first, pos, w);
+    store_loc(c.at, first, pos, w);
     jump(c.head, w);
     w.g.now.cur = c.head;
 
@@ -987,7 +987,7 @@ pub fn count_next(c: Count, pos: u32, w: &mut World) {
     let (i, one) = (copy_of(c.at, w), number(USIZE, 1, w));
     let next = operate(Op::Add, i, one, USIZE, pos, w);
 
-    store_local(c.at, next, pos, w);
+    store_loc(c.at, next, pos, w);
     jump(c.head, w);
     w.g.now.cur = c.end;
 }
@@ -996,7 +996,7 @@ pub fn count_next(c: Count, pos: u32, w: &mut World) {
 // another.
 pub fn drop_some(place: u32, from: u64, to: u64, pos: u32, w: &mut World) {
     let c = count_from(from, to, pos, w);
-    let of = w.t(lay::below(place_type(place, w), w)).of;
+    let of = w.t(lay::below(place_ty(place, w), w)).of;
     let p = step(place, Go::Index, c.at, of, w);
 
     add_place(Do::Drop, p, pos, w);

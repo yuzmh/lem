@@ -50,7 +50,7 @@ pub fn head_args(d: u32, t: u32, w: &mut World) -> List {
     match x.kind {
         Gen | Slice => w.list(&[x.of]),
         Array => {
-            let n = ty::value(x.value, USIZE, w);
+            let n = ty::val(x.val, USIZE, w);
 
             w.list(&[x.of, n])
         },
@@ -167,7 +167,7 @@ fn find_many(by: By, other: u32, t: u32, w: &mut World) -> Result<u32, Bad> {
 }
 
 // The number that stands for all types like `t`.
-fn type_key(t: u32, w: &World) -> u32 {
+fn ty_key(t: u32, w: &World) -> u32 {
     let x = w.t(t);
 
     match x.kind {
@@ -666,7 +666,7 @@ pub fn way(is_ref: bool, is_mut: bool) -> u32 {
 pub fn member(t: u32, name: u32, w: &mut World) -> Result<u32, Bad> {
     need_tuple(t, w)?;
 
-    let key = type_key(t, w);
+    let key = ty_key(t, w);
 
     if key != 0 {
         let d = fitting(got(&w.methods, paired(key, name)), t, w)?;
@@ -714,7 +714,7 @@ pub fn copy_method(t: u32, name: u32, w: &World) -> u32 {
 // The function `drop` that an impl of Drop gives `t`, or 0. The layout of `t` asks this, so it must
 // not need a layout.
 pub fn drop_of(t: u32, w: &World) -> u32 {
-    let (key, name) = (type_key(t, w), attr::name(attr::DROP, w));
+    let (key, name) = (ty_key(t, w), attr::name(attr::DROP, w));
     let d = if key != 0 && name != 0 { got(&w.methods, paired(key, name)) } else { 0 };
 
     if d != 0 && w.d(d).trait_ == w.roles[attr::DROP] { d } else { 0 }
@@ -812,7 +812,7 @@ fn holds(d: u32, t: u32, w: &mut World) -> Result<bool, Bad> {
 
 // Whether an impl promises that other threads can have a `t`.
 fn promised(t: u32, w: &mut World) -> Result<bool, Bad> {
-    let mut d = fitting(got(&w.impls, paired(w.roles[attr::SEND], type_key(t, w))), t, w)?;
+    let mut d = fitting(got(&w.impls, paired(w.roles[attr::SEND], ty_key(t, w))), t, w)?;
 
     while d != 0 {
         if holds(d, t, w)? {
@@ -906,7 +906,7 @@ pub fn implements(
         return Ok(x.decl != 0 && inherits(x.decl, x.args, trait_, args, is_any, t, w)?);
     }
 
-    let key = type_key(t, w);
+    let key = ty_key(t, w);
     let mut d = if key != 0 { fitting(got(&w.impls, paired(trait_, key)), t, w)? } else { 0 };
 
     if d == 0 {
@@ -1029,7 +1029,7 @@ pub fn check_needs(d: u32, w: &mut World) -> Result<(), Bad> {
         }
 
         for k in 0..w.count(w.trees.b(y)) {
-            let t = paths::member_type(own, self_, w)?;
+            let t = paths::member_ty(own, self_, w)?;
 
             if let Some(why) = paths::misfit(t, w.item(w.trees.b(y), k), &e, w)? {
                 return fail(pos, fmt!("{why}, as the type `{}` has to", w.text(name)), w);

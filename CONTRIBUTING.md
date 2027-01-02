@@ -43,6 +43,9 @@ Bugs, ideas and changes are welcome. For a large change, open an issue first.
 - New code is in Melo. Only `cask/llvm/cpp/` is C++ and includes the headers of LLVM.
 - The compiler may only use what the one in `boot.sum` knows. Who changes that writes the files anew
   with `melo build -b c -k melo -x TARGET`, for each system.
+- The compiler has one word for each idea, and the short one: `ty` type, `val` value, `func`
+  function, `stmt` statement, `expr` expression, `pat` pattern, `decl` declaration, `loc` local,
+  `cst` constant, `arg` argument, `param` parameter.
 - Every function has a comment that says what it does. Comments in its body say why.
 - New behavior has a test, and a place in `doc/`. The examples there and in `README.md` run as
   tests: a block marked `rust` compiles without the others. Mark parts, and what has to fail, as

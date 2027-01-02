@@ -177,7 +177,7 @@ fn links(m: &Mir, place: u32, w: &World) -> impl Iter<(usize, bool, bool)> {
             yield (i, x.kind == Kind::Ref, x.is_mut);
         }
 
-        t = mir::step_type(t, path[i], w);
+        t = mir::step_ty(t, path[i], w);
     }
 }
 
@@ -201,7 +201,7 @@ fn is_lending(m: &Mir, s: &Stmt, w: &World) -> bool {
 // Whether `s` writes through a pointer, which nobody follows.
 fn is_trusted(m: &Mir, s: &Stmt, w: &World) -> bool {
     s.kind == Do::Call
-        && m.of(s.list).iter().any(|v| has_place(*v) && w.kind(m.type_of(*v)) == Kind::Ptr)
+        && m.of(s.list).iter().any(|v| has_place(*v) && w.kind(m.ty_of(*v)) == Kind::Ptr)
         || s.dst != 0 && is_behind(m, s.dst, 0, false, w)
 }
 
@@ -219,9 +219,9 @@ fn touches(m: &Mir, place: u32, lent: u32, is_deep: bool, w: &World) -> bool {
 
         // Two parts of the same list in a pattern.
         if x.go == Go::Index && y.go == Go::Index && x.a != y.a {
-            let list = m.locals[x.a].list;
+            let list = m.locs[x.a].list;
 
-            if list != 0 && list == m.locals[y.a].list {
+            if list != 0 && list == m.locs[y.a].list {
                 return false;
             }
         }
@@ -297,7 +297,7 @@ impl Borrower {
 
     #[inline(always)]
     fn row_of(&self, m: &Mir, place: u32) -> u32 {
-        self.holder[m.at(place).local]
+        self.holder[m.at(place).loc]
     }
 
     // Adds what is behind the references that have the loans `row` to `to`.
@@ -453,7 +453,7 @@ impl Borrower {
             } else {
                 i = if i > self.params { i - self.params } else { i };
 
-                let t = w.t(m.locals[i].t);
+                let t = w.t(m.locs[i].t);
 
                 of = if t.kind == Kind::Ref { t.of } else { 0 };
                 self.memory[i]
@@ -524,7 +524,7 @@ impl Borrower {
 
             let v = list[to];
 
-            if !has_place(v) || !is_known && !lay::can_store(m.type_of(v), w)? {
+            if !has_place(v) || !is_known && !lay::can_store(m.ty_of(v), w)? {
                 continue;
             }
 
@@ -542,7 +542,7 @@ impl Borrower {
             // `kept_in_itself` has looked at references.
             self.rows.clear(GOT);
 
-            if from[0] & own != 0 && w.kind(m.type_of(v)) != Kind::Ref {
+            if from[0] & own != 0 && w.kind(m.ty_of(v)) != Kind::Ref {
                 self.rows.join(GOT, ROW);
             }
 
@@ -600,14 +600,14 @@ impl Borrower {
             self.rows.add(NEW, 0);
         }
 
-        let row = self.holder[p.local];
+        let row = self.holder[p.loc];
 
         if p.n == 0 {
             if row != 0 {
                 self.rows.copy(row, NEW);
             }
 
-            self.forget(m, p.local, w);
+            self.forget(m, p.loc, w);
             return Ok(());
         }
 
@@ -722,7 +722,7 @@ impl Borrower {
         (pos, skip): (u32, u32),
         w: &mut World,
     ) -> Result<(), Bad> {
-        let mut i = self.lent[m.at(place).local];
+        let mut i = self.lent[m.at(place).loc];
 
         while i != 0 {
             let l = self.loans[i];
@@ -762,7 +762,7 @@ impl Borrower {
     // Whether something is borrowed of the local of `place`.
     #[inline(always)]
     fn is_lent(&self, m: &Mir, place: u32) -> bool {
-        place != 0 && self.lent[m.at(place).local] != 0
+        place != 0 && self.lent[m.at(place).loc] != 0
     }
 
     // Checks all that `s`, which is statement `j` of its block, does.
@@ -838,7 +838,7 @@ impl Borrower {
         for i in 1..self.params + 1 {
             // Memory behind a pointer may belong to any parameter.
             let is_any = self.holder[i] != 0 && self.rows.has(row, 0);
-            let is_inner = is_given && w.kind(m.locals[i].t) == Kind::Ref;
+            let is_inner = is_given && w.kind(m.locs[i].t) == Kind::Ref;
             let bit = 1u64 << i - 1;
 
             if self.rows.has(row, i) || is_any && !is_inner {
@@ -869,7 +869,7 @@ impl Borrower {
                 if is_in(&self.now, h) && self.rows.has(h, i) {
                     return fail(l.pos, fmt!("this borrows {} of the generator, which can move at \
                         a `yield` before the reference is \
-                        used", name_of(m, m.at(l.place).local, w)), w);
+                        used", name_of(m, m.at(l.place).loc, w)), w);
                 }
             }
         }
@@ -1101,9 +1101,9 @@ impl Borrower {
     fn begin(&mut self, m: &Mir, params: usize, w: &mut World) -> Result<bool, Bad> {
         self.params = params as u32;
         self.count = OWN;
-        self.holder = Vec::with(m.locals.len());
+        self.holder = Vec::with(m.locs.len());
 
-        for l in &m.locals {
+        for l in &m.locs {
             let is = lay::borrowing(l.t, w)?;
 
             self.holder.push(if is { self.count } else { 0 });
@@ -1121,7 +1121,7 @@ impl Borrower {
         self.memory.push(0);
 
         for i in 1..params + 1 {
-            let t = m.locals[i].t;
+            let t = m.locs[i].t;
             let is = lay::can_store(t, w)?;
 
             self.memory.push(if is { self.count } else { 0 });
@@ -1134,7 +1134,7 @@ impl Borrower {
         }
 
         self.loans.resize(self.first_loan() as usize, Loan::default());
-        self.lent.resize(m.locals.len(), 0);
+        self.lent.resize(m.locs.len(), 0);
         self.first.resize(m.blocks.len(), 0);
 
         for n in &m.order {
@@ -1142,7 +1142,7 @@ impl Borrower {
 
             for s in &m.blocks[*n as usize].stmts {
                 if is_lending(m, s, w) {
-                    let l = m.at(s.place).local as usize;
+                    let l = m.at(s.place).loc as usize;
 
                     self.loans.push(Loan {
                         place: s.place,

@@ -42,7 +42,7 @@ const ORDERS: [&str; 5] = [
 struct File {
     w: &World,
     // Types, declarations of functions, constants, and functions.
-    types: Str,
+    tys: Str,
     heads: Str,
     data: Str,
     code: Str,
@@ -105,7 +105,7 @@ impl File {
 
         for (own, text) in &PARTS {
             if *own == name {
-                self.types += text;
+                self.tys += text;
             }
         }
     }
@@ -147,7 +147,7 @@ impl File {
                 let name = fmt!("s{x.size}_{x.align}");
 
                 if !self.parts.has(&name) {
-                    self.types += &fmt!("typedef struct __attribute__ ((may_alias, aligned \
+                    self.tys += &fmt!("typedef struct __attribute__ ((may_alias, aligned \
                         ({x.align}))) {{ u8 b[{x.size}]; }} {name};\n");
                     self.parts.add(name.clone());
                 }
@@ -207,49 +207,49 @@ impl File {
     fn bytes(&mut self, t: u32, at: u64, align: u32) -> (Str, Str) {
         let (w, size) = (self.w, self.size(t));
         let all = unsafe __slice(at as usize as *const u8, size as usize);
-        let (mut shape, mut value, mut done) = (Str::new(), Str::new(), 0usize);
-        let plain = |done: usize, to: usize, shape: &mut Str, value: &mut Str| {
+        let (mut shape, mut val, mut done) = (Str::new(), Str::new(), 0usize);
+        let plain = |done: usize, to: usize, shape: &mut Str, val: &mut Str| {
             if to > done {
                 *shape += &fmt!("char a{done}[{}]; ", to - done);
                 // The rest is 0 without a word.
                 let end = all[done..to].rpos(|c| *c != 0).map(|i| i + 1).or(0);
 
-                *value += &fmt!("{}, ", literal(&all[done..done + end]));
+                *val += &fmt!("{}, ", literal(&all[done..done + end]));
             }
         };
 
         for x in &reach::links(t, at, w) {
-            plain(done, x.at as usize, &mut shape, &mut value);
+            plain(done, x.at as usize, &mut shape, &mut val);
 
             let to = if x.fun != 0 { self.fun(x.fun) } else {
-                self.constant(x.t, x.to, lay::at(x.t, w).align as u32)
+                self.cst(x.t, x.to, lay::at(x.t, w).align as u32)
             };
 
             shape += &fmt!("p a{x.at}; ");
-            value += &fmt!("(p) {to}, ");
+            val += &fmt!("(p) {to}, ");
             done = x.at as usize + w.target.word as usize;
 
             if x.table != 0 {
                 shape += &fmt!("p a{done}; ");
-                value += &fmt!("(p) {}, ", self.table(x.table));
+                val += &fmt!("(p) {}, ", self.table(x.table));
                 done += w.target.word as usize;
             }
         }
 
-        plain(done, size as usize, &mut shape, &mut value);
+        plain(done, size as usize, &mut shape, &mut val);
         (fmt!("struct __attribute__ ((packed, aligned ({}))) {{ {shape}}}", align.max(1)),
-            fmt!("{{ {value}}}"))
+            fmt!("{{ {val}}}"))
     }
 
     // The address of a constant with the `t` at `at`.
-    fn constant(&mut self, t: u32, at: u64, align: u32) -> Str {
+    fn cst(&mut self, t: u32, at: u64, align: u32) -> Str {
         // Nobody reads it, but no reference is 0.
         if self.size(t) == 0 {
             return fmt!("{}", align.max(1));
         }
 
-        let (shape, value) = self.bytes(t, at, align);
-        let text = fmt!("{shape} k = {value};\n");
+        let (shape, val) = self.bytes(t, at, align);
+        let text = fmt!("{shape} k = {val};\n");
 
         if let Some(i) = self.texts.get(&text) {
             return fmt!("&k{i}");
@@ -257,7 +257,7 @@ impl File {
 
         let i = self.texts.len() as u32;
 
-        self.data += &fmt!("static const {shape} k{i} = {value};\n");
+        self.data += &fmt!("static const {shape} k{i} = {val};\n");
         self.texts.put(text, i);
         fmt!("&k{i}")
     }
@@ -301,7 +301,7 @@ impl File {
         }
 
         let blob = &w.c.blobs[x.blob];
-        let (shape, value) = self.bytes(x.target, reach::blob_at(x.blob, w), blob.align);
+        let (shape, val) = self.bytes(x.target, reach::blob_at(x.blob, w), blob.align);
         let is_named = own != 0 || has(word::EXPOSE);
         let section = attr::text(x.attrs, word::SECTION, w);
 
@@ -329,7 +329,7 @@ impl File {
             self.data += &fmt!(" __attribute__ ((section ({section})))");
         }
 
-        self.data += &fmt!(" = {value};\n");
+        self.data += &fmt!(" = {val};\n");
         fmt!("&g{d}")
     }
 
@@ -448,8 +448,8 @@ impl File {
     // Places and operands.
 
     // The value of the local `l`.
-    fn local(&mut self, l: u32) -> Str {
-        let t = self.m().locals[l].t;
+    fn loc(&mut self, l: u32) -> Str {
+        let t = self.m().locs[l].t;
 
         if self.is_arg(l) && self.is_far(t) {
             return fmt!("(*({} *) l{l})", self.name(t));
@@ -460,7 +460,7 @@ impl File {
     }
 
     fn is_arg(&self, l: u32) -> bool {
-        self.m().locals[l].is_param
+        self.m().locs[l].is_param
     }
 
     // The `t` at an address.
@@ -480,10 +480,10 @@ impl File {
     // The address of `place` without its last `less` steps, and whether it can be any address.
     fn address(&mut self, place: u32, less: usize) -> (Str, bool) {
         let (w, m) = (self.w, self.m());
-        let (l, path) = (m.at(place).local, m.path(place));
-        let (mut t, mut more, mut is_loose) = (m.locals[l].t, 0u64, false);
+        let (l, path) = (m.at(place).loc, m.path(place));
+        let (mut t, mut more, mut is_loose) = (m.locs[l].t, 0u64, false);
         let mut at = if self.is_arg(l) && self.is_far(t) { fmt!("l{l}") } else {
-            fmt!("(p) &{}", self.local(l))
+            fmt!("(p) &{}", self.loc(l))
         };
         let to = |at: &str, more: u64| if more == 0 { Str::from(at) } else {
             fmt!("{at} + {more}")
@@ -494,7 +494,7 @@ impl File {
 
             match s.go {
                 Deref => {
-                    let v = if i == 0 { self.local(l) } else { self.load(t, &to(&at, more)) };
+                    let v = if i == 0 { self.loc(l) } else { self.load(t, &to(&at, more)) };
 
                     at = if lay::is_fat(t, w) { fmt!("{v}.a") } else { v };
                     more = 0;
@@ -502,7 +502,7 @@ impl File {
                     t = x.of;
                 },
                 Index => {
-                    at = fmt!("{at} + (usize) {} * {}", self.local(s.a), self.size(x.of));
+                    at = fmt!("{at} + (usize) {} * {}", self.loc(s.a), self.size(x.of));
                     t = x.of;
                 },
                 _ => {
@@ -521,7 +521,7 @@ impl File {
         let p = *self.m().at(place);
 
         if p.n as usize == less {
-            return self.local(p.local);
+            return self.loc(p.loc);
         }
 
         let at = self.address(place, less);
@@ -536,7 +536,7 @@ impl File {
             return self.read(i, self.m().at(i).t, 0);
         }
 
-        let c = self.m().constants[i];
+        let c = self.m().csts[i];
         let t = lay::below(c.t, w);
 
         match c.is {
@@ -552,26 +552,26 @@ impl File {
             At => {
                 let (of, align) = (w.t(t).of, w.c.blobs[c.a].align);
 
-                fmt!("((p) {})", self.constant(of, reach::blob_at(c.a, w), align))
+                fmt!("((p) {})", self.cst(of, reach::blob_at(c.a, w), align))
             },
             Blob if w.kind(t) == Kind::Ref => {
                 let at = reach::blob_at(c.a, w);
                 let link = reach::links(t, at, w)[0];
-                let to = self.constant(link.t, link.to, lay::at(link.t, w).align as u32);
+                let to = self.cst(link.t, link.to, lay::at(link.t, w).align as u32);
 
                 if !lay::is_fat(t, w) {
                     return fmt!("((p) {to})");
                 }
 
                 let n = if link.table != 0 { fmt!("(usize) {}", self.table(link.table)) } else {
-                    fmt!("{}", w.t(link.t).value)
+                    fmt!("{}", w.t(link.t).val)
                 };
 
                 fmt!("((fat) {{ (p) {to}, {n} }})")
             },
             _ => {
                 let align = w.c.blobs[c.a].align;
-                let at = self.constant(t, reach::blob_at(c.a, w), align);
+                let at = self.cst(t, reach::blob_at(c.a, w), align);
 
                 self.load(t, &at)
             },
@@ -601,7 +601,7 @@ impl File {
 
             self.store(p.t, at, v);
         } else {
-            let to = self.local(p.local);
+            let to = self.loc(p.loc);
 
             self.body += &fmt!("  {to} = {v};\n");
         }
@@ -678,7 +678,7 @@ impl File {
         if lay::is_fat(to, w) {
             // An array becomes a slice.
             return if lay::is_fat(from, w) { Str::from(v) } else {
-                fmt!("((fat) {{ {v}, {} }})", w.t(a.of).value)
+                fmt!("((fat) {{ {v}, {} }})", w.t(a.of).val)
             };
         }
 
@@ -869,12 +869,12 @@ impl File {
         if s.fun != 0 {
             what = self.fun(s.fun);
         } else {
-            list = lay::at(m.type_of(s.a), w).args;
+            list = lay::at(m.ty_of(s.a), w).args;
             n = w.count(list) - 1;
             of = w.item(list, n);
             what = if is_object {
                 // The functions are behind what all tables have.
-                let i = m.constants[index_of(s.a)].bits as u32 + TABLEHEAD;
+                let i = m.csts[index_of(s.a)].bits as u32 + TABLEHEAD;
 
                 fmt!("((p *) {}.n)[{i}]", self.operand(all[0]))
             } else {
@@ -887,7 +887,7 @@ impl File {
         let mut args = Str::new();
 
         for (i, o) in all.iter().index() {
-            let t = if i < n { w.item(list, i) } else { m.type_of(*o) };
+            let t = if i < n { w.item(list, i) } else { m.ty_of(*o) };
 
             if self.size(t) == 0 {
                 continue;
@@ -1007,7 +1007,7 @@ impl File {
             return 4;
         }
 
-        let is = self.m().constants[index_of(o)].bits as usize;
+        let is = self.m().csts[index_of(o)].bits as usize;
         let is_bad = match Native::ALL[s.op] {
             Load => is == 2 || is == 3,
             Store => is == 1 || is == 3,
@@ -1078,7 +1078,7 @@ impl File {
     // Instructions, in the syntax that `asm!` has.
     fn assembly(&mut self, s: &Stmt) {
         let (w, m) = (self.w, self.m());
-        let x = &w.c.asms[m.constants[index_of(s.a)].a];
+        let x = &w.c.asms[m.csts[index_of(s.a)].a];
         let (text, outs) = (w.text(x.text).bytes(), if s.dst == 0 { 0 } else {
             w.t(m.at(s.dst).t).args
         });
@@ -1123,7 +1123,7 @@ impl File {
         for i in 0..x.out.len() + x.in_.len() {
             let is_out = i < x.out.len();
             let k = if is_out { i } else { i - x.out.len() };
-            let t = if is_out { w.item(outs, k) } else { m.type_of(m.of(s.list)[k]) };
+            let t = if is_out { w.item(outs, k) } else { m.ty_of(m.of(s.list)[k]) };
             let reg = if is_out { x.out[k] } else { x.in_[k] };
             let tie = if is_out { 0 } else { x.ties[k] };
             let is_any = reg == word::ANY;
@@ -1182,7 +1182,7 @@ impl File {
     fn lanes(&mut self, s: &Stmt) {
         let (w, m, q) = (self.w, self.m(), Native::ALL[s.op]);
         let t = m.at(s.dst).t;
-        let (n, of) = lay::lanes(lay::below(m.type_of(s.a), w), w);
+        let (n, of) = lay::lanes(lay::below(m.ty_of(s.a), w), w);
         let (count, as_) = lay::lanes(lay::below(t, w), w);
         let (e, to, kind) = (self.name(of), self.name(as_), self.kind(of));
         let (is_int, is_signed) = (kind == Kind::Int, lay::at(of, w).is_signed);
@@ -1193,7 +1193,7 @@ impl File {
         // One number stands for an array of them.
         for (i, o) in [s.a, s.b, last].iter().index() {
             if *o != 0 {
-                let t = m.type_of(*o);
+                let t = m.ty_of(*o);
                 let (_, own) = lay::lanes(lay::below(t, w), w);
 
                 all += &fmt!(" {} x{i} = {};", self.name(t), self.operand(*o));
@@ -1306,7 +1306,7 @@ impl File {
         }
     }
 
-    fn statement(&mut self, s: &Stmt) {
+    fn stmt(&mut self, s: &Stmt) {
         let (w, m) = (self.w, self.m());
         let t = if s.dst != 0 { m.at(s.dst).t } else { 0 };
         let is_empty = s.dst != 0 && self.size(t) == 0;
@@ -1319,7 +1319,7 @@ impl File {
             },
             Bin => {
                 let (a, b) = (self.operand(s.a), self.operand(s.b));
-                let of = m.type_of(s.a);
+                let of = m.ty_of(s.a);
 
                 self.compute(s, Op::ALL[s.op], of, &a, &b);
             },
@@ -1339,7 +1339,7 @@ impl File {
                 }
             },
             Cast => {
-                let (from, v) = (m.type_of(s.a), self.operand(s.a));
+                let (from, v) = (m.ty_of(s.a), self.operand(s.a));
                 let v = if s.op == 0 { self.cast(from, t, &v) } else {
                     // The same bytes as another number.
                     fmt!("((union {{ {} a; {} b; }}) {{ {v} }}).b", self.name(from), self.name(t))
@@ -1368,7 +1368,7 @@ impl File {
                 self.body += &fmt!("  \
                     {{ {name} v = {v}; for (usize i = 0; i < {}; i++) (({name} *) ({at}))[i] = v; \
                     }}\n",
-                    lay::at(t, w).value);
+                    lay::at(t, w).val);
             },
             Tag => self.tag(s),
             Call => self.call(s),
@@ -1424,13 +1424,13 @@ impl File {
                 } else if s.op != 0 {
                     self.body += &fmt!("  if ({n}) __builtin_memset ({b}, {a}, {n});\n");
                 } else {
-                    let size = self.size(lay::at(m.type_of(s.a), w).of);
+                    let size = self.size(lay::at(m.ty_of(s.a), w).of);
 
                     self.body += &fmt!("  if ({n}) __builtin_memmove ({b}, {a}, {n} * {size});\n");
                 }
             },
             Math => {
-                let (q, of) = (Native::ALL[s.op], m.type_of(s.a));
+                let (q, of) = (Native::ALL[s.op], m.ty_of(s.a));
                 let (name, a, v) = (self.name(of), self.operand(s.a), self.math(q, of));
                 let b = if s.b == 0 { Str::new() } else { fmt!(", b = {}", self.operand(s.b)) };
 
@@ -1458,7 +1458,7 @@ impl File {
 
                     // All of them change at once.
                     first += &fmt!("{} v{n} = {v}; ", self.name(p.t));
-                    then += &fmt!("{} = v{n}; ", self.local(p.local));
+                    then += &fmt!("{} = v{n}; ", self.loc(p.loc));
                     n += 1;
                     break;
                 }
@@ -1487,7 +1487,7 @@ impl File {
             Return if b.cond != 0 => fmt!("return {};\n", self.operand(b.cond)),
             // Nothing has set it, so nobody comes here.
             Return if lay::is_scalar(result, self.w) => Str::from("__builtin_unreachable ();\n"),
-            Return => fmt!("return {};\n", self.local(0)),
+            Return => fmt!("return {};\n", self.loc(0)),
             _ => Str::from("__builtin_unreachable ();\n"),
         };
 
@@ -1496,7 +1496,7 @@ impl File {
     }
 
     // Writes the function `i`.
-    fn function(&mut self, i: u32) {
+    fn func(&mut self, i: u32) {
         let w = self.w;
         let f = &w.c.insts[i];
 
@@ -1504,7 +1504,7 @@ impl File {
 
         let m = self.m();
 
-        self.used = Vec::from((0..m.locals.len()).map(|_| false));
+        self.used = Vec::from((0..m.locs.len()).map(|_| false));
         self.body = Str::new();
 
         for n in &m.order {
@@ -1513,7 +1513,7 @@ impl File {
             self.body += &fmt!("b{n}:;\n");
 
             for s in &b.stmts {
-                self.statement(s);
+                self.stmt(s);
             }
 
             self.end(*n, b, f.result);
@@ -1525,10 +1525,10 @@ impl File {
         self.code += &fmt!("\n{}{result} {name} ({params})\n{{\n",
             if f.is_named { "" } else { "static " });
 
-        for l in 0..m.locals.len() {
-            let t = m.locals[l].t;
+        for l in 0..m.locs.len() {
+            let t = m.locs[l].t;
 
-            if self.used[l] && !(m.locals[l].is_param && self.size(t) > 0) {
+            if self.used[l] && !(m.locs[l].is_param && self.size(t) > 0) {
                 self.code += &fmt!("  {} l{l};\n", self.name(t));
             }
         }
@@ -1609,7 +1609,7 @@ impl File {
 pub fn program(all: &[u32], roots: &[u32], has_main: bool, w: &World) -> Str {
     let mut to = File {
         w,
-        types: Str::new(),
+        tys: Str::new(),
         heads: Str::new(),
         data: Str::new(),
         code: Str::new(),
@@ -1625,7 +1625,7 @@ pub fn program(all: &[u32], roots: &[u32], has_main: bool, w: &World) -> Str {
     };
 
     for i in all {
-        to.function(*i);
+        to.func(*i);
     }
 
     if has_main {
@@ -1636,6 +1636,6 @@ pub fn program(all: &[u32], roots: &[u32], has_main: bool, w: &World) -> Str {
 
     fmt!("// Made by Melo for {w.target.name}. Build it with: cc -O2 -ffp-contract=off{} FILE.c \
         -lm\n{HEAD}\n_Static_assert (sizeof (p) == {w.target.word}, \"this is for \
-        {w.target.name}\");\n\n{to.types}\n{to.heads}{stop}\n{to.data}{to.code}",
+        {w.target.name}\");\n\n{to.tys}\n{to.heads}{stop}\n{to.data}{to.code}",
         if to.has_asm { " -masm=intel" } else { "" })
 }

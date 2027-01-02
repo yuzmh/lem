@@ -68,7 +68,7 @@ pub struct Prover {
 // What the error about `s` says.
 pub fn reason(m: &Mir, s: &Stmt, w: &World) -> Str {
     Str::from(if s.kind == Do::Check && s.b != 0 {
-        w.text(m.constants[index_of(s.b)].a)
+        w.text(m.csts[index_of(s.b)].a)
     } else {
         mir::REASONS[s.why as usize]
     })
@@ -96,11 +96,11 @@ fn is_own(v: &Prover, m: &Mir, s: &Stmt, depth: u32) -> bool {
 
     for o in &[s.a, s.b] {
         if kind_of(*o) == CONST {
-            if m.constants[index_of(*o)].is_far {
+            if m.csts[index_of(*o)].is_far {
                 return false;
             }
         } else if depth < 20 && has_place(*o)
-            && let Some(from) = set_of(v, m, m.at(index_of(*o)).local)
+            && let Some(from) = set_of(v, m, m.at(index_of(*o)).loc)
             && !is_own(v, m, &from, depth + 1)
         {
             return false;
@@ -317,14 +317,14 @@ pub fn prove(m: &mut Mir, d: u32, own: &mut Proven, w: &World) -> Result<(), Bad
         return Ok(());
     }
 
-    let (locals, blocks) = (m.locals.len(), m.blocks.len());
+    let (locs, blocks) = (m.locs.len(), m.blocks.len());
     let mut v = Prover {
         own: replace(own, Proven::default()),
         when: 1,
         is_strict: is_strict(d, w),
         is_told: w.make.is_told && (d == 0 || mods::is_ours(d, w)),
-        of: Vec::repeat(0u32, locals),
-        sets: Vec::repeat((0u32, 0u32), locals),
+        of: Vec::repeat(0u32, locs),
+        sets: Vec::repeat((0u32, 0u32), locs),
         child: Vec::repeat(0u32, blocks),
         next: Vec::repeat(0u32, blocks),
         ..Prover::default()
@@ -344,7 +344,7 @@ pub fn prove(m: &mut Mir, d: u32, own: &mut Proven, w: &World) -> Result<(), Bad
 
         for (j, s) in x.stmts.iter().index() {
             if s.dst != 0 && m.at(s.dst).n == 0 {
-                v.sets[m.at(s.dst).local] = (b, j as u32);
+                v.sets[m.at(s.dst).loc] = (b, j as u32);
             }
         }
     }
@@ -480,7 +480,7 @@ pub fn find(v: &mut Prover, m: &Mir, s: &Stmt, w: &World) -> u8 {
         return 0;
     }
 
-    let t = lay::below(m.type_of(s.a), w);
+    let t = lay::below(m.ty_of(s.a), w);
     let x = w.t(t);
 
     if x.kind != Kind::Int || x.bits > 64 || v.dead > 0 {

@@ -70,7 +70,7 @@ fn each_link<F: fn(Link, Option<u64>)>(t: u32, from: u64, base: u64, see: &mut F
         Array => {
             let size = w.t(x.of).size;
 
-            for i in 0..x.value {
+            for i in 0..x.val {
                 each_link(x.of, from + i * size, base + i * size, see, w);
             }
         },
@@ -144,7 +144,7 @@ fn add_table(i: u32, to: &mut Vec<u32>, w: &World) {
 
 // Adds all functions that `m` calls or takes to `to`.
 pub fn callees(m: &Mir, to: &mut Vec<u32>, w: &mut World) {
-    let mut constants = Vec::<u32>::new();
+    let mut csts = Vec::<u32>::new();
 
     for n in &m.order {
         for s in &m.blocks[*n as usize].stmts {
@@ -153,13 +153,13 @@ pub fn callees(m: &Mir, to: &mut Vec<u32>, w: &mut World) {
             }
 
             if m.has_links {
-                each_opnd(m, s, |o| if kind_of(o) == CONST { constants.push(index_of(o)); });
+                each_opnd(m, s, |o| if kind_of(o) == CONST { csts.push(index_of(o)); });
             }
         }
     }
 
-    for i in &constants {
-        let c = m.constants[*i as usize];
+    for i in &csts {
+        let c = m.csts[*i as usize];
 
         match c.is {
             Function => to.push(c.a),

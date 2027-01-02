@@ -8,9 +8,9 @@ use lay;
 use lower::{
     CHECKS, EMPTY, Loop, Val, add, add_place, again, apart, behind, bind_name, body, borrow,
     branch, call, copy_of, deref, enter, expr, hold, inplace, is_empty, is_open, is_quiet, is_temp,
-    is_variant, jump, keep, last, leave_owned, leave_scopes, load, load_local, make, number, op,
-    operate, pat, place, place_of, place_type, quit, quit_with, read_tag, ref_to, step, stop,
-    store, store_local, taken, temp,
+    is_variant, jump, keep, last, leave_owned, leave_scopes, load, load_loc, make, number, op,
+    operate, pat, place, place_of, place_ty, quit, quit_with, read_tag, ref_to, step, stop,
+    store, store_loc, taken, temp,
 };
 use mir::{CONST, COPY, Do, End, Go, MOVE, Part, Stmt, Why, index_of, kind_of, opnd};
 use mods;
@@ -29,18 +29,18 @@ const GONE: Val = Val { o: 0, t: NEVER };
 // Declares the names of the let `n`, whose value is a `t` if this is not 0, or runs its `else`,
 // which has to leave.
 fn let_else(n: Node, t: u32, w: &mut World) -> Result<(), Bad> {
-    let (pattern, value, other) = (w.trees.a(n), w.trees.c(n), w.trees.d(n));
+    let (lhs, val, other) = (w.trees.a(n), w.trees.c(n), w.trees.d(n));
     let pos = w.trees.pos(n);
     let at = if t != 0 {
-        let v = op::expr_to(value, t, w)?;
+        let v = op::expr_to(val, t, w)?;
 
         inplace(v, pos, w)
     } else {
-        place::of(value, w)?
+        place::of(val, w)?
     };
     let (no, p) = (w.g.m.block(), again(at, w));
 
-    pat::test(pattern, p, no, w)?;
+    pat::test(lhs, p, no, w)?;
 
     let yes = replace(&mut w.g.now.cur, no);
 
@@ -50,25 +50,25 @@ fn let_else(n: Node, t: u32, w: &mut World) -> Result<(), Bad> {
 
     last(w).end = End::Stop;
     w.g.now.cur = yes;
-    pat::take_apart(pattern, at, pos, w)
+    pat::take_apart(lhs, at, pos, w)
 }
 
 // Declares the names of the let `n`.
 fn declare(n: Node, w: &mut World) -> Result<(), Bad> {
-    let (pattern, type_, value) = (w.trees.a(n), w.trees.b(n), w.trees.c(n));
+    let (lhs, ty_, val) = (w.trees.a(n), w.trees.b(n), w.trees.c(n));
     let (pos, e) = (w.trees.pos(n), w.g.env);
-    let t = if type_ != 0 { paths::resolve(type_, &e, w)? } else { 0 };
-    let is_name = w.form(pattern) == Form::Bind && w.trees.b(pattern) == 0;
-    let (name, mark) = (w.trees.a(pattern), w.trees.d(pattern));
-    let is_mut = w.trees.op(pattern) != 0;
+    let t = if ty_ != 0 { paths::resolve(ty_, &e, w)? } else { 0 };
+    let is_name = w.form(lhs) == Form::Bind && w.trees.b(lhs) == 0;
+    let (name, mark) = (w.trees.a(lhs), w.trees.d(lhs));
+    let is_mut = w.trees.op(lhs) != 0;
 
-    if value == 0 {
+    if val == 0 {
         if !is_name {
             return wrong(pos, "a pattern needs a value", w);
         }
 
         let l = temp(t, pos, w);
-        let x = &mut w.g.m.locals[l];
+        let x = &mut w.g.m.locs[l];
 
         x.name = name;
         x.is_mut = is_mut;
@@ -85,7 +85,7 @@ fn declare(n: Node, w: &mut World) -> Result<(), Bad> {
         return let_else(n, t, w);
     }
 
-    let mut v = if t != 0 { op::expr_to(value, t, w)? } else { expr::value(value, 0, w)? };
+    let mut v = if t != 0 { op::expr_to(val, t, w)? } else { expr::val(val, 0, w)? };
 
     if v.t == NEVER {
         v = Val { o: 0, t: if t != 0 { t } else { UNIT } };
@@ -96,18 +96,18 @@ fn declare(n: Node, w: &mut World) -> Result<(), Bad> {
         let mut l = 0u32;
 
         if v.o != 0 && kind_of(v.o) != CONST && is_temp(index_of(v.o), w) {
-            l = w.g.m.at(index_of(v.o)).local;
+            l = w.g.m.at(index_of(v.o)).loc;
         }
 
-        let x = w.g.m.locals[l];
+        let x = w.g.m.locs[l];
 
         if l == 0 || x.is_borrowed || x.t != v.t {
             l = temp(v.t, pos, w);
-            store_local(l, v, pos, w);
+            store_loc(l, v, pos, w);
         }
 
-        let here = w.trees.pos(pattern);
-        let x = &mut w.g.m.locals[l];
+        let here = w.trees.pos(lhs);
+        let x = &mut w.g.m.locs[l];
 
         x.name = name;
         x.pos = here;
@@ -116,19 +116,19 @@ fn declare(n: Node, w: &mut World) -> Result<(), Bad> {
         return Ok(());
     }
 
-    if !pat::is_certain(pattern, v.t, w)? {
-        return wrong(w.trees.pos(pattern),
+    if !pat::is_certain(lhs, v.t, w)? {
+        return wrong(w.trees.pos(lhs),
             "this pattern does not cover all values; use `else` or `if let`", w);
     }
 
     let l = keep(v, pos, w);
-    let is_moved = pat::is_moving(pattern, v.t, w)?;
+    let is_moved = pat::is_moving(lhs, v.t, w)?;
 
-    w.g.m.locals[l].is_apart = is_moved;
+    w.g.m.locs[l].is_apart = is_moved;
 
     let p = place_of(l, w);
 
-    pat::bind_all(pattern, p, is_moved, w)
+    pat::bind_all(lhs, p, is_moved, w)
 }
 
 // The same, and ends what the statement made and no name needs.
@@ -138,7 +138,7 @@ fn let_(n: Node, w: &mut World) -> Result<(), Bad> {
     declare(n, w)?;
 
     for i in vars..w.g.vars.len() {
-        let t = w.g.m.locals[w.g.vars[i].local].t;
+        let t = w.g.m.locs[w.g.vars[i].loc].t;
 
         // A name can refer to what the statement made: then this stays, too. The type is not known
         // yet if a value comes later.
@@ -153,7 +153,7 @@ fn let_(n: Node, w: &mut World) -> Result<(), Bad> {
     for i in first..w.g.owned.len() {
         let l = w.g.owned[i];
 
-        if w.g.vars[vars..].iter().any(|v| v.local == l) {
+        if w.g.vars[vars..].iter().any(|v| v.loc == l) {
             w.g.owned[i] = w.g.owned[kept];
             w.g.owned[kept] = l;
             kept += 1;
@@ -198,7 +198,7 @@ fn with_any(n: Node, want: u32, is_place: bool, w: &mut World) -> Result<(Val, u
     match w.form(inner) {
         Let => let_(inner, w)?,
         Deref | Field | Index | Name if is_place => at = place::of(inner, w)?,
-        _ => v = expr::value(inner, want, w)?,
+        _ => v = expr::val(inner, want, w)?,
     }
 
     w.g.now.is_unsafe = is_unsafe;
@@ -238,7 +238,7 @@ fn check_used(n: Node, t: u32, w: &mut World) -> Result<(), Bad> {
 }
 
 // Runs the statement `n`, and returns its value, which has ended already.
-pub fn statement(n: Node, w: &mut World) -> Result<Val, Bad> {
+pub fn stmt(n: Node, w: &mut World) -> Result<Val, Bad> {
     let (pos, mut inner) = (w.trees.pos(n), n);
 
     while w.form(inner) == Form::With {
@@ -251,14 +251,14 @@ pub fn statement(n: Node, w: &mut World) -> Result<Val, Bad> {
     }
 
     if w.form(inner) == Form::Let {
-        return expr::value(n, 0, w);
+        return expr::val(n, 0, w);
     }
 
     // All values that it makes and nobody has end behind it.
     enter(w);
     w.g.now.called = 0;
 
-    let v = expr::value(n, 0, w)?;
+    let v = expr::val(n, 0, w)?;
 
     check_used(n, v.t, w)?;
 
@@ -272,7 +272,7 @@ pub fn statement(n: Node, w: &mut World) -> Result<Val, Bad> {
 
 // The value of the block `n`.
 pub fn block(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
-    let (all, value, attrs, end) = (w.trees.a(n), w.trees.b(n), w.trees.c(n), w.trees.d(n));
+    let (all, val, attrs, end) = (w.trees.a(n), w.trees.b(n), w.trees.c(n), w.trees.d(n));
     let (rules, home) = (w.g.env.rules, w.g.env.home);
     let d = w.c.insts[w.g.inst].decl;
     let (mut last, mut dropped, mut is_left, mut is_wrong) = (0u32, 0u32, false, false);
@@ -304,7 +304,7 @@ pub fn block(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 
         let before = body::mark(w);
 
-        match statement(s, w) {
+        match stmt(s, w) {
             Ok(v) => {
                 dropped = v.t;
                 is_left |= dropped == NEVER;
@@ -322,18 +322,18 @@ pub fn block(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
         }
     }
 
-    if value == 0 && !is_left && !is_wrong && want != 0 && want == dropped && !is_empty(want) {
+    if val == 0 && !is_left && !is_wrong && want != 0 && want == dropped && !is_empty(want) {
         return fail(w.trees.pos(last), fmt!("expected `{}`, but the `;` behind this drops it",
             text(want, w)), w);
     }
 
     let mut v = if is_left { GONE } else { EMPTY };
-    let pos = if value != 0 { w.trees.pos(value) } else { end };
+    let pos = if val != 0 { w.trees.pos(val) } else { end };
 
-    if value != 0 {
+    if val != 0 {
         v = if !w.c.learn.is_probing {
-            expr::value(value, want, w)?
-        } else if let Some(x) = body::attempt_value(value, want, w) {
+            expr::val(val, want, w)?
+        } else if let Some(x) = body::attempt_val(val, want, w) {
             x
         } else {
             w.c.learn.is_done = true;
@@ -378,24 +378,24 @@ impl Met {
         let v = op::coerce(v, self.t, pos, w)?;
 
         if self.l == 0 && !is_empty(self.t) {
-            self.l = w.g.m.local(self.t, 0, place);
+            self.l = w.g.m.loc(self.t, 0, place);
         }
 
         if self.l != 0 {
-            store_local(self.l, v, pos, w);
+            store_loc(self.l, v, pos, w);
         }
 
         Ok(())
     }
 
     // What is there where all meet.
-    pub fn value(&self, pos: u32, w: &mut World) -> Result<Val, Bad> {
+    pub fn val(&self, pos: u32, w: &mut World) -> Result<Val, Bad> {
         if self.l == 0 {
             return Ok(Val { o: 0, t: if self.t != 0 { self.t } else { NEVER } });
         }
 
         w.g.owned.push(self.l);
-        load_local(self.l, pos, w)
+        load_loc(self.l, pos, w)
     }
 }
 
@@ -422,7 +422,7 @@ pub fn choose(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     w.g.now.cur = yes;
 
     let at = w.trees.pos(then);
-    let v = expr::value(then, met.t, w)?;
+    let v = expr::val(then, met.t, w)?;
 
     met.add(v, at, at, w)?;
     jump(end, w);
@@ -438,7 +438,7 @@ pub fn choose(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
         }
 
         let at = w.trees.pos(other);
-        let v = expr::value(other, met.t, w)?;
+        let v = expr::val(other, met.t, w)?;
 
         met.add(v, at, at, w)?;
 
@@ -450,7 +450,7 @@ pub fn choose(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     jump(end, w);
     w.g.now.cur = end;
     quit(pos, w)?;
-    met.value(pos, w)
+    met.val(pos, w)
 }
 
 // Loops.
@@ -515,7 +515,7 @@ fn leave_loop(i: usize, v: Val, pos: u32, w: &mut World) -> Result<(), Bad> {
     let v = op::coerce(v, w.g.loops[i].want, pos, w)?;
 
     if w.g.loops[i].result == 0 && !is_empty(v.t) {
-        w.g.loops[i].result = w.g.m.local(v.t, 0, pos);
+        w.g.loops[i].result = w.g.m.loc(v.t, 0, pos);
     }
 
     w.g.loops[i].is_left = true;
@@ -523,7 +523,7 @@ fn leave_loop(i: usize, v: Val, pos: u32, w: &mut World) -> Result<(), Bad> {
     let l = w.g.loops[i];
 
     if l.result != 0 {
-        store_local(l.result, v, pos, w);
+        store_loc(l.result, v, pos, w);
     }
 
     leave_scopes(l.depth as usize, pos, w)?;
@@ -540,7 +540,7 @@ fn stop_at(to: u32, w: &mut World) {
 // Runs the `break` or `continue` in `n`.
 pub fn leave(n: Node, w: &mut World) -> Result<Val, Bad> {
     let is_break = w.form(n) == Form::Break;
-    let (value, pos) = (if is_break { w.trees.a(n) } else { 0 }, w.trees.pos(n));
+    let (val, pos) = (if is_break { w.trees.a(n) } else { 0 }, w.trees.pos(n));
     let label = if is_break { w.trees.b(n) } else { w.trees.a(n) };
     let mut i = w.g.loops.len();
 
@@ -571,15 +571,15 @@ pub fn leave(n: Node, w: &mut World) -> Result<Val, Bad> {
         return Ok(GONE);
     }
 
-    if value != 0 && !l.is_loop {
+    if val != 0 && !l.is_loop {
         return wrong(pos, "only `loop` has a value", w);
     }
 
-    if value == 0 && l.result != 0 {
+    if val == 0 && l.result != 0 {
         return wrong(pos, "this `break` needs a value, as another one has", w);
     }
 
-    let v = if value != 0 { expr::value(value, l.want, w)? } else { EMPTY };
+    let v = if val != 0 { expr::val(val, l.want, w)? } else { EMPTY };
 
     leave_loop(i - 1, v, pos, w)?;
     Ok(GONE)
@@ -600,7 +600,7 @@ pub fn endless(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 
     if is_block {
         // The end of the block gives its value, too.
-        let v = expr::value(body, want, w)?;
+        let v = expr::val(body, want, w)?;
 
         leave_loop(i, v, w.trees.pos(body), w)?;
         last(w).end = End::Stop;
@@ -614,7 +614,7 @@ pub fn endless(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let l = w.g.loops.pop().get();
     let met = Met { l: l.result, t: if l.is_left { l.want } else { 0 } };
 
-    met.value(pos, w)
+    met.val(pos, w)
 }
 
 // Runs the body of the loop `n` for the numbers from `low` to before `high`, or to `high` with
@@ -628,8 +628,8 @@ fn count(n: Node, low: Val, high: Option<Val>, is_upto: bool, list: u32, is_mut:
     // The counter gets a local of its own, so the body cannot change it.
     let at = temp(t, pos, w);
 
-    store_local(at, low, pos, w);
-    w.g.m.locals[at].is_mut = true;
+    store_loc(at, low, pos, w);
+    w.g.m.locs[at].is_mut = true;
 
     let high = match high {
         Some(v) => Some(hold(v, pos, w)?),
@@ -657,9 +657,9 @@ fn count(n: Node, low: Val, high: Option<Val>, is_upto: bool, list: u32, is_mut:
         let (i, p) = (temp(t, pos, w), place_of(list, w));
         let p = deref(p, w);
 
-        store_local(i, now, pos, w);
+        store_loc(i, now, pos, w);
 
-        let p = step(p, Go::Index, i, w.t(place_type(p, w)).of, w);
+        let p = step(p, Go::Index, i, w.t(place_ty(p, w)).of, w);
 
         now = ref_to(p, is_mut, pos, w)?;
     }
@@ -668,9 +668,9 @@ fn count(n: Node, low: Val, high: Option<Val>, is_upto: bool, list: u32, is_mut:
         let l = temp(now.t, w.trees.pos(name), w);
         let (own, mark, is_mut) = (w.trees.a(name), w.trees.d(name), w.trees.op(name) != 0);
 
-        store_local(l, now, pos, w);
+        store_loc(l, now, pos, w);
 
-        let x = &mut w.g.m.locals[l];
+        let x = &mut w.g.m.locs[l];
 
         x.name = own;
         x.is_mut = is_mut;
@@ -706,7 +706,7 @@ fn count(n: Node, low: Val, high: Option<Val>, is_upto: bool, list: u32, is_mut:
         op::check_last(w);
     }
 
-    store_local(at, more, pos, w);
+    store_loc(at, more, pos, w);
     jump(head, w);
     w.g.now.cur = end;
     w.g.loops.pop();
@@ -734,7 +734,7 @@ pub fn is_try(t: u32, w: &mut World) -> Result<bool, Bad> {
 // Runs a loop over what the function `d` of the type in `object` returns, or a generator without
 // `d`.
 fn iterate(n: Node, object: u32, d: u32, w: &mut World) -> Result<(), Bad> {
-    let (pattern, pos) = (w.trees.a(n), w.trees.pos(n));
+    let (lhs, pos) = (w.trees.a(n), w.trees.pos(n));
     let (head, body, no, end) = (w.g.m.block(), w.g.m.block(), w.g.m.block(), w.g.m.block());
 
     open_loop(w.trees.d(n), head, head, end, w);
@@ -743,7 +743,7 @@ fn iterate(n: Node, object: u32, d: u32, w: &mut World) -> Result<(), Bad> {
 
     let p = again(object, w);
     let v = if d != 0 {
-        call::named(d, place_type(object, w), 0, p, 0, 0, pos, w)?
+        call::named(d, place_ty(object, w), 0, p, 0, 0, pos, w)?
     } else {
         call::next(p, pos, w)?
     };
@@ -763,17 +763,17 @@ fn iterate(n: Node, object: u32, d: u32, w: &mut World) -> Result<(), Bad> {
     w.g.now.cur = body;
     enter(w);
 
-    if !pat::is_certain(pattern, of, w)? {
-        return wrong(w.trees.pos(pattern), "this pattern does not cover all values", w);
+    if !pat::is_certain(lhs, of, w)? {
+        return wrong(w.trees.pos(lhs), "this pattern does not cover all values", w);
     }
 
-    let is_moved = pat::is_moving(pattern, of, w)?;
+    let is_moved = pat::is_moving(lhs, of, w)?;
     let p = place_of(l, w);
     let p = if is_moved { apart(p, pos, w)? } else { p };
     let p = step(p, Go::Variant, 0, parts, w);
     let p = step(p, Go::Field, 0, of, w);
 
-    pat::bind_all(pattern, p, is_moved, w)?;
+    pat::bind_all(lhs, p, is_moved, w)?;
     op::expr_to(w.trees.c(n), UNIT, w)?;
     quit(pos, w)?;
     close_loop(head, no, end, pos, w)
@@ -786,12 +786,12 @@ pub fn bounds(n: Node, of: u32, w: &mut World) -> Result<(Val, Val), Bad> {
 
     // In `0..n`, the end tells the type.
     if of == 0 && is_open(a, w) && !is_open(b, w) {
-        high = expr::value(b, 0, w)?;
-        low = expr::value(a, lay::base(high.t, w)?, w)?;
+        high = expr::val(b, 0, w)?;
+        low = expr::val(a, lay::base(high.t, w)?, w)?;
     } else {
-        low = expr::value(a, of, w)?;
+        low = expr::val(a, of, w)?;
         low = hold(low, pos, w)?;
-        high = expr::value(b, if of != 0 { of } else { lay::base(low.t, w)? }, w)?;
+        high = expr::val(b, if of != 0 { of } else { lay::base(low.t, w)? }, w)?;
     }
 
     let t = if of != 0 { of } else { lay::base(low.t, w)? };
@@ -812,17 +812,17 @@ fn behind_kind(t: u32, w: &World) -> Kind {
 }
 
 pub fn for_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
-    let (values, pos) = (w.trees.b(n), w.trees.pos(n));
+    let (vals, pos) = (w.trees.b(n), w.trees.pos(n));
 
     enter(w);
 
-    if w.form(values) == Form::Range {
-        let (low, high) = if w.trees.b(values) != 0 {
-            let (low, high) = bounds(values, 0, w)?;
+    if w.form(vals) == Form::Range {
+        let (low, high) = if w.trees.b(vals) != 0 {
+            let (low, high) = bounds(vals, 0, w)?;
 
             (low, Some(high))
         } else {
-            let low = expr::value(w.trees.a(values), 0, w)?;
+            let low = expr::val(w.trees.a(vals), 0, w)?;
             let low = op::plain(low, pos, w)?;
 
             if w.kind(low.t) != Kind::Int {
@@ -832,13 +832,13 @@ pub fn for_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
             (low, None)
         };
 
-        count(n, low, high, w.trees.op(values) != 0, 0, false, w)?;
+        count(n, low, high, w.trees.op(vals) != 0, 0, false, w)?;
         quit(pos, w)?;
         return Ok(EMPTY);
     }
 
-    let mut p = place::of(values, w)?;
-    let mut t = lay::base(place_type(p, w), w)?;
+    let mut p = place::of(vals, w)?;
+    let mut t = lay::base(place_ty(p, w), w)?;
     let mut kind = behind_kind(t, w);
 
     // A type can stand for the slice in it.
@@ -852,7 +852,7 @@ pub fn for_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
         let v = borrow(at, is_mut, pos, w)?;
 
         p = inplace(v, pos, w);
-        t = lay::base(place_type(p, w), w)?;
+        t = lay::base(place_ty(p, w), w)?;
         kind = behind_kind(t, w);
     }
 
@@ -865,7 +865,7 @@ pub fn for_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
         let all = op::coerce(v, slice, pos, w)?;
         let l = temp(all.t, pos, w);
 
-        store_local(l, all, pos, w);
+        store_loc(l, all, pos, w);
 
         let at = place_of(l, w);
         let at = deref(at, w);
@@ -889,7 +889,7 @@ pub fn for_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
         let v = call::named(each, of, 0, at, 0, 0, pos, w)?;
 
         p = inplace(v, pos, w);
-        t = lay::base(place_type(p, w), w)?;
+        t = lay::base(place_ty(p, w), w)?;
     }
 
     let x = *w.t(t);
@@ -899,17 +899,17 @@ pub fn for_loop(n: Node, w: &mut World) -> Result<Val, Bad> {
     let d = if is_gen { 0 } else { attr::method(own, attr::NEXT, w)? };
 
     if d == 0 && !is_gen {
-        return fail(w.trees.pos(values), fmt!("`{}` cannot be the values of a loop", text(t, w)), w);
+        return fail(w.trees.pos(vals), fmt!("`{}` cannot be the values of a loop", text(t, w)), w);
     }
 
     let v = load(p, pos, w)?;
     let l = keep(v, pos, w);
 
-    if w.g.m.locals[l].name != 0 {
+    if w.g.m.locs[l].name != 0 {
         return wrong(pos, "this cannot be the values of a loop", w);
     }
 
-    w.g.m.locals[l].is_mut = true;
+    w.g.m.locs[l].is_mut = true;
 
     let at = place_of(l, w);
     let at = if is_borrowed { deref(at, w) } else { at };
@@ -944,7 +944,7 @@ pub fn first_yield(pos: u32, w: &mut World) -> Result<(), Bad> {
         let list = w.list(&[of]);
         let t = ty::tuple(list, w);
 
-        w.g.m.given = w.g.m.local(t, 0, pos);
+        w.g.m.given = w.g.m.loc(t, 0, pos);
     }
 
     pause(true, pos, w)
@@ -991,12 +991,12 @@ pub fn yield_(n: Node, w: &mut World) -> Result<Val, Bad> {
         let to = step(to, Go::Field, 0, of, w);
 
         store(to, Val { o: opnd(COPY, from), t: of }, pos, w);
-        v = load_local(l, pos, w)?;
+        v = load_loc(l, pos, w)?;
     }
 
-    let v = call::new_value(w.g.m.locals[0].t, 0, &[v], pos, w)?;
+    let v = call::new_val(w.g.m.locs[0].t, 0, &[v], pos, w)?;
 
-    store_local(0, v, pos, w);
+    store_loc(0, v, pos, w);
     pause(false, pos, w)?;
     Ok(EMPTY)
 }
@@ -1005,7 +1005,7 @@ pub fn yield_(n: Node, w: &mut World) -> Result<Val, Bad> {
 
 // Returns `v`.
 pub fn leave_with(v: Val, pos: u32, w: &mut World) -> Result<(), Bad> {
-    let (mut t, mut v) = (w.g.m.locals[0].t, v);
+    let (mut t, mut v) = (w.g.m.locs[0].t, v);
     let f = &w.c.insts[w.g.inst];
     let (d, maker) = (f.decl, f.maker);
 
@@ -1017,14 +1017,14 @@ pub fn leave_with(v: Val, pos: u32, w: &mut World) -> Result<(), Bad> {
 
         if v.t != t {
             op::coerce(v, UNIT, pos, w)?;
-            v = call::new_value(t, 1, &[], pos, w)?;
+            v = call::new_val(t, 1, &[], pos, w)?;
         }
     }
 
     // The first result of a closure tells the type of all.
     if t == 0 && v.t != NEVER {
         t = kept(v.t, w);
-        w.g.m.locals[0].t = t;
+        w.g.m.locs[0].t = t;
     }
 
     v = op::coerce(v, t, pos, w)?;
@@ -1039,11 +1039,11 @@ pub fn leave_with(v: Val, pos: u32, w: &mut World) -> Result<(), Bad> {
         bind_name(word::RESULT, 0, l, w);
         body::require_all(w.d(d).attrs, word::POST, w)?;
         body::leave(old, w);
-        v = load_local(l, pos, w)?;
+        v = load_loc(l, pos, w)?;
     }
 
     if !is_empty(t) {
-        store_local(0, v, pos, w);
+        store_loc(0, v, pos, w);
     }
 
     leave_scopes(0, pos, w)?;
@@ -1070,8 +1070,8 @@ fn as_error(v: Val, t: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
 // The value of `x?`.
 pub fn attempt(n: Node, w: &mut World) -> Result<Val, Bad> {
     let pos = w.trees.pos(n);
-    let v = expr::value(w.trees.a(n), 0, w)?;
-    let (t, to) = (v.t, w.g.m.locals[0].t);
+    let v = expr::val(w.trees.a(n), 0, w)?;
+    let (t, to) = (v.t, w.g.m.locs[0].t);
 
     if !is_try(t, w)? {
         return fail(pos, fmt!("`?` needs an enum with `#[try]`, and not `{}`", text(t, w)), w);
@@ -1090,23 +1090,23 @@ pub fn attempt(n: Node, w: &mut World) -> Result<Val, Bad> {
     branch(is_good, good, bad, w);
     w.g.now.cur = bad;
 
-    let mut values = parts_of(l, t, 1, pos, w)?;
+    let mut vals = parts_of(l, t, 1, pos, w)?;
     let want = w.t(w.item(lay::layout(to, w)?.fields, 1)).args;
 
-    for k in 0..values.len() {
-        values[k] = as_error(values[k], w.item(want, k), pos, w)?;
+    for k in 0..vals.len() {
+        vals[k] = as_error(vals[k], w.item(want, k), pos, w)?;
     }
 
-    let v = call::new_value(to, 1, &values, pos, w)?;
+    let v = call::new_val(to, 1, &vals, pos, w)?;
 
     leave_with(v, pos, w)?;
     w.g.now.cur = good;
 
-    let values = parts_of(l, t, 0, pos, w)?;
+    let vals = parts_of(l, t, 0, pos, w)?;
 
-    match values.len() {
+    match vals.len() {
         0 => Ok(EMPTY),
-        1 => hold(values[0], pos, w),
+        1 => hold(vals[0], pos, w),
         _ => wrong(pos, "the first variant has more than one value", w),
     }
 }
@@ -1116,15 +1116,15 @@ pub fn attempt(n: Node, w: &mut World) -> Result<Val, Bad> {
 fn parts_of(l: u32, t: u32, i: u32, pos: u32, w: &mut World) -> Result<Vec<Val>, Bad> {
     let parts = w.item(w.t(t).fields, i as usize);
     let list = w.t(parts).args;
-    let mut values = Vec::<Val>::with(w.count(list));
+    let mut vals = Vec::<Val>::with(w.count(list));
     let mut whole = l;
 
     if !lay::layout(t, w)?.is_copy {
         let from = place_of(l, w);
 
-        whole = w.g.m.local(t, 0, pos);
-        w.g.m.locals[whole].is_apart = true;
-        store_local(whole, Val { o: opnd(MOVE, from), t }, pos, w);
+        whole = w.g.m.loc(t, 0, pos);
+        w.g.m.locs[whole].is_apart = true;
+        store_loc(whole, Val { o: opnd(MOVE, from), t }, pos, w);
     }
 
     for k in 0..w.count(list) {
@@ -1132,10 +1132,10 @@ fn parts_of(l: u32, t: u32, i: u32, pos: u32, w: &mut World) -> Result<Vec<Val>,
         let p = step(p, Go::Variant, i, parts, w);
         let p = step(p, Go::Field, k as u32, w.item(list, k), w);
 
-        values.push(taken(p, w)?);
+        vals.push(taken(p, w)?);
     }
 
-    Ok(values)
+    Ok(vals)
 }
 
 // Assignments.
@@ -1145,17 +1145,17 @@ fn parts_of(l: u32, t: u32, i: u32, pos: u32, w: &mut World) -> Result<Vec<Val>,
 // value has to come first: then this forgets the place, and makes it again behind the value, which
 // gets a name.
 fn place_for(n: Node, w: &mut World) -> Result<(u32, Node), Bad> {
-    let (to, value, pos) = (w.trees.a(n), w.trees.b(n), w.trees.pos(n));
+    let (to, val, pos) = (w.trees.a(n), w.trees.b(n), w.trees.pos(n));
     let cur = w.g.now.cur as usize;
     let (stmts, blocks) = (w.g.m.blocks[cur].stmts.len(), w.g.m.blocks.len());
     let (owned, vars, indexed) = (w.g.owned.len(), w.g.vars.len(), w.g.indexed.len());
     let p = place::of(to, w)?;
 
     if w.g.indexed.len() == indexed {
-        return Ok((p, value));
+        return Ok((p, val));
     }
 
-    let t = place_type(p, w);
+    let t = place_ty(p, w);
     let g = &mut w.g;
 
     g.m.blocks[cur].stmts.trunc(stmts);
@@ -1170,19 +1170,19 @@ fn place_for(n: Node, w: &mut World) -> Result<(u32, Node), Bad> {
         let base = lay::base(t, w)?;
         let is_number = matches!(w.kind(base), Kind::Bool | Kind::Int | Kind::Float);
 
-        expr::value(value, if is_number { base } else { 0 }, w)?
+        expr::val(val, if is_number { base } else { 0 }, w)?
     } else {
-        op::expr_to(value, t, w)?
+        op::expr_to(val, t, w)?
     };
     let (name, l) = (w.name("new value"), keep(v, pos, w));
 
     bind_name(name, 0, l, w);
 
-    let value = w.trees.add(Form::Name, 0, w.trees.pos(value), [name]);
+    let val = w.trees.add(Form::Name, 0, w.trees.pos(val), [name]);
     let p = place::of(to, w)?;
 
     place::needs_mut(p, pos, w)?;
-    Ok((p, value))
+    Ok((p, val))
 }
 
 pub fn set(n: Node, w: &mut World) -> Result<Val, Bad> {
@@ -1195,7 +1195,7 @@ pub fn set(n: Node, w: &mut World) -> Result<Val, Bad> {
     }
 
     if code == 0 && w.trees.is_wild(left) {
-        let v = expr::value(w.trees.b(n), 0, w)?;
+        let v = expr::val(w.trees.b(n), 0, w)?;
 
         if kind_of(v.o) == MOVE {
             keep(v, pos, w);
@@ -1204,8 +1204,8 @@ pub fn set(n: Node, w: &mut World) -> Result<Val, Bad> {
         return Ok(EMPTY);
     }
 
-    let (to, value) = place_for(n, w)?;
-    let t = place_type(to, w);
+    let (to, val) = place_for(n, w)?;
+    let t = place_ty(to, w);
     let mut v = EMPTY;
 
     if code != 0 {
@@ -1215,7 +1215,7 @@ pub fn set(n: Node, w: &mut World) -> Result<Val, Bad> {
         };
 
         if d != 0 {
-            let args = w.list(&[value]);
+            let args = w.list(&[val]);
 
             place::needs_mut(to, pos, w)?;
             call::named(d, t, 0, to, args, 0, pos, w)?;
@@ -1225,7 +1225,7 @@ pub fn set(n: Node, w: &mut World) -> Result<Val, Bad> {
         let p = again(to, w);
 
         // The function took the old value if it cannot be copied.
-        if let Some(x) = op::overloaded(op, p, value, 0, pos, w)? {
+        if let Some(x) = op::overloaded(op, p, val, 0, pos, w)? {
             let x = op::coerce(x, t, pos, w)?;
 
             place::needs_mut(to, pos, w)?;
@@ -1236,23 +1236,23 @@ pub fn set(n: Node, w: &mut World) -> Result<Val, Bad> {
 
         let mut old = load(p, pos, w)?;
 
-        if !is_quiet(value, w) {
+        if !is_quiet(val, w) {
             old = hold(old, pos, w)?;
         }
 
-        let right = op::right_of(op, value, old.t, w)?;
-        let right = expr::value(value, right, w)?;
+        let right = op::right_of(op, val, old.t, w)?;
+        let right = expr::val(val, right, w)?;
         let new = op::binary(op, old, right, pos, w)?;
 
         v = op::coerce(new, t, pos, w)?;
     } else {
-        v = op::expr_to(value, t, w)?;
+        v = op::expr_to(val, t, w)?;
 
         // The first value tells the type of a name without one.
         if t == 0 && v.t != NEVER {
-            let l = w.g.m.at(to).local as usize;
+            let l = w.g.m.at(to).loc as usize;
 
-            w.g.m.locals[l].t = v.t;
+            w.g.m.locs[l].t = v.t;
             w.g.m.places[to].t = v.t;
         }
 
@@ -1266,7 +1266,7 @@ pub fn set(n: Node, w: &mut World) -> Result<Val, Bad> {
         place::needs_mut(to, pos, w)?;
     }
 
-    let t = place_type(to, w);
+    let t = place_ty(to, w);
 
     if t != 0 && lay::layout(t, w)?.is_drop {
         let p = again(to, w);

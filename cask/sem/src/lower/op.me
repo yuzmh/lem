@@ -8,9 +8,9 @@ use lay;
 use lower::{
     CHECKS, EMPTY, KNOWS, NOVAL, Val, add, again, behind, body, borrow, branch, builtin, call,
     cast_to, copy_of, deref, deref_all, ensure_that, enter, expr, find_name, flow, fun, give, hold,
-    inplace, is_below, is_empty, is_open, is_quiet, is_temp, jump, keep, last, load, load_local,
-    make, moved, number, obj, open_number, operate, pat, place, place_type, quit_early, read_tag,
-    ref_to, step, store, store_local, temp,
+    inplace, is_below, is_empty, is_open, is_quiet, is_temp, jump, keep, last, load, load_loc,
+    make, moved, number, obj, open_number, operate, pat, place, place_ty, quit_early, read_tag,
+    ref_to, step, store, store_loc, temp,
 };
 use mir::{CONST, Do, Go, MOVE, OPEN, Stmt, Why, index_of, kind_of};
 use paths;
@@ -61,7 +61,7 @@ pub fn coerce(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
         if kind_of(v.o) != CONST && w.g.now.mode != KNOWS {
             let l = keep(v, pos, w);
 
-            w.g.m.locals[l].t = from.of;
+            w.g.m.locs[l].t = from.of;
             body::refined(v.t, l, KNOWS, pos, w)?;
             v.o = copy_of(l, w).o;
         }
@@ -141,7 +141,7 @@ pub fn coerce(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
 
 // The value of `n`, which has to be a `want`.
 pub fn expr_to(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
-    let v = expr::value(n, want, w)?;
+    let v = expr::val(n, want, w)?;
 
     coerce(v, want, w.trees.pos(n), w)
 }
@@ -344,7 +344,7 @@ fn logic(n: Node, w: &mut World) -> Result<Val, Bad> {
 
         let v = number(BOOL, *is, w);
 
-        store_local(l, v, pos, w);
+        store_loc(l, v, pos, w);
         jump(end, w);
     }
 
@@ -417,7 +417,7 @@ fn operator_of(op: Op, t: u32, w: &mut World) -> Result<u32, Bad> {
 pub fn overloaded(op: Op, p: u32, right: Node, want: u32, pos: u32, w: &mut World)
     -> Result<Option<Val>, Bad>
 {
-    let mut t = lay::base(place_type(p, w), w)?;
+    let mut t = lay::base(place_ty(p, w), w)?;
     let is_ref = w.kind(t) == Kind::Ref;
     let mut right = right;
 
@@ -504,9 +504,9 @@ pub fn operator(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 
     // A number without a type gets that of the other side.
     if is_open(left, w) && !is_open(right, w) && !is_asked {
-        let b = expr::value(right, want, w)?;
+        let b = expr::val(right, want, w)?;
         let t = lay::base(b.t, w)?;
-        let a = expr::value(left, t, w)?;
+        let a = expr::val(left, t, w)?;
 
         return binary(op, a, b, pos, w);
     }
@@ -517,7 +517,7 @@ pub fn operator(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     if is_place(left, w)? {
         p = place::of(left, w)?;
     } else {
-        a = expr::value(left, want, w)?;
+        a = expr::val(left, want, w)?;
 
         let kind = w.kind(lay::base(a.t, w)?);
 
@@ -527,7 +527,7 @@ pub fn operator(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     }
 
     if p != 0 {
-        if place_type(p, w) != 0 {
+        if place_ty(p, w) != 0 {
             if let Some(v) = overloaded(op, p, right, want, pos, w)? {
                 return Ok(v);
             }
@@ -541,7 +541,7 @@ pub fn operator(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     }
 
     let t = right_of(op, right, a.t, w)?;
-    let b = expr::value(right, t, w)?;
+    let b = expr::val(right, t, w)?;
 
     binary(op, a, b, pos, w)
 }
@@ -578,7 +578,7 @@ pub fn negate(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
         return logic(n, w);
     }
 
-    let mut a = expr::value(of, want, w)?;
+    let mut a = expr::val(of, want, w)?;
 
     if a.t == NEVER {
         return Ok(a);
@@ -633,7 +633,7 @@ pub fn cast(n: Node, w: &mut World) -> Result<Val, Bad> {
         want = ty::reference(b.of, w.trees.op(of) != 0, w);
     }
 
-    let mut v = expr::value(of, want, w)?;
+    let mut v = expr::val(of, want, w)?;
 
     if v.t == t || v.t == NEVER {
         return coerce(v, t, pos, w);

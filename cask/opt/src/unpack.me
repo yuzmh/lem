@@ -11,7 +11,7 @@ use alloc::Vec;
 use clean;
 use lay;
 use mir::{
-    COPY, Do, Go, Local, MOVE, Mir, Opnd, Place, Stmt, each_opnd, has_place, index_of, kind_of,
+    COPY, Do, Go, Loc, MOVE, Mir, Opnd, Place, Stmt, each_opnd, has_place, index_of, kind_of,
     opnd,
 };
 use util::Kind;
@@ -34,7 +34,7 @@ struct Pair {
 // One side of a copy: the first local of its parts, or if this is 0, a place in memory.
 #[derive(Copy)]
 struct Side {
-    local: u32,
+    loc: u32,
     place: u32,
     // Of the operand.
     kind: u32,
@@ -115,10 +115,10 @@ fn part_at(m: &Mir, place: u32, w: &World) -> (u32, u32, u32) {
 
 // Adds a local for each value in a `t`, which is a part of `l`.
 fn add_parts(m: &mut Mir, t: u32, l: u32, w: &World) {
-    let new = Local { t, is_borrowed: false, ..m.locals[l] };
+    let new = Loc { t, is_borrowed: false, ..m.locs[l] };
 
     if !has_parts(t, w) {
-        m.locals.push(new);
+        m.locs.push(new);
         return;
     }
 
@@ -126,7 +126,7 @@ fn add_parts(m: &mut Mir, t: u32, l: u32, w: &World) {
     let fields = w.t(of).fields;
 
     if w.kind(of) == Kind::Enum {
-        m.locals.push(Local { t: w.t(of).tag as u32, ..new });
+        m.locs.push(Loc { t: w.t(of).tag as u32, ..new });
     }
 
     for i in 0..w.count(fields) {
@@ -136,8 +136,8 @@ fn add_parts(m: &mut Mir, t: u32, l: u32, w: &World) {
 
 // Field `i` of `s`, a `t`, whose parts before it are `n`.
 fn field_of(m: &mut Mir, s: Side, n: u32, i: usize, t: u32) -> Side {
-    if s.local != 0 {
-        Side { local: s.local + n, ..s }
+    if s.loc != 0 {
+        Side { loc: s.loc + n, ..s }
     } else {
         Side { place: m.step(s.place, Go::Field, i as u32, t), ..s }
     }
@@ -154,7 +154,7 @@ fn spread(
     from: Option<Side>,
     w: &World,
 ) {
-    if let Some(x) = from && to.local != 0 && to.local == x.local {
+    if let Some(x) = from && to.loc != 0 && to.loc == x.loc {
         return;
     }
 
@@ -163,10 +163,10 @@ fn spread(
 
     if is_whole || x.kind == Kind::Enum {
         let a = match from {
-            Some(x) => opnd(x.kind, if x.local != 0 { m.place(x.local) } else { x.place }),
+            Some(x) => opnd(x.kind, if x.loc != 0 { m.place(x.loc) } else { x.place }),
             None => 0,
         };
-        let dst = if to.local != 0 { m.place(to.local) } else { to.place };
+        let dst = if to.loc != 0 { m.place(to.loc) } else { to.place };
 
         all.push(Stmt { kind: Do::Use, pos, dst, a, ..Stmt::default() });
         n = 1;
@@ -190,7 +190,7 @@ impl Unpacker {
     // Whether `l` is a scalar that is set once. It has the same value wherever it is read, as the
     // check of moves found that nothing reads it before.
     fn is_once(&self, m: &Mir, l: u32, w: &World) -> bool {
-        let x = &m.locals[l];
+        let x = &m.locs[l];
 
         l != 0 && (l as usize) < self.old && self.times[l] == 1 && !x.is_borrowed
             && lay::is_scalar(x.t, w)
@@ -198,7 +198,7 @@ impl Unpacker {
 
     // Whether `place` always leads to the same memory.
     fn is_fixed(&self, m: &Mir, place: u32, w: &World) -> bool {
-        let (path, l) = (m.path(place), m.at(place).local);
+        let (path, l) = (m.path(place), m.at(place).loc);
 
         !path.iter().index().any(|(i, x)| {
             x.go == Go::Deref && (i > 0 || !self.is_once(m, l, w))
@@ -212,12 +212,12 @@ impl Unpacker {
             let p = *m.at(place);
 
             if p.n == 0 || m.steps[p.first].go != Go::Deref
-                || !self.is_once(m, p.local, w)
+                || !self.is_once(m, p.loc, w)
             {
                 return;
             }
 
-            let (b, k) = self.set[p.local];
+            let (b, k) = self.set[p.loc];
 
             if b == 0 {
                 return;
@@ -232,7 +232,7 @@ impl Unpacker {
                 m.copy_steps(to.first, to.n);
                 m.copy_steps(p.first + 1, p.n - 1);
                 m.places[place] =
-                    Place { local: to.local, t: p.t, first, n: to.n + p.n - 1 };
+                    Place { loc: to.loc, t: p.t, first, n: to.n + p.n - 1 };
                 continue;
             }
 
@@ -240,26 +240,26 @@ impl Unpacker {
 
             // The elements of a slice that was an array.
             if s.kind == Do::Cast && p.n > 1 && s.op == 0 {
-                let (to, of) = (lay::at(m.locals[p.local].t, w),
-                    lay::at(m.type_of(s.a), w));
+                let (to, of) = (lay::at(m.locs[p.loc].t, w),
+                    lay::at(m.ty_of(s.a), w));
 
                 is_moved = to.kind == Kind::Ref && of.kind == Kind::Ref
                     && w.kind(to.of) == Kind::Slice && w.kind(of.of) == Kind::Array;
             }
 
             if !is_moved || !has_place(s.a) || m.at(index_of(s.a)).n > 0
-                || !self.is_once(m, m.at(index_of(s.a)).local, w)
+                || !self.is_once(m, m.at(index_of(s.a)).loc, w)
             {
                 return;
             }
 
-            m.places[place].local = m.at(index_of(s.a)).local;
+            m.places[place].loc = m.at(index_of(s.a)).loc;
         }
     }
 
     // The local of `place` if it may be taken apart and `place` names several parts of it, or 0.
     fn whole(&self, m: &Mir, place: u32, w: &World) -> u32 {
-        let l = m.at(place).local;
+        let l = m.at(place).loc;
 
         if place == 0 || self.first[l] == 0 {
             return 0;
@@ -304,7 +304,7 @@ impl Unpacker {
                 self.pass(m, to, s.a, t, w);
             },
             Make => for o in m.of(s.list) {
-                let of = m.type_of(*o);
+                let of = m.ty_of(*o);
 
                 if !is_parted {
                     let l = self.whole_in(m, *o, w);
@@ -331,14 +331,14 @@ impl Unpacker {
 
     // Where `place` is now.
     fn side(&self, m: &Mir, place: u32, kind: u32, w: &World) -> Side {
-        let first = self.first[m.at(place).local];
+        let first = self.first[m.at(place).loc];
 
         // A reference in a part leads to memory.
         if first == 0 || m.is_outside(place, 0) {
-            return Side { local: 0, place, kind };
+            return Side { loc: 0, place, kind };
         }
 
-        Side { local: first - 1 + part_at(m, place, w).0, place: 0, kind }
+        Side { loc: first - 1 + part_at(m, place, w).0, place: 0, kind }
     }
 
     // Adds to `all` what `s`, which makes something of its parts, is now. Each part that is not set
@@ -354,10 +354,10 @@ impl Unpacker {
         let t = lay::below(m.at(s.dst).t, w);
         let (is_enum, v, mut fields) = (w.kind(t) == Kind::Enum, s.op as usize, w.t(t).fields);
 
-        if is_enum && to.local != 0 {
+        if is_enum && to.loc != 0 {
             let as_ = w.t(t).tag as u32;
             let a = m.bits(as_, w.item(w.t(t).numbers, v) as u128);
-            let dst = m.place(to.local);
+            let dst = m.place(to.loc);
             let (mut n, mut at) = (1u32, 0u32);
 
             all.push(Stmt { kind: Do::Use, pos: s.pos, dst, a, ..Stmt::default() });
@@ -368,13 +368,13 @@ impl Unpacker {
                 if i == v {
                     at = n;
                 } else {
-                    spread(m, all, s.pos, f, Side { local: to.local + n, ..to }, None, w);
+                    spread(m, all, s.pos, f, Side { loc: to.loc + n, ..to }, None, w);
                 }
 
                 n += parts_in(f, w);
             }
 
-            to.local += at;
+            to.loc += at;
         } else if is_enum {
             to.place = m.step(to.place, Go::Variant, v as u32, w.item(fields, v));
         }
@@ -391,25 +391,25 @@ impl Unpacker {
 
             n += parts_in(f, w);
 
-            if has_parts(f, w) && (to.local != 0 || self.whole_in(m, o, w) != 0) {
+            if has_parts(f, w) && (to.loc != 0 || self.whole_in(m, o, w) != 0) {
                 let from = self.side(m, index_of(o), kind_of(o), w);
 
                 spread(m, all, s.pos, f, part, Some(from), w);
 
-                if to.local == 0 {
+                if to.loc == 0 {
                     m.lists[s.list as usize + 1 + i] = opnd(MOVE, part.place);
                 }
-            } else if to.local != 0
+            } else if to.loc != 0
                 // It may be there already.
-                && (!has_place(o) || self.side(m, index_of(o), 0, w).local != part.local)
+                && (!has_place(o) || self.side(m, index_of(o), 0, w).loc != part.loc)
             {
-                let dst = m.place(part.local);
+                let dst = m.place(part.loc);
 
                 all.push(Stmt { kind: Do::Use, pos: s.pos, dst, a: o, ..Stmt::default() });
             }
         }
 
-        if to.local == 0 {
+        if to.loc == 0 {
             all.push(*s);
         }
     }
@@ -425,13 +425,13 @@ impl Unpacker {
             let is_parted = s.dst != 0 && has_parts(t, w);
 
             if s.kind == Do::None
-                || s.kind == Do::Dead && self.first[m.at(s.place).local] != 0
+                || s.kind == Do::Dead && self.first[m.at(s.place).loc] != 0
             {
                 continue;
             }
 
             if s.kind == Do::Tag && self.whole(m, s.place, w) != 0 {
-                let a = opnd(COPY, m.place(self.side(m, s.place, COPY, w).local));
+                let a = opnd(COPY, m.place(self.side(m, s.place, COPY, w).loc));
 
                 all.push(Stmt { kind: Do::Use, pos: s.pos, dst: s.dst, a, ..Stmt::default() });
             } else if s.kind == Do::Use && is_parted
@@ -458,7 +458,7 @@ impl Unpacker {
         let mut is_any = false;
 
         for l in 1..self.old {
-            let y = &m.locals[l];
+            let y = &m.locs[l];
             let most = if lay::at(y.t, w).kind == Kind::Gen { SAVED } else { PARTS };
 
             // A debugger wants to see each variable.
@@ -493,16 +493,16 @@ impl Unpacker {
 
         for l in 1.. if is_any { self.old } else { 0 } {
             if self.first[l] != 0 {
-                self.first[l] = m.locals.len() as u32 + 1;
+                self.first[l] = m.locs.len() as u32 + 1;
 
-                let t = m.locals[l].t;
+                let t = m.locs[l].t;
 
                 add_parts(m, t, l as u32, w);
             }
         }
 
         // Most functions need all of them as a whole.
-        if m.locals.len() == self.old {
+        if m.locs.len() == self.old {
             return;
         }
 
@@ -515,14 +515,14 @@ impl Unpacker {
         for i in 1..m.places.len() {
             let p = m.places[i];
 
-            if p.local as usize >= self.old || self.first[p.local] == 0 {
+            if p.loc as usize >= self.old || self.first[p.loc] == 0 {
                 continue;
             }
 
             let (k, after, _) = part_at(m, i as u32, w);
 
             m.places[i] = Place {
-                local: self.first[p.local] - 1 + k,
+                loc: self.first[p.loc] - 1 + k,
                 t: p.t,
                 first: p.first + after,
                 n: p.n - after,
@@ -533,7 +533,7 @@ impl Unpacker {
     // Looks at all statements once.
     fn survey(&mut self, m: &Mir) {
         for l in 1..self.old {
-            self.times[l] = m.locals[l].is_param as u8;
+            self.times[l] = m.locs[l].is_param as u8;
         }
 
         for n in &m.order {
@@ -555,7 +555,7 @@ impl Unpacker {
                 self.writes[s.dst] += 1;
 
                 if s.dst != 0 && m.at(s.dst).n == 0 {
-                    let l = m.at(s.dst).local as usize;
+                    let l = m.at(s.dst).loc as usize;
 
                     self.times[l] = 2u8.min(self.times[l] + 1);
                     self.set[l] = (*n, k as u32);
@@ -597,11 +597,11 @@ impl Unpacker {
             m.blocks[n].stmts[k].kind = Do::None;
 
             // What it reads may be useless then, too.
-            work.push(m.at(s.place).local);
+            work.push(m.at(s.place).loc);
 
             for o in &[s.a, s.b] {
                 if has_place(*o) {
-                    work.push(m.at(index_of(*o)).local);
+                    work.push(m.at(index_of(*o)).loc);
                 }
             }
         }
@@ -611,13 +611,13 @@ impl Unpacker {
 // Returns whether something is in parts now.
 pub fn unpack(m: &mut Mir, w: &World) -> bool {
     // Without a local that has parts, or a reference that is set, there is nothing to do.
-    if !m.locals[1..].iter().any(|l| {
+    if !m.locs[1..].iter().any(|l| {
         !l.is_param && (has_parts(l.t, w) || lay::at(l.t, w).kind == Kind::Ref)
     }) {
         return false;
     }
 
-    let (old, places) = (m.locals.len(), m.places.len());
+    let (old, places) = (m.locs.len(), m.places.len());
     let mut x = Unpacker {
         old,
         times: Vec::repeat(0u8, old),
@@ -641,23 +641,23 @@ pub fn unpack(m: &mut Mir, w: &World) -> bool {
     x.take_apart(m, w);
 
     // Fewer locals have an address now.
-    for l in &mut m.locals[..old] {
+    for l in &mut m.locs[..old] {
         l.is_borrowed = false;
     }
 
     for p in &x.borrowed {
         if !m.is_outside(*p, 0) {
-            m.locals[m.places[*p as usize].local].is_borrowed = true;
+            m.locs[m.places[*p as usize].loc].is_borrowed = true;
         }
     }
 
-    m.locals.len() > old
+    m.locs.len() > old
 }
 
 // Takes generators apart, and lets the blocks that know their state go on at once. So the proofs
 // see the loops of a program as they are.
 pub fn straighten(m: &mut Mir, w: &World) {
-    let is_any = m.locals[1..].iter().any(|l| {
+    let is_any = m.locs[1..].iter().any(|l| {
         !l.is_param && lay::at(l.t, w).kind == Kind::Gen
     });
 

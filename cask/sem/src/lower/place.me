@@ -9,7 +9,7 @@ use lex::LARGE;
 use lower::{
     Indexed, KNOWS, NOVAL, Val, add, again, behind, body, call, copy_of, deref, deref_all,
     ensure_that, expr, find_name, give, hold, inplace, is_below, is_temp, item_at, keep, make,
-    named_by, number, op, operands, operate, place_type, ref_to, step,
+    named_by, number, op, operands, operate, place_ty, ref_to, step,
 };
 use mir::{CONST, COPY, Do, Go, Is, NEVER, OPEN, Stmt, Why, index_of, kind_of, opnd};
 use mods;
@@ -21,10 +21,10 @@ use world::{BOOL, STR, USIZE, World, fail, paired, wrong};
 
 // The length of the array or the slice in `place`.
 pub fn length(place: u32, pos: u32, w: &mut World) -> Val {
-    let t = *w.t(lay::below(place_type(place, w), w));
+    let t = *w.t(lay::below(place_ty(place, w), w));
 
     if t.kind == Kind::Array {
-        return number(USIZE, t.value as u128, w);
+        return number(USIZE, t.val as u128, w);
     }
 
     // A slice always is behind a reference or a pointer.
@@ -40,8 +40,8 @@ pub fn length(place: u32, pos: u32, w: &mut World) -> Val {
 // Whether `place` can change.
 fn is_mutable(place: u32, w: &World) -> bool {
     let p = w.g.m.at(place);
-    let l = &w.g.m.locals[p.local];
-    let mut is_mut = l.is_mut || p.local != 0 && l.name == 0 && !l.is_param;
+    let l = &w.g.m.locs[p.loc];
+    let mut is_mut = l.is_mut || p.loc != 0 && l.name == 0 && !l.is_param;
     let mut is_only = true;
     let mut t = l.t;
 
@@ -53,7 +53,7 @@ fn is_mutable(place: u32, w: &World) -> bool {
             is_mut = is_only;
         }
 
-        t = mir::step_type(t, *x, w);
+        t = mir::step_ty(t, *x, w);
     }
 
     is_mut
@@ -65,7 +65,7 @@ fn retype(w: &mut World) {
 
     for p in &mut m.places {
         if p.n == 0 {
-            p.t = m.locals[p.local].t;
+            p.t = m.locs[p.loc].t;
         }
     }
 }
@@ -83,10 +83,10 @@ fn slice_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
             s.op = 1;
         }
 
-        let l = w.g.m.at(dst).local as usize;
-        let of = w.t(w.g.m.locals[l].t).of;
+        let l = w.g.m.at(dst).loc as usize;
+        let of = w.t(w.g.m.locs[l].t).of;
 
-        w.g.m.locals[l].t = ty::reference(of, true, w);
+        w.g.m.locs[l].t = ty::reference(of, true, w);
     }
 
     retype(w);
@@ -96,7 +96,7 @@ fn slice_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
 // Makes `place`, which a call of `index` led to, one of `indexmut`, as it has to change. Nothing
 // has used it yet.
 fn changeable(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
-    let local = w.g.m.at(place).local;
+    let loc = w.g.m.at(place).loc;
     let mut k = w.g.indexed.len();
 
     while k > 0 {
@@ -104,11 +104,11 @@ fn changeable(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
 
         let x = w.g.indexed[k];
 
-        if x.local != local {
+        if x.loc != loc {
             continue;
         }
 
-        w.g.indexed[k].local = 0;
+        w.g.indexed[k].loc = 0;
 
         return if x.fun == 0 { slice_mut(x, pos, w) } else { call_mut(x, pos, w) };
     }
@@ -166,22 +166,22 @@ fn call_mut(x: Indexed, pos: u32, w: &mut World) -> Result<(), Bad> {
             continue;
         }
 
-        let object = m.places[index_of(m.lists[s.list as usize + 1])].local;
+        let object = m.places[index_of(m.lists[s.list as usize + 1])].loc;
 
         block.stmts[i].fun = fun;
-        m.locals[m.places[s.dst].local].t = of;
-        m.locals[object].t = first;
+        m.locs[m.places[s.dst].loc].t = of;
+        m.locs[object].t = first;
 
         for j in x.first as usize..i {
             let r = &mut block.stmts[j];
 
-            if r.kind == Do::Ref && m.places[r.dst].local == object {
+            if r.kind == Do::Ref && m.places[r.dst].loc == object {
                 r.op = 1;
             }
         }
     }
 
-    m.locals[x.local].t = of;
+    m.locs[x.loc].t = of;
     retype(w);
     Ok(())
 }
@@ -204,18 +204,18 @@ fn leads(d: u32, t: u32, place: u32, args: List, pos: u32, w: &mut World) -> Res
         }
     }
 
-    let local = keep(v, pos, w);
+    let loc = keep(v, pos, w);
 
-    w.g.indexed.push(Indexed { local, block, first: first as u32, object: place, fun, last: 0 });
+    w.g.indexed.push(Indexed { loc, block, first: first as u32, object: place, fun, last: 0 });
 
-    let p = lower::place_of(local, w);
+    let p = lower::place_of(loc, w);
 
     Ok(deref(p, w))
 }
 
 // The place that the `deref` of the type in `place` gives, or 0 if it has none.
 pub fn through(place: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
-    let t = lay::base(place_type(place, w), w)?;
+    let t = lay::base(place_ty(place, w), w)?;
 
     if t == 0 || w.kind(t) == Kind::Ref {
         return Ok(0);
@@ -231,7 +231,7 @@ fn indexed(place: u32, t: u32, n: Node, pos: u32, w: &mut World) -> Result<u32, 
     let d = attr::method(t, attr::INDEX, w)?;
 
     if d == 0 {
-        return fail(pos, fmt!("`{}` has no elements", text(place_type(place, w), w)), w);
+        return fail(pos, fmt!("`{}` has no elements", text(place_ty(place, w), w)), w);
     }
 
     if w.count(w.trees.c(w.d(d).node)) != 2 {
@@ -243,7 +243,7 @@ fn indexed(place: u32, t: u32, n: Node, pos: u32, w: &mut World) -> Result<u32, 
     // Its index may need other blocks, so it comes first.
     if w.form(n) != Form::Int {
         let v = if w.count(w.d(d).generics) > w.d(d).nimpl as usize {
-            expr::value(n, 0, w)?
+            expr::val(n, 0, w)?
         } else {
             let i = make::inst_of(d, t, w.t(t).args, w)?;
             let want = w.item(w.c.insts[i].params, 1);
@@ -272,7 +272,7 @@ pub fn needs_mut(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
 
     if is_mutable(place, w) {
         for x in &w.g.watched {
-            if w.g.m.at(*x).local == p.local && w.g.m.overlap(*x, place) {
+            if w.g.m.at(*x).loc == p.loc && w.g.m.overlap(*x, place) {
                 return wrong(pos,
                     "the condition of an arm cannot change what `match` looks at", w);
             }
@@ -281,14 +281,14 @@ pub fn needs_mut(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
         return Ok(());
     }
 
-    let mut name = w.g.m.locals[p.local].name;
+    let mut name = w.g.m.locs[p.loc].name;
 
     // The address of a static is a constant that was just stored.
     for s in &w.g.m.blocks[w.g.now.cur].stmts {
-        if name == 0 && s.kind == Do::Use && s.dst != 0 && w.g.m.at(s.dst).local == p.local
+        if name == 0 && s.kind == Do::Use && s.dst != 0 && w.g.m.at(s.dst).loc == p.loc
             && kind_of(s.a) == CONST
         {
-            let c = w.g.m.constants[index_of(s.a)];
+            let c = w.g.m.csts[index_of(s.a)];
 
             name = if c.is == Is::Static { w.d(c.a).name } else { 0 };
         }
@@ -302,7 +302,7 @@ pub fn needs_mut(place: u32, pos: u32, w: &mut World) -> Result<(), Bad> {
 
 // The value of the index `n`. Any number without a sign that always fits is one.
 fn index(n: Node, w: &mut World) -> Result<Val, Bad> {
-    let (v, pos) = (expr::value(n, USIZE, w)?, w.trees.pos(n));
+    let (v, pos) = (expr::val(n, USIZE, w)?, w.trees.pos(n));
     let x = *w.t(lay::base(v.t, w)?);
 
     if x.kind == Kind::Int && !x.is_signed && !x.is_open && x.bits <= 32 {
@@ -317,7 +317,7 @@ fn index(n: Node, w: &mut World) -> Result<Val, Bad> {
 // The element of `place` at the index `n`.
 fn element(place: u32, n: Node, pos: u32, w: &mut World) -> Result<u32, Bad> {
     let place = deref_all(place, w);
-    let t = lay::base(place_type(place, w), w)?;
+    let t = lay::base(place_ty(place, w), w)?;
     let x = *w.t(t);
 
     if x.kind == Kind::Str && w.form(n) == Form::Range {
@@ -343,7 +343,7 @@ fn element(place: u32, n: Node, pos: u32, w: &mut World) -> Result<u32, Bad> {
     let i = index(n, w)?;
     let l = keep(i, pos, w);
 
-    if x.kind != Kind::Array || !is_below(i, x.value, w) {
+    if x.kind != Kind::Array || !is_below(i, x.val, w) {
         let len = length(place, pos, w);
         let a = copy_of(l, w).o;
         let bits = if w.g.now.mode == KNOWS { NEVER } else { OPEN };
@@ -437,12 +437,12 @@ fn part(place: u32, n: Node, of: u32, pos: u32, w: &mut World) -> Result<u32, Ba
     let list = operands(&[high], w);
     let s = Stmt { kind: Do::Offset, a: all.o, b: low.o, list, ..Stmt::default() };
     let v = give(s, slice, pos, w);
-    let local = w.g.m.at(index_of(v.o)).local;
+    let loc = w.g.m.at(index_of(v.o)).loc;
     let last = w.g.m.blocks[block].stmts.len() as u32;
 
-    w.g.indexed.push(Indexed { local, block, first, object: place, fun: 0, last });
+    w.g.indexed.push(Indexed { loc, block, first, object: place, fun: 0, last });
 
-    let p = lower::place_of(local, w);
+    let p = lower::place_of(loc, w);
 
     Ok(deref(p, w))
 }
@@ -450,7 +450,7 @@ fn part(place: u32, n: Node, of: u32, pos: u32, w: &mut World) -> Result<u32, Ba
 // The field `name` of `place`.
 fn field(place: u32, name: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
     let place = deref_all(place, w);
-    let t = lay::base(place_type(place, w), w)?;
+    let t = lay::base(place_ty(place, w), w)?;
     let x = *w.t(t);
 
     if x.kind == Kind::Struct {
@@ -568,7 +568,7 @@ pub fn of(n: Node, w: &mut World) -> Result<u32, Bad> {
         With => return lower::flow::with_place(n, w),
         Deref => {
             let p = of(a, w)?;
-            let t = place_type(p, w);
+            let t = place_ty(p, w);
             let kind = w.kind(lay::base(t, w)?);
 
             if kind == Kind::Ptr {
@@ -588,7 +588,7 @@ pub fn of(n: Node, w: &mut World) -> Result<u32, Bad> {
         _ => {},
     }
 
-    let v = expr::value(n, 0, w)?;
+    let v = expr::val(n, 0, w)?;
 
     Ok(inplace(v, pos, w))
 }
@@ -604,18 +604,18 @@ pub fn parts(n: Node, w: &mut World) -> List {
 }
 
 // The trees in a list as patterns.
-fn patterns(all: List, w: &mut World) -> List {
+fn pats(all: List, w: &mut World) -> List {
     let mut to = Vec::<u32>::new();
 
     for i in 0..w.count(all) {
-        to.push(pattern(w.item(all, i), w));
+        to.push(pat(w.item(all, i), w));
     }
 
     w.list(&to)
 }
 
 // `n`, which stands where a pattern is, as one.
-fn pattern(n: Node, w: &mut World) -> Node {
+fn pat(n: Node, w: &mut World) -> Node {
     if n == 0 {
         return 0;
     }
@@ -630,18 +630,18 @@ fn pattern(n: Node, w: &mut World) -> Node {
         Name if w.trees.is_ident(n) => w.trees.add(Form::Bind, 0, pos, [a, 0, 0, w.trees.d(n)]),
         Name => w.trees.add(Form::Part, 0, pos, [n]),
         Call => {
-            let all = patterns(w.trees.b(n), w);
+            let all = pats(w.trees.b(n), w);
 
             w.trees.add(Form::Part, 0, pos, [a, all])
         },
         Tuple | Array | Items => {
-            let all = patterns(a, w);
+            let all = pats(a, w);
 
             w.trees.add(form, 0, pos, [all])
         },
         Bin if w.trees.op(n) == Op::Or as u32 => {
-            let first = pattern(a, w);
-            let second = pattern(w.trees.b(n), w);
+            let first = pat(a, w);
+            let second = pat(w.trees.b(n), w);
             let both = w.list(&[first, second]);
 
             w.trees.add(Form::Alt, 0, pos, [both])
@@ -649,7 +649,7 @@ fn pattern(n: Node, w: &mut World) -> Node {
         New => {
             let all = w.trees.b(n);
 
-            values(all, w);
+            vals(all, w);
             w.trees.add(Form::Fields, 0, pos, [a, all])
         },
         _ => n,
@@ -657,12 +657,12 @@ fn pattern(n: Node, w: &mut World) -> Node {
 }
 
 // Makes patterns of the values of the fields in a list.
-fn values(all: List, w: &mut World) {
+fn vals(all: List, w: &mut World) {
     for i in 0..w.count(all) {
         let y = w.item(all, i);
 
         if w.form(y) == Form::Init {
-            let x = pattern(w.trees.b(y), w);
+            let x = pat(w.trees.b(y), w);
 
             w.trees.set(y, 1, x);
         }
@@ -711,7 +711,7 @@ pub fn copy_tree<F: fn(Node, &mut World) -> Result<Node, Bad>>(
                 if form == Form::Bind && !w.trees.is_ident(from) {
                     let to = copy_tree(from, 0, splice, w)?;
 
-                    return Ok(pattern(to, w));
+                    return Ok(pat(to, w));
                 }
 
                 // The parts of a tuple have numbers.
@@ -733,7 +733,7 @@ pub fn copy_tree<F: fn(Node, &mut World) -> Result<Node, Bad>>(
 
     // The value of a field is a pattern here.
     if form == Form::Fields {
-        values(fields[1], w);
+        vals(fields[1], w);
     }
 
     let to = w.trees.add(form, op, pos, fields);

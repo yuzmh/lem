@@ -222,11 +222,11 @@ pub fn set_of(v: &Prover, m: &Mir, l: u32) -> Option<Stmt> {
 
 // The length that `s` reads from a reference.
 fn length(v: &mut Prover, m: &Mir, s: &Stmt, w: &World) -> u32 {
-    let of = w.t(lay::at(m.type_of(s.a), w).of);
+    let of = w.t(lay::at(m.ty_of(s.a), w).of);
     let size = if of.kind == Kind::Slice { lay::at(of.of, w).size } else { 1 };
 
     // Those from B on, of so many.
-    if let Some(from) = set_of(v, m, m.value_in(s.a)) && from.kind == Do::Offset
+    if let Some(from) = set_of(v, m, m.val_in(s.a)) && from.kind == Do::Offset
         && from.list != 0
     {
         let all = read(v, m, m.lists[from.list as usize + 1], w);
@@ -243,7 +243,7 @@ fn length(v: &mut Prover, m: &Mir, s: &Stmt, w: &World) -> u32 {
 // The range that the values of the phi `s` have wherever they are, if they only grow or only
 // shrink from the first one.
 fn phi(v: &mut Prover, m: &Mir, s: &Stmt, l: u32, w: &World) -> u32 {
-    let t = lay::below(m.locals[l].t, w);
+    let t = lay::below(m.locs[l].t, w);
     let e = any_of(v, t, w);
     let (mut is_up, mut is_down, mut low, mut high) = (true, true, HIGH, LOW);
 
@@ -309,8 +309,8 @@ pub fn anywhere(v: &mut Prover, m: &Mir, o: Opnd, w: &World) -> u32 {
 
 // The expression that `s` computes for the local `l`.
 fn computed(v: &mut Prover, m: &Mir, s: &Stmt, l: u32, w: &World) -> u32 {
-    let t = m.locals[l].t;
-    let (from, to) = (lay::below(m.type_of(s.a), w), lay::below(t, w));
+    let t = m.locs[l].t;
+    let (from, to) = (lay::below(m.ty_of(s.a), w), lay::below(t, w));
     let kind = w.kind(from);
 
     match s.kind {
@@ -364,11 +364,11 @@ fn computed(v: &mut Prover, m: &Mir, s: &Stmt, l: u32, w: &World) -> u32 {
 }
 
 // The expression of the value `l`.
-pub fn local(v: &mut Prover, m: &Mir, l: u32, w: &World) -> u32 {
+pub fn loc(v: &mut Prover, m: &Mir, l: u32, w: &World) -> u32 {
     if v.of[l] == 0 {
         let e = match set_of(v, m, l) {
             Some(s) => computed(v, m, &s, l, w),
-            None => any_of(v, m.locals[l].t, w),
+            None => any_of(v, m.locs[l].t, w),
         };
 
         v.of[l] = e;
@@ -383,7 +383,7 @@ pub fn read(v: &mut Prover, m: &Mir, o: Opnd, w: &World) -> u32 {
     }
 
     if kind_of(o) == CONST {
-        let c = &m.constants[index_of(o)];
+        let c = &m.csts[index_of(o)];
         let t = lay::at(c.t, w);
         let is_big = !t.is_signed && c.bits >> 127 != 0;
 
@@ -395,9 +395,9 @@ pub fn read(v: &mut Prover, m: &Mir, o: Opnd, w: &World) -> u32 {
     }
 
     // What a statement reads from memory is a new value.
-    let l = m.value_in(o);
+    let l = m.val_in(o);
 
-    if l != 0 { local(v, m, l, w) } else { any_of(v, m.type_of(o), w) }
+    if l != 0 { loc(v, m, l, w) } else { any_of(v, m.ty_of(o), w) }
 }
 
 // The expression of what `s` sets.

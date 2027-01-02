@@ -136,7 +136,7 @@ fn span(v: &mut Prover, m: &Mir, o: Opnd, w: &World) -> Range {
 
 // The statement that sets the value `o`, if there is one.
 fn source(v: &Prover, m: &Mir, o: Opnd) -> Option<Stmt> {
-    set_of(v, m, m.value_in(o))
+    set_of(v, m, m.val_in(o))
 }
 
 // What the phi `l` is when its loop begins, and what it gets in each turn. With `from`, the
@@ -148,7 +148,7 @@ fn circle(v: &mut Prover, m: &Mir, l: u32, from: u32, depth: u32, w: &World)
     let (mut first, mut step) = (None::<Range>, None::<Range>);
 
     for (at, o) in m.ways(s.list) {
-        let (x, is_back) = (m.value_in(o), m.dominates(b, at));
+        let (x, is_back) = (m.val_in(o), m.dominates(b, at));
 
         if o == 0 {
             return None;
@@ -186,7 +186,7 @@ fn limit(v: &mut Prover, m: &Mir, b: u32, depth: u32, w: &World) -> Option<(Opnd
         return None;
     }
 
-    let i = m.value_in(s.a);
+    let i = m.val_in(s.a);
 
     if set_of(v, m, i)?.kind != Do::Phi || v.sets[i].0 != b {
         return None;
@@ -242,7 +242,7 @@ fn gain(v: &mut Prover, m: &Mir, l: u32, from: u32, depth: u32, w: &World) -> Op
     v.steps -= 1;
 
     if s.kind == Do::Use {
-        let a = m.value_in(s.a);
+        let a = m.val_in(s.a);
 
         return if a != 0 { gain(v, m, a, from, depth - 1, w) } else { None };
     }
@@ -250,7 +250,7 @@ fn gain(v: &mut Prover, m: &Mir, l: u32, from: u32, depth: u32, w: &World) -> Op
     let is_add = s.op == Op::Add as u8;
 
     if s.kind == Do::Bin && (is_add || s.op == Op::Sub as u8) {
-        let (a, b) = (m.value_in(s.a), m.value_in(s.b));
+        let (a, b) = (m.val_in(s.a), m.val_in(s.b));
         let mut g = if a != 0 { gain(v, m, a, from, depth - 1, w) } else { None };
         let mut by = s.b;
 
@@ -284,7 +284,7 @@ fn gain(v: &mut Prover, m: &Mir, l: u32, from: u32, depth: u32, w: &World) -> Op
     let mut all = None::<Range>;
 
     for (_, o) in m.ways(s.list) {
-        let x = m.value_in(o);
+        let x = m.val_in(o);
         let one = if x != 0 { gain(v, m, x, from, depth - 1, w)? } else { return None };
 
         all = Some(match all {
@@ -298,7 +298,7 @@ fn gain(v: &mut Prover, m: &Mir, l: u32, from: u32, depth: u32, w: &World) -> Op
 
 // Whether the value `o`, which gets `by` more, stays in `ends` as a total of loops.
 fn stays(v: &mut Prover, m: &Mir, o: Opnd, by: Range, ends: Range, depth: u32, w: &World) -> bool {
-    let (l, set) = (m.value_in(o), source(v, m, o));
+    let (l, set) = (m.val_in(o), source(v, m, o));
     let Some(s) = set else {
         return false;
     };
@@ -330,7 +330,7 @@ fn stays(v: &mut Prover, m: &Mir, o: Opnd, by: Range, ends: Range, depth: u32, w
 
     // It can be the total of a loop around this one.
     for (_, y) in m.ways(s.list) {
-        let x = m.value_in(y);
+        let x = m.val_in(y);
 
         if x != l && let Some(z) = set_of(v, m, x) && z.kind == Do::Phi
             && let Some(all) = gain(v, m, l, x, depth, w)
@@ -368,7 +368,7 @@ fn is_same(v: &Prover, m: &Mir, o: Opnd, b: u32) -> bool {
         return true;
     }
 
-    let l = m.value_in(o);
+    let l = m.val_in(o);
 
     // A length may be read in the loop itself.
     l != 0 && match set_of(v, m, l) {
@@ -380,7 +380,7 @@ fn is_same(v: &Prover, m: &Mir, o: Opnd, b: u32) -> bool {
 
 // The statement that joins two ways without a loop to the value `o`, and its block.
 fn join_of(v: &Prover, m: &Mir, o: Opnd) -> Option<(Stmt, u32)> {
-    let (s, b) = (source(v, m, o)?, v.sets[m.value_in(o)].0);
+    let (s, b) = (source(v, m, o)?, v.sets[m.val_in(o)].0);
 
     if s.kind == Do::Phi && !is_loop(m, b) { Some((s, b)) } else { None }
 }
@@ -477,8 +477,8 @@ fn drift(v: &mut Prover, m: &Mir, s: &Stmt, b: u32, w: &World) -> Range {
 
         again(v);
 
-        let x = m.value_in(o);
-        let g = if x != 0 { gain(v, m, x, m.at(s.dst).local, DEPTH, w) } else { None };
+        let x = m.val_in(o);
+        let g = if x != 0 { gain(v, m, x, m.at(s.dst).loc, DEPTH, w) } else { None };
 
         all = wider(all, g.or((-1, 1)));
     }
@@ -554,7 +554,7 @@ fn limited(v: &mut Prover, m: &Mir, s: &Stmt, a: Opnd, by: Range, b: u32, w: &Wo
     -> Option<Doubt>
 {
     let t = lay::below(m.at(s.dst).t, w);
-    let (max, l, gate) = (most(t, w), m.value_in(a), gate_of(m, b));
+    let (max, l, gate) = (most(t, w), m.val_in(a), gate_of(m, b));
 
     if l == 0 || gate == 0 || !is_small(by) {
         return None;
@@ -571,7 +571,7 @@ fn limited(v: &mut Prover, m: &Mir, s: &Stmt, a: Opnd, by: Range, b: u32, w: &Wo
             break;
         }
 
-        let p = m.at(phi.dst).local;
+        let p = m.at(phi.dst).loc;
 
         if lay::below(m.at(phi.dst).t, w) != t {
             continue;
@@ -610,7 +610,7 @@ fn limited(v: &mut Prover, m: &Mir, s: &Stmt, a: Opnd, by: Range, b: u32, w: &Wo
             q.turns = turns + from;
         }
 
-        let e = m.value_in(end);
+        let e = m.val_in(end);
 
         if q.turns != 0 && let Some(of) = set_of(v, m, e)
             && m.dominates(b, v.sets[e].0)
@@ -658,7 +658,7 @@ pub fn doubt(v: &mut Prover, m: &Mir, s: &Stmt, at: (u32, u32), w: &World)
 
 // Adds `s`, whose result is a `t`, to the end of the block `n`, and returns this result.
 fn pushed(m: &mut Mir, n: u32, s: Stmt, t: u32) -> Opnd {
-    let dst = m.value(t, 0);
+    let dst = m.val(t, 0);
 
     m.blocks[n].stmts.push(Stmt { dst, ..s });
     opnd(COPY, dst)
@@ -671,7 +671,7 @@ pub fn ask_before(m: &mut Mir, q: &Doubt, w: &World) {
     let mut all = Vec::<Opnd>::new();
 
     if q.read.kind != Do::None {
-        let t = m.type_of(end);
+        let t = m.ty_of(end);
 
         end = pushed(m, q.gate, q.read, t);
     }
@@ -681,7 +681,7 @@ pub fn ask_before(m: &mut Mir, q: &Doubt, w: &World) {
             continue;
         }
 
-        let b = m.bits(lay::below(m.type_of(*o), w), *most as u128);
+        let b = m.bits(lay::below(m.ty_of(*o), w), *most as u128);
         let s = Stmt { kind: Do::Bin, op: Op::Le as u8, pos, a: *o, b, ..Stmt::default() };
 
         all.push(pushed(m, q.gate, s, BOOL));

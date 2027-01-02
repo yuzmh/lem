@@ -28,7 +28,7 @@ const BEHIND: &str = "a reference behind another one";
 // How one gets to a place.
 #[derive(Copy)]
 struct Way {
-    local: u32,
+    loc: u32,
     // The step through a reference, and the last.
     at: u32,
     end: u32,
@@ -74,14 +74,14 @@ impl Writer {
     fn way(&mut self, place: u32) -> Way {
         let p = *self.m.at(place);
         let mut a = Way {
-            local: p.local, at: p.n, end: p.n, is_ref: false, is_mut: false, is_far: false,
+            loc: p.loc, at: p.n, end: p.n, is_ref: false, is_mut: false, is_far: false,
         };
         let mut t = self.m.in_(place).t;
 
         for (i, x) in self.m.path(place).iter().index() {
             let (on, i) = (*lay::at(t, self.w), i as u32);
 
-            t = mir::step_type(t, *x, self.w);
+            t = mir::step_ty(t, *x, self.w);
 
             if x.go != Go::Deref {
                 continue;
@@ -119,7 +119,7 @@ impl Writer {
 
     // `place`, or the pointer that it is behind.
     fn shown(&self, place: u32, a: &Way) -> Str {
-        let first = fmt!(" {a.local}{}", self.steps(place, 0, a.at));
+        let first = fmt!(" {a.loc}{}", self.steps(place, 0, a.at));
 
         if a.is_ref {
             fmt!("{first}{}{}", if a.is_mut { "!" } else { "*" },
@@ -140,7 +140,7 @@ impl Writer {
         let place = self.o.places[i];
         let p = *self.m.at(place);
 
-        self.say(fmt!("{name} {p.local}{}", self.steps(place, 0, p.n)));
+        self.say(fmt!("{name} {p.loc}{}", self.steps(place, 0, p.n)));
     }
 
     // `place` needs a value.
@@ -148,7 +148,7 @@ impl Writer {
         if self.o.part(self.m, place).is_some() {
             let a = self.way(place);
 
-            self.say(fmt!("need {a.local}{}", self.steps(place, 0, a.at)));
+            self.say(fmt!("need {a.loc}{}", self.steps(place, 0, a.at)));
         }
     }
 
@@ -192,10 +192,10 @@ impl Writer {
         let a = self.way(place);
 
         // The pointer is only read, and nobody follows what is behind it.
-        if a.is_far && !a.is_ref && self.is_holder(a.local) {
+        if a.is_far && !a.is_ref && self.is_holder(a.loc) {
             let to = self.ours(NEW);
 
-            self.carry("copy", a.local, place, a.end, to);
+            self.carry("copy", a.loc, place, a.end, to);
             return;
         }
 
@@ -221,7 +221,7 @@ impl Writer {
 
         self.wants(place);
 
-        if a.is_far || a.is_ref || !self.is_holder(a.local) || !is_borrowing {
+        if a.is_far || a.is_ref || !self.is_holder(a.loc) || !is_borrowing {
             self.looks(place, is_move);
 
             if a.is_ref && !a.is_far && is_borrowing {
@@ -238,7 +238,7 @@ impl Writer {
                 self.why = "a copy of a &mut";
             }
 
-            self.carry(if is_move { "move" } else { "copy" }, a.local, place, a.end, to);
+            self.carry(if is_move { "move" } else { "copy" }, a.loc, place, a.end, to);
         }
 
         if is_move {
@@ -283,10 +283,10 @@ impl Writer {
             self.wants(s.dst);
         }
 
-        if !self.is_holder(a.local) {
+        if !self.is_holder(a.loc) {
             self.looks(s.dst, true);
         } else if self.m.at(s.dst).n == 0 {
-            self.clear(a.local);
+            self.clear(a.loc);
         } else if a.is_ref || a.is_far {
             self.looks(s.dst, true);
         }
@@ -295,7 +295,7 @@ impl Writer {
             if a.is_ref && !a.is_far {
                 self.why = BEHIND;
             } else if !a.is_far {
-                self.carry("move", new, 0, 0, a.local);
+                self.carry("move", new, 0, 0, a.loc);
             }
         }
 
@@ -305,7 +305,7 @@ impl Writer {
     }
 
     // What the statement `s` does.
-    fn statement(&mut self, s: &Stmt) {
+    fn stmt(&mut self, s: &Stmt) {
         if s.kind == Do::None {
             return;
         }
@@ -316,7 +316,7 @@ impl Writer {
         self.used = 0;
 
         if s.kind == Do::Dead {
-            let l = a.get().local;
+            let l = a.get().loc;
 
             if self.is_holder(l) { self.clear(l) } else { self.looks(s.place, true) }
 
@@ -336,7 +336,7 @@ impl Writer {
         }
 
         if let Some(a) = a {
-            let is_plain = self.is_holder(a.local) && !a.is_ref;
+            let is_plain = self.is_holder(a.loc) && !a.is_ref;
 
             if s.kind == Do::Drop {
                 // With a flag, there may be nothing to drop.
@@ -345,7 +345,7 @@ impl Writer {
                 }
 
                 if is_plain && !a.is_far {
-                    self.carry("copy", a.local, s.place, a.end, new);
+                    self.carry("copy", a.loc, s.place, a.end, new);
                 } else {
                     self.looks(s.place, true);
                 }
@@ -385,13 +385,13 @@ impl Writer {
     // 0.
     fn claims(&mut self, n: usize) {
         let (b, o) = (self.b, self.o);
-        let locals = o.number.len() as u32;
+        let locs = o.number.len() as u32;
         let live = if b.live.len() == 0 { &b.live[..] } else {
             &b.live[n.max(1) * b.hw..(n.max(1) + 1) * b.hw]
         };
         let mut line = Str::from("live");
 
-        for l in 0..locals {
+        for l in 0..locs {
             if self.is_holder(l) && (live.len() == 0 || is_in(live, b.holder[l])) {
                 line += &fmt!(" {l}");
             }
@@ -407,7 +407,7 @@ impl Writer {
         let words = b.loans.len() / 64 + 1;
         let size = b.held.len() / self.m.blocks.len();
 
-        for l in 0..locals {
+        for l in 0..locs {
             if !self.is_holder(l) {
                 continue;
             }
@@ -445,7 +445,7 @@ impl Writer {
         for l in 0..self.o.number.len() {
             let k = self.o.number[l] as usize;
 
-            if k != 0 && !self.m.locals[l].is_param {
+            if k != 0 && !self.m.locs[l].is_param {
                 self.parts(self.o.parts[k], "void");
             }
         }
@@ -459,7 +459,7 @@ impl Writer {
             let a = self.way(b.loans[i].place);
 
             if !a.is_ref {
-                self.say(fmt!("look w {a.local}"));
+                self.say(fmt!("look w {a.loc}"));
             }
         }
 
@@ -479,7 +479,7 @@ impl Writer {
     }
 
     // All blocks of `f`.
-    fn function(&mut self, f: &Head) {
+    fn func(&mut self, f: &Head) {
         let (m, b) = (self.m, self.b);
 
         if m.given != 0 || f.is_made {
@@ -491,7 +491,7 @@ impl Writer {
         }
 
         for l in 0..self.o.number.len() {
-            if self.why == "" && lay::borrows_deep(m.locals[l].t, self.w).or(true) {
+            if self.why == "" && lay::borrows_deep(m.locs[l].t, self.w).or(true) {
                 self.why = "a reference to a reference";
             }
         }
@@ -517,7 +517,7 @@ impl Writer {
 
             // That two of a pattern differ is not in the model.
             if m.path(x.place).iter()
-                .any(|x| x.go == Go::Index && m.locals[x.a].list != 0)
+                .any(|x| x.go == Go::Index && m.locs[x.a].list != 0)
             {
                 self.why = "a pattern for a list";
             }
@@ -544,7 +544,7 @@ impl Writer {
             self.loan = if b.first.len() > 0 { b.first[*n as usize] } else { 0 };
 
             for s in &x.stmts {
-                self.statement(s);
+                self.stmt(s);
             }
 
             self.used = 0;
@@ -579,7 +579,7 @@ pub fn of(i: u32, o: &Owner, b: &Borrower, m: &Mir, w: &mut World) -> Str {
     });
     let mut x = Writer { o, b, m, w, to: Str::new(), why: "", loan: 0, used: 0 };
 
-    x.function(&head);
+    x.func(&head);
 
     if x.why != "" { fmt!("skip {name}: {x.why}\n") } else {
         fmt!("fn {name}\n{x.to}end\n")

@@ -898,7 +898,7 @@ fn expand(i: usize, w: &mut World) -> Result<(), Bad> {
         }, w);
     }
 
-    let args = builtin::arguments(d, args, pos, if c.attr != 0 { 3 } else { 0 }, 4, w)?;
+    let args = builtin::fill_args(d, args, pos, if c.attr != 0 { 3 } else { 0 }, 4, w)?;
     let own = w.expansions.len() as u32;
     let mark = if w.form(path) == Form::Name { w.trees.d(path) } else { 0 };
     let f = make::inst_of(d, 0, 0, w)?;

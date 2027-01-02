@@ -567,7 +567,7 @@ pub fn number(n: Node, t: u32, e: &Env, w: &mut World) -> Result<u64, Bad> {
 }
 
 // The blob with the value of `d`, a constant or a static.
-pub fn value_of(d: u32, w: &mut World) -> Result<u32, Bad> {
+pub fn val_of(d: u32, w: &mut World) -> Result<u32, Bad> {
     let (state, blob) = (w.d(d).state, w.d(d).blob);
 
     if state == State::Known {
@@ -580,7 +580,7 @@ pub fn value_of(d: u32, w: &mut World) -> Result<u32, Bad> {
 
     w.decls[d].state = State::Working;
 
-    let b = find_value(d, w);
+    let b = find_val(d, w);
 
     w.decls[d].state = State::Known;
 
@@ -592,7 +592,7 @@ pub fn value_of(d: u32, w: &mut World) -> Result<u32, Bad> {
 // What is in `blob` of a constant that is wrong.
 const BAD: u32 = !0;
 
-fn find_value(d: u32, w: &mut World) -> Result<u32, Bad> {
+fn find_val(d: u32, w: &mut World) -> Result<u32, Bad> {
     let (x, node) = (*w.d(d), w.d(d).node);
     let pos = w.trees.pos(node);
     let e = Env { rules: x.rules, ..paths::home_env(x.home, w) };
@@ -646,8 +646,8 @@ pub fn gen_fields(i: u32, w: &mut World) -> Result<(List, bool), Bad> {
     graph::fields(i, w)
 }
 
-pub fn static_type(d: u32, w: &mut World) -> Result<u32, Bad> {
-    value_of(d, w)?;
+pub fn static_ty(d: u32, w: &mut World) -> Result<u32, Bad> {
+    val_of(d, w)?;
     Ok(w.d(d).target)
 }
 
@@ -813,7 +813,7 @@ pub fn check_decl(d: u32, w: &mut World) -> Result<(), Bad> {
             check_impl(d, w)?;
 
             if self_ != 0 {
-                paths::member_type(d, self_, w)?;
+                paths::member_ty(d, self_, w)?;
             }
         },
         Type if w.count(x.generics) == 0 => {
@@ -825,11 +825,11 @@ pub fn check_decl(d: u32, w: &mut World) -> Result<(), Bad> {
             check_impl(d, w)?;
 
             if self_ != 0 {
-                expr::const_value(d, self_, w)?;
+                expr::const_val(d, self_, w)?;
             }
         },
         Const | Static => {
-            value_of(d, w)?;
+            val_of(d, w)?;
         },
         Trait => {
             let needs = w.trees.d(node);

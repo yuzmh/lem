@@ -13,9 +13,9 @@ use err::Bad;
 use impls;
 use lay;
 use lower::{
-    Val, add_call, add_param, bind_name, body, call, cast_to, constant_of, copy_of, deref,
-    deref_all, early, expr, find_name, finish, fit, flow, hold, item_named, load, load_local, make,
-    op, operands, pat, place, place_of, place_type, ref_to, store_local, temp,
+    Val, add_call, add_param, bind_name, body, call, cast_to, cst_of, copy_of, deref,
+    deref_all, early, expr, find_name, finish, fit, flow, hold, item_named, load, load_loc, make,
+    op, operands, pat, place, place_of, place_ty, ref_to, store_loc, temp,
 };
 use mir::{
     Body, COPY, Do, End, Go, Inst, Is, MOVE, Mir, Place, Stage, Step, Stmt, each_opnd, has_place,
@@ -42,7 +42,7 @@ pub enum How {
 #[derive(Copy)]
 pub struct Taken {
     outer: u32,
-    local: u32,
+    loc: u32,
     how: How,
     // The closure leaves the function, and takes it along.
     is_own: bool,
@@ -76,7 +76,7 @@ pub fn none() -> Fun {
 
 // The number of the closure type `t`.
 fn number(t: u32, w: &World) -> usize {
-    w.t(lay::below(t, w)).value as usize
+    w.t(lay::below(t, w)).val as usize
 }
 
 // Whether the closure `closure` is in the value of `n`, which the function in work returns. What it
@@ -124,7 +124,7 @@ fn leaves(n: Node, w: &World) -> bool {
     let d = f.decl;
 
     // Without a type, it is `impl Trait` until the first value is there.
-    if d == 0 || w.d(d).form != Form::Fn || f.result != 0 && !is_owner(w.g.m.locals[0].t, w) {
+    if d == 0 || w.d(d).form != Form::Fn || f.result != 0 && !is_owner(w.g.m.locs[0].t, w) {
         return false;
     }
 
@@ -171,7 +171,7 @@ pub fn sign_of(t: u32, w: &mut World) -> List {
         Fn => x.args,
         Dyn if x.of != 0 => w.t(x.of).args,
         Closure => {
-            let f = &w.c.funs[x.value as usize];
+            let f = &w.c.funs[x.val as usize];
             let (i, has_self) = (f.inst, !f.all.empty());
             let n = w.count(w.c.insts[i].params) - has_self as usize;
 
@@ -204,13 +204,13 @@ pub fn is_callable(t: u32, as_: u32, w: &mut World) -> Result<bool, Bad> {
 // The address of the function `i`.
 fn pointer(i: u32, w: &mut World) -> Result<Val, Bad> {
     let sign = sign_with(i, w.count(w.c.insts[i].params), w);
-    let t = ty::function(sign, w);
+    let t = ty::func(sign, w);
 
     // It is called as in C, so C can call it as well.
     w.c.insts[i].is_taken = true;
     w.g.m.has_links = true;
     lay::layout(t, w)?;
-    Ok(constant_of(Is::Function, i, t, w))
+    Ok(cst_of(Is::Function, i, t, w))
 }
 
 // The function `i`, or one that first checks what this asks for.
@@ -251,7 +251,7 @@ fn inst_for(d: u32, self_: u32, explicit: List, want: List, pos: u32, w: &mut Wo
     -> Result<u32, Bad>
 {
     let d = if impls::next(d, self_, w)? != 0 {
-        call::function_like(d, self_, want, pos, w)?
+        call::func_like(d, self_, want, pos, w)?
     } else {
         d
     };
@@ -287,7 +287,7 @@ fn inst_for(d: u32, self_: u32, explicit: List, want: List, pos: u32, w: &mut Wo
 }
 
 // The function `d` as a value.
-pub fn value_of(d: u32, self_: u32, explicit: List, want: u32, pos: u32, w: &mut World)
+pub fn val_of(d: u32, self_: u32, explicit: List, want: u32, pos: u32, w: &mut World)
     -> Result<Val, Bad>
 {
     let want = *w.t(lay::base(want, w)?);
@@ -311,7 +311,7 @@ pub fn outer_name(n: Node, w: &mut World) -> Result<u32, Bad> {
     let maker = w.c.works.pop().get();
     let own = replace(&mut w.g, maker);
     let found = find_name(n, w);
-    let l = w.g.m.locals[found.or(0)];
+    let l = w.g.m.locs[found.or(0)];
     let maker = replace(&mut w.g, own);
 
     w.c.works.push(maker);
@@ -324,7 +324,7 @@ pub fn outer_name(n: Node, w: &mut World) -> Result<u32, Bad> {
 
     for x in &w.c.funs[i].all {
         if x.outer == outer {
-            return Ok(x.local);
+            return Ok(x.loc);
         }
     }
 
@@ -332,23 +332,23 @@ pub fn outer_name(n: Node, w: &mut World) -> Result<u32, Bad> {
         return fail(w.trees.pos(n), fmt!("`{}` has no value here", w.text(l.name)), w);
     }
 
-    let to = w.g.m.local(l.t, l.name, l.pos);
-    let x = &mut w.g.m.locals[to];
+    let to = w.g.m.loc(l.t, l.name, l.pos);
+    let x = &mut w.g.m.locs[to];
 
     x.is_mut = l.is_mut || l.is_late;
     x.is_alias = l.is_alias;
     x.is_read = true;
-    w.c.funs[i].all.push(Taken { outer, local: to, how: How::Copied, is_own: false });
+    w.c.funs[i].all.push(Taken { outer, loc: to, how: How::Copied, is_own: false });
     Ok(to)
 }
 
 // Notes that the body `m` does `how` with `place`.
 fn uses(all: &mut [Taken], m: &Mir, place: u32, how: How, w: &World) {
     let (p, mut how) = (m.at(place), how);
-    let Some(i) = all.pos(|x| x.local == p.local) else {
+    let Some(i) = all.pos(|x| x.loc == p.loc) else {
         return;
     };
-    let t = m.locals[p.local].t;
+    let t = m.locs[p.loc].t;
     let mut at = t;
 
     // Behind a shared reference or a pointer, the variable itself is only read.
@@ -359,7 +359,7 @@ fn uses(all: &mut [Taken], m: &Mir, place: u32, how: How, w: &World) {
             how = How::Copied;
         }
 
-        at = mir::step_type(at, *x, w);
+        at = mir::step_ty(at, *x, w);
     }
 
     if how == How::Copied && !w.t(t).is_copy {
@@ -376,7 +376,7 @@ fn find_taken(i: usize, m: &Mir, w: &mut World) -> Result<(), Bad> {
     let mut all = replace(&mut w.c.funs[i].all, Vec::new());
 
     for x in &all {
-        lay::layout(m.locals[x.local].t, w)?;
+        lay::layout(m.locs[x.loc].t, w)?;
     }
 
     for b in &m.blocks {
@@ -428,7 +428,7 @@ fn rebase(i: usize, m: &mut Mir, self_: u32, w: &mut World) -> Result<(), Bad> {
 
     for k in 1..m.places.len() {
         let p = m.places[k];
-        let Some(j) = all.pos(|x| x.local == p.local) else {
+        let Some(j) = all.pos(|x| x.loc == p.loc) else {
             continue;
         };
         let is_ref = all[j].is_ref();
@@ -450,7 +450,7 @@ fn rebase(i: usize, m: &mut Mir, self_: u32, w: &mut World) -> Result<(), Bad> {
         }
 
         m.copy_steps(p.first, p.n);
-        m.places[k] = Place { local: self_, t: p.t, first, n: m.steps.len() as u32 - first };
+        m.places[k] = Place { loc: self_, t: p.t, first, n: m.steps.len() as u32 - first };
     }
 
     if !is_once {
@@ -460,15 +460,15 @@ fn rebase(i: usize, m: &mut Mir, self_: u32, w: &mut World) -> Result<(), Bad> {
     // It is taken apart at the beginning, and what is left ends with it.
     let mut begin = Vec::<Stmt>::new();
 
-    m.locals[self_].is_apart = true;
+    m.locs[self_].is_apart = true;
 
     for j in 0..all.len() {
         if all[j].is_ref() {
             continue;
         }
 
-        let l = all[j].local;
-        let own = m.locals[l];
+        let l = all[j].loc;
+        let own = m.locs[l];
         let x = *lay::layout(own.t, w)?;
         let from = m.place(self_);
         let from = m.step(from, Go::Field, j as u32, own.t);
@@ -505,7 +505,7 @@ fn rebase(i: usize, m: &mut Mir, self_: u32, w: &mut World) -> Result<(), Bad> {
 
 // Gives closure `i` its type, whose parts are `parts`. It is the same in each trial, as others can
 // be made of it.
-fn type_as(i: usize, parts: List, w: &mut World) -> u32 {
+fn ty_as(i: usize, parts: List, w: &mut World) -> u32 {
     let n = w.c.funs[i].node;
     let old = world::got(&w.c.learn.funs, n);
     let name = w.names.put(&w.c.funs[i].name);
@@ -522,9 +522,9 @@ fn type_as(i: usize, parts: List, w: &mut World) -> u32 {
 // Makes the function of closure `i` for these types, and the closure itself.
 fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let node = w.c.funs[i].node;
-    let (names, type_, value) = (w.trees.a(node), w.trees.b(node), w.trees.c(node));
+    let (names, ty_, val) = (w.trees.a(node), w.trees.b(node), w.trees.c(node));
     let e = w.g.env;
-    let result = if type_ != 0 { paths::resolve(type_, &e, w)? } else { result };
+    let result = if ty_ != 0 { paths::resolve(ty_, &e, w)? } else { result };
     let mut all = Vec::<u32>::with(params.len() + 1);
 
     for t in params {
@@ -562,23 +562,23 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
     w.g.now.is_unsafe = is_unsafe;
 
     for t in &all {
-        let l = w.g.m.local(*t, 0, pos);
+        let l = w.g.m.loc(*t, 0, pos);
 
-        w.g.m.locals[l].is_param = true;
+        w.g.m.locs[l].is_param = true;
     }
 
-    let self_ = w.g.m.local(UNIT, 0, pos);
+    let self_ = w.g.m.loc(UNIT, 0, pos);
 
     for k in 0..all.len() {
         let (p, l) = (w.trees.a(w.item(names, k)), k as u32 + 1);
         let here = w.trees.pos(p);
 
         w.g.owned.push(l);
-        w.g.m.locals[l].pos = here;
+        w.g.m.locs[l].pos = here;
 
         if w.form(p) == Form::Bind && w.trees.b(p) == 0 {
-            w.g.m.locals[l].name = w.trees.a(p);
-            w.g.m.locals[l].is_mut = w.trees.op(p) != 0;
+            w.g.m.locs[l].name = w.trees.a(p);
+            w.g.m.locs[l].is_mut = w.trees.op(p) != 0;
             bind_name(w.trees.a(p), w.trees.d(p), l, w);
             continue;
         }
@@ -590,34 +590,34 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
         let is_moved = pat::is_moving(p, all[k], w)?;
         let at = place_of(l, w);
 
-        w.g.m.locals[l].is_apart = is_moved;
+        w.g.m.locs[l].is_apart = is_moved;
         pat::bind_all(p, at, is_moved, w)?;
     }
 
     // What calls it may tell the types that the body needs.
-    let here = w.trees.pos(value);
+    let here = w.trees.pos(val);
 
     if !w.c.learn.is_probing {
-        let v = expr::value(value, result, w)?;
+        let v = expr::val(val, result, w)?;
 
         flow::leave_with(v, here, w)?;
-    } else if let Some(v) = body::attempt_value(value, result, w) {
+    } else if let Some(v) = body::attempt_val(val, result, w) {
         flow::leave_with(v, here, w)?;
     } else if result == 0 {
         let t = ty::later(w);
 
-        w.g.m.locals[0].t = t;
+        w.g.m.locs[0].t = t;
         body::later(node, t, w);
     }
 
-    if w.g.m.locals[0].t == 0 {
-        w.g.m.locals[0].t = NEVER;
+    if w.g.m.locs[0].t == 0 {
+        w.g.m.locs[0].t = NEVER;
     }
 
-    body::close_types(w)?;
+    body::close_tys(w)?;
 
     let mut m = finish(w);
-    let result = m.locals[0].t;
+    let result = m.locs[0].t;
 
     find_taken(i, &m, w)?;
 
@@ -626,21 +626,21 @@ fn finish_fun(i: usize, params: &[u32], result: u32, pos: u32, w: &mut World) ->
     let mut parts = Vec::<u32>::with(taken.len());
 
     for x in &taken {
-        let t = m.locals[x.local].t;
+        let t = m.locs[x.loc].t;
 
         parts.push(if x.is_ref() { ty::reference(t, x.how == How::LentMut, w) } else { t });
     }
 
     let list = w.list(&parts);
-    let own = type_as(i, list, w);
+    let own = ty_as(i, list, w);
 
     if !taken.empty() {
         let t = if how == How::Moved { own } else {
             ty::reference(own, how == How::LentMut, w)
         };
 
-        m.locals[self_].t = t;
-        m.locals[self_].is_param = true;
+        m.locs[self_].t = t;
+        m.locs[self_].is_param = true;
         rebase(i, &mut m, self_, w)?;
         all.push(t);
     }
@@ -717,9 +717,9 @@ pub fn closure(n: Node, want: List, w: &mut World) -> Result<Val, Bad> {
 
     for k in 0..count {
         let p = w.item(names, k);
-        let type_ = w.trees.b(p);
-        let mut t = if type_ != 0 {
-            paths::resolve(type_, &e, w)?
+        let ty_ = w.trees.b(p);
+        let mut t = if ty_ != 0 {
+            paths::resolve(ty_, &e, w)?
         } else if want != 0 {
             w.item(want, k)
         } else {
@@ -747,13 +747,13 @@ pub fn closure(n: Node, want: List, w: &mut World) -> Result<Val, Bad> {
 
 // Values where a function is wanted.
 
-pub fn is_function(n: Node, w: &mut World) -> Result<bool, Bad> {
+pub fn is_func(n: Node, w: &mut World) -> Result<bool, Bad> {
     Ok(w.form(n) == Form::Closure || item_named(n, Form::Fn, w)? != 0)
 }
 
 // The value `n` for a function that is called like `want`. With `is_item`, the one that it names
 // gets a type of its own, which tells what is called.
-pub fn function(n: Node, want: List, is_item: bool, w: &mut World) -> Result<Val, Bad> {
+pub fn func(n: Node, want: List, is_item: bool, w: &mut World) -> Result<Val, Bad> {
     let pos = w.trees.pos(n);
 
     if w.form(n) == Form::Closure {
@@ -763,7 +763,7 @@ pub fn function(n: Node, want: List, is_item: bool, w: &mut World) -> Result<Val
     let d = item_named(n, Form::Fn, w)?;
 
     if d == 0 {
-        return expr::value(n, 0, w);
+        return expr::val(n, 0, w);
     }
 
     let i = inst_for(d, 0, w.trees.b(n), want, pos, w)?;
@@ -777,11 +777,11 @@ pub fn function(n: Node, want: List, is_item: bool, w: &mut World) -> Result<Val
     if t == 0 {
         let f = new_fun(0, i, w);
 
-        t = type_as(f, 0, w);
+        t = ty_as(f, 0, w);
         w.c.pointed.put(i, t);
     }
 
-    call::new_value(t, 0, &[], pos, w)
+    call::new_val(t, 0, &[], pos, w)
 }
 
 // The closure `v` as a pointer to a function like `want`, if it takes nothing along.
@@ -800,7 +800,7 @@ pub fn to_fn(v: Val, want: u32, w: &mut World) -> Result<Option<Val>, Bad> {
     let p = pointer(i, w)?;
 
     // A function that never returns can stand for any.
-    w.g.m.constants[index_of(p.o)].t = want;
+    w.g.m.csts[index_of(p.o)].t = want;
     Ok(Some(Val { o: p.o, t: want }))
 }
 
@@ -834,13 +834,13 @@ pub fn indirect(what: u32, is_object: bool, v: &[Val], result: u32, pos: u32, w:
     let s = Stmt { kind: Do::Call, op: is_object as u8, a: what, list, ..Stmt::default() };
     let l = add_call(s, result, pos, w);
 
-    if l != 0 { load_local(l, pos, w) } else { Ok(Val { o: 0, t: result }) }
+    if l != 0 { load_loc(l, pos, w) } else { Ok(Val { o: 0, t: result }) }
 }
 
 // Calls what is in the place `p`.
-pub fn call_value(p: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
+pub fn call_val(p: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let mut p = deref_all(p, w);
-    let mut t = lay::base(place_type(p, w), w)?;
+    let mut t = lay::base(place_ty(p, w), w)?;
 
     // What an owner has in it.
     while w.kind(t) == Kind::Struct {
@@ -851,7 +851,7 @@ pub fn call_value(p: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Ba
         }
 
         p = deref_all(inner, w);
-        t = lay::base(place_type(p, w), w)?;
+        t = lay::base(place_ty(p, w), w)?;
     }
 
     let (x, n, sign) = (*w.t(t), w.count(args), sign_of(t, w));
@@ -884,13 +884,13 @@ pub fn call_value(p: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Ba
 
         let own = w.list(&[v[0].t]);
         let shape = w.trees.join(own, sign);
-        let shape = ty::function(shape, w);
+        let shape = ty::func(shape, w);
 
         lay::layout(shape, w)?;
         return indirect(w.g.m.bits(shape, 0), true, &v, result, pos, w);
     }
 
-    let f = &w.c.funs[x.value as usize];
+    let f = &w.c.funs[x.val as usize];
     let (i, how) = (f.inst, f.how);
 
     if !f.all.empty() {
@@ -920,7 +920,7 @@ pub fn through(i: u32, w: &mut World) -> Result<(), Bad> {
     }
 
     for k in 1..w.count(params) {
-        v.push(load_local(k as u32 + 1, 0, w)?);
+        v.push(load_loc(k as u32 + 1, 0, w)?);
     }
 
     let p = place_of(1, w);

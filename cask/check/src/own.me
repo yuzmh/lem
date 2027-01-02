@@ -38,7 +38,7 @@ pub struct Owner {
 
 // A text that names the local `l`.
 pub fn name_of(m: &Mir, l: u32, w: &World) -> Str {
-    let name = m.locals[l].name;
+    let name = m.locs[l].name;
 
     if name != 0 { fmt!("`{}`", w.text(name)) } else { Str::from("this value") }
 }
@@ -46,10 +46,10 @@ pub fn name_of(m: &Mir, l: u32, w: &World) -> Str {
 // The same for a place, with the fields that lead to it.
 pub fn place_name(m: &Mir, place: u32, w: &World) -> Str {
     let p = m.at(place);
-    let l = &m.locals[p.local];
+    let l = &m.locs[p.loc];
 
     if l.name == 0 || p.n == 0 {
-        return name_of(m, p.local, w);
+        return name_of(m, p.loc, w);
     }
 
     let mut to = fmt!("`{}", w.text(l.name));
@@ -62,7 +62,7 @@ pub fn place_name(m: &Mir, place: u32, w: &World) -> Str {
 
         to += ".";
         to += &lay::part_name(lay::below(t, w), x.a, w);
-        t = mir::step_type(t, *x, w);
+        t = mir::step_ty(t, *x, w);
     }
 
     to += "`";
@@ -73,7 +73,7 @@ impl Owner {
     // The smallest part with `place` in it, and whether it is all of it, if somebody watches it.
     pub fn part(&self, m: &Mir, place: u32) -> Option<(Part, bool)> {
         let p = m.at(place);
-        let l = p.local as usize;
+        let l = p.loc as usize;
         let mut k = if l < self.number.len() { self.number[l] as usize } else { 0 };
 
         if place == 0 || k == 0 {
@@ -94,7 +94,7 @@ impl Owner {
     // Makes parts of all that `place`, which is moved, is in.
     fn split(&mut self, place: u32, m: &mut Mir, w: &mut World) -> Result<(), Bad> {
         let p = *m.at(place);
-        let mut k = self.number[p.local] as usize;
+        let mut k = self.number[p.loc] as usize;
 
         for i in p.first..p.first + p.n {
             if k == 0 {
@@ -142,8 +142,8 @@ impl Owner {
     fn find(&mut self, m: &mut Mir, w: &mut World) -> Result<(), Bad> {
         self.parts.push(Part::default());
 
-        for l in 0..m.locals.len() {
-            let x = m.locals[l];
+        for l in 0..m.locs.len() {
+            let x = m.locs[l];
             // What a generator gave belongs to others, and is only here for its loans.
             let is_watched = (l == 0 || l as u32 != m.given)
                 && (x.is_late || !x.is_apart && l != 0 && !lay::layout(x.t, w)?.is_copy);
@@ -217,11 +217,11 @@ impl Owner {
     }
 
     // From here on, `p` may have a value, or none.
-    fn set(&self, p: Part, has_value: bool, set: &mut Bits) {
+    fn set(&self, p: Part, has_val: bool, set: &mut Bits) {
         let n = self.places.len();
 
         for i in p.first as usize..(p.first + p.n) as usize {
-            if has_value {
+            if has_val {
                 set.add(i);
                 set.remove(n + i);
             } else {
@@ -317,7 +317,7 @@ impl Owner {
     }
 
     // Finds what has a value where, and what to drop.
-    fn values(&mut self, m: &mut Mir, w: &mut World) -> Result<(), Bad> {
+    fn vals(&mut self, m: &mut Mir, w: &mut World) -> Result<(), Bad> {
         self.find(m, w)?;
 
         let n = self.places.len();
@@ -332,7 +332,7 @@ impl Owner {
             if self.number[l] != 0 {
                 let p = self.parts[self.number[l]];
 
-                self.set(p, m.locals[l].is_param, &mut start);
+                self.set(p, m.locs[l].is_param, &mut start);
             }
         }
 
@@ -367,7 +367,7 @@ impl Owner {
 
                 if is_open {
                     if self.flags[first] == 0 {
-                        self.flags[first] = m.local(BOOL, 0, s.pos);
+                        self.flags[first] = m.loc(BOOL, 0, s.pos);
                     }
 
                     let flag = m.place(self.flags[first]);
@@ -390,10 +390,10 @@ impl Owner {
     }
 
     // Adds statements to `all` that set the flags of what is in `p`.
-    fn flag(&self, p: Part, value: bool, pos: u32, m: &mut Mir, all: &mut Vec<Stmt>) {
+    fn flag(&self, p: Part, val: bool, pos: u32, m: &mut Mir, all: &mut Vec<Stmt>) {
         for i in p.first as usize..(p.first + p.n) as usize {
             if self.flags[i] != 0 {
-                let (dst, a) = (m.place(self.flags[i]), m.bits(BOOL, value as u128));
+                let (dst, a) = (m.place(self.flags[i]), m.bits(BOOL, val as u128));
 
                 all.push(Stmt { kind: Do::Use, pos, dst, a, ..Stmt::default() });
             }
@@ -411,7 +411,7 @@ impl Owner {
                 if self.number[l] != 0 {
                     let p = self.parts[self.number[l]];
 
-                    self.flag(p, m.locals[l].is_param, 0, m, &mut all);
+                    self.flag(p, m.locs[l].is_param, 0, m, &mut all);
                 }
             }
 
@@ -447,7 +447,7 @@ impl Owner {
 pub fn check(m: &mut Mir, w: &mut World) -> Result<Owner, Bad> {
     let mut o = Owner::default();
 
-    o.values(m, w)?;
+    o.vals(m, w)?;
     Ok(o)
 }
 
@@ -465,7 +465,7 @@ pub fn find_drops(m: &mut Mir, w: &mut World) {
 
             let p = *m.at(s.place);
 
-            m.locals[p.local].is_borrowed = true;
+            m.locs[p.loc].is_borrowed = true;
             m.blocks[n].stmts[j].fun = make::glue_of(p.t, w);
         }
     }

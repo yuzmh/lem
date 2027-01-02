@@ -210,7 +210,7 @@ struct Coder {
     // Which locals are words.
     is_word: Vec<bool>,
     // Where each constant is, or 0.
-    constants: Vec<u32>,
+    csts: Vec<u32>,
     // The statement in work, the words for what it needs meanwhile, and how many of them it has.
     s: Stmt,
     now: *const Stmt,
@@ -266,8 +266,8 @@ impl Coder {
         to
     }
 
-    fn type_of(&self, o: Opnd) -> u32 {
-        self.m.type_of(o)
+    fn ty_of(&self, o: Opnd) -> u32 {
+        self.m.ty_of(o)
     }
 
     fn size(&mut self, t: u32) -> Result<u64, Bad> {
@@ -288,8 +288,8 @@ impl Coder {
     // Where `place` is, without its last `less` steps.
     fn spot(&mut self, place: u32, less: u32) -> Result<Spot, Bad> {
         let p = *self.m.at(place);
-        let mut t = self.m.locals[p.local].t;
-        let mut s = Spot { at: 0, n: self.slots[p.local] };
+        let mut t = self.m.locs[p.loc].t;
+        let mut s = Spot { at: 0, n: self.slots[p.loc] };
         let word = self.w.target.word;
 
         for i in p.first..p.first + p.n - less {
@@ -320,7 +320,7 @@ impl Coder {
                     let l = x.a as usize;
                     let own = Spot { at: 0, n: self.slots[l] };
                     let by = if self.is_word[l] { own.n } else {
-                        let width = width(self.m.locals[l].t, self.w)?;
+                        let width = width(self.m.locs[l].t, self.w)?;
 
                         self.load(own, width)
                     };
@@ -341,18 +341,18 @@ impl Coder {
     }
 
     // Where the constant `o` is.
-    fn constant(&mut self, o: Opnd) -> Result<Spot, Bad> {
-        let (i, c) = (index_of(o) as usize, self.m.constants[index_of(o)]);
-        let old = self.constants[i];
+    fn cst(&mut self, o: Opnd) -> Result<Spot, Bad> {
+        let (i, c) = (index_of(o) as usize, self.m.csts[index_of(o)]);
+        let old = self.csts[i];
 
         if c.is == Is::Blob {
             if old == 0 {
                 let at = &self.w.c.blobs[c.a].bytes[..] as *const u64 as usize as u64;
 
-                self.constants[i] = self.pooled(at);
+                self.csts[i] = self.pooled(at);
             }
 
-            return Ok(Spot { at: self.constants[i], n: 0 });
+            return Ok(Spot { at: self.csts[i], n: 0 });
         }
 
         let is_number = c.is == Is::Function || c.is == Is::Table;
@@ -368,26 +368,26 @@ impl Coder {
                 c.bits
             };
 
-            self.constants[i] = self.pooled(v as u64);
+            self.csts[i] = self.pooled(v as u64);
             self.pooled((v >> 64) as u64);
         }
 
         // What a static has is only asked for when this runs.
         if !is_known {
-            self.emit(Act::Value, self.constants[i], 0, 0, i as u32);
+            self.emit(Act::Value, self.csts[i], 0, 0, i as u32);
         }
 
-        Ok(Spot { at: 0, n: self.constants[i] })
+        Ok(Spot { at: 0, n: self.csts[i] })
     }
 
     fn operand(&mut self, o: Opnd) -> Result<Spot, Bad> {
-        if kind_of(o) == CONST { self.constant(o) } else { self.spot(index_of(o), 0) }
+        if kind_of(o) == CONST { self.cst(o) } else { self.spot(index_of(o), 0) }
     }
 
     // A word with `o`, which stands in one in this way.
     fn word_as(&mut self, o: Opnd, width: u8) -> Result<u32, Bad> {
         if kind_of(o) == CONST {
-            return Ok(self.constant(o)?.n);
+            return Ok(self.cst(o)?.n);
         }
 
         let own = self.own_word(index_of(o));
@@ -402,7 +402,7 @@ impl Coder {
     }
 
     fn word(&mut self, o: Opnd) -> Result<u32, Bad> {
-        let width = width(self.type_of(o), self.w)?;
+        let width = width(self.ty_of(o), self.w)?;
 
         self.word_as(o, width)
     }
@@ -410,7 +410,7 @@ impl Coder {
     // The word that is `place`, or 0 if this is no word.
     fn own_word(&self, place: u32) -> u32 {
         let p = self.m.at(place);
-        let l = p.local as usize;
+        let l = p.loc as usize;
 
         if p.n == 0 && self.is_word[l] { self.slots[l] } else { 0 }
     }
@@ -433,7 +433,7 @@ impl Coder {
     }
 
     fn write(&mut self, to: Spot, o: Opnd) -> Result<(), Bad> {
-        let t = self.type_of(o);
+        let t = self.ty_of(o);
         let width = width(t, self.w)?;
 
         if width == NO {
@@ -505,7 +505,7 @@ impl Coder {
     }
 
     fn binary(&mut self) -> Result<(), Bad> {
-        let (s, t) = (self.s, self.type_of(self.s.a));
+        let (s, t) = (self.s, self.ty_of(self.s.a));
         let width = width(t, self.w)?;
         let is_float = self.w.kind(lay::base(t, self.w)?) == Kind::Float;
         let op = Op::ALL[s.op];
@@ -556,7 +556,7 @@ impl Coder {
     }
 
     fn unary(&mut self) -> Result<(), Bad> {
-        let (s, t) = (self.s, self.type_of(self.s.a));
+        let (s, t) = (self.s, self.ty_of(self.s.a));
         let (width, kind) = (width(t, self.w)?, self.w.kind(lay::base(t, self.w)?));
 
         if width == NO {
@@ -589,7 +589,7 @@ impl Coder {
     }
 
     fn cast(&mut self) -> Result<(), Bad> {
-        let (to, from) = (self.m.at(self.s.dst).t, self.type_of(self.s.a));
+        let (to, from) = (self.m.at(self.s.dst).t, self.ty_of(self.s.a));
         let (x, y) = (width(to, self.w)?, width(from, self.w)?);
         let (kind, old) =
             (self.w.kind(lay::base(to, self.w)?), self.w.kind(lay::base(from, self.w)?));
@@ -632,7 +632,7 @@ impl Coder {
 
     fn length(&mut self) -> Result<(), Bad> {
         let (mut from, word) = (self.operand(self.s.a)?, self.w.target.word);
-        let of = self.w.t(lay::base(self.type_of(self.s.a), self.w)?).of;
+        let of = self.w.t(lay::base(self.ty_of(self.s.a), self.w)?).of;
         let to = self.begin();
 
         // This fails for an object.
@@ -650,11 +650,11 @@ impl Coder {
         let (t, p, all) = (lay::base(m.at(s.dst).t, self.w)?, *m.at(s.dst), m.of(s.list));
         let mut x = *lay::layout(t, self.w)?;
         let (size, is_enum, whole) = (x.size, x.kind == Kind::Enum, self.spot(s.dst, 0)?);
-        let is_lent = m.locals[p.local].is_borrowed;
+        let is_lent = m.locs[p.loc].is_borrowed;
 
         // The parts may come from what gets the result.
         let is_apart = size > 0 && (p.n > 0 || all.iter().any(|o| {
-            has_place(*o) && (m.at(index_of(*o)).local == p.local
+            has_place(*o) && (m.at(index_of(*o)).loc == p.loc
                 || is_lent && m.is_outside(index_of(*o), 0))
         }));
         let mut to = whole;
@@ -670,7 +670,7 @@ impl Coder {
         let (first, mut filled) = (to, 0u64);
 
         for o in all {
-            filled += self.size(m.type_of(*o))?;
+            filled += self.size(m.ty_of(*o))?;
         }
 
         // What is between the parts is the same each time.
@@ -748,7 +748,7 @@ impl Coder {
 
         // A constant can need a function that runs where the arguments will be.
         for o in all {
-            let width = width(self.type_of(*o), self.w)?;
+            let width = width(self.ty_of(*o), self.w)?;
 
             from.push(if width == NO { self.operand(*o)? } else {
                 Spot { at: 0, n: self.word_as(*o, width)? }
@@ -756,7 +756,7 @@ impl Coder {
         }
 
         for i in 0..all.len() {
-            let t = self.type_of(all[i]);
+            let t = self.ty_of(all[i]);
             let to = Spot { at: 0, n: next_slot(&mut size, t, self.w)? };
             let bytes = if width(t, self.w)? == NO { self.size(t)? } else { 8 };
 
@@ -796,7 +796,7 @@ impl Coder {
         Ok(())
     }
 
-    fn statement(&mut self, s: &Stmt) -> Result<(), Bad> {
+    fn stmt(&mut self, s: &Stmt) -> Result<(), Bad> {
         self.s = *s;
         self.now = s as *const Stmt;
         self.used = 0;
@@ -887,7 +887,7 @@ impl Coder {
     }
 
     fn finish(&mut self, b: &Block) -> Result<(), Bad> {
-        let t = self.m.locals[0].t;
+        let t = self.m.locs[0].t;
         let (width, size) = (width(t, self.w)?, self.size(t)? as u32);
         let own = Spot { at: 0, n: self.slots[0] };
 
@@ -917,7 +917,7 @@ impl Coder {
         let b = &m.blocks[n];
 
         for s in &b.stmts {
-            self.statement(s)?;
+            self.stmt(s)?;
         }
 
         self.now = 0 as usize as *const Stmt;
@@ -974,7 +974,7 @@ impl Coder {
     fn place(&mut self, params: usize) -> Result<u32, Bad> {
         let (m, mut size) = (self.m, HEAD);
 
-        for l in &m.locals {
+        for l in &m.locs {
             let width = width(l.t, self.w)?;
 
             self.is_word.push(width != NO);
@@ -988,13 +988,13 @@ impl Coder {
                 if s.place != 0 && s.kind != Do::Dead
                     && (p.n == 0 || m.steps[p.first].go != Go::Deref)
                 {
-                    self.is_word[p.local] = false;
+                    self.is_word[p.loc] = false;
                 }
             }
         }
 
         for i in 1..params + 1 {
-            self.slots[i] = next_slot(&mut size, m.locals[i].t, self.w)?;
+            self.slots[i] = next_slot(&mut size, m.locs[i].t, self.w)?;
         }
 
         let mut cleared = size;
@@ -1002,9 +1002,9 @@ impl Coder {
         for is_word in &[true, false] {
             cleared = size;
 
-            for i in 0..m.locals.len() {
+            for i in 0..m.locs.len() {
                 if (i == 0 || i > params) && self.is_word[i] == *is_word {
-                    self.slots[i] = next_slot(&mut size, m.locals[i].t, self.w)?;
+                    self.slots[i] = next_slot(&mut size, m.locs[i].t, self.w)?;
                 }
             }
         }
@@ -1045,7 +1045,7 @@ fn program(i: u32, m: &Mir, w: &mut World) -> Result<Program, Bad> {
         slots: Vec::new(),
         pool_at: 0,
         is_word: Vec::new(),
-        constants: Vec::repeat(0, m.constants.len()),
+        csts: Vec::repeat(0, m.csts.len()),
         s: Stmt::default(),
         now: 0 as usize as *const Stmt,
         temps: Vec::new(),

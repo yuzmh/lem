@@ -59,7 +59,7 @@ fn run(m: &mut Mir, i: u32, own: &mut Proven, w: &World) -> Result<(), Bad> {
 
 // Finds all about types that the passes ask for.
 fn prepare(m: &Mir, w: &mut World) -> Result<(), Bad> {
-    for l in &m.locals {
+    for l in &m.locs {
         lay::know(l.t, w)?;
     }
 

@@ -94,34 +94,34 @@ fn is_small(i: u32, w: &mut World) -> Result<bool, Bad> {
 // Puts `from`, the MIR of a function whose result is `has_result`, in place of statement `k` of
 // block `b`.
 fn insert(m: &mut Mir, b: u32, k: usize, from: &Mir, has_result: bool) {
-    let (locals, places, steps) =
-        (m.locals.len() as u32, m.places.len() as u32, m.steps.len() as u32);
-    let (constants, lists, blocks) =
-        (m.constants.len() as u32, m.lists.len() as u32, m.blocks.len() as u32);
+    let (locs, places, steps) =
+        (m.locs.len() as u32, m.places.len() as u32, m.steps.len() as u32);
+    let (csts, lists, blocks) =
+        (m.csts.len() as u32, m.lists.len() as u32, m.blocks.len() as u32);
     let end = blocks + from.blocks.len() as u32;
     let call = m.blocks[b].stmts[k];
     let moved = |o: Opnd| {
-        if o == 0 { 0 } else { o + if kind_of(o) == CONST { constants } else { places } }
+        if o == 0 { 0 } else { o + if kind_of(o) == CONST { csts } else { places } }
     };
 
     m.has_links |= from.has_links;
 
-    for l in &from.locals {
-        m.locals.push(mir::Local { is_param: false, ..*l });
+    for l in &from.locs {
+        m.locs.push(mir::Loc { is_param: false, ..*l });
     }
 
     for p in &from.places {
-        m.places.push(mir::Place { local: p.local + locals, first: p.first + steps, ..*p });
+        m.places.push(mir::Place { loc: p.loc + locs, first: p.first + steps, ..*p });
     }
 
     for x in &from.steps {
-        let a = if x.go == Go::Index { x.a + locals } else { x.a };
+        let a = if x.go == Go::Index { x.a + locs } else { x.a };
 
         m.steps.push(mir::Step { a, ..*x });
     }
 
-    for c in &from.constants {
-        m.constants.push(mir::Constant { is_far: true, ..*c });
+    for c in &from.csts {
+        m.csts.push(mir::Cst { is_far: true, ..*c });
     }
 
     m.lists.extend(&from.lists);
@@ -165,7 +165,7 @@ fn insert(m: &mut Mir, b: u32, k: usize, from: &Mir, has_result: bool) {
     let mut rest = m.blocks[b].bare();
 
     if call.dst != 0 && has_result {
-        let a = opnd(MOVE, m.place(locals));
+        let a = opnd(MOVE, m.place(locs));
 
         rest.stmts.push(
             Stmt { kind: Do::Use, pos: call.pos, dst: call.dst, a, ..Stmt::default() });
@@ -175,7 +175,7 @@ fn insert(m: &mut Mir, b: u32, k: usize, from: &Mir, has_result: bool) {
     m.blocks[b].stmts.trunc(k);
 
     for i in 0..m.lists[call.list] {
-        let (dst, a) = (m.place(locals + 1 + i), m.lists[call.list + 1 + i]);
+        let (dst, a) = (m.place(locs + 1 + i), m.lists[call.list + 1 + i]);
 
         m.blocks[b].stmts.push(
             Stmt { kind: Do::Use, pos: call.pos, dst, a, ..Stmt::default() });

@@ -6,9 +6,9 @@ use err::Bad;
 use impls;
 use lay;
 use lower::{
-    EMPTY, NOVAL, Val, add, apart, borrow, branch, call as calls, cast_to, constant_of, deref,
+    EMPTY, NOVAL, Val, add, apart, borrow, branch, call as calls, cast_to, cst_of, deref,
     expr, fit, fun, give, hold, inplace, is_empty, jump, keep, load, make, number, operands,
-    operate, place, place_of, place_type, step, store, temp,
+    operate, place, place_of, place_ty, step, store, temp,
 };
 use mir::{Asm, Body, COPY, Do, Go, Inst, Is, Stmt, Table, index_of, opnd};
 use paths;
@@ -235,10 +235,10 @@ pub fn check(w: &mut World) {
 // The pointer or the reference `v` to a value as a `want`, one to an object.
 fn with_table(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let table = table_of(w.t(v.t).of, w.t(want).of, pos, w)?;
-    let table = constant_of(Is::Table, table, USIZE, w);
+    let table = cst_of(Is::Table, table, USIZE, w);
 
     w.g.m.has_links = true;
-    calls::new_value(want, 0, &[v, table], pos, w)
+    calls::new_val(want, 0, &[v, table], pos, w)
 }
 
 // The reference or the pointer `v` as a `want`, if this is one to an object.
@@ -284,7 +284,7 @@ pub fn to_owner(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Option<Val
     let (fields, olds) = (lay::layout(want, w)?.fields, lay::layout(v.t, w)?.fields);
     let mut parts = Vec::<Val>::with(w.count(fields));
 
-    w.g.m.locals[l].is_apart = true;
+    w.g.m.locs[l].is_apart = true;
 
     for i in 0..w.count(fields) {
         let (f, old) = (w.item(fields, i), w.item(olds, i));
@@ -307,7 +307,7 @@ pub fn to_owner(v: Val, want: u32, pos: u32, w: &mut World) -> Result<Option<Val
         parts.push(with_table(x, f, pos, w)?);
     }
 
-    Ok(Some(calls::new_value(want, 0, &parts, pos, w)?))
+    Ok(Some(calls::new_val(want, 0, &parts, pos, w)?))
 }
 
 // The word `i` in the table of the object in `p`.
@@ -339,7 +339,7 @@ pub fn end(at: Val, pos: u32, w: &mut World) -> Result<(), Bad> {
     let t = ty::pointer(U8, true, w);
     let at = cast_to(Val { o: opnd(COPY, object), t: at.t }, t, pos, w);
     let sign = w.list(&[t, UNIT]);
-    let shape = ty::function(sign, w);
+    let shape = ty::func(sign, w);
 
     lay::layout(shape, w)?;
 
@@ -353,7 +353,7 @@ pub fn end(at: Val, pos: u32, w: &mut World) -> Result<(), Bad> {
 
 // Calls the function `name` of the object in `p`.
 pub fn call(p: u32, name: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
-    let t = lay::base(place_type(p, w), w)?;
+    let t = lay::base(place_ty(p, w), w)?;
     let x = *w.t(t);
     let n = w.count(args) + 1;
     let mut parts = Vec::<Of>::new();
@@ -413,7 +413,7 @@ pub fn call(p: u32, name: u32, args: List, pos: u32, w: &mut World) -> Result<Va
         calls::ask_pre(e, attrs, params, &mut v, pos, w)?;
     }
 
-    let shape = ty::function(list, w);
+    let shape = ty::func(list, w);
 
     lay::layout(shape, w)?;
     fun::indirect(w.g.m.bits(shape, k as u128), true, &v, sign[n], pos, w)
@@ -468,8 +468,8 @@ pub fn assembly(args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
         order: Vec::new(),
         clobbers: 0,
     };
-    let (mut values, mut clobbers) = (Vec::<Val>::new(), Vec::<u32>::new());
-    let (mut places, mut types_) = (Vec::<u32>::new(), Vec::<u32>::new());
+    let (mut vals, mut clobbers) = (Vec::<Val>::new(), Vec::<u32>::new());
+    let (mut places, mut tys_) = (Vec::<u32>::new(), Vec::<u32>::new());
 
     attr::needs(w.g.env.rules, Feat::Asm, pos, w)?;
     place::must_allow("assembly", pos, w)?;
@@ -497,7 +497,7 @@ pub fn assembly(args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
         }
 
         if what != word::OUT {
-            let v = expr::value(w.trees.b(x), 0, w)?;
+            let v = expr::val(w.trees.b(x), 0, w)?;
             let v = hold(v, pos, w)?;
             let v = lower::op::plain(v, pos, w)?;
 
@@ -506,7 +506,7 @@ pub fn assembly(args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
             }
 
             new.in_.push(register(call, w)?);
-            values.push(v);
+            vals.push(v);
         }
     }
 
@@ -535,7 +535,7 @@ pub fn assembly(args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
         }
 
         let p = place::of(w.trees.b(x), w)?;
-        let t = place_type(p, w);
+        let t = place_ty(p, w);
 
         if t == 0 || !is_register(t, w)
             || matches!(w.kind(t), Kind::Refine | Kind::Ref | Kind::Bool | Kind::Fn)
@@ -550,7 +550,7 @@ pub fn assembly(args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
 
         new.out.push(register(call, w)?);
         places.push(p);
-        types_.push(t);
+        tys_.push(t);
     }
 
     check_asm(new.text, new.order.len(), pos, w)?;
@@ -559,7 +559,7 @@ pub fn assembly(args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let (mut l, mut dst) = (0u32, 0u32);
 
     if !places.empty() {
-        let list = w.list(&types_);
+        let list = w.list(&tys_);
         let t = ty::tuple(list, w);
 
         lay::layout(t, w)?;
@@ -569,16 +569,16 @@ pub fn assembly(args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
 
     w.c.asms.push(new);
 
-    let list = operands(&values, w);
-    let a = constant_of(Is::Asm, w.c.asms.len() as u32 - 1, USIZE, w).o;
+    let list = operands(&vals, w);
+    let a = cst_of(Is::Asm, w.c.asms.len() as u32 - 1, USIZE, w).o;
 
     add(Stmt { kind: Do::Asm, dst, a, list, ..Stmt::default() }, pos, w);
 
     for i in 0..places.len() {
         let from = place_of(l, w);
-        let from = step(from, Go::Field, i as u32, types_[i], w);
+        let from = step(from, Go::Field, i as u32, tys_[i], w);
 
-        store(places[i], Val { o: opnd(COPY, from), t: types_[i] }, pos, w);
+        store(places[i], Val { o: opnd(COPY, from), t: tys_[i] }, pos, w);
     }
 
     Ok(EMPTY)

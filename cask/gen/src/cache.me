@@ -10,7 +10,7 @@ use attr;
 use core::utf8;
 use eval::run::bytes_at;
 use lay;
-use mir::{Mir, step_type};
+use mir::{Mir, step_ty};
 use std::{Error, dir, file, path, time};
 use util::{Key, Kind, mix};
 use word;
@@ -359,7 +359,7 @@ fn head_of(i: u32, layouts: &[u64], w: &World) -> Key {
 impl Hasher {
     // All types and functions have to be known.
     pub fn new(w: &World) -> Self {
-        let layouts = Vec::from((0..w.types.len()).map(|t| layout_hash(t as u32, w)));
+        let layouts = Vec::from((0..w.tys.len()).map(|t| layout_hash(t as u32, w)));
         let heads = Vec::from((0..w.c.insts.len()).map(|i| {
             if w.c.insts[i].is_used { head_of(i as u32, &layouts, w) } else { Key::new() }
         }));
@@ -456,28 +456,28 @@ impl Hasher {
     }
 
     // All that LLVM sees of the function `i`, which has a body.
-    pub fn function(&self, i: u32, w: &World) -> Key {
+    pub fn func(&self, i: u32, w: &World) -> Key {
         let f = &w.c.insts[i];
         let m = f.mir.as_ref().get();
         let mut key = self.heads[i];
 
         key.add(f.is_shared as u64);
 
-        for l in &m.locals {
-            key.add(self.layouts[l.t] ^ l.is_value as u64);
+        for l in &m.locs {
+            key.add(self.layouts[l.t] ^ l.is_val as u64);
         }
 
         // The steps of a place go through types whose layouts matter as well.
         for p in &m.places {
-            key.add((p.local as u64) << 32 | p.n as u64);
+            key.add((p.loc as u64) << 32 | p.n as u64);
             key.add(self.layouts[p.t]);
 
-            let mut t = m.locals[p.local].t;
+            let mut t = m.locs[p.loc].t;
 
             for x in &m.steps[p.first..(p.first + p.n) as usize] {
                 key.add((x.a as u64) << 8 | x.go as u64);
                 key.add(self.layouts[lay::below(t, w)]);
-                t = step_type(t, *x, w);
+                t = step_ty(t, *x, w);
             }
         }
 
@@ -505,7 +505,7 @@ impl Hasher {
             key.add((b.to[0] as u64) << 32 | b.to[1] as u64);
         }
 
-        for c in &m.constants {
+        for c in &m.csts {
             let of = w.t(lay::below(c.t, w)).of;
 
             key.add(self.layouts[c.t] ^ c.is as u64);
@@ -541,7 +541,7 @@ impl Hasher {
             key.add((line as u64) << 32 | column as u64);
         };
 
-        for l in &m.locals {
+        for l in &m.locs {
             if l.name != 0 {
                 key.add(word_hash(l.name, 0, w));
                 place(key, l.pos);

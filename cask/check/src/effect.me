@@ -47,7 +47,7 @@ fn deed(m: &Mir, s: &Stmt, w: &World) -> u8 {
     // An array of floats can be moved without them.
     let can_be = s.kind == Do::Lanes || s.dst != 0 && w.kind(m.places[s.dst].t) != Kind::Array;
 
-    if can_be && (s.dst != 0 && is_float(m.places[s.dst].t, w) || is_float(m.type_of(s.a), w)) {
+    if can_be && (s.dst != 0 && is_float(m.places[s.dst].t, w) || is_float(m.ty_of(s.a), w)) {
         does |= E_FLOAT;
     }
 

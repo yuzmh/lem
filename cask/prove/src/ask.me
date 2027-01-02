@@ -269,7 +269,7 @@ impl Question {
                 continue;
             }
 
-            let value = match Op::ALL[x.op] {
+            let val = match Op::ALL[x.op] {
                 Add => (z.sum)(z.c, 2, &sides as *const Ast),
                 Sub => (z.rest)(z.c, 2, &sides as *const Ast),
                 Mul => (z.product)(z.c, 2, &sides as *const Ast),
@@ -277,7 +277,7 @@ impl Question {
                 _ => (z.rem)(z.c, sides[0], sides[1]),
             };
 
-            assume(z, (z.eq)(z.c, at[i], value));
+            assume(z, (z.eq)(z.c, at[i], val));
         }
 
         for n in &self.facts {

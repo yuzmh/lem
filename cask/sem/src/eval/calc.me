@@ -355,11 +355,11 @@ fn together(q: Native, t: u32, all: &mut Vec<u128>, w: &World) -> (u128, bool) {
 
 // Writes what `q` makes of the values in `from`, whose types are in `types`, to `to`. The last type
 // is that of the result. Returns whether it fits.
-pub fn compute(q: Native, types: [u32; 3], from: [&[u64]; 3], to: u64, w: &mut World)
+pub fn compute(q: Native, tys: [u32; 3], from: [&[u64]; 3], to: u64, w: &mut World)
     -> Result<bool, Bad>
 {
-    let (n, of) = lay::lanes(types[0], w);
-    let (count, as_) = lay::lanes(types[2], w);
+    let (n, of) = lay::lanes(tys[0], w);
+    let (count, as_) = lay::lanes(tys[2], w);
     let (size, each) = (lay::layout(of, w)?.size, lay::layout(as_, w)?.size);
     let start = |i: usize| from[i] as *const u64 as usize as u64;
     let of_b = if q == Native::Shuffle { USIZE } else if q == Native::Pick { as_ } else { of };
@@ -378,7 +378,7 @@ pub fn compute(q: Native, types: [u32; 3], from: [&[u64]; 3], to: u64, w: &mut W
             v |= (all[i as usize] != 0) as u128 << i as u32;
         }
 
-        run::put_bits(to, lay::layout(types[2], w)?.size, v);
+        run::put_bits(to, lay::layout(tys[2], w)?.size, v);
         return Ok(true);
     }
 
@@ -390,11 +390,11 @@ pub fn compute(q: Native, types: [u32; 3], from: [&[u64]; 3], to: u64, w: &mut W
     }
 
     // A shift has one number for all.
-    let by = if is_shift { run::number_at(lay::base(types[1], w)?, start(1), w) } else { 0 };
-    let size_b = if types[1] != 0 { lay::layout(of_b, w)?.size } else { 0 };
+    let by = if is_shift { run::number_at(lay::base(tys[1], w)?, start(1), w) } else { 0 };
+    let size_b = if tys[1] != 0 { lay::layout(of_b, w)?.size } else { 0 };
 
     for i in 0..count {
-        let b = if is_shift || types[1] == 0 { by } else {
+        let b = if is_shift || tys[1] == 0 { by } else {
             run::number_at(of_b, start(1) + i * size_b, w)
         };
 

@@ -16,7 +16,7 @@ use std::sync::Once;
 use target::{Machine, Target};
 use util::{Kind, Op};
 use word;
-use world::{Decl, Level, Lto, Niche, Output, Run, Source, Type, World};
+use world::{Decl, Level, Lto, Niche, Output, Run, Source, Ty, World};
 
 // Takes a piece of a text, for the one that asked.
 type Put = fn(usize, *const u8, usize);
@@ -69,7 +69,7 @@ struct View {
     cpu: Cpu,
     options: Options,
 
-    types: &[Type],
+    tys: &[Ty],
     niches: &[Niche],
     decls: &[Decl],
     insts: &[Inst],
@@ -82,7 +82,7 @@ struct View {
     args: u32,
 
     word: fn(&World, u32, usize, Put),
-    type_text: fn(&World, u32, usize, Put),
+    ty_text: fn(&World, u32, usize, Put),
     mangled: fn(u32, *const u8, usize, usize, Put),
     path: fn(&World, u32, usize, Put),
     part_name: fn(&World, u32, u32, u32, usize, Put),
@@ -118,7 +118,7 @@ fn named(w: &World, name: u32, to: usize, put: Put) {
     tell(w.text(name), to, put);
 }
 
-fn type_text(w: &World, t: u32, to: usize, put: Put) {
+fn ty_text(w: &World, t: u32, to: usize, put: Put) {
     tell(&ty::text(t, w), to, put);
 }
 
@@ -137,9 +137,9 @@ fn part_name(w: &World, t: u32, v: u32, i: u32, to: usize, put: Put) {
 
     // The variables of the body of a generator.
     if x.kind == Kind::Gen {
-        let m = &w.c.gens[x.value as usize];
+        let m = &w.c.gens[x.val as usize];
         let body = w.c.insts[m.body].mir.as_ref().get();
-        let l = m.fields.pos(|n| i > 0 && *n == i).map(|l| body.locals[l].name).or(0);
+        let l = m.fields.pos(|n| i > 0 && *n == i).map(|l| body.locs[l].name).or(0);
 
         if i > 0 && l > 0 {
             tell(w.text(l), to, put);
@@ -279,10 +279,10 @@ unsafe fn get<F>(lib: Dll, name: &str) -> F {
 }
 
 const SIZES: [u32; 15] = [
-    __size::<Type>() as u32, __size::<Niche>() as u32, __size::<Decl>() as u32,
+    __size::<Ty>() as u32, __size::<Niche>() as u32, __size::<Decl>() as u32,
     __size::<Inst>() as u32, __size::<mir::Blob>() as u32, __size::<mir::Asm>() as u32,
-    __size::<mir::Table>() as u32, __size::<mir::Local>() as u32, __size::<mir::Place>() as u32,
-    __size::<mir::Step>() as u32, __size::<mir::Constant>() as u32, __size::<mir::Block>() as u32,
+    __size::<mir::Table>() as u32, __size::<mir::Loc>() as u32, __size::<mir::Place>() as u32,
+    __size::<mir::Step>() as u32, __size::<mir::Cst>() as u32, __size::<mir::Block>() as u32,
     __size::<mir::Stmt>() as u32, __size::<Source>() as u32, __size::<View>() as u32,
 ];
 
@@ -329,7 +329,7 @@ impl Back {
                 run: w.make.run,
                 is_debug: w.make.is_debug,
             },
-            types: &w.types,
+            tys: &w.tys,
             niches: &w.niches,
             decls: &w.decls,
             insts: &w.c.insts,
@@ -341,7 +341,7 @@ impl Back {
             panic: ends.or(0) as u32,
             args: w.roles[attr::ARGS as usize],
             word: named,
-            type_text,
+            ty_text,
             mangled,
             path,
             part_name,

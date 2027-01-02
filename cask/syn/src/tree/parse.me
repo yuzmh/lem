@@ -118,7 +118,7 @@ impl Parser {
 
     // The value of this token.
     #[inline]
-    pub fn value(&self) -> u32 {
+    pub fn val(&self) -> u32 {
         self.tokens.rest[self.at].1
     }
 
@@ -205,7 +205,7 @@ impl Parser {
     // Whether the token is this name.
     #[inline]
     pub fn is_word(&self, name: u32) -> bool {
-        self.now == Token::Name && self.value() == name
+        self.now == Token::Name && self.val() == name
     }
 
     // Passes what follows `$`, and returns the tree of it.
@@ -230,7 +230,7 @@ impl Parser {
             return Err(self.missing("a name or `{` behind `$`"));
         }
 
-        let n = self.add(Form::Name, 0, self.pos, [self.value()]);
+        let n = self.add(Form::Name, 0, self.pos, [self.val()]);
 
         self.next();
         Ok(n)
@@ -247,7 +247,7 @@ impl Parser {
     // Passes a name. `what` tells what it is for.
     pub fn name(&mut self, what: &str) -> Result<u32, Bad> {
         if self.now == Token::Name {
-            let s = self.value();
+            let s = self.val();
 
             self.next();
             return Ok(s);
@@ -306,7 +306,7 @@ impl Parser {
                 Name if self.then() == Token::Set => {
                     // What a type of the trait has to be: `Iter<Item = u32>`.
                     let pos = self.pos;
-                    let s = self.value();
+                    let s = self.val();
 
                     self.next();
                     self.next();
@@ -330,7 +330,7 @@ impl Parser {
     }
 
     // A path. In an expression, arguments need `::` before them.
-    pub fn path(&mut self, is_type: bool) -> Result<Node, Bad> {
+    pub fn path(&mut self, is_ty: bool) -> Result<Node, Bad> {
         let mut n = 0;
 
         loop {
@@ -340,7 +340,7 @@ impl Parser {
             let is_args = self.now == Token::Path && self.then() == Token::Less;
 
             // Any tree can stand before `::`, such as a type.
-            if is_alone && (self.now != Token::Less || !is_type) && !is_args {
+            if is_alone && (self.now != Token::Less || !is_ty) && !is_args {
                 n = self.add(Form::Splice, 0, pos, [s ^ SPLICED]);
 
                 if self.now == Token::Less {
@@ -353,7 +353,7 @@ impl Parser {
                     self.next();
                 }
 
-                if (is_type || is_args) && self.accept(Token::Less) {
+                if (is_ty || is_args) && self.accept(Token::Less) {
                     args = self.args()?;
                 }
 
@@ -386,7 +386,7 @@ impl Parser {
 
                 // Some names are words, such as `extern`.
                 let s = if self.now == Token::Name {
-                    self.value()
+                    self.val()
                 } else if kind >= Token::As as u32 && kind <= Token::Yield as u32
                     && self.now != Token::Unsafe
                 {
@@ -400,7 +400,7 @@ impl Parser {
                 let args = if !self.accept(Token::Open) { 0 } else if s == word::FORBID || s == word::ENABLE {
                     self.features()?
                 } else {
-                    expr::values(self, Token::Close, "`)`")?
+                    expr::vals(self, Token::Close, "`)`")?
                 };
 
                 if s == word::WHEN {
@@ -612,23 +612,23 @@ impl Parser {
 
     // A parameter whose place takes the pattern here. The function gets a `let` for this pattern
     // in front of its body, which is added to `lets`.
-    fn pattern_param(&mut self, lets: &mut Vec<u32>) -> Result<Node, Bad> {
+    fn pat_param(&mut self, lets: &mut Vec<u32>) -> Result<Node, Bad> {
         let pos = self.pos;
-        let pattern = pat::whole(self)?;
+        let lhs = pat::whole(self)?;
         let s = self.names.put(&fmt!("{{{}}}", lets.len()));
 
         self.expect(Token::Colon, "`:`")?;
 
         let t = pat::kind(self)?;
-        let value = self.add(Form::Name, 0, pos, [s]);
+        let val = self.add(Form::Name, 0, pos, [s]);
 
-        lets.push(self.add(Form::Let, 0, pos, [pattern, 0, value]));
+        lets.push(self.add(Form::Let, 0, pos, [lhs, 0, val]));
         Ok(self.add(Form::Param, 0, pos, [s, t]))
     }
 
     // The body of a function, which can wait until somebody needs it.
     fn body(&mut self) -> Result<Node, Bad> {
-        let end = self.value() as usize;
+        let end = self.val() as usize;
 
         if !self.is_late || self.is_quote || self.now != Token::Begin || end == 0 {
             return expr::block(self);
@@ -674,7 +674,7 @@ impl Parser {
 
                     n = self.add(Form::Param, is_mut as u32, pos, [what, t]);
                 } else {
-                    n = self.pattern_param(lets)?;
+                    n = self.pat_param(lets)?;
                 }
             }
 
@@ -689,7 +689,7 @@ impl Parser {
     }
 
     // The function behind `fn` or `macro`.
-    fn function(&mut self, is_const: bool, is_macro: bool) -> Result<Node, Bad> {
+    fn func(&mut self, is_const: bool, is_macro: bool) -> Result<Node, Bad> {
         let (pos, start) = (self.pos, self.stack.len());
         let s = self.name("the name of a function")?;
         let mut generics = self.generics()?;
@@ -928,7 +928,7 @@ impl Parser {
             if self.accept(Token::Begin) || self.accept(Token::Open) {
                 members = self.members(is_named)?;
             } else if self.accept(Token::Set) {
-                number = expr::value(self)?;
+                number = expr::val(self)?;
             }
 
             let n = self.add(
@@ -964,7 +964,7 @@ impl Parser {
         self.expect(Token::Set, "`=`")?;
 
         let t = pat::kind(self)?;
-        let cond = if self.accept(Token::Where) { expr::value(self)? } else { 0 };
+        let cond = if self.accept(Token::Where) { expr::val(self)? } else { 0 };
 
         self.expect(Token::Semi, "`;`")?;
         Ok(self.add(Form::Type, 0, pos, [s, params, t, cond]))
@@ -1011,8 +1011,8 @@ impl Parser {
         }
 
         let n = match kind {
-            Fn => self.function(is_const, false)?,
-            Macro => self.function(true, true)?,
+            Fn => self.func(is_const, false)?,
+            Macro => self.func(true, true)?,
             Struct => {
                 let s = self.name("the name of a struct")?;
                 let params = self.generics()?;
@@ -1071,18 +1071,18 @@ impl Parser {
                 // One of another language has its value there, and one of a trait can leave it to
                 // the impls.
                 let is_bare = (kind == only || is_inner) && self.now == Token::Semi;
-                let mut value = 0;
+                let mut val = 0;
 
                 if !is_bare {
                     self.expect(Token::Set, "`=`")?;
-                    value = expr::value(self)?;
+                    val = expr::val(self)?;
                 }
 
                 self.expect(Token::Semi, "`;`")?;
 
                 let form = if kind == Token::Const { Form::Const } else { Form::Static };
 
-                self.add(form, is_mut as u32, pos, [s, t, value])
+                self.add(form, is_mut as u32, pos, [s, t, val])
             },
             Use => {
                 let n = self.import(0, is_pub, attrs)?;
@@ -1097,7 +1097,7 @@ impl Parser {
                 self.add(Form::Mod, 0, pos, [s, all])
             },
             Extern => {
-                if self.now == Token::Text && self.value() != word::BIG_C {
+                if self.now == Token::Text && self.val() != word::BIG_C {
                     return Err(self.fail(self.pos, Str::from(
                         "the only other language is \"C\"")));
                 }
@@ -1208,15 +1208,15 @@ impl Parser {
     }
 
     // The value of an integer for a tree, whose large numbers are in one list for all files.
-    pub fn number(&mut self, value: u32) -> (u32, u32) {
-        if value & LARGE == 0 {
-            return (value, 0);
+    pub fn number(&mut self, val: u32) -> (u32, u32) {
+        if val & LARGE == 0 {
+            return (val, 0);
         }
 
-        let from = &self.tokens.numbers[value ^ LARGE];
+        let from = &self.tokens.numbers[val ^ LARGE];
         let n = self.trees.numbers.len() as u32;
 
-        self.trees.numbers.push(lex::Number { value: from.value, kind: from.kind });
+        self.trees.numbers.push(lex::Number { val: from.val, kind: from.kind });
         (n | LARGE, from.kind)
     }
 }

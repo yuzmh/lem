@@ -312,7 +312,7 @@ impl Trees {
     pub fn int(&self, n: Node) -> u128 {
         let x = self.a(n);
 
-        if x < LARGE { x as u128 } else { self.numbers[x ^ LARGE].value }
+        if x < LARGE { x as u128 } else { self.numbers[x ^ LARGE].val }
     }
 
     pub fn is_item(&self, n: Node) -> bool {

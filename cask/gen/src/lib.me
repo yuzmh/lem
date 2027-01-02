@@ -221,11 +221,11 @@ pub fn stamp(tools: Key, plan: &Plan, w: &World) -> Key {
         | (x.is_debug as u64) << 32);
 
     for (i, setting) in SETTINGS.iter().index() {
-        let value = w.machine.get(setting.0);
+        let val = w.machine.get(setting.0);
 
-        if value != "" {
+        if val != "" {
             key.add(i as u64);
-            key.bytes(value.bytes());
+            key.bytes(val.bytes());
         }
     }
 
@@ -245,7 +245,7 @@ pub fn stamp(tools: Key, plan: &Plan, w: &World) -> Key {
 fn lay_out(w: &mut World) {
     w.is_trial = true;
 
-    for t in 1..w.types.len() as u32 {
+    for t in 1..w.tys.len() as u32 {
         let x = *w.t(t);
 
         // A name in an error stands for the type with all arguments.
@@ -286,7 +286,7 @@ fn keys_of(units: &[Unit], texts: &reach::Texts, stamp: Key, plan: &Plan, w: &Wo
             key.add(all.len() as u64);
 
             for f in all.iter() {
-                let own = hasher.function(*f, w);
+                let own = hasher.func(*f, w);
 
                 key.add(own.a);
                 key.add(own.b);

@@ -60,7 +60,7 @@ impl Mover {
     // The number of the local that `place` is a part of, if it is watched.
     #[inline]
     fn watched(&self, m: &Mir, place: u32) -> Option<usize> {
-        let n = if place != 0 { self.number[m.at(place).local] as usize } else { 0 };
+        let n = if place != 0 { self.number[m.at(place).loc] as usize } else { 0 };
 
         if n != 0 { Some(n - 1) } else { None }
     }
@@ -156,7 +156,7 @@ impl Mover {
         let (mut borrowed, mut moved, mut next) = (Bits::new(), Bits::new(), 0usize);
 
         for (i, l) in self.all.iter().index() {
-            if m.locals[*l as usize].is_borrowed {
+            if m.locs[*l as usize].is_borrowed {
                 borrowed.add(i);
             }
         }
@@ -253,7 +253,7 @@ impl Mover {
     // whether it is so now.
     fn share(&self, m: &mut Mir, way: Way, ways: &[Way], members: &mut Vec<Member>) -> bool {
         let (from, l) = (self.number[way.from] as usize, way.from);
-        let to = self.number[m.at(way.to).local] as usize;
+        let to = self.number[m.at(way.to).loc] as usize;
 
         if from == 0 || to == 0 || members[from - 1].root != l || members[to - 1].root == l {
             return false;
@@ -289,7 +289,7 @@ impl Mover {
         // Each way between two of them has to lead to where the value is.
         for y in ways {
             let (a, b) = (self.number[y.from] as usize,
-                self.number[m.at(y.to).local] as usize);
+                self.number[m.at(y.to).loc] as usize);
 
             if a == 0 || b == 0 || members[a - 1].root != root || members[b - 1].root != root {
                 continue;
@@ -303,7 +303,7 @@ impl Mover {
             }
         }
 
-        m.locals[root].is_borrowed |= m.locals[l].is_borrowed;
+        m.locs[root].is_borrowed |= m.locs[l].is_borrowed;
         true
     }
 }
@@ -318,7 +318,7 @@ fn is_plain(m: &Mir, place: u32, w: &World) -> bool {
             return false;
         }
 
-        t = mir::step_type(t, *x, w);
+        t = mir::step_ty(t, *x, w);
     }
 
     !lay::at(t, w).is_packed
@@ -331,13 +331,13 @@ fn starts(m: &Mir, o: Opnd, w: &World) -> u32 {
     }
 
     let p = m.at(index_of(o));
-    let l = &m.locals[p.local];
+    let l = &m.locs[p.loc];
 
     // A debugger wants to see each variable.
     let is = p.n == 0 && !l.is_param && !(w.make.is_debug && l.name != 0)
         && !lay::is_scalar(p.t, w) && lay::at(p.t, w).size > 0;
 
-    if is { p.local } else { 0 }
+    if is { p.loc } else { 0 }
 }
 
 // Finds all ways, and the locals with large values that functions get. Returns false for a
@@ -360,7 +360,7 @@ fn find_ways(m: &mut Mir, ways: &mut Vec<Way>, args: &mut Vec<u32>, w: &World) -
                     if kind_of(*o) == COPY && p.n == 0
                         && lay::at(p.t, w).size > 2 * w.target.word as u64
                     {
-                        args.push(p.local);
+                        args.push(p.loc);
                     }
                 }
             }
@@ -371,13 +371,13 @@ fn find_ways(m: &mut Mir, ways: &mut Vec<Way>, args: &mut Vec<u32>, w: &World) -
                 continue;
             }
 
-            let own = m.at(s.dst).local;
+            let own = m.at(s.dst).loc;
             let t = lay::below(m.at(s.dst).t, w);
 
             if s.kind == Do::Use {
                 let from = starts(m, s.a, w);
 
-                if from != 0 && from != own && lay::below(m.locals[from].t, w) == t {
+                if from != 0 && from != own && lay::below(m.locs[from].t, w) == t {
                     ways.push(Way { block: n, stmt: k as u32, from, to: s.dst });
                 }
 
@@ -404,11 +404,11 @@ fn find_ways(m: &mut Mir, ways: &mut Vec<Way>, args: &mut Vec<u32>, w: &World) -
                     to = m.step(to, Go::Variant, s.op as u32, part);
                 }
 
-                let of = mir::step_type(part, Step { go: Go::Field, a: i }, w);
+                let of = mir::step_ty(part, Step { go: Go::Field, a: i }, w);
 
                 to = m.step(to, Go::Field, i, of);
 
-                if lay::below(of, w) == lay::below(m.locals[from].t, w) {
+                if lay::below(of, w) == lay::below(m.locs[from].t, w) {
                     ways.push(Way { block: n, stmt: k as u32, from, to });
                 }
             }
@@ -427,7 +427,7 @@ pub fn build(m: &mut Mir, w: &World) -> bool {
     }
 
     let mut x = Mover {
-        number: Vec::repeat(0u32, m.locals.len()),
+        number: Vec::repeat(0u32, m.locs.len()),
         all: Vec::new(),
         bad: Vec::new(),
         reads: Bits::new(),
@@ -436,7 +436,7 @@ pub fn build(m: &mut Mir, w: &World) -> bool {
 
     for way in &ways {
         x.watch(way.from);
-        x.watch(m.at(way.to).local);
+        x.watch(m.at(way.to).loc);
     }
 
     for l in &args {
@@ -447,7 +447,7 @@ pub fn build(m: &mut Mir, w: &World) -> bool {
 
     // Each local has a member for itself at first.
     for (i, l) in x.all.iter().index() {
-        if m.locals[*l as usize].is_param {
+        if m.locs[*l as usize].is_param {
             start.add(i);
         }
 
@@ -481,7 +481,7 @@ pub fn build(m: &mut Mir, w: &World) -> bool {
 
     // Give all places their new local.
     for i in 1.. if is_new { count } else { 0 } {
-        let k = x.number[m.places[i].local] as usize;
+        let k = x.number[m.places[i].loc] as usize;
 
         if k != 0 && members[k - 1].root != x.all[k - 1] {
             let to = m.behind(members[k - 1].place, i as u32, 0);

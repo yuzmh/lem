@@ -5,7 +5,7 @@ use err::Bad;
 use lay;
 use lower::make;
 use mir::{
-    Block, COPY, Do, End, Go, Inst, Local, Mir, Place, Stage, Step, Stmt, each_opnd, has_place,
+    Block, COPY, Do, End, Go, Inst, Loc, Mir, Place, Stage, Step, Stmt, each_opnd, has_place,
     index_of, opnd,
 };
 use tree::List;
@@ -112,11 +112,11 @@ pub fn order(m: &mut Mir) {
 pub fn before<F: fn(&Block, &mut Bits)>(m: &Mir, mut through: F) -> Vec<Bits> {
     let mut sets = Vec::<Bits>::with(m.blocks.len());
     let mut is_known = Bits::with(m.blocks.len());
-    let mut now = Bits::with(m.locals.len());
+    let mut now = Bits::with(m.locs.len());
     let mut is_new = true;
 
     for _ in 0..m.blocks.len() {
-        sets.push(Bits::with(m.locals.len()));
+        sets.push(Bits::with(m.locs.len()));
     }
 
     while is_new {
@@ -279,7 +279,7 @@ fn read(m: &Mir, place: u32, is_written: bool, live: &mut Bits) {
     let p = m.at(place);
 
     if !is_written || p.n > 0 {
-        live.add(p.local as usize);
+        live.add(p.loc as usize);
     }
 
     for x in m.path(place) {
@@ -293,7 +293,7 @@ fn read(m: &Mir, place: u32, is_written: bool, live: &mut Bits) {
 fn live_before(m: &Mir, s: &Stmt, live: &mut Bits) {
     if s.dst != 0 {
         if m.at(s.dst).n == 0 {
-            live.remove(m.at(s.dst).local as usize);
+            live.remove(m.at(s.dst).loc as usize);
         }
 
         read(m, s.dst, true, live);
@@ -324,7 +324,7 @@ fn saved(m: &Mir) -> Bits {
             live_before(m, &b.stmts[i], live);
         }
     });
-    let mut all = Bits::with(m.locals.len());
+    let mut all = Bits::with(m.locs.len());
 
     for n in &m.order {
         let b = &m.blocks[*n as usize];
@@ -336,8 +336,8 @@ fn saved(m: &Mir) -> Bits {
     }
 
     // The caller gives the parameters.
-    for l in 1..m.locals.len() {
-        if m.locals[l].is_param && sets[1].has(l) {
+    for l in 1..m.locs.len() {
+        if m.locs[l].is_param && sets[1].has(l) {
             all.add(l);
         }
     }
@@ -376,13 +376,13 @@ fn fields_in(i: u32, m: &Mir, w: &mut World) -> Result<(List, bool), Bad> {
         is_drop |= b.stmts.iter().any(|s| s.kind == Do::Drop);
     }
 
-    let mut types_ = Vec::of([if count < 255 { U8 } else { U32 }]);
-    let mut places = Vec::<u32>::repeat(0, m.locals.len());
+    let mut tys_ = Vec::of([if count < 255 { U8 } else { U32 }]);
+    let mut places = Vec::<u32>::repeat(0, m.locs.len());
 
     for l in all.iter() {
-        if lay::layout(m.locals[l].t, w)?.size > 0 {
-            places[l] = types_.len() as u32;
-            types_.push(m.locals[l].t);
+        if lay::layout(m.locs[l].t, w)?.size > 0 {
+            places[l] = tys_.len() as u32;
+            tys_.push(m.locs[l].t);
         }
     }
 
@@ -391,7 +391,7 @@ fn fields_in(i: u32, m: &Mir, w: &mut World) -> Result<(List, bool), Bad> {
     g.fields = places;
     g.count = count;
     g.is_drop = is_drop;
-    Ok((w.list(&types_), is_drop))
+    Ok((w.list(&tys_), is_drop))
 }
 
 // A function that is made of the body `m`.
@@ -399,7 +399,7 @@ struct Making {
     m: Mir,
     // The generator, the types of its fields, and the field of each local of the body.
     t: u32,
-    types: Vec<u32>,
+    tys: Vec<u32>,
     fields: Vec<u32>,
     // For each of those the local that has an index of the generator, or 0.
     twins: Vec<u32>,
@@ -411,7 +411,7 @@ impl Making {
         let p = self.m.place(1);
         let p = self.m.step(p, Go::Deref, 0, self.t);
 
-        self.m.step(p, Go::Field, i, self.types[i])
+        self.m.step(p, Go::Field, i, self.tys[i])
     }
 
     // Adds the copies of all indices that `place` needs to `list`.
@@ -439,16 +439,16 @@ impl Making {
     fn renumber(&mut self, self_: u32) {
         let old = self.m.places.len();
 
-        for l in 1..self.m.locals.len() {
-            self.m.locals[l].is_param = false;
+        for l in 1..self.m.locs.len() {
+            self.m.locs[l].is_param = false;
         }
 
-        self.m.locals.insert(1, Local { t: self_, is_param: true, ..Local::default() });
+        self.m.locs.insert(1, Loc { t: self_, is_param: true, ..Loc::default() });
         self.twins = Vec::repeat(0, self.fields.len());
 
         for i in 1..old {
             let p = self.m.places[i];
-            let (f, first) = (self.fields[p.local], self.m.steps.len() as u32);
+            let (f, first) = (self.fields[p.loc], self.m.steps.len() as u32);
 
             if f != 0 {
                 self.m.steps.push(Step { go: Go::Deref, a: 0 });
@@ -462,7 +462,7 @@ impl Making {
                     let l = x.a as usize;
 
                     if self.fields[l] != 0 && self.twins[l] == 0 {
-                        self.twins[l] = self.m.local(self.m.locals[l + 1].t, 0, 0);
+                        self.twins[l] = self.m.loc(self.m.locs[l + 1].t, 0, 0);
                     }
 
                     x.a = if self.fields[l] != 0 { self.twins[l] } else { l as u32 + 1 };
@@ -472,7 +472,7 @@ impl Making {
             }
 
             self.m.places[i] = Place {
-                local: if f != 0 { 1 } else if p.local != 0 { p.local + 1 } else { 0 },
+                loc: if f != 0 { 1 } else if p.loc != 0 { p.loc + 1 } else { 0 },
                 t: p.t,
                 first,
                 n: p.n + if f != 0 { 2 } else { 0 },
@@ -482,7 +482,7 @@ impl Making {
 
     // Sets the state of the generator to `i` at the end of the block `b`.
     fn set_state(&mut self, b: usize, i: u32) {
-        let (dst, a) = (self.field(0), self.m.bits(self.types[0], i as u128));
+        let (dst, a) = (self.field(0), self.m.bits(self.tys[0], i as u128));
 
         self.m.blocks[b].stmts.push(Stmt { kind: Do::Use, dst, a, ..Stmt::default() });
     }
@@ -495,12 +495,12 @@ impl Making {
 
         for s in &old {
             let is_out = s.dst != 0;
-            let to = if is_out { self.m.at(s.dst).local } else { 0 };
+            let to = if is_out { self.m.at(s.dst).loc } else { 0 };
 
             // What the generator has does not end here, and all that it gave only was there for the
             // check of loans.
             if s.kind == Do::None || is_out && to == 0 && is_drop
-                || s.kind == Do::Dead && self.m.at(s.place).local == 1
+                || s.kind == Do::Dead && self.m.at(s.place).loc == 1
                 || is_out && given != 0 && to == given + 1
             {
                 continue;
@@ -544,7 +544,7 @@ pub fn step(i: u32, maker: u32, is_drop: bool, w: &mut World) -> Result<(), Bad>
     let mut x = Making {
         m: w.c.insts[body].mir.as_ref().get().copy(),
         t,
-        types: Vec::copy(w.trees.of(w.t(t).fields)),
+        tys: Vec::copy(w.trees.of(w.t(t).fields)),
         fields: w.c.gens[maker].fields.clone(),
         twins: Vec::new(),
     };
@@ -553,7 +553,7 @@ pub fn step(i: u32, maker: u32, is_drop: bool, w: &mut World) -> Result<(), Bad>
     x.renumber(w.item(w.c.insts[i].params, 0));
 
     if is_drop {
-        x.m.locals[0].t = UNIT;
+        x.m.locs[0].t = UNIT;
     }
 
     // The first block tells where to go on, so that of the body moves.
@@ -613,8 +613,8 @@ pub fn step(i: u32, maker: u32, is_drop: bool, w: &mut World) -> Result<(), Bad>
 
 // Makes the first blocks, which go where the state says. After the end there only is None.
 fn begin(x: &mut Making, states: &[u32], is_drop: bool) {
-    let tag = x.types[0];
-    let state = x.m.local(tag, 0, 0);
+    let tag = x.tys[0];
+    let state = x.m.loc(tag, 0, 0);
     let (dst, from) = (x.m.place(state), x.field(0));
     let mut at = 1usize;
 
@@ -622,7 +622,7 @@ fn begin(x: &mut Making, states: &[u32], is_drop: bool) {
         Stmt { kind: Do::Use, dst, a: opnd(COPY, from), ..Stmt::default() });
 
     for k in 0..states.len() {
-        let l = x.m.local(BOOL, 0, 0);
+        let l = x.m.loc(BOOL, 0, 0);
         let (is, now, next) = (x.m.place(l), x.m.place(state), x.m.block());
         let b = x.m.bits(tag, k as u128);
         let to = &mut x.m.blocks[at];

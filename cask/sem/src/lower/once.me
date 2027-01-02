@@ -90,7 +90,7 @@ impl Once {
     }
 
     // Checks the type `n`.
-    fn see_type(&self, n: Node, w: &mut World) -> Result<(), Bad> {
+    fn see_ty(&self, n: Node, w: &mut World) -> Result<(), Bad> {
         if n == 0 {
             return Ok(());
         }
@@ -113,10 +113,10 @@ impl Once {
                     }
                 }
             },
-            Ref | Ptr | Slice => self.see_type(a, w)?,
+            Ref | Ptr | Slice => self.see_ty(a, w)?,
             Tuple | Sign => {
                 for i in 0..w.count(a) {
-                    self.see_type(w.item(a, i), w)?;
+                    self.see_ty(w.item(a, i), w)?;
                 }
             },
             _ => {},
@@ -195,7 +195,7 @@ impl Once {
             let a = w.item(given, i);
 
             if !w.trees.is_wild(a) {
-                self.see_type(a, w)?;
+                self.see_ty(a, w)?;
             }
         }
 
@@ -294,7 +294,7 @@ impl Once {
     }
 
     // Binds the names of the pattern `n`, for values of the type `s`.
-    fn pattern(&mut self, n: Node, s: Seen, w: &mut World) -> Result<(), Bad> {
+    fn pat(&mut self, n: Node, s: Seen, w: &mut World) -> Result<(), Bad> {
         let form = w.form(n);
 
         match form {
@@ -308,7 +308,7 @@ impl Once {
             let all = w.trees.b(n);
 
             for i in 0..w.count(all) {
-                self.pattern(w.item(all, i), Seen::default(), w)?;
+                self.pat(w.item(all, i), Seen::default(), w)?;
             }
 
             return Ok(());
@@ -317,7 +317,7 @@ impl Once {
         let parts = Vec::from(w.trees.parts(n));
 
         for x in &parts {
-            self.pattern(*x, if form == Form::Bind { s } else { Seen::default() }, w)?;
+            self.pat(*x, if form == Form::Bind { s } else { Seen::default() }, w)?;
         }
 
         Ok(())
@@ -396,7 +396,7 @@ impl Once {
             Name => self.path(n, None, w),
             Cast => {
                 self.visit(a, w)?;
-                self.see_type(b, w)
+                self.see_ty(b, w)
             },
             Call => {
                 if w.form(a) == Form::Name {
@@ -414,7 +414,7 @@ impl Once {
                 has_method(b, pos, w)?;
 
                 for i in 0..w.count(given) {
-                    self.see_type(w.item(given, i), w)?;
+                    self.see_ty(w.item(given, i), w)?;
                 }
 
                 self.all(c, w)
@@ -459,7 +459,7 @@ impl Once {
             },
             Is => {
                 self.visit(b, w)?;
-                self.pattern(a, none, w)
+                self.pat(a, none, w)
             },
             While => {
                 self.visit(a, w)?;
@@ -469,7 +469,7 @@ impl Once {
             },
             For => {
                 self.visit(b, w)?;
-                self.pattern(a, none, w)?;
+                self.pat(a, none, w)?;
                 self.visit(c, w)?;
                 self.vars.trunc(outer);
                 Ok(())
@@ -486,7 +486,7 @@ impl Once {
 
                     let before = self.vars.len();
 
-                    self.pattern(w.trees.a(arm), none, w)?;
+                    self.pat(w.trees.a(arm), none, w)?;
                     self.visit(w.trees.b(arm), w)?;
                     self.visit(w.trees.c(arm), w)?;
                     self.vars.trunc(before);
@@ -499,11 +499,11 @@ impl Once {
                     let p = w.item(a, i);
                     let t = w.trees.b(p);
 
-                    self.see_type(t, w)?;
-                    self.pattern(w.trees.a(p), Seen { t, in_: self.d }, w)?;
+                    self.see_ty(t, w)?;
+                    self.pat(w.trees.a(p), Seen { t, in_: self.d }, w)?;
                 }
 
-                self.see_type(b, w)?;
+                self.see_ty(b, w)?;
                 self.visit(c, w)?;
                 self.vars.trunc(outer);
                 Ok(())
@@ -511,7 +511,7 @@ impl Once {
             Macro => self.macro_call(n, w),
             With => self.visit(b, w),
             Let => {
-                self.see_type(b, w)?;
+                self.see_ty(b, w)?;
                 self.visit(c, w)?;
                 self.visit(w.trees.d(n), w)?;
 
@@ -521,7 +521,7 @@ impl Once {
                     none
                 };
 
-                self.pattern(a, s, w)
+                self.pat(a, s, w)
             },
             _ => {
                 let parts = Vec::from(w.trees.parts(n));
@@ -560,7 +560,7 @@ impl Once {
     fn conditions(&mut self, w: &mut World) -> Result<(), Bad> {
         let (d, n) = (self.d, w.d(self.d).node);
         let (generics, attrs, form) = (w.d(d).generics, w.d(d).attrs, w.form(n));
-        let is_type = form == Form::Type && w.trees.op(n) == 0 && w.trees.d(n) != 0;
+        let is_ty = form == Form::Type && w.trees.op(n) == 0 && w.trees.d(n) != 0;
 
         for i in 0..w.count(generics) {
             let g = w.item(generics, i);
@@ -578,7 +578,7 @@ impl Once {
             }
         }
 
-        if !is_type && attrs == 0 {
+        if !is_ty && attrs == 0 {
             return Ok(());
         }
 
@@ -588,7 +588,7 @@ impl Once {
 
         self.know(word::SELF, 0, Seen::default());
 
-        if is_type {
+        if is_ty {
             self.visit(w.trees.d(n), w)?;
         }
 
@@ -609,7 +609,7 @@ impl Once {
     }
 
     // Checks the function `n`, which the declaration is or has in it.
-    fn function(&mut self, n: Node, w: &mut World) -> Result<(), Bad> {
+    fn func(&mut self, n: Node, w: &mut World) -> Result<(), Bad> {
         if w.form(n) != Form::Fn || w.trees.is(n, tree::ISMACRO) {
             return Ok(());
         }
@@ -628,14 +628,14 @@ impl Once {
             if w.d(self.d).form == Form::Fn { own } else { w.trees.join(own, w.trees.b(n)) };
 
         for i in 0..w.count(params) {
-            self.see_type(w.trees.b(w.item(params, i)), w)?;
+            self.see_ty(w.trees.b(w.item(params, i)), w)?;
         }
 
         self.params(n, self.d, w);
 
         // What `impl Trait` stands for is only known with the body.
         if result != 0 && w.form(result) != Form::Some {
-            self.see_type(result, w)?;
+            self.see_ty(result, w)?;
         }
 
         mods::read_late(body, w)?;
@@ -706,7 +706,7 @@ pub fn check(d: u32, is_all: bool, w: &mut World) -> Result<(), Bad> {
     let form = w.form(n);
 
     if form == Form::Const {
-        x.see_type(w.trees.b(n), w)?;
+        x.see_ty(w.trees.b(n), w)?;
         return x.visit(w.trees.c(n), w);
     }
 
@@ -717,13 +717,13 @@ pub fn check(d: u32, is_all: bool, w: &mut World) -> Result<(), Bad> {
     }
 
     if form == Form::Fn {
-        return x.function(n, w);
+        return x.func(n, w);
     }
 
     let all = w.trees.c(n);
 
     for i in 0..w.count(all) {
-        x.function(w.item(all, i), w)?;
+        x.func(w.item(all, i), w)?;
     }
 
     Ok(())

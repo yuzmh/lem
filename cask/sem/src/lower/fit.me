@@ -64,7 +64,7 @@ fn infer_bounds(bounds: List, t: u32, d: u32, args: &mut [u32], w: &mut World) -
             let own = impls::member(t, w.trees.a(a), w)?;
 
             if own != 0 && w.d(own).form == Form::Type {
-                let of = paths::member_type(own, t, w)?;
+                let of = paths::member_ty(own, t, w)?;
 
                 infer(w.trees.b(a), of, d, args, w)?;
             }
@@ -128,7 +128,7 @@ pub fn infer(n: Node, t: u32, d: u32, args: &mut [u32], w: &mut World) -> Result
             infer(a, y.of, d, args, w)?;
 
             if w.form(b) == Form::Name {
-                let length = ty::value(y.value, USIZE, w);
+                let length = ty::val(y.val, USIZE, w);
 
                 infer(b, length, d, args, w)?;
             }
@@ -165,7 +165,7 @@ fn is_unknown(n: Node, f: &Fit, w: &World) -> bool {
 }
 
 // The type of the tree `n`, or 0 if `f` does not know enough.
-pub fn type_of(n: Node, f: &Fit, w: &mut World) -> Result<u32, Bad> {
+pub fn ty_of(n: Node, f: &Fit, w: &mut World) -> Result<u32, Bad> {
     if n != 0 && is_unknown(n, f, w) {
         return Ok(0);
     }
@@ -218,7 +218,7 @@ fn explicit_one(f: &Fit, a: Node, g: Node, w: &mut World) -> Result<u32, Bad> {
 
     let x = make::number(a, of, &own, w)?;
 
-    Ok(ty::value(x, of, w))
+    Ok(ty::val(x, of, w))
 }
 
 // Sets the arguments of the trait whose body `f` has, once its type is known.
@@ -306,18 +306,18 @@ fn sign_for(n: Node, f: &Fit, w: &World) -> (Node, bool) {
 }
 
 // The function `n` for a parameter like the tree `sign`.
-fn fit_function(f: &mut Fit, n: Node, sign: Node, is_item: bool, w: &mut World)
+fn fit_func(f: &mut Fit, n: Node, sign: Node, is_item: bool, w: &mut World)
     -> Result<Val, Bad>
 {
     let parts = w.trees.a(sign);
-    let mut types_ = Vec::<u32>::new();
+    let mut tys_ = Vec::<u32>::new();
 
     for i in 0..w.count(parts) {
-        types_.push(type_of(w.item(parts, i), f, w)?);
+        tys_.push(ty_of(w.item(parts, i), f, w)?);
     }
 
-    let list = w.list(&types_);
-    let v = fun::function(n, list, is_item, w)?;
+    let list = w.list(&tys_);
+    let v = fun::func(n, list, is_item, w)?;
 
     // It may tell more about the others, such as what it returns.
     infer(sign, v.t, f.d, &mut f.args, w)?;
@@ -329,7 +329,7 @@ fn fit_sign(f: &mut Fit, sign: Node, t: u32, w: &mut World) -> Result<(), Bad> {
     let (parts, own) = (w.trees.a(sign), fun::sign_of(t, w));
 
     for i in 0..w.count(parts).min(w.count(own)) {
-        let known = type_of(w.item(parts, i), f, w)?;
+        let known = ty_of(w.item(parts, i), f, w)?;
 
         if known != 0 {
             body::is_alike(w.item(own, i), known, w)?;
@@ -341,8 +341,8 @@ fn fit_sign(f: &mut Fit, sign: Node, t: u32, w: &mut World) -> Result<(), Bad> {
 
 // The best type for the value `value` of a parameter like the tree `n`, when `f` does not know all
 // of it. The elements of a list do not depend on how many there are.
-fn hint(n: Node, f: &Fit, value: Node, w: &mut World) -> Result<u32, Bad> {
-    let (x, y) = (w.form(n), w.form(value));
+fn hint(n: Node, f: &Fit, val: Node, w: &mut World) -> Result<u32, Bad> {
+    let (x, y) = (w.form(n), w.form(val));
 
     // `0..5` for a `G: Iter<u32>` has numbers of this type.
     if y == Form::Range && w.trees.is_ident(n) {
@@ -360,10 +360,10 @@ fn hint(n: Node, f: &Fit, value: Node, w: &mut World) -> Result<u32, Bad> {
                 continue;
             }
 
-            let of = type_of(w.item(w.trees.b(b), 0), f, w)?;
+            let of = ty_of(w.item(w.trees.b(b), 0), f, w)?;
 
             if of != 0 && w.kind(lay::base(of, w)?) == Kind::Int {
-                let d = attr::need(attr::RANGE, w.trees.pos(value), w)?;
+                let d = attr::need(attr::RANGE, w.trees.pos(val), w)?;
                 let args = w.list(&[of]);
 
                 return Ok(ty::named(Kind::Struct, d, args, w));
@@ -374,7 +374,7 @@ fn hint(n: Node, f: &Fit, value: Node, w: &mut World) -> Result<u32, Bad> {
     }
 
     if x == Form::Ref && y == Form::Ref {
-        let t = hint(w.trees.a(n), f, w.trees.a(value), w)?;
+        let t = hint(w.trees.a(n), f, w.trees.a(val), w)?;
 
         return Ok(if t != 0 { ty::reference(t, w.trees.op(n) != 0, w) } else { 0 });
     }
@@ -383,7 +383,7 @@ fn hint(n: Node, f: &Fit, value: Node, w: &mut World) -> Result<u32, Bad> {
         return Ok(0);
     }
 
-    let of = type_of(w.trees.a(n), f, w)?;
+    let of = ty_of(w.trees.a(n), f, w)?;
 
     Ok(if of != 0 { ty::slice(of, w) } else { 0 })
 }
@@ -458,46 +458,46 @@ pub fn later(f: &mut Fit, n: Node, result: Node, pos: u32, w: &mut World)
 
 // Computes values for the trees of types `types_`, and writes them to `to`. Numbers without a type
 // wait for the others.
-pub fn fit_all(f: &mut Fit, types_: &[Node], values: &[Node], to: &mut [Val], w: &mut World)
+pub fn fit_all(f: &mut Fit, tys_: &[Node], vals: &[Node], to: &mut [Val], w: &mut World)
     -> Result<(), Bad>
 {
-    let held = early(values, w);
+    let held = early(vals, w);
 
     for is_late in &[false, true] {
-        for i in 0..values.len() {
+        for i in 0..vals.len() {
             if *is_late && to[i].t != 0 {
                 continue;
             }
 
-            let (n, value) = (types_[i], values[i]);
-            let pos = w.trees.pos(value);
+            let (n, val) = (tys_[i], vals[i]);
+            let pos = w.trees.pos(val);
 
             fit_trait(f, w)?;
 
-            let t = type_of(n, f, w)?;
+            let t = ty_of(n, f, w)?;
             let (sign, is_item) = sign_for(n, f, w);
-            let is_function = fun::is_function(value, w)?;
-            let is_fun = sign != 0 && is_function;
+            let is_func = fun::is_func(val, w)?;
+            let is_fun = sign != 0 && is_func;
 
             // What an object is made of has the types that this calls.
-            if t == 0 && sign == 0 && f.wish != 0 && is_function
+            if t == 0 && sign == 0 && f.wish != 0 && is_func
                 && impls::name_at(w.d(f.d).generics, w.trees.ident(n), w) == Some(f.wish_of)
             {
-                to[i] = fun::function(value, w.t(f.wish).args, true, w)?;
+                to[i] = fun::func(val, w.t(f.wish).args, true, w)?;
                 infer(n, to[i].t, f.d, &mut f.args, w)?;
                 continue;
             }
 
-            if !*is_late && t == 0 && (sign != 0 || is_open(value, w)) {
+            if !*is_late && t == 0 && (sign != 0 || is_open(val, w)) {
                 continue;
             }
 
             let v = if is_fun {
-                fit_function(f, value, sign, is_item, w)?
+                fit_func(f, val, sign, is_item, w)?
             } else {
-                let want = if t != 0 { t } else { hint(n, f, value, w)? };
+                let want = if t != 0 { t } else { hint(n, f, val, w)? };
 
-                lower::expr::value(value, want, w)?
+                lower::expr::val(val, want, w)?
             };
 
             if t == 0 {
@@ -509,7 +509,7 @@ pub fn fit_all(f: &mut Fit, types_: &[Node], values: &[Node], to: &mut [Val], w:
                 fit_sign(f, sign, v.t, w)?;
             }
 
-            let t = type_of(n, f, w)?;
+            let t = ty_of(n, f, w)?;
 
             if t == 0 {
                 return wrong(pos, "the type of this is not clear", w);
@@ -519,7 +519,7 @@ pub fn fit_all(f: &mut Fit, types_: &[Node], values: &[Node], to: &mut [Val], w:
 
             to[i] = if i < held {
                 hold(v, pos, w)?
-            } else if i + 1 < values.len() {
+            } else if i + 1 < vals.len() {
                 hold_far(v, pos, w)?
             } else {
                 v

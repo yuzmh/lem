@@ -334,9 +334,9 @@ impl Job {
             key.bytes(self.machine.get(setting.0).bytes());
         }
 
-        for (name, value) in args.defines.iter().chain(said.defines.iter()) {
+        for (name, val) in args.defines.iter().chain(said.defines.iter()) {
             key.bytes(name.bytes());
-            key.bytes(value.bytes());
+            key.bytes(val.bytes());
         }
 
         for name in &said.libraries {
@@ -473,10 +473,10 @@ fn world_of(
     w.given.ask(&w.target, &w.machine, features_of);
 
     // The command line counts more than what a build.me says.
-    for (name, value) in said.defines.iter().chain(args.defines.iter()) {
+    for (name, val) in said.defines.iter().chain(args.defines.iter()) {
         let own = w.name(name);
 
-        w.given.set(own, value);
+        w.given.set(own, val);
     }
 
     for (name, folder) in &said.made {
@@ -810,7 +810,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
     if args.is_mir {
         for i in 1..w.c.insts.len() {
             if w.c.insts[i].mir.is_some() {
-                print!("{}", mir::function(i as u32, &w));
+                print!("{}", mir::func(i as u32, &w));
             }
         }
     }

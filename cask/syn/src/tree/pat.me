@@ -62,7 +62,7 @@ pub fn kind(p: &mut Parser) -> Result<Node, Bad> {
 
             let of = kind(p)?;
             let n = if p.accept(Token::Semi) {
-                let many = expr::value(p)?;
+                let many = expr::val(p)?;
 
                 p.add(Form::Repeat, 0, pos, [of, many])
             } else {
@@ -144,7 +144,7 @@ pub fn kind(p: &mut Parser) -> Result<Node, Bad> {
 
 // Reads `name: x`, or only `name`, up to `}`. Each x is a value or a pattern. The second part of
 // the result is whether a pattern ends with `..`.
-pub fn inits(p: &mut Parser, is_pattern: bool) -> Result<(List, bool), Bad> {
+pub fn inits(p: &mut Parser, is_pat: bool) -> Result<(List, bool), Bad> {
     let start = p.stack.len();
     let mut is_open = false;
 
@@ -156,10 +156,10 @@ pub fn inits(p: &mut Parser, is_pattern: bool) -> Result<(List, bool), Bad> {
 
         if p.accept(Token::To) {
             // What the pattern leaves out, or where the rest is from.
-            if is_pattern {
+            if is_pat {
                 is_open = true;
             } else {
-                let rest = expr::value(p)?;
+                let rest = expr::val(p)?;
                 let n = p.add(Form::Init, 0, pos, [0, rest]);
 
                 p.stack.push(n);
@@ -169,11 +169,11 @@ pub fn inits(p: &mut Parser, is_pattern: bool) -> Result<(List, bool), Bad> {
             break;
         }
 
-        let is_mut = is_pattern && p.accept(Token::Mut);
+        let is_mut = is_pat && p.accept(Token::Mut);
 
         // A tuple has numbers.
         let s = if p.now == Token::Int && p.then() == Token::Colon {
-            let s = p.names.put(&fmt!("{}", p.value()));
+            let s = p.names.put(&fmt!("{}", p.val()));
 
             p.next();
             s
@@ -190,9 +190,9 @@ pub fn inits(p: &mut Parser, is_pattern: bool) -> Result<(List, bool), Bad> {
             }
         } else {
             let x = if !is_mut && p.accept(Token::Colon) {
-                if is_pattern { pattern(p)? } else { expr::value(p)? }
+                if is_pat { pat(p)? } else { expr::val(p)? }
             } else {
-                p.add(if is_pattern { Form::Bind } else { Form::Name }, is_mut as u32, pos, [s])
+                p.add(if is_pat { Form::Bind } else { Form::Name }, is_mut as u32, pos, [s])
             };
             let n = p.add(Form::Init, 0, pos, [s, x]);
 
@@ -212,21 +212,21 @@ pub fn inits(p: &mut Parser, is_pattern: bool) -> Result<(List, bool), Bad> {
 
 // Reads a number, a text or a word in a pattern.
 pub fn literal(p: &mut Parser) -> Result<Node, Bad> {
-    let (pos, value) = (p.pos, p.value());
+    let (pos, val) = (p.pos, p.val());
 
     let n = match p.now {
         Int => {
-            let (value, kind) = p.number(value);
+            let (val, kind) = p.number(val);
 
-            p.add(Form::Int, 0, pos, [value, kind])
+            p.add(Form::Int, 0, pos, [val, kind])
         },
         Float => {
-            let x = &p.tokens.floats[value];
+            let x = &p.tokens.floats[val];
 
             p.add(Form::Float, 0, pos, [x.digits, x.kind])
         },
-        Text => p.add(Form::Text, 0, pos, [value]),
-        Bytes => p.add(Form::Text, 1, pos, [value]),
+        Text => p.add(Form::Text, 0, pos, [val]),
+        Bytes => p.add(Form::Text, 1, pos, [val]),
         True => p.add(Form::Bool, 0, pos, [1]),
         False => p.add(Form::Bool, 0, pos, [0]),
         Sub if p.then() == Token::Int || p.then() == Token::Float => {
@@ -248,7 +248,7 @@ fn in_list(p: &mut Parser) -> Result<Node, Bad> {
     let pos = p.pos;
 
     if p.now != Token::To || p.then() == Token::Int || p.then() == Token::Sub {
-        return pattern(p);
+        return pat(p);
     }
 
     p.next();
@@ -287,7 +287,7 @@ pub fn one(p: &mut Parser) -> Result<Node, Bad> {
             let n = p.path(false)?;
 
             if p.accept(Token::Open) {
-                p.seq(Token::Close, "`)`", |p| pattern(p))?;
+                p.seq(Token::Close, "`)`", |p| pat(p))?;
 
                 let all = p.since(start);
 
@@ -319,7 +319,7 @@ pub fn one(p: &mut Parser) -> Result<Node, Bad> {
             p.next();
 
             // One pattern without a comma only stands in parentheses.
-            if !p.seq(Token::Close, "`)`", |p| pattern(p))? && p.stack.len() == start + 1 {
+            if !p.seq(Token::Close, "`)`", |p| pat(p))? && p.stack.len() == start + 1 {
                 return Ok(p.stack.pop().or(0));
             }
 
@@ -358,7 +358,7 @@ pub fn one(p: &mut Parser) -> Result<Node, Bad> {
 }
 
 // Reads a pattern, which may be several with `|` between.
-pub fn pattern(p: &mut Parser) -> Result<Node, Bad> {
+pub fn pat(p: &mut Parser) -> Result<Node, Bad> {
     let (pos, start) = (p.pos, p.stack.len());
 
     p.deeper()?;
@@ -384,7 +384,7 @@ pub fn pattern(p: &mut Parser) -> Result<Node, Bad> {
 
 // Reads a pattern whose names differ, and that is no part of another one.
 pub fn whole(p: &mut Parser) -> Result<Node, Bad> {
-    let n = pattern(p)?;
+    let n = pat(p)?;
 
     // Most of them are one name.
     if p.trees.form(n) != Form::Bind {

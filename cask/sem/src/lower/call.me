@@ -8,8 +8,8 @@ use lay;
 use lower::{
     CHECKS, EMPTY, KNOWS, NOVAL, Val, add, add_call, again, apart, bind_name, body, borrow,
     builtin, cast_to, copy_of, deref, deref_all, expr, find_name, fit::{self, Fit}, fun, give,
-    hold, hold_far, inplace, is_empty, keep, load, load_local, make, obj, op, operands, place,
-    place_of, place_type, ref_to, step, store, taken, temp,
+    hold, hold_far, inplace, is_empty, keep, load, load_loc, make, obj, op, operands, place,
+    place_of, place_ty, ref_to, step, store, taken, temp,
 };
 use mir::{COPY, Do, Go, Stmt, Why, index_of, opnd};
 use mods;
@@ -21,7 +21,7 @@ use word;
 use world::{Env, F64, I32, NEVER, TREE, U8, UNIT, USIZE, World, fail, wrong};
 
 // A new `t` with the values `v`, which is this variant if it is an enum.
-pub fn new_value(t: u32, variant: usize, v: &[Val], pos: u32, w: &mut World) -> Result<Val, Bad> {
+pub fn new_val(t: u32, variant: usize, v: &[Val], pos: u32, w: &mut World) -> Result<Val, Bad> {
     let l = temp(t, pos, w);
 
     make_in(l, variant, v, pos, w);
@@ -32,7 +32,7 @@ pub fn new_value(t: u32, variant: usize, v: &[Val], pos: u32, w: &mut World) -> 
         body::invariant(p, CHECKS, pos, w)?;
     }
 
-    load_local(l, pos, w)
+    load_loc(l, pos, w)
 }
 
 // The same in the local `l`, without a look at its invariant.
@@ -44,7 +44,7 @@ pub fn make_in(l: u32, variant: usize, v: &[Val], pos: u32, w: &mut World) {
 
 // Sets those of the fields `v` of the struct `d` that are not there to what the one in `place` has.
 fn fill_up(d: u32, place: u32, v: &mut [Val], pos: u32, w: &mut World) -> Result<(), Bad> {
-    let t = lay::base(place_type(place, w), w)?;
+    let t = lay::base(place_ty(place, w), w)?;
     let x = *lay::layout(t, w)?;
     let mut place = place;
     let mut is_moved = false;
@@ -123,7 +123,7 @@ fn construct(d: u32, variant: Option<usize>, from: Given, want: u32, pos: u32, w
 
         base = place::of(rest, w)?;
         base = deref_all(base, w);
-        want = lay::base(place_type(base, w), w)?;
+        want = lay::base(place_ty(base, w), w)?;
 
         if w.t(want).decl != d {
             return fail(at, fmt!("this is a `{}`, and not a `{}`", text(want, w), path(d, w)), w);
@@ -156,7 +156,7 @@ fn construct(d: u32, variant: Option<usize>, from: Given, want: u32, pos: u32, w
     // Where the value of each field stands in the list, plus 1.
     let mut at = Vec::repeat(0usize, count);
     let mut trees = Vec::<Node>::with(given);
-    let mut values = Vec::<Node>::with(given);
+    let mut vals = Vec::<Node>::with(given);
     let mut v = Vec::repeat(NOVAL, given);
 
     for k in 0..given {
@@ -178,11 +178,11 @@ fn construct(d: u32, variant: Option<usize>, from: Given, want: u32, pos: u32, w
         }
 
         at[to] = k + 1;
-        values.push(if from.is_named { w.trees.b(x) } else { x });
+        vals.push(if from.is_named { w.trees.b(x) } else { x });
         trees.push(w.trees.b(w.item(parts, to)));
 
         if own == 0 {
-            place::needs_field(d, to, w.trees.pos(values[k]), w)?;
+            place::needs_field(d, to, w.trees.pos(vals[k]), w)?;
         }
     }
 
@@ -192,7 +192,7 @@ fn construct(d: u32, variant: Option<usize>, from: Given, want: u32, pos: u32, w
         return fail(pos, fmt!("`{}` has no value", w.text(name)), w);
     }
 
-    fit::fit_all(&mut f, &trees, &values, &mut v, w)?;
+    fit::fit_all(&mut f, &trees, &vals, &mut v, w)?;
 
     let mut sorted = Vec::<Val>::with(count);
 
@@ -212,14 +212,14 @@ fn construct(d: u32, variant: Option<usize>, from: Given, want: u32, pos: u32, w
     let t = ty::named(if own != 0 { Kind::Enum } else { Kind::Struct }, d, args, w);
 
     lay::layout(t, w)?;
-    new_value(t, variant.or(0), &sorted, pos, w)
+    new_val(t, variant.or(0), &sorted, pos, w)
 }
 
 // Gives the parameters their names, for these locals or for those of the function in work.
-pub fn bind_params(params: List, locals: Option<&[u32]>, w: &mut World) {
+pub fn bind_params(params: List, locs: Option<&[u32]>, w: &mut World) {
     for i in 0..w.count(params) {
         let p = w.item(params, i);
-        let l = match locals {
+        let l = match locs {
             Some(all) => all[i],
             None => i as u32 + 1,
         };
@@ -233,22 +233,22 @@ pub fn bind_params(params: List, locals: Option<&[u32]>, w: &mut World) {
 pub fn ask_pre(e: Env, attrs: List, params: List, v: &mut [Val], pos: u32, w: &mut World)
     -> Result<Vec<u32>, Bad>
 {
-    let mut locals = Vec::<u32>::with(v.len());
+    let mut locs = Vec::<u32>::with(v.len());
 
     for x in v {
         let l = keep(*x, pos, w);
         let p = place_of(l, w);
 
-        locals.push(l);
+        locs.push(l);
         *x = taken(p, w)?;
     }
 
     let old = body::inside(e, CHECKS, Why::Pre, pos, w);
 
-    bind_params(params, Some(&locals), w);
+    bind_params(params, Some(&locs), w);
     body::require_all(attrs, word::PRE, w)?;
     body::leave(old, w);
-    Ok(locals)
+    Ok(locs)
 }
 
 // Calls the function `i`.
@@ -278,7 +278,7 @@ pub fn inst(i: u32, v: &mut [Val], pos: u32, w: &mut World) -> Result<Val, Bad> 
     let e = paths::env(d, self_, args, w)?;
 
     // The caller has to make sure of what the function asks for.
-    let locals = if has_post || attr::find(attrs, word::PRE, w) != 0 {
+    let locs = if has_post || attr::find(attrs, word::PRE, w) != 0 {
         ask_pre(e, attrs, params, v, pos, w)?
     } else {
         Vec::new()
@@ -294,7 +294,7 @@ pub fn inst(i: u32, v: &mut [Val], pos: u32, w: &mut World) -> Result<Val, Bad> 
             let p = w.item(params, k);
 
             if lay::layout(v[k].t, w)?.is_copy {
-                bind_name(w.trees.a(p), w.trees.d(p), locals[k], w);
+                bind_name(w.trees.a(p), w.trees.d(p), locs[k], w);
             } else {
                 is_known = false;
             }
@@ -310,7 +310,7 @@ pub fn inst(i: u32, v: &mut [Val], pos: u32, w: &mut World) -> Result<Val, Bad> 
         body::leave(old, w);
     }
 
-    if l != 0 { load_local(l, pos, w) } else { Ok(Val { o: 0, t: result }) }
+    if l != 0 { load_loc(l, pos, w) } else { Ok(Val { o: 0, t: result }) }
 }
 
 // Calls `d`, a function of C that takes more than it names.
@@ -324,7 +324,7 @@ fn call_open(d: u32, args: List, pos: u32, w: &mut World) -> Result<Val, Bad> {
         let n = w.item(args, k);
         let at = w.trees.pos(n);
         let want = if k < named { w.item(params, k) } else { 0 };
-        let mut x = expr::value(n, want, w)?;
+        let mut x = expr::val(n, want, w)?;
 
         if k < named {
             x = op::coerce(x, want, at, w)?;
@@ -391,7 +391,7 @@ fn narrow(all: &mut Vec<Fit>, i: Option<usize>, t: u32, is_hint: bool, w: &mut W
                 continue;
             },
         };
-        let to = if n != 0 { fit::type_of(n, f, w)? } else { UNIT };
+        let to = if n != 0 { fit::ty_of(n, f, w)? } else { UNIT };
 
         good.push(to == 0 || (if i.is_none() { to == t } else { may_fit(t, to, w)? }));
     }
@@ -447,7 +447,7 @@ fn chosen(all: &[Fit], d: u32, pos: u32, w: &mut World) -> Result<u32, Bad> {
 }
 
 // The function like `d` with the signature `want`, as far as this is known.
-pub fn function_like(d: u32, self_: u32, want: List, pos: u32, w: &mut World)
+pub fn func_like(d: u32, self_: u32, want: List, pos: u32, w: &mut World)
     -> Result<u32, Bad>
 {
     let mut all = choices(d, self_, pos, w)?;
@@ -481,15 +481,15 @@ fn choose(d: u32, self_: u32, first: usize, args: &mut List, want: u32, pos: u32
             break;
         }
 
-        if fun::is_function(a, w)? {
+        if fun::is_func(a, w)? {
             continue;
         }
 
         // A value without a type yet fits where one of its kind does.
         let at = w.trees.pos(a);
-        let v = expr::value(a, 0, w)?;
+        let v = expr::val(a, 0, w)?;
         let l = keep(v, at, w);
-        let t = w.g.m.locals[l].t;
+        let t = w.g.m.locs[l].t;
         let is_open = w.t(t).is_open;
         let name = w.name(&fmt!("argument {k}"));
 
@@ -573,15 +573,15 @@ pub fn named(
     }
 
     let mut trees = Vec::<Node>::with(count);
-    let mut values = Vec::<Node>::with(count);
+    let mut vals = Vec::<Node>::with(count);
     let mut v = Vec::repeat(NOVAL, count);
 
     for i in first..count {
         trees.push(w.trees.b(w.item(params, i)));
-        values.push(w.item(args, i - first));
+        vals.push(w.item(args, i - first));
     }
 
-    fit::fit_all(&mut f, &trees, &values, &mut v[first..], w)?;
+    fit::fit_all(&mut f, &trees, &vals, &mut v[first..], w)?;
 
     if object == 0 && result != 0 && w.form(result) != Form::Some
         && let Some(open) = fit::later(&mut f, n, result, pos, w)?
@@ -605,10 +605,10 @@ pub fn named(
     // In a trial, only the type of the result matters.
     for i in 0..w.count(list) {
         if !body::is_clear(w.item(list, i), w) {
-            let t = result_type(d, self_, list, result, w)?;
+            let t = result_ty(d, self_, list, result, w)?;
             let l = temp(t, pos, w);
 
-            return load_local(l, pos, w);
+            return load_loc(l, pos, w);
         }
     }
 
@@ -623,7 +623,7 @@ pub fn named(
             v[i] = if is_early { hold(v[i], pos, w)? } else { hold_far(v[i], pos, w)? };
         }
 
-        let own = if w.kind(t) == Kind::Ref && place_type(object, w) != t {
+        let own = if w.kind(t) == Kind::Ref && place_ty(object, w) != t {
             borrow(object, w.t(t).is_mut, pos, w)?
         } else {
             load(object, pos, w)?
@@ -633,7 +633,7 @@ pub fn named(
     }
 
     if x.native != 0 {
-        let t = result_type(d, 0, list, result, w)?;
+        let t = result_ty(d, 0, list, result, w)?;
 
         return builtin::run(d, if w.count(list) > 0 { w.item(list, 0) } else { 0 }, t, &v, pos, w);
     }
@@ -644,7 +644,7 @@ pub fn named(
 }
 
 // The type of the tree `result` of `d` with these arguments.
-fn result_type(d: u32, self_: u32, args: List, result: Node, w: &mut World) -> Result<u32, Bad> {
+fn result_ty(d: u32, self_: u32, args: List, result: Node, w: &mut World) -> Result<u32, Bad> {
     if result == 0 {
         return Ok(UNIT);
     }
@@ -707,7 +707,7 @@ pub fn apply(
     if is_plain && (w.form(n) != Form::Name || find_name(n, w)? != 0) {
         let p = place::of(n, w)?;
 
-        return fun::call_value(p, list, pos, w);
+        return fun::call_val(p, list, pos, w);
     }
 
     if w.form(n) != Form::Name {
@@ -769,15 +769,15 @@ pub fn apply(
             return construct(d, None, with_args, want, pos, w);
         },
         Const | Static if is_plain => {
-            let v = expr::value(n, 0, w)?;
+            let v = expr::val(n, 0, w)?;
             let p = inplace(v, pos, w);
 
-            return fun::call_value(p, list, pos, w);
+            return fun::call_val(p, list, pos, w);
         },
         Fn if x.native != 0 && !is_call => {
             return wrong(at, "a function of the compiler can only be called", w);
         },
-        Fn if !is_call => return fun::value_of(d, 0, explicit, want, pos, w),
+        Fn if !is_call => return fun::val_of(d, 0, explicit, want, pos, w),
         Fn if !is_named => {
             if w.trees.is(node, tree::ISMACRO) {
                 return wrong(at, "a macro is called with `!`", w);
@@ -846,7 +846,7 @@ fn apply_member(
 
         let p = inplace(v, pos, w);
 
-        return fun::call_value(p, from.list, pos, w);
+        return fun::call_val(p, from.list, pos, w);
     }
 
     if f == 0 || from.is_named || w.d(f).form != Form::Fn {
@@ -863,15 +863,15 @@ fn apply_member(
     if is_call {
         named(f, t, w.trees.b(n), 0, from.list, want, pos, w)
     } else {
-        fun::value_of(f, t, w.trees.b(n), want, pos, w)
+        fun::val_of(f, t, w.trees.b(n), want, pos, w)
     }
 }
 
 // Calls the next step of the generator in the place `object`.
 pub fn next(object: u32, pos: u32, w: &mut World) -> Result<Val, Bad> {
     let v = borrow(object, true, pos, w)?;
-    let t = lay::base(place_type(object, w), w)?;
-    let fun = w.c.gens[w.t(t).value as usize].next;
+    let t = lay::base(place_ty(object, w), w)?;
+    let fun = w.c.gens[w.t(t).val as usize].next;
     let list = operands(&[v], w);
     let result = w.c.insts[fun].result;
     let v = give(Stmt { kind: Do::Call, fun, list, ..Stmt::default() }, result, pos, w);
@@ -908,8 +908,8 @@ fn pointer(p: u32, t: u32, n: Node, w: &mut World) -> Result<Option<Val>, Bad> {
     if is_get {
         let l = temp(x.of, pos, w);
 
-        lower::store_local(l, Val { o: opnd(COPY, at), t: x.of }, pos, w);
-        return Ok(Some(load_local(l, pos, w)?));
+        lower::store_loc(l, Val { o: opnd(COPY, at), t: x.of }, pos, w);
+        return Ok(Some(load_loc(l, pos, w)?));
     }
 
     let new = op::expr_to(w.item(args, 0), x.of, w)?;
@@ -926,7 +926,7 @@ pub fn method(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
     let mut last = 0u32;
 
     loop {
-        let mut t = fixed(place_type(p, w), w);
+        let mut t = fixed(place_ty(p, w), w);
 
         if w.kind(t) == Kind::Gen && name == word::NEXT && is_alone {
             return next(p, pos, w);
@@ -950,10 +950,10 @@ pub fn method(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
 
         // A reference can be copied when nothing is known of its value.
         if d == 0 && last != 0 && is_unsized(w.kind(t))
-            && impls::copy_method(place_type(last, w), name, w) != 0
+            && impls::copy_method(place_ty(last, w), name, w) != 0
         {
             p = last;
-            t = place_type(p, w);
+            t = place_ty(p, w);
             d = impls::copy_method(t, name, w);
         }
 
@@ -1009,7 +1009,7 @@ pub fn method(n: Node, want: u32, w: &mut World) -> Result<Val, Bad> {
         let inner = place::through(p, pos, w)?;
 
         if inner == 0 {
-            return fail(pos, fmt!("`{}` has no function `{}`", text(place_type(p, w), w),
+            return fail(pos, fmt!("`{}` has no function `{}`", text(place_ty(p, w), w),
                 w.text(name)), w);
         }
 
