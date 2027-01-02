@@ -1,0 +1,57 @@
+// What the compiler calls of the API of LLVM in C. The library hands out the addresses, as not
+// every system finds them in it by their names.
+
+use os::dll::Dll;
+
+// In the order of `melo_api`. A module, a machine and the like are addresses that only LLVM reads.
+#[repr(c)]
+#[derive(Copy)]
+pub struct Api {
+    pub new_options: fn() -> usize,
+    pub vectorize_loops: fn(usize, i32),
+    pub vectorize_lines: fn(usize, i32),
+    pub interleave: fn(usize, i32),
+    pub unroll: fn(usize, i32),
+    pub merge: fn(usize, i32),
+    pub run: fn(usize, *const u8, usize, usize) -> usize,
+    pub end_options: fn(usize),
+    pub error_text: fn(usize) -> *const u8,
+    pub compile: fn(usize, usize, i32, &mut usize, &mut usize) -> i32,
+    pub bitcode: fn(usize) -> usize,
+    pub start: fn(usize) -> *const u8,
+    pub size: fn(usize) -> usize,
+    pub end_buffer: fn(usize),
+    pub print: fn(usize) -> *const u8,
+    pub free_text: fn(*const u8),
+    pub context_of: fn(usize) -> usize,
+    pub end_module: fn(usize),
+    pub end_context: fn(usize),
+    pub end_machine: fn(usize),
+}
+
+impl Api {
+    // Those of the library `lib`, or an error if it is that of another compiler.
+    pub fn load(lib: Dll) -> Result<Self, std::Error> {
+        const N: usize = __size::<Api>() / __size::<usize>();
+
+        let ask = unsafe lib.get::<fn(*mut usize, u32) -> bool>("melo_api")?;
+        let mut all = [0usize; N];
+
+        if !ask(&mut all[0] as *mut usize, N as u32) {
+            return Err(std::Error::INVALID);
+        }
+
+        Ok(unsafe (&all as *const [usize; N] as *const Api).read())
+    }
+}
+
+// How many bytes the text of C at `at` has.
+pub fn length(at: *const u8) -> usize {
+    let mut n = 0usize;
+
+    while unsafe *at.at(n) != 0 {
+        n += 1;
+    }
+
+    n
+}

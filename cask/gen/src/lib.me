@@ -380,7 +380,7 @@ fn compile(
                 nroots: if is_first { plan.roots.len() as u32 } else { 0 },
                 has_main: is_first && has_main,
                 texts: if is_first && is_whole { Some(texts) } else { None },
-            });
+            }, &w.make);
 
             if let Some(f) = x.own.first() {
                 bar.step(home_of(&w.c.insts[*f], w), left.len(), w);

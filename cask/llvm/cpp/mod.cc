@@ -3,7 +3,7 @@
    Part of the Melo project, under the MIT License.
    SPDX-License-Identifier: MIT.  */
 
-#include "llvm/Bitcode/BitcodeWriterPass.h"
+#include "llvm-c/TargetMachine.h"
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/LegacyPassManager.h"
 #include "llvm/IR/Verifier.h"
@@ -434,49 +434,6 @@ makemain (emitter_t &e)
     }
 }
 
-/* Run the passes of LLVM, and write what the linker optimizes to OUT.  */
-static void
-optimize (Module &m, TargetMachine &tm, raw_ostream &out)
-{
-    PipelineTuningOptions how;
-    bool isfast = options.level >= l_max;
-
-    how.LoopVectorization = how.SLPVectorization = how.LoopInterleaving
-        = how.LoopUnrolling = isfast;
-    how.MergeFunctions = !isfast;
-
-    PassBuilder builder (&tm, how);
-    LoopAnalysisManager loops;
-    FunctionAnalysisManager functions;
-    CGSCCAnalysisManager calls;
-    ModuleAnalysisManager modules;
-    ModulePassManager passes;
-    /* With O2, short loops inside one another keep their indices and checks:
-       `body` in the benches takes 1.6 times as long.  */
-    auto level = isfast ? OptimizationLevel::O3 : OptimizationLevel::O2;
-
-    builder.registerModuleAnalyses (modules);
-    builder.registerCGSCCAnalyses (calls);
-    builder.registerFunctionAnalyses (functions);
-    builder.registerLoopAnalyses (loops);
-    builder.crossRegisterProxies (loops, functions, calls, modules);
-
-    if (options.lto == lto_thin)
-    {
-        passes = builder.buildThinLTOPreLinkDefaultPipeline (level);
-        passes.addPass (ThinLTOBitcodeWriterPass (out, nullptr));
-    }
-    else if (options.lto == lto_full)
-    {
-        passes = builder.buildLTOPreLinkDefaultPipeline (level);
-        passes.addPass (BitcodeWriterPass (out));
-    }
-    else
-        passes = builder.buildPerModuleDefaultPipeline (level);
-
-    passes.run (m, modules);
-}
-
 /* Divide numbers of 128 bits with instructions.  LLVM calls a function for
    them, which only the systems of 64 bits have.  */
 static void
@@ -496,34 +453,6 @@ expanddivisions (Module &m)
             expandDivision (x);
         else
             expandRemainder (x);
-}
-
-/* Write M as an object file, or as assembly, to OUT.  */
-static void
-finish (Module &m, TargetMachine &tm, raw_pwrite_stream &out, bool istext)
-{
-    legacy::PassManager passes;
-
-    if (tm.addPassesToEmitFile (passes, out, nullptr,
-                                istext ? CodeGenFileType::AssemblyFile
-                                       : CodeGenFileType::ObjectFile,
-                                true))
-        die ("LLVM cannot make object files for this processor");
-
-    passes.run (m);
-}
-
-/* Give the caller of the library what is in BUFFER.  */
-static void
-give (const SmallVectorImpl<char> &buffer, char **out, size_t *size)
-{
-    *size = buffer.size ();
-    *out = static_cast<char *> (malloc (buffer.size () + 1));
-
-    if (!*out)
-        die ("there is no memory");
-
-    memcpy (*out, buffer.data (), buffer.size ());
 }
 
 /* Add the texts T to M, where the checks may name them already.  */
@@ -565,26 +494,66 @@ addtexts (Module &m, const texts_t *t)
     }
 }
 
+/* The bitcode of M with the summary that thin LTO needs, which the API in C
+   cannot write.  The caller frees OUT.  */
 extern "C" void
-melo_texts (const texts_t *t, char **out, size_t *size)
+melo_thin (LLVMModuleRef m, char **out, size_t *size)
 {
-    LLVMContext c;
-    Module m ("texts", c);
-    auto tm = newmachine ();
     SmallString<0> buffer;
     raw_svector_ostream stream (buffer);
+    PassBuilder builder;
+    LoopAnalysisManager loops;
+    FunctionAnalysisManager functions;
+    CGSCCAnalysisManager calls;
+    ModuleAnalysisManager modules;
+    ModulePassManager passes;
 
-    aim (m, *tm);
-    addtexts (m, t);
-    finish (m, *tm, stream, false);
-    give (buffer, out, size);
+    builder.registerModuleAnalyses (modules);
+    builder.registerCGSCCAnalyses (calls);
+    builder.registerFunctionAnalyses (functions);
+    builder.registerLoopAnalyses (loops);
+    builder.crossRegisterProxies (loops, functions, calls, modules);
+    passes.addPass (ThinLTOBitcodeWriterPass (stream, nullptr));
+    passes.run (*unwrap (m), modules);
+
+    *size = buffer.size ();
+    *out = static_cast<char *> (malloc (buffer.size () + 1));
+
+    if (!*out)
+        die ("there is no memory");
+
+    memcpy (*out, buffer.data (), buffer.size ());
 }
 
-extern "C" void
-melo_emit (const unit_t *u, char **out, size_t *size)
+/* The caller writes the module, and then ends it, its context and the
+   machine.  */
+static LLVMModuleRef
+given (std::unique_ptr<Module> m, std::unique_ptr<TargetMachine> tm,
+       LLVMTargetMachineRef *made)
 {
-    LLVMContext c;
-    Module m ("melo", c);
+    *made = reinterpret_cast<LLVMTargetMachineRef> (tm.release ());
+
+    return wrap (m.release ());
+}
+
+extern "C" LLVMModuleRef
+melo_texts (const texts_t *t, LLVMTargetMachineRef *made)
+{
+    auto m = std::make_unique<Module> ("texts", *new LLVMContext);
+    auto tm = newmachine ();
+
+    aim (*m, *tm);
+    addtexts (*m, t);
+
+    return given (std::move (m), std::move (tm), made);
+}
+
+extern "C" LLVMModuleRef
+melo_emit (const unit_t *u, LLVMTargetMachineRef *made)
+{
+    LLVMContext &c = *new LLVMContext;
+    auto owned = std::make_unique<Module> ("melo", c);
+    Module &m = *owned;
     auto tm = newmachine ();
     bool istext = options.output == out_asm || options.output == out_llvm;
 
@@ -663,20 +632,5 @@ melo_emit (const unit_t *u, char **out, size_t *size)
         die ("the compiler made wrong code for LLVM");
 #endif
 
-    SmallString<0> buffer;
-    raw_svector_ostream stream (buffer);
-    bool islate = options.lto && !istext;
-
-    if (options.level > l_dev)
-        optimize (m, *tm, stream);
-
-    if (options.output == out_llvm)
-    {
-        buffer.clear ();
-        m.print (stream, nullptr);
-    }
-    else if (!islate)
-        finish (m, *tm, stream, istext);
-
-    give (buffer, out, size);
+    return given (std::move (owned), std::move (tm), made);
 }
