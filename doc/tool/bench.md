@@ -29,6 +29,15 @@ melo bench
 melo bench -f sums -a native
 ```
 
+```text
+ok     bench/all::sums                             312.500 ns  ±  2 %
+```
+
+The time is that in the middle of five rounds. `±` says how far they are apart: half of the
+difference between the shortest and the longest, in percent of the time. With a high number, the
+computer was busy with other things, so measure again. A bench whose result is `kept` from the last
+time did not run, as nothing has changed; `-y` runs it.
+
 `keep(x)` returns `x`, and the optimizer knows nothing about it. So it neither computes the result
 while the program is compiled, nor leaves out work whose result nobody uses.
 

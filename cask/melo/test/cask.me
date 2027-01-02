@@ -844,9 +844,9 @@ fn kept() {
     w.has(&["ok     test/all::reads"]);
 
     w.melo(".", 0, "bench");
-    w.lacks("kept\n");
+    w.lacks("kept   ");
     w.melo(".", 0, "bench");
-    w.has(&["bench/all::adds", "  kept\n"]);
+    w.has(&["kept   bench/all::adds", "±"]);
 }
 
 // Without the name of a file, what tests have as their data can be wrong.

@@ -115,30 +115,31 @@ fn time_of(x: &Made, i: usize, n: u64) -> Result<Option<u64>, Str> {
     Ok(if code == 0 { Some(timer.elapsed()) } else { None })
 }
 
-// The shortest and the longest time of some rounds, as others use the computer too.
+// The time of some rounds that is in the middle of them, as others use the computer too, and how
+// far the shortest and the longest are apart.
 fn measure(x: &Made, i: usize, n: u64) -> Result<Option<(u64, u64)>, Str> {
-    let (mut least, mut most) = (u64::MAX, 0u64);
+    let mut all = [0u64; ROUNDS];
 
-    for _ in 0..ROUNDS {
+    for k in 0..ROUNDS {
         let Some(took) = time_of(x, i, n)? else {
             return Ok(None);
         };
 
-        least = least.min(took);
-        most = most.max(took);
+        all[k] = took;
     }
 
-    Ok(Some((least, most)))
+    all.sort();
+    Ok(Some((all[ROUNDS / 2], all[ROUNDS - 1] - all[0])))
 }
 
-// The nanoseconds of one run of the bench `i`, and by how many percent this varies.
+// The nanoseconds of one run of the bench `i`, and by how many percent up or down this varies.
 fn result(x: &Made, i: usize) -> Result<Option<(f64, f64)>, Str> {
-    let Some((once, slowest)) = measure(x, i, 1)? else {
+    let Some((once, apart)) = measure(x, i, 1)? else {
         return Ok(None);
     };
 
     if once >= SHORTEST {
-        return Ok(Some((once as f64, (slowest - once) as f64 * 100.0 / once as f64)));
+        return Ok(Some((once as f64, apart as f64 * 50.0 / once as f64)));
     }
 
     // The start of the process does not belong to it.
@@ -153,12 +154,12 @@ fn result(x: &Made, i: usize) -> Result<Option<(f64, f64)>, Str> {
         }
     }
 
-    let Some((least, most)) = measure(x, i, n)? else {
+    let Some((middle, apart)) = measure(x, i, n)? else {
         return Ok(None);
     };
-    let own = (least - once.min(least)).max(1) as f64;
+    let own = (middle - once.min(middle)).max(1) as f64;
 
-    Ok(Some((own / (n - 1) as f64, (most - least) as f64 * 100.0 / own)))
+    Ok(Some((own / (n - 1) as f64, apart as f64 * 50.0 / own)))
 }
 
 // A number with three digits behind the point.
@@ -174,8 +175,8 @@ pub fn measure_all(x: &Made, all: &[Case]) -> Result<Option<Str>, Str> {
     let (mut is_good, mut said) = (true, Str::new());
 
     for (i, case) in all.iter().index() {
-        let Some((mut each, more)) = result(x, i)? else {
-            println!("{case.name:<40} failed");
+        let Some((mut each, varies)) = result(x, i)? else {
+            println!("FAILED {case.name}");
             is_good = false;
             continue;
         };
@@ -186,11 +187,12 @@ pub fn measure_all(x: &Made, all: &[Case]) -> Result<Option<Str>, Str> {
             unit += 1;
         }
 
-        let line = fmt!("{case.name:<40} {:>9} {}  +{} %", exact(each), units[unit],
-            (more + 0.5) as u64);
+        let (time, varies) = (exact(each), (varies + 0.5) as u64);
+        let name = units[unit];
+        let line = fmt!("{case.name:<40} {time:>9} {name:<2}  ±{varies:>3} %");
 
-        println!("{line}");
-        said += &fmt!("{line}  kept\n");
+        println!("ok     {line}");
+        said += &fmt!("kept   {line}\n");
     }
 
     Ok(if is_good { Some(said) } else { None })

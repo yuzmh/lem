@@ -5,12 +5,12 @@ pub use llvm::{link, reach, sym, view};
 pub use sem::{attr, eval, lay, lower, mir, mods, native, world};
 pub use syn::{target, util, word};
 
-use alloc::{Set, Str, Vec, fmt};
+use alloc::{Map, Set, Str, Vec, fmt};
 use attr::Inlining;
 use cache::{Cache, Hasher, Made, Part};
 use link::Plan;
 use mir::{Body, E_PANIC, Inst, Mir};
-use std::{file, pages::View, sync::Lock, term, thread, time::{self, Timer}};
+use std::{file, pages::View, sync::Lock, thread, time::{self, Timer}};
 use target::SETTINGS;
 use util::Key;
 use view::{Back, Work};
@@ -341,7 +341,7 @@ fn compile(
     plan: &Plan,
     cache: &mut Cache,
     back: &Back,
-    bar: &Bar,
+    report: &Report,
     w: &World,
 ) -> Result<(Vec<Str>, usize), Str> {
     let is_whole = w.make.output >= Output::Obj;
@@ -352,6 +352,8 @@ fn compile(
         if is_kept { cache.load(*key, Part::Obj).map(|x| x.1).or_default() } else { Str::new() }
     }));
     let left = Vec::from((0..units.len()).filter(|i| paths[*i] == ""));
+
+    report.begin(units, &left, w);
 
     if left.len() == 0 {
         return Ok((paths, 0));
@@ -382,9 +384,7 @@ fn compile(
                 texts: if is_first && is_whole { Some(texts) } else { None },
             });
 
-            if let Some(f) = x.own.first() {
-                bar.step(home_of(&w.c.insts[*f], w), left.len(), w);
-            }
+            report.done(x, w);
 
             all.push((i, if is_kept { cache.save(keys[i], Part::Obj, &bytes) } else {
                 write(&plan.path, &bytes).map(|_| plan.path.clone())
@@ -471,6 +471,11 @@ pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>
     if is_object && let Ok(old) = file::read(&state) && let Ok(bytes) = program(&plan.path)
         && Made::is_same(&old, whole, &bytes)
     {
+        let report = Report::new(plan, w);
+
+        report.begin(&units, &[], w);
+        report.end(&plan.path);
+
         if plan.is_timed {
             tell(found, ready, (0, 0), 0, w);
         }
@@ -479,10 +484,8 @@ pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>
     }
 
     let back = back.get().map_err(|e| fmt!("cannot load LLVM: {e}"))?;
-    let bar = Bar::new(plan.is_shown);
-    let compiled = compile(&units, &keys, &texts, plan, cache, &back, &bar, w);
-
-    bar.end();
+    let report = Report::new(plan, w);
+    let compiled = compile(&units, &keys, &texts, plan, cache, &back, &report, w);
 
     let (mut files, fresh) = compiled?;
     let made = timer.elapsed();
@@ -500,17 +503,14 @@ pub fn build(plan: &mut Plan, tools: Key, back: Option<Result<Back, std::Error>>
     } else {
         files.push(texts_file(&texts, stamp, cache, &back, w)?);
         plan.is_helped = !plan.is_host || link::needs_help(&all, w);
-        bar.say(&fmt!("linking {plan.path}"), w.make.lto != Lto::Off);
-
-        let joined = join(&files, plan, cache, &back, w);
-
-        bar.end();
-        joined?;
+        join(&files, plan, cache, &back, w)?;
     }
 
     if let Ok(bytes) = program(&plan.path) {
         let _ = file::replace(&state, &Made::write(whole, &bytes, &plan.path, &files));
     }
+
+    report.end(&plan.path);
 
     if plan.is_timed {
         tell(found, ready, (made - ready, fresh), timer.elapsed() - made, w);
@@ -561,57 +561,117 @@ fn join(files: &[Str], plan: &Plan, cache: &Cache, back: &Back, w: &World) -> Re
     file::rename(&new, &plan.path).map_err(|e| fmt!("cannot write {plan.path}: {e}"))
 }
 
-// What is done sooner shows nothing.
-const SOON: u64 = 150 * time::MS;
-
-// The whole bar.
-const FULL: &str = "========================";
-
-pub struct Bar {
-    timer: Timer,
-    is_on: bool,
-    // How many units are done.
-    done: Lock<usize>,
+// What is left to compile of a cask.
+#[derive(Default)]
+struct Progress {
+    // Its units that are not done, and whether any of it is compiled.
+    left: u32,
+    is_built: bool,
 }
 
-impl Bar {
-    pub fn new(is_wanted: bool) -> Self {
-        let is_on = is_wanted && term::tty(2) && os::term::ansi(2);
+// Says what a build does, one line for each cask, as `melo test` does for tests.
+struct Report {
+    is_on: bool,
+    timer: Timer,
+    all: Lock<Map<Str, Progress>>,
+    // The name of a program that is a file of its own, and its first module, which has none.
+    own: (Str, u32),
+}
 
-        Self { timer: Timer::new(), is_on, done: Lock::new(0) }
+impl Report {
+    fn new(plan: &Plan, w: &World) -> Self {
+        let root = plan.roots.first().map(|i| mods::root(home_of(&w.c.insts[*i], w), w)).or(0);
+        let file = plan.path.rcut("/").map(|x| x.1).or(&plan.path);
+        let name = Str::from(file.cut(".").map(|x| x.0).or(file));
+
+        Self { is_on: plan.is_shown, timer: Timer::new(), all: Lock::new(Map::new()),
+            own: (name, root) }
     }
 
-    // One more of `all` units is done, which was of the cask of the module `home`.
-    pub fn step(&self, home: u32, all: usize, w: &World) {
+    // The casks with functions in the unit. What only the compiler has is in none.
+    fn casks(&self, x: &Unit, w: &World) -> Vec<Str> {
+        let mut to = Vec::<Str>::new();
+
+        for f in &x.own {
+            let root = mods::root(home_of(&w.c.insts[*f], w), w);
+            let mut name = Str::from(w.text(w.d(root).name));
+
+            if name == "" && root == self.own.1 {
+                name = self.own.0.clone();
+            }
+
+            if name != "" && !to.has(&name) {
+                to.push(name);
+            }
+        }
+
+        to
+    }
+
+    // Takes all `units`, of which those in `left` get compiled, and names the casks that have
+    // none of them.
+    fn begin(&self, units: &[Unit], left: &[usize], w: &World) {
         if !self.is_on {
             return;
         }
 
-        let mut done = self.done.lock();
+        let mut all = self.all.lock();
 
-        *done += 1;
+        for i in 0..units.len() {
+            let is_left = left.has(&i);
 
-        if self.timer.elapsed() < SOON {
+            for name in &self.casks(&units[i], w) {
+                if !all.has(name) {
+                    all.put(name.clone(), Progress::default());
+                }
+
+                if is_left {
+                    let x = all.get_mut(name).get();
+
+                    x.left += 1;
+                    x.is_built = true;
+                }
+            }
+        }
+
+        let mut kept = Vec::from(all.iter().filter(|x| !x.1.is_built).map(|x| x.0.clone()));
+
+        kept.sort();
+
+        for name in &kept {
+            eprintln!("kept   {name}");
+        }
+    }
+
+    // The unit `x` is compiled.
+    fn done(&self, x: &Unit, w: &World) {
+        if !self.is_on {
             return;
         }
 
-        let own = *done;
-        let part = &FULL[..own * FULL.len() / all];
-        let name = w.text(w.d(mods::root(home, w)).name);
+        let mut all = self.all.lock();
 
-        eprint!("\r\x1b[K[{part:<24}] {own}/{all}  {name}");
-    }
+        for name in &self.casks(x, w) {
+            let x = all.get_mut(name).get();
 
-    // Says what the build does now, which may take long.
-    pub fn say(&self, what: &str, is_long: bool) {
-        if self.is_on && (is_long || self.timer.elapsed() >= SOON) {
-            eprint!("\r\x1b[K{what}");
+            x.left -= 1;
+
+            if x.left == 0 {
+                eprintln!("ok     {name}");
+            }
         }
     }
 
-    pub fn end(&self) {
-        if self.is_on {
-            eprint!("\r\x1b[K");
+    // The whole program is at `path`.
+    fn end(&self, path: &str) {
+        if !self.is_on {
+            return;
         }
+
+        let all = self.all.lock();
+        let built = all.iter().filter(|x| x.1.is_built).count();
+        let (kept, took) = (all.len() - built, self.timer.elapsed() / time::MS);
+
+        eprintln!("{built} built, {kept} kept in {took} ms: {path}");
     }
 }

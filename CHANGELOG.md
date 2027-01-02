@@ -174,7 +174,10 @@ the old names.
   `kept`. `-y` runs it anyway.
 - `melo build` no longer checks and builds a library by itself that another cask of the workspace
   needs. `-k` still does.
-- `melo build` shows in a terminal how far it is, and which cask it compiles.
+- `melo build` says for each cask whether it compiles it (`ok`) or has it already (`kept`), as
+  `melo test` does for tests.
+- `melo bench` shows the time in the middle of its rounds, and `±` for how far they are apart, in
+  place of `+ %` for the shortest to the longest.
 - `melo fmt` without a file leaves data of tests as it is if it is no Melo, in folders in `test/`.
 - A cask of a workspace only sees those that it names under `[dep]`.
 - A new file in `src/` is noticed by the next command.

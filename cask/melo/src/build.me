@@ -758,6 +758,8 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
 
         if args.is_timed {
             eprintln!("{} ms  nothing has changed", took(timer.elapsed()));
+        } else if c == Command::Build && !args.is_quiet {
+            eprintln!("kept   {job.part.name}");
         }
 
         return if c == Command::Run { Err(start(&made, args, casks)?) } else { Ok(is_good) };
@@ -876,7 +878,7 @@ pub fn work(job: &Job, args: &Args, casks: &mut Casks, is_one: bool) -> Result<b
             is_host: job.is_host(),
             is_helped: false,
             is_timed: args.is_timed,
-            is_shown: !args.is_timed && !args.is_quiet,
+            is_shown: c == Command::Build && !args.is_timed && !args.is_quiet,
         };
 
         gen::build(&mut plan, tools, back, &mut cache, &mut w)
@@ -975,6 +977,7 @@ pub fn tool(source: &str, path: &str, args: &Args) -> Result<bool, Str> {
         command: Command::Build,
         file: Str::from(source),
         path: Str::from(path),
+        is_quiet: true,
         level: Some(Level::Dev),
         jobs: args.jobs,
         ..Args::default()
